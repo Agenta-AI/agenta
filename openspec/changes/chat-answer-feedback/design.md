@@ -168,7 +168,7 @@ A second person in a shared conversation gives their own feedback. The bench see
 
 ### D6. What the person sees (Decided on 26 November 2026)
 
-His words on this behavior: "the ux is fine with me".
+His words on this behavior: "the ux is fine with me". The design page drawn from the `/m` code shows each state below (frames A to H): https://claude.ai/artifact/EmdKXQUfqZV1iUc678ivKv. It chose three details that the code does not settle: the filled thumb uses the text color `colorText` with the fill icon, the comment box is 280 px wide under the row, and "Send" is disabled while the box is empty.
 
 1. The action row of a finished answer shows thumbs up and thumbs down after the existing buttons. Labels: "Good answer" and "Bad answer".
 2. A click fills the thumb at once and saves in the background. A small box opens under the row: "Want to say why? (optional)", a text area, and the buttons "Send" and "Skip". The rating is saved whether or not the person writes anything.
