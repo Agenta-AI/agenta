@@ -1,6 +1,6 @@
 ## 0. Before you start
 
-- [ ] 0.1 Read the answers to the five open questions in `design.md` (D1, D3, D7, D8, D9) and update the spec where an answer differs from the recommendation.
+- [ ] 0.1 Read the answers to the three open questions in `design.md` (D7, D8, D9) and update the spec where an answer differs from the recommendation.
 - [ ] 0.2 In a separate small commit, tick sections 1 to 3 of `openspec/changes/annotation-model/tasks.md`, which are built (PR #8318, PR #8344).
 
 ## 1. API: read route for one's own feedback (only if question 3 is answered with Option 2)
@@ -17,7 +17,7 @@
 - [ ] 2.2 Add one state module in `@agenta/chat` that holds the feedback of the open session by turn id (a Jotai atom family keyed by session id), loaded once when the chat opens and updated on each click. Keep it outside the render path of the transcript, so the chat does not render again on each change.
 - [ ] 2.3 In `web/mobile/src/features/chat/TurnRow.tsx`, compute the turn id of each answer: the `metadata.turnId` of the turn's user message; during a live run, the answer's `metadata.turnId` only when the turn had no approval resume. Check both cases in a running app, including a builder turn with an approval.
 - [ ] 2.4 In `web/packages/agenta-chat/src/components/TurnFooter.tsx`, add the thumbs (`ThumbsUp`, `ThumbsDown` from Phosphor) and the comment box (`Popover` and `AutosizeTextarea` from `@agenta/ui/ui`), shown when the parent passes a feedback handler. Behavior as in design D5 and D6.
-- [ ] 2.5 Pass the handler from `TurnRow` only when `useIsBuilderChat()` is true (question 2, Option 1).
+- [ ] 2.5 Pass the handler from `TurnRow` only when `useIsBuilderChat()` is true (decided: builder chats only).
 - [ ] 2.6 Add the new text ("Good answer", "Bad answer", "Want to say why? (optional)", "Send", "Skip", "Could not save your feedback. Try again.") to `web/packages/agenta-i18n/locales/en` and the six other languages.
 - [ ] 2.7 Run `pnpm lint-fix` in `web`.
 

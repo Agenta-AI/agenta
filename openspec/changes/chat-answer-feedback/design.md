@@ -79,9 +79,9 @@ The builder has a learning drive, `__ag__builder__learning`, one per project (`a
 
 ## Decisions
 
-Each decision is marked **Open** (Mahmoud decides; the recommendation is written into the spec until he answers) or **Proposed** (a default for a detail; he can overturn it).
+Each decision is marked **Decided** (Mahmoud answered), **Open** (Mahmoud decides; the recommendation is written into the spec until he answers) or **Proposed** (a default for a detail; he can overturn it).
 
-### D1. What the person gives (Open, question 1)
+### D1. What the person gives (Decided on 26 November 2026: Option 1)
 
 Example: the builder proposes a support agent with three tools, and the person wanted one tool. The person clicks thumbs down and writes "I asked for one tool, not three."
 
@@ -90,7 +90,7 @@ Example: the builder proposes a support agent with three tools, and the person w
 | **1. Rating and optional comment** | `rating: good or bad`, `comment` | Two clicks for most people. The comment carries the reason, which the bench needs to write an eval. |
 | 2. Rating, comment, and a corrected answer | also `correction` | A corrected answer for a builder answer is often a whole plan or a config. Few people will write it in a chat box, and the box gets large. |
 
-Recommendation: Option 1. The comment already holds the reason. When the person wants to show the right answer, they can tell the builder in the chat, and that turn is in the loaded conversation too.
+Decided: Option 1 (his word: "agree"). The comment already holds the reason. When the person wants to show the right answer, they can tell the builder in the chat, and that turn is in the loaded conversation too.
 
 ### D2. What the feedback points to (Proposed)
 
@@ -104,14 +104,14 @@ The feedback points to one turn: `scope: turn`, with the session id and the turn
 
 The turn id the chat sends is the turn id defined above. The chat takes it from the user message that opened the turn. During a live run, before the records reload, it takes the answer's `metadata.turnId`, which equals the turn id on a fresh turn. After an approval resume the live id is the second execution's id; the control waits until the records of that turn reload (task 2.3 checks this in a running app).
 
-### D3. Which chats show the control (Open, question 2)
+### D3. Which chats show the control (Decided on 26 November 2026: Option 1)
 
 | Option | Trade-off |
 |---|---|
 | **1. Only builder chats at first** | The only reader of the feedback today is our improvement cycle for the builder. Customers who rate their own agents would see nothing happen with it. One condition (`useIsBuilderChat()` in `TurnRow`) turns it on; nothing else is builder-specific. |
 | 2. Every agent chat in `/m` | Customers can rate their own agents, and the feedback shows in the trace drawer. It also creates the evaluator `chat-feedback` in every project where someone rates, and it promises a use that does not exist yet. |
 
-Recommendation: Option 1. Widening later is a one-line change, because the control, the data and the query are the same for every agent.
+Decided: Option 1 (his word: "agree"). Widening later is a one-line change, because the control, the data and the query are the same for every agent.
 
 ### D4. The data shape (Proposed)
 
@@ -166,7 +166,9 @@ Example: Lea clicks thumbs down on turn 3. One feedback is stored with `rating: 
 
 A second person in a shared conversation gives their own feedback. The bench sees two records with two authors.
 
-### D6. What the person sees (Proposed)
+### D6. What the person sees (Decided on 26 November 2026)
+
+His words on this behavior: "the ux is fine with me".
 
 1. The action row of a finished answer shows thumbs up and thumbs down after the existing buttons. Labels: "Good answer" and "Bad answer".
 2. A click fills the thumb at once and saves in the background. A small box opens under the row: "Want to say why? (optional)", a text area, and the buttons "Send" and "Skip". The rating is saved whether or not the person writes anything.

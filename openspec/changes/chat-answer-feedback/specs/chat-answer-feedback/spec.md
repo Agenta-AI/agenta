@@ -22,7 +22,7 @@ The `/m` chat SHALL show a thumbs up ("Good answer") and a thumbs down ("Bad ans
 #### Scenario: A chat with another agent
 
 - **WHEN** a person chats with an agent that is not the builder
-- **THEN** the action row shows no thumbs (open question 2, recommended Option 1)
+- **THEN** the action row shows no thumbs (decided on 26 November 2026)
 
 ### Requirement: A click saves the feedback at once
 
