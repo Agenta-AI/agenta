@@ -1,9 +1,9 @@
 ## 0. Before you start
 
-- [ ] 0.1 Read the answers to the three open questions in `design.md` (D7, D8, D9) and update the spec where an answer differs from the recommendation.
+- [ ] 0.1 Read the decisions in `design.md` (D1, D3, D6, D7, D8, D9) and the design page that shows each screen state.
 - [ ] 0.2 In a separate small commit, tick sections 1 to 3 of `openspec/changes/annotation-model/tasks.md`, which are built (PR #8318, PR #8344).
 
-## 1. API: read route for one's own feedback (only if question 3 is answered with Option 2)
+## 1. API: read route for one's own feedback
 
 - [ ] 1.1 Add `POST /sessions/{session_id}/feedback/query` to the sessions router. Check access with the existing session view check (`api/oss/src/apis/fastapi/sharing/utils.py:167-179`), not with `VIEW_SPANS`.
 - [ ] 1.2 In the service, query spans with `session_id is <id>`, `ag.annotation exists` and `ag.annotation.author.user_id is <caller>`. Return a list of `{trace_id, turn_id, rating, comment, created_at}` read from `ag.data.outputs` and `ag.turn.id`.
@@ -13,7 +13,7 @@
 
 ## 2. Web: the control (can run in parallel with section 1)
 
-- [ ] 2.1 In `web/packages/agenta-entities/src/annotation/api/api.ts`, add helpers to create, edit and delete chat feedback through `/simple/traces` with the request of design D4, and to read the session's own feedback (route of 1.1, or the span query when question 3 is answered with Option 1).
+- [ ] 2.1 In `web/packages/agenta-entities/src/annotation/api/api.ts`, add helpers to create, edit and delete chat feedback through `/simple/traces` with the request of design D4, and to read the session's own feedback (route of 1.1).
 - [ ] 2.2 Add one state module in `@agenta/chat` that holds the feedback of the open session by turn id (a Jotai atom family keyed by session id), loaded once when the chat opens and updated on each click. Keep it outside the render path of the transcript, so the chat does not render again on each change.
 - [ ] 2.3 In `web/mobile/src/features/chat/TurnRow.tsx`, compute the turn id of each answer: the `metadata.turnId` of the turn's user message; during a live run, the answer's `metadata.turnId` only when the turn had no approval resume. Check both cases in a running app, including a builder turn with an approval.
 - [ ] 2.4 In `web/packages/agenta-chat/src/components/TurnFooter.tsx`, add the thumbs (`ThumbsUp`, `ThumbsDown` from Phosphor) and the comment box (`Popover` and `AutosizeTextarea` from `@agenta/ui/ui`), shown when the parent passes a feedback handler. Behavior as in design D5 and D6.

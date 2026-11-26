@@ -71,8 +71,8 @@ The builder has a learning drive, `__ag__builder__learning`, one per project (`a
 **Non-Goals**
 
 - Feedback on a whole conversation, on a tool call or on a part of an answer.
-- A corrected answer or any field other than the rating and the comment (open question 1).
-- Telling the agent about the feedback in the same conversation, or writing it into the learning drive (open question 5).
+- A corrected answer or any field other than the rating and the comment (decided, D1).
+- Telling the agent about the feedback in the same conversation, or writing it into the learning drive (decided, D9).
 - A page that lists feedback, a review inbox, counts or charts. The trace drawer and the test bench are the readers for now.
 - Feedback from people outside Agenta (for example, users of a published agent on Slack).
 - Any change to annotation queues, evaluations, or the `annotation-model` schema.
@@ -178,7 +178,7 @@ His words on this behavior: "the ux is fine with me".
 6. A failed or stopped answer also gets the thumbs. A bad answer that ended in an error is still useful feedback.
 7. The thumbs follow the same show and hide rule as the other buttons of the row (`turnToolbarRevealClass`, `web/packages/agenta-ui/src/components/presentational/chat/index.tsx:143`): they appear on hover or focus. A tap on the answer gives it focus on a phone.
 
-### D7. The person's own feedback when the chat opens again (Open, question 3)
+### D7. The person's own feedback when the chat opens again (Decided on 26 November 2026: Option 2)
 
 To show a filled thumb after a reload, the chat must read the person's earlier feedback on the session. Today a member cannot: `GET /simple/traces/{id}` and `POST /tracing/spans/query` need `VIEW_SPANS`, which a member lacks.
 
@@ -187,25 +187,25 @@ To show a filled thumb after a reload, the chat must read the person's earlier f
 | 1. No new read | Roles that can read spans see their thumbs after a reload, through the existing span query. A member sees empty thumbs after a reload. | No backend work. A member may rate the same answer again and create a second record, and cannot change or remove the first. |
 | **2. One small read route** | `POST /sessions/{session_id}/feedback/query` returns the caller's own annotations on that session (`author.user_id` equals the caller), checked by access to the session, not by `VIEW_SPANS`. Every role sees its own thumbs. | One new route, about 80 lines with tests. It reveals nothing new: only records the caller wrote, on a session the caller can open. |
 
-Recommendation: Option 2. Members are the people who use the builder most, and a thumb that forgets the click looks broken and creates duplicate records for the bench.
+Decided: Option 2. His words: "alright with me but the design being built should show what it looks exactly lilke". Members are the people who use the builder most, and a thumb that forgets the click looks broken and creates duplicate records for the bench.
 
-### D8. Who else sees the feedback (Open, question 4)
+### D8. Who else sees the feedback (Decided on 26 November 2026: Option 1)
 
 | Option | Trade-off |
 |---|---|
 | **1. The same rule as traces today** | Every role except `member` reads every feedback of the project, also on private builder chats, in the trace drawer and through the span query. This is the rule the team agreed for traces in `small-team-roles`. No new rule. |
 | 2. Only the author and admins | Needs a new filter on every annotation read path, which no other annotation has. A developer who reads a private chat's trace would see the trace but not the feedback on it. |
 
-Recommendation: Option 1. Feedback is a judgment about a trace, so it follows the trace. A member reads only their own feedback, through the route of D7.
+Decided: Option 1 (his word: "ok"). Feedback is a judgment about a trace, so it follows the trace. A member reads only their own feedback, through the route of D7.
 
-### D9. Is the agent told (Open, question 5)
+### D9. Is the agent told (Decided on 26 November 2026: Option 1)
 
 | Option | Trade-off |
 |---|---|
 | **1. No** | The agent's conversation stays exactly what the person typed. The bench measures the builder on what it was told in words. A person who wants the builder to change course writes it in the chat. |
 | 2. Yes: the next turn gets a note such as "The person rated your last answer as bad: ..." | The builder could react at once, for example by saving a lesson in its learning drive. It changes the conversation behind the person's back, the learning skill would need new rules for consent, and the bench would have to separate the note from the person's words. |
 
-Recommendation: Option 1. Learning from feedback belongs to the improvement cycle and to the later learning system, which reads the same annotations.
+Decided: Option 1 (his word: "agree"). Learning from feedback belongs to the improvement cycle and to the later learning system, which reads the same annotations.
 
 ### D10. The query for the test bench (Proposed)
 

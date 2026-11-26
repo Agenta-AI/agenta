@@ -106,7 +106,7 @@ When a chat opens, the chat SHALL show each answer's thumb filled as the person 
 
 ### Requirement: A read route for one's own feedback on a session
 
-The API SHALL offer `POST /sessions/{session_id}/feedback/query`, which returns the annotations on that session whose author is the caller, SHALL allow it to every caller who can view the session, and SHALL NOT require `VIEW_SPANS` (open question 3, recommended Option 2).
+The API SHALL offer `POST /sessions/{session_id}/feedback/query`, which returns the annotations on that session whose author is the caller, SHALL allow it to every caller who can view the session, and SHALL NOT require `VIEW_SPANS` (decided on 26 November 2026).
 
 #### Scenario: The owner of the chat
 
@@ -120,7 +120,7 @@ The API SHALL offer `POST /sessions/{session_id}/feedback/query`, which returns 
 
 ### Requirement: Feedback visibility follows trace visibility
 
-Feedback SHALL be readable through the existing annotation and span routes by the same roles that read traces today, every role except `member`, and SHALL NOT get a visibility rule of its own (open question 4, recommended Option 1).
+Feedback SHALL be readable through the existing annotation and span routes by the same roles that read traces today, every role except `member`, and SHALL NOT get a visibility rule of its own (decided on 26 November 2026).
 
 #### Scenario: An admin reads a private chat's trace
 
@@ -129,7 +129,7 @@ Feedback SHALL be readable through the existing annotation and span routes by th
 
 ### Requirement: The agent is not told about the feedback
 
-The platform SHALL NOT add the feedback to the agent's conversation or context, and the builder SHALL NOT read it in the same conversation (open question 5, recommended Option 1).
+The platform SHALL NOT add the feedback to the agent's conversation or context, and the builder SHALL NOT read it in the same conversation (decided on 26 November 2026).
 
 #### Scenario: The next message after a thumbs down
 
