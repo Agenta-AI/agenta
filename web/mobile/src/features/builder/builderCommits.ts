@@ -41,3 +41,39 @@ export const takeCommittedAgentIds = (messages: UIMessage[], seen: Set<string>):
     }
     return [...agentIds]
 }
+
+/** The builder tools that change a skill or an automation; each refreshes what shows it. */
+export type ItemChange = "skill" | "automation"
+
+const ITEM_TOOLS: Record<string, ItemChange> = {
+    update_skill: "skill",
+    update_schedule: "automation",
+    update_subscription: "automation",
+}
+
+/** A failed call answers an error envelope (`code`, or `detail` from the API), not the item. */
+const isFailure = (output: unknown): boolean => {
+    const result = parseResult(output) as Record<string, unknown> | null
+    return !result || "code" in result || "detail" in result
+}
+
+/**
+ * The kinds of item a builder changed in the loaded `messages`: one per settled, successful
+ * `update_skill`, `update_schedule` or `update_subscription` call not in `seen`.
+ */
+export const takeChangedItems = (messages: UIMessage[], seen: Set<string>): ItemChange[] => {
+    const changed = new Set<ItemChange>()
+    for (const message of messages) {
+        if (message.role !== "assistant") continue
+        for (const part of message.parts) {
+            if (!isToolPart(part.type)) continue
+            const tool = part as ToolUIPart
+            if (tool.state !== "output-available" || seen.has(tool.toolCallId)) continue
+            const kind = ITEM_TOOLS[canonicalClientToolName(partToolName(tool))]
+            if (!kind) continue
+            seen.add(tool.toolCallId)
+            if (!isFailure(tool.output)) changed.add(kind)
+        }
+    }
+    return [...changed]
+}
