@@ -422,6 +422,14 @@ export function RightPane({
                 <SheetContent
                     side="right"
                     aria-describedby={undefined}
+                    // Radix returns focus only to a Dialog Trigger, and the opener is not one.
+                    onCloseAutoFocus={(event) => {
+                        const target = returnFocus.current
+                        returnFocus.current = null
+                        if (!target?.isConnected) return
+                        event.preventDefault()
+                        target.focus({preventScroll: true})
+                    }}
                     className={
                         compact
                             ? "inset-0 w-full max-w-none rounded-none"
