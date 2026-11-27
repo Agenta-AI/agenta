@@ -3,12 +3,12 @@ import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
 import {BuilderIcon} from "@agenta/ui/agent-icon"
 import {Button} from "@agenta/ui/ui"
 
-/** A page's Ask Builder action: an outline button left of the primary one; it toggles the pane. */
+/** A page's Ask Builder action: a ghost button left of the primary one; it toggles the pane. */
 export const AskBuilderButton = ({pressed, onClick}: {pressed: boolean; onClick: () => void}) => {
     const t = useT(builderAskCatalog)
     return (
         <Button
-            variant="outline"
+            variant="ghost"
             aria-pressed={pressed}
             // Open shows as the session header's pane toggles do (CONS-02, MICRO-05).
             className={pressed ? "bg-accent text-foreground" : undefined}
