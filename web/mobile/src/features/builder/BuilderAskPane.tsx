@@ -14,11 +14,7 @@ const BuilderPanel = dynamic(() => import("./BuilderPanel").then((m) => m.Builde
     loading: ChatLoading,
 })
 
-/**
- * The Builder in the layout's right pane (LAYOUT-04, LAYOUT-06): docked beside the page on an
- * expanded window, an overlay on a medium one, a drill-in with Back on a compact one. The chat
- * draws its own header, so the pane's is off.
- */
+/** The Builder in the layout's right pane (LAYOUT-04); the chat draws its own header. */
 export const BuilderAskPane = ({
     open,
     onOpenChange,

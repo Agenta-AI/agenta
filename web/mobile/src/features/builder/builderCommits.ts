@@ -57,10 +57,7 @@ const isFailure = (output: unknown): boolean => {
     return !result || "code" in result || "detail" in result
 }
 
-/**
- * The kinds of item a builder changed in the loaded `messages`: one per settled, successful
- * `update_skill`, `update_schedule` or `update_subscription` call not in `seen`.
- */
+/** The item kinds of each successful `update_*` item call in `messages` not yet in `seen`. */
 export const takeChangedItems = (messages: UIMessage[], seen: Set<string>): ItemChange[] => {
     const changed = new Set<ItemChange>()
     for (const message of messages) {

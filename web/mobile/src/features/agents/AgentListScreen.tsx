@@ -210,7 +210,7 @@ export const AgentListScreen = ({
                 actions={
                     <>
                         {projectEmpty ? null : (
-                            <HowThisWorksButton guide="agents" className="max-sm:hidden" />
+                            <HowThisWorksButton guide="agents" className="max-lg:hidden" />
                         )}
                         <AskBuilder
                             subject={ASK_SUBJECT}

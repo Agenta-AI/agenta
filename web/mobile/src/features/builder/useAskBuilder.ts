@@ -1,15 +1,13 @@
 import {useCallback, useMemo, useState} from "react"
 
+import {COMPACT_WINDOW_QUERY, useWindowMatch} from "@agenta/ui/hooks"
+import {useSystemBack} from "@agenta/ui/view-stack"
 import {useAtom} from "jotai"
 
 import {builderAskOpenAtom} from "./askPane"
 import {subjectKey, type BuilderSubject} from "./pageContext"
 
-/**
- * The Ask Builder state of a page about `subject`: whether its pane is open, a toggle for the
- * button or menu row, and the props of its `BuilderAskPane`. The state outlives a remount (the
- * title row moves at `lg`), not the page: another subject reads closed.
- */
+/** Ask Builder on a page about `subject`: open per subject, so it shows again when its page does. */
 export const useAskBuilder = (subject: BuilderSubject, workspaceId: string, projectId: string) => {
     const subjectId = subjectKey(subject)
     // Per project: a list subject ("skills") has the same key in every project.
@@ -25,12 +23,16 @@ export const useAskBuilder = (subject: BuilderSubject, workspaceId: string, proj
             setOpenKey((current) => (next ? key : current === key ? null : current)),
         [key, setOpenKey],
     )
-    // Only an open from the button or menu row takes the focus; a pane shown again does not (FORM-03).
+    // Only an open from the button or menu row takes the focus (FORM-03).
     const [clicked, setClicked] = useState(false)
     const toggle = useCallback(() => {
         setClicked(true)
         setOpen(!open)
     }, [open, setOpen])
+    // On a compact window the pane covers the page: Back closes it (LAYOUT-06).
+    const compact = useWindowMatch(COMPACT_WINDOW_QUERY)
+    const close = useCallback(() => setOpen(false), [setOpen])
+    useSystemBack(compact && open ? 1 : 0, "panel", close)
     return {
         open,
         toggle,

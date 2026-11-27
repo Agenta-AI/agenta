@@ -27,7 +27,7 @@ export type BuilderSubject =
 export interface PageContext {
     /** What the chat is about (v2). A v1 line has no subject: its agent is the subject. */
     subject?: BuilderSubject
-    /** The agent of the screen: the agent subject, or the agent an automation runs. */
+    /** The agent of the screen, sent with an agent subject. */
     agent?: {id: string; name: string}
     /** The part of the page, while the page has one to give. */
     page?: PagePart

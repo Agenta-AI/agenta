@@ -315,7 +315,7 @@ export const AutomationListScreen = ({
                     <>
                         {/* Hidden on a phone, where the title needs the width. */}
                         {projectEmpty ? null : (
-                            <HowThisWorksButton guide="automations" className="max-sm:hidden" />
+                            <HowThisWorksButton guide="automations" className="max-lg:hidden" />
                         )}
                         <AskBuilder
                             subject={ASK_SUBJECT}

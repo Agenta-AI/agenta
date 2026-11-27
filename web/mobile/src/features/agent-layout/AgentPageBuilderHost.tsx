@@ -1,4 +1,4 @@
-import {createContext, useCallback, useContext, useMemo, useState, type ReactNode} from "react"
+import {createContext, useCallback, useContext, useMemo, type ReactNode} from "react"
 
 import {userAtom} from "@agenta/shared/state"
 import {useMediaQuery} from "@agenta/ui/hooks"
@@ -13,6 +13,8 @@ import {
     PHONE_BELOW,
     type PanelContent,
 } from "./agentPanelState"
+
+const NO_WIDEN = () => {}
 
 /** Builder only: an agent page has no Files and no Configuration panel. */
 const AVAILABLE: Record<PanelContent, boolean> = {
@@ -58,13 +60,11 @@ export const AgentPageBuilderHost = ({
         agentPanelStateAtomFamily(panelStateKey(user?.id ?? "anonymous", projectId)),
     )
     const phone = !useMediaQuery(`(min-width: ${PHONE_BELOW}px)`)
-    const [wide, setWide] = useState(false)
     const open = state.content === "builder"
 
     const setOpen = useCallback(
         (next: boolean) => {
             setState({content: next ? "builder" : null})
-            setWide(false)
         },
         [setState],
     )
@@ -86,12 +86,13 @@ export const AgentPageBuilderHost = ({
             close,
             configTab: state.configTab,
             setConfigTab: (configTab) => setState({configTab}),
-            wide,
-            setWide,
+            // No configuration pane here, so it never widens.
+            wide: false,
+            setWide: NO_WIDEN,
             phone,
             available: AVAILABLE,
         }),
-        [open, setOpen, close, state.configTab, setState, wide, phone],
+        [open, setOpen, close, state.configTab, setState, phone],
     )
     const builder = useMemo<AgentPageBuilder>(
         () => ({agentId, workspaceId, projectId, open, setOpen}),

@@ -29,10 +29,7 @@ import {AskBuilderButton} from "../builder/AskBuilderButton"
 
 import {skillGithubUrl} from "./skillRoutes"
 
-/**
- * The skill page's actions: Ask Builder, Discard and Save while there are edits, then the ⋯ menu.
- * Below `lg` Ask Builder and Discard move into ⋯ (COMPACT-02).
- */
+/** Ask Builder, Discard and Save, then ⋯; below `lg` Ask Builder and Discard move into ⋯. */
 export const SkillPageActions = ({
     editable,
     dirty,

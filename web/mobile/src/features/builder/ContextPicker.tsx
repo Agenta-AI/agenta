@@ -2,7 +2,7 @@ import {useState, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
-import {SkeletonRows} from "@agenta/ui/composed"
+import {IconTile, SkeletonRows} from "@agenta/ui/composed"
 import {
     Command,
     CommandEmpty,
@@ -23,10 +23,7 @@ import {pickOptionsAtom, type PickOption} from "./pickOptions"
 import {LIST_COPY} from "./subjectCopy"
 import {subjectIcon} from "./subjectIcon"
 
-/**
- * The search popover behind a list page's context chip (ROW-03): the page's items, then "Ask about
- * all of them" as one more row while an item is picked.
- */
+/** The search popover behind a list page's context chip (ROW-03). */
 export const ContextPicker = ({
     list,
     picked,
@@ -77,7 +74,9 @@ export const ContextPicker = ({
                                             value={`${option.name}\u0000${option.id}`}
                                             onSelect={() => choose(option)}
                                         >
-                                            <Icon aria-hidden />
+                                            <IconTile size={20}>
+                                                <Icon aria-hidden />
+                                            </IconTile>
                                             <span className="truncate">{option.name}</span>
                                         </CommandItem>
                                     ))}

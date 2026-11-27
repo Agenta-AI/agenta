@@ -10,7 +10,7 @@ export const chipClass =
     "inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-[6px] bg-secondary px-2 text-meta leading-5 text-muted-foreground"
 
 /** What follows the agent name on the chip, or null when the page part names nothing more. */
-export const usePageLabel = () => {
+const usePageLabel = () => {
     const t = useT(builderContextCatalog)
     return (page: PagePart | undefined | null): string | null => {
         if (!page) return null
@@ -21,13 +21,10 @@ export const usePageLabel = () => {
 }
 
 /** The chip text: "Support triage · Charged twice for March", or the agent name alone. */
-export const chipText = (agentName: string, detail: string | null) =>
+const chipText = (agentName: string, detail: string | null) =>
     detail ? `${agentName} · ${detail}` : agentName
 
-/**
- * The chip and divider text of a subject and its page part: a picked item names itself; a list
- * reads "All skills"; an agent, skill or automation reads its name, then the page part.
- */
+/** The chip and divider text: a picked item, a list's "All …", or a name and its page part. */
 export const useContextText = () => {
     const t = useT(builderAskCatalog)
     const label = usePageLabel()
