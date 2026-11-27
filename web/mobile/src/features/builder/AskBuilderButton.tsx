@@ -10,6 +10,8 @@ export const AskBuilderButton = ({pressed, onClick}: {pressed: boolean; onClick:
         <Button
             variant="outline"
             aria-pressed={pressed}
+            // Open shows as the session header's pane toggles do (CONS-02, MICRO-05).
+            className={pressed ? "bg-accent text-foreground" : undefined}
             onClick={onClick}
             data-testid="ask-builder-button"
         >
