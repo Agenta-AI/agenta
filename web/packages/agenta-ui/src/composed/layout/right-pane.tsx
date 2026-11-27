@@ -356,13 +356,22 @@ export function RightPane({
     const dockedOpen = open && dockedShown
     const focusOnOpenRef = React.useRef(focusOnOpen)
     focusOnOpenRef.current = focusOnOpen
+    // Taken when the pane opens, before its content can move the focus (a composer that focuses itself).
+    React.useLayoutEffect(() => {
+        if (open) returnFocus.current = document.activeElement as HTMLElement | null
+    }, [open])
+    const wasDockedOpen = React.useRef(false)
     React.useEffect(() => {
+        const closed = wasDockedOpen.current && !dockedOpen
+        wasDockedOpen.current = dockedOpen
         if (dockedOpen) {
-            returnFocus.current = document.activeElement as HTMLElement | null
             if (focusOnOpenRef.current) asideRef.current?.focus({preventScroll: true})
             return
         }
-        if (node?.contains(document.activeElement)) {
+        if (!closed) return
+        // The content may already be gone when Close inside it unmounted it: focus is then on body.
+        const active = document.activeElement
+        if (node?.contains(active) || active === document.body) {
             returnFocus.current?.focus({preventScroll: true})
         }
         returnFocus.current = null
