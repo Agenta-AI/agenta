@@ -376,6 +376,20 @@ export function RightPane({
         }
         returnFocus.current = null
     }, [dockedOpen, node])
+    // A native listener: the content is a React portal, so its keys skip the aside's React handlers.
+    React.useEffect(() => {
+        const aside = asideRef.current
+        if (!dockedOpen || !aside) return
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== "Escape" || event.isComposing) return
+            // Decide after the content's own Escape listeners on document and window have run.
+            setTimeout(() => {
+                if (!event.defaultPrevented) onOpenChangeRef.current(false)
+            })
+        }
+        aside.addEventListener("keydown", onKeyDown)
+        return () => aside.removeEventListener("keydown", onKeyDown)
+    }, [dockedOpen])
 
     if (!node || (!open && !lingering)) return null
     const close = () => onOpenChange(false)
