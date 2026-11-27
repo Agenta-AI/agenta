@@ -35,6 +35,9 @@ import {useRouter} from "next/router"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {FeatureOnboarding} from "../education/FeatureOnboarding"
 import {HowThisWorksButton} from "../education/HowThisWorksButton"
+import {AskBuilder} from "../builder/AskBuilder"
+import type {BuilderSubject} from "../builder/pageContext"
+import {usePublishPickOptions} from "../builder/pickOptions"
 import {PageLayout} from "../page-layout/PageLayout"
 
 import {AutomationActionsMenu} from "./AutomationActionsMenu"
@@ -89,6 +92,8 @@ const WIDE_QUERY = "(min-width: 640px)"
 const WIDE_MIN_WIDTH = 690
 const NARROW_MIN_WIDTH = 300
 
+const ASK_SUBJECT: BuilderSubject = {kind: "automations"}
+
 /**
  * The shared `ListTable` rather than the `DataTable`: this table needs `minmax()`/`fr` columns,
  * no vertical rules and 13/14 row padding, which the `DataTable` fixed `<colgroup>` cannot express.
@@ -132,6 +137,13 @@ export const AutomationListScreen = ({
     )
     // The rows label from the same names the search matched on, so the two can never disagree.
     const {automations, isLoading, error, refetch, agentNames, agentsReady} = useAutomations(search)
+    usePublishPickOptions(
+        useMemo(
+            () => automations.map((automation) => ({id: automation.id, name: automation.name})),
+            [automations],
+        ),
+        isLoading,
+    )
 
     // The menu's Agent row offers the same roster the rows label from, named the same way.
     const agents = useMemo(
@@ -305,6 +317,11 @@ export const AutomationListScreen = ({
                         {projectEmpty ? null : (
                             <HowThisWorksButton guide="automations" className="max-sm:hidden" />
                         )}
+                        <AskBuilder
+                            subject={ASK_SUBJECT}
+                            workspaceId={workspaceId}
+                            projectId={projectId}
+                        />
                         <Button onClick={() => void router.push(`${base}/automations/new`)}>
                             <Plus />
                             {t("automations.screens.newAutomation")}

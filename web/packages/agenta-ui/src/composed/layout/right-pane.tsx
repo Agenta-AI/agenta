@@ -294,6 +294,8 @@ export interface RightPaneProps {
      * with its page, so the page's own first field keeps the focus.
      */
     focusOnOpen?: boolean
+    /** The content draws its own header (Back or Close included); `title` only names the pane. */
+    headless?: boolean
 }
 
 /** Fills the right pane from anywhere under the host. Renders nothing while closed. */
@@ -304,6 +306,7 @@ export function RightPane({
     actions,
     children,
     focusOnOpen = true,
+    headless = false,
 }: RightPaneProps) {
     const host = React.useContext(RightPaneContext)
     const id = React.useId()
@@ -355,9 +358,8 @@ export function RightPane({
     focusOnOpenRef.current = focusOnOpen
     React.useEffect(() => {
         if (dockedOpen) {
-            if (!focusOnOpenRef.current) return
             returnFocus.current = document.activeElement as HTMLElement | null
-            asideRef.current?.focus({preventScroll: true})
+            if (focusOnOpenRef.current) asideRef.current?.focus({preventScroll: true})
             return
         }
         if (node?.contains(document.activeElement)) {
@@ -382,16 +384,19 @@ export function RightPane({
                     <aside
                         ref={asideRef}
                         tabIndex={-1}
-                        aria-labelledby={titleId}
+                        aria-labelledby={headless ? undefined : titleId}
+                        aria-label={headless && typeof title === "string" ? title : undefined}
                         className="flex min-h-0 flex-1 flex-col outline-none"
                     >
-                        <RightPaneHeader
-                            titleId={titleId}
-                            title={title}
-                            actions={actions}
-                            back={false}
-                            onClose={close}
-                        />
+                        {headless ? null : (
+                            <RightPaneHeader
+                                titleId={titleId}
+                                title={title}
+                                actions={actions}
+                                back={false}
+                                onClose={close}
+                            />
+                        )}
                         <ContentMount node={node} />
                     </aside>,
                     host.slot,
@@ -415,14 +420,16 @@ export function RightPane({
                     }
                 >
                     <SheetTitle className="sr-only">{title}</SheetTitle>
-                    <RightPaneHeader
-                        titleId={titleId}
-                        title={title}
-                        actions={actions}
-                        back={compact}
-                        onClose={close}
-                        overlay
-                    />
+                    {headless ? null : (
+                        <RightPaneHeader
+                            titleId={titleId}
+                            title={title}
+                            actions={actions}
+                            back={compact}
+                            onClose={close}
+                            overlay
+                        />
+                    )}
                     <ContentMount node={node} />
                 </SheetContent>
             </Sheet>

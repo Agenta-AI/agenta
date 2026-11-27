@@ -1,30 +1,29 @@
 // @vitest-environment jsdom
 //
-// The agent pages' right panel: the builder of the agent, full height beside the page. It shares
-// the stored panel state with the session screen and opens from the page header's Builder icon.
+// The agent pages' Builder: Ask Builder in the title row opens the agent's builder in the layout's
+// right pane. It shares the stored panel state with the session screen.
 import {act} from "react"
 
 import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-const media = vi.hoisted(() => ({width: 1440}))
-vi.mock("@agenta/ui/hooks", async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    useMediaQuery: (query: string) => media.width >= Number(/(\d+)px/.exec(query)?.[1] ?? 0),
-}))
 vi.mock("next/dynamic", () => ({
     default:
         () =>
-        ({agentId}: {agentId: string}) => <div data-testid="builder" data-agent={agentId} />,
+        ({subject, autoFocus}: {subject: {kind: string; id?: string}; autoFocus?: boolean}) => (
+            <div
+                data-testid="builder"
+                data-kind={subject.kind}
+                data-agent={subject.id}
+                data-autofocus={String(Boolean(autoFocus))}
+            />
+        ),
 }))
 
 vi.mock("@/features/nav/NavDrawer", () => ({NavDrawer: () => null}))
 
-import {
-    AgentPageBuilderHost,
-    useOpenAgentBuilder,
-} from "@/features/agent-layout/AgentPageBuilderHost"
+import {AgentPageBuilderHost} from "@/features/agent-layout/AgentPageBuilderHost"
 import {agentPanelStateAtomFamily, panelStateKey} from "@/features/agent-layout/agentPanelState"
 import {AgentBuilderButton} from "@/features/agent-pages/AgentBuilderButton"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
@@ -37,7 +36,6 @@ let root: Root
 beforeEach(() => {
     localStorage.clear()
     agentPanelStateAtomFamily.remove(KEY)
-    media.width = 1440
     host = document.createElement("div")
     document.body.append(host)
     root = createRoot(host)
@@ -47,22 +45,13 @@ afterEach(async () => {
     host.remove()
 })
 
-const BuilderIcon = () => {
-    const open = useOpenAgentBuilder()
-    return open ? (
-        <button type="button" data-testid="open-builder" onClick={open}>
-            Builder
-        </button>
-    ) : null
-}
-
 const render = async (store = createStore()) => {
     await act(async () =>
         root.render(
             <Provider store={store}>
                 <AgentPageBuilderHost agentId="agent-1" workspaceId="ws-1" projectId="proj-1">
                     <div data-testid="page">
-                        <BuilderIcon />
+                        <AgentBuilderButton />
                     </div>
                 </AgentPageBuilderHost>
             </Provider>,
@@ -70,99 +59,44 @@ const render = async (store = createStore()) => {
     )
     return store
 }
-const q = (id: string) => host.querySelector(`[data-testid="${id}"]`) as HTMLElement | null
-const frame = () => q("agent-panel")?.parentElement as HTMLElement
+// The pane's content is portalled out of the host, so look in the whole document.
+const q = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null
+const askButton = () => q("ask-builder-button") as HTMLButtonElement | null
 
-describe("the builder panel on an agent page", () => {
-    it("shows the page with the panel closed, and loads no builder", async () => {
+describe("Ask Builder on an agent page", () => {
+    it("shows the page with the pane closed, and loads no builder", async () => {
         await render()
         expect(q("page")).not.toBeNull()
-        expect(frame().className).toContain("hidden")
+        expect(askButton()?.textContent).toBe("Ask Builder")
+        expect(askButton()?.getAttribute("aria-pressed")).toBe("false")
         expect(q("builder")).toBeNull()
     })
 
-    it("opens the builder from the header icon, full height beside the page", async () => {
+    it("opens the agent's builder from Ask Builder and stores it as the open panel", async () => {
         const store = await render()
-        await act(async () => q("open-builder")?.click())
+        await act(async () => askButton()?.click())
+        expect(q("builder")?.getAttribute("data-kind")).toBe("agent")
         expect(q("builder")?.getAttribute("data-agent")).toBe("agent-1")
-        expect(frame().className).not.toContain("hidden")
-        expect(frame().className).toContain("h-full")
-        expect(frame().style.width).toBe("320px")
+        expect(q("builder")?.getAttribute("data-autofocus")).toBe("true")
+        expect(askButton()?.getAttribute("aria-pressed")).toBe("true")
         expect(store.get(agentPanelStateAtomFamily(KEY)).content).toBe("builder")
-        // A second click closes it; the chat stays mounted for the next open.
-        await act(async () => q("open-builder")?.click())
-        expect(frame().className).toContain("hidden")
-        expect(q("builder")).not.toBeNull()
+        await act(async () => askButton()?.click())
+        expect(store.get(agentPanelStateAtomFamily(KEY)).content).toBeNull()
     })
 
-    it("opens with the builder a session left open, at the stored width", async () => {
-        localStorage.setItem(KEY, JSON.stringify({content: "builder", width: 520}))
+    it("opens with the builder a session left open, without taking the focus", async () => {
+        localStorage.setItem(KEY, JSON.stringify({content: "builder"}))
         await render()
-        expect(q("builder")).not.toBeNull()
-        expect(frame().style.width).toBe("520px")
+        expect(q("builder")?.getAttribute("data-autofocus")).toBe("false")
     })
 
     it("shows nothing for a Files or Configuration panel left open in a session", async () => {
-        localStorage.setItem(KEY, JSON.stringify({content: "configuration", width: 520}))
+        localStorage.setItem(KEY, JSON.stringify({content: "configuration"}))
         await render()
-        expect(frame().className).toContain("hidden")
         expect(q("builder")).toBeNull()
     })
 
-    it("covers the page on a phone and makes the page inert", async () => {
-        localStorage.setItem(KEY, JSON.stringify({content: "builder"}))
-        media.width = 390
-        await render()
-        expect(frame().className).toContain("inset-0")
-        expect(q("page")?.parentElement?.hasAttribute("inert")).toBe(true)
-    })
-
-    it("lies over the page below its header under 1100 px", async () => {
-        localStorage.setItem(KEY, JSON.stringify({content: "builder"}))
-        media.width = 1000
-        await render()
-        expect(frame().className).toContain("absolute")
-        expect(frame().className).toContain("top-12")
-    })
-
-    it("closes on Escape from the resize edge too", async () => {
-        localStorage.setItem(KEY, JSON.stringify({content: "builder"}))
-        await render()
-        await act(async () => {
-            host.querySelector("[role=separator]")?.dispatchEvent(
-                new KeyboardEvent("keydown", {key: "Escape", bubbles: true}),
-            )
-        })
-        expect(frame().className).toContain("hidden")
-    })
-
-    it("closes on Escape", async () => {
-        localStorage.setItem(KEY, JSON.stringify({content: "builder"}))
-        await render()
-        await act(async () => {
-            q("agent-panel")?.dispatchEvent(
-                new KeyboardEvent("keydown", {key: "Escape", bubbles: true}),
-            )
-        })
-        expect(frame().className).toContain("hidden")
-    })
-
-    it("gives an agent page's Builder button the host's builder, with no prop from the page", async () => {
-        await act(async () =>
-            root.render(
-                <Provider store={createStore()}>
-                    <AgentPageBuilderHost agentId="agent-1" workspaceId="ws-1" projectId="proj-1">
-                        <AgentBuilderButton />
-                    </AgentPageBuilderHost>
-                </Provider>,
-            ),
-        )
-        const button = [...host.querySelectorAll("button")].find((b) => b.textContent === "Builder")
-        await act(async () => button?.click())
-        expect(q("builder")).not.toBeNull()
-    })
-
-    it("draws no Builder button outside an agent page", async () => {
+    it("draws no Ask Builder outside an agent page", async () => {
         await act(async () => root.render(<AgentBuilderButton />))
         expect(host.querySelector("button")).toBeNull()
     })

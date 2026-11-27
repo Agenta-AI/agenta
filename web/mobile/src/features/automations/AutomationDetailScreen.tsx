@@ -33,6 +33,8 @@ import {useBindProjectContext} from "../context/useBindProjectContext"
 import {AppShell} from "../nav/AppShell"
 import {PageBackBar} from "../page-layout/PageBackBar"
 import {PageBackControl} from "../page-layout/PageBackControl"
+import {AskBuilder} from "../builder/AskBuilder"
+import {usePublishPageDraft} from "../builder/pageDraft"
 import {PageLayout} from "../page-layout/PageLayout"
 import {useConfirmModal} from "../settings/useConfirmModal"
 
@@ -83,6 +85,8 @@ export const AutomationDetailScreen = ({
         discard,
         save,
     } = useAutomationEditor(automationId)
+
+    usePublishPageDraft(dirty)
 
     // One modal for both questions this screen can ask (leave without saving, delete) would mean
     // one of them waiting on the other; the menu owns its own.
@@ -261,6 +265,15 @@ export const AutomationDetailScreen = ({
                         // Run now is a page action: in the title row beside the menu, at its
                         // height and on the column's right edge (the compact bar on a phone).
                         <>
+                            <AskBuilder
+                                subject={{
+                                    kind: "automation",
+                                    id: automation.id,
+                                    name: automation.name,
+                                }}
+                                workspaceId={workspaceId}
+                                projectId={projectId}
+                            />
                             {runNow}
                             <AutomationActionsMenu
                                 automation={automation}

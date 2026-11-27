@@ -8,6 +8,7 @@ import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {
     builderChatsKey,
+    linkedAgentIdOf,
     readBuilderChats,
     rememberBuilderChat,
 } from "@/features/builder/builderChatLink"
@@ -17,6 +18,8 @@ import {
     parseContextLine,
     parseSentContextLine,
     resolvePagePart,
+    subjectKey,
+    subjectOf,
     withContextLine,
     type PageContext,
 } from "@/features/builder/pageContext"
@@ -59,7 +62,7 @@ describe("the context line", () => {
         const context = {...onSession, agent: {id: "a", name: "Two\nlines"}}
         const text = withContextLine(context, "hi")
         expect(text.split("\n\n")[0].includes("\n")).toBe(false)
-        expect(parseContextLine(text, "hi")?.agent.name).toBe("Two\nlines")
+        expect(parseContextLine(text, "hi")?.agent?.name).toBe("Two\nlines")
     })
 
     it("reads only the part before the typed words", () => {
@@ -71,7 +74,8 @@ describe("the context line", () => {
     })
 
     it("treats an unknown version or a broken line as no context", () => {
-        expect(parseContextLine(`[agenta page context v2] {}\n\nhi`, "hi")).toBeNull()
+        expect(parseContextLine(`[agenta page context v3] {}\n\nhi`, "hi")).toBeNull()
+        expect(parseContextLine(`${CONTEXT_LINE_PREFIX} {}\n\nhi`, "hi")).toBeNull()
         expect(parseContextLine(`${CONTEXT_LINE_PREFIX} {oops\n\nhi`, "hi")).toBeNull()
         expect(parseContextLine("hi", "hi")).toBeNull()
     })
@@ -212,5 +216,57 @@ describe("the sent context line", () => {
 
     it("finds no line in a message with none", () => {
         expect(parseSentContextLine("Hello\n\nthere", "there")).toBeNull()
+    })
+})
+
+describe("the subject of a builder chat (Ask Builder)", () => {
+    afterEach(() => window.localStorage.clear())
+
+    const skill: PageContext = {
+        subject: {kind: "skill", id: "skill-1", name: "ticket-triage"},
+        has_unsaved_draft: true,
+    }
+    const skillsList: PageContext = {
+        subject: {kind: "skills"},
+        page: {kind: "pick", item: {kind: "skill", id: "skill-2", name: "refunds"}},
+        has_unsaved_draft: false,
+    }
+
+    it("round-trips a skill subject and a list subject with a picked item", () => {
+        expect(parseContextLine(withContextLine(skill, "Shorter"), "Shorter")).toEqual(skill)
+        expect(parseContextLine(withContextLine(skillsList, "Merge"), "Merge")).toEqual(skillsList)
+    })
+
+    it("still reads a v1 line, whose agent is the subject", () => {
+        const line = `[agenta page context v1] ${JSON.stringify({agent, has_unsaved_draft: false})}`
+        const parsed = parseContextLine(`${line}\n\nHi`, "Hi")
+        expect(parsed).toEqual({agent, has_unsaved_draft: false})
+        expect(subjectOf(parsed!)).toEqual({kind: "agent", ...agent})
+    })
+
+    it("refuses a v1 line with no agent, and a subject of an unknown kind", () => {
+        const noAgent = `[agenta page context v1] ${JSON.stringify(skill)}`
+        expect(parseContextLine(`${noAgent}\n\nHi`, "Hi")).toBeNull()
+        const unknown = `${CONTEXT_LINE_PREFIX} ${JSON.stringify({subject: {kind: "planet"}})}`
+        expect(parseContextLine(`${unknown}\n\nHi`, "Hi")).toBeNull()
+    })
+
+    it("keys an agent by its bare id, an item by kind and id, a list by its name", () => {
+        expect(subjectKey({kind: "agent", id: "a1", name: "A"})).toBe("a1")
+        expect(subjectKey({kind: "skill", id: "s1", name: "S"})).toBe("skill:s1")
+        expect(subjectKey({kind: "automations"})).toBe("automations")
+        expect(
+            pagePartKey({kind: "pick", item: {kind: "session", id: "c1", name: "Refund"}}),
+        ).toBe("pick:session:c1")
+    })
+
+    it("links a chat about a skill or a list without naming an agent for it", () => {
+        rememberBuilderChat("u1", "p1", "skill:s1", "chat-s")
+        rememberBuilderChat("u1", "p1", "skills", "chat-l")
+        rememberBuilderChat("u1", "p1", "agent-1", "chat-a")
+        expect(readBuilderChats("u1", "p1", "skill:s1")).toEqual(["chat-s"])
+        expect(linkedAgentIdOf("u1", "p1", "chat-s")).toBeNull()
+        expect(linkedAgentIdOf("u1", "p1", "chat-l")).toBeNull()
+        expect(linkedAgentIdOf("u1", "p1", "chat-a")).toBe("agent-1")
     })
 })

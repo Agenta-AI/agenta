@@ -105,6 +105,7 @@ export const BuilderPageChat = ({
             if (rememberBuilderChat(userId, projectId, chipAgent.id, sessionId))
                 bumpLinkVersion((version) => version + 1)
             const context: PageContext = {
+                subject: {kind: "agent", id: chipAgent.id, name: chipAgent.name},
                 agent: {id: chipAgent.id, name: chipAgent.name},
                 has_unsaved_draft: store.get(viewFormDirtyAtom),
             }

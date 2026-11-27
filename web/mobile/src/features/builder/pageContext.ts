@@ -7,6 +7,17 @@ import {atom, useSetAtom} from "jotai"
 
 import type {ConfigTab} from "../agent-layout/agentPanelState"
 
+/** The lists the builder can be asked about as a whole. */
+export type BuilderListKind = "skills" | "automations" | "agents" | "sessions" | "connections"
+
+/** The kinds of one item that a list page lets the person pick. */
+export type BuilderItemKind = "skill" | "automation" | "agent" | "session"
+
+/** What a builder chat is about: one agent, skill or automation, or a whole list. */
+export type BuilderSubject =
+    | {kind: "agent" | "skill" | "automation"; id: string; name: string}
+    | {kind: BuilderListKind}
+
 /**
  * The page context of a builder message (design D13, shared contract SC5): what the person looks
  * at when they press Send. Ids, keys and short names only, never content. The model reads it as
@@ -14,8 +25,10 @@ import type {ConfigTab} from "../agent-layout/agentPanelState"
  * (`metadata.display_content`).
  */
 export interface PageContext {
-    /** The agent of the screen. Always sent. */
-    agent: {id: string; name: string}
+    /** What the chat is about (v2). A v1 line has no subject: its agent is the subject. */
+    subject?: BuilderSubject
+    /** The agent of the screen: the agent subject, or the agent an automation runs. */
+    agent?: {id: string; name: string}
     /** The part of the page, while the page has one to give. */
     page?: PagePart
     /** An open view form has edits that are not applied to the agent yet. */
@@ -38,13 +51,34 @@ export interface SessionPagePart {
     session: {id: string; name?: string}
 }
 
-export type PagePart = ConfigurationPagePart | SessionPagePart
+/** One item the person picked in the context chip of a list page. */
+export interface PickedPagePart {
+    kind: "pick"
+    item: {kind: BuilderItemKind; id: string; name: string}
+}
+
+export type PagePart = ConfigurationPagePart | SessionPagePart | PickedPagePart
+
+/** The subject of a builder chat as a key: an agent keeps its bare id, as the chat links do. */
+export const subjectKey = (subject: BuilderSubject): string =>
+    subject.kind === "agent"
+        ? subject.id
+        : "id" in subject
+          ? `${subject.kind}:${subject.id}`
+          : subject.kind
+
+/** The subject of a stored context: its own, else the agent of a v1 line. */
+export const subjectOf = (context: PageContext): BuilderSubject | null =>
+    context.subject ?? (context.agent ? {kind: "agent", ...context.agent} : null)
 
 /**
  * The page part, written by the page that shows it (the Configuration page writes its tab and
  * open item). The builder reads it when a message is sent; no prop carries it into the builder.
  */
 export const pageContextAtom = atom<ConfigurationPagePart | null>(null)
+
+/** The item picked in the context chip of a list page; the builder clears it per subject. */
+export const pickedPagePartAtom = atom<PickedPagePart | null>(null)
 
 /** Publishes the page part while the page that calls it is mounted and `page` is not null. */
 export const usePublishPageContext = (page: ConfigurationPagePart | null) => {
@@ -74,7 +108,7 @@ export interface PageSessionState {
  * shows. A new session with no row yet gives none; a session whose row loads gives its id only.
  */
 export const resolvePagePart = (
-    configuration: ConfigurationPagePart | null,
+    configuration: ConfigurationPagePart | PickedPagePart | null,
     session: PageSessionState | null,
 ): PagePart | null => {
     if (configuration) return configuration
@@ -89,6 +123,7 @@ export const resolvePagePart = (
 export const pagePartKey = (page: PagePart | null): string | null => {
     if (!page) return null
     if (page.kind === "session") return `session:${page.session.id}`
+    if (page.kind === "pick") return `pick:${page.item.kind}:${page.item.id}`
     return `configuration:${page.tab}:${page.item ? `${page.item.list}:${page.item.key}` : ""}`
 }
 
@@ -96,7 +131,10 @@ export const pagePartKey = (page: PagePart | null): string | null => {
  * The fixed start of the context line, with its format version. The line is the prefix, one
  * space and the context as JSON (JSON keeps any name on one line).
  */
-export const CONTEXT_LINE_PREFIX = "[agenta page context v1]"
+export const CONTEXT_LINE_PREFIX = "[agenta page context v2]"
+
+/** The prefix of the first format: always an agent, never a subject. Read, never written. */
+const CONTEXT_LINE_PREFIX_V1 = "[agenta page context v1]"
 
 /** The text the model reads: the context line, a blank line, then the person's words. */
 export const withContextLine = (context: PageContext, text: string): string =>
@@ -114,19 +152,41 @@ export const parseContextLine = (text: string, displayContent: string): PageCont
     if (!text.endsWith(displayContent)) return null
     const head = text.slice(0, text.length - displayContent.length)
     const line = head.endsWith("\n\n") ? head.slice(0, -2) : null
-    if (!line?.startsWith(`${CONTEXT_LINE_PREFIX} `) || line.includes("\n")) return null
+    if (!line || line.includes("\n")) return null
+    const prefix = [CONTEXT_LINE_PREFIX, CONTEXT_LINE_PREFIX_V1].find((known) =>
+        line.startsWith(`${known} `),
+    )
+    if (!prefix) return null
     let value: unknown
     try {
-        value = JSON.parse(line.slice(CONTEXT_LINE_PREFIX.length + 1))
+        value = JSON.parse(line.slice(prefix.length + 1))
     } catch {
         return null
     }
-    if (!isRecord(value) || !isRecord(value.agent)) return null
-    const {id, name} = value.agent
-    if (typeof id !== "string" || typeof name !== "string") return null
-    // A page part of a shape this browser does not know is dropped; the agent part stays.
-    const {page, ...rest} = value
-    return (isPagePart(page) ? {...rest, page} : rest) as unknown as PageContext
+    if (!isRecord(value)) return null
+    const agent = isNamedRef(value.agent) ? value.agent : undefined
+    const subject = isSubject(value.subject) ? value.subject : undefined
+    // v1 always names the agent; v2 names the subject, the agent, or both.
+    if (prefix === CONTEXT_LINE_PREFIX_V1 ? !agent : !agent && !subject) return null
+    // A page part of a shape this browser does not know is dropped; the rest stays.
+    return {
+        ...(subject ? {subject} : {}),
+        ...(agent ? {agent} : {}),
+        ...(isPagePart(value.page) ? {page: value.page} : {}),
+        has_unsaved_draft: value.has_unsaved_draft === true,
+    }
+}
+
+const isNamedRef = (value: unknown): value is {id: string; name: string} =>
+    isRecord(value) && typeof value.id === "string" && typeof value.name === "string"
+
+const LIST_KINDS: readonly string[] = ["skills", "automations", "agents", "sessions", "connections"]
+const ITEM_KINDS: readonly string[] = ["skill", "automation", "agent", "session"]
+
+const isSubject = (value: unknown): value is BuilderSubject => {
+    if (!isRecord(value) || typeof value.kind !== "string") return false
+    if (LIST_KINDS.includes(value.kind)) return true
+    return ["agent", "skill", "automation"].includes(value.kind) && isNamedRef(value)
 }
 
 const isPagePart = (page: unknown): page is PagePart => {
@@ -136,6 +196,12 @@ const isPagePart = (page: unknown): page is PagePart => {
             isRecord(page.session) &&
             typeof page.session.id === "string" &&
             (page.session.name === undefined || typeof page.session.name === "string")
+        )
+    if (page.kind === "pick")
+        return (
+            isNamedRef(page.item) &&
+            typeof page.item.kind === "string" &&
+            ITEM_KINDS.includes(page.item.kind)
         )
     if (page.kind !== "configuration" || typeof page.tab !== "string") return false
     if (page.item === undefined) return true

@@ -22,6 +22,9 @@ import {startBlankSession} from "../chat/useStartBlankSession"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {FeatureOnboarding} from "../education/FeatureOnboarding"
 import {HowThisWorksButton} from "../education/HowThisWorksButton"
+import {AskBuilder} from "../builder/AskBuilder"
+import type {BuilderSubject} from "../builder/pageContext"
+import {usePublishPickOptions} from "../builder/pickOptions"
 import {PageLayout} from "../page-layout/PageLayout"
 
 import {AgentFilterMenu} from "./AgentFilterMenu"
@@ -40,6 +43,8 @@ import {useAgentOwners} from "./useAgentOwners"
 import {useAgentRowActions} from "./useAgentRowActions"
 import {useArchivedAgents} from "./useArchivedAgents"
 import {useNewAgentAction} from "./useNewAgentAction"
+
+const ASK_SUBJECT: BuilderSubject = {kind: "agents"}
 
 /**
  * The full agent roster — where the nav's Agents entry lands. It uses the shared agent kebab, so
@@ -82,6 +87,17 @@ export const AgentListScreen = ({
     // can from an id alone. An id outside it is a former member.
     const {owners, ownerNames} = useAgentOwners()
     const me = useAtomValue(userAtom)
+    usePublishPickOptions(
+        useMemo(
+            () =>
+                (query.data ?? []).map((agent) => ({
+                    id: agent.id,
+                    name: agent.name || agent.slug || "",
+                })),
+            [query.data],
+        ),
+        query.isPending,
+    )
 
     // This list is already resolved client-side, so the term filters it in place — no refetch.
     // Matched on the WORKFLOW, not on the row: the shared rule reads the slug too, and the row
@@ -196,6 +212,11 @@ export const AgentListScreen = ({
                         {projectEmpty ? null : (
                             <HowThisWorksButton guide="agents" className="max-sm:hidden" />
                         )}
+                        <AskBuilder
+                            subject={ASK_SUBJECT}
+                            workspaceId={workspaceId}
+                            projectId={projectId}
+                        />
                         <NewAgentAction newAgent={newAgent} base={base} align="end" />
                     </>
                 }
