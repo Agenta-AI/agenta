@@ -67,7 +67,7 @@ describe("Ask Builder on an agent page", () => {
     it("shows the page with the pane closed, and loads no builder", async () => {
         await render()
         expect(q("page")).not.toBeNull()
-        expect(askButton()?.textContent).toBe("Ask Builder")
+        expect(askButton()?.textContent).toBe("Ask")
         expect(askButton()?.getAttribute("aria-pressed")).toBe("false")
         expect(q("builder")).toBeNull()
     })
