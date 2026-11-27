@@ -1,4 +1,4 @@
-import {useCallback, useMemo} from "react"
+import {useCallback, useMemo, useState} from "react"
 
 import {useAtom} from "jotai"
 
@@ -25,10 +25,22 @@ export const useAskBuilder = (subject: BuilderSubject, workspaceId: string, proj
             setOpenKey((current) => (next ? key : current === key ? null : current)),
         [key, setOpenKey],
     )
-    const toggle = useCallback(() => setOpen(!open), [open, setOpen])
+    // Only an open from the button or menu row takes the focus; a pane shown again does not (FORM-03).
+    const [clicked, setClicked] = useState(false)
+    const toggle = useCallback(() => {
+        setClicked(true)
+        setOpen(!open)
+    }, [open, setOpen])
     return {
         open,
         toggle,
-        pane: {open, onOpenChange: setOpen, subject: stable, workspaceId, projectId},
+        pane: {
+            open,
+            onOpenChange: setOpen,
+            subject: stable,
+            workspaceId,
+            projectId,
+            autoFocus: clicked,
+        },
     }
 }
