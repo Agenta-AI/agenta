@@ -15,8 +15,8 @@
  * // Get annotation steps (evaluators)
  * const steps = useAtomValue(evaluationRunMolecule.selectors.annotationSteps(runId))
  *
- * // Get evaluator workflow IDs from annotation step references
- * const ids = useAtomValue(evaluationRunMolecule.selectors.evaluatorIds(runId))
+ * // Get evaluator revision IDs from annotation step references
+ * const ids = useAtomValue(evaluationRunMolecule.selectors.evaluatorRevisionIds(runId))
  * ```
  *
  * @packageDocumentation
@@ -158,6 +158,21 @@ export {
     type ChartMetric,
     type MetricsChartModel,
     type MetricsChartRun,
+    // One evaluator on one test case: the result row and the drawer header count
+    assertionSummary,
+    EVALUATOR_ROW_INLINE_LIMIT,
+    metricKindOfValue,
+    sortEvaluatorResults,
+    summarizeEvaluatorResult,
+    type AssertionSummaryValue,
+    type EvaluatorResultInline,
+    type EvaluatorResultMetric,
+    type EvaluatorResultMetricInput,
+    type EvaluatorResultState,
+    type EvaluatorResultSummary,
+    // Human evaluators show apart: the one origin test
+    isHumanOrigin,
+    splitByOrigin,
     findScenarioTraceResult,
     buildQuerySlug,
     formatQueryFiltering,
