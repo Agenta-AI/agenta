@@ -439,6 +439,7 @@ afterEach(() => {
     host.remove()
     vi.useRealTimers()
     vi.unstubAllGlobals()
+    window.localStorage.clear()
 })
 
 describe("Annotate panel in the test case drawer", () => {
@@ -1004,6 +1005,39 @@ describe("Annotate panel in the test case drawer", () => {
                 edge?.dispatchEvent(new KeyboardEvent("keydown", {key: "Home", bubbles: true}))
             })
             expect(pane()).toBe("320px")
+            // The width is kept per browser: the next drawer opens at the last width.
+            expect(window.localStorage.getItem("agenta:evaluation-run:annotate-panel-width")).toBe(
+                "320",
+            )
+        } finally {
+            rect.mockRestore()
+        }
+    })
+
+    it("At lg the panel opens at the width kept from the last drag", async () => {
+        window.localStorage.setItem("agenta:evaluation-run:annotate-panel-width", "450")
+        vi.stubGlobal("matchMedia", (query: string) => ({
+            matches: query === "(min-width: 1024px)",
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+        }))
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe() {}
+                disconnect() {}
+            },
+        )
+        const rect = vi
+            .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+            .mockImplementation(() => ({width: 1100, left: 0, right: 1100}) as DOMRect)
+        try {
+            await mount()
+            await press("Annotate")
+            expect(
+                dialog().querySelector<HTMLElement>('[data-slot="split-pane-pane"]')?.style
+                    .flexBasis,
+            ).toBe("450px")
         } finally {
             rect.mockRestore()
         }

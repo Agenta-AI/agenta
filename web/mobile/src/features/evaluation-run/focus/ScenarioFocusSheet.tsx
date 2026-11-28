@@ -23,6 +23,7 @@ import dynamic from "next/dynamic"
 
 import {chatProseClassName, markdownIcons} from "@/features/chat/AssistantMarkdown"
 import {useProjectPermission} from "@/features/context/useProjectPermission"
+import {readStoredSize, writeStoredSize} from "@/lib/storedSize"
 
 import {isFailedStatus, type ScenarioRow} from "../scenarios/scenarioColumns"
 import {ScenariosLoadMoreError} from "../scenarios/states/ScenariosLoadMoreError"
@@ -142,6 +143,8 @@ const ScenarioFocusContent = ({
 const PANEL_WIDTH = 380
 const PANEL_MIN = 320
 const PANEL_MAX = 560
+/** The panel width the user dragged to, kept per browser. */
+const PANEL_WIDTH_KEY = "agenta:evaluation-run:annotate-panel-width"
 /** Tailwind's \`lg\`: the panel sits beside the drawer content from here up. */
 const BESIDE_QUERY = "(min-width: 1024px)"
 
@@ -225,7 +228,9 @@ export const ScenarioFocusSheet = ({
     const canEditTestsets = useProjectPermission(projectId, "edit_testsets")
     const [panel, setPanel] = useState<{focusJudge: string | null} | null>(null)
     const beside = useMediaQuery(BESIDE_QUERY)
-    const [panelWidth, setPanelWidth] = useState(PANEL_WIDTH)
+    const [panelWidth, setPanelWidth] = useState(
+        () => readStoredSize(PANEL_WIDTH_KEY) ?? PANEL_WIDTH,
+    )
     const {human, notHuman} = useMemo(() => splitByOrigin(results), [results])
     const judges = useMemo(
         () =>
@@ -451,6 +456,7 @@ export const ScenarioFocusSheet = ({
                         barHidden={!(panel && current)}
                         resizable={Boolean(panel && current)}
                         onResize={(size) => setPanelWidth(size)}
+                        onResizeEnd={(size) => writeStoredSize(PANEL_WIDTH_KEY, size)}
                         pane={annotatePanel}
                         fill={content}
                     />
