@@ -116,6 +116,13 @@ export {
     type RunTilesInput,
 } from "./evaluatorRows"
 export {
+    buildMetricsChart,
+    defaultChartSelection,
+    type ChartMetric,
+    type MetricsChartModel,
+    type MetricsChartRun,
+} from "./metricsChart"
+export {
     assertionSummary,
     EVALUATOR_ROW_INLINE_LIMIT,
     metricKindOfValue,
