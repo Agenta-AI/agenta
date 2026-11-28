@@ -1,5 +1,6 @@
 import {useMemo} from "react"
 
+import {workflowLatestRevisionQueryAtomFamily} from "@agenta/entities/workflow"
 import {useT, type CatalogKey} from "@agenta/i18n"
 import drawerCatalog from "@agenta/i18n/catalogs/observabilityUi.traceDrawer"
 import {useEvaluatorNavigation} from "@agenta/observability/traceDrawer"
@@ -30,12 +31,50 @@ interface ReferenceEntry extends Record<string, unknown> {
     slug?: string
 }
 
+/**
+ * One evaluator chip. Its link opens the evaluator playground, which needs a revision id: the
+ * span's own evaluator revision when it names one, else the evaluator's latest revision (resolved
+ * the same way as `EvaluatorDetailsPopover`). The chip has no link while the latest resolves.
+ */
+const EvaluatorReference = ({
+    id,
+    slug,
+    revisionId,
+}: {
+    id?: string
+    slug?: string
+    revisionId?: string
+}) => {
+    const {EvaluatorReferenceLabel} = getTraceDrawerReferences()
+    const projectId = useAtomValue(projectIdAtom)
+    const {buildEvaluatorTarget} = useEvaluatorNavigation()
+    const latestRevisionId =
+        useAtomValue(workflowLatestRevisionQueryAtomFamily(revisionId ? "" : (id ?? ""))).data
+            ?.id ?? null
+    const playgroundRevisionId = revisionId || latestRevisionId
+
+    return (
+        <EvaluatorReferenceLabel
+            evaluatorId={id}
+            evaluatorSlug={slug}
+            projectId={projectId}
+            href={
+                playgroundRevisionId
+                    ? (buildEvaluatorTarget({id: playgroundRevisionId, slug})?.href ?? undefined)
+                    : undefined
+            }
+            label={slug}
+            openExternally
+            hovercardPlacement={HOVERCARD_PLACEMENT}
+        />
+    )
+}
+
 const TraceReferences = () => {
     const t = useT(drawerCatalog)
     const {
         ApplicationReferenceLabel,
         EnvironmentReferenceLabel,
-        EvaluatorReferenceLabel,
         TestsetTag,
         VariantReferenceLabel,
     } = getTraceDrawerReferences()
@@ -43,7 +82,6 @@ const TraceReferences = () => {
     const linksAndReferences = useAtomValue(linksAndReferencesAtom)
     const projectURL = useAtomValue(traceDrawerProjectURLAtom)
     const projectId = useAtomValue(projectIdAtom)
-    const {buildEvaluatorTarget} = useEvaluatorNavigation()
 
     // The store hands these back as unknown-valued bags; this component reads them as
     // identified references, so name that shape once instead of casting at every read.
@@ -72,6 +110,14 @@ const TraceReferences = () => {
             references.find((ref) => ref?.key === "workflow_revision"),
         [references],
     )
+
+    // The span's evaluator revision, used for the evaluator link. It belongs to the evaluator only
+    // when the span names one evaluator; with several, each link opens its evaluator's latest.
+    const evaluatorRevisionId = useMemo(() => {
+        const evaluators = references.filter((ref) => ref?.key === "evaluator")
+        if (evaluators.length !== 1) return undefined
+        return references.find((ref) => ref?.key === "evaluator_revision")?.id
+    }, [references])
 
     const groupedReferences = useMemo(() => {
         // Only kinds this panel can show, so a trace with none of them gets the empty state.
@@ -114,17 +160,7 @@ const TraceReferences = () => {
                     />
                 )
             case "evaluator":
-                return (
-                    <EvaluatorReferenceLabel
-                        evaluatorId={id}
-                        evaluatorSlug={slug}
-                        projectId={projectId}
-                        href={buildEvaluatorTarget({id, slug})?.href ?? undefined}
-                        label={slug}
-                        openExternally
-                        hovercardPlacement={HOVERCARD_PLACEMENT}
-                    />
-                )
+                return <EvaluatorReference id={id} slug={slug} revisionId={evaluatorRevisionId} />
             case "environment":
                 return (
                     <EnvironmentReferenceLabel
