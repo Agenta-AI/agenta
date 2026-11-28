@@ -220,7 +220,8 @@ const run =
                 })
                 data.mappings.push({
                     column: {kind: "annotation", name: "good"},
-                    step: {key: "app.reviewer-feedback", path: "attributes.ag.data.outputs.good"},
+                    // The path a human step maps (the metric row keeps the attributes.ag. key).
+                    step: {key: "app.reviewer-feedback", path: "data.outputs.good"},
                 })
             }
         }
