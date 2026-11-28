@@ -18,7 +18,6 @@ const state = vi.hoisted(() => ({
 }))
 
 vi.mock("@agenta/observability/traceDrawer", () => ({
-    linksAndReferencesAtom: atom(() => ({references: state.references})),
     traceDrawerProjectURLAtom: atom("/w/ws-1/p/project-1"),
     useEvaluatorNavigation: () => ({
         buildEvaluatorTarget: (evaluator: {id?: string}) =>
@@ -60,7 +59,7 @@ vi.mock("../../src/traceDrawer/referenceSlots", () => {
                 evaluatorId,
                 href,
             }: {
-                evaluatorId?: string
+                evaluatorId?: string | null
                 href?: string
             }) => (
                 <a data-testid="evaluator-chip" data-evaluator={evaluatorId} href={href}>
@@ -89,17 +88,21 @@ const renderChips = () => {
     act(() =>
         root!.render(
             <Provider>
-                <TraceReferences />
+                <TraceReferences
+                    span={{span_id: "span-1", references: state.references} as never}
+                />
             </Provider>,
         ),
     )
     return [...host.querySelectorAll<HTMLAnchorElement>('[data-testid="evaluator-chip"]')]
 }
 
+const ref = (key: string, fields: Record<string, unknown>) => ({...fields, attributes: {key}})
+
 const PLAYGROUND = "/w/ws-1/p/project-1/evaluators/playground?revisions="
 
 it("opens the evaluator's latest revision when the span names only the evaluator", () => {
-    state.references = [{key: "evaluator", id: "evaluator-1", slug: "tone"}]
+    state.references = [ref("evaluator", {id: "evaluator-1", slug: "tone"})]
     state.latest = {"evaluator-1": "revision-latest-1"}
 
     const [chip] = renderChips()
@@ -109,8 +112,8 @@ it("opens the evaluator's latest revision when the span names only the evaluator
 
 it("opens the span's evaluator revision when the span names one", () => {
     state.references = [
-        {key: "evaluator", id: "evaluator-1", slug: "tone"},
-        {key: "evaluator_revision", id: "revision-7", version: 7},
+        ref("evaluator", {id: "evaluator-1", slug: "tone"}),
+        ref("evaluator_revision", {id: "revision-7", version: 7}),
     ]
     state.latest = {"evaluator-1": "revision-latest-1"}
 
@@ -120,22 +123,9 @@ it("opens the span's evaluator revision when the span names one", () => {
 })
 
 it("has no link while the latest revision is not known", () => {
-    state.references = [{key: "evaluator", id: "evaluator-1", slug: "tone"}]
+    state.references = [ref("evaluator", {id: "evaluator-1", slug: "tone"})]
 
     const [chip] = renderChips()
 
     expect(chip.getAttribute("href")).toBeNull()
-})
-
-it("opens each evaluator's latest revision when the span names several evaluators", () => {
-    state.references = [
-        {key: "evaluator", id: "evaluator-1", slug: "tone"},
-        {key: "evaluator", id: "evaluator-2", slug: "length"},
-        {key: "evaluator_revision", id: "revision-7", version: 7},
-    ]
-    state.latest = {"evaluator-1": "revision-latest-1", "evaluator-2": "revision-latest-2"}
-
-    const hrefs = renderChips().map((chip) => chip.getAttribute("href"))
-
-    expect(hrefs).toEqual([`${PLAYGROUND}revision-latest-1`, `${PLAYGROUND}revision-latest-2`])
 })

@@ -164,6 +164,7 @@ export {
 export {
     environmentColors,
     StatusIndicator,
+    STATUS_TONE_TEXT_COLOR,
     type StatusIndicatorProps,
     type StatusTone,
     type QueryStatus,
@@ -267,6 +268,7 @@ export {
 // ============================================================================
 
 export {FormattedDate, type FormattedDateProps} from "./FormattedDate"
+export {BylineText, type BylineTextProps} from "./BylineText"
 
 // ============================================================================
 // AVATAR COMPONENTS
