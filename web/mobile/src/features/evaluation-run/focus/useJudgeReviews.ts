@@ -217,6 +217,7 @@ export function useJudgeReviewDrafts({
     testcaseId: string | null
 }) {
     const projectId = useAtomValue(projectIdAtom) ?? ""
+    const userId = useAtomValue(userAtom)?.id ?? null
     const queryClient = useQueryClient()
     // Drafts by judge result (its trace), not by judge: the judge is the same on every test case,
     // so a draft made on one test case never shows or saves on the next.
@@ -290,6 +291,28 @@ export function useJudgeReviewDrafts({
               })
             : await createAnnotation(projectId, payload)
         if (!saved) throw new Error(`The review of ${judge.name} was not saved`)
+        // The API stores a review a moment after it answers, so a read right away misses it. The
+        // saved review goes into this test case's reviews at once: the panel shows it, and the
+        // next answer on this judge updates it instead of saving a second review.
+        const review: JudgeReview = {
+            judgeTraceId: judge.traceId,
+            verdict: draft.verdict,
+            note: draft.note.trim() || null,
+            authorId: userId,
+            at: new Date().toISOString(),
+            annotation: saved,
+        }
+        const sameReview = (item: JudgeReview) =>
+            judgeTraceKey(item.judgeTraceId) === judgeTraceKey(judge.traceId) &&
+            item.authorId === userId
+        queryClient.setQueriesData<JudgeReview[]>(
+            {
+                queryKey: JUDGE_REVIEWS_QUERY_KEY,
+                predicate: (query) =>
+                    query.queryKey[2] !== "run" && query.queryKey.includes(judge.traceId),
+            },
+            (reviews) => [...(reviews ?? []).filter((item) => !sameReview(item)), review],
+        )
         const key = judge.traceId
         setEdits((prev) => {
             const {[key]: _saved, ...rest} = prev
@@ -305,7 +328,11 @@ export function useJudgeReviewDrafts({
         try {
             for (const judge of changed) await saveOne(judge)
         } finally {
-            await queryClient.invalidateQueries({queryKey: JUDGE_REVIEWS_QUERY_KEY})
+            // Read again on the next visit, not now: a read now would not have the new reviews.
+            await queryClient.invalidateQueries({
+                queryKey: JUDGE_REVIEWS_QUERY_KEY,
+                refetchType: "none",
+            })
         }
     }
 

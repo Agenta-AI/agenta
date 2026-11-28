@@ -649,6 +649,30 @@ describe("Annotate panel in the test case drawer", () => {
         expect(http.patch.mock.calls[0][0]).toContain("/simple/traces/review-u-me")
     })
 
+    it("A review saved a moment ago stays in the panel, and a new answer updates it", async () => {
+        // The API stores a review after it answers: the read right after the save still has none.
+        http.patch.mockImplementation(async (url: string, body: Record<string, unknown>) => {
+            posts.push({url, body})
+            const trace = (body as {annotation: Record<string, unknown>}).annotation
+            return {data: {count: 1, trace: {...trace, trace_id: "new", span_id: "new"}}}
+        })
+        await mount()
+        await press("Annotate")
+        await press("Disagree")
+        await press("Save")
+        await settle()
+        expect(creates()).toHaveLength(1)
+        const reviews = section("Evaluator results")
+        expect(reviews.textContent).toContain("1 of 1 failed reviewed")
+        expect(reviews.textContent).toContain("Corrected value")
+        expect(buttonNamed("Save").hasAttribute("disabled")).toBe(true)
+        await press("Agree")
+        await press("Save")
+        expect(creates()).toHaveLength(1)
+        expect(http.patch).toHaveBeenCalledTimes(1)
+        expect(http.patch.mock.calls[0][0]).toContain("/simple/traces/new")
+    })
+
     it("A judge result with no span id is reviewable; Save links the root span of its trace", async () => {
         await mount({answer: run({judgeSpan: false})})
         await press("Annotate")
