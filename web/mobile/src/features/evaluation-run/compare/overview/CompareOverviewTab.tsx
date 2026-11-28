@@ -13,6 +13,7 @@ import {useStore} from "jotai"
 import {runOverviewModel} from "../../overview/runOverviewModel"
 import {EvaluatorTableSkeleton} from "../../states/EvaluatorTableSkeleton"
 import {OverviewEmpty} from "../../states/OverviewEmpty"
+import {useCompareOrder} from "../useCompareOrder"
 
 import {CompareEvaluatorTable} from "./CompareEvaluatorTable"
 import {CompareSummaryTable, type CompareColumn} from "./CompareSummaryTable"
@@ -21,7 +22,8 @@ import {useCompareOverview} from "./useCompareOverview"
 /**
  * The Overview tab while runs are compared, in the shape of one run: the summary with one column
  * per run and the change of the newest run against the run before it, then one row per evaluator
- * with one line per run for each metric.
+ * with one line per run for each metric. Columns and lines follow the creation order of the runs,
+ * oldest first, so they are the same on every run page that opens the comparison.
  */
 export const CompareOverviewTab = ({
     runId,
@@ -30,8 +32,8 @@ export const CompareOverviewTab = ({
     runId: string
     compareIds: readonly string[]
 }) => {
-    const runIds = useMemo(() => [runId, ...compareIds], [runId, compareIds])
-    const runs = useCompareOverview(runIds)
+    const {order} = useCompareOrder(runId, compareIds)
+    const runs = useCompareOverview(order)
     const store = useStore()
 
     const {columns, summary, rows} = useMemo(() => {

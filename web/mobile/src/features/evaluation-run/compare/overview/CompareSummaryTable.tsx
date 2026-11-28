@@ -1,4 +1,5 @@
 import {
+    changeTone,
     formatTileAmount,
     TILE_MISSING,
     TILE_PENDING,
@@ -11,7 +12,7 @@ import runOverviewCatalog from "@agenta/i18n/catalogs/evaluations.runOverview"
 import {isFailureDetail, useRunTileText} from "../../overview/RunMetaTiles"
 import {compareColor} from "../compareColor"
 
-import {useChangeText} from "./useChangeText"
+import {CHANGE_TEXT, useChangeText} from "./useChangeText"
 
 /** A compared run's column: its color, its name, and its part in the change, if any. */
 export interface CompareColumn {
@@ -139,7 +140,9 @@ export const CompareSummaryTable = ({
                                 })}
                                 <td
                                     data-testid="compare-change"
-                                    className="px-3 py-2 text-right align-top tabular-nums text-muted-foreground"
+                                    className={`px-3 py-2 text-right align-top tabular-nums ${
+                                        CHANGE_TEXT[changeTone(row.change, row.better)]
+                                    }`}
                                 >
                                     {changeText(row.change, (value) =>
                                         formatTileAmount(row.id, value),

@@ -598,7 +598,7 @@ describe("compared overview", () => {
             [base, verbose, short].sort(),
         )
 
-        // One column per run in today's order, the newest run and the run before it named.
+        // One column per run in creation order, the newest run and the run before it named.
         const header = [...host.querySelectorAll("table thead th")].map((th) => th.textContent)
         expect(header).toEqual([
             "Summary",
@@ -653,6 +653,55 @@ describe("compared overview", () => {
         )
         // No metric cards.
         expect(host.querySelector('section[aria-label="Exact Match: Success"]')).toBeNull()
+    })
+
+    it("Gives each run one place and one color by creation order, whichever run page opens the comparison", async () => {
+        const older = addRun("Capitals: older", {
+            scenarios: [{id: "s1", testcase: "tc-1", success: false}],
+        })
+        const newer = addRun("Capitals: newer", {
+            scenarios: [{id: "s1", testcase: "tc-1", success: true}],
+        })
+        const columnsShown = () =>
+            [...host.querySelectorAll("table thead th")].map((th) => th.textContent)
+        const swatches = () =>
+            [...host.querySelectorAll<HTMLElement>("table thead th span[aria-hidden]")].map(
+                (swatch) => swatch.style.backgroundColor,
+            )
+        const lines = () =>
+            [
+                ...host.querySelectorAll(
+                    `[data-testid="metric-ev-1:${SUCCESS}"] [data-testid^="line-"]`,
+                ),
+            ].map((line) => line.getAttribute("data-testid"))
+        const chipColor = () =>
+            host.querySelector<HTMLElement>('[data-testid="compare-chip"] span[aria-hidden]')?.style
+                .backgroundColor
+        const pinColor = () =>
+            host.querySelector<SVGElement>('[data-testid="run-chip"] svg')?.style.color
+
+        for (const [page, other] of [
+            [newer, older],
+            [older, newer],
+        ]) {
+            await open(page, {compare: other})
+            await until(
+                () => columnsShown().includes("Capitals: newernewest") && lines().length === 2,
+                "compared overview shown",
+            )
+            // The same columns, colors and line order on both run pages: oldest first.
+            expect(columnsShown()).toEqual([
+                "Summary",
+                "Capitals: olderbefore",
+                "Capitals: newernewest",
+                "Change",
+            ])
+            expect(swatches()).toEqual(["var(--data-1)", "var(--data-2)"])
+            expect(lines()).toEqual([`line-${older}`, `line-${newer}`])
+            // The header chips use the same color for each run as the table.
+            expect(pinColor()).toBe(page === older ? "var(--data-1)" : "var(--data-2)")
+            expect(chipColor()).toBe(other === older ? "var(--data-1)" : "var(--data-2)")
+        }
     })
 
     it("A run page without ?compare= does not load the compared overview", async () => {

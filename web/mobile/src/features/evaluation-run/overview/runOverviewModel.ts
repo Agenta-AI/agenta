@@ -90,6 +90,7 @@ export function runOverviewModel({
         passed,
         metricsPending,
         failures,
+        failuresPending: scenarioMetrics.status === "pending",
     })
     return {rows, failures, tiles}
 }

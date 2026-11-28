@@ -3,6 +3,7 @@ import type {ReactNode} from "react"
 import {
     binaryCounts,
     categorySegments,
+    changeTone,
     format3Sig,
     formatMean,
     type CompareEvaluatorRow,
@@ -17,17 +18,9 @@ import {dataColor, percent} from "../../overview/MetricCell"
 import {compareColor} from "../compareColor"
 
 import {RunSwatch, type CompareColumn} from "./CompareSummaryTable"
-import {useChangeText} from "./useChangeText"
+import {CHANGE_BADGE, useChangeText} from "./useChangeText"
 
 const COLUMNS = "grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-[240px_minmax(0,1fr)]"
-
-const BADGE = {up: "success", down: "destructive", flat: "default"} as const
-
-const directionOf = (change: NonNullable<CompareRowMetric["change"]>) => {
-    const size =
-        change.kind === "points" ? change.points : change.kind === "difference" ? change.delta : 0
-    return size > 0 ? "up" : size < 0 ? "down" : "flat"
-}
 
 /** One run's line of a metric: a bar in the run's color, then the value. */
 const MetricLine = ({
@@ -130,7 +123,7 @@ const CompareMetricCell = ({
                 {metric.change ? (
                     <Badge
                         data-testid="compare-change"
-                        variant={BADGE[directionOf(metric.change)]}
+                        variant={CHANGE_BADGE[changeTone(metric.change, "higher")]}
                         className="tabular-nums"
                     >
                         {changeText(metric.change, (value) =>
@@ -156,13 +149,11 @@ export const CompareEvaluatorTable = ({
 }) => {
     const t = useT(runOverviewCatalog)
     return (
-        <div
-            role="table"
-            className="box-border overflow-hidden rounded-lg border border-solid border-border"
-        >
+        // No `overflow-hidden` on the frame: it would stop the header from sticking to the page.
+        <div role="table" className="box-border rounded-lg border border-solid border-border">
             <div
                 role="row"
-                className={`${COLUMNS} items-center bg-muted px-3 py-2 text-meta text-muted-foreground max-sm:hidden`}
+                className={`${COLUMNS} sticky top-0 z-sticky items-center rounded-t-lg border-0 border-b border-solid border-border-muted bg-muted px-3 py-2 text-meta text-muted-foreground max-sm:hidden`}
             >
                 <span role="columnheader">{t("evaluations.runOverview.evaluator")}</span>
                 <span role="columnheader">{t("evaluations.runOverview.metricsPerEvaluation")}</span>

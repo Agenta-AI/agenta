@@ -24,7 +24,7 @@ import type {
 /** One run of a comparison, with everything its summary column and its metric lines need. */
 export interface CompareRunOverview {
     runId: string
-    /** 0 for the base run, 1 to 4 for the compared runs: picks the run's color. */
+    /** The run's place in `runIds`, 0 to 4: picks the run's color. */
     slot: number
     header: RunHeader | null
     references: RunReferences | null

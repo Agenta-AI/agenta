@@ -1,6 +1,20 @@
-import {formatSigned, type CompareChange} from "@agenta/entities/evaluationRun"
+import {formatSigned, type CompareChange, type CompareTone} from "@agenta/entities/evaluationRun"
 import {useT} from "@agenta/i18n"
 import runOverviewCatalog from "@agenta/i18n/catalogs/evaluations.runOverview"
+
+/** A metric change as a `Badge`: green when better, red when worse (`changeTone`). */
+export const CHANGE_BADGE = {
+    better: "success",
+    worse: "destructive",
+    neutral: "default",
+} as const satisfies Record<CompareTone, string>
+
+/** A summary change as text in the same colors as the metric badges (`changeTone`). */
+export const CHANGE_TEXT = {
+    better: "text-success",
+    worse: "text-destructive",
+    neutral: "text-muted-foreground",
+} as const satisfies Record<CompareTone, string>
 
 /**
  * The text of a change: "+11 points", "−0.08", "no change", or "—" when a run has no value.

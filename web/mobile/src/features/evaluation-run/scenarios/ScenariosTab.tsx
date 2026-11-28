@@ -13,6 +13,7 @@ import {alignComparedRow} from "../compare/scenarios/alignComparedRow"
 import {CompareRowRun} from "../compare/scenarios/CompareRowRun"
 import {CompareScenarioMissing} from "../compare/scenarios/CompareScenarioMissing"
 import {useComparedScenarios} from "../compare/scenarios/useComparedScenarios"
+import {useCompareOrder} from "../compare/useCompareOrder"
 import {metricDisplayLabel} from "../metricLabel"
 
 import {ScenarioAnnotateButton} from "./ScenarioAnnotateButton"
@@ -123,6 +124,7 @@ export const ScenariosTab = ({
     })
 
     const comparing = compareIds.length > 0
+    const {slotOf} = useCompareOrder(runId, compareIds)
     const compared = useComparedScenarios(
         compareIds,
         Math.max(1, Math.ceil(rows.length / SCENARIOS_PAGE_SIZE)),
@@ -261,7 +263,7 @@ export const ScenariosTab = ({
                 }
                 renderRow={(entry) => {
                     const run = comparing ? (
-                        <CompareRowRun slot={entry.slot} name={entry.runName} />
+                        <CompareRowRun slot={slotOf(entry.runId)} name={entry.runName} />
                     ) : undefined
                     if (!entry.row) {
                         return (
@@ -296,7 +298,7 @@ export const ScenariosTab = ({
                 renderCard={(entry) => (
                     <>
                         {comparing ? (
-                            <CompareRowRun slot={entry.slot} name={entry.runName} />
+                            <CompareRowRun slot={slotOf(entry.runId)} name={entry.runName} />
                         ) : null}
                         {entry.row ? (
                             <ScenarioCard

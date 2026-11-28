@@ -84,6 +84,15 @@ describe("compare evaluator rows", () => {
         render(createElement(CompareEvaluatorTable, {rows, columns: COLUMNS}))
 
         expect(host.textContent).toContain("Metrics, one line per evaluation")
+        // The header stays at the top while the page scrolls through the rows; a frame with
+        // `overflow-hidden` would stop it.
+        const header = host.querySelector<HTMLElement>('[role="table"] > [role="row"]')
+        expect(header?.textContent).toContain("Evaluator")
+        expect(header?.className).toMatch(/\bsticky\b/)
+        expect(header?.className).toMatch(/\btop-0\b/)
+        expect(host.querySelector<HTMLElement>('[role="table"]')?.className).not.toContain(
+            "overflow-hidden",
+        )
         expect(lineTexts("success")).toEqual(["Capitals: v175% 3 of 4", "Capitals: v2100% 4 of 4"])
         expect(badgeOf("success")?.textContent).toBe("+25 points")
         expect(badgeOf("success")?.className).toContain("text-success")
@@ -126,19 +135,58 @@ describe("compare evaluator rows", () => {
 })
 
 describe("compare summary table", () => {
-    const tilesOf = (cost: number) =>
+    const tilesOf = (
+        cost: number,
+        {duration = 300, passed}: {duration?: number; passed?: [number, number]} = {},
+    ) =>
         runTiles({
             status: "success",
             online: false,
             invocation: [
                 invocationMetric("cost", {type: "numeric/continuous", count: 9, mean: cost}),
+                invocationMetric("duration", {
+                    type: "numeric/continuous",
+                    count: 9,
+                    mean: duration,
+                }),
             ],
-            binaryStats: [],
-            passed: {status: "unavailable"},
+            binaryStats: passed ? [binary(passed[0], passed[1])] : [],
+            passed: passed
+                ? {status: "ready", passed: passed[0], total: passed[0] + passed[1]}
+                : {status: "unavailable"},
             metricsPending: false,
         })
+    const changeOf = (id: string) =>
+        host.querySelector<HTMLElement>(
+            `[data-testid="compare-summary-${id}"] [data-testid="compare-change"]`,
+        )
 
-    it("Has no Passed row without a binary metric, and shows the change as plain text with the note", () => {
+    it("Colors a change as the metric badges do: more passed is better, more cost or duration is worse", () => {
+        render(
+            createElement(CompareSummaryTable, {
+                columns: COLUMNS,
+                rows: buildCompareSummaryRows(
+                    [
+                        tilesOf(0.006, {duration: 320, passed: [6, 3]}),
+                        tilesOf(0.004, {duration: 310, passed: [7, 2]}),
+                    ],
+                    ROLES,
+                ),
+            }),
+        )
+        // Passed went up: better, green.
+        expect(changeOf("passed")?.textContent).toBe("+11 points")
+        expect(changeOf("passed")?.className).toContain("text-success")
+        // Cost and duration went down: better, green too.
+        expect(changeOf("cost")?.textContent).toBe("−$0.002")
+        expect(changeOf("cost")?.className).toContain("text-success")
+        expect(changeOf("duration")?.className).toContain("text-success")
+        // The same count of test cases: no change, grey.
+        expect(changeOf("testCases")?.textContent).toBe("no change")
+        expect(changeOf("testCases")?.className).toContain("text-muted-foreground")
+    })
+
+    it("Has no Passed row without a binary metric, and shows a higher cost as worse with the note", () => {
         render(
             createElement(CompareSummaryTable, {
                 columns: COLUMNS,
@@ -152,7 +200,7 @@ describe("compare summary table", () => {
         expect(cost?.querySelector("th")?.textContent).toBe("Cost per test case")
         const change = cost?.querySelector<HTMLElement>('[data-testid="compare-change"]')
         expect(change?.textContent).toBe("+$0.002")
-        expect(change?.className).toContain("text-muted-foreground")
+        expect(change?.className).toContain("text-destructive")
         expect(host.textContent).toContain(
             "The change column compares the newest evaluation with the one before it.",
         )

@@ -388,6 +388,8 @@ export interface RunTilesInput {
     metricsPending: boolean
     /** Failed test cases from the per-test-case rows; null when they are not available. */
     failures?: RunFailures | null
+    /** The per-test-case rows behind `failures` are still loading. */
+    failuresPending?: boolean
 }
 
 const meanOf = (stats: MetricStats) =>
@@ -417,6 +419,7 @@ export function runTiles({
     passed,
     metricsPending,
     failures = null,
+    failuresPending = false,
 }: RunTilesInput): RunTile[] {
     // An online run without a run-wide row has only its latest time bucket, which is not the run.
     const statsOf = (id: string) => {
@@ -501,20 +504,27 @@ export function runTiles({
         tile("cost", meanOf, formatCost, average),
         tile("duration", meanOf, formatDuration, average),
         tile("tokens", meanOf, formatTokens, average),
-        failures && failedCases > 0
-            ? {
-                  id: "errors",
-                  value: String(failedCases),
-                  amount: failedCases,
-                  detail: {kind: "errorsSplit", runs: notRun, evaluator: failures.evaluatorFailed},
-                  assertions: null,
-              }
-            : // With the per-test-case rows, Errors counts failed test cases, 0 included. The trace
-              // errors total also counts errors the application recovered from, so two runs would
-              // count different things. Tracing writes no errors metric for a run without errors.
-              failures && failures.total > 0
-              ? {...runErrors, value: "0", amount: 0}
-              : runErrors,
+        // Errors counts failed test cases once the rows are there, so it waits for them.
+        !failures && failuresPending
+            ? {id: "errors", value: TILE_PENDING, amount: null, detail: null, assertions: null}
+            : failures && failedCases > 0
+              ? {
+                    id: "errors",
+                    value: String(failedCases),
+                    amount: failedCases,
+                    detail: {
+                        kind: "errorsSplit",
+                        runs: notRun,
+                        evaluator: failures.evaluatorFailed,
+                    },
+                    assertions: null,
+                }
+              : // With the per-test-case rows, Errors counts failed test cases, 0 included. The trace
+                // errors total also counts errors the application recovered from, so two runs would
+                // count different things. Tracing writes no errors metric for a run without errors.
+                failures && failures.total > 0
+                ? {...runErrors, value: "0", amount: 0}
+                : runErrors,
     )
     return tiles
 }
@@ -542,6 +552,38 @@ export function compareRoles(
         .filter(({time}) => Number.isFinite(time))
         .sort((a, b) => b.time - a.time || b.index - a.index)
     return dated.length >= 2 ? {newest: dated[0].index, before: dated[1].index} : null
+}
+
+/**
+ * The compared runs in the order they were created, oldest first, so the order and the colors of
+ * the runs are the same on every run page that opens the comparison. Until every run has a date,
+ * the ids give the order: run ids are UUID v7, which sort by creation time.
+ */
+export function compareRunOrder(
+    runs: readonly {id: string; createdAt: string | null | undefined}[],
+): string[] {
+    const timed = runs.map(({id, createdAt}) => ({
+        id,
+        time: createdAt ? Date.parse(createdAt) : NaN,
+    }))
+    const dated = timed.every(({time}) => Number.isFinite(time))
+    return timed
+        .sort((a, b) => (dated ? a.time - b.time : 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        .map(({id}) => id)
+}
+
+/** Which way a value is better: "higher" (a pass rate), "lower" (cost), or neither. */
+export type CompareBetter = "higher" | "lower" | null
+
+/** How a change reads: "better", "worse", or "neutral" (no change, no value, no better way). */
+export type CompareTone = "better" | "worse" | "neutral"
+
+/** The tone of a change, by its sign and the way the value is better. */
+export function changeTone(change: CompareChange, better: CompareBetter): CompareTone {
+    const size =
+        change.kind === "points" ? change.points : change.kind === "difference" ? change.delta : 0
+    if (size === 0 || better === null) return "neutral"
+    return size > 0 === (better === "higher") ? "better" : "worse"
 }
 
 /**
@@ -623,6 +665,17 @@ export interface CompareSummaryRow {
     id: RunTileId
     tiles: (RunTile | "loading" | null)[]
     change: CompareChange
+    /** Which way the row's value is better: more passed, less cost, duration, tokens, errors. */
+    better: CompareBetter
+}
+
+const TILE_BETTER: Record<RunTileId, CompareBetter> = {
+    testCases: null,
+    passed: "higher",
+    cost: "lower",
+    duration: "lower",
+    tokens: "lower",
+    errors: "lower",
 }
 
 const TILE_SCALE: Record<RunTileId, CompareScale> = {
@@ -656,7 +709,7 @@ export function buildCompareSummaryRows(
         const change = roles
             ? compareChange(amountOf(roles.newest), amountOf(roles.before), TILE_SCALE[id])
             : ({kind: "missing"} as const)
-        return [{id, tiles, change}]
+        return [{id, tiles, change, better: TILE_BETTER[id]}]
     })
 }
 

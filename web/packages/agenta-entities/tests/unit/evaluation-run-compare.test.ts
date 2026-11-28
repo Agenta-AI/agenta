@@ -9,14 +9,17 @@ import {describe, expect, it} from "vitest"
 import {
     buildCompareEvaluatorRows,
     buildCompareSummaryRows,
+    changeTone,
     compareChange,
     compareRoles,
+    compareRunOrder,
     formatSigned,
     formatMean,
     formatTileAmount,
     runTiles,
     type EvaluatorRow,
     type RunTile,
+    type RunTilesInput,
 } from "../../src/evaluationRun/core/evaluatorRows"
 import {
     format3Sig,
@@ -36,6 +39,8 @@ import {
     type RunConfigDiff,
     type RunConfigIdentity,
 } from "../../src/evaluationRun/core/runCompare"
+
+type RunTilesFailures = RunTilesInput["failures"]
 
 describe("compared runs from the URL", () => {
     it("drops the base run, repeats and blanks, and keeps at most 4", () => {
@@ -117,6 +122,51 @@ describe("newest run and the run before it", () => {
         const same = "2026-11-05T19:33:17Z"
         expect(compareRoles([same, same])).toEqual({newest: 1, before: 0})
         expect(compareRoles([same, null, "not a date"])).toBeNull()
+    })
+})
+
+describe("order of the compared runs", () => {
+    it("orders the runs by creation, oldest first, whatever order the page gives them in", () => {
+        const runs = [
+            {id: "b", createdAt: "2026-11-03T10:00:00Z"},
+            {id: "c", createdAt: "2026-11-01T10:00:00Z"},
+            {id: "a", createdAt: "2026-11-02T10:00:00Z"},
+        ]
+        expect(compareRunOrder(runs)).toEqual(["c", "a", "b"])
+        expect(compareRunOrder([...runs].reverse())).toEqual(["c", "a", "b"])
+    })
+
+    it("orders by id while a run has no date yet, and by id for runs created at the same time", () => {
+        // Run ids are UUID v7: they sort by creation time.
+        expect(
+            compareRunOrder([
+                {id: "01a2234e", createdAt: "2026-11-01T10:00:00Z"},
+                {id: "01a2194b", createdAt: null},
+            ]),
+        ).toEqual(["01a2194b", "01a2234e"])
+        const same = "2026-11-05T19:33:17Z"
+        expect(
+            compareRunOrder([
+                {id: "y", createdAt: same},
+                {id: "x", createdAt: same},
+            ]),
+        ).toEqual(["x", "y"])
+    })
+})
+
+describe("tone of a change", () => {
+    it("is better when a value goes the way it is better, worse the other way", () => {
+        expect(changeTone({kind: "points", points: 11}, "higher")).toBe("better")
+        expect(changeTone({kind: "points", points: -11}, "higher")).toBe("worse")
+        // Cost, duration, tokens and errors: lower is better.
+        expect(changeTone({kind: "difference", delta: -0.186}, "lower")).toBe("better")
+        expect(changeTone({kind: "difference", delta: 9.05}, "lower")).toBe("worse")
+    })
+
+    it("is neutral for no change, a missing value, or a value with no better way", () => {
+        expect(changeTone({kind: "none"}, "higher")).toBe("neutral")
+        expect(changeTone({kind: "missing"}, "lower")).toBe("neutral")
+        expect(changeTone({kind: "difference", delta: 2}, null)).toBe("neutral")
     })
 })
 
@@ -315,6 +365,75 @@ describe("compare summary rows", () => {
             )
         expect(rowOf(1, 0)?.change).toEqual({kind: "difference", delta: 1})
         expect(rowOf(0, 1)?.change).toEqual({kind: "difference", delta: -1})
+    })
+
+    it("shows Errors as loading, not as a dash, while the run's own test case rows load", () => {
+        const errorsOf = (failuresPending: boolean, failures: RunTilesFailures = null) =>
+            runTiles({
+                status: "success",
+                online: false,
+                invocation: [invocation("duration", 300)],
+                binaryStats: [],
+                passed: {status: "pending"},
+                metricsPending: false,
+                failures,
+                failuresPending,
+            }).find((tile) => tile.id === "errors")
+        // Tracing writes no errors metric for a run without errors: the rows give the 0.
+        expect(errorsOf(true)).toMatchObject({value: "…", amount: null, detail: null})
+        expect(errorsOf(false)).toMatchObject({value: "—", amount: null})
+        expect(
+            errorsOf(false, {
+                total: 10,
+                notRun: 0,
+                notRunIds: new Set(),
+                evaluatorFailed: 0,
+                byStep: {},
+            }),
+        ).toMatchObject({value: "0", amount: 0})
+        // A loading run gives no change until its value is there.
+        const rows = buildCompareSummaryRows(
+            [
+                runTiles({
+                    status: "success",
+                    online: false,
+                    invocation: [invocation("duration", 300)],
+                    binaryStats: [],
+                    passed: {status: "pending"},
+                    metricsPending: false,
+                    failuresPending: true,
+                }),
+                runTiles({
+                    status: "success",
+                    online: false,
+                    invocation: [invocation("duration", 300)],
+                    binaryStats: [],
+                    passed: {status: "unavailable"},
+                    metricsPending: false,
+                    failures: {
+                        total: 10,
+                        notRun: 0,
+                        notRunIds: new Set(),
+                        evaluatorFailed: 0,
+                        byStep: {},
+                    },
+                }),
+            ],
+            {newest: 1, before: 0},
+        )
+        expect(rows.find((row) => row.id === "errors")?.change).toEqual({kind: "missing"})
+    })
+
+    it("names the better way of each summary row", () => {
+        const rows = buildCompareSummaryRows([tilesOf({passed: 6, total: 9}, 0.01)], null)
+        expect(Object.fromEntries(rows.map((row) => [row.id, row.better]))).toEqual({
+            testCases: null,
+            passed: "higher",
+            cost: "lower",
+            duration: "lower",
+            tokens: "lower",
+            errors: "lower",
+        })
     })
 
     it("counts failed test cases, not recovered trace errors, when the rows are there", () => {
