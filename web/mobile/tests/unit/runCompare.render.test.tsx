@@ -781,7 +781,7 @@ describe("compared configuration", () => {
         expect(row("Capitals: verbose", "Variant")).toBeUndefined()
         // The same test set and the same evaluator: not marked.
         expect(row("Capitals: verbose", "Test set")?.textContent).not.toContain("Differs")
-        const card = column("Capitals: verbose")?.querySelector('[data-testid="evaluator-card"]')
+        const card = column("Capitals: verbose")?.querySelector('[data-testid="evaluator-row"]')
         expect(card?.textContent).toContain("Exact Match")
         expect(card?.textContent).not.toContain("Differs")
         // The base run is what the others are compared with: nothing in it is marked.

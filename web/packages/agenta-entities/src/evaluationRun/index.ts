@@ -167,6 +167,11 @@ export {
     // Human evaluators show apart: the one origin test
     isHumanOrigin,
     splitByOrigin,
+    // The evaluator list of the Configuration tab
+    matchesEvaluatorSearch,
+    runConfigEvaluatorSummary,
+    type RunConfigEvaluatorItem,
+    type RunConfigEvaluatorSummary,
     findScenarioTraceResult,
     buildQuerySlug,
     formatQueryFiltering,

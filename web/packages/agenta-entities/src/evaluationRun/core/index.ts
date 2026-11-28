@@ -129,6 +129,12 @@ export {
     type EvaluatorResultSummary,
 } from "./evaluatorResult"
 export {isHumanOrigin, splitByOrigin} from "./stepOrigin"
+export {
+    matchesEvaluatorSearch,
+    runConfigEvaluatorSummary,
+    type RunConfigEvaluatorItem,
+    type RunConfigEvaluatorSummary,
+} from "./runConfigEvaluators"
 export {findScenarioTraceResult} from "./scenarioTrace"
 export {
     buildQuerySlug,

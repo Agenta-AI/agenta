@@ -1,10 +1,12 @@
+import {useT} from "@agenta/i18n"
+import runConfigurationCatalog from "@agenta/i18n/catalogs/evaluations.runConfiguration"
 import {ReferenceChip} from "@agenta/observability-ui/traceDrawer"
 import {SkeletonBlock} from "@agenta/ui/ui"
 import dynamic from "next/dynamic"
 
 import {useRunReferenceLinks} from "../overview/useRunReferenceLinks"
 
-import {ConfigJsonDisclosure} from "./ConfigJsonDisclosure"
+import {ConfigJsonBlock} from "./ConfigJsonBlock"
 import {ConfigRows, type ConfigRowData} from "./ConfigRows"
 import {ConfigSection} from "./ConfigSection"
 import type {ApplicationConfig} from "./useApplicationConfig"
@@ -16,7 +18,6 @@ const RevisionConfigView = dynamic(
 )
 
 const MISSING = "—"
-const NO_SCHEMA_NOTE = "No playground schema — snapshot available as JSON"
 
 /**
  * The Application section: the app as one reference chip that also names the variant and its
@@ -35,21 +36,19 @@ export const ApplicationConfigSection = ({
     /** Keeps the section id unique when several runs show side by side. */
     idSuffix?: string
 }) => {
+    const t = useT(runConfigurationCatalog)
     const links = useRunReferenceLinks()
     const {appName, variantName, version, customWithoutSchema} = application
-
-    const subtitle = [appName, variantName, version === null ? null : `v${version}`]
-        .filter(Boolean)
-        .join(" · ")
+    const title = t("evaluations.runConfiguration.application")
 
     // The drawer's application chip: "app / variant" with the version tag.
     const chipLabel = [appName, variantName].filter(Boolean).join(" / ")
 
     if (application.appFailed && !appName) {
         return (
-            <ConfigSection id={`config-application${idSuffix}`} title="Application">
+            <ConfigSection id={`config-application${idSuffix}`} title={title}>
                 <p className="m-0 text-body text-muted-foreground">
-                    Application metadata unavailable.
+                    {t("evaluations.runConfiguration.appUnavailable")}
                 </p>
             </ConfigSection>
         )
@@ -58,7 +57,7 @@ export const ApplicationConfigSection = ({
     const rows: ConfigRowData[] = [
         {
             key: "application",
-            label: "Application",
+            label: title,
             differs: diff ? diff.app || diff.variant : undefined,
             value: chipLabel ? (
                 <ReferenceChip
@@ -77,33 +76,34 @@ export const ApplicationConfigSection = ({
         },
         {
             key: "type",
-            label: "Type",
+            label: t("evaluations.runConfiguration.type"),
             value: customWithoutSchema ? (
                 <span className="flex flex-col gap-0.5">
-                    Custom workflow
-                    <span className="text-muted-foreground">{NO_SCHEMA_NOTE}</span>
+                    {t("evaluations.runConfiguration.customWorkflow")}
+                    <span className="text-muted-foreground">
+                        {t("evaluations.runConfiguration.noSchemaNote")}
+                    </span>
                 </span>
             ) : (
-                "Workflow"
+                t("evaluations.runConfiguration.workflow")
             ),
         },
     ]
 
     return (
-        <ConfigSection
-            id={`config-application${idSuffix}`}
-            title="Application"
-            subtitle={subtitle || null}
-        >
+        <ConfigSection id={`config-application${idSuffix}`} title={title}>
             <ConfigRows rows={rows} />
             {application.configFailed ? (
                 <p className="m-0 text-body text-muted-foreground">
-                    Variant configuration unavailable.
+                    {t("evaluations.runConfiguration.configUnavailable")}
                 </p>
             ) : customWithoutSchema ? (
-                <ConfigJsonDisclosure value={application.snapshot} defaultOpen />
+                <ConfigJsonBlock value={application.snapshot} />
             ) : (
-                <section aria-label="Prompt Template" className="flex min-w-0 flex-col gap-2">
+                <section
+                    aria-label={t("evaluations.runConfiguration.promptTemplate")}
+                    className="flex min-w-0 flex-col gap-2"
+                >
                     <RevisionConfigView revisionId={application.revisionId} kind="variant" />
                 </section>
             )}
