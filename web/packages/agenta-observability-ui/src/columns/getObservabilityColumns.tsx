@@ -14,7 +14,6 @@ import type {TraceSpanNode} from "@agenta/observability"
 import {CopyTooltip as TooltipWithCopyAction} from "@agenta/ui/copy-tooltip"
 import {
     ColumnVisibilityMenuTrigger,
-    type ColumnDefs,
     type ExtendedColumn,
     type TableDensity,
     type TableRowHeight,
@@ -23,20 +22,20 @@ import {cn} from "@agenta/ui/ui"
 
 import {CostCell} from "../cells/CostCell"
 import {DurationCell} from "../cells/DurationCell"
-import {EvaluatorMetricValueCell} from "../cells/EvaluatorMetricValueCell"
+import type {EvaluatorResultsCardProps} from "../cells/EvaluatorSummaryCell"
 import {
+    EvaluatorMetricValueCell,
     EvaluatorSummaryCell,
-    invocationKeyOf,
-    type EvaluatorResultsCardProps,
-} from "../cells/EvaluatorSummaryCell"
+    TraceValueCell,
+} from "../cells/lazyTraceCells"
 import {SpanIdChip} from "../cells/SpanIdChip"
 import {SpanNameCell} from "../cells/SpanNameCell"
 import {StatusRenderer} from "../cells/StatusRenderer"
 import {TimestampCell} from "../cells/TimestampCell"
-import {TraceValueCell} from "../cells/TraceValueCell"
 import {UsageCell} from "../cells/UsageCell"
 import {
     EVALUATOR_SUMMARY_KEY,
+    invocationKeyOf,
     ownEvaluatorKey,
     ownMetricWidth,
     TRACES_COLUMN_WIDTH,
@@ -52,7 +51,6 @@ export interface OwnEvaluatorColumn {
 }
 
 interface ObservabilityColumnsProps {
-    evaluatorSlugs: string[]
     /**
      * Translates the column titles. Without it the titles are English: the CSV export matches
      * its headers to these titles, so it must not pass one.
@@ -73,35 +71,14 @@ export type TraceRow = TraceSpanNode & {key: Key; [key: string]: unknown}
 // Table column extended with props consumed by the InfiniteVirtualTable layer.
 type ObservabilityColumn = ExtendedColumn<TraceRow>
 
-const collectDefaultHiddenColumnKeys = <T,>(columns: ColumnDefs<T>): string[] => {
-    const hiddenKeys = new Set<string>()
-
-    const visit = (cols: ColumnDefs<T>) => {
-        cols.forEach((column) => {
-            const key = column.key != null ? String(column.key) : null
-            if (key && (column as {defaultHidden?: boolean}).defaultHidden) {
-                hiddenKeys.add(key)
-            }
-
-            if ("children" in column && Array.isArray(column.children)) {
-                visit(column.children)
-            }
-        })
-    }
-
-    visit(columns)
-    return Array.from(hiddenKeys)
-}
-
 export const getObservabilityColumns = ({
-    evaluatorSlugs,
     t,
     density = "compact",
     rowHeight = "short",
     ownEvaluators = [],
     EvaluatorResultsCard,
     onOpenTrace,
-}: ObservabilityColumnsProps) => {
+}: ObservabilityColumnsProps = {}) => {
     const label = (name: ColumnLabel): string =>
         t ? t(`observabilityUi.columns.${name}`) : columnsCatalog.en[name]
     const width = TRACES_COLUMN_WIDTH[density]
@@ -125,7 +102,6 @@ export const getObservabilityColumns = ({
             dataIndex: ["span_id"],
             key: "key",
             width: width.key,
-            defaultHidden: true,
             fixed: "left",
             render: (_, record) => {
                 const spanId = record.span_id || ""
@@ -157,7 +133,6 @@ export const getObservabilityColumns = ({
             title: label("spanType"),
             key: "span_type",
             dataIndex: ["span_type"],
-            defaultHidden: true,
             width: width.span_type,
             render: (_, record) => box(<span className="truncate">{record.span_type}</span>),
         },
@@ -260,8 +235,6 @@ export const getObservabilityColumns = ({
             align: "right",
             dataIndex: ["attributes", "ag", "metrics", "tokens", "cumulative", "total"],
             width: width.usage,
-            // Off by default so the default columns fit a 1280 screen; Edit columns adds it.
-            defaultHidden: true,
             render: (_, record) =>
                 box(<UsageCell tokens={getTokens(record) ?? undefined} />, "end"),
         },
@@ -301,8 +274,3 @@ export const getObservabilityColumns = ({
 
     return columns
 }
-
-export const getDefaultHiddenObservabilityColumnKeys = ({
-    evaluatorSlugs,
-}: ObservabilityColumnsProps) =>
-    collectDefaultHiddenColumnKeys(getObservabilityColumns({evaluatorSlugs}))

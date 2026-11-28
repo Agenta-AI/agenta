@@ -1,9 +1,9 @@
 import type {ComponentType, ReactNode} from "react"
-import {useCallback, useMemo} from "react"
+import {useCallback, useEffect, useMemo} from "react"
 
 import {useT} from "@agenta/i18n"
 import columnsCatalog from "@agenta/i18n/catalogs/observabilityUi.columns"
-import {annotationsAtom, useObservability} from "@agenta/observability"
+import {useObservability} from "@agenta/observability"
 import {
     InfiniteVirtualTableFeatureShell,
     type InfiniteVirtualTableFeatureProps,
@@ -11,20 +11,21 @@ import {
     type TableFeaturePagination,
     type TableScopeConfig,
 } from "@agenta/ui/table"
-import {useAtomValue, useStore} from "jotai"
+import {useStore} from "jotai"
 
 import type {EvaluatorResultsCardProps} from "../cells/EvaluatorSummaryCell"
+import {loadTraceCells} from "../cells/lazyTraceCells"
 import {getObservabilityColumns} from "../columns/getObservabilityColumns"
 import type {TraceRow} from "../columns/getObservabilityColumns"
-import {useEvaluatorSlugs} from "../columns/useEvaluatorSlugs"
+import {useEvaluatorSlugs, useOwnEvaluatorColumns} from "../columns/useEvaluatorSlugs"
 
-import {evaluatorMetricColumns} from "./traceEvaluatorSummary"
-import {TracesColumnsPanel} from "./TracesColumnsPanel"
+import {LazyTracesColumnsPanel} from "./LazyTracesColumnsPanel"
+import {useTracesView} from "./TracesDisplayMenu"
 import {
-    DEFAULT_TRACES_VIEW,
     ownEvaluatorKey,
     setTracesColumnsHidden,
     tracesHiddenKeys,
+    tracesWithResetLayout,
     type TracesView,
 } from "./tracesView"
 
@@ -56,7 +57,10 @@ export interface ObservabilityTracesTableProps extends Omit<
     emptyState?: ReactNode
     onRowClick?: (record: TraceRow) => void
     tableScope?: Partial<TableScopeConfig>
-    /** Density, row height, hidden columns and widths; the host keeps it (`useTracesView`). */
+    /**
+     * Density, row height, hidden columns and widths, when the host keeps them (`useTracesView`)
+     * to share with its Display menu. Without them the table keeps its own.
+     */
     view?: TracesView
     onViewChange?: (change: (current: TracesView) => TracesView) => void
     /** The card a click on the Evaluators summary opens. */
@@ -73,8 +77,8 @@ export const ObservabilityTracesTable = ({
     tableScope,
     tableProps,
     store,
-    view = DEFAULT_TRACES_VIEW,
-    onViewChange,
+    view: hostView,
+    onViewChange: hostOnViewChange,
     EvaluatorResultsCard,
     ...featureProps
 }: ObservabilityTracesTableProps) => {
@@ -88,6 +92,11 @@ export const ObservabilityTracesTable = ({
         traceCount,
     } = useObservability()
 
+    // Start the cells' chunk now, next to the traces request, so it is there before the rows.
+    useEffect(() => {
+        void loadTraceCells()
+    }, [])
+
     // The cells read page-level atoms; an isolated store leaves them empty.
     const ambientStore = useStore()
 
@@ -95,23 +104,20 @@ export const ObservabilityTracesTable = ({
     const derivedSlugs = useEvaluatorSlugs()
     const slugs = useMemo(() => evaluatorSlugs ?? derivedSlugs, [evaluatorSlugs, derivedSlugs])
     const t = useT(columnsCatalog)
-    const annotations = useAtomValue(annotationsAtom)
-    const metricColumns = useMemo(() => evaluatorMetricColumns(annotations), [annotations])
+    const [ownView, setOwnView] = useTracesView()
+    const view = hostView ?? ownView
+    const onViewChange = hostOnViewChange ?? setOwnView
     const {density, rowHeight, hide, show, widths} = view
     // Not on the whole view: a width drag must not rebuild the column list.
     const hidden = useMemo(() => tracesHiddenKeys({hide, show}, slugs), [hide, show, slugs])
-    const ownEvaluators = useMemo(
-        () =>
-            slugs
-                .filter((slug) => !hidden.has(ownEvaluatorKey(slug)))
-                .map((slug) => ({slug, metrics: metricColumns.get(slug) ?? []}))
-                .filter((column) => column.metrics.length > 0),
-        [slugs, hidden, metricColumns],
+    const shownSlugs = useMemo(
+        () => slugs.filter((slug) => !hidden.has(ownEvaluatorKey(slug))),
+        [slugs, hidden],
     )
+    const ownEvaluators = useOwnEvaluatorColumns(shownSlugs)
     const columns = useMemo(
         () =>
             getObservabilityColumns({
-                evaluatorSlugs: slugs,
                 t,
                 density,
                 rowHeight,
@@ -120,24 +126,31 @@ export const ObservabilityTracesTable = ({
                 onOpenTrace: onRowClick,
             }).filter((column) => !hidden.has(String(column.key))),
         // Not on `t`: a new language renders the table again anyway.
-        [slugs, density, rowHeight, ownEvaluators, EvaluatorResultsCard, onRowClick, hidden],
+        [density, rowHeight, ownEvaluators, EvaluatorResultsCard, onRowClick, hidden],
     )
 
     const onHide = useCallback(
-        (key: string, hide: boolean) =>
-            onViewChange?.((current) => setTracesColumnsHidden(current, slugs, [key], hide)),
+        (keys: string[], hide: boolean) =>
+            onViewChange((current) => setTracesColumnsHidden(current, slugs, keys, hide)),
         [onViewChange, slugs],
     )
+    const onResetLayout = useCallback(() => onViewChange(tracesWithResetLayout), [onViewChange])
     const columnsPanel = useCallback(
-        () => <TracesColumnsPanel evaluatorSlugs={slugs} hidden={hidden} onHide={onHide} />,
-        [slugs, hidden, onHide],
+        (_controls: unknown, close: () => void) => (
+            <LazyTracesColumnsPanel
+                evaluatorSlugs={slugs}
+                hidden={hidden}
+                onHide={onHide}
+                onResetLayout={onResetLayout}
+                onClose={close}
+            />
+        ),
+        [slugs, hidden, onHide, onResetLayout],
     )
     const resizable = useMemo<ResizableColumnsConfig>(
         () => ({
             widths,
-            onWidthsChange: onViewChange
-                ? (next) => onViewChange((current) => ({...current, widths: next}))
-                : undefined,
+            onWidthsChange: (next) => onViewChange((current) => ({...current, widths: next})),
         }),
         [widths, onViewChange],
     )

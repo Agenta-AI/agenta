@@ -3,7 +3,6 @@ import {type Key, type ReactNode, useCallback, useEffect, useMemo, useState, use
 import {setTraceDrawerActiveSpanAtom} from "@agenta/observability/traceDrawer"
 import {AUTO_REFRESH_INTERVAL} from "@agenta/observability-ui"
 import {
-    getDefaultHiddenObservabilityColumnKeys,
     getObservabilityColumns,
     ObservabilityTracesTable,
     useEvaluatorSlugs,
@@ -79,20 +78,14 @@ const ObservabilityTable = () => {
     // One derivation, in the package, so /m gets the same columns.
     const evaluatorSlugs = useEvaluatorSlugs()
 
-    const columns = useMemo(() => getObservabilityColumns({evaluatorSlugs}), [evaluatorSlugs])
-    const defaultHiddenColumnKeys = useMemo(
-        () => getDefaultHiddenObservabilityColumnKeys({evaluatorSlugs}),
-        [evaluatorSlugs],
-    )
+    const columns = useMemo(() => getObservabilityColumns(), [])
 
     const tableScope: TableScopeConfig = useMemo(
         () => ({
             scopeId: "observability-traces-table",
             pageSize: limit,
-            columnVisibilityStorageKey: "observability-table-columns",
-            columnVisibilityDefaults: defaultHiddenColumnKeys,
         }),
-        [defaultHiddenColumnKeys, limit],
+        [limit],
     )
 
     useEffect(() => {
@@ -242,7 +235,7 @@ const ObservabilityTable = () => {
                     enableExport={false}
                     useSettingsDropdown={false}
                     store={store}
-                    className="flex-1 min-h-0 [&_.avt-thead_tr:nth-child(2)]:hidden"
+                    className="flex-1 min-h-0"
                     rowSelection={{
                         selectedRowKeys,
                         type: "checkbox",

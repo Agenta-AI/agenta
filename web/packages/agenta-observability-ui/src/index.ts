@@ -138,6 +138,7 @@ export {
     collectEvaluatorSlugsFromTraces,
     orderEvaluatorSlugs,
     useEvaluatorSlugs,
+    useOwnEvaluatorColumns,
 } from "./columns/useEvaluatorSlugs"
 export {
     ObservabilitySessionsTable,
@@ -160,6 +161,5 @@ export type {EvaluatorResultsCardProps} from "./cells/EvaluatorSummaryCell"
 export {ObservabilityList, type ObservabilityListProps} from "./list/ObservabilityList"
 export {
     getObservabilityColumns,
-    getDefaultHiddenObservabilityColumnKeys,
     type TraceRow as ObservabilityTraceRow,
 } from "./columns/getObservabilityColumns"

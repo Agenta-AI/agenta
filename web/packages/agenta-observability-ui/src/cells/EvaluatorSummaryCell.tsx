@@ -17,6 +17,7 @@ import {
     type TraceEvaluatorResult,
     type TraceEvaluatorSummary,
 } from "../table/traceEvaluatorSummary"
+import {invocationKeyOf} from "../table/tracesView"
 
 /** The card a click on the summary opens. The host draws it: its rows live above this package. */
 export interface EvaluatorResultsCardProps {
@@ -32,10 +33,6 @@ const tNow = createT(valueViewCatalog, columnsCatalog)
 /** A number as the per-row metric cells show it: two decimals between 0 and 1. */
 const numberText = (value: number) =>
     value >= 0 && value <= 1 ? value.toFixed(2) : formatShapeNumber(value)
-
-/** The key of a row's annotations: the trace and span the evaluators ran on. */
-export const invocationKeyOf = (record: TraceRow) =>
-    `${record.invocationIds?.trace_id || ""}:${record.invocationIds?.span_id || ""}`
 
 const Dash = () => <span className="text-muted-foreground">—</span>
 

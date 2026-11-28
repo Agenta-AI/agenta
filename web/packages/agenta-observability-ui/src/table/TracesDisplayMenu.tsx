@@ -4,7 +4,7 @@ import {TableDisplayMenu, useTableView} from "@agenta/ui/table"
 
 import {useEvaluatorSlugs} from "../columns/useEvaluatorSlugs"
 
-import {TracesColumnsPanel} from "./TracesColumnsPanel"
+import {LazyTracesColumnsPanel} from "./LazyTracesColumnsPanel"
 import {
     DEFAULT_TRACES_VIEW,
     parseTracesView,
@@ -13,6 +13,7 @@ import {
     tracesHiddenCount,
     tracesHiddenKeys,
     tracesWithDensity,
+    tracesWithResetLayout,
     type TracesView,
 } from "./tracesView"
 
@@ -39,14 +40,15 @@ export const TracesDisplayMenu = ({
             onRowHeight={(rowHeight) => onViewChange((current) => ({...current, rowHeight}))}
             onResetWidths={() => onViewChange((current) => ({...current, widths: {}}))}
             columns={
-                <TracesColumnsPanel
+                <LazyTracesColumnsPanel
                     evaluatorSlugs={slugs}
                     hidden={hidden}
-                    onHide={(key, hide) =>
+                    onHide={(keys, hide) =>
                         onViewChange((current) =>
-                            setTracesColumnsHidden(current, slugs, [key], hide),
+                            setTracesColumnsHidden(current, slugs, keys, hide),
                         )
                     }
+                    onResetLayout={() => onViewChange(tracesWithResetLayout)}
                 />
             }
         />

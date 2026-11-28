@@ -6,6 +6,7 @@
  */
 
 import type {MetricKind} from "@agenta/entities/evaluationRun"
+import type {TraceSpanNode} from "@agenta/observability"
 import {
     DEFAULT_TABLE_VIEW,
     parseTableView,
@@ -38,11 +39,16 @@ export type TraceFieldKey = (typeof TRACE_FIELD_KEYS)[number]
 /** The one column with every evaluator's result of the row. */
 export const EVALUATOR_SUMMARY_KEY = "evaluators"
 
+/** The key of a row's annotations: the trace and span the evaluators ran on. */
+export const invocationKeyOf = (record: Pick<TraceSpanNode, "invocationIds">) =>
+    `${record.invocationIds?.trace_id || ""}:${record.invocationIds?.span_id || ""}`
+
 const OWN_EVALUATOR_PREFIX = "evaluator:"
 
 /** The key of an evaluator's own column. Hidden until the user picks it. */
 export const ownEvaluatorKey = (slug: string) => `${OWN_EVALUATOR_PREFIX}${slug}`
 
+// Usage is off so the default columns fit a 1,280 px screen.
 const HIDDEN_BY_DEFAULT: readonly string[] = ["key", "span_type", "usage"]
 
 /** The columns hidden by default: ID, Span type, Usage, and every evaluator's own column. */
@@ -70,6 +76,18 @@ export function setTracesColumnsHidden(
 export const tracesWithDensity = (view: TracesView, density: TableDensity): TracesView => ({
     ...view,
     density,
+    widths: {},
+})
+
+/**
+ * Reset layout: the default columns, order and widths. Density and row height stay, as they
+ * are not part of the layout.
+ */
+export const tracesWithResetLayout = (view: TracesView): TracesView => ({
+    ...view,
+    hide: [],
+    show: [],
+    order: [],
     widths: {},
 })
 
