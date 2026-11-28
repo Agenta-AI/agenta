@@ -159,14 +159,17 @@ export const ScenarioFocusAnnotatePanel = ({
                 humanAnnotationMappings(evaluator, invocationKey),
             ),
         })
-        await queryClient.refetchQueries({queryKey: evaluationRunQueryKey(runId)})
+        // A failed read fails the save: the picked evaluators and their values stay.
+        await queryClient.refetchQueries(
+            {queryKey: evaluationRunQueryKey(runId)},
+            {throwOnError: true},
+        )
         // The form reads the run's steps from the store, which has them a tick after the refetch:
         // clearing the picked evaluators before that would hide their typed values from the save.
+        // A wait that never ends fails the save.
         const fresh = queryClient.getQueryData<EvaluationRun | null>(evaluationRunQueryKey(runId))
         const kept = new Set((fresh?.data?.steps ?? []).map((step) => step.key))
         const waitFor = steps.flatMap((step) => (kept.has(step.key) ? [step.key] : []))
-        // The store follows the query cache a tick after a fetch ends, so the value read right
-        // after `refetchQueries` can be old. A wait that never ends fails the save.
         await settleAtom(
             store,
             evaluationRunMolecule.selectors.humanAnnotationSteps(runId),

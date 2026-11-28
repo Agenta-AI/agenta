@@ -17,7 +17,7 @@ import {
 import {resolveTraceLinkSpanId} from "@agenta/entities/trace"
 import {projectIdAtom, userAtom} from "@agenta/shared/state"
 import {useQuery, useQueryClient} from "@tanstack/react-query"
-import {useAtomValue} from "jotai"
+import {atom, useAtomValue, useSetAtom} from "jotai"
 
 import type {ScenarioRow} from "../scenarios/scenarioColumns"
 
@@ -135,6 +135,16 @@ export function scenarioJudges(
     })
 }
 
+/**
+ * Reviews saved on this page, by project, judge result and author. The API stores a review a
+ * moment after it answers, so a read soon after a save can miss it; until the page reloads, the
+ * saved review stands in for the server's copy. The panel then shows it, and the next answer on
+ * the judge updates it instead of saving a second review.
+ */
+export const savedReviewsAtom = atom<Record<string, JudgeReview>>({})
+const savedReviewKey = (projectId: string, traceId: string, authorId: string | null) =>
+    `${projectId}|${judgeTraceKey(traceId)}|${authorId ?? ""}`
+
 /** The traces of the judge results a review can link. */
 const reviewableTraces = (judges: readonly ScenarioJudge[]) =>
     judges.flatMap((judge) => (judge.reviewable && judge.traceId ? [judge.traceId] : []))
@@ -153,22 +163,33 @@ export function useJudgeReviews(judges: readonly ScenarioJudge[]) {
         enabled: Boolean(projectId) && traceIds.length > 0,
         queryFn: () => fetchJudgeReviews(projectId, traceIds),
     })
+    const saved = useAtomValue(savedReviewsAtom)
     const {byJudge, own} = useMemo(() => {
         const judgeOfTrace = new Map(
             judges.flatMap((judge) =>
                 judge.traceId ? [[judgeTraceKey(judge.traceId), judge.id]] : [],
             ),
         )
+        // A review saved on this page replaces the server's copy by the same author.
+        const savedHere = Object.entries(saved).flatMap(([key, review]) =>
+            key.startsWith(`${projectId}|`) ? [review] : [],
+        )
+        const reviews = [
+            ...(query.data ?? []).filter(
+                (review) => !saved[savedReviewKey(projectId, review.judgeTraceId, review.authorId)],
+            ),
+            ...savedHere,
+        ]
         const all = new Map<string, JudgeReview[]>()
         const mine = new Map<string, JudgeReview>()
-        for (const review of query.data ?? []) {
+        for (const review of reviews) {
             const judgeId = judgeOfTrace.get(judgeTraceKey(review.judgeTraceId))
             if (!judgeId) continue
             all.set(judgeId, [...(all.get(judgeId) ?? []), review])
             if (userId && review.authorId === userId) mine.set(judgeId, review)
         }
         return {byJudge: all, own: mine}
-    }, [query.data, judges, userId])
+    }, [query.data, saved, judges, userId, projectId])
     // Until the saved reviews are known, a save could not tell an update from a new review.
     return {
         byJudge,
@@ -219,6 +240,7 @@ export function useJudgeReviewDrafts({
     const projectId = useAtomValue(projectIdAtom) ?? ""
     const userId = useAtomValue(userAtom)?.id ?? null
     const queryClient = useQueryClient()
+    const setSaved = useSetAtom(savedReviewsAtom)
     // Drafts by judge result (its trace), not by judge: the judge is the same on every test case,
     // so a draft made on one test case never shows or saves on the next.
     const [edits, setEdits] = useState<Record<string, ReviewDraft>>({})
@@ -291,9 +313,7 @@ export function useJudgeReviewDrafts({
               })
             : await createAnnotation(projectId, payload)
         if (!saved) throw new Error(`The review of ${judge.name} was not saved`)
-        // The API stores a review a moment after it answers, so a read right away misses it. The
-        // saved review goes into this test case's reviews at once: the panel shows it, and the
-        // next answer on this judge updates it instead of saving a second review.
+        // A read soon after this one can miss the new review (see `savedReviewsAtom`).
         const review: JudgeReview = {
             judgeTraceId: judge.traceId,
             verdict: draft.verdict,
@@ -302,17 +322,8 @@ export function useJudgeReviewDrafts({
             at: new Date().toISOString(),
             annotation: saved,
         }
-        const sameReview = (item: JudgeReview) =>
-            judgeTraceKey(item.judgeTraceId) === judgeTraceKey(judge.traceId) &&
-            item.authorId === userId
-        queryClient.setQueriesData<JudgeReview[]>(
-            {
-                queryKey: [...JUDGE_REVIEWS_QUERY_KEY, "scenario", projectId],
-                predicate: (query) => query.queryKey.includes(judge.traceId),
-            },
-            (reviews) => [...(reviews ?? []).filter((item) => !sameReview(item)), review],
-        )
         const key = judge.traceId
+        setSaved((prev) => ({...prev, [savedReviewKey(projectId, key, userId)]: review}))
         setEdits((prev) => {
             const {[key]: _saved, ...rest} = prev
             return rest
@@ -327,14 +338,12 @@ export function useJudgeReviewDrafts({
         try {
             for (const judge of changed) await saveOne(judge)
         } finally {
-            // The test case reviews are read again on the next visit, not now: a read now would
-            // not have the new reviews and would replace the ones saved above.
-            await queryClient.invalidateQueries({
+            // Everyone's reviews are read again; this user's saved ones stay as saved. The run's
+            // reviews (Scenarios column, Results marks, agreement tile) show a review once the API
+            // has stored it.
+            void queryClient.invalidateQueries({
                 queryKey: [...JUDGE_REVIEWS_QUERY_KEY, "scenario", projectId],
-                refetchType: "none",
             })
-            // The run's reviews (Scenarios column, Results marks, agreement tile) are read again
-            // now, as before; a review the API has not stored yet shows on a later read.
             void queryClient.invalidateQueries({
                 queryKey: [...JUDGE_REVIEWS_QUERY_KEY, "run", projectId],
             })

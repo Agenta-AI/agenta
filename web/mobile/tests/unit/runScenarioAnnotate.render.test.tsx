@@ -148,6 +148,7 @@ vi.mock("@/features/observability/annotate/useHumanEvaluators", () => ({
 }))
 
 import {ScenarioFocusSheet} from "@/features/evaluation-run/focus/ScenarioFocusSheet"
+import {savedReviewsAtom} from "@/features/evaluation-run/focus/useJudgeReviews"
 
 import {answerRequest, newServerState, type ScenarioServerState} from "./runScenariosFixtures"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
@@ -322,6 +323,7 @@ async function mount({
     })
     client = new QueryClient({defaultOptions: {queries: {retry: false}}})
     store.set(queryClientAtom, client)
+    store.set(savedReviewsAtom, {})
     router.query = {
         workspace_id: "ws",
         project_id: "pr",
@@ -673,11 +675,8 @@ describe("Annotate panel in the test case drawer", () => {
         expect(http.patch.mock.calls[0][0]).toContain("/simple/traces/new")
     })
 
-    it("A saved review goes into this project's reviews only, and the run's reviews read again", async () => {
-        // Another project open in this browser with a judge trace of the same id.
+    it("A saved review stays through a read that misses it, and the run's reviews read again", async () => {
         await mount()
-        const otherKey = ["evaluationRun", "judgeReviews", "scenario", "other", "sc-1-ev-trace"]
-        client.setQueryData(otherKey, [])
         const runKey = ["evaluationRun", "judgeReviews", "run", "pr", "run"]
         client.setQueryData(runKey, [])
         await press("Annotate")
@@ -685,8 +684,16 @@ describe("Annotate panel in the test case drawer", () => {
         await press("Save")
         await settle()
         expect(creates()).toHaveLength(1)
-        expect(client.getQueryData(otherKey)).toEqual([])
         expect(client.getQueryState(runKey)?.isInvalidated).toBe(true)
+        // The test case's reviews are read again (the API has not stored the review yet), as on
+        // a return to this test case: the saved review stays, so the next answer updates it.
+        await act(async () => {
+            await client.refetchQueries({queryKey: ["evaluationRun", "judgeReviews", "scenario"]})
+        })
+        await settle()
+        expect(section("Evaluator results").textContent).toContain("1 of 1 failed reviewed")
+        // The saved review is kept under this project only.
+        expect(Object.keys(store.get(savedReviewsAtom))).toEqual([expect.stringMatching(/^pr\|/)])
     })
 
     it("A judge result with no span id is reviewable; Save links the root span of its trace", async () => {

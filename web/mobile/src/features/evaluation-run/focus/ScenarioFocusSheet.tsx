@@ -454,7 +454,8 @@ export const ScenarioFocusSheet = ({
                     className={cn(
                         "min-h-0 flex-1",
                         !beside && "flex-col",
-                        !beside && panel && current && "h-auto shrink-0",
+                        // Its own content height, so the drawer scrolls and nothing is squeezed.
+                        !beside && panel && current && "h-auto flex-none",
                     )}
                     fillClassName="flex flex-col"
                     paneClassName={beside ? undefined : "basis-auto!"}
