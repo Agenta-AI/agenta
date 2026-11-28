@@ -29,6 +29,8 @@ export const traceCellValue = (value: unknown, side: "input" | "output"): unknow
     return unwrapOneKey(value)
 }
 
+const FULL_VALUE_LINES = 200
+
 /** The whole value beside the cell on hover, with Copy, as the old Inputs and Outputs cells had. */
 const FullValuePopover = ({
     value,
@@ -54,7 +56,6 @@ const FullValuePopover = ({
         {children}
     </CellContentPopover>
 )
-const FULL_VALUE_LINES = 200
 
 /**
  * An Inputs or Outputs cell of the traces table: the value drawn by its shape, never taller than
@@ -78,10 +79,7 @@ export const TraceValueCell = memo(function TraceValueCell({
         () => (errorText ? null : sanitizeDataWithBlobUrls(value).data),
         [value, errorText],
     )
-    const shown = useMemo(
-        () => (errorText ? null : traceCellValue(sanitized, side)),
-        [sanitized, side, errorText],
-    )
+    const shown = useMemo(() => traceCellValue(sanitized, side), [sanitized, side])
     if (errorText) {
         return (
             <FullValuePopover value={errorText} side={side}>

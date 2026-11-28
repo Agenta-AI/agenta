@@ -166,3 +166,33 @@ describe("VirtualTable grouped headers", () => {
         ])
     })
 })
+
+describe("VirtualTable controlled widths", () => {
+    // The traces table keeps its widths in its view and passes them as columnSizing; an empty
+    // object (Reset column widths) must drop a width the user dragged.
+    // The first <col> of the header table is the ID column.
+    const idWidth = (container: HTMLElement) =>
+        container.querySelector<HTMLElement>("colgroup col")?.style.width
+    it("draws the host's widths and goes back to the declared widths on reset", () => {
+        const {container, rerender} = render(
+            <VirtualTable<Row>
+                {...base}
+                dataSource={rows(1)}
+                enableColumnResizing
+                columnSizing={{id: 300}}
+                onColumnSizingChange={() => undefined}
+            />,
+        )
+        expect(idWidth(container)).toBe("300px")
+        rerender(
+            <VirtualTable<Row>
+                {...base}
+                dataSource={rows(1)}
+                enableColumnResizing
+                columnSizing={{}}
+                onColumnSizingChange={() => undefined}
+            />,
+        )
+        expect(idWidth(container)).toBe("100px")
+    })
+})

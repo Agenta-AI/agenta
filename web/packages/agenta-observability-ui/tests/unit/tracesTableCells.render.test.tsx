@@ -79,7 +79,7 @@ const record = {
 const KEY = "t1:s1"
 
 describe("Own evaluator metric cell", () => {
-    it("reads the automatic result first, and finds a metric only the human result has", () => {
+    it("reads the automatic result first when both origins have the metric", () => {
         fixture.annotations[KEY] = [
             {...annotation("tone", {approved: false}), id: "h", origin: "human"},
             annotation("tone", {approved: true}),
