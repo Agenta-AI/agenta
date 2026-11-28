@@ -225,6 +225,26 @@ def _is_invocation_query(data: Any) -> bool:
     return False
 
 
+def _is_human_run(run: EvaluationRun) -> bool:
+    """A run is human when it has a human annotation step, unless it also has
+    an invocation step whose origin is not human and at least one annotation
+    step whose origin is not human. Such a run calls an application and scores
+    it with machine evaluators, so it is automatic and gets no default queue,
+    even after a person adds a human evaluator. A run without an invocation
+    step, or with only human evaluators, stays human."""
+    if not (run.flags and run.flags.has_human):
+        return False
+
+    steps = (run.data.steps if run.data else None) or []
+    has_machine_invocation = any(
+        step.type == "invocation" and step.origin != "human" for step in steps
+    )
+    has_machine_annotation = any(
+        step.type == "annotation" and step.origin != "human" for step in steps
+    )
+    return not (has_machine_invocation and has_machine_annotation)
+
+
 class EvaluationsService:
     def __init__(
         self,
@@ -521,8 +541,8 @@ class EvaluationsService:
         if not run.id:
             return run
 
-        has_human = bool(run.flags and run.flags.has_human)
-        should_exist = EVALUATIONS_DEFAULT_QUEUES_FOR_ALL_RUNS or has_human
+        is_human_run = _is_human_run(run)
+        should_exist = EVALUATIONS_DEFAULT_QUEUES_FOR_ALL_RUNS or is_human_run
         default_queue = await self.fetch_default_queue(
             project_id=project_id,
             run_id=run.id,
@@ -558,7 +578,9 @@ class EvaluationsService:
             )
 
         is_queue = bool(
-            has_human and default_queue is not None and default_queue.deleted_at is None
+            is_human_run
+            and default_queue is not None
+            and default_queue.deleted_at is None
         )
         if run.flags and run.flags.is_queue == is_queue:
             return run
@@ -2114,8 +2136,7 @@ class EvaluationsService:
         run = await self.fetch_run(project_id=project_id, run_id=queue.run_id)
         if not run:
             return
-        has_human = bool(run.flags and run.flags.has_human)
-        is_queue = bool(has_human and queue.deleted_at is None)
+        is_queue = bool(_is_human_run(run) and queue.deleted_at is None)
         if run.flags and run.flags.is_queue == is_queue:
             return
         flags = run.flags.model_copy() if run.flags else EvaluationRunFlags()
