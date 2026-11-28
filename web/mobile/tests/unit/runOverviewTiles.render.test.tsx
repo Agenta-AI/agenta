@@ -54,6 +54,7 @@ const references = (stepKeys: string[]): RunReferences => ({
         revisionId: null,
         slug: stepKey,
         stepKey,
+        origin: "auto",
     })),
     queries: [],
 })

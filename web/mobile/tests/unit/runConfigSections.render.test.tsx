@@ -63,11 +63,6 @@ vi.mock("@agenta/entity-ui/variant/config", () => ({
     RevisionConfigView: ({revisionId}: {revisionId: string}) =>
         createElement("div", {"data-testid": "prompt-template"}, revisionId),
 }))
-// The editor is a separate chunk; the test reads the value it would show.
-vi.mock("@/features/evaluation-run/configuration/ConfigJsonViewer", () => ({
-    ConfigJsonViewer: ({value}: {value: unknown}) =>
-        createElement("pre", {"data-testid": "json"}, JSON.stringify(value)),
-}))
 
 import {ApplicationConfigSection} from "@/features/evaluation-run/configuration/ApplicationConfigSection"
 import {TestsetConfigSection} from "@/features/evaluation-run/configuration/TestsetConfigSection"
@@ -251,7 +246,7 @@ describe("application section", () => {
         await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
         expect(host.textContent).toContain("Custom workflow")
         expect(host.textContent).toContain("No playground schema")
-        expect(host.querySelector('[data-testid="json"]')).not.toBeNull()
+        expect(host.querySelector('[data-testid="config-json"]')).not.toBeNull()
         expect(host.querySelector('[data-testid="prompt-template"]')).toBeNull()
     })
 
@@ -261,14 +256,14 @@ describe("application section", () => {
                 application: {...APPLICATION, snapshot: null, customWithoutSchema: false},
             }),
         )
-        expect(host.querySelector('[data-testid="json"]')).toBeNull()
+        expect(host.querySelector('[data-testid="config-json"]')).toBeNull()
         await render(
             createElement(ApplicationConfigSection, {
                 application: {...APPLICATION, customWithoutSchema: true},
             }),
         )
         await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
-        expect(host.querySelector('[data-testid="json"]')).not.toBeNull()
+        expect(host.querySelector('[data-testid="config-json"]')).not.toBeNull()
     })
 
     it("A missing app says the metadata is unavailable", async () => {
