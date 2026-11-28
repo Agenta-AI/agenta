@@ -673,6 +673,22 @@ describe("Annotate panel in the test case drawer", () => {
         expect(http.patch.mock.calls[0][0]).toContain("/simple/traces/new")
     })
 
+    it("A saved review goes into this project's reviews only, and the run's reviews read again", async () => {
+        // Another project open in this browser with a judge trace of the same id.
+        await mount()
+        const otherKey = ["evaluationRun", "judgeReviews", "scenario", "other", "sc-1-ev-trace"]
+        client.setQueryData(otherKey, [])
+        const runKey = ["evaluationRun", "judgeReviews", "run", "pr", "run"]
+        client.setQueryData(runKey, [])
+        await press("Annotate")
+        await press("Disagree")
+        await press("Save")
+        await settle()
+        expect(creates()).toHaveLength(1)
+        expect(client.getQueryData(otherKey)).toEqual([])
+        expect(client.getQueryState(runKey)?.isInvalidated).toBe(true)
+    })
+
     it("A judge result with no span id is reviewable; Save links the root span of its trace", async () => {
         await mount({answer: run({judgeSpan: false})})
         await press("Annotate")
@@ -1133,6 +1149,42 @@ describe("Annotate panel in the test case drawer", () => {
         } finally {
             rect.mockRestore()
         }
+    })
+
+    it("Turning the screen across lg keeps the panel and its unsaved values", async () => {
+        // A tablet turned from portrait to landscape: the panel moves beside the content.
+        let wide = false
+        const listeners = new Set<(event: {matches: boolean}) => void>()
+        vi.stubGlobal("matchMedia", (query: string) => ({
+            get matches() {
+                return query === "(min-width: 1024px)" && wide
+            },
+            addEventListener: (_: string, listener: (event: {matches: boolean}) => void) =>
+                query === "(min-width: 1024px)" && listeners.add(listener),
+            removeEventListener: (_: string, listener: (event: {matches: boolean}) => void) =>
+                listeners.delete(listener),
+        }))
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe() {}
+                disconnect() {}
+            },
+        )
+        await mount()
+        await typeInAddedEvaluator()
+        const before = panel()
+        expect(dialog().querySelector('[role="separator"]')).toBeNull()
+        await act(async () => {
+            wide = true
+            for (const listener of listeners) listener({matches: true})
+        })
+        await settle()
+        expect(dialog().querySelector('[role="separator"]')).not.toBeNull()
+        // The same panel element: it did not mount again, so nothing was cleared.
+        expect(panel()).toBe(before)
+        expect(panel()?.textContent).toContain("1 change to this test case")
+        expect(store.get(annotationFormController.selectors.pendingChangeCount("sc-1"))).toBe(1)
     })
 
     it("A closed run is read only and offers Reopen run", async () => {

@@ -133,6 +133,15 @@ const ScenarioFocusContent = ({
     )
 }
 
+/** The Annotate panel's width at `lg` and up, and the bounds of a drag (the queue panel's). */
+const PANEL_WIDTH = 380
+const PANEL_MIN = 320
+const PANEL_MAX = 560
+/** The panel width the user dragged to, kept per browser. */
+const PANEL_WIDTH_KEY = "agenta:evaluation-run:annotate-panel-width"
+/** Tailwind's `lg`: the panel sits beside the drawer content from here up. */
+const BESIDE_QUERY = "(min-width: 1024px)"
+
 /**
  * One scenario of the run in a drawer, read only. The address names it (`focusScenarioId`).
  * A page must load this file with `next/dynamic` and render it only once a scenario is focused.
@@ -140,15 +149,6 @@ const ScenarioFocusContent = ({
  * The view (full screen, the open tab, Formatted or Raw) stays as the user moves between
  * scenarios.
  */
-/** The Annotate panel's width at \`lg\` and up, and the bounds of a drag (the queue panel's). */
-const PANEL_WIDTH = 380
-const PANEL_MIN = 320
-const PANEL_MAX = 560
-/** The panel width the user dragged to, kept per browser. */
-const PANEL_WIDTH_KEY = "agenta:evaluation-run:annotate-panel-width"
-/** Tailwind's \`lg\`: the panel sits beside the drawer content from here up. */
-const BESIDE_QUERY = "(min-width: 1024px)"
-
 export const ScenarioFocusSheet = ({
     runId,
     header,
@@ -445,30 +445,31 @@ export const ScenarioFocusSheet = ({
                     panel && current && "overflow-y-auto lg:overflow-hidden",
                 )}
             >
-                {beside ? (
-                    // The edge between the content and the panel drags (SURF-07). Without the
-                    // panel the pane is closed, so the content never mounts again on a toggle.
-                    <SplitPane
-                        className="min-h-0 flex-1"
-                        fillClassName="flex flex-col"
-                        paneSide="end"
-                        paneSize={panel && current ? panelWidth : 0}
-                        paneMin={PANEL_MIN}
-                        paneMax={PANEL_MAX}
-                        fillMin={360}
-                        barHidden={!(panel && current)}
-                        resizable={Boolean(panel && current)}
-                        onResize={(size) => setPanelWidth(size)}
-                        onResizeEnd={(size) => writeStoredSize(PANEL_WIDTH_KEY, size)}
-                        pane={annotatePanel}
-                        fill={content}
-                    />
-                ) : (
-                    <>
-                        {content}
-                        {annotatePanel}
-                    </>
-                )}
+                {/* One tree at every width, so crossing `lg` (a tablet turned) never mounts the
+                    panel again and loses its unsaved work. At `lg` and up the edge between the
+                    content and the panel drags (SURF-07); below it the panel sits under the
+                    content and the drawer scrolls. Without the panel the pane is closed, so the
+                    content never mounts again on a toggle. */}
+                <SplitPane
+                    className={cn(
+                        "min-h-0 flex-1",
+                        !beside && "flex-col",
+                        !beside && panel && current && "h-auto shrink-0",
+                    )}
+                    fillClassName="flex flex-col"
+                    paneClassName={beside ? undefined : "basis-auto!"}
+                    paneSide="end"
+                    paneSize={panel && current ? panelWidth : 0}
+                    paneMin={PANEL_MIN}
+                    paneMax={PANEL_MAX}
+                    fillMin={beside ? 360 : 0}
+                    barHidden={!(beside && panel && current)}
+                    resizable={Boolean(beside && panel && current)}
+                    onResize={(size) => setPanelWidth(size)}
+                    onResizeEnd={(size) => writeStoredSize(PANEL_WIDTH_KEY, size)}
+                    pane={annotatePanel}
+                    fill={content}
+                />
                 <ScenarioFocusAnnotateUnsaved
                     open={Boolean(pendingMove)}
                     saving={savingMove}

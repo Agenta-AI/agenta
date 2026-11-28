@@ -23,12 +23,13 @@ import {message} from "@agenta/ui/app-message"
 import {Alert, Button, LoadingButton} from "@agenta/ui/ui"
 import {XIcon} from "@phosphor-icons/react"
 import {useQueryClient} from "@tanstack/react-query"
-import {useAtomValue, useSetAtom, useStore, type Atom} from "jotai"
+import {useAtomValue, useSetAtom, useStore} from "jotai"
 
 import {
     SUBMIT_FAILURE_TEXT,
     useSubmitAnnotations,
 } from "@/features/annotations/useSubmitAnnotations"
+import {settleAtom} from "@/lib/settleAtom"
 
 import type {ScenarioRow} from "../scenarios/scenarioColumns"
 
@@ -125,26 +126,6 @@ export const ScenarioFocusAnnotatePanel = ({
     const closed = header.flags.isClosed
     const changes = formChanges + reviews.changedCount
 
-    /**
-     * Resolves once `ready` holds for the atom's value in the store. The store follows the query
-     * cache a tick after a fetch ends, so a value read right after `refetchQueries` can be old.
-     */
-    const whenAtom = <Value,>(target: Atom<Value>, ready: (value: Value) => boolean) =>
-        new Promise<void>((resolve) => {
-            let unsubscribe: (() => void) | null = null
-            let done = false
-            const check = () => {
-                if (done || !ready(store.get(target))) return
-                done = true
-                unsubscribe?.()
-                resolve()
-            }
-            // The subscription mounts the atom, so a query behind it fetches.
-            unsubscribe = store.sub(target, check)
-            check()
-            if (done) unsubscribe()
-        })
-
     /** Adds the evaluators picked here that the run does not have yet, then reads the run again. */
     const addPickedSteps = async () => {
         const inRun = new Set(run.slugs)
@@ -184,14 +165,19 @@ export const ScenarioFocusAnnotatePanel = ({
         const fresh = queryClient.getQueryData<EvaluationRun | null>(evaluationRunQueryKey(runId))
         const kept = new Set((fresh?.data?.steps ?? []).map((step) => step.key))
         const waitFor = steps.flatMap((step) => (kept.has(step.key) ? [step.key] : []))
-        await whenAtom(evaluationRunMolecule.selectors.humanAnnotationSteps(runId), (inStore) =>
-            waitFor.every((key) => inStore.some((step) => step.key === key)),
+        // The store follows the query cache a tick after a fetch ends, so the value read right
+        // after `refetchQueries` can be old. A wait that never ends fails the save.
+        await settleAtom(
+            store,
+            evaluationRunMolecule.selectors.humanAnnotationSteps(runId),
+            (inStore) => waitFor.every((key) => inStore.some((step) => step.key === key)),
         )
         // The new step names its evaluator by revision. Until that revision loads, the form holds
         // the evaluator as pending and hides its typed values from the submit.
         await Promise.all(
             evaluators.map((evaluator) =>
-                whenAtom(
+                settleAtom(
+                    store,
                     workflowQueryAtomFamily(evaluator.revisionId),
                     (state) => !(state.isPending && !state.data && state.fetchStatus !== "idle"),
                 ),

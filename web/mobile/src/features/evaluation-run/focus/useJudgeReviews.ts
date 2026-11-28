@@ -149,7 +149,7 @@ export function useJudgeReviews(judges: readonly ScenarioJudge[]) {
     const userId = useAtomValue(userAtom)?.id ?? null
     const traceIds = useMemo(() => reviewableTraces(judges), [judges])
     const query = useQuery({
-        queryKey: [...JUDGE_REVIEWS_QUERY_KEY, projectId, ...[...traceIds].sort()],
+        queryKey: [...JUDGE_REVIEWS_QUERY_KEY, "scenario", projectId, ...[...traceIds].sort()],
         enabled: Boolean(projectId) && traceIds.length > 0,
         queryFn: () => fetchJudgeReviews(projectId, traceIds),
     })
@@ -307,9 +307,8 @@ export function useJudgeReviewDrafts({
             item.authorId === userId
         queryClient.setQueriesData<JudgeReview[]>(
             {
-                queryKey: JUDGE_REVIEWS_QUERY_KEY,
-                predicate: (query) =>
-                    query.queryKey[2] !== "run" && query.queryKey.includes(judge.traceId),
+                queryKey: [...JUDGE_REVIEWS_QUERY_KEY, "scenario", projectId],
+                predicate: (query) => query.queryKey.includes(judge.traceId),
             },
             (reviews) => [...(reviews ?? []).filter((item) => !sameReview(item)), review],
         )
@@ -328,10 +327,16 @@ export function useJudgeReviewDrafts({
         try {
             for (const judge of changed) await saveOne(judge)
         } finally {
-            // Read again on the next visit, not now: a read now would not have the new reviews.
+            // The test case reviews are read again on the next visit, not now: a read now would
+            // not have the new reviews and would replace the ones saved above.
             await queryClient.invalidateQueries({
-                queryKey: JUDGE_REVIEWS_QUERY_KEY,
+                queryKey: [...JUDGE_REVIEWS_QUERY_KEY, "scenario", projectId],
                 refetchType: "none",
+            })
+            // The run's reviews (Scenarios column, Results marks, agreement tile) are read again
+            // now, as before; a review the API has not stored yet shows on a later read.
+            void queryClient.invalidateQueries({
+                queryKey: [...JUDGE_REVIEWS_QUERY_KEY, "run", projectId],
             })
         }
     }

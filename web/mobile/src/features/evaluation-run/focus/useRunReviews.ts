@@ -23,7 +23,7 @@ export interface JudgeReview {
     annotation: Annotation
 }
 
-/** The first part of every judge review query key: a save reads them all again. */
+/** The first part of every judge review query key; then "scenario" (one test case) or "run". */
 // Kept apart from the drawer's files: the overview and the Scenarios table load this module.
 export const JUDGE_REVIEWS_QUERY_KEY = ["evaluationRun", "judgeReviews"] as const
 
