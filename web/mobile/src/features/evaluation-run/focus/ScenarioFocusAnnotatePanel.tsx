@@ -9,7 +9,10 @@ import {
     humanAnnotationStep,
     type RunHeader,
 } from "@agenta/entities/evaluationRun"
-import {workflowLatestRevisionQueryAtomFamily} from "@agenta/entities/workflow"
+import {
+    workflowLatestRevisionQueryAtomFamily,
+    workflowQueryAtomFamily,
+} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import annotateCatalog from "@agenta/i18n/catalogs/evaluations.scenarioFocusAnnotate"
 import obsAnnotateCatalog from "@agenta/i18n/catalogs/observability.annotate"
@@ -120,6 +123,27 @@ export const ScenarioFocusAnnotatePanel = ({
     const closed = header.flags.isClosed
     const changes = formChanges + reviews.changedCount
 
+    /** Resolves once the revision's query has an answer (data, an error, or nothing to fetch). */
+    const revisionLoaded = (revisionId: string) =>
+        new Promise<void>((resolve) => {
+            const query = workflowQueryAtomFamily(revisionId)
+            let unsubscribe: (() => void) | null = null
+            let done = false
+            const check = () => {
+                const state = store.get(query)
+                if (done || (state.isPending && !state.data && state.fetchStatus !== "idle")) {
+                    return
+                }
+                done = true
+                unsubscribe?.()
+                resolve()
+            }
+            // The subscription mounts the query, so it fetches.
+            unsubscribe = store.sub(query, check)
+            check()
+            if (done) unsubscribe()
+        })
+
     /** Adds the evaluators picked here that the run does not have yet, then reads the run again. */
     const addPickedSteps = async () => {
         const inRun = new Set(run.slugs)
@@ -153,6 +177,9 @@ export const ScenarioFocusAnnotatePanel = ({
             ),
         })
         await queryClient.refetchQueries({queryKey: evaluationRunQueryKey(runId)})
+        // The run's new step names its evaluator by revision. Until that revision loads, the
+        // form holds the evaluator as pending and hides its typed values from the submit.
+        await Promise.all(evaluators.map((evaluator) => revisionLoaded(evaluator.revisionId)))
         setFormEvaluators({added: [], hidden: formEvaluators?.hidden ?? []})
     }
 

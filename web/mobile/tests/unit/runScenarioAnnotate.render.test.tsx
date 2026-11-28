@@ -833,6 +833,70 @@ describe("Annotate panel in the test case drawer", () => {
         (router.replace.mock.calls.at(-1)?.[0] as {query: Record<string, string>} | undefined)
             ?.query.focusScenarioId
 
+    it("The first save of a picked evaluator sends its typed value", async () => {
+        // After the steps are added, the run reads back with the new human step, which names
+        // the evaluator by revision; that revision then loads on its own request.
+        let stepAdded = false
+        const base = run()
+        const withTone: typeof base = (runId, serverState, url, body) => {
+            if (url.endsWith("/workflows/revisions/query")) {
+                return {
+                    data: {
+                        count: 1,
+                        workflow_revisions: [
+                            {
+                                id: "rev-tone",
+                                workflow_id: "wf-tone",
+                                workflow_variant_id: "var-tone",
+                                slug: "tone-review",
+                                version: 1,
+                                data: {
+                                    schemas: {
+                                        outputs: {
+                                            type: "object",
+                                            properties: {tone: {type: "string"}},
+                                        },
+                                    },
+                                },
+                            },
+                        ],
+                    },
+                } as unknown as ReturnType<typeof base>
+            }
+            const answer = base(runId, serverState, url, body)
+            if (stepAdded && url.endsWith("/evaluations/runs/query")) {
+                const data = answer.data?.runs?.[0].data as {steps: Record<string, unknown>[]}
+                data.steps.push({
+                    key: "app.tone-review",
+                    type: "annotation",
+                    origin: "human",
+                    references: {
+                        evaluator: {id: "wf-tone"},
+                        evaluator_variant: {id: "var-tone"},
+                        evaluator_revision: {id: "rev-tone"},
+                    },
+                    inputs: [{key: "ts"}, {key: "app"}],
+                })
+            }
+            return answer
+        }
+        await mount({answer: withTone})
+        evaluationsClient.addSteps.mockImplementation(async () => {
+            stepAdded = true
+            return {run: {id: "run", name: "Capitals check", data: {steps: [], mappings: []}}}
+        })
+        // What the form would submit at the moment of the save.
+        const sent: number[] = []
+        submission.submit.mockImplementation(async () => {
+            sent.push(store.get(annotationFormController.selectors.pendingChangeCount("sc-1")))
+        })
+        await typeInAddedEvaluator()
+        await press("Save")
+        expect(evaluationsClient.addSteps).toHaveBeenCalled()
+        expect(submission.submit).toHaveBeenCalledTimes(1)
+        expect(sent).toEqual([1])
+    })
+
     it("A value typed in an added evaluator stops Next; Keep editing stays", async () => {
         await mount()
         await typeInAddedEvaluator()
