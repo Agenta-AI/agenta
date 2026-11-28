@@ -3,6 +3,7 @@ import {
     annotationStepSlug,
     evaluationRunQueryAtomFamily,
     isHumanOrigin,
+    judgeTraceKey,
     queryEvaluationResults,
     readJudgeReview,
     type JudgeVerdict,
@@ -89,6 +90,29 @@ export interface RunReview {
 }
 
 /**
+ * The saved reviews matched to the judge results they link, by trace id in one form
+ * (`judgeTraceKey`): a result stores a UUID, a review's link reads back as 32 hex characters.
+ */
+export function matchRunReviews(
+    results: readonly {trace_id?: string | null; step_key: string; scenario_id: string}[],
+    reviews: readonly Pick<JudgeReview, "judgeTraceId" | "verdict">[],
+    judgeOf: ReadonlyMap<string, string>,
+): RunReview[] {
+    const byTrace = new Map(
+        results.flatMap((result) =>
+            result.trace_id ? [[judgeTraceKey(result.trace_id), result] as const] : [],
+        ),
+    )
+    return reviews.flatMap((review) => {
+        const result = byTrace.get(judgeTraceKey(review.judgeTraceId))
+        const judge = result ? judgeOf.get(result.step_key) : undefined
+        return result && judge
+            ? [{scenarioId: result.scenario_id, judge, verdict: review.verdict}]
+            : []
+    })
+}
+
+/**
  * Every saved review of the run's judges: the judges' results give their traces, and the reviews
  * are the annotations that link those traces. The overview's "Evaluator agreement" tile and the
  * Scenarios "Reviews" column count them.
@@ -108,17 +132,9 @@ export function useRunReviews(runId: string) {
         enabled: Boolean(projectId) && stepKeys.length > 0,
         queryFn: async (): Promise<RunReview[]> => {
             const results = await queryEvaluationResults({projectId, runId, stepKeys})
-            const byTrace = new Map(
-                results.flatMap((result) => (result.trace_id ? [[result.trace_id, result]] : [])),
-            )
-            const reviews = await fetchJudgeReviews(projectId, [...byTrace.keys()])
-            return reviews.flatMap((review) => {
-                const result = byTrace.get(review.judgeTraceId)
-                const judge = result ? judgeOf.get(result.step_key) : undefined
-                return result && judge
-                    ? [{scenarioId: result.scenario_id, judge, verdict: review.verdict}]
-                    : []
-            })
+            const traceIds = results.flatMap((result) => (result.trace_id ? [result.trace_id] : []))
+            const reviews = await fetchJudgeReviews(projectId, traceIds)
+            return matchRunReviews(results, reviews, judgeOf)
         },
     })
     return {reviews: query.data ?? []}

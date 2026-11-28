@@ -4,6 +4,7 @@ import {createAnnotation, updateAnnotation} from "@agenta/entities/annotation"
 import {
     annotationStepSlug,
     buildJudgeReview,
+    judgeTraceKey,
     sortEvaluatorResults,
     type JudgeVerdict,
 } from "@agenta/entities/evaluationRun"
@@ -154,12 +155,14 @@ export function useJudgeReviews(judges: readonly ScenarioJudge[]) {
     })
     const {byJudge, own} = useMemo(() => {
         const judgeOfTrace = new Map(
-            judges.flatMap((judge) => (judge.traceId ? [[judge.traceId, judge.id]] : [])),
+            judges.flatMap((judge) =>
+                judge.traceId ? [[judgeTraceKey(judge.traceId), judge.id]] : [],
+            ),
         )
         const all = new Map<string, JudgeReview[]>()
         const mine = new Map<string, JudgeReview>()
         for (const review of query.data ?? []) {
-            const judgeId = judgeOfTrace.get(review.judgeTraceId)
+            const judgeId = judgeOfTrace.get(judgeTraceKey(review.judgeTraceId))
             if (!judgeId) continue
             all.set(judgeId, [...(all.get(judgeId) ?? []), review])
             if (userId && review.authorId === userId) mine.set(judgeId, review)

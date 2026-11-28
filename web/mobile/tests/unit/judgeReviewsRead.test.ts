@@ -7,7 +7,7 @@ vi.mock("@agenta/shared/api", async (original) => ({
     getAgentaApiUrl: () => "https://agenta.test/api",
 }))
 
-import {fetchJudgeReviews} from "@/features/evaluation-run/focus/useRunReviews"
+import {fetchJudgeReviews, matchRunReviews} from "@/features/evaluation-run/focus/useRunReviews"
 
 const review = {
     trace_id: "rv-1",
@@ -59,5 +59,26 @@ describe("judge reviews read", () => {
     it("Reads nothing when no judge result has a trace", async () => {
         expect(await fetchJudgeReviews("pr", [])).toEqual([])
         expect(http.post).not.toHaveBeenCalled()
+    })
+})
+
+describe("run reviews matched to judge results", () => {
+    it("Matches a review whose link reads back as 32 hex characters to a result stored as a UUID", () => {
+        const results = [
+            {
+                trace_id: "74470EC0-7ae5-46fe-b85e-184a5046c8ea",
+                step_key: "app.batch-questions",
+                scenario_id: "sc-1",
+            },
+            {trace_id: null, step_key: "app.batch-questions", scenario_id: "sc-2"},
+        ]
+        const reviews = [
+            {judgeTraceId: "74470ec07ae546feb85e184a5046c8ea", verdict: "disagree" as const},
+            {judgeTraceId: "ffffffffffffffffffffffffffffffff", verdict: "agree" as const},
+        ]
+        const judgeOf = new Map([["app.batch-questions", "batch-questions"]])
+        expect(matchRunReviews(results, reviews, judgeOf)).toEqual([
+            {scenarioId: "sc-1", judge: "batch-questions", verdict: "disagree"},
+        ])
     })
 })

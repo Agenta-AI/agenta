@@ -173,6 +173,7 @@ export {
     buildJudgeReview,
     readJudgeReview,
     JUDGE_REVIEW_LINK_KEY,
+    judgeTraceKey,
     type JudgeReviewInput,
     type JudgeVerdict,
     reviewAgreement,

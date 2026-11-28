@@ -15,6 +15,13 @@ export type JudgeVerdict = "agree" | "disagree"
 /** The link key a review uses for the judge's result trace. */
 export const JUDGE_REVIEW_LINK_KEY = "invocation"
 
+/**
+ * One form of a trace id to match a review to its judge result: a step result stores the id as a
+ * UUID, a saved review's link comes back as 32 hex characters. Compare ids only through this.
+ */
+export const judgeTraceKey = (traceId: string | null | undefined): string =>
+    (traceId ?? "").replace(/-/g, "").toLowerCase()
+
 export interface JudgeReviewInput {
     /** The judge evaluator and the variant and revision the run used. */
     judge: {

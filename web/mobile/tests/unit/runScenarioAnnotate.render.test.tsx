@@ -188,8 +188,16 @@ const header = (closed = false): RunHeader => ({
  * human evaluator "reviewer-feedback", with the value `good` true on sc-1 when `humanValue`.
  * `judgeSpan: false` drops the span id of the judge's results, as a run made with the SDK has.
  */
+/** The judge result traces as the API stores them on a step result: UUIDs with dashes. */
+const UUID_JUDGE_TRACE: Record<string, string> = {
+    "sc-1": "74470ec0-7ae5-46fe-b85e-184a5046c8ea",
+    "sc-2": "74470ec0-7ae5-46fe-b85e-184a5046c8eb",
+}
+/** The same id as a saved review's link gives it back: 32 hex characters. */
+const hexTrace = (traceId: string) => traceId.replace(/-/g, "")
+
 const run =
-    ({human = false, humanValue = false, judgeSpan = true} = {}) =>
+    ({human = false, humanValue = false, judgeSpan = true, uuidJudge = false} = {}) =>
     (
         runId: string,
         serverState: ScenarioServerState,
@@ -233,7 +241,7 @@ const run =
                 results.push({
                     ...result,
                     step_key: "ev",
-                    trace_id: `${id}-ev-trace`,
+                    trace_id: uuidJudge ? UUID_JUDGE_TRACE[id] : `${id}-ev-trace`,
                     span_id: judgeSpan ? `${id}-ev-span` : null,
                 })
             }
@@ -285,9 +293,11 @@ async function mount({
             >[]
             const found = storedReviews.filter((stored) => {
                 const link = (stored.links as {invocation: {trace_id: string}}).invocation
+                // The API compares trace ids as UUIDs, whichever form each side was written in.
                 return links.some(
                     (item) =>
-                        Object.keys(item).join() === "trace_id" && item.trace_id === link.trace_id,
+                        Object.keys(item).join() === "trace_id" &&
+                        hexTrace(item.trace_id) === hexTrace(link.trace_id),
                 )
             })
             return {data: {spans: found.map((stored) => ({trace_id: stored.trace_id}))}}
@@ -609,6 +619,33 @@ describe("Annotate panel in the test case drawer", () => {
         })
         expect(evaluationsClient.addSteps).not.toHaveBeenCalled()
         expect(submission.submit).not.toHaveBeenCalled()
+    })
+
+    it("A saved review whose link reads back as 32 hex characters loads, and a new answer updates it", async () => {
+        // The step result stores the judge trace as a UUID; the review's link comes back as hex.
+        storedReviews = [
+            {
+                ...review("disagree", "u-me"),
+                links: {
+                    invocation: {trace_id: hexTrace(UUID_JUDGE_TRACE["sc-1"]), span_id: "root"},
+                },
+            },
+        ]
+        http.patch.mockImplementation(async (url: string, body: Record<string, unknown>) => {
+            posts.push({url, body})
+            return {data: {count: 1, trace: {...storedReviews[0], meta: {verdict: "agree"}}}}
+        })
+        await mount({answer: run({uuidJudge: true})})
+        await press("Annotate")
+        await settle()
+        const reviews = section("Evaluator results")
+        expect(reviews.textContent).toContain("1 of 1 failed reviewed")
+        expect(reviews.textContent).toContain("Corrected value")
+        await press("Agree")
+        await press("Save")
+        expect(creates()).toHaveLength(0)
+        expect(http.patch).toHaveBeenCalledTimes(1)
+        expect(http.patch.mock.calls[0][0]).toContain("/simple/traces/review-u-me")
     })
 
     it("A judge result with no span id is reviewable; Save links the root span of its trace", async () => {
