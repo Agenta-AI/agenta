@@ -3,6 +3,7 @@ import {useEffect, useState, type ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {Button} from "@agenta/ui/ui"
+import {copyToClipboard} from "@agenta/ui/utils"
 import {Check, Copy} from "@phosphor-icons/react"
 
 export interface CodeBlockProps {
@@ -17,6 +18,11 @@ export interface CodeBlockProps {
     actions?: ReactNode
     /** Runs when the browser refuses the copy. Without it the code just stays on screen. */
     onCopyError?: () => void
+    /**
+     * Wraps the scrolling code, for example in a `FieldFold`. The padding then sits around the
+     * wrapper, so what the wrapper adds below the code lines up with it.
+     */
+    wrapBody?: (body: ReactNode) => ReactNode
     "data-testid"?: string
 }
 
@@ -28,6 +34,7 @@ export const CodeBlock = ({
     maxHeightClass = "max-h-64",
     actions,
     onCopyError,
+    wrapBody,
     "data-testid": testId,
 }: CodeBlockProps) => {
     const t = useT(commonCatalog)
@@ -40,14 +47,24 @@ export const CodeBlock = ({
     }, [copied])
 
     const copy = async () => {
-        try {
-            await navigator.clipboard.writeText(code)
-            setCopied(true)
-        } catch {
-            // The code stays on screen to select by hand.
-            onCopyError?.()
-        }
+        // When the copy fails, the code stays on screen to select by hand.
+        if (await copyToClipboard(code)) setCopied(true)
+        else onCopyError?.()
     }
+
+    /* The scroll sits on a div: a global rule gives every <pre> a wide scrollbar. */
+    const body = (
+        <div className={`ag-scroll-quiet overflow-auto ${maxHeightClass}`}>
+            <pre
+                className={`m-0 text-code leading-relaxed text-foreground ${wrapBody ? "" : "p-3"} ${
+                    wrap ? "whitespace-pre-wrap" : "w-max min-w-full whitespace-pre"
+                }`}
+                data-testid={testId}
+            >
+                {code}
+            </pre>
+        </div>
+    )
 
     return (
         <div className="min-w-0 overflow-hidden rounded-lg border border-solid border-border">
@@ -65,17 +82,7 @@ export const CodeBlock = ({
                     </Button>
                 </div>
             </div>
-            {/* The scroll sits on a div: a global rule gives every <pre> a wide scrollbar. */}
-            <div className={`ag-scroll-quiet overflow-auto ${maxHeightClass}`}>
-                <pre
-                    className={`m-0 p-3 text-code leading-relaxed text-foreground ${
-                        wrap ? "whitespace-pre-wrap" : "w-max min-w-full whitespace-pre"
-                    }`}
-                    data-testid={testId}
-                >
-                    {code}
-                </pre>
-            </div>
+            {wrapBody ? <div className="p-3">{wrapBody(body)}</div> : body}
         </div>
     )
 }

@@ -5,12 +5,12 @@ import {
     runConfigEvaluatorSummary,
     type RunConfigEvaluatorItem,
 } from "@agenta/entities/evaluationRun"
+import {invalidateWorkflowCache} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import runConfigurationCatalog from "@agenta/i18n/catalogs/evaluations.runConfiguration"
 import {Button, EmptyState, PageToolbar, SkeletonBlock} from "@agenta/ui/ui"
 import {PlusIcon} from "@phosphor-icons/react"
-import {useQueryClient} from "@tanstack/react-query"
 
 import {ConfigSection} from "./ConfigSection"
 import {EVALUATOR_LIST_COLUMNS, EvaluatorConfigRow} from "./EvaluatorConfigRow"
@@ -21,7 +21,7 @@ const asItem = (evaluator: EvaluatorConfig): RunConfigEvaluatorItem => ({
     outputNames: evaluator.outputs.map((field) => field.name),
     typeLabel: evaluator.typeLabel,
     human: evaluator.human,
-    version: evaluator.latest ? null : evaluator.version,
+    version: evaluator.version,
 })
 
 /** A row while its evaluator loads: the loaded row's height and columns (STATE-02). */
@@ -77,15 +77,15 @@ export const EvaluatorsConfigSection = ({
     diff?: {evaluators: Record<string, boolean>; missing: boolean}
 }) => {
     const t = useT(runConfigurationCatalog)
-    const queryClient = useQueryClient()
     const [search, setSearch] = useState("")
     const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set())
 
-    const items = evaluators.map(asItem)
-    const shown = evaluators.filter((_, index) => matchesEvaluatorSearch(items[index], search))
+    const shown = evaluators.filter((evaluator) =>
+        matchesEvaluatorSearch(asItem(evaluator), search),
+    )
     const openable = shown.filter((evaluator) => !evaluator.pending && !evaluator.failed)
     const allOpen = openable.length > 0 && openable.every((evaluator) => open.has(evaluator.key))
-    const summary = runConfigEvaluatorSummary(items)
+    const summary = runConfigEvaluatorSummary(evaluators.map(asItem))
     const filtered = search.trim().length > 0
 
     const subtitle =
@@ -100,8 +100,12 @@ export const EvaluatorsConfigSection = ({
                     t("evaluations.runConfiguration.evaluatorCount", {count: summary.count}),
                     summary.human > 0 && summary.automatic > 0
                         ? t("evaluations.runConfiguration.evaluatorKinds", {
-                              automatic: summary.automatic,
-                              human: summary.human,
+                              automatic: t("evaluations.runConfiguration.automaticCount", {
+                                  count: summary.automatic,
+                              }),
+                              human: t("evaluations.runConfiguration.humanCount", {
+                                  count: summary.human,
+                              }),
                           })
                         : null,
                     summary.sharedVersion === null
@@ -124,17 +128,8 @@ export const EvaluatorsConfigSection = ({
         setOpen(allOpen ? new Set() : new Set(openable.map((evaluator) => evaluator.key)))
 
     const retry = (evaluator: EvaluatorConfig) => {
-        void queryClient.invalidateQueries({
-            queryKey: ["workflows", "artifact", evaluator.evaluatorId],
-        })
-        void queryClient.invalidateQueries({
-            queryKey: ["workflows", "latestRevision", evaluator.evaluatorId],
-        })
-        if (evaluator.revisionId) {
-            void queryClient.invalidateQueries({
-                queryKey: ["workflows", "revision", evaluator.revisionId],
-            })
-        }
+        invalidateWorkflowCache(evaluator.evaluatorId)
+        if (evaluator.revisionId) invalidateWorkflowCache(evaluator.revisionId)
     }
 
     const addButton = onAdd ? (

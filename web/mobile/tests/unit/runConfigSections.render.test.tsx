@@ -63,7 +63,6 @@ vi.mock("@agenta/entity-ui/variant/config", () => ({
     RevisionConfigView: ({revisionId}: {revisionId: string}) =>
         createElement("div", {"data-testid": "prompt-template"}, revisionId),
 }))
-// The editor is a separate chunk; the test reads the value it would show.
 
 import {ApplicationConfigSection} from "@/features/evaluation-run/configuration/ApplicationConfigSection"
 import {TestsetConfigSection} from "@/features/evaluation-run/configuration/TestsetConfigSection"

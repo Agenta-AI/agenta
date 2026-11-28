@@ -255,15 +255,12 @@ describe("evaluators section", () => {
         expect(host.querySelector('[data-slot="skeleton"], .animate-pulse')).not.toBeNull()
     })
 
-    it("A failed evaluator keeps its name, says so and Try again reads it again", async () => {
-        const client = await renderSection([{...EVALUATOR, failed: true}])
-        const invalidate = vi.spyOn(client, "invalidateQueries")
+    it("A failed evaluator keeps its name, says so and offers Try again", async () => {
+        await renderSection([{...EVALUATOR, failed: true}])
         const row = host.querySelector('[data-testid="evaluator-row-failed"]')
         expect(row?.textContent).toContain("Exact match")
         expect(row?.textContent).toContain("Could not load this evaluator.")
-        await act(async () => buttonNamed("Try again").click())
-        expect(invalidate).toHaveBeenCalledWith({queryKey: ["workflows", "artifact", "ev-1"]})
-        expect(invalidate).toHaveBeenCalledWith({queryKey: ["workflows", "revision", "ev-rev-4"]})
+        expect(buttonNamed("Try again")).toBeDefined()
     })
 })
 
@@ -422,12 +419,18 @@ describe("evaluators on the Configuration tab", () => {
         expect(host.querySelector('[data-testid="drawer"]')?.textContent).toBe("evaluator")
     })
 
-    it("An evaluator load error says it could not load, without the raw error", async () => {
-        serveRunWithEvaluator({revisionReference: true, workflowsFail: true})
+    it("An evaluator load error says it could not load, and Try again reads it again", async () => {
+        const options = {revisionReference: true, workflowsFail: true}
+        serveRunWithEvaluator(options)
         const logged = vi.spyOn(console, "error").mockImplementation(() => undefined)
         await mountPage()
         expect(host.textContent).toContain("Could not load this evaluator.")
         expect(host.textContent).not.toContain("internal-detail-secret")
+        options.workflowsFail = false
+        await act(async () => buttonNamed("Try again").click())
+        await flush()
+        expect(host.querySelector('[data-testid="evaluator-row-failed"]')).toBeNull()
+        expect(rows()[0]?.textContent).toContain("Exact match")
         logged.mockRestore()
     })
 

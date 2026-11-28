@@ -1,6 +1,7 @@
 import {useState} from "react"
 
 import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import runConfigurationCatalog from "@agenta/i18n/catalogs/evaluations.runConfiguration"
 import {FieldHelp, Segmented} from "@agenta/ui/ui"
 
@@ -16,7 +17,7 @@ const settingText = (value: unknown): string =>
 
 /** The fields an evaluator returns: one dense row per field, with its type and whether it is required. */
 const FieldsTable = ({outputs}: {outputs: EvaluatorConfig["outputs"]}) => {
-    const t = useT(runConfigurationCatalog)
+    const t = useT(runConfigurationCatalog, commonCatalog)
     return (
         <div role="table" className="flex min-w-0 flex-col">
             <div
@@ -26,8 +27,8 @@ const FieldsTable = ({outputs}: {outputs: EvaluatorConfig["outputs"]}) => {
                 <span role="columnheader">{t("evaluations.runConfiguration.field")}</span>
                 <span role="columnheader">{t("evaluations.runConfiguration.type")}</span>
                 <span role="columnheader" className="inline-flex items-center gap-1">
-                    {t("evaluations.runConfiguration.required")}
-                    <FieldHelp label={t("evaluations.runConfiguration.required")} side="top">
+                    {t("common.required")}
+                    <FieldHelp label={t("common.required")} side="top">
                         {t("evaluations.runConfiguration.requiredHelp")}
                     </FieldHelp>
                 </span>
@@ -67,7 +68,7 @@ const FieldsTable = ({outputs}: {outputs: EvaluatorConfig["outputs"]}) => {
  * has them, then the returned fields or the stored JSON.
  */
 export const EvaluatorConfigDetail = ({evaluator}: {evaluator: EvaluatorConfig}) => {
-    const t = useT(runConfigurationCatalog)
+    const t = useT(runConfigurationCatalog, commonCatalog)
     const {description, typeLabel, settings, outputs, snapshot} = evaluator
     const [view, setView] = useState<"fields" | "json">(outputs.length > 0 ? "fields" : "json")
     const settingEntries = Object.entries(settings ?? {})
@@ -89,9 +90,7 @@ export const EvaluatorConfigDetail = ({evaluator}: {evaluator: EvaluatorConfig})
                     ) : null}
                     {settingEntries.length > 0 ? (
                         <>
-                            <dt className="text-muted-foreground">
-                                {t("evaluations.runConfiguration.settings")}
-                            </dt>
+                            <dt className="text-muted-foreground">{t("common.settings")}</dt>
                             <dd className="m-0 flex min-w-0 flex-col gap-1">
                                 {settingEntries.map(([key, value]) => (
                                     <span key={key} className="flex min-w-0 flex-wrap gap-x-2">
