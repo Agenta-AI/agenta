@@ -16,7 +16,6 @@ export const ConfigJsonBlock = ({value}: {value: unknown}) => {
         <CodeBlock
             label={t("evaluations.runConfiguration.json")}
             code={text}
-            maxHeightClass=""
             wrapBody={(body) => <FieldFold text={text}>{body}</FieldFold>}
             data-testid="config-json"
         />

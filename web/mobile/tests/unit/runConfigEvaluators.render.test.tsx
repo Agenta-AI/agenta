@@ -419,18 +419,29 @@ describe("evaluators on the Configuration tab", () => {
         expect(host.querySelector('[data-testid="drawer"]')?.textContent).toBe("evaluator")
     })
 
-    it("An evaluator load error says it could not load, and Try again reads it again", async () => {
-        const options = {revisionReference: true, workflowsFail: true}
+    it.each([
+        ["the revision the run names", true],
+        ["the latest revision", false],
+    ])("A failed read of %s: Try again reads it again", async (_, revisionReference) => {
+        const options = {revisionReference, workflowsFail: true}
         serveRunWithEvaluator(options)
         const logged = vi.spyOn(console, "error").mockImplementation(() => undefined)
         await mountPage()
         expect(host.textContent).toContain("Could not load this evaluator.")
-        expect(host.textContent).not.toContain("internal-detail-secret")
         options.workflowsFail = false
         await act(async () => buttonNamed("Try again").click())
         await flush()
         expect(host.querySelector('[data-testid="evaluator-row-failed"]')).toBeNull()
         expect(rows()[0]?.textContent).toContain("Exact match")
+        logged.mockRestore()
+    })
+
+    it("An evaluator load error says it could not load, without the raw error", async () => {
+        serveRunWithEvaluator({revisionReference: true, workflowsFail: true})
+        const logged = vi.spyOn(console, "error").mockImplementation(() => undefined)
+        await mountPage()
+        expect(host.textContent).toContain("Could not load this evaluator.")
+        expect(host.textContent).not.toContain("internal-detail-secret")
         logged.mockRestore()
     })
 

@@ -12,15 +12,16 @@ export interface CodeBlockProps {
     code: string
     /** Wrap long lines instead of scrolling sideways. */
     wrap?: boolean
-    /** The body's height cap, as a Tailwind class. */
+    /** The body's height cap, as a Tailwind class. No cap by default when `wrapBody` is set. */
     maxHeightClass?: string
     /** More header actions, shown before Copy. */
     actions?: ReactNode
     /** Runs when the browser refuses the copy. Without it the code just stays on screen. */
     onCopyError?: () => void
     /**
-     * Wraps the scrolling code, for example in a `FieldFold`. The padding then sits around the
-     * wrapper, so what the wrapper adds below the code lines up with it.
+     * Wraps the scrolling code, for example in a `FieldFold`. The padding and the background then
+     * sit around the wrapper, so what it adds below the code lines up with it, and the wrapper's
+     * line height is the code's, so a fold of N lines cuts at a line.
      */
     wrapBody?: (body: ReactNode) => ReactNode
     "data-testid"?: string
@@ -31,7 +32,7 @@ export const CodeBlock = ({
     label,
     code,
     wrap = false,
-    maxHeightClass = "max-h-64",
+    maxHeightClass,
     actions,
     onCopyError,
     wrapBody,
@@ -54,9 +55,11 @@ export const CodeBlock = ({
 
     /* The scroll sits on a div: a global rule gives every <pre> a wide scrollbar. */
     const body = (
-        <div className={`ag-scroll-quiet overflow-auto ${maxHeightClass}`}>
+        <div
+            className={`ag-scroll-quiet overflow-auto ${maxHeightClass ?? (wrapBody ? "" : "max-h-64")}`}
+        >
             <pre
-                className={`m-0 text-code leading-relaxed text-foreground ${wrapBody ? "" : "p-3"} ${
+                className={`m-0 text-code text-foreground ${wrapBody ? "leading-5" : "p-3 leading-relaxed"} ${
                     wrap ? "whitespace-pre-wrap" : "w-max min-w-full whitespace-pre"
                 }`}
                 data-testid={testId}
@@ -82,7 +85,7 @@ export const CodeBlock = ({
                     </Button>
                 </div>
             </div>
-            {wrapBody ? <div className="p-3">{wrapBody(body)}</div> : body}
+            {wrapBody ? <div className="bg-background p-3 leading-5">{wrapBody(body)}</div> : body}
         </div>
     )
 }
