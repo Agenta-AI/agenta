@@ -143,7 +143,6 @@ const InfiniteVirtualTableInnerBase = <RecordType extends object>({
         enabled: resizableEnabled,
         minWidth: resizable?.minWidth,
         widths: resizable?.widths,
-        onWidthsChange: resizable?.onWidthsChange,
         scopeId: resolvedScopeId,
         containerWidth: scrollX > 0 ? scrollX : 1200, // fallback to 1200 if no width yet
         selectionColumnWidth,
