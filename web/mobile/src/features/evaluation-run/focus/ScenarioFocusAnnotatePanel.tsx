@@ -3,10 +3,12 @@ import {useEffect, useState, type MutableRefObject} from "react"
 import {annotationFormController, annotationSessionController} from "@agenta/annotation"
 import {
     addRunSteps,
+    evaluationRunMolecule,
     evaluationRunQueryKey,
     evaluatorOutputKeys,
     humanAnnotationMappings,
     humanAnnotationStep,
+    type EvaluationRun,
     type RunHeader,
 } from "@agenta/entities/evaluationRun"
 import {
@@ -21,7 +23,7 @@ import {message} from "@agenta/ui/app-message"
 import {Alert, Button, LoadingButton} from "@agenta/ui/ui"
 import {XIcon} from "@phosphor-icons/react"
 import {useQueryClient} from "@tanstack/react-query"
-import {useAtomValue, useSetAtom, useStore} from "jotai"
+import {useAtomValue, useSetAtom, useStore, type Atom} from "jotai"
 
 import {
     SUBMIT_FAILURE_TEXT,
@@ -123,23 +125,22 @@ export const ScenarioFocusAnnotatePanel = ({
     const closed = header.flags.isClosed
     const changes = formChanges + reviews.changedCount
 
-    /** Resolves once the revision's query has an answer (data, an error, or nothing to fetch). */
-    const revisionLoaded = (revisionId: string) =>
+    /**
+     * Resolves once `ready` holds for the atom's value in the store. The store follows the query
+     * cache a tick after a fetch ends, so a value read right after `refetchQueries` can be old.
+     */
+    const whenAtom = <Value,>(target: Atom<Value>, ready: (value: Value) => boolean) =>
         new Promise<void>((resolve) => {
-            const query = workflowQueryAtomFamily(revisionId)
             let unsubscribe: (() => void) | null = null
             let done = false
             const check = () => {
-                const state = store.get(query)
-                if (done || (state.isPending && !state.data && state.fetchStatus !== "idle")) {
-                    return
-                }
+                if (done || !ready(store.get(target))) return
                 done = true
                 unsubscribe?.()
                 resolve()
             }
-            // The subscription mounts the query, so it fetches.
-            unsubscribe = store.sub(query, check)
+            // The subscription mounts the atom, so a query behind it fetches.
+            unsubscribe = store.sub(target, check)
             check()
             if (done) unsubscribe()
         })
@@ -166,20 +167,36 @@ export const ScenarioFocusAnnotatePanel = ({
                 outputKeys: evaluatorOutputKeys(revision.data as Record<string, unknown> | null),
             }
         })
+        const steps = evaluators.map((evaluator) =>
+            humanAnnotationStep(evaluator, inputKey, invocationKey),
+        )
         await addRunSteps({
             projectId,
             runId,
-            steps: evaluators.map((evaluator) =>
-                humanAnnotationStep(evaluator, inputKey, invocationKey),
-            ),
+            steps,
             mappings: evaluators.flatMap((evaluator) =>
                 humanAnnotationMappings(evaluator, invocationKey),
             ),
         })
         await queryClient.refetchQueries({queryKey: evaluationRunQueryKey(runId)})
-        // The run's new step names its evaluator by revision. Until that revision loads, the
-        // form holds the evaluator as pending and hides its typed values from the submit.
-        await Promise.all(evaluators.map((evaluator) => revisionLoaded(evaluator.revisionId)))
+        // The form reads the run's steps from the store, which has them a tick after the refetch:
+        // clearing the picked evaluators before that would hide their typed values from the save.
+        const fresh = queryClient.getQueryData<EvaluationRun | null>(evaluationRunQueryKey(runId))
+        const kept = new Set((fresh?.data?.steps ?? []).map((step) => step.key))
+        const waitFor = steps.flatMap((step) => (kept.has(step.key) ? [step.key] : []))
+        await whenAtom(evaluationRunMolecule.selectors.humanAnnotationSteps(runId), (inStore) =>
+            waitFor.every((key) => inStore.some((step) => step.key === key)),
+        )
+        // The new step names its evaluator by revision. Until that revision loads, the form holds
+        // the evaluator as pending and hides its typed values from the submit.
+        await Promise.all(
+            evaluators.map((evaluator) =>
+                whenAtom(
+                    workflowQueryAtomFamily(evaluator.revisionId),
+                    (state) => !(state.isPending && !state.data && state.fetchStatus !== "idle"),
+                ),
+            ),
+        )
         setFormEvaluators({added: [], hidden: formEvaluators?.hidden ?? []})
     }
 

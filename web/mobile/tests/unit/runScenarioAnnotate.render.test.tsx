@@ -4,6 +4,7 @@ import {act, createElement, type ReactNode} from "react"
 import {annotationFormController, annotationSessionController} from "@agenta/annotation"
 import type {RunHeader} from "@agenta/entities/evaluationRun"
 import {setUserAtoms} from "@agenta/entities/shared"
+import {workflowQueryAtomFamily} from "@agenta/entities/workflow"
 import {closeTraceDrawerAtom} from "@agenta/observability/traceDrawer"
 import {projectIdAtom, sessionAtom, userAtom} from "@agenta/shared/state"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
@@ -872,7 +873,7 @@ describe("Annotate panel in the test case drawer", () => {
         (router.replace.mock.calls.at(-1)?.[0] as {query: Record<string, string>} | undefined)
             ?.query.focusScenarioId
 
-    it("The first save of a picked evaluator sends its typed value", async () => {
+    const firstSaveSendsTypedValue = async (revisionLoaded: boolean) => {
         // After the steps are added, the run reads back with the new human step, which names
         // the evaluator by revision; that revision then loads on its own request.
         let stepAdded = false
@@ -930,10 +931,25 @@ describe("Annotate panel in the test case drawer", () => {
             sent.push(store.get(annotationFormController.selectors.pendingChangeCount("sc-1")))
         })
         await typeInAddedEvaluator()
+        // The revision may be in the cache already (the picker read it), so nothing to wait for:
+        // the run's new step then reaches the form a tick after the run query refetches.
+        const keep = revisionLoaded
+            ? store.sub(workflowQueryAtomFamily("rev-tone"), () => {})
+            : null
+        if (keep) await settle()
         await press("Save")
+        keep?.()
         expect(evaluationsClient.addSteps).toHaveBeenCalled()
         expect(submission.submit).toHaveBeenCalledTimes(1)
         expect(sent).toEqual([1])
+    }
+
+    it("The first save of a picked evaluator sends its typed value", async () => {
+        await firstSaveSendsTypedValue(false)
+    })
+
+    it("The first save sends the typed value when the evaluator's revision is already loaded", async () => {
+        await firstSaveSendsTypedValue(true)
     })
 
     it("A value typed in an added evaluator stops Next; Keep editing stays", async () => {
