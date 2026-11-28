@@ -24,6 +24,7 @@ import dynamic from "next/dynamic"
 import {chatProseClassName, markdownIcons} from "@/features/chat/AssistantMarkdown"
 import {useProjectPermission} from "@/features/context/useProjectPermission"
 import {readStoredSize, writeStoredSize} from "@/lib/storedSize"
+import {useTabCloseWarning} from "@/lib/useTabCloseWarning"
 
 import {isFailedStatus, type ScenarioRow} from "../scenarios/scenarioColumns"
 import {ScenariosLoadMoreError} from "../scenarios/states/ScenariosLoadMoreError"
@@ -286,8 +287,10 @@ export const ScenarioFocusSheet = ({
         expectedKey: output === undefined ? null : expectedKey,
         output,
     })
-    guardRef.current = (go) =>
-        draft.dirty || panelDrafts.current?.dirty ? setPendingMove(() => go) : go()
+    const unsaved = () => Boolean(draft.dirty || panelDrafts.current?.dirty)
+    guardRef.current = (go) => (unsaved() ? setPendingMove(() => go) : go())
+    // A tab close or a reload cannot wait for the dialog: the browser shows its own warning.
+    useTabCloseWarning(unsaved)
     /** Saves the panel's drafts, then the test case changes, then moves. A failure stays here. */
     const saveAndMove = async () => {
         const move = pendingMove

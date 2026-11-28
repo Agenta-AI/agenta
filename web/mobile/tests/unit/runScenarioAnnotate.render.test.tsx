@@ -947,6 +947,21 @@ describe("Annotate panel in the test case drawer", () => {
         expect(document.body.querySelector('[role="alertdialog"]')).toBeNull()
     })
 
+    it("A tab close or reload warns while there is unsaved work, and not before", async () => {
+        const closeTab = () => {
+            const event = new Event("beforeunload", {cancelable: true})
+            window.dispatchEvent(event)
+            return event.defaultPrevented
+        }
+        await mount()
+        expect(closeTab()).toBe(false)
+        await typeInAddedEvaluator()
+        expect(closeTab()).toBe(true)
+        await press("Next")
+        await press("Discard changes")
+        expect(closeTab()).toBe(false)
+    })
+
     it("Discard in the warning moves on without a save", async () => {
         await mount()
         await typeInAddedEvaluator()
