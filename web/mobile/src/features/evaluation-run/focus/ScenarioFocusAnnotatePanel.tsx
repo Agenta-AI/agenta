@@ -186,6 +186,11 @@ export const ScenarioFocusAnnotatePanel = ({
                 ),
             ),
         )
+        // A revision that failed to load fails the save, so its typed values are not dropped.
+        for (const evaluator of evaluators) {
+            if (!store.get(workflowQueryAtomFamily(evaluator.revisionId)).data)
+                throw new Error(`No revision of ${evaluator.slug}`)
+        }
         setFormEvaluators({added: [], hidden: formEvaluators?.hidden ?? []})
     }
 
