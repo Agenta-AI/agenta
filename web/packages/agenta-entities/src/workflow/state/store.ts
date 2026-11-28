@@ -3070,6 +3070,7 @@ export function invalidateWorkflowCache(workflowId: string, options?: StoreOptio
         })
         qc.invalidateQueries({queryKey: ["workflows", "revision", workflowId], exact: false})
         qc.invalidateQueries({queryKey: ["workflows", "artifact", workflowId], exact: false})
+        qc.invalidateQueries({queryKey: ["workflows", "latestRevision", workflowId], exact: false})
     } catch {
         // queryClientAtom may not be initialized yet
     }

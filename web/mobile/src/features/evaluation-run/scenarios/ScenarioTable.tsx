@@ -180,6 +180,7 @@ export const ScenarioTable = ({
     onRetry,
     onLoadMore,
     reviewCounts = null,
+    slotOf,
 }: {
     entries: ScenarioEntry[]
     label: ScenarioFieldColumn | null
@@ -188,6 +189,8 @@ export const ScenarioTable = ({
     metrics: ScenarioMetricColumn[]
     view: ScenarioView
     comparing: boolean
+    /** While comparing: a run's color slot (creation order), not its place in the address. */
+    slotOf?: (runId: string) => number
     isHumanRun: boolean
     sort: ScenarioSort | null
     fieldLabel: (column: ScenarioFieldColumn) => string
@@ -359,7 +362,10 @@ export const ScenarioTable = ({
                 ...lead("run", LEAD_WIDTH.run, leadTitle(t("evaluations.scenarios.evaluation"))),
                 render: (_: unknown, entry: ScenarioEntry) => (
                     <div className={clsx(cellBox(false), "gap-2")}>
-                        <CompareRowRun slot={entry.slot} name={entry.runName} />
+                        <CompareRowRun
+                            slot={slotOf ? slotOf(entry.runId) : entry.slot}
+                            name={entry.runName}
+                        />
                         {/* With no label column, the run column says why a row is empty. */}
                         {!label && !entry.row ? <CompareNote entry={entry} /> : null}
                     </div>
@@ -511,6 +517,7 @@ export const ScenarioTable = ({
         lines,
         metrics,
         reviewCounts,
+        slotOf,
         traceColumns,
         showWords,
         t,
