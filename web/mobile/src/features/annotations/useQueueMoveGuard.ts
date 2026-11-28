@@ -1,4 +1,4 @@
-import {useCallback, useState} from "react"
+import {useCallback, useEffect, useRef, useState} from "react"
 
 import {annotationFormController, annotationSessionController} from "@agenta/annotation"
 import {useAtomValue, useSetAtom} from "jotai"
@@ -14,6 +14,10 @@ import {useTabCloseWarning} from "@/lib/useTabCloseWarning"
  * Save does what the item's own button does ("Mark completed and next" marks a new item
  * completed, "Update" saves a completed one), then goes where the reader asked, not to the next
  * item that needs review. A failed save stays and shows the save error.
+ *
+ * While a save of the item runs, every move (another item, another tab, another page) is
+ * ignored: the save opens the next item itself when it ends, and a Discard could not take back
+ * values already sent.
  */
 export const useQueueMoveGuard = ({
     scenarioId,
@@ -24,7 +28,7 @@ export const useQueueMoveGuard = ({
     scenarioId: string
     /** Values a save would keep: a change on a completed item, a filled change on a new one. */
     dirty: boolean
-    /** A save of this item runs: a move waits for it, and the dialog does not start a second. */
+    /** A save of this item runs: moves are ignored and the dialog's buttons are off. */
     busy: boolean
     save: () => Promise<boolean>
 }) => {
@@ -33,27 +37,37 @@ export const useQueueMoveGuard = ({
     const autoNext = useAtomValue(annotationSessionController.selectors.focusAutoNext())
     const setAutoNext = useSetAtom(annotationSessionController.actions.setFocusAutoNext)
     const resetEdits = useSetAtom(annotationFormController.actions.resetEdits)
+    const blocked = saving || busy
+    const blockedRef = useRef(blocked)
+    blockedRef.current = blocked
+    // A question about one item never applies to the next (a save that opens it, for one).
+    useEffect(() => setPending(null), [scenarioId])
 
     const beforeMove = useCallback(
         (go: () => void) => {
-            if (busy) return
+            if (blocked) return
             if (dirty) setPending({go})
             else go()
         },
-        [busy, dirty],
+        [blocked, dirty],
     )
-    const askBeforeLeaving = useCallback(
-        (request: {onOk: () => void | Promise<void>}) =>
-            setPending({go: () => void request.onOk()}),
-        [],
-    )
+    // The route change is already stopped here; during a save it is dropped with no question.
+    const askBeforeLeaving = useCallback((request: {onOk: () => void | Promise<void>}) => {
+        if (!blockedRef.current) setPending({go: () => void request.onOk()})
+    }, [])
     // The dialog asks its own question, so the route guard's title and message are not shown.
-    useUnsavedGuard({dirty, confirm: askBeforeLeaving, title: "", message: ""})
-    useTabCloseWarning(() => dirty)
+    useUnsavedGuard({dirty: dirty || blocked, confirm: askBeforeLeaving, title: "", message: ""})
+    useTabCloseWarning(() => dirty || blockedRef.current)
 
     const onSave = async () => {
-        if (saving || busy) return
+        if (blocked) return
         const go = pending?.go
+        // Nothing left to save (the item's own save ended meanwhile): just go.
+        if (!dirty) {
+            setPending(null)
+            go?.()
+            return
+        }
         setSaving(true)
         // The save must not open the next item itself: the reader picked where to go.
         setAutoNext(false)
@@ -71,10 +85,11 @@ export const useQueueMoveGuard = ({
         beforeMove,
         dialog: {
             open: pending !== null,
-            saving,
+            saving: blocked,
             onSave: () => void onSave(),
             onKeep: () => setPending(null),
             onDiscard: () => {
+                if (blocked) return
                 const go = pending?.go
                 resetEdits(scenarioId)
                 setPending(null)

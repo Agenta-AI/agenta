@@ -711,18 +711,44 @@ describe("unsaved values in the queue", () => {
         expect(go).toHaveBeenCalledTimes(1)
     })
 
-    it("While a save runs, a move waits and the dialog starts no second save", async () => {
+    it("While a save runs, moves are ignored and the dialog starts no second save", async () => {
         typed()
         await render()
         await act(async () => button("Next item")!.click())
         expect(dialogText()).toContain("You have unsaved changes")
         // The item's own button started a save that has not answered yet.
         await act(async () => patchSession({isSubmitting: {"s-1": true}}))
+        expect(dialogButton("Discard changes").disabled).toBe(true)
         await act(async () => dialogButton("Save").click())
+        await act(async () => dialogButton("Discard changes").click())
         expect(callsOf("submitAnnotations")).toEqual([])
-        await act(async () => dialogButton("Keep editing").click())
-        await act(async () => button("Next item")!.click())
+        expect(callsOf("resetEdits")).toEqual([])
+        // The save ends and opens the next item: the question about this one goes.
+        await act(async () => {
+            patchSession({isSubmitting: {"s-1": false}, currentScenarioId: "s-2"})
+        })
         expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+    })
+
+    it("A link off the page during a save is dropped with no question", async () => {
+        typed()
+        patchSession({isSubmitting: {"s-1": true}})
+        await render()
+        let aborted: unknown = null
+        await act(async () => {
+            try {
+                fixture.routeListeners
+                    .get("routeChangeStart")
+                    ?.forEach((fn) => fn("/annotations", {shallow: false}))
+            } catch (cause) {
+                aborted = cause
+            }
+        })
+        // The guard aborts the route change by throwing, as Next.js expects.
+        expect(String(aborted)).toContain("Route change aborted")
+        expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+        expect(fixture.push).not.toHaveBeenCalled()
+        await act(async () => button("Next item")!.click())
         expect(callsOf("navigateNext")).toEqual([])
     })
 
