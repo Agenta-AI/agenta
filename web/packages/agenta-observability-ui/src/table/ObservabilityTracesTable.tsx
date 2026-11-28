@@ -17,17 +17,11 @@ import type {EvaluatorResultsCardProps} from "../cells/EvaluatorSummaryCell"
 import {loadTraceCells} from "../cells/lazyTraceCells"
 import {getObservabilityColumns} from "../columns/getObservabilityColumns"
 import type {TraceRow} from "../columns/getObservabilityColumns"
-import {useEvaluatorSlugs, useOwnEvaluatorColumns} from "../columns/useEvaluatorSlugs"
+import {useOwnEvaluatorColumns} from "../columns/useEvaluatorSlugs"
 
 import {LazyTracesColumnsPanel} from "./LazyTracesColumnsPanel"
-import {useTracesView} from "./TracesDisplayMenu"
-import {
-    ownEvaluatorKey,
-    setTracesColumnsHidden,
-    tracesHiddenKeys,
-    tracesWithResetLayout,
-    type TracesView,
-} from "./tracesView"
+import {useTracesColumnChoices} from "./TracesDisplayMenu"
+import {ownEvaluatorKey, type TracesView} from "./tracesView"
 
 /**
  * The traces table both surfaces render.
@@ -45,24 +39,15 @@ export interface ObservabilityTracesTableProps extends Omit<
     InfiniteVirtualTableFeatureProps<TraceRow>,
     "columns" | "rowKey" | "tableScope" | "pagination"
 > {
-    /**
-     * Evaluator columns to append. Derived from the loaded traces when omitted, so a surface
-     * gets them without knowing how: `/m` passing nothing is what left it silently without
-     * evaluator columns before.
-     */
-    evaluatorSlugs?: string[]
     /** Replaces the table while the first page is in flight. */
     loadingState?: ReactNode
     /** Rendered inside the table, under the header, when there are no rows. */
     emptyState?: ReactNode
     onRowClick?: (record: TraceRow) => void
     tableScope?: Partial<TableScopeConfig>
-    /**
-     * Density, row height, hidden columns and widths, when the host keeps them (`useTracesView`)
-     * to share with its Display menu. Without them the table keeps its own.
-     */
-    view?: TracesView
-    onViewChange?: (change: (current: TracesView) => TracesView) => void
+    /** Density, row height, hidden columns and widths; the host keeps it (`useTracesView`). */
+    view: TracesView
+    onViewChange: (change: (current: TracesView) => TracesView) => void
     /** The card a click on the Evaluators summary opens. */
     EvaluatorResultsCard?: ComponentType<EvaluatorResultsCardProps>
 }
@@ -70,15 +55,14 @@ export interface ObservabilityTracesTableProps extends Omit<
 const DEFAULT_PAGE_SIZE = 50
 
 export const ObservabilityTracesTable = ({
-    evaluatorSlugs,
     loadingState,
     emptyState,
     onRowClick,
     tableScope,
     tableProps,
     store,
-    view: hostView,
-    onViewChange: hostOnViewChange,
+    view,
+    onViewChange,
     EvaluatorResultsCard,
     ...featureProps
 }: ObservabilityTracesTableProps) => {
@@ -100,16 +84,9 @@ export const ObservabilityTracesTable = ({
     // The cells read page-level atoms; an isolated store leaves them empty.
     const ambientStore = useStore()
 
-    // Derived here so neither host has to; an explicit prop still wins.
-    const derivedSlugs = useEvaluatorSlugs()
-    const slugs = useMemo(() => evaluatorSlugs ?? derivedSlugs, [evaluatorSlugs, derivedSlugs])
     const t = useT(columnsCatalog)
-    const [ownView, setOwnView] = useTracesView()
-    const view = hostView ?? ownView
-    const onViewChange = hostOnViewChange ?? setOwnView
-    const {density, rowHeight, hide, show, widths} = view
-    // Not on the whole view: a width drag must not rebuild the column list.
-    const hidden = useMemo(() => tracesHiddenKeys({hide, show}, slugs), [hide, show, slugs])
+    const {density, rowHeight, widths} = view
+    const {slugs, hidden, onHide, onResetLayout} = useTracesColumnChoices(view, onViewChange)
     const shownSlugs = useMemo(
         () => slugs.filter((slug) => !hidden.has(ownEvaluatorKey(slug))),
         [slugs, hidden],
@@ -125,16 +102,8 @@ export const ObservabilityTracesTable = ({
                 EvaluatorResultsCard,
                 onOpenTrace: onRowClick,
             }).filter((column) => !hidden.has(String(column.key))),
-        // Not on `t`: a new language renders the table again anyway.
-        [density, rowHeight, ownEvaluators, EvaluatorResultsCard, onRowClick, hidden],
+        [t, density, rowHeight, ownEvaluators, EvaluatorResultsCard, onRowClick, hidden],
     )
-
-    const onHide = useCallback(
-        (keys: string[], hide: boolean) =>
-            onViewChange((current) => setTracesColumnsHidden(current, slugs, keys, hide)),
-        [onViewChange, slugs],
-    )
-    const onResetLayout = useCallback(() => onViewChange(tracesWithResetLayout), [onViewChange])
     const columnsPanel = useCallback(
         (_controls: unknown, close: () => void) => (
             <LazyTracesColumnsPanel

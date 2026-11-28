@@ -5,7 +5,7 @@ import {AUTO_REFRESH_INTERVAL} from "@agenta/observability-ui"
 import {
     getObservabilityColumns,
     ObservabilityTracesTable,
-    useEvaluatorSlugs,
+    useTracesView,
     type ObservabilityTraceRow as TraceRow,
 } from "@agenta/observability-ui"
 import type {TableScopeConfig} from "@agenta/ui/table"
@@ -75,8 +75,7 @@ const ObservabilityTable = () => {
     const requestedTraceRef = useRef<string | null>(null)
 
     const [refreshTrigger, setRefreshTrigger] = useState(0)
-    // One derivation, in the package, so /m gets the same columns.
-    const evaluatorSlugs = useEvaluatorSlugs()
+    const [tracesView, updateTracesView] = useTracesView()
 
     const columns = useMemo(() => getObservabilityColumns(), [])
 
@@ -230,7 +229,8 @@ const ObservabilityTable = () => {
                 // header and its controls stay put instead of vanishing with the rows.
                 <ObservabilityTracesTable
                     tableScope={tableScope}
-                    evaluatorSlugs={evaluatorSlugs}
+                    view={tracesView}
+                    onViewChange={updateTracesView}
                     resizableColumns
                     enableExport={false}
                     useSettingsDropdown={false}

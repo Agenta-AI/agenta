@@ -80,14 +80,13 @@ export const tracesWithDensity = (view: TracesView, density: TableDensity): Trac
 })
 
 /**
- * Reset layout: the default columns, order and widths. Density and row height stay, as they
- * are not part of the layout.
+ * Reset layout: the default columns and widths. Density and row height stay, as they are not
+ * part of the layout.
  */
 export const tracesWithResetLayout = (view: TracesView): TracesView => ({
     ...view,
     hide: [],
     show: [],
-    order: [],
     widths: {},
 })
 

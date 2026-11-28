@@ -35,7 +35,10 @@ vi.mock("@agenta/observability", async () => {
 
 const {TraceValueCell} = await import("../../src/cells/TraceValueCell")
 const {EvaluatorSummaryCell} = await import("../../src/cells/EvaluatorSummaryCell")
+const {EvaluatorMetricValueCell} = await import("../../src/cells/EvaluatorMetricValueCell")
 const {TracesDisplayMenu} = await import("../../src/table/TracesDisplayMenu")
+// The Columns panel is lazy; load its module first so the submenu draws it on open.
+await import("../../src/table/TracesColumnsPanel")
 const {DEFAULT_TRACES_VIEW} = await import("../../src/table/tracesView")
 
 let host: HTMLDivElement
@@ -75,6 +78,54 @@ const record = {
 }
 const KEY = "t1:s1"
 
+describe("Own evaluator metric cell", () => {
+    it("reads the automatic result first, and finds a metric only the human result has", () => {
+        fixture.annotations[KEY] = [
+            {...annotation("tone", {approved: false}), id: "h", origin: "human"},
+            annotation("tone", {approved: true}),
+        ]
+        render(
+            <EvaluatorMetricValueCell
+                invocationKey={KEY}
+                evaluator="tone"
+                metric="approved"
+                kind="binary"
+                density="compact"
+            />,
+        )
+        const automatic = host.innerHTML
+        fixture.annotations[KEY] = [annotation("tone", {approved: true})]
+        render(
+            <EvaluatorMetricValueCell
+                invocationKey={KEY}
+                evaluator="tone"
+                metric="approved"
+                kind="binary"
+                density="compact"
+            />,
+        )
+        expect(automatic).toBe(host.innerHTML)
+    })
+
+    it("finds the metric in any origin's result of the evaluator", () => {
+        // The human result sorts first (it failed), and it has no score; the score is still shown.
+        fixture.annotations[KEY] = [
+            {...annotation("tone", {approved: false}), id: "h", origin: "human"},
+            annotation("tone", {score: 0.9}),
+        ]
+        render(
+            <EvaluatorMetricValueCell
+                invocationKey={KEY}
+                evaluator="tone"
+                metric="score"
+                kind="numeric"
+                density="compact"
+            />,
+        )
+        expect(host.textContent).toContain("0.9")
+    })
+})
+
 describe("Inputs and Outputs cells", () => {
     const cell = (value: unknown, side: "input" | "output" = "input", errorText?: string) => (
         <TraceValueCell
@@ -97,6 +148,18 @@ describe("Inputs and Outputs cells", () => {
             }),
         )
         expect(host.textContent).toBe("3 messagescan we remove the kano skill?")
+    })
+
+    it("shows the whole value with Copy on hover, as the old cells did", async () => {
+        render(cell({prompt: "a long question that the one-line cell cuts short"}))
+        const box = host.firstElementChild as HTMLElement
+        await act(async () => {
+            box.dispatchEvent(new MouseEvent("mouseover", {bubbles: true}))
+            await vi.advanceTimersByTimeAsync(600)
+        })
+        const text = document.body.textContent ?? ""
+        expect(text).toContain("Copy")
+        expect(text.split("a long question").length).toBeGreaterThan(2)
     })
 
     it("draws one output message as its muted role and text, not a blue label", () => {

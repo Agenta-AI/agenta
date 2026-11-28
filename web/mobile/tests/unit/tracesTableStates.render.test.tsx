@@ -22,14 +22,6 @@ vi.mock("@agenta/observability/traceDrawer", async () => {
     return {openTraceDrawerAtom: atom(null, () => undefined)}
 })
 vi.mock("@agenta/observability-ui", () => ({
-    DEFAULT_TRACES_VIEW: {
-        density: "compact",
-        rowHeight: "short",
-        hide: [],
-        show: [],
-        order: [],
-        widths: {},
-    },
     EmptyObservability: ({rateLimitMessage}: {rateLimitMessage?: string}) => (
         <div>{`Rate limit reached: ${rateLimitMessage}`}</div>
     ),

@@ -1,6 +1,6 @@
 import {memo, useMemo} from "react"
 
-import type {MetricKind} from "@agenta/entities/evaluationRun"
+import {splitByOrigin, type MetricKind} from "@agenta/entities/evaluationRun"
 import {traceAnnotationInfoAtomFamily} from "@agenta/observability"
 import {ValueCell} from "@agenta/ui/cell-renderers"
 import type {TableDensity} from "@agenta/ui/table"
@@ -26,13 +26,18 @@ export const EvaluatorMetricValueCell = memo(function EvaluatorMetricValueCell({
     density: TableDensity
 }) {
     const {annotations} = useAtomValue(traceAnnotationInfoAtomFamily(invocationKey))
-    const value = useMemo(
-        () =>
-            traceEvaluatorResults(annotations)
-                .find((result) => result.evaluatorName === evaluator)
-                ?.metrics.find((item) => item.name === metric)?.value,
-        [annotations, evaluator, metric],
-    )
+    const value = useMemo(() => {
+        // Automatic results first, as the summary counts them; then the human ones. The first
+        // result of this evaluator that has the metric gives the value.
+        const {notHuman, human} = splitByOrigin(
+            traceEvaluatorResults(annotations).filter(
+                (result) => result.evaluatorName === evaluator,
+            ),
+        )
+        return [...notHuman, ...human]
+            .flatMap((result) => result.metrics)
+            .find((item) => item.name === metric)?.value
+    }, [annotations, evaluator, metric])
     return (
         <ValueCell
             value={value}

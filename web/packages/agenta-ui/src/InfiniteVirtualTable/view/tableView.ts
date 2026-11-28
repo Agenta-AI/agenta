@@ -1,3 +1,5 @@
+import {isPlainObject} from "@agenta/shared/utils"
+
 export type TableDensity = "compact" | "comfortable"
 export type TableRowHeight = "short" | "tall"
 
@@ -30,16 +32,13 @@ export const DEFAULT_TABLE_VIEW: TableView = {
 /** Row heights in px. */
 export const TABLE_ROW_HEIGHT: Record<TableRowHeight, number> = {short: 36, tall: 72}
 
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-    typeof value === "object" && value !== null && !Array.isArray(value)
-
 const strings = (value: unknown): string[] =>
     Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
 
 /** The shared fields of a saved view, checked field by field: anything unknown takes the default. */
 export function parseTableView(raw: unknown): TableView {
-    if (!isRecord(raw)) return DEFAULT_TABLE_VIEW
-    const widths = isRecord(raw.widths)
+    if (!isPlainObject(raw)) return DEFAULT_TABLE_VIEW
+    const widths = isPlainObject(raw.widths)
         ? Object.fromEntries(
               Object.entries(raw.widths).filter(
                   (entry): entry is [string, number] =>

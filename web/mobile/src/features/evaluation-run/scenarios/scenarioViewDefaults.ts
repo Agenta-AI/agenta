@@ -1,4 +1,4 @@
-import type {ValueShape} from "@agenta/shared/utils"
+import {isPlainObject, type ValueShape} from "@agenta/shared/utils"
 import {
     DEFAULT_TABLE_VIEW,
     parseTableView,
@@ -25,12 +25,9 @@ export const DEFAULT_SCENARIO_VIEW: ScenarioView = {...DEFAULT_TABLE_VIEW, order
 /** Where the view of one run is kept in this browser. */
 export const scenarioViewKey = (runId: string) => `agenta:evaluation-run:scenario-view:${runId}`
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-    typeof value === "object" && value !== null && !Array.isArray(value)
-
 /** A saved view, checked field by field: anything unknown takes the default. */
 export function parseScenarioView(raw: unknown): ScenarioView {
-    if (!isRecord(raw)) return DEFAULT_SCENARIO_VIEW
+    if (!isPlainObject(raw)) return DEFAULT_SCENARIO_VIEW
     return {
         ...parseTableView(raw),
         ...(raw.label === null || typeof raw.label === "string" ? {label: raw.label} : {}),
