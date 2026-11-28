@@ -1,6 +1,10 @@
+import type {ReactNode} from "react"
+
 import type {RunTile, RunTileDetail} from "@agenta/entities/evaluationRun"
 import {formatNumber, useT} from "@agenta/i18n"
 import runOverviewCatalog from "@agenta/i18n/catalogs/evaluations.runOverview"
+import {COARSE_POINTER_QUERY, useWindowMatch} from "@agenta/ui/hooks"
+import {Button, Popover, PopoverContent, PopoverTrigger, SimpleTooltip} from "@agenta/ui/ui"
 
 /** A detail line in red: test cases that did not run, or errors split by where they came from. */
 export const isFailureDetail = (detail: RunTileDetail) =>
@@ -67,6 +71,9 @@ export function useRunTileText(online: boolean) {
 
 /** The run's totals as tiles: test cases, passed, cost, duration, tokens, errors. */
 export const RunMetaTiles = ({tiles, online}: {tiles: readonly RunTile[]; online: boolean}) => {
+    const t = useT(runOverviewCatalog)
+    // A tooltip does not open on a tap, so touch gets a popover (TOUCH-02).
+    const touch = useWindowMatch(COARSE_POINTER_QUERY)
     const {label, value, detail, assertions} = useRunTileText(online)
 
     return (
@@ -79,7 +86,26 @@ export const RunMetaTiles = ({tiles, online}: {tiles: readonly RunTile[]; online
                 >
                     <span className="truncate text-meta text-muted-foreground">{label(tile)}</span>
                     <span className="text-metric tabular-nums text-foreground">{value(tile)}</span>
-                    {tile.detail ? (
+                    {tile.detail?.kind === "notRun" ? (
+                        // Test cases that did not run are told here, not in an alert over the page.
+                        <NotRunLine
+                            touch={touch}
+                            label={detail(tile.detail)}
+                            explanation={
+                                <>
+                                    <span className="block">
+                                        {t("evaluations.runOverview.notRunAlert", {
+                                            count: tile.detail.count,
+                                            total: formatNumber(tile.detail.total),
+                                        })}
+                                    </span>
+                                    <span className="block">
+                                        {t("evaluations.runOverview.notRunCounts")}
+                                    </span>
+                                </>
+                            }
+                        />
+                    ) : tile.detail ? (
                         <span
                             className={`truncate text-meta ${
                                 isFailureDetail(tile.detail)
@@ -100,3 +126,44 @@ export const RunMetaTiles = ({tiles, online}: {tiles: readonly RunTile[]; online
         </div>
     )
 }
+
+const NOT_RUN_LINE =
+    "max-w-full cursor-help self-start truncate text-meta text-destructive underline decoration-dotted underline-offset-2"
+
+/** The "N did not run" line: a tooltip with a mouse or the keyboard, a popover on a tap. */
+const NotRunLine = ({
+    touch,
+    label,
+    explanation,
+}: {
+    touch: boolean
+    label: string
+    explanation: ReactNode
+}) =>
+    touch ? (
+        <Popover>
+            <PopoverTrigger asChild>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    className={`${NOT_RUN_LINE} block h-auto rounded-none border-0 p-0 text-left font-normal hover:bg-transparent hover:text-destructive`}
+                >
+                    {label}
+                </Button>
+            </PopoverTrigger>
+            <PopoverContent
+                side="bottom"
+                align="start"
+                collisionPadding={16}
+                className="w-auto max-w-[min(280px,calc(100vw-32px))] px-3 py-2 text-body-sm text-foreground"
+            >
+                {explanation}
+            </PopoverContent>
+        </Popover>
+    ) : (
+        <SimpleTooltip title={explanation}>
+            <span tabIndex={0} className={NOT_RUN_LINE}>
+                {label}
+            </span>
+        </SimpleTooltip>
+    )

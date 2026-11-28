@@ -35,7 +35,7 @@ import type {
     EvaluationRunDataStep,
     EvaluationResult,
 } from "../core"
-import {findScenarioTraceResult} from "../core"
+import {findScenarioTraceResult, isHumanOrigin} from "../core"
 
 // ============================================================================
 // HELPERS
@@ -183,21 +183,13 @@ const annotationStepsAtomFamily = atomFamily((runId: string) =>
 )
 
 /**
- * Evaluator workflow IDs extracted from annotation steps' references.
- * Each annotation step references an evaluator via `references.evaluator.id`.
+ * The annotation steps a person fills: origin `human`. The annotation form lists these. Not
+ * `annotationSteps`, which `scenarioTraceRef` needs whole to skip every evaluator's results.
  */
-const evaluatorIdsAtomFamily = atomFamily((runId: string) =>
-    atom<string[]>((get) => {
-        const steps = get(annotationStepsAtomFamily(runId))
-        const ids: string[] = []
-        for (const step of steps) {
-            const evaluatorId = step.references?.evaluator?.id
-            if (evaluatorId) {
-                ids.push(evaluatorId)
-            }
-        }
-        return ids
-    }),
+const humanAnnotationStepsAtomFamily = atomFamily((runId: string) =>
+    atom<EvaluationRunDataStep[]>((get) =>
+        get(annotationStepsAtomFamily(runId)).filter((step) => isHumanOrigin(step.origin)),
+    ),
 )
 
 /**
@@ -538,8 +530,8 @@ export const evaluationRunMolecule = {
         steps: stepsAtomFamily,
         /** Annotation steps only (evaluators) */
         annotationSteps: annotationStepsAtomFamily,
-        /** Evaluator workflow IDs from annotation step references */
-        evaluatorIds: evaluatorIdsAtomFamily,
+        /** Annotation steps with origin `human`: the evaluators of the annotation form */
+        humanAnnotationSteps: humanAnnotationStepsAtomFamily,
         /** Evaluator revision IDs from annotation step references */
         evaluatorRevisionIds: evaluatorRevisionIdsAtomFamily,
         /** All mappings from the run data */
@@ -582,8 +574,8 @@ export const evaluationRunMolecule = {
             getStore(options).get(stepsAtomFamily(runId)),
         annotationSteps: (runId: string, options?: StoreOptions) =>
             getStore(options).get(annotationStepsAtomFamily(runId)),
-        evaluatorIds: (runId: string, options?: StoreOptions) =>
-            getStore(options).get(evaluatorIdsAtomFamily(runId)),
+        humanAnnotationSteps: (runId: string, options?: StoreOptions) =>
+            getStore(options).get(humanAnnotationStepsAtomFamily(runId)),
         evaluatorRevisionIds: (runId: string, options?: StoreOptions) =>
             getStore(options).get(evaluatorRevisionIdsAtomFamily(runId)),
         mappings: (runId: string, options?: StoreOptions) =>
