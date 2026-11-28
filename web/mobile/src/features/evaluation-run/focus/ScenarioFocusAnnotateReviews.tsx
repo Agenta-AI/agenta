@@ -158,7 +158,7 @@ export const ScenarioFocusAnnotateReviews = ({
                     })
                 const focused = judge.id === focusJudge
                 // A closed run or reviews still loading: the answer shows, but nothing changes.
-                // A result with no span to link (a run made with the SDK): disabled, with why.
+                // A result with no trace or no evaluator to link: disabled.
                 const locked = readOnly || !judge.reviewable
                 return (
                     <div
@@ -197,11 +197,6 @@ export const ScenarioFocusAnnotateReviews = ({
                                 />
                             </div>
                         </div>
-                        {judge.reviewable ? null : (
-                            <p className="m-0 text-meta text-muted-foreground">
-                                {t("evaluations.scenarioFocusAnnotate.notReviewable")}
-                            </p>
-                        )}
                         {draft?.verdict === "disagree" ? (
                             <JudgeCorrection
                                 judge={judge}

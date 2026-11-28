@@ -273,17 +273,29 @@ async function mount({
     state = newServerState({failing: ["sc-1"], ...patch})
     http.post.mockImplementation(async (url: string, body: Record<string, unknown>) => {
         posts.push({url, body})
-        if (url.endsWith("/simple/traces/query")) {
-            // Reviews are found by their inbound link to a judge result, as the API filters them.
-            const links = ((body.trace as {links?: {trace_id: string; span_id: string}[]})?.links ??
-                []) as {trace_id: string; span_id: string}[]
+        if (url.endsWith("/spans/query")) {
+            // Reviews are found by their inbound link to a judge result's trace, as the API
+            // filters a partial link: the trace id alone.
+            const links = ((
+                body.filtering as {conditions: {field: string; value: unknown}[]}
+            ).conditions.find((condition) => condition.field === "links")?.value ?? []) as Record<
+                string,
+                string
+            >[]
             const found = storedReviews.filter((stored) => {
-                const link = (stored.links as {invocation: {trace_id: string; span_id: string}})
-                    .invocation
+                const link = (stored.links as {invocation: {trace_id: string}}).invocation
                 return links.some(
-                    (item) => item.trace_id === link.trace_id && item.span_id === link.span_id,
+                    (item) =>
+                        Object.keys(item).join() === "trace_id" && item.trace_id === link.trace_id,
                 )
             })
+            return {data: {spans: found.map((stored) => ({trace_id: stored.trace_id}))}}
+        }
+        if (url.endsWith("/simple/traces/query")) {
+            const ids = ((body.links as {trace_id: string}[] | undefined) ?? []).map(
+                (link) => link.trace_id,
+            )
+            const found = storedReviews.filter((stored) => ids.includes(stored.trace_id as string))
             return {data: {count: found.length, traces: found}}
         }
         if (url.endsWith("/simple/traces/")) {
@@ -597,23 +609,22 @@ describe("Annotate panel in the test case drawer", () => {
         expect(submission.submit).not.toHaveBeenCalled()
     })
 
-    it("A judge result with no span id shows its name, disabled answers and the reason", async () => {
+    it("A judge result with no span id is reviewable; Save links the root span of its trace", async () => {
         await mount({answer: run({judgeSpan: false})})
         await press("Annotate")
         const reviews = section("Evaluator results")
         // The evaluator's name as the Results tab writes it, not its slug.
         expect(reviews.textContent).toContain("Exact Match")
         expect(reviews.textContent).not.toContain("exact-match")
-        expect(reviews.textContent).toContain(
-            "You cannot review this result. The run did not save the trace link that a review needs.",
-        )
-        expect(buttonNamed("Agree").hasAttribute("disabled")).toBe(true)
-        expect(buttonNamed("Disagree").hasAttribute("disabled")).toBe(true)
-        await press("Disagree")
-        expect(reviews.textContent).not.toContain("Corrected value")
-        expect(reviews.textContent).toContain("0 of 1 failed reviewed")
-        expect(buttonNamed("Save").hasAttribute("disabled")).toBe(true)
-        expect(creates()).toHaveLength(0)
+        expect(reviews.textContent).not.toContain("You cannot review this result")
+        expect(buttonNamed("Agree").hasAttribute("disabled")).toBe(false)
+        await press("Agree")
+        expect(reviews.textContent).toContain("1 of 1 failed reviewed")
+        await press("Save")
+        expect(creates()).toHaveLength(1)
+        const trace = creates()[0].body.trace as Record<string, unknown>
+        // The trace API gives the judge's trace one span, "root", with no parent.
+        expect(trace.links).toEqual({invocation: {trace_id: "sc-1-ev-trace", span_id: "root"}})
     })
 
     it("A review draft stays with its test case when the user moves on", async () => {

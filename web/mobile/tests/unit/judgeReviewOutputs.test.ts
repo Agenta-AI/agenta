@@ -72,7 +72,7 @@ describe("judge review outputs", () => {
             "Bench check: talk-about-the-work",
             "Bench check: short-to-read",
         ])
-        // No span id (a run made with the SDK): a review has nothing to link.
+        // No evaluator in the groups: a review has no evaluator to name.
         expect(judges.every((judge) => !judge.reviewable)).toBe(true)
     })
 

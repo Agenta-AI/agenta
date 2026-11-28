@@ -53,7 +53,7 @@ import {
     invalidateSimpleQueuesListCache,
     simpleQueuePaginatedStore,
 } from "@agenta/entities/simpleQueue"
-import {fetchPreviewTrace, type TraceSpan} from "@agenta/entities/trace"
+import {resolveTraceLinkSpanId} from "@agenta/entities/trace"
 import {
     resolveOutputSchema,
     workflowLatestRevisionQueryAtomFamily,
@@ -624,35 +624,6 @@ async function checkAndUpdateRunStatus(projectId: string, runId: string) {
         )
     } catch (error) {
         console.warn("[annotationForm] checkAndUpdateRunStatus failed:", error)
-    }
-}
-
-async function resolveTraceLinkSpanId({
-    projectId,
-    traceId,
-    spanId,
-}: {
-    projectId: string
-    traceId: string
-    spanId?: string
-}): Promise<string> {
-    if (spanId) return spanId
-
-    try {
-        const traceResponse = await fetchPreviewTrace(traceId, projectId)
-        const traceKey = traceId.replace(/-/g, "")
-        const traceEntry = traceResponse?.traces?.[traceKey] ?? traceResponse?.traces?.[traceId]
-        const rawSpans = traceEntry?.spans ? Object.values(traceEntry.spans) : []
-        const spans = rawSpans.filter(
-            (span): span is TraceSpan =>
-                !!span && typeof span === "object" && !Array.isArray(span) && "trace_id" in span,
-        )
-
-        const rootSpan = spans.find((span) => !span.parent_id) ?? spans[0]
-        return rootSpan?.span_id ?? ""
-    } catch (error) {
-        console.warn("[annotationForm] resolveTraceLinkSpanId failed:", error)
-        return ""
     }
 }
 

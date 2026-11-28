@@ -1,4 +1,4 @@
-import {queryAnnotations, type Annotation} from "@agenta/entities/annotation"
+import {queryAnnotationsByInvocationLink, type Annotation} from "@agenta/entities/annotation"
 import {
     annotationStepSlug,
     evaluationRunQueryAtomFamily,
@@ -35,32 +35,27 @@ const REVIEWS_PER_QUERY = 1000
 const QUERIES_AT_ONCE = 4
 
 /**
- * The saved reviews of judge results: the annotations whose inbound `invocation` link names one
- * of the results (`trace.links`; top-level `links` would match the reviews' own ids).
+ * The saved reviews of judge results: the annotations whose inbound link names one of the
+ * results' traces. A step result stores no span id, so the read matches the trace id alone.
  */
 export async function fetchJudgeReviews(
     projectId: string,
-    results: readonly {traceId: string; spanId: string}[],
+    traceIds: readonly string[],
 ): Promise<JudgeReview[]> {
-    const batches: (typeof results)[] = []
-    for (let start = 0; start < results.length; start += LINKS_PER_QUERY) {
-        batches.push(results.slice(start, start + LINKS_PER_QUERY))
+    const batches: (typeof traceIds)[] = []
+    for (let start = 0; start < traceIds.length; start += LINKS_PER_QUERY) {
+        batches.push(traceIds.slice(start, start + LINKS_PER_QUERY))
     }
     // A few requests at a time: a large run has many batches.
-    const pages: Awaited<ReturnType<typeof queryAnnotations>>[] = []
+    const pages: Awaited<ReturnType<typeof queryAnnotationsByInvocationLink>>[] = []
     for (let start = 0; start < batches.length; start += QUERIES_AT_ONCE) {
         pages.push(
             ...(await Promise.all(
                 batches.slice(start, start + QUERIES_AT_ONCE).map((batch) =>
-                    queryAnnotations({
+                    queryAnnotationsByInvocationLink({
                         projectId,
+                        traceIds: batch,
                         windowing: {limit: REVIEWS_PER_QUERY},
-                        annotation: {
-                            links: batch.map(({traceId, spanId}) => ({
-                                trace_id: traceId,
-                                span_id: spanId,
-                            })),
-                        },
                     }),
                 ),
             )),
@@ -114,18 +109,11 @@ export function useRunReviews(runId: string) {
         queryFn: async (): Promise<RunReview[]> => {
             const results = await queryEvaluationResults({projectId, runId, stepKeys})
             const byTrace = new Map(
-                results.flatMap((result) =>
-                    result.trace_id && result.span_id
-                        ? [[result.trace_id, {result, spanId: result.span_id}]]
-                        : [],
-                ),
+                results.flatMap((result) => (result.trace_id ? [[result.trace_id, result]] : [])),
             )
-            const reviews = await fetchJudgeReviews(
-                projectId,
-                [...byTrace].map(([traceId, {spanId}]) => ({traceId, spanId})),
-            )
+            const reviews = await fetchJudgeReviews(projectId, [...byTrace.keys()])
             return reviews.flatMap((review) => {
-                const result = byTrace.get(review.judgeTraceId)?.result
+                const result = byTrace.get(review.judgeTraceId)
                 const judge = result ? judgeOf.get(result.step_key) : undefined
                 return result && judge
                     ? [{scenarioId: result.scenario_id, judge, verdict: review.verdict}]

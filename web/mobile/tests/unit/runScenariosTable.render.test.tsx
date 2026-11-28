@@ -225,15 +225,33 @@ describe("scenarios table", () => {
                             run_id: "run",
                             scenario_id: id,
                             step_key: "ev",
+                            // A step result stores no span id.
                             trace_id: `${id}-ev`,
-                            span_id: `${id}-ev-span`,
+                            span_id: null,
                         })),
+                    },
+                }
+            }
+            // The reviews are read by the judge result's trace id alone: first the annotation
+            // spans that link it, then those annotations by their own trace ids.
+            if (url.endsWith("/spans/query")) {
+                const links = (
+                    body.filtering as {conditions: {field: string; value: unknown}[]}
+                ).conditions.find((condition) => condition.field === "links")?.value
+                expect(links).toEqual([{trace_id: "sc-1-ev"}, {trace_id: "sc-2-ev"}])
+                return {
+                    data: {
+                        spans: [
+                            {trace_id: "rv-sc-1-ev-agree"},
+                            {trace_id: "rv-sc-1-ev-disagree"},
+                            {trace_id: "rv-sc-2-ev-agree"},
+                        ],
                     },
                 }
             }
             if (
                 url.endsWith("/simple/traces/query") &&
-                (body.trace as {links?: unknown[]})?.links?.length === 2
+                (body.links as unknown[] | undefined)?.length === 3
             ) {
                 const review = (traceId: string, verdict: string) => ({
                     trace_id: `rv-${traceId}-${verdict}`,

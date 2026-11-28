@@ -13,6 +13,7 @@ import {
     type RunMapping,
     type RunStep,
 } from "@agenta/entities/evaluationRun/etl"
+import {resolveTraceLinkSpanId} from "@agenta/entities/trace"
 import {projectIdAtom, userAtom} from "@agenta/shared/state"
 import {useQuery, useQueryClient} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
@@ -32,9 +33,10 @@ export interface ScenarioJudge {
     variantId: string | null
     revisionId: string | null
     traceId: string | null
+    /** The result's span, when the run stored one; a save resolves the trace's root span. */
     spanId: string | null
     failed: boolean
-    /** A review can link this result: it has a trace, a span and an evaluator. */
+    /** A review can link this result: it has a trace and an evaluator. */
     reviewable: boolean
     /** The judge's outputs on this test case, by output field. */
     outputs: Record<string, unknown>
@@ -118,7 +120,7 @@ export function scenarioJudges(
             traceId,
             spanId,
             failed: result.summary.failed,
-            reviewable: Boolean(traceId && spanId && evaluatorId),
+            reviewable: Boolean(traceId && evaluatorId),
             outputs: (row.cells[result.id] ?? []).reduce<Record<string, unknown>>(
                 (outputs, cell) => {
                     const value = scenarioMetricValue(cell.value)
@@ -132,13 +134,9 @@ export function scenarioJudges(
     })
 }
 
-/** The judge results a review can link. */
-const reviewable = (judges: readonly ScenarioJudge[]) =>
-    judges.flatMap((judge) =>
-        judge.reviewable && judge.traceId && judge.spanId
-            ? [{traceId: judge.traceId, spanId: judge.spanId}]
-            : [],
-    )
+/** The traces of the judge results a review can link. */
+const reviewableTraces = (judges: readonly ScenarioJudge[]) =>
+    judges.flatMap((judge) => (judge.reviewable && judge.traceId ? [judge.traceId] : []))
 
 /**
  * The saved reviews of the judges of one test case, by judge. A review belongs to its author:
@@ -148,11 +146,11 @@ export function useJudgeReviews(judges: readonly ScenarioJudge[]) {
     const projectId = useAtomValue(projectIdAtom) ?? ""
     // The profile `id`, which an annotation stores as its author (not the login uid).
     const userId = useAtomValue(userAtom)?.id ?? null
-    const results = useMemo(() => reviewable(judges), [judges])
+    const traceIds = useMemo(() => reviewableTraces(judges), [judges])
     const query = useQuery({
-        queryKey: [...JUDGE_REVIEWS_QUERY_KEY, projectId, ...results.map((r) => r.traceId).sort()],
-        enabled: Boolean(projectId) && results.length > 0,
-        queryFn: () => fetchJudgeReviews(projectId, results),
+        queryKey: [...JUDGE_REVIEWS_QUERY_KEY, projectId, ...[...traceIds].sort()],
+        enabled: Boolean(projectId) && traceIds.length > 0,
+        queryFn: () => fetchJudgeReviews(projectId, traceIds),
     })
     const {byJudge, own} = useMemo(() => {
         const judgeOfTrace = new Map(
@@ -172,7 +170,7 @@ export function useJudgeReviews(judges: readonly ScenarioJudge[]) {
     return {
         byJudge,
         own,
-        ready: results.length === 0 || query.isSuccess,
+        ready: traceIds.length === 0 || query.isSuccess,
         isError: query.isError,
         refetch: query.refetch,
     }
@@ -251,9 +249,16 @@ export function useJudgeReviewDrafts({
 
     const saveOne = async (judge: ScenarioJudge) => {
         const draft = judge.traceId ? edits[judge.traceId] : undefined
-        if (!draft || !judge.reviewable || !judge.evaluatorId || !judge.traceId || !judge.spanId) {
+        if (!draft || !judge.reviewable || !judge.evaluatorId || !judge.traceId) {
             throw new Error(`The result of ${judge.name} cannot be reviewed`)
         }
+        // A step result stores no span id: the link names the root span of the judge's trace.
+        const spanId = await resolveTraceLinkSpanId({
+            projectId,
+            traceId: judge.traceId,
+            spanId: judge.spanId,
+        })
+        if (!spanId) throw new Error(`The result of ${judge.name} cannot be reviewed`)
         const payload = buildJudgeReview({
             judge: {
                 evaluatorId: judge.evaluatorId,
@@ -264,7 +269,7 @@ export function useJudgeReviewDrafts({
             },
             testset,
             testcaseId,
-            judgeTrace: {traceId: judge.traceId, spanId: judge.spanId},
+            judgeTrace: {traceId: judge.traceId, spanId},
             judgeOutputs: judge.outputs,
             verdict: draft.verdict,
             corrected: draft.corrected,
