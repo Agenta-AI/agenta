@@ -171,6 +171,15 @@ const outsideRevision = {
         },
     },
 }
+/** A human evaluator: no URI either, but people fill it in Agenta. */
+const humanRevision = {
+    ...outsideRevision,
+    id: "human-rev-1",
+    workflow_id: "human-1",
+    workflow_variant_id: "human-1-variant",
+    flags: {is_evaluator: true, is_feedback: true},
+    meta: null,
+}
 const appRevision = {
     id: "app-rev-1",
     version: 3,
@@ -200,6 +209,7 @@ http.post.mockImplementation(async (url: string, body: unknown) => {
                     {id: "app-1", name: "Support bot", flags: {}},
                     {id: "judge-1", name: "Answer correctness", flags: {is_evaluator: true}},
                     {id: "outside-1", name: "Polite reply", flags: {is_evaluator: true}},
+                    {id: "human-1", name: "Reviewer notes", flags: {is_evaluator: true}},
                 ],
             },
         }
@@ -211,6 +221,7 @@ http.post.mockImplementation(async (url: string, body: unknown) => {
             appRevision,
             judgeRevision,
             outsideRevision,
+            humanRevision,
         ].filter((revision) => sent.includes(revision.id))
         return {data: {count: revisions.length, workflow_revisions: revisions}}
     }
@@ -239,6 +250,7 @@ const calls: {url: string; body: Record<string, unknown>; signal?: AbortSignal |
 let appGate: Promise<void> | null = null
 
 const store = getDefaultStore()
+const revisionIds = ["eval-rev-1", "app-rev-1", "judge-rev-1", "outside-rev-1", "human-rev-1"]
 let root: Root
 let host: HTMLDivElement
 
@@ -283,6 +295,21 @@ const graph = () =>
         .get(playgroundController.selectors.nodes())
         .map(({entityId, depth}) => `${entityId}@${depth}`)
 
+/** Unmounts the page, drops the drafts, and opens it again from the address. */
+const reloadFrom = async (hash: string, revisions = "eval-rev-1") => {
+    act(() => root.unmount())
+    for (const id of revisionIds) {
+        store.set(workflowMolecule.actions.discard, id)
+    }
+    router.query = {workspace_id: "ws-1", project_id: projectId, revisions}
+    window.history.replaceState(null, "", `/playground#${hash}`)
+    root = createRoot(host)
+    act(() =>
+        root.render(<PlaygroundScreen mode="evaluator" workspaceId="ws-1" projectId={projectId} />),
+    )
+    await settle()
+}
+
 beforeEach(async () => {
     Object.assign(globalThis, {IS_REACT_ACT_ENVIRONMENT: true})
     store.set(queryClientAtom, new QueryClient({defaultOptions: {queries: {retry: false}}}))
@@ -313,7 +340,7 @@ afterEach(() => {
     act(() => root.unmount())
     window.history.replaceState(null, "", "/playground")
     // Leaving keeps the edits of saved revisions; the next test starts without them.
-    for (const id of ["eval-rev-1", "app-rev-1", "judge-rev-1", "outside-rev-1"]) {
+    for (const id of revisionIds) {
         store.set(workflowMolecule.actions.discard, id)
     }
     host.remove()
@@ -331,15 +358,7 @@ describe("The evaluator playground", () => {
     })
 
     it("An evaluator with no URI and no URL says it runs outside Agenta and offers no run", async () => {
-        act(() => root.unmount())
-        router.query = {workspace_id: "ws-1", project_id: projectId, revisions: "outside-rev-1"}
-        root = createRoot(host)
-        act(() =>
-            root.render(
-                <PlaygroundScreen mode="evaluator" workspaceId="ws-1" projectId={projectId} />,
-            ),
-        )
-        await settle()
+        await reloadFrom("", "outside-rev-1")
 
         expect(host.querySelector("h1")?.textContent).toBe("Polite reply")
         expect(host.textContent).toContain(
@@ -355,6 +374,15 @@ describe("The evaluator playground", () => {
         expect(button("Pick app")).toBeUndefined()
         expect(button("Run")).toBeUndefined()
         expect(host.querySelector('[data-testid="config-panel"]')).toBeNull()
+    })
+
+    it("A human evaluator has no URI either, and keeps the usual page", async () => {
+        await reloadFrom("", "human-rev-1")
+
+        expect(host.querySelector("h1")?.textContent).toBe("Reviewer notes")
+        expect(host.textContent).not.toContain("runs outside Agenta")
+        expect(host.textContent).toContain("Run on:App output")
+        expect(host.querySelector('[data-testid="config-panel"]')).not.toBeNull()
     })
 
     it("Picking an app puts it before the evaluator and shows its test cases", async () => {
@@ -541,21 +569,6 @@ describe("The evaluator playground", () => {
     })
 
     /** A reload: the page goes with the store's edits, and opens again from `hash`. */
-    const reloadFrom = async (hash: string, revisions = "eval-rev-1") => {
-        act(() => root.unmount())
-        for (const id of ["eval-rev-1", "app-rev-1", "judge-rev-1", "outside-rev-1"]) {
-            store.set(workflowMolecule.actions.discard, id)
-        }
-        router.query = {workspace_id: "ws-1", project_id: projectId, revisions}
-        window.history.replaceState(null, "", `/playground#${hash}`)
-        root = createRoot(host)
-        act(() =>
-            root.render(
-                <PlaygroundScreen mode="evaluator" workspaceId="ws-1" projectId={projectId} />,
-            ),
-        )
-        await settle()
-    }
     /** The address the page wrote last, once the write delay has passed. */
     const writtenAddress = async () => {
         await act(async () => {

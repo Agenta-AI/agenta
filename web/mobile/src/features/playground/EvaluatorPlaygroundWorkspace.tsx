@@ -68,7 +68,8 @@ export const EvaluatorPlaygroundWorkspace = ({
             : null
     const evaluatorId = evaluator?.workflow_id ?? ""
     const canRun = useAtomValue(workflowMolecule.selectors.canRun(evaluatorRevisionId))
-    // Made through the API with no URI and no URL: its code runs outside Agenta.
+    // Made through the API with no URI and no URL: its code runs outside Agenta. `canRun` reads
+    // the URL from the `has_url` flag only, so a URL in the data counts too.
     // A human evaluator has no code either, and keeps the usual page.
     const runsOutside =
         evaluator !== null && !canRun && !evaluator.data?.url && !evaluator.flags?.is_feedback
