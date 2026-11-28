@@ -6,11 +6,11 @@ While runs are compared, the Overview tab SHALL show a summary table with one co
 
 #### Scenario: Three runs
 - **WHEN** a user compares three runs
-- **THEN** the table has one column per run in today's order (the page's run first), each headed by its color square and name, and the rows show the same values and second lines as the single-run tiles
+- **THEN** the table has one column per run in creation order (oldest first, whichever run page opened the comparison), each headed by its color square and name, and the rows show the same values and second lines as the single-run tiles
 
 #### Scenario: Change column
 - **WHEN** 7 of 9 test cases passed in the newest run and 6 of 9 in the run before it
-- **THEN** the Change cell of "Passed" shows "+11 points" in `muted-foreground` text, and the note under the table reads "The change column compares the newest evaluation with the one before it."
+- **THEN** the Change cell of "Passed" shows "+11 points" in `success` text (more passed is better; a lower cost is also `success`, a higher cost `destructive`), and the note under the table reads "The change column compares the newest evaluation with the one before it."
 
 #### Scenario: No binary metric in any run
 - **WHEN** no compared run has a binary metric
@@ -38,7 +38,7 @@ The compare chart SHALL show one series per run on one 0 to 1 scale, as grouped 
 
 #### Scenario: Run colors
 - **WHEN** three runs are compared
-- **THEN** the page's run is drawn in `data-1` and the compared runs in `data-2` and `data-3`, the same colors as their chips
+- **THEN** the oldest run is drawn in `data-1`, the next in `data-2` and the newest in `data-3`, the same colors as their chips, on every run page that opens the comparison
 
 ### Requirement: Compare evaluator rows
 
