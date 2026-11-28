@@ -16,7 +16,7 @@ import {
 import {AnnotationFieldLabel} from "./AnnotationFieldLabel"
 import {AnnotationMultiSelect} from "./AnnotationMultiSelect"
 import {AnnotationNumberField, numberStep} from "./AnnotationNumberField"
-import {readStoredSize, writeStoredSize} from "./queueViewStorage"
+import {readStoredSize, writeStoredSize} from "@/lib/storedSize"
 import {focusNextField, optionIndexForKey, type FieldKeyKind} from "./useFieldFocus"
 
 const BOOLEAN_OPTIONS = [
