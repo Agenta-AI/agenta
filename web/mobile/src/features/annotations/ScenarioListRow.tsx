@@ -65,7 +65,7 @@ export const ScenarioListRow = ({
                 ) : (
                     <span
                         aria-hidden
-                        className={`size-1.5 ${RUN_STATUS_DOT_COLOR[scenarioStatusTone(row.status)]}`}
+                        className={`size-1.5 rounded-round ${RUN_STATUS_DOT_COLOR[scenarioStatusTone(row.status)]}`}
                     />
                 )}
                 {row.index + 1}

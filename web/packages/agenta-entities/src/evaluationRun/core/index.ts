@@ -74,27 +74,31 @@ export {
     formatDuration,
     formatTokens,
     frequencyBars,
-    histogramBars,
     isAggregatableMetric,
     isBooleanMetricStats,
     metricSummary,
     normalizeMetricStats,
-    radarAxes,
-    RADAR_FALLBACK_INVOCATION_IDS,
     type MetricBar,
     type MetricBin,
     type MetricFrequency,
     type MetricStats,
     type MetricSummary,
-    type RadarMetricInput,
 } from "./metricStats"
 
 export {
     binaryCounts,
+    buildCompareEvaluatorRows,
+    buildCompareSummaryRows,
     buildEvaluatorRows,
     categorySegments,
+    changeTone,
     chartValue,
+    compareChange,
+    compareRoles,
+    compareRunOrder,
     formatMean,
+    formatSigned,
+    formatTileAmount,
     histogramBarsOf,
     isUnitScale,
     metricKind,
@@ -105,6 +109,13 @@ export {
     TILE_MISSING,
     TILE_PENDING,
     type CategorySegment,
+    type CompareBetter,
+    type CompareChange,
+    type CompareEvaluatorRow,
+    type CompareRoles,
+    type CompareRowMetric,
+    type CompareSummaryRow,
+    type CompareTone,
     type EvaluatorRow,
     type EvaluatorRowMetric,
     type EvaluatorRowMetricInput,
@@ -118,6 +129,19 @@ export {
     type RunTileId,
     type RunTilesInput,
 } from "./evaluatorRows"
+export {
+    filterAndSortRows,
+    lowestChartValue,
+    type EvaluatorRowSort,
+    type EvaluatorRowsView,
+} from "./evaluatorRowsView"
+export {
+    buildMetricsChart,
+    defaultChartSelection,
+    type ChartMetric,
+    type MetricsChartModel,
+    type MetricsChartRun,
+} from "./metricsChart"
 export {
     assertionSummary,
     EVALUATOR_ROW_INLINE_LIMIT,
@@ -141,6 +165,12 @@ export {
     type JudgeVerdict,
 } from "./judgeReview"
 export {reviewAgreement, type ReviewAgreement} from "./reviewAgreement"
+export {
+    matchesEvaluatorSearch,
+    runConfigEvaluatorSummary,
+    type RunConfigEvaluatorItem,
+    type RunConfigEvaluatorSummary,
+} from "./runConfigEvaluators"
 export {findScenarioTraceResult} from "./scenarioTrace"
 export {
     buildQuerySlug,
@@ -226,7 +256,6 @@ export {
     COMPARE_STATUS_FILTERS,
     compareBlockReason,
     compareCandidates,
-    compareDelta,
     compareMetricKey,
     compareParamValue,
     compareRunIds,
@@ -236,14 +265,11 @@ export {
     matchCompareGroupKey,
     matchCompareRows,
     MAX_COMPARISON_RUNS,
-    mergeCompareBars,
     parseCompareParam,
     runComparisonStructure,
     runConfigDiff,
     toggleCompareRun,
-    type CompareBarDatum,
     type CompareBlockReason,
-    type CompareDeltaTone,
     type CompareRunInput,
     type CompareStatusFilter,
     type RunComparisonStructure,

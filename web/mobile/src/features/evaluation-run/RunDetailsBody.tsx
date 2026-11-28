@@ -20,6 +20,7 @@ import {queueAnnotateHref} from "../annotations/queueHref"
 import {useRevisionParam} from "../revisions/useRevisionParam"
 
 import {CompareOverviewSkeleton} from "./compare/states/CompareOverviewSkeleton"
+import {useCompareOrder} from "./compare/useCompareOrder"
 import {useCompareRunIds} from "./compare/useCompareRunIds"
 import {useFocusedRunId} from "./compare/useFocusedRunId"
 import {ConfigurationSkeleton} from "./configuration/states/ConfigurationSkeleton"
@@ -125,6 +126,7 @@ export const RunDetailsBody = ({projectId, runId}: {projectId: string; runId: st
     // A compared run's row opens the drawer on that run, so Previous and Next stay in it.
     const focusRunId = useFocusedRunId(runId, compareIds)
     const focusHeader = useAtomValue(runHeaderAtomFamily(focusRunId))
+    const {slotOf} = useCompareOrder(runId, compareIds)
 
     if (runQuery.isSuccess && !runQuery.data) return <PageNotFound />
     // A failed refresh keeps the run on screen; only a run that never loaded shows the error.
@@ -168,13 +170,7 @@ export const RunDetailsBody = ({projectId, runId}: {projectId: string; runId: st
                     runId={focusRunId}
                     header={focusHeader}
                     poll={focusRunId === runId && shown !== "scenarios"}
-                    compareSlot={
-                        compareIds.length > 0
-                            ? focusRunId === runId
-                                ? 0
-                                : compareIds.indexOf(focusRunId) + 1
-                            : null
-                    }
+                    compareSlot={compareIds.length > 0 ? slotOf(focusRunId) : null}
                 />
             ) : null}
             {openRevisionId ? (
