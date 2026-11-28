@@ -6,11 +6,13 @@ import runOverviewCatalog from "@agenta/i18n/catalogs/evaluations.runOverview"
 import {COARSE_POINTER_QUERY, useWindowMatch} from "@agenta/ui/hooks"
 import {Button, Popover, PopoverContent, PopoverTrigger, SimpleTooltip} from "@agenta/ui/ui"
 
-/** The run's totals as tiles: test cases, passed, cost, duration, tokens, errors. */
-export const RunMetaTiles = ({tiles, online}: {tiles: readonly RunTile[]; online: boolean}) => {
+/** A detail line in red: test cases that did not run, or errors split by where they came from. */
+export const isFailureDetail = (detail: RunTileDetail) =>
+    detail.kind === "notRun" || detail.kind === "errorsSplit"
+
+/** The label and the lines of a tile as text; the compare summary uses the same lines. */
+export function useRunTileText(online: boolean) {
     const t = useT(runOverviewCatalog)
-    // A tooltip does not open on a tap, so touch gets a popover (TOUCH-02).
-    const touch = useWindowMatch(COARSE_POINTER_QUERY)
     const label = (tile: RunTile) =>
         tile.id === "testCases"
             ? online
@@ -48,6 +50,31 @@ export const RunMetaTiles = ({tiles, online}: {tiles: readonly RunTile[]; online
                 })
         }
     }
+    /** The tile's value; a "Test cases" tile with test cases that did not run reads "{ran} of {total}". */
+    const value = (tile: RunTile) =>
+        tile.detail?.kind === "notRun"
+            ? t("evaluations.runOverview.testCasesRan", {
+                  // The value of a not run tile is the count that ran.
+                  ran: formatNumber(Number(tile.value)),
+                  total: formatNumber(tile.detail.total),
+              })
+            : tile.value
+    const assertions = (tile: RunTile) =>
+        tile.assertions
+            ? t("evaluations.runOverview.assertionsTrue", {
+                  passed: formatNumber(tile.assertions.passed),
+                  total: formatNumber(tile.assertions.total),
+              })
+            : null
+    return {label, value, detail, assertions}
+}
+
+/** The run's totals as tiles: test cases, passed, cost, duration, tokens, errors. */
+export const RunMetaTiles = ({tiles, online}: {tiles: readonly RunTile[]; online: boolean}) => {
+    const t = useT(runOverviewCatalog)
+    // A tooltip does not open on a tap, so touch gets a popover (TOUCH-02).
+    const touch = useWindowMatch(COARSE_POINTER_QUERY)
+    const {label, value, detail, assertions} = useRunTileText(online)
 
     return (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 @min-[960px]/page:grid-cols-6">
@@ -58,15 +85,7 @@ export const RunMetaTiles = ({tiles, online}: {tiles: readonly RunTile[]; online
                     className="box-border flex min-w-0 flex-col gap-0.5 rounded-lg border border-solid border-border px-4 py-3"
                 >
                     <span className="truncate text-meta text-muted-foreground">{label(tile)}</span>
-                    <span className="text-metric tabular-nums text-foreground">
-                        {tile.detail?.kind === "notRun"
-                            ? t("evaluations.runOverview.testCasesRan", {
-                                  // The value of a not run tile is the count that ran.
-                                  ran: formatNumber(Number(tile.value)),
-                                  total: formatNumber(tile.detail.total),
-                              })
-                            : tile.value}
-                    </span>
+                    <span className="text-metric tabular-nums text-foreground">{value(tile)}</span>
                     {tile.detail?.kind === "notRun" ? (
                         // Test cases that did not run are told here, not in an alert over the page.
                         <NotRunLine
@@ -89,7 +108,7 @@ export const RunMetaTiles = ({tiles, online}: {tiles: readonly RunTile[]; online
                     ) : tile.detail ? (
                         <span
                             className={`truncate text-meta ${
-                                tile.detail.kind === "errorsSplit"
+                                isFailureDetail(tile.detail)
                                     ? "text-destructive"
                                     : "text-muted-foreground"
                             }`}
@@ -99,10 +118,7 @@ export const RunMetaTiles = ({tiles, online}: {tiles: readonly RunTile[]; online
                     ) : null}
                     {tile.assertions ? (
                         <span className="text-caption text-muted-foreground">
-                            {t("evaluations.runOverview.assertionsTrue", {
-                                passed: formatNumber(tile.assertions.passed),
-                                total: formatNumber(tile.assertions.total),
-                            })}
+                            {assertions(tile)}
                         </span>
                     ) : null}
                 </div>

@@ -18,6 +18,7 @@ import {useRouter} from "next/router"
 import {alignComparedRow} from "../compare/scenarios/alignComparedRow"
 import {CompareRowRun} from "../compare/scenarios/CompareRowRun"
 import {useComparedScenarios} from "../compare/scenarios/useComparedScenarios"
+import {useCompareOrder} from "../compare/useCompareOrder"
 import {rowNounKey} from "../focus/scenarioNoun"
 
 import {ScenarioAnnotateButton} from "./ScenarioAnnotateButton"
@@ -190,6 +191,7 @@ export const ScenariosTab = ({
     )
 
     const comparing = compareIds.length > 0
+    const {slotOf} = useCompareOrder(runId, compareIds)
     const compared = useComparedScenarios(
         compareIds,
         Math.max(1, Math.ceil(rows.length / SCENARIOS_PAGE_SIZE)),
@@ -414,6 +416,7 @@ export const ScenariosTab = ({
                         metrics={visible.metrics}
                         view={view}
                         comparing={comparing}
+                        slotOf={slotOf}
                         isHumanRun={isHumanRun}
                         sort={sort}
                         fieldLabel={fieldLabel}
@@ -452,7 +455,7 @@ export const ScenariosTab = ({
                     renderCard={(entry) => (
                         <>
                             {comparing ? (
-                                <CompareRowRun slot={entry.slot} name={entry.runName} />
+                                <CompareRowRun slot={slotOf(entry.runId)} name={entry.runName} />
                             ) : null}
                             {entry.row ? (
                                 <ScenarioCard
