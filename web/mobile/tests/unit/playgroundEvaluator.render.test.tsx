@@ -152,6 +152,25 @@ const judgeRevision = {
         },
     },
 }
+/** Made by a script through the API: no URI, no URL, its code runs outside Agenta. */
+const outsideRevision = {
+    id: "outside-rev-1",
+    version: 1,
+    name: "default",
+    workflow_id: "outside-1",
+    workflow_variant_id: "outside-1-variant",
+    flags: {is_evaluator: true},
+    created_at: "2026-11-01T00:00:00Z",
+    meta: {definition: {type: "judge", question: "Is the reply polite?"}},
+    data: {
+        schemas: {
+            outputs: {
+                type: "object",
+                properties: {score: {type: "number"}, passed: {type: "boolean"}},
+            },
+        },
+    },
+}
 const appRevision = {
     id: "app-rev-1",
     version: 3,
@@ -180,6 +199,7 @@ http.post.mockImplementation(async (url: string, body: unknown) => {
                     {id: "eval-1", name: "Exact match", flags: {is_evaluator: true}},
                     {id: "app-1", name: "Support bot", flags: {}},
                     {id: "judge-1", name: "Answer correctness", flags: {is_evaluator: true}},
+                    {id: "outside-1", name: "Polite reply", flags: {is_evaluator: true}},
                 ],
             },
         }
@@ -190,6 +210,7 @@ http.post.mockImplementation(async (url: string, body: unknown) => {
             committedEvaluatorRevision,
             appRevision,
             judgeRevision,
+            outsideRevision,
         ].filter((revision) => sent.includes(revision.id))
         return {data: {count: revisions.length, workflow_revisions: revisions}}
     }
@@ -292,7 +313,7 @@ afterEach(() => {
     act(() => root.unmount())
     window.history.replaceState(null, "", "/playground")
     // Leaving keeps the edits of saved revisions; the next test starts without them.
-    for (const id of ["eval-rev-1", "app-rev-1", "judge-rev-1"]) {
+    for (const id of ["eval-rev-1", "app-rev-1", "judge-rev-1", "outside-rev-1"]) {
         store.set(workflowMolecule.actions.discard, id)
     }
     host.remove()
@@ -304,7 +325,36 @@ describe("The evaluator playground", () => {
         expect(host.querySelector("h1")?.textContent).toBe("Exact match")
         expect(host.textContent).toContain("Run on:App output")
         expect(host.textContent).toContain("Select an app to run the evaluator on")
+        expect(host.textContent).not.toContain("runs outside Agenta")
+        expect(host.querySelector('[data-testid="config-panel"]')).not.toBeNull()
         expect(graph()).toEqual(["eval-rev-1@0"])
+    })
+
+    it("An evaluator with no URI and no URL says it runs outside Agenta and offers no run", async () => {
+        act(() => root.unmount())
+        router.query = {workspace_id: "ws-1", project_id: projectId, revisions: "outside-rev-1"}
+        root = createRoot(host)
+        act(() =>
+            root.render(
+                <PlaygroundScreen mode="evaluator" workspaceId="ws-1" projectId={projectId} />,
+            ),
+        )
+        await settle()
+
+        expect(host.querySelector("h1")?.textContent).toBe("Polite reply")
+        expect(host.textContent).toContain(
+            "This evaluator runs outside Agenta, in your own code. Agenta stores its results.",
+        )
+        expect(host.textContent).toContain("Judge question")
+        expect(host.textContent).toContain("Is the reply polite?")
+        expect(host.textContent).toContain("Output fields")
+        const fields = [...host.querySelectorAll("li")].map((item) => item.textContent)
+        expect(fields).toEqual(["scorenumber", "passedboolean"])
+        expect(host.textContent).not.toContain("Run on:")
+        expect(host.textContent).not.toContain("Select an app to run the evaluator on")
+        expect(button("Pick app")).toBeUndefined()
+        expect(button("Run")).toBeUndefined()
+        expect(host.querySelector('[data-testid="config-panel"]')).toBeNull()
     })
 
     it("Picking an app puts it before the evaluator and shows its test cases", async () => {
@@ -493,7 +543,7 @@ describe("The evaluator playground", () => {
     /** A reload: the page goes with the store's edits, and opens again from `hash`. */
     const reloadFrom = async (hash: string, revisions = "eval-rev-1") => {
         act(() => root.unmount())
-        for (const id of ["eval-rev-1", "app-rev-1", "judge-rev-1"]) {
+        for (const id of ["eval-rev-1", "app-rev-1", "judge-rev-1", "outside-rev-1"]) {
             store.set(workflowMolecule.actions.discard, id)
         }
         router.query = {workspace_id: "ws-1", project_id: projectId, revisions}
