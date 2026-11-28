@@ -183,7 +183,7 @@ export const ScenarioFocusAnnotatePanel = ({
     return (
         <aside
             aria-label={t("observability.annotate.annotate")}
-            className="flex min-h-0 w-full shrink-0 flex-col border-0 border-solid border-border lg:w-95 lg:border-l"
+            className="flex min-h-0 w-full shrink-0 flex-col lg:h-full"
         >
             <div className="flex shrink-0 items-center justify-between gap-2 border-0 border-b border-solid border-border px-4 py-3">
                 <h2 className="m-0 text-title">{t("observability.annotate.annotate")}</h2>

@@ -796,6 +796,58 @@ describe("Annotate panel in the test case drawer", () => {
         expect(target.query.focusScenarioId).toBe("sc-2")
     })
 
+    it("At lg the edge between the content and the panel drags, with the arrow keys too", async () => {
+        // A wide screen: the panel sits beside the content in a split pane 1100px wide.
+        vi.stubGlobal("matchMedia", (query: string) => ({
+            matches: query === "(min-width: 1024px)",
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+        }))
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe() {}
+                disconnect() {}
+            },
+        )
+        const rect = vi
+            .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+            .mockImplementation(() => ({width: 1100, left: 0, right: 1100}) as DOMRect)
+        try {
+            await mount()
+            // Closed panel: no edge to drag.
+            expect(dialog().querySelector('[role="separator"]')).toBeNull()
+            await press("Annotate")
+            const edge = dialog().querySelector<HTMLElement>('[role="separator"]')
+            expect(edge?.getAttribute("aria-label")).toBe("Resize panes")
+            expect(edge?.getAttribute("aria-orientation")).toBe("vertical")
+            expect(edge?.tabIndex).toBe(0)
+            expect(edge?.getAttribute("aria-valuenow")).toBe("380")
+            expect(edge?.getAttribute("aria-valuemin")).toBe("320")
+            expect(edge?.getAttribute("aria-valuemax")).toBe("560")
+            const pane = () =>
+                dialog().querySelector<HTMLElement>('[data-slot="split-pane-pane"]')?.style
+                    .flexBasis
+            expect(pane()).toBe("380px")
+            expect(panel()).not.toBeNull()
+            // The panel is on the end side: ArrowLeft moves the edge left and widens it.
+            await act(async () => {
+                edge?.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowLeft", bubbles: true}))
+            })
+            expect(pane()).toBe("396px")
+            await act(async () => {
+                edge?.dispatchEvent(new KeyboardEvent("keydown", {key: "End", bubbles: true}))
+            })
+            expect(pane()).toBe("560px")
+            await act(async () => {
+                edge?.dispatchEvent(new KeyboardEvent("keydown", {key: "Home", bubbles: true}))
+            })
+            expect(pane()).toBe("320px")
+        } finally {
+            rect.mockRestore()
+        }
+    })
+
     it("A closed run is read only and offers Reopen run", async () => {
         await mount({closed: true})
         await press("Annotate")

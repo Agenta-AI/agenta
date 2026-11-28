@@ -13,8 +13,9 @@ import focusCatalog from "@agenta/i18n/catalogs/evaluations.scenarioFocus"
 import {isDrawerOpenAtom} from "@agenta/observability/traceDrawer"
 import {projectIdAtom} from "@agenta/shared/state"
 import {LoadError} from "@agenta/ui/components/presentational"
+import {useMediaQuery} from "@agenta/ui/hooks"
 import {cn} from "@agenta/ui/styles"
-import {Sheet, SheetContent, SheetDescription, SheetTitle} from "@agenta/ui/ui"
+import {Sheet, SheetContent, SheetDescription, SheetTitle, SplitPane} from "@agenta/ui/ui"
 import {useAtomValue} from "jotai"
 import dynamic from "next/dynamic"
 
@@ -134,6 +135,13 @@ const ScenarioFocusContent = ({
  * The view (full screen, the open tab, Formatted or Raw) stays as the user moves between
  * scenarios.
  */
+/** The Annotate panel's width at \`lg\` and up, and the bounds of a drag (the queue panel's). */
+const PANEL_WIDTH = 380
+const PANEL_MIN = 320
+const PANEL_MAX = 560
+/** Tailwind's \`lg\`: the panel sits beside the drawer content from here up. */
+const BESIDE_QUERY = "(min-width: 1024px)"
+
 export const ScenarioFocusSheet = ({
     runId,
     header,
@@ -208,6 +216,8 @@ export const ScenarioFocusSheet = ({
     const canEditRun = useProjectPermission(projectId, "edit_evaluation_runs")
     const canEditTestsets = useProjectPermission(projectId, "edit_testsets")
     const [panel, setPanel] = useState<{focusJudge: string | null} | null>(null)
+    const beside = useMediaQuery(BESIDE_QUERY)
+    const [panelWidth, setPanelWidth] = useState(PANEL_WIDTH)
     const {human, notHuman} = useMemo(() => splitByOrigin(results), [results])
     const judges = useMemo(
         () =>
@@ -275,6 +285,105 @@ export const ScenarioFocusSheet = ({
     const noun = scenarioNoun(header.kind)
     const notFound = !current && !hasMore && !isPending && !isFetchingMore && !scenarios.isError
 
+    const content = (
+        <div
+            className={cn(
+                "flex min-h-0 min-w-0 flex-1 flex-col",
+                // A phone has no room for both: the panel takes the drawer's place.
+                // While "Edit fields" is on, the inputs stay, with the panel under them.
+                panel && current && (draft.editing ? "max-lg:min-h-[60dvh]" : "max-lg:hidden"),
+            )}
+        >
+            <SheetDescription className="sr-only">{`${noun} of ${header.name}`}</SheetDescription>
+            {current ? null : <SheetTitle className="sr-only">{noun}</SheetTitle>}
+            {scenarios.isError ? (
+                <LoadError title="Could not load scenarios" onRetry={scenarios.refetch} />
+            ) : current ? (
+                <ValueViewProvider {...VALUE_VIEW}>
+                    <ScenarioFocusHeader
+                        kind={header.kind}
+                        compareRun={
+                            compareSlot === null ? null : {slot: compareSlot, name: header.name}
+                        }
+                        rows={rows}
+                        current={current}
+                        nextLoading={isFetchingMore}
+                        hasNext={hasMore}
+                        onSelect={onSelect}
+                        onNext={onNext}
+                        annotate={
+                            canAnnotate
+                                ? {
+                                      open: Boolean(panel),
+                                      onToggle: () => (panel ? closePanel() : openPanel()),
+                                  }
+                                : null
+                        }
+                        toolbar={{fullScreen, onFullScreen: setFullScreen, payload}}
+                        link={
+                            <ScenarioFocusTestsetLink
+                                runId={runId}
+                                kind={header.kind}
+                                row={current}
+                            />
+                        }
+                        summary={
+                            <>
+                                <ScenarioFocusSummaryLine row={current} results={results} />
+                                <ScenarioFocusHumanLine human={human} />
+                            </>
+                        }
+                    />
+                    <TestcaseDraftContext.Provider value={panel ? draft : null}>
+                        <ScenarioFocusTabs tab={tab} onTab={setTab} mode={mode} onMode={setMode}>
+                            <ScenarioFocusContent
+                                runId={runId}
+                                kind={header.kind}
+                                row={current}
+                                groups={scenarios.columnGroups}
+                                labels={labels}
+                                results={results}
+                                onRetry={scenarios.retryValues}
+                                tab={tab}
+                                mode={mode}
+                                reviews={reviews}
+                                onOpenPanel={canAnnotate ? openPanel : undefined}
+                            />
+                        </ScenarioFocusTabs>
+                    </TestcaseDraftContext.Provider>
+                    {loadMoreError ? <ScenariosLoadMoreError onRetry={loadMore} /> : null}
+                    {scenarios.refreshFailed ? (
+                        <ScenariosRefreshError onRetry={scenarios.retryRefresh} />
+                    ) : null}
+                </ValueViewProvider>
+            ) : loadMoreError ? (
+                <LoadError title="Could not load more scenarios" onRetry={loadMore} />
+            ) : notFound ? (
+                <ScenarioFocusNotFound onClose={() => setScenarioId(null)} />
+            ) : (
+                <ScenarioFocusSkeleton />
+            )}
+        </div>
+    )
+    const annotatePanel =
+        panel && current ? (
+            <ScenarioFocusAnnotatePanel
+                runId={runId}
+                header={header}
+                row={current}
+                judges={judges}
+                ownReviews={judgeReviews.own}
+                reviewsReady={judgeReviews.ready}
+                onRetryReviews={judgeReviews.isError ? () => void judgeReviews.refetch() : null}
+                focusJudge={panel.focusJudge}
+                testset={testset}
+                draft={draft}
+                canEditRun={canEditRun}
+                canEditTestsets={canEditTestsets}
+                onClose={closePanel}
+            />
+        ) : null
+
     return (
         <Sheet
             open={Boolean(scenarioId) && traceClosedOnce}
@@ -290,115 +399,32 @@ export const ScenarioFocusSheet = ({
                         : panel
                           ? "lg:[--ag-sheet-responsive-width:1100px]"
                           : "lg:[--ag-sheet-responsive-width:720px]",
-                    panel && current && "overflow-y-auto lg:flex-row lg:overflow-hidden",
+                    panel && current && "overflow-y-auto lg:overflow-hidden",
                 )}
             >
-                <div
-                    className={cn(
-                        "flex min-h-0 min-w-0 flex-1 flex-col",
-                        // A phone has no room for both: the panel takes the drawer's place.
-                        // While "Edit fields" is on, the inputs stay, with the panel under them.
-                        panel &&
-                            current &&
-                            (draft.editing ? "max-lg:min-h-[60dvh]" : "max-lg:hidden"),
-                    )}
-                >
-                    <SheetDescription className="sr-only">{`${noun} of ${header.name}`}</SheetDescription>
-                    {current ? null : <SheetTitle className="sr-only">{noun}</SheetTitle>}
-                    {scenarios.isError ? (
-                        <LoadError title="Could not load scenarios" onRetry={scenarios.refetch} />
-                    ) : current ? (
-                        <ValueViewProvider {...VALUE_VIEW}>
-                            <ScenarioFocusHeader
-                                kind={header.kind}
-                                compareRun={
-                                    compareSlot === null
-                                        ? null
-                                        : {slot: compareSlot, name: header.name}
-                                }
-                                rows={rows}
-                                current={current}
-                                nextLoading={isFetchingMore}
-                                hasNext={hasMore}
-                                onSelect={onSelect}
-                                onNext={onNext}
-                                annotate={
-                                    canAnnotate
-                                        ? {
-                                              open: Boolean(panel),
-                                              onToggle: () => (panel ? closePanel() : openPanel()),
-                                          }
-                                        : null
-                                }
-                                toolbar={{fullScreen, onFullScreen: setFullScreen, payload}}
-                                link={
-                                    <ScenarioFocusTestsetLink
-                                        runId={runId}
-                                        kind={header.kind}
-                                        row={current}
-                                    />
-                                }
-                                summary={
-                                    <>
-                                        <ScenarioFocusSummaryLine row={current} results={results} />
-                                        <ScenarioFocusHumanLine human={human} />
-                                    </>
-                                }
-                            />
-                            <TestcaseDraftContext.Provider value={panel ? draft : null}>
-                                <ScenarioFocusTabs
-                                    tab={tab}
-                                    onTab={setTab}
-                                    mode={mode}
-                                    onMode={setMode}
-                                >
-                                    <ScenarioFocusContent
-                                        runId={runId}
-                                        kind={header.kind}
-                                        row={current}
-                                        groups={scenarios.columnGroups}
-                                        labels={labels}
-                                        results={results}
-                                        onRetry={scenarios.retryValues}
-                                        tab={tab}
-                                        mode={mode}
-                                        reviews={reviews}
-                                        onOpenPanel={canAnnotate ? openPanel : undefined}
-                                    />
-                                </ScenarioFocusTabs>
-                            </TestcaseDraftContext.Provider>
-                            {loadMoreError ? <ScenariosLoadMoreError onRetry={loadMore} /> : null}
-                            {scenarios.refreshFailed ? (
-                                <ScenariosRefreshError onRetry={scenarios.retryRefresh} />
-                            ) : null}
-                        </ValueViewProvider>
-                    ) : loadMoreError ? (
-                        <LoadError title="Could not load more scenarios" onRetry={loadMore} />
-                    ) : notFound ? (
-                        <ScenarioFocusNotFound onClose={() => setScenarioId(null)} />
-                    ) : (
-                        <ScenarioFocusSkeleton />
-                    )}
-                </div>
-                {panel && current ? (
-                    <ScenarioFocusAnnotatePanel
-                        runId={runId}
-                        header={header}
-                        row={current}
-                        judges={judges}
-                        ownReviews={judgeReviews.own}
-                        reviewsReady={judgeReviews.ready}
-                        onRetryReviews={
-                            judgeReviews.isError ? () => void judgeReviews.refetch() : null
-                        }
-                        focusJudge={panel.focusJudge}
-                        testset={testset}
-                        draft={draft}
-                        canEditRun={canEditRun}
-                        canEditTestsets={canEditTestsets}
-                        onClose={closePanel}
+                {beside ? (
+                    // The edge between the content and the panel drags (SURF-07). Without the
+                    // panel the pane is closed, so the content never mounts again on a toggle.
+                    <SplitPane
+                        className="min-h-0 flex-1"
+                        fillClassName="flex flex-col"
+                        paneSide="end"
+                        paneSize={panel && current ? panelWidth : 0}
+                        paneMin={PANEL_MIN}
+                        paneMax={PANEL_MAX}
+                        fillMin={360}
+                        barHidden={!(panel && current)}
+                        resizable={Boolean(panel && current)}
+                        onResize={(size) => setPanelWidth(size)}
+                        pane={annotatePanel}
+                        fill={content}
                     />
-                ) : null}
+                ) : (
+                    <>
+                        {content}
+                        {annotatePanel}
+                    </>
+                )}
                 <ScenarioFocusAnnotateUnsaved
                     open={Boolean(pendingMove)}
                     onKeep={() => setPendingMove(null)}
