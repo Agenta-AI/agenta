@@ -81,6 +81,9 @@ vi.mock("@agenta/auth-ui", () => ({
     NotFoundScreen: () => createElement("p", {"data-testid": "not-found"}),
 }))
 
+// The page loads the Configuration tab on demand. Its first import is slow in the test runner
+// (the value view and the reference chips), so load it with this file, before any test's time starts.
+import "@/features/evaluation-run/configuration/ConfigurationTab"
 import EvaluationRunPage from "@/pages/w/[workspace_id]/p/[project_id]/evaluations/results/[evaluation_id]"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true

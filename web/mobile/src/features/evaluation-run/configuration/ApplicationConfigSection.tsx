@@ -1,8 +1,7 @@
+import {ReferenceChip} from "@agenta/observability-ui/traceDrawer"
 import {SkeletonBlock} from "@agenta/ui/ui"
-import {GitCommit, SquaresFour} from "@phosphor-icons/react"
 import dynamic from "next/dynamic"
 
-import {RunReferenceChip} from "../overview/RunReferenceChip"
 import {useRunReferenceLinks} from "../overview/useRunReferenceLinks"
 
 import {ConfigJsonDisclosure} from "./ConfigJsonDisclosure"
@@ -20,8 +19,9 @@ const MISSING = "—"
 const NO_SCHEMA_NOTE = "No playground schema — snapshot available as JSON"
 
 /**
- * The Application section: the app and its variant as chips (the variant links to its revision
- * when the variants page is on), and the prompt template the run used, read only, as a form, JSON
+ * The Application section: the app as one reference chip that also names the variant and its
+ * version, as the trace drawer shows it (it links to the revision when the variants page is on),
+ * and the prompt template the run used, read only, as a form, JSON
  * or YAML. A custom workflow without a schema shows its stored JSON.
  */
 export const ApplicationConfigSection = ({
@@ -42,6 +42,9 @@ export const ApplicationConfigSection = ({
         .filter(Boolean)
         .join(" · ")
 
+    // The drawer's application chip: "app / variant" with the version tag.
+    const chipLabel = [appName, variantName].filter(Boolean).join(" / ")
+
     if (application.appFailed && !appName) {
         return (
             <ConfigSection id={`config-application${idSuffix}`} title="Application">
@@ -56,23 +59,17 @@ export const ApplicationConfigSection = ({
         {
             key: "application",
             label: "Application",
-            differs: diff?.app,
-            value: appName ? (
-                <RunReferenceChip icon={<SquaresFour size={14} />} label={appName} />
-            ) : (
-                MISSING
-            ),
-        },
-        {
-            key: "variant",
-            label: "Variant",
-            differs: diff?.variant,
-            value: variantName ? (
-                <RunReferenceChip
-                    icon={<GitCommit size={14} />}
-                    label={variantName}
-                    version={version}
+            differs: diff ? diff.app || diff.variant : undefined,
+            value: chipLabel ? (
+                <ReferenceChip
+                    kind="app"
+                    label={chipLabel}
                     href={links.variant(application.applicationId, application.revisionId)}
+                    identifiers={{
+                        id: application.applicationId,
+                        version,
+                        revisionId: application.revisionId,
+                    }}
                 />
             ) : (
                 MISSING

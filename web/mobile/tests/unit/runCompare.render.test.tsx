@@ -962,9 +962,10 @@ describe("compared configuration", () => {
         const row = (name: string, label: string) =>
             [...(column(name)?.querySelectorAll("dt") ?? [])].find((dt) => dt.textContent === label)
                 ?.parentElement
-        // Another app and another app revision: both differ.
+        // Another app and another app revision: the one application row (app, variant and
+        // version in one chip) differs.
         expect(row("Capitals: verbose", "Application")?.textContent).toContain("Differs")
-        expect(row("Capitals: verbose", "Variant")?.textContent).toContain("Differs")
+        expect(row("Capitals: verbose", "Variant")).toBeUndefined()
         // The same test set and the same evaluator: not marked.
         expect(row("Capitals: verbose", "Test set")?.textContent).not.toContain("Differs")
         const card = column("Capitals: verbose")?.querySelector('[data-testid="evaluator-card"]')
