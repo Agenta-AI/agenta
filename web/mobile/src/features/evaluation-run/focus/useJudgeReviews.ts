@@ -306,5 +306,13 @@ export function useJudgeReviewDrafts({
         }
     }
 
-    return {draftFor, setDraft, changedCount: changed.length, save}
+    /** Drops the drafts of this test case's judges. */
+    const discard = useCallback(() => {
+        const keys = new Set(judges.flatMap((judge) => (judge.traceId ? [judge.traceId] : [])))
+        setEdits((prev) =>
+            Object.fromEntries(Object.entries(prev).filter(([key]) => !keys.has(key))),
+        )
+    }, [judges])
+
+    return {draftFor, setDraft, changedCount: changed.length, save, discard}
 }

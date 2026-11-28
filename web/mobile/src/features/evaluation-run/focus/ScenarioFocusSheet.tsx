@@ -10,8 +10,10 @@ import {
 import type {RunColumnGroup} from "@agenta/entities/evaluationRun/etl"
 import {useT} from "@agenta/i18n"
 import focusCatalog from "@agenta/i18n/catalogs/evaluations.scenarioFocus"
+import annotateCatalog from "@agenta/i18n/catalogs/evaluations.scenarioFocusAnnotate"
 import {isDrawerOpenAtom} from "@agenta/observability/traceDrawer"
 import {projectIdAtom} from "@agenta/shared/state"
+import {message} from "@agenta/ui/app-message"
 import {LoadError} from "@agenta/ui/components/presentational"
 import {useMediaQuery} from "@agenta/ui/hooks"
 import {cn} from "@agenta/ui/styles"
@@ -29,6 +31,7 @@ import {ScenarioValuesError} from "../scenarios/states/ScenarioValuesError"
 import {useRunScenarios} from "../scenarios/useRunScenarios"
 import {useScenarioGroupLabels} from "../scenarios/useScenarioGroupLabels"
 
+import type {AnnotatePanelDrafts} from "./ScenarioFocusAnnotatePanel"
 import {ScenarioFocusAnnotateUnsaved} from "./ScenarioFocusAnnotateUnsaved"
 import {ScenarioFocusBody} from "./ScenarioFocusBody"
 import {ScenarioFocusHeader} from "./ScenarioFocusHeader"
@@ -159,8 +162,13 @@ export const ScenarioFocusSheet = ({
     const scenarios = useRunScenarios(runId, {poll})
     const labels = useScenarioGroupLabels(scenarios.columnGroups)
     const {rows, hasMore, loadMore, isPending, isFetchingMore, loadMoreError} = scenarios
-    // A move away from a test case with changes not saved to the test set waits for the user.
+    // A move away from a test case with unsaved work (annotation values, review drafts, test case
+    // changes) waits for the user.
     const [pendingMove, setPendingMove] = useState<(() => void) | null>(null)
+    const [savingMove, setSavingMove] = useState(false)
+    // The open panel's drafts; null while it is closed.
+    const panelDrafts = useRef<AnnotatePanelDrafts | null>(null)
+    const tAnnotate = useT(annotateCatalog)
     // Set below, once the draft is known; the stepper calls it on a move.
     const guardRef = useRef<(go: () => void) => void>((go) => go())
     const {current, onNext, onSelect} = useScenarioStepper({
@@ -273,7 +281,33 @@ export const ScenarioFocusSheet = ({
         expectedKey: output === undefined ? null : expectedKey,
         output,
     })
-    guardRef.current = (go) => (draft.dirty ? setPendingMove(() => go) : go())
+    guardRef.current = (go) =>
+        draft.dirty || panelDrafts.current?.dirty ? setPendingMove(() => go) : go()
+    /** Saves the panel's drafts, then the test case changes, then moves. A failure stays here. */
+    const saveAndMove = async () => {
+        const move = pendingMove
+        setSavingMove(true)
+        try {
+            const drafts = panelDrafts.current
+            // The panel shows its own save error.
+            if (drafts?.dirty && !(await drafts.save())) return
+            if (draft.dirty) {
+                try {
+                    await draft.save()
+                } catch (cause) {
+                    console.error("Saving the test case to the test set failed", cause)
+                    message.error(
+                        tAnnotate("evaluations.scenarioFocusAnnotate.saveToTestsetFailed"),
+                    )
+                    return
+                }
+            }
+            move?.()
+        } finally {
+            setSavingMove(false)
+            setPendingMove(null)
+        }
+    }
     const openPanel = (focusJudge: string | null = null) => setPanel({focusJudge})
     const closePanel = () =>
         guardRef.current(() => {
@@ -381,6 +415,7 @@ export const ScenarioFocusSheet = ({
                 canEditRun={canEditRun}
                 canEditTestsets={canEditTestsets}
                 onClose={closePanel}
+                draftsRef={panelDrafts}
             />
         ) : null
 
@@ -427,9 +462,12 @@ export const ScenarioFocusSheet = ({
                 )}
                 <ScenarioFocusAnnotateUnsaved
                     open={Boolean(pendingMove)}
+                    saving={savingMove}
+                    onSave={() => void saveAndMove()}
                     onKeep={() => setPendingMove(null)}
                     onDiscard={() => {
                         draft.discard()
+                        panelDrafts.current?.discard()
                         pendingMove?.()
                         setPendingMove(null)
                     }}

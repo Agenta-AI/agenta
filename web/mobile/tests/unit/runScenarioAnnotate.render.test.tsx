@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {act, createElement, type ReactNode} from "react"
 
-import {annotationSessionController} from "@agenta/annotation"
+import {annotationFormController, annotationSessionController} from "@agenta/annotation"
 import type {RunHeader} from "@agenta/entities/evaluationRun"
 import {setUserAtoms} from "@agenta/entities/shared"
 import {closeTraceDrawerAtom} from "@agenta/observability/traceDrawer"
@@ -627,13 +627,18 @@ describe("Annotate panel in the test case drawer", () => {
         expect(trace.links).toEqual({invocation: {trace_id: "sc-1-ev-trace", span_id: "root"}})
     })
 
-    it("A review draft stays with its test case when the user moves on", async () => {
+    it("A review draft stops Next; Discard moves on and leaves nothing on the next test case", async () => {
         await mount({patch: {failing: ["sc-1", "sc-2"]}})
         await press("Annotate")
         await press("Disagree")
         expect(panel()?.textContent).toContain("1 change to this test case")
+        const moves = router.replace.mock.calls.length
         await press("Next")
+        expect(document.body.textContent).toContain("You have unsaved changes")
+        expect(router.replace.mock.calls.length).toBe(moves)
+        await press("Discard changes")
         const target = router.replace.mock.calls.at(-1)?.[0] as {query: Record<string, string>}
+        expect(target.query.focusScenarioId).toBe("sc-2")
         router.query = target.query
         await act(async () => root.render(build()))
         await settle()
@@ -642,6 +647,7 @@ describe("Annotate panel in the test case drawer", () => {
         expect(section("Evaluator results").textContent).toContain("0 of 1 failed reviewed")
         expect(section("Evaluator results").textContent).not.toContain("Corrected value")
         expect(buttonNamed("Save").hasAttribute("disabled")).toBe(true)
+        expect(creates()).toHaveLength(0)
     })
 
     it("A failed save says so with Try again and keeps the change", async () => {
@@ -782,11 +788,11 @@ describe("Annotate panel in the test case drawer", () => {
             "Paris",
         )
         await press("Next")
-        expect(document.body.textContent).toContain("Your test case changes are not saved")
+        expect(document.body.textContent).toContain("You have unsaved changes")
         await press("Keep editing")
         expect(router.query.focusScenarioId).toBe("sc-1")
         await press("Close annotations")
-        expect(document.body.textContent).toContain("Your test case changes are not saved")
+        expect(document.body.textContent).toContain("You have unsaved changes")
         await press("Keep editing")
         expect(panel()).not.toBeNull()
         await press("Next")
@@ -794,6 +800,96 @@ describe("Annotate panel in the test case drawer", () => {
         expect(router.replace).toHaveBeenCalled()
         const target = router.replace.mock.calls.at(-1)?.[0] as {query: Record<string, string>}
         expect(target.query.focusScenarioId).toBe("sc-2")
+    })
+
+    /** Adds "Tone review" to the form from the picker and types a value in it. */
+    const typeInAddedEvaluator = async () => {
+        client.setQueryData(["workflows", "latestRevision", "wf-tone", "pr"], {
+            id: "rev-tone",
+            workflow_id: "wf-tone",
+            workflow_variant_id: "var-tone",
+            data: {schemas: {outputs: {type: "object", properties: {tone: {type: "string"}}}}},
+        })
+        await press("Annotate")
+        await press("Add evaluator")
+        const tone = [...document.querySelectorAll<HTMLElement>('[data-testid="evaluator-row"]')][1]
+        await act(async () => {
+            tone.querySelector<HTMLElement>("button")?.click()
+        })
+        await settle()
+        // The shared form is mocked here: the value goes in as the form's own field would put it.
+        await act(async () => {
+            store.set(annotationFormController.actions.updateMetric, {
+                scenarioId: "sc-1",
+                slug: "tone-review",
+                fieldKey: "tone",
+                value: "Warm",
+            })
+        })
+        await settle()
+        expect(panel()?.textContent).toContain("1 change to this test case")
+    }
+    const nextTarget = () =>
+        (router.replace.mock.calls.at(-1)?.[0] as {query: Record<string, string>} | undefined)
+            ?.query.focusScenarioId
+
+    it("A value typed in an added evaluator stops Next; Keep editing stays", async () => {
+        await mount()
+        await typeInAddedEvaluator()
+        const moves = router.replace.mock.calls.length
+        await press("Next")
+        expect(document.body.textContent).toContain("You have unsaved changes")
+        expect(document.body.textContent).toContain("Save them before you go on, or discard them.")
+        await press("Keep editing")
+        expect(router.replace.mock.calls.length).toBe(moves)
+        expect(panel()?.textContent).toContain("1 change to this test case")
+        expect(submission.submit).not.toHaveBeenCalled()
+    })
+
+    it("Save in the warning saves the drafts, then moves on", async () => {
+        await mount()
+        await typeInAddedEvaluator()
+        await press("Agree")
+        await press("Next")
+        const save = [
+            ...document.body.querySelectorAll<HTMLElement>('[role="alertdialog"] button'),
+        ].find((button) => button.textContent === "Save") as HTMLElement
+        await act(async () => {
+            save.click()
+        })
+        await settle()
+        expect(evaluationsClient.addSteps).toHaveBeenCalled()
+        expect(submission.submit).toHaveBeenCalledTimes(1)
+        expect(creates()).toHaveLength(1)
+        expect(nextTarget()).toBe("sc-2")
+    })
+
+    it("A failed save in the warning stays on the test case and shows the save error", async () => {
+        failCreate = true
+        await mount()
+        await press("Annotate")
+        await press("Agree")
+        await press("Close annotations")
+        const save = [
+            ...document.body.querySelectorAll<HTMLElement>('[role="alertdialog"] button'),
+        ].find((button) => button.textContent === "Save") as HTMLElement
+        await act(async () => {
+            save.click()
+        })
+        await settle()
+        expect(panel()?.textContent).toContain("Couldn't save the annotations")
+        expect(document.body.querySelector('[role="alertdialog"]')).toBeNull()
+    })
+
+    it("Discard in the warning moves on without a save", async () => {
+        await mount()
+        await typeInAddedEvaluator()
+        await press("Next")
+        await press("Discard changes")
+        expect(nextTarget()).toBe("sc-2")
+        expect(submission.submit).not.toHaveBeenCalled()
+        expect(evaluationsClient.addSteps).not.toHaveBeenCalled()
+        expect(store.get(annotationFormController.selectors.pendingChangeCount("sc-1"))).toBe(0)
     })
 
     it("At lg the edge between the content and the panel drags, with the arrow keys too", async () => {

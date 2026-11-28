@@ -1,5 +1,6 @@
 import {useT} from "@agenta/i18n"
 import annotateCatalog from "@agenta/i18n/catalogs/evaluations.scenarioFocusAnnotate"
+import obsAnnotateCatalog from "@agenta/i18n/catalogs/observability.annotate"
 import {
     AlertDialog,
     AlertDialogAction,
@@ -10,24 +11,30 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
     Button,
+    LoadingButton,
 } from "@agenta/ui/ui"
 
 /**
- * The warning before the panel, the drawer or the test case changes while the test case part
- * has changes not saved to the test set. Nothing moves until the user picks.
+ * The warning before the panel, the drawer or the test case changes while the panel has unsaved
+ * work: annotation values, review drafts or test case changes. Nothing moves until the user
+ * picks: Save saves it all and then moves, Discard drops it and moves, Keep editing stays.
  */
 export const ScenarioFocusAnnotateUnsaved = ({
     open,
+    saving,
+    onSave,
     onDiscard,
     onKeep,
 }: {
     open: boolean
+    saving: boolean
+    onSave: () => void
     onDiscard: () => void
     onKeep: () => void
 }) => {
-    const t = useT(annotateCatalog)
+    const t = useT(annotateCatalog, obsAnnotateCatalog)
     return (
-        <AlertDialog open={open} onOpenChange={(next) => !next && onKeep()}>
+        <AlertDialog open={open} onOpenChange={(next) => !next && !saving && onKeep()}>
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>
@@ -39,15 +46,23 @@ export const ScenarioFocusAnnotateUnsaved = ({
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                     <AlertDialogAction asChild>
-                        <Button variant="ghost" className="text-destructive" onClick={onDiscard}>
+                        <Button
+                            variant="ghost"
+                            className="text-destructive"
+                            disabled={saving}
+                            onClick={onDiscard}
+                        >
                             {t("evaluations.scenarioFocusAnnotate.discardChanges")}
                         </Button>
                     </AlertDialogAction>
                     <AlertDialogCancel asChild>
-                        <Button variant="outline" onClick={onKeep}>
+                        <Button variant="outline" disabled={saving} onClick={onKeep}>
                             {t("evaluations.scenarioFocusAnnotate.keepEditing")}
                         </Button>
                     </AlertDialogCancel>
+                    <LoadingButton loading={saving} onClick={onSave}>
+                        {t("observability.annotate.save")}
+                    </LoadingButton>
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>

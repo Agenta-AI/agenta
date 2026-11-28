@@ -1,4 +1,4 @@
-import {useState} from "react"
+import {useEffect, useState, type MutableRefObject} from "react"
 
 import {annotationFormController, annotationSessionController} from "@agenta/annotation"
 import {
@@ -37,6 +37,15 @@ import {useRunAnnotationSession} from "./useRunAnnotationSession"
 import type {JudgeReview} from "./useRunReviews"
 import type {TestcaseDraft} from "./useTestcaseDraft"
 
+/** What the drawer's unsaved warning needs from the panel: its drafts, their save and discard. */
+export interface AnnotatePanelDrafts {
+    /** Annotation values or review drafts not saved yet. */
+    dirty: boolean
+    /** Saves them; false when the save failed (the panel then shows the error). */
+    save: () => Promise<boolean>
+    discard: () => void
+}
+
 /**
  * The Annotate panel beside the test case drawer: "Annotations" (human evaluators), "Evaluator
  * results" (reviews of the automatic evaluators) and "Test case" (changes to the test case, when
@@ -58,6 +67,7 @@ export const ScenarioFocusAnnotatePanel = ({
     canEditRun,
     canEditTestsets,
     onClose,
+    draftsRef,
 }: {
     runId: string
     header: RunHeader
@@ -80,6 +90,8 @@ export const ScenarioFocusAnnotatePanel = ({
     canEditRun: boolean
     canEditTestsets: boolean
     onClose: () => void
+    /** Set to the panel's drafts on each render, for the drawer's unsaved warning. */
+    draftsRef: MutableRefObject<AnnotatePanelDrafts | null>
 }) => {
     const t = useT(annotateCatalog, obsAnnotateCatalog)
     const scenarioId = row.scenario.id
@@ -93,6 +105,7 @@ export const ScenarioFocusAnnotatePanel = ({
         annotationFormController.selectors.pendingChangeCount(scenarioId),
     )
     const clearSubmitError = useSetAtom(annotationFormController.actions.clearSubmitError)
+    const resetEdits = useSetAtom(annotationFormController.actions.resetEdits)
     const formEvaluators = useAtomValue(annotationSessionController.selectors.formEvaluators())
     const setFormEvaluators = useSetAtom(annotationSessionController.actions.setFormEvaluators)
     const reviews = useJudgeReviewDrafts({
@@ -143,8 +156,8 @@ export const ScenarioFocusAnnotatePanel = ({
         setFormEvaluators({added: [], hidden: formEvaluators?.hidden ?? []})
     }
 
-    const save = async () => {
-        if (saving) return
+    const save = async (): Promise<boolean> => {
+        if (saving) return false
         setSaving(true)
         setFailed(false)
         try {
@@ -163,13 +176,32 @@ export const ScenarioFocusAnnotatePanel = ({
                 if (!formSaved)
                     message.success(t("evaluations.scenarioFocusAnnotate.annotationsSaved"))
             }
+            return true
         } catch (cause) {
             console.error("Saving the annotations failed", cause)
             setFailed(true)
+            return false
         } finally {
             setSaving(false)
         }
     }
+
+    const drafts: AnnotatePanelDrafts = {
+        dirty: !closed && changes > 0,
+        save,
+        discard: () => {
+            resetEdits(scenarioId)
+            reviews.discard()
+            setFailed(false)
+        },
+    }
+    // After every render, so the warning reads this render's drafts; none once the panel closes.
+    useEffect(() => {
+        draftsRef.current = drafts
+        return () => {
+            draftsRef.current = null
+        }
+    })
 
     const saveTestcase = async () => {
         try {
