@@ -1,69 +1,39 @@
 import type {ValueShape} from "@agenta/shared/utils"
+import {
+    DEFAULT_TABLE_VIEW,
+    parseTableView,
+    setTableColumnsHidden,
+    tableHiddenKeys,
+    type TableDensity,
+    type TableView,
+} from "@agenta/ui/table"
 
 import type {ScenarioColumn, ScenarioColumnModel, ScenarioFieldColumn} from "./scenarioTableColumns"
 
-export type ScenarioDensity = "compact" | "comfortable"
-export type ScenarioRowHeight = "short" | "tall"
-
 /**
- * How one user sees the Scenarios table of one run. Hidden columns are kept as changes to the
- * defaults, because the defaults depend on the loaded values (a metric's kind, a value's shape),
- * which arrive after the view is read.
+ * How one user sees the Scenarios table of one run: the shared table view, the label column and
+ * the order by failures. `order` holds test case and output columns and evaluators.
  */
-export interface ScenarioView {
-    density: ScenarioDensity
-    rowHeight: ScenarioRowHeight
+export interface ScenarioView extends TableView {
     /** The label column's key; null for no label column; absent for the default. */
     label?: string | null
-    /** Columns the user hid that show by default. */
-    hide: string[]
-    /** Columns the user showed that are hidden by default. */
-    show: string[]
-    /** Keys of test case and output columns and of evaluators, in the user's order. */
-    order: string[]
-    /** Widths the user set, in px, by column key. */
-    widths: Record<string, number>
     orderByFailures: boolean
 }
 
-export const DEFAULT_SCENARIO_VIEW: ScenarioView = {
-    density: "compact",
-    rowHeight: "short",
-    hide: [],
-    show: [],
-    order: [],
-    widths: {},
-    orderByFailures: false,
-}
+export const DEFAULT_SCENARIO_VIEW: ScenarioView = {...DEFAULT_TABLE_VIEW, orderByFailures: false}
 
-/** Row heights in px. */
-export const ROW_HEIGHT: Record<ScenarioRowHeight, number> = {short: 36, tall: 72}
+/** Where the view of one run is kept in this browser. */
+export const scenarioViewKey = (runId: string) => `agenta:evaluation-run:scenario-view:${runId}`
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value)
 
-const strings = (value: unknown): string[] =>
-    Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
-
 /** A saved view, checked field by field: anything unknown takes the default. */
 export function parseScenarioView(raw: unknown): ScenarioView {
     if (!isRecord(raw)) return DEFAULT_SCENARIO_VIEW
-    const widths = isRecord(raw.widths)
-        ? Object.fromEntries(
-              Object.entries(raw.widths).filter(
-                  (entry): entry is [string, number] =>
-                      typeof entry[1] === "number" && entry[1] > 0,
-              ),
-          )
-        : {}
     return {
-        density: raw.density === "comfortable" ? "comfortable" : "compact",
-        rowHeight: raw.rowHeight === "tall" ? "tall" : "short",
+        ...parseTableView(raw),
         ...(raw.label === null || typeof raw.label === "string" ? {label: raw.label} : {}),
-        hide: strings(raw.hide),
-        show: strings(raw.show),
-        order: strings(raw.order),
-        widths,
         orderByFailures: raw.orderByFailures === true,
     }
 }
@@ -78,10 +48,7 @@ const compactHides = (column: ScenarioFieldColumn) =>
  * The columns hidden by default: text metrics (reasons and JSON outputs), and in Compact the
  * long text and output columns.
  */
-export function defaultHiddenKeys(
-    model: ScenarioColumnModel,
-    density: ScenarioDensity,
-): Set<string> {
+export function defaultHiddenKeys(model: ScenarioColumnModel, density: TableDensity): Set<string> {
     const hidden = new Set<string>()
     for (const group of model.evaluators) {
         for (const column of group.columns) {
@@ -99,10 +66,7 @@ export function hiddenKeys(
     model: ScenarioColumnModel,
     view: Pick<ScenarioView, "density" | "hide" | "show">,
 ): Set<string> {
-    const hidden = defaultHiddenKeys(model, view.density)
-    for (const key of view.show) hidden.delete(key)
-    for (const key of view.hide) hidden.add(key)
-    return hidden
+    return tableHiddenKeys(defaultHiddenKeys(model, view.density), view)
 }
 
 /** Hide or show columns: a change to a default is kept, a change back to it is dropped. */
@@ -112,16 +76,7 @@ export function setColumnsHidden(
     keys: readonly string[],
     hidden: boolean,
 ): ScenarioView {
-    const defaults = defaultHiddenKeys(model, view.density)
-    const hide = new Set(view.hide)
-    const show = new Set(view.show)
-    for (const key of keys) {
-        hide.delete(key)
-        show.delete(key)
-        if (hidden && !defaults.has(key)) hide.add(key)
-        if (!hidden && defaults.has(key)) show.add(key)
-    }
-    return {...view, hide: [...hide], show: [...show]}
+    return setTableColumnsHidden(view, defaultHiddenKeys(model, view.density), keys, hidden)
 }
 
 /**
@@ -131,7 +86,7 @@ export function setColumnsHidden(
 export function withDensity(
     view: ScenarioView,
     model: ScenarioColumnModel,
-    density: ScenarioDensity,
+    density: TableDensity,
 ): ScenarioView {
     const follow = new Set(model.fields.filter(compactHides).map((column) => column.key))
     return {
@@ -172,7 +127,7 @@ export function moveKey(keys: readonly string[], key: string, before: string): s
 }
 
 /** The width of a column before the user drags it, in px. */
-export function defaultColumnWidth(column: ScenarioColumn, density: ScenarioDensity): number {
+export function defaultColumnWidth(column: ScenarioColumn, density: TableDensity): number {
     const compact = density === "compact"
     if (column.type === "metric") return 96
     if (column.type === "evaluator") {

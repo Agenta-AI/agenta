@@ -42,6 +42,8 @@ export interface ValueCellProps {
     metricKind?: ValueCellMetricKind
     /** A step that is still running, or that failed: replaces the value. */
     state?: "pending" | "error"
+    /** With `state="error"`: the message after the Error badge. */
+    errorText?: string | null
     /** Compact draws a binary metric as an icon and a score as a number; Comfortable as a badge and a bar. */
     density?: "compact" | "comfortable"
     /** The words of a binary metric (the badge, or the icon's accessible name). */
@@ -320,6 +322,7 @@ const ValueCell = memo(function ValueCell({
     value,
     metricKind,
     state,
+    errorText,
     density = "comfortable",
     binaryWords = "passFail",
     lines = 1,
@@ -333,7 +336,14 @@ const ValueCell = memo(function ValueCell({
     )
     let content: ReactNode
     if (state === "error") {
-        content = <Badge variant="destructive">{t("chat.valueView.error")}</Badge>
+        content = (
+            <>
+                <Badge variant="destructive" className="shrink-0" title={errorText ?? undefined}>
+                    {t("chat.valueView.error")}
+                </Badge>
+                {errorText ? <Text>{clip(errorText)}</Text> : null}
+            </>
+        )
     } else if (state === "pending") {
         content = (
             <>

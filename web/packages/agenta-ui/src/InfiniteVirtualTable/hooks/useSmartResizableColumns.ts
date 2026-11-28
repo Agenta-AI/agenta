@@ -44,6 +44,9 @@ export interface UseSmartResizableColumnsArgs<RowType> {
     columns: ColumnDefs<RowType>
     enabled?: boolean
     minWidth?: number
+    /** Host-kept widths; the session atom is used without them. */
+    widths?: Record<string, number>
+    onWidthsChange?: (widths: Record<string, number>) => void
     scopeId?: string | null
     containerWidth: number
     selectionColumnWidth: number
@@ -73,12 +76,31 @@ export const useSmartResizableColumns = <RowType>({
     columns,
     enabled = false,
     minWidth = DEFAULT_MIN_WIDTH,
+    widths,
+    onWidthsChange,
     scopeId = null,
     containerWidth,
     selectionColumnWidth,
 }: UseSmartResizableColumnsArgs<RowType>): UseSmartResizableColumnsResult<RowType> => {
     const widthsAtom = useMemo(() => getColumnWidthsAtom(scopeId), [scopeId])
-    const [userResizedWidths, setUserResizedWidths] = useAtom(widthsAtom)
+    const [sessionWidths, setSessionWidths] = useAtom(widthsAtom)
+    const userResizedWidths = widths ?? sessionWidths
+    const latestWidthsRef = useRef(userResizedWidths)
+    latestWidthsRef.current = userResizedWidths
+    const setUserResizedWidths = useCallback(
+        (change: (prev: Record<string, number>) => Record<string, number>) => {
+            if (!onWidthsChange) {
+                setSessionWidths(change)
+                return
+            }
+            const prev = latestWidthsRef.current
+            const next = change(prev)
+            if (next === prev) return
+            latestWidthsRef.current = next
+            onWidthsChange(next)
+        },
+        [onWidthsChange, setSessionWidths],
+    )
     const [isResizing, setIsResizing] = useState(false)
     const columnMetaRef = useRef<Record<string, ColumnMeta>>({})
     // Snapshot of every child of a column group at drag start. The delta is

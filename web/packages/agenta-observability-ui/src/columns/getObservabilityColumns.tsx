@@ -1,5 +1,6 @@
-import type {Key} from "react"
+import type {ComponentType, Key, ReactNode} from "react"
 
+import type {MetricKind} from "@agenta/entities/evaluationRun"
 import type {CatalogKey} from "@agenta/i18n"
 import columnsCatalog from "@agenta/i18n/catalogs/observabilityUi.columns"
 import {
@@ -10,23 +11,45 @@ import {
     getTraceOutputs,
 } from "@agenta/observability"
 import type {TraceSpanNode} from "@agenta/observability"
-import {sanitizeDataWithBlobUrls} from "@agenta/shared/utils"
-import {LastInputMessageCell, SmartCellContent} from "@agenta/ui/cell-renderers"
 import {CopyTooltip as TooltipWithCopyAction} from "@agenta/ui/copy-tooltip"
-import {ColumnVisibilityMenuTrigger, type ColumnDefs, type ExtendedColumn} from "@agenta/ui/table"
+import {
+    ColumnVisibilityMenuTrigger,
+    type ColumnDefs,
+    type ExtendedColumn,
+    type TableDensity,
+    type TableRowHeight,
+} from "@agenta/ui/table"
+import {cn} from "@agenta/ui/ui"
 
 import {CostCell} from "../cells/CostCell"
 import {DurationCell} from "../cells/DurationCell"
-import EvaluatorMetricsCell from "../cells/EvaluatorMetricsCell"
-import {ONE_LINE_CELL, ONE_LINE_MESSAGE_CELL} from "../cells/oneLineCell"
+import {EvaluatorMetricValueCell} from "../cells/EvaluatorMetricValueCell"
+import {
+    EvaluatorSummaryCell,
+    invocationKeyOf,
+    type EvaluatorResultsCardProps,
+} from "../cells/EvaluatorSummaryCell"
 import {SpanIdChip} from "../cells/SpanIdChip"
 import {SpanNameCell} from "../cells/SpanNameCell"
 import {StatusRenderer} from "../cells/StatusRenderer"
 import {TimestampCell} from "../cells/TimestampCell"
+import {TraceValueCell} from "../cells/TraceValueCell"
 import {UsageCell} from "../cells/UsageCell"
+import {
+    EVALUATOR_SUMMARY_KEY,
+    ownEvaluatorKey,
+    ownMetricWidth,
+    TRACES_COLUMN_WIDTH,
+} from "../table/tracesView"
 
 type ColumnsKey = CatalogKey<typeof columnsCatalog>
 type ColumnLabel = ColumnsKey extends `observabilityUi.columns.${infer Name}` ? Name : never
+
+/** An evaluator with its own column, and the metrics under its name. */
+export interface OwnEvaluatorColumn {
+    slug: string
+    metrics: {name: string; kind: MetricKind}[]
+}
 
 interface ObservabilityColumnsProps {
     evaluatorSlugs: string[]
@@ -35,6 +58,13 @@ interface ObservabilityColumnsProps {
      * its headers to these titles, so it must not pass one.
      */
     t?: (key: ColumnsKey) => string
+    density?: TableDensity
+    rowHeight?: TableRowHeight
+    /** The evaluators the user gave their own column, in table order. */
+    ownEvaluators?: OwnEvaluatorColumn[]
+    /** The card a click on the Evaluators summary opens; without it the cell does not open. */
+    EvaluatorResultsCard?: ComponentType<EvaluatorResultsCardProps>
+    onOpenTrace?: (record: TraceRow) => void
 }
 
 // Row alias: TraceSpanNode lacks the required key + index signature of InfiniteTableRowBase.
@@ -63,27 +93,47 @@ const collectDefaultHiddenColumnKeys = <T,>(columns: ColumnDefs<T>): string[] =>
     return Array.from(hiddenKeys)
 }
 
-export const getObservabilityColumns = ({evaluatorSlugs, t}: ObservabilityColumnsProps) => {
+export const getObservabilityColumns = ({
+    evaluatorSlugs,
+    t,
+    density = "compact",
+    rowHeight = "short",
+    ownEvaluators = [],
+    EvaluatorResultsCard,
+    onOpenTrace,
+}: ObservabilityColumnsProps) => {
     const label = (name: ColumnLabel): string =>
         t ? t(`observabilityUi.columns.${name}`) : columnsCatalog.en[name]
+    const width = TRACES_COLUMN_WIDTH[density]
+    const lines = rowHeight === "tall" ? 3 : 1
+    // Every cell is the row's height, so a row never grows with its content.
+    const box = (content: ReactNode, align: "start" | "end" = "start") => (
+        <div
+            className={cn(
+                "flex min-w-0 overflow-hidden",
+                rowHeight === "tall" ? "h-14 items-start" : "h-5 items-center",
+                density === "compact" ? "text-meta" : "text-body-sm",
+                align === "end" && "justify-end text-right",
+            )}
+        >
+            {content}
+        </div>
+    )
     const columns: ObservabilityColumn[] = [
         {
             title: label("id"),
             dataIndex: ["span_id"],
             key: "key",
-            width: 200,
-            onHeaderCell: () => ({
-                style: {minWidth: 200},
-            }),
+            width: width.key,
             defaultHidden: true,
             fixed: "left",
             render: (_, record) => {
                 const spanId = record.span_id || ""
                 const shortId = spanId ? spanId.split("-")[0] : "—"
-                return (
+                return box(
                     <TooltipWithCopyAction copyText={spanId || ""} title={label("copySpanId")}>
                         <SpanIdChip id={shortId} />
-                    </TooltipWithCopyAction>
+                    </TooltipWithCopyAction>,
                 )
             },
         },
@@ -92,187 +142,159 @@ export const getObservabilityColumns = ({evaluatorSlugs, t}: ObservabilityColumn
             dataIndex: ["span_name"],
             key: "name",
             ellipsis: true,
-            width: 132,
-            onHeaderCell: () => ({
-                style: {minWidth: 132},
-            }),
-            onCell: () => ({
-                style: {verticalAlign: "middle"},
-            }),
+            width: width.name,
             fixed: "left",
-            render: (_, record) => (
-                <SpanNameCell
-                    name={record.span_name}
-                    type={record.span_type}
-                    references={record.references}
-                />
-            ),
+            render: (_, record) =>
+                box(
+                    <SpanNameCell
+                        name={record.span_name}
+                        type={record.span_type}
+                        references={record.references}
+                    />,
+                ),
         },
         {
             title: label("spanType"),
             key: "span_type",
             dataIndex: ["span_type"],
             defaultHidden: true,
-            width: 200,
-            onHeaderCell: () => ({
-                style: {minWidth: 200},
-            }),
-            render: (_, record) => {
-                return <div>{record.span_type}</div>
-            },
+            width: width.span_type,
+            render: (_, record) => box(<span className="truncate">{record.span_type}</span>),
         },
         {
             title: label("inputs"),
             key: "inputs",
-            width: 140,
-            render: (_, record) => {
-                const inputs = getTraceInputs(record)
-                const {data: sanitizedInputs} = sanitizeDataWithBlobUrls(inputs)
-                return (
-                    <LastInputMessageCell
-                        value={sanitizedInputs}
-                        keyPrefix={`trace-input-${record.span_id}`}
-                        maxLines={1}
-                        className={ONE_LINE_MESSAGE_CELL}
-                    />
-                )
-            },
+            width: width.inputs,
+            render: (_, record) =>
+                box(
+                    <TraceValueCell
+                        value={getTraceInputs(record)}
+                        side="input"
+                        density={density}
+                        lines={lines}
+                    />,
+                ),
         },
         {
             title: label("outputs"),
             key: "outputs",
-            width: 140,
+            width: width.outputs,
             render: (_, record) => {
                 const outputs = getTraceOutputs(record)
                 const exception = record.events?.find((event) => event.name === "exception")
-                const {data: sanitizedOutputs} = sanitizeDataWithBlobUrls(outputs)
-
-                if (!outputs && exception) {
-                    const exceptionMessage =
-                        (exception.attributes?.["exception.message"] as string) ||
-                        (exception.attributes?.["exception.type"] as string) ||
-                        label("exception")
-                    return (
-                        <SmartCellContent
-                            value={exceptionMessage}
-                            keyPrefix={`trace-output-${record.span_id}`}
-                            maxLines={1}
-                            chatPreference="output"
-                            // The Status column marks the error; the text stays neutral (LOUD-04).
-                            className={`${ONE_LINE_CELL} text-muted-foreground`}
-                        />
-                    )
-                }
-
-                return (
-                    <SmartCellContent
-                        value={sanitizedOutputs}
-                        keyPrefix={`trace-output-${record.span_id}`}
-                        maxLines={1}
-                        chatPreference="output"
-                        className={ONE_LINE_CELL}
-                    />
+                const errorText =
+                    !outputs && exception
+                        ? (exception.attributes?.["exception.message"] as string) ||
+                          (exception.attributes?.["exception.type"] as string) ||
+                          label("exception")
+                        : null
+                return box(
+                    <TraceValueCell
+                        value={outputs}
+                        side="output"
+                        density={density}
+                        lines={lines}
+                        errorText={errorText}
+                    />,
                 )
             },
         },
-        ...(evaluatorSlugs.length > 0
-            ? [
-                  {
-                      title: label("evaluators"),
-                      key: "evaluators",
-                      align: "start" as const,
-                      children: evaluatorSlugs.map((evaluatorSlug) => ({
-                          title: null,
-                          key: evaluatorSlug,
-                          onHeaderCell: () => ({style: {display: "none"}}),
-                          render: (_: unknown, record: TraceSpanNode) => (
-                              <EvaluatorMetricsCell
-                                  invocationKey={`${record.invocationIds?.trace_id || ""}:${record.invocationIds?.span_id || ""}`}
-                                  evaluatorSlug={evaluatorSlug}
-                              />
-                          ),
-                      })),
-                  },
-              ]
-            : []),
+        {
+            title: label("evaluators"),
+            key: EVALUATOR_SUMMARY_KEY,
+            width: width.evaluators,
+            columnVisibilityLabel: label("evaluatorsSummary"),
+            render: (_, record) =>
+                box(
+                    <EvaluatorSummaryCell
+                        record={record}
+                        density={density}
+                        lines={lines}
+                        ResultsCard={EvaluatorResultsCard}
+                        onOpenTrace={onOpenTrace}
+                    />,
+                ),
+        },
+        ...ownEvaluators.map(
+            ({slug, metrics}): ObservabilityColumn => ({
+                title: slug,
+                key: ownEvaluatorKey(slug),
+                children: metrics.map((metric) => ({
+                    title: metric.name,
+                    key: `${ownEvaluatorKey(slug)}:${metric.name}`,
+                    width: ownMetricWidth(metric.kind, density),
+                    exportEnabled: false,
+                    render: (_: unknown, record: TraceRow) =>
+                        box(
+                            <EvaluatorMetricValueCell
+                                invocationKey={invocationKeyOf(record)}
+                                evaluator={slug}
+                                metric={metric.name}
+                                kind={metric.kind}
+                                density={density}
+                            />,
+                        ),
+                })),
+            }),
+        ),
         {
             title: label("duration"),
             key: "duration",
+            align: "right",
             dataIndex: ["time", "span"],
-            width: 64,
-            onHeaderCell: () => ({
-                style: {minWidth: 64},
-            }),
-            render: (_, record) => {
-                const duration = getLatency(record)
-                return <DurationCell ms={duration ?? undefined} />
-            },
+            width: width.duration,
+            render: (_, record) =>
+                box(<DurationCell ms={getLatency(record) ?? undefined} />, "end"),
         },
         {
             title: label("cost"),
             key: "cost",
+            align: "right",
             dataIndex: ["attributes", "ag", "metrics", "costs", "cumulative", "total"],
-            width: 80,
-            onHeaderCell: () => ({
-                style: {minWidth: 80},
-            }),
-            render: (_, record) => {
-                const cost = getCost(record)
-                return <CostCell cost={cost ?? undefined} />
-            },
+            width: width.cost,
+            render: (_, record) => box(<CostCell cost={getCost(record) ?? undefined} />, "end"),
         },
         {
             title: label("usage"),
             key: "usage",
+            align: "right",
             dataIndex: ["attributes", "ag", "metrics", "tokens", "cumulative", "total"],
-            width: 72,
+            width: width.usage,
             // Off by default so the default columns fit a 1280 screen; Edit columns adds it.
             defaultHidden: true,
-            onHeaderCell: () => ({
-                style: {minWidth: 72},
-            }),
-            render: (_, record) => {
-                const tokens = getTokens(record)
-                return <UsageCell tokens={tokens ?? undefined} />
-            },
+            render: (_, record) =>
+                box(<UsageCell tokens={getTokens(record) ?? undefined} />, "end"),
         },
         {
             title: label("timestamp"),
             key: "timestamp",
             dataIndex: ["created_at"],
-            width: 164,
-            onHeaderCell: () => ({
-                style: {minWidth: 164},
-            }),
-            render: (_, record) => <TimestampCell timestamp={record?.created_at} />,
+            width: width.timestamp,
+            render: (_, record) => box(<TimestampCell timestamp={record?.created_at} />),
         },
         {
             title: label("status"),
             key: "status",
             dataIndex: ["status_code"],
-            width: 84,
-            onHeaderCell: () => ({
-                style: {minWidth: 84},
-            }),
-            render: (_, record) => (
-                <StatusRenderer
-                    status={record.status_code}
-                    message={record.status_message}
-                    showMore
-                />
-            ),
+            width: width.status,
+            render: (_, record) =>
+                box(
+                    <StatusRenderer
+                        status={record.status_code}
+                        message={record.status_message}
+                        compact={density === "compact"}
+                        showMore
+                    />,
+                ),
         },
         {
             title: <ColumnVisibilityMenuTrigger variant="icon" label={label("editColumns")} />,
             key: "actions",
-            width: 44,
+            width: width.actions,
             fixed: "right",
             align: "center",
             columnVisibilityLocked: true,
             exportEnabled: false,
-            onHeaderCell: () => ({
-                style: {minWidth: 44},
-            }),
             render: () => null,
         },
     ]

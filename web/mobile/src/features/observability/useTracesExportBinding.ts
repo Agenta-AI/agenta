@@ -24,6 +24,7 @@ export const useTracesExportBinding = (projectId: string, appId: string | null) 
 
     const exporter = useTracesExport({
         columns,
+        evaluatorSlugs,
         canExportData,
         resolveAppId: () => appId ?? "",
         resolveFilename: () => (appName ? `${appName}_observability.csv` : "observability.csv"),

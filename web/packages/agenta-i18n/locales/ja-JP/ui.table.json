@@ -31,5 +31,17 @@
     "tableSettings": "テーブル設定",
     "toggleColumns": "列の表示を切り替え",
     "totalItems": "合計 {{total}} 件",
-    "visibility": "表示設定"
+    "visibility": "表示設定",
+    "display": "表示",
+    "density": "密度",
+    "densityCompact": "コンパクト",
+    "densityCompactHint": "アイコンと数値",
+    "densityComfortable": "ゆったり",
+    "densityComfortableHint": "バッジとスコアバー",
+    "columns": "列",
+    "hiddenCount_other": "{{count}} 件を非表示",
+    "rowHeightShort": "低い",
+    "rowHeightTall": "高い",
+    "pixels": "{{size}} px",
+    "resetWidths": "列幅をリセット"
 }
