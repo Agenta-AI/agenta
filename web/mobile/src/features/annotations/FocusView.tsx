@@ -260,8 +260,10 @@ export const FocusView = ({
                     {list}
                 </aside>
             ) : null}
+            {/* The fill is a flex column, so the content's own scroll area gets a bounded height. */}
             <SplitPane
                 className="min-w-0 flex-1"
+                fillClassName="flex flex-col"
                 paneSide="end"
                 paneSize={panelWidth}
                 paneMin={PANEL_MIN}

@@ -261,6 +261,32 @@ describe("the queue's Annotate tab", () => {
         expect(host.querySelector("[role=separator]")).not.toBeNull()
     })
 
+    it("Side by side, the content scrolls in a box whose height the split pane bounds", async () => {
+        fixture.wide = false
+        await render()
+        const inputs = [...host.querySelectorAll("section, [role=region]")].find((node) =>
+            node.textContent?.startsWith("Inputs"),
+        )!
+        const scroller = inputs.closest(".overflow-y-auto")!
+        expect(scroller).not.toBeNull()
+        // The panel scrolls on its own; the content's scroll box holds only the content.
+        expect(scroller.textContent).not.toContain("Mark completed and next")
+        // Each box from the scroll box up to the split pane's fill is a flex child that may
+        // shrink (min-h-0, flex-1) inside a flex column. A block parent lets the content grow to
+        // its full height, and the fill's overflow-hidden then cuts it off with no scroll.
+        const fill = scroller.closest("[data-slot=split-pane-fill]")!
+        expect(fill).not.toBeNull()
+        let child: Element = scroller
+        while (child !== fill) {
+            const parent = child.parentElement!
+            expect(child.classList).toContain("min-h-0")
+            expect(child.classList).toContain("flex-1")
+            expect(parent.classList).toContain("flex")
+            expect(parent.classList).toContain("flex-col")
+            child = parent
+        }
+    })
+
     it("A trace whose root span failed reads Error: MESSAGE with Open trace", async () => {
         patchSession({
             traceRefs: {
