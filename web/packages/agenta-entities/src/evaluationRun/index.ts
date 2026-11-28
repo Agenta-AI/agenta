@@ -22,7 +22,8 @@
  * @packageDocumentation
  */
 
-// =====================================================================// MOLECULE
+// ============================================================================
+// MOLECULE
 // ============================================================================
 
 export {
@@ -199,7 +200,6 @@ export {
     type JudgeVerdict,
     reviewAgreement,
     type ReviewAgreement,
-=======
     // The evaluator list of the Configuration tab
     matchesEvaluatorSearch,
     runConfigEvaluatorSummary,
