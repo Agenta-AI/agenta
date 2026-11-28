@@ -1,10 +1,10 @@
+import {CopyValueButton} from "@agenta/chat/value-view"
 import {
     evaluationRunQueryAtomFamily,
     runTagLabels,
     type RunHeader,
 } from "@agenta/entities/evaluationRun"
 import {UserAuthorLabel} from "@agenta/entities/shared/user"
-import {CopyButton} from "@agenta/ui/components/presentational"
 import {Badge, Button} from "@agenta/ui/ui"
 import {PencilSimple} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
@@ -76,19 +76,11 @@ export const RunSummaryCard = ({
                     ))}
                 </ul>
             ) : null}
-            <div className="flex min-w-0 items-center gap-1">
+            <div className="flex min-w-0 items-center gap-1.5">
                 <code className="min-w-0 truncate text-code-sm text-muted-foreground" title={runId}>
                     {shortId(runId)}
                 </code>
-                <CopyButton
-                    text={runId}
-                    icon
-                    buttonText={null}
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Copy run ID"
-                    successMessage="Run ID copied"
-                />
+                <CopyValueButton value={runId} label="Copy run ID" className="shrink-0" />
             </div>
         </section>
     )
