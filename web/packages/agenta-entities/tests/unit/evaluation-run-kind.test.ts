@@ -66,6 +66,57 @@ describe("deriveEvaluationKind", () => {
         expect(deriveEvaluationKind({data: {steps}})).toBe("human")
     })
 
+    it("A bench-like run (custom app call, machine judges, one human evaluator) is not human", () => {
+        const steps = [
+            {key: "testset", type: "input", origin: "custom"},
+            {key: "app", type: "invocation", origin: "custom"},
+            ...Array.from({length: 27}, (_, index) => ({
+                key: `app.judge-${index}`,
+                type: "annotation",
+                origin: index % 2 ? "custom" : "auto",
+            })),
+            {key: "app.review", type: "annotation", origin: "human"},
+        ]
+        expect(deriveEvaluationKind({data: {steps}})).toBe("custom")
+    })
+
+    it("A classic human run (human app step, human evaluators) is human", () => {
+        const steps = [
+            {key: "testset", type: "input", origin: "auto"},
+            {key: "app", type: "invocation", origin: "human"},
+            {key: "app.review", type: "annotation", origin: "human"},
+        ]
+        expect(deriveEvaluationKind({data: {steps}})).toBe("human")
+    })
+
+    it("An app step with no origin and a machine judge makes a run with a human evaluator auto", () => {
+        const steps = [
+            {key: "app", type: "invocation"},
+            {key: "app.judge", type: "annotation", origin: "auto"},
+            {key: "app.review", type: "annotation", origin: "human"},
+        ]
+        expect(deriveEvaluationKind({data: {steps}})).toBe("auto")
+    })
+
+    it("A custom run with only human evaluators is human", () => {
+        const steps = [
+            {key: "testset", type: "input", origin: "custom"},
+            {key: "app", type: "invocation", origin: "custom"},
+            {key: "app.review", type: "annotation", origin: "human"},
+            {key: "app.tone", type: "annotation", origin: "human"},
+        ]
+        expect(deriveEvaluationKind({data: {steps}})).toBe("human")
+    })
+
+    it("A run with no invocation step, a human and a machine evaluator is human", () => {
+        const steps = [
+            {key: "testset", type: "input", origin: "auto"},
+            {key: "judge", type: "annotation", origin: "auto"},
+            humanStep,
+        ]
+        expect(deriveEvaluationKind({data: {steps}})).toBe("human")
+    })
+
     it("A step with origin custom makes a run custom", () => {
         expect(deriveEvaluationKind({data: {steps: [{type: "input", origin: "custom"}]}})).toBe(
             "custom",

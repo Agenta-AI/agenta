@@ -52,23 +52,23 @@ const isOnlineRun = (run: RunKindInput): boolean => {
 
 /**
  * Derive the kind of a run. Order: online (live flag or the online drawer
- * source), human (an annotation step with origin human and no invocation step
- * with origin auto), custom (a step with origin or type custom), otherwise auto.
+ * source), human (see below), custom (a step with origin or type custom), otherwise auto.
  */
 export function deriveEvaluationKind(run: RunKindInput | null | undefined): EvaluationRunKind {
     if (!run) return "auto"
     if (isOnlineRun(run)) return "online"
 
     const steps = Array.isArray(run.data?.steps) ? run.data.steps : []
-    // An automatic run stays automatic when a person adds a human evaluator: a run is human only
-    // when no app call of it runs on its own. A queue run has no invocation step and is human; an
-    // SDK run calls its app with origin `custom` and is human too when it has a human evaluator.
-    if (
-        steps.some((step) => stepType(step) === "annotation" && stepOrigin(step) === "human") &&
-        !steps.some((step) => stepType(step) === "invocation" && stepOrigin(step) === "auto")
-    ) {
-        return "human"
-    }
+    // Human: a human evaluator, and not an app call that runs on its own (any origin but human,
+    // so an SDK or uploaded run's `custom` too) together with a machine evaluator. A run with only
+    // human evaluators stays human, with or without an app step; a run with an app step and a
+    // judge is automatic even when a person adds a human evaluator.
+    const annotations = steps.filter((step) => stepType(step) === "annotation")
+    const hasHuman = annotations.some((step) => stepOrigin(step) === "human")
+    const runsOnItsOwn =
+        steps.some((step) => stepType(step) === "invocation" && stepOrigin(step) !== "human") &&
+        annotations.some((step) => stepOrigin(step) !== "human")
+    if (hasHuman && !runsOnItsOwn) return "human"
     if (
         steps.some(
             (step) =>
