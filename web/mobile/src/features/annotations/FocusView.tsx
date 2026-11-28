@@ -129,10 +129,15 @@ export const FocusView = ({
     const submission = useSubmitAnnotations(scenarioId, {queueId}, onSaved)
     // Only a test case or test set queue can hold a run's items; a trace item has its own trace.
     const runItem = useQueueRunItem(isTraces ? "" : scenarioId)
-    // A run's item has no output until someone runs the app: the form waits for it.
+    // A run's item has no output until someone runs the app: the form waits for it. A failed app
+    // call does not wait: the form shows below the error and Run again, so people can annotate it.
     const resultsUnknown = Boolean(runItem && !runItem.ready)
-    const awaitingOutput = resultsUnknown || Boolean(runItem?.invocation.pending)
-    const runsApp = Boolean(runItem?.invocation.pending && runItem.invocation.canRun) && canAnnotate
+    const runFailed = Boolean(runItem?.ready && runItem.invocation.failed)
+    const awaitingOutput = resultsUnknown || (Boolean(runItem?.invocation.pending) && !runFailed)
+    const runsApp =
+        Boolean(runItem?.invocation.pending && runItem.invocation.canRun) &&
+        canAnnotate &&
+        !runFailed
     const fieldFocus = useFieldFocus(scenarioId, canAnnotate && !awaitingOutput)
 
     // A move to another item, or off the page, with unsaved values waits for the reader.
@@ -230,6 +235,11 @@ export const FocusView = ({
             onBlur={fieldFocus.onBlur}
             className="flex h-full min-h-0 flex-col"
         >
+            {runFailed && runItem?.invocation.canRun && canAnnotate ? (
+                <div className="border-0 border-b border-solid border-border">
+                    <RunInvocationPanel invocation={runItem.invocation} banner />
+                </div>
+            ) : null}
             <div className="min-h-0 flex-1">
                 <AnnotationFormPanel
                     scenarioId={scenarioId}

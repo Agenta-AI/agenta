@@ -27,6 +27,7 @@ const fixture = vi.hoisted(() => ({
     /** A coarse pointer (touch). */
     touch: false,
     invocationPending: false,
+    invocationFailed: false,
     routeListeners: new Map<string, Set<(...args: unknown[]) => void>>(),
     push: vi.fn(async () => true),
 }))
@@ -167,7 +168,7 @@ vi.mock("@/features/annotations/useScenarioInvocation", async (importOriginal) =
     useScenarioInvocation: (_runId: string, scenario: unknown) => ({
         pending: Boolean(scenario) && fixture.invocationPending,
         running: false,
-        failed: false,
+        failed: fixture.invocationFailed,
         canRun: true,
         run: fixture.runApp,
     }),
@@ -238,6 +239,7 @@ beforeEach(() => {
     fixture.phone = false
     fixture.touch = false
     fixture.invocationPending = false
+    fixture.invocationFailed = false
     resetSession({
         traceRefs: {
             "s-1": {traceId: "trace-1", spanId: "span-root"},
@@ -571,6 +573,25 @@ describe("the queue's Annotate tab", () => {
             expect(refetch).toHaveBeenCalled()
             await press(document.body, {key: "Enter", metaKey: true})
             expect(fixture.runApp).not.toHaveBeenCalled()
+        })
+
+        it("with a failed app call shows the error, Run again and the form, and a save works", async () => {
+            fixture.invocationPending = true
+            fixture.invocationFailed = true
+            setStepResults([{step_key: "app", status: "failure", trace_id: "trace-1"}])
+            patchSession({hasFilledMetrics: {"s-1": true}})
+            handlers.submitAnnotations = async () => undefined
+            await render()
+            expect(host.textContent).toContain(
+                "Couldn't run this scenario. Fix the error, then run it again.",
+            )
+            await act(async () => button("Run again")!.click())
+            expect(fixture.runApp).toHaveBeenCalledTimes(1)
+            await act(async () => button("Mark completed and next")!.click())
+            expect(callsOf("submitAnnotations")).toEqual([
+                {scenarioId: "s-1", queueId: "queue-1", markComplete: true},
+            ])
+            expect(fixture.toast.success).toHaveBeenLastCalledWith("Item marked completed")
         })
 
         it("with a failed app call reads Error: MESSAGE with Open trace", async () => {
