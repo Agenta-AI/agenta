@@ -27,6 +27,8 @@ const fixture = vi.hoisted(() => ({
     /** A coarse pointer (touch). */
     touch: false,
     invocationPending: false,
+    routeListeners: new Map<string, Set<(...args: unknown[]) => void>>(),
+    push: vi.fn(async () => true),
 }))
 
 vi.mock("@agenta/annotation", async (importOriginal) => {
@@ -125,6 +127,21 @@ vi.mock("@agenta/entities/shared", async (importOriginal) => ({
 vi.mock("@agenta/observability/traceDrawer", async () => {
     const {atom} = await import("jotai")
     return {openTraceDrawerAtom: atom(null, (_get, _set, payload) => fixture.openTrace(payload))}
+})
+vi.mock("next/router", () => {
+    const events = {
+        on: (name: string, fn: (...args: unknown[]) => void) => {
+            const set = fixture.routeListeners.get(name) ?? new Set()
+            set.add(fn)
+            fixture.routeListeners.set(name, set)
+        },
+        off: (name: string, fn: (...args: unknown[]) => void) =>
+            fixture.routeListeners.get(name)?.delete(fn),
+        emit: (name: string, ...args: unknown[]) =>
+            fixture.routeListeners.get(name)?.forEach((fn) => fn(...args)),
+    }
+    const router = {events, push: fixture.push, asPath: "/annotations/queue-1", basePath: ""}
+    return {useRouter: () => router}
 })
 vi.mock("@agenta/ui/app-message", () => ({message: fixture.toast}))
 vi.mock("@agenta/ui/utils", async (importOriginal) => ({
@@ -577,5 +594,100 @@ describe("the queue's Annotate tab", () => {
             })
             expect(host.textContent).toContain("France")
         })
+    })
+})
+
+describe("unsaved values in the queue", () => {
+    const dialogText = () => document.querySelector('[role="alertdialog"]')?.textContent ?? ""
+    const dialogButton = (label: string) =>
+        Array.from(
+            document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
+        ).find((b) => b.textContent === label)!
+    const typed = () =>
+        patchSession({hasPendingChanges: {"s-1": true}, hasFilledMetrics: {"s-1": true}})
+
+    it("Next with a typed value asks first; Keep editing stays on the item", async () => {
+        typed()
+        await render()
+        await act(async () => button("Next item")!.click())
+        expect(dialogText()).toContain("You have unsaved changes")
+        expect(dialogText()).toContain("Save them before you go on, or discard them.")
+        expect(callsOf("navigateNext")).toEqual([])
+        await act(async () => dialogButton("Keep editing").click())
+        expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+        expect(callsOf("navigateNext")).toEqual([])
+        expect(callsOf("resetEdits")).toEqual([])
+    })
+
+    it("With nothing typed, Next and Previous move at once", async () => {
+        patchSession({hasPrev: true})
+        await render()
+        await act(async () => button("Next item")!.click())
+        await act(async () => button("Previous item")!.click())
+        expect(callsOf("navigateNext")).toHaveLength(1)
+        expect(callsOf("navigatePrev")).toHaveLength(1)
+        expect(document.querySelector('[role="alertdialog"]')).toBeNull()
+    })
+
+    it("Discard changes drops the values and opens the item picked in the list", async () => {
+        typed()
+        await render()
+        const rows = Array.from(host.querySelectorAll("nav button[type=button]")).filter((b) =>
+            b.textContent?.includes("trace-1"),
+        )
+        await act(async () => (rows[1] as HTMLButtonElement).click())
+        expect(dialogText()).toContain("You have unsaved changes")
+        expect(callsOf("navigateToIndex")).toEqual([])
+        await act(async () => dialogButton("Discard changes").click())
+        expect(callsOf("resetEdits")).toEqual(["s-1"])
+        expect(callsOf("navigateToIndex")).toEqual([1])
+    })
+
+    it("Save saves the item as its button would, then goes where the reader asked", async () => {
+        typed()
+        handlers.submitAnnotations = async () => undefined
+        await render()
+        await press(document.body, {key: "ArrowRight"})
+        expect(dialogText()).toContain("You have unsaved changes")
+        await act(async () => dialogButton("Save").click())
+        // A new item: the save marks it completed, as "Mark completed and next" does, but the
+        // session does not jump to the next item that needs review; the move goes on instead.
+        expect(callsOf("submitAnnotations")).toEqual([
+            {scenarioId: "s-1", queueId: "queue-1", markComplete: true},
+        ])
+        expect(callsOf("setFocusAutoNext")).toEqual([false, true])
+        expect(callsOf("navigateNext")).toHaveLength(1)
+    })
+
+    it("A failed save stays on the item and shows the save error", async () => {
+        typed()
+        handlers.submitAnnotations = async () => {
+            throw new Error("boom")
+        }
+        await render()
+        await act(async () => button("Next item")!.click())
+        await act(async () => dialogButton("Save").click())
+        expect(fixture.toast.error).toHaveBeenCalledWith("Couldn't save the annotations")
+        expect(callsOf("navigateNext")).toEqual([])
+    })
+
+    it("Leaving the page or closing the tab with a typed value warns", async () => {
+        typed()
+        await render()
+        const unload = new Event("beforeunload", {cancelable: true})
+        window.dispatchEvent(unload)
+        expect(unload.defaultPrevented).toBe(true)
+        await act(async () => {
+            try {
+                fixture.routeListeners
+                    .get("routeChangeStart")
+                    ?.forEach((fn) => fn("/annotations", {shallow: false}))
+            } catch {
+                // The guard aborts the route change by throwing, as Next.js expects.
+            }
+        })
+        expect(dialogText()).toContain("You have unsaved changes")
+        await act(async () => dialogButton("Discard changes").click())
+        expect(fixture.push).toHaveBeenCalledWith("/annotations")
     })
 })

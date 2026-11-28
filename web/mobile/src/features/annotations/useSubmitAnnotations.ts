@@ -58,8 +58,9 @@ export const useSubmitAnnotations = (
               ? hasPendingChanges
               : hasFilledMetrics)
 
-    const submit = useCallback(async () => {
-        if (!scenarioId) return
+    /** Resolves true once saved; false when there is nothing to save or the save failed. */
+    const submit = useCallback(async (): Promise<boolean> => {
+        if (!scenarioId) return false
         const replacedTraceIds = store
             .get(annotationSessionController.selectors.scenarioAnnotations(scenarioId))
             .map((annotation) => annotation.trace_id)
@@ -75,7 +76,7 @@ export const useSubmitAnnotations = (
         } catch (cause) {
             console.error("Saving the annotations failed", cause)
             message.error(SUBMIT_FAILURE_TEXT)
-            return
+            return false
         }
         message.success(
             runId
@@ -85,6 +86,7 @@ export const useSubmitAnnotations = (
                   : "Item marked completed",
         )
         onSaved?.({scenarioId, replacedTraceIds})
+        return true
     }, [store, submitAnnotations, scenarioId, queueId, runId, runKind, isCompleted, onSaved])
 
     return {

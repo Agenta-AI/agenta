@@ -239,6 +239,7 @@ export const annotationFormController = {
     actions: {
         setScenarioContext: action("setScenarioContext"),
         updateMetric: action("updateMetric"),
+        resetEdits: action("resetEdits"),
         submitAnnotations: action("submitAnnotations"),
         clearSubmitError: action("clearSubmitError"),
         clearFormState: action("clearFormState"),

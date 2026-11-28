@@ -16,7 +16,16 @@ type GroupKey = "needsReview" | "completed"
  * and "Completed", each with its count and folding. A click opens the item. `onHide` folds the
  * list (wide screens); `onOpened` closes the phone's sheet.
  */
-export const QueueItemList = ({onHide, onOpened}: {onHide?: () => void; onOpened?: () => void}) => {
+export const QueueItemList = ({
+    onHide,
+    onOpened,
+    beforeMove = (go) => go(),
+}: {
+    onHide?: () => void
+    onOpened?: () => void
+    /** Runs before a move to another item; it may wait for the reader (unsaved values). */
+    beforeMove?: (go: () => void) => void
+}) => {
     const t = useT(queueScreensCatalog)
     const ids = useAtomValue(annotationSessionController.selectors.scenarioIds())
     const navigableIds = useAtomValue(annotationSessionController.selectors.focusScenarioIds())
@@ -40,7 +49,7 @@ export const QueueItemList = ({onHide, onOpened}: {onHide?: () => void; onOpened
     )
     const share = progress.total > 0 ? (progress.completed / progress.total) * 100 : 0
     const open = (id: string) => {
-        navigateToIndex(navigableIds.indexOf(id))
+        if (id !== currentId) beforeMove(() => navigateToIndex(navigableIds.indexOf(id)))
         onOpened?.()
     }
     const toggle = (key: GroupKey) =>

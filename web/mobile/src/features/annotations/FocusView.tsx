@@ -21,6 +21,7 @@ import {useAtomValue, useSetAtom} from "jotai"
 
 import {chatProseClassName, markdownIcons} from "@/features/chat/AssistantMarkdown"
 import {useProjectPermission} from "@/features/context/useProjectPermission"
+import {ScenarioFocusAnnotateUnsaved} from "@/features/evaluation-run/focus/ScenarioFocusAnnotateUnsaved"
 import {useRunAnnotationRefresh} from "@/features/evaluation-run/focus/useRunAnnotationSession"
 import {readStoredSize, writeStoredSize} from "@/lib/storedSize"
 
@@ -36,6 +37,7 @@ import {ScenarioMessage} from "./ScenarioMessage"
 import {useAnnotationKeyboardShortcuts} from "./useAnnotationKeyboardShortcuts"
 import {useFieldFocus} from "./useFieldFocus"
 import {useIsTraceQueue} from "./useIsTraceQueue"
+import {useQueueMoveGuard} from "./useQueueMoveGuard"
 import {useSubmitAnnotations} from "./useSubmitAnnotations"
 
 const PANEL_WIDTH = 380
@@ -133,19 +135,36 @@ export const FocusView = ({
     const runsApp = Boolean(runItem?.invocation.pending && runItem.invocation.canRun) && canAnnotate
     const fieldFocus = useFieldFocus(scenarioId, canAnnotate && !awaitingOutput)
 
+    // A move to another item, or off the page, with unsaved values waits for the reader.
+    const moveGuard = useQueueMoveGuard({
+        scenarioId,
+        dirty:
+            canAnnotate &&
+            submission.hasPendingChanges &&
+            (submission.isCompleted || submission.hasFilledMetrics),
+        save: submission.submit,
+    })
+    const {beforeMove} = moveGuard
+
     useAnnotationKeyboardShortcuts({
-        onPrev: () => navigatePrev(),
-        onNext: () => navigateNext(),
+        onPrev: () => beforeMove(() => navigatePrev()),
+        onNext: () => beforeMove(() => navigateNext()),
         onSubmit: () => (runsApp ? runItem?.invocation.run() : void submission.submit()),
         hasPrev,
         hasNext,
         canSubmit: runsApp
             ? !runItem?.invocation.running
             : canAnnotate && !awaitingOutput && submission.canSubmit,
-        enabled: Boolean(currentId),
+        enabled: Boolean(currentId) && !moveGuard.dialog.open,
     })
 
-    const list = <QueueItemList onHide={columns ? () => setListChoice(false) : undefined} />
+    const list = (
+        <QueueItemList
+            onHide={columns ? () => setListChoice(false) : undefined}
+            beforeMove={beforeMove}
+        />
+    )
+    const unsavedDialog = <ScenarioFocusAnnotateUnsaved {...moveGuard.dialog} />
     // Side by side the content scrolls on its own. On a phone the page scrolls: the content keeps
     // its full height and the panel follows it, so neither is squeezed into a strip.
     const content = (
@@ -154,6 +173,7 @@ export const FocusView = ({
                 scenarioId={scenarioId}
                 onShowItems={listOpen && columns ? undefined : () => setListChoice(true)}
                 submission={submission}
+                beforeMove={beforeMove}
             />
             <div className={cn("px-4 pb-8 sm:px-6", columns && "min-h-0 flex-1 overflow-y-auto")}>
                 <div className="mx-auto flex max-w-4xl flex-col gap-6 pt-2">
@@ -247,9 +267,13 @@ export const FocusView = ({
                         <SheetTitle className="sr-only">
                             {t("annotation.queueScreens.itemList")}
                         </SheetTitle>
-                        <QueueItemList onOpened={() => setListChoice(false)} />
+                        <QueueItemList
+                            onOpened={() => setListChoice(false)}
+                            beforeMove={beforeMove}
+                        />
                     </SheetContent>
                 </Sheet>
+                {unsavedDialog}
             </div>
         )
     }
@@ -275,6 +299,7 @@ export const FocusView = ({
                 pane={panel}
                 fill={content}
             />
+            {unsavedDialog}
         </div>
     )
 }

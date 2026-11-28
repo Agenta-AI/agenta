@@ -35,11 +35,14 @@ export const QueueContentBar = ({
     scenarioId,
     onShowItems,
     submission,
+    beforeMove = (go) => go(),
 }: {
     scenarioId: string
     /** Set while the item list is folded. */
     onShowItems?: () => void
     submission: {isCompleted: boolean; isSubmitting: boolean; hasPendingChanges: boolean}
+    /** Runs before a move to another item; it may wait for the reader (unsaved values). */
+    beforeMove?: (go: () => void) => void
 }) => {
     const t = useT(queueScreensCatalog, valueViewCatalog)
     const progress = useAtomValue(annotationSessionController.selectors.progress())
@@ -73,7 +76,7 @@ export const QueueContentBar = ({
                 disabled={!hasPrev}
                 aria-label={t("annotation.queueScreens.previousItem")}
                 title={t("annotation.queueScreens.previousItem")}
-                onClick={() => navigatePrev()}
+                onClick={() => beforeMove(() => navigatePrev())}
             >
                 <CaretLeft aria-hidden size={13} />
             </Button>
@@ -84,7 +87,7 @@ export const QueueContentBar = ({
                 disabled={!hasNext}
                 aria-label={t("annotation.queueScreens.nextItem")}
                 title={t("annotation.queueScreens.nextItem")}
-                onClick={() => navigateNext()}
+                onClick={() => beforeMove(() => navigateNext())}
             >
                 <CaretRight aria-hidden size={13} />
             </Button>

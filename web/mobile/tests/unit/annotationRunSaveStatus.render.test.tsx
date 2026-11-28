@@ -36,7 +36,7 @@ header.atom = runHeader
 header.none = atom(null)
 const setKind = (kind: string) => fakeStore.set(runHeader as PrimitiveAtom<{kind: string}>, {kind})
 
-let save: () => Promise<void> = async () => undefined
+let save: () => Promise<boolean> = async () => false
 const RunSave = () => {
     save = useSubmitAnnotations("s-1", {runId: "run-1"}).submit
     return null
