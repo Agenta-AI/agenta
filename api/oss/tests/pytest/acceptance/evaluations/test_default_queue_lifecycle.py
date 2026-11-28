@@ -6,8 +6,10 @@ default queue + `run.flags.is_queue` in line with the run graph:
 
     should_exist = EVALUATIONS_DEFAULT_QUEUES_FOR_ALL_RUNS or is_human_run
 
-where `is_human_run` = has_human AND no invocation step with origin `auto`.
-An automatic run that gets a human evaluator stays automatic.
+where `is_human_run` = has_human AND NOT (an invocation step with origin not
+`human` AND an annotation step with origin not `human`). A run that calls an
+application and has a machine evaluator stays automatic when it gets a human
+evaluator.
 
     required + missing   -> create default queue
     required + archived  -> unarchive default queue
@@ -53,6 +55,16 @@ def _auto_step():
         "key": "annotation-auto",
         "type": "annotation",
         "origin": "auto",
+        "references": {"evaluator_revision": {"id": str(uuid4())}},
+        "inputs": [{"key": "input"}],
+    }
+
+
+def _custom_step():
+    return {
+        "key": "annotation-custom",
+        "type": "annotation",
+        "origin": "custom",
         "references": {"evaluator_revision": {"id": str(uuid4())}},
         "inputs": [{"key": "input"}],
     }
@@ -222,12 +234,35 @@ class TestDefaultQueueFollowsRunKind:
         assert edited["flags"]["is_queue"] is False
         assert _default_queue(authed_api, run["id"]) == {}
 
+    def test_custom_run_with_machine_and_human_evaluators_gives_no_default_queue(
+        self, authed_api
+    ):
+        # SDK evaluate() runs and script uploads: custom application step,
+        # custom (machine) evaluators, then a person adds a human evaluator.
+        run = _create_run(
+            authed_api,
+            steps=[
+                _input_step(),
+                _invocation_step("custom"),
+                _custom_step(),
+                _human_step(),
+            ],
+        )
+        assert run["flags"]["has_human"] is True
+        assert run["flags"]["is_queue"] is False
+        assert _default_queue(authed_api, run["id"]) == {}
+
     def test_automatic_run_with_a_default_queue_has_it_archived_at_next_edit(
         self, authed_api
     ):
         # A default queue that an automatic run got before this rule stays
         # until the run's next edit, which archives it (nothing is deleted).
-        steps = [_input_step(), _invocation_step("auto"), _human_step()]
+        steps = [
+            _input_step(),
+            _invocation_step("custom"),
+            _custom_step(),
+            _human_step(),
+        ]
         run = _create_run(authed_api, steps=steps)
         queue = create_queue(authed_api, run["id"], is_default=True)
         assert _default_queue(authed_api, run["id"])["id"] == queue["id"]
@@ -237,8 +272,8 @@ class TestDefaultQueueFollowsRunKind:
         assert _default_queue(authed_api, run["id"]) == {}
 
     def test_sdk_run_with_custom_invocation_keeps_its_default_queue(self, authed_api):
-        # SDK evaluate() writes application steps with origin custom and can
-        # add a human evaluator; a person annotates it in the default queue.
+        # SDK evaluate() writes application steps with origin custom. With
+        # only human evaluators, a person annotates it in the default queue.
         run = _create_run(
             authed_api,
             steps=[_input_step(), _invocation_step("custom"), _human_step()],

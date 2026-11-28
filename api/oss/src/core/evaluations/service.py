@@ -209,14 +209,23 @@ def _is_invocation_query(data: Any) -> bool:
 
 
 def _is_human_run(run: EvaluationRun) -> bool:
-    """A run is human when it has a human annotation step and no automatic
-    invocation step. An automatic run that gets a human evaluator stays
-    automatic, so it gets no default queue."""
+    """A run is human when it has a human annotation step, unless it also has
+    an invocation step whose origin is not human and at least one annotation
+    step whose origin is not human. Such a run calls an application and scores
+    it with machine evaluators, so it is automatic and gets no default queue,
+    even after a person adds a human evaluator. A run without an invocation
+    step, or with only human evaluators, stays human."""
     if not (run.flags and run.flags.has_human):
         return False
 
     steps = (run.data.steps if run.data else None) or []
-    return not any(step.origin == "auto" for step in steps if step.type == "invocation")
+    has_machine_invocation = any(
+        step.type == "invocation" and step.origin != "human" for step in steps
+    )
+    has_machine_annotation = any(
+        step.type == "annotation" and step.origin != "human" for step in steps
+    )
+    return not (has_machine_invocation and has_machine_annotation)
 
 
 class EvaluationsService:
