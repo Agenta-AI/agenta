@@ -1,4 +1,4 @@
-import {useState} from "react"
+import {useEffect, useState, type MutableRefObject} from "react"
 
 import {annotationSessionController} from "@agenta/annotation"
 import {ValueViewProvider} from "@agenta/chat/value-view"
@@ -92,11 +92,14 @@ export const FocusView = ({
     queueId,
     canEditQueue = false,
     onOpenConfiguration,
+    leaveGuard,
 }: {
     queueId: string
     /** The reader may edit the queue (`edit_evaluation_queues`): "Open Configuration" shows. */
     canEditQueue?: boolean
     onOpenConfiguration?: () => void
+    /** Set to this view's move guard while it is open, so a switch to another tab waits too. */
+    leaveGuard?: MutableRefObject<(go: () => void) => void>
 }) => {
     const t = useT(queueScreensCatalog)
     const wide = useMediaQuery(LIST_OPEN_QUERY)
@@ -147,9 +150,17 @@ export const FocusView = ({
             canAnnotate &&
             submission.hasPendingChanges &&
             (submission.isCompleted || submission.hasFilledMetrics),
+        busy: submission.isSubmitting,
         save: submission.submit,
     })
     const {beforeMove} = moveGuard
+    useEffect(() => {
+        if (!leaveGuard) return
+        leaveGuard.current = beforeMove
+        return () => {
+            leaveGuard.current = (go) => go()
+        }
+    }, [leaveGuard, beforeMove])
 
     useAnnotationKeyboardShortcuts({
         onPrev: () => beforeMove(() => navigatePrev()),

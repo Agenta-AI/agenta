@@ -32,7 +32,10 @@ export interface ScenarioInvocationState {
     running: boolean
     /** The last run of the app for this scenario failed. */
     failed: boolean
-    /** The reader may run the app (`edit_evaluation_results`) and the run is not closed. */
+    /**
+     * The run has a human invocation step, the reader may run the app (`edit_evaluation_results`)
+     * and the run is not closed.
+     */
     canRun: boolean
     run: () => void
 }
@@ -108,8 +111,9 @@ export function useScenarioInvocation(
         pending,
         running,
         failed: runs[key] === "failed" || isFailedInvocationStatus(status),
-        // A closed run refuses new results: the app would be called for nothing.
-        canRun: canRun && !run?.flags?.is_closed,
+        // Only a human app step runs from here. A closed run refuses new results: the app would
+        // be called for nothing.
+        canRun: canRun && Boolean(stepKey) && !run?.flags?.is_closed,
         run: start,
     }
 }

@@ -18,11 +18,14 @@ import {useTabCloseWarning} from "@/lib/useTabCloseWarning"
 export const useQueueMoveGuard = ({
     scenarioId,
     dirty,
+    busy,
     save,
 }: {
     scenarioId: string
     /** Values a save would keep: a change on a completed item, a filled change on a new one. */
     dirty: boolean
+    /** A save of this item runs: a move waits for it, and the dialog does not start a second. */
+    busy: boolean
     save: () => Promise<boolean>
 }) => {
     const [pending, setPending] = useState<{go: () => void} | null>(null)
@@ -31,7 +34,14 @@ export const useQueueMoveGuard = ({
     const setAutoNext = useSetAtom(annotationSessionController.actions.setFocusAutoNext)
     const resetEdits = useSetAtom(annotationFormController.actions.resetEdits)
 
-    const beforeMove = useCallback((go: () => void) => (dirty ? setPending({go}) : go()), [dirty])
+    const beforeMove = useCallback(
+        (go: () => void) => {
+            if (busy) return
+            if (dirty) setPending({go})
+            else go()
+        },
+        [busy, dirty],
+    )
     const askBeforeLeaving = useCallback(
         (request: {onOk: () => void | Promise<void>}) =>
             setPending({go: () => void request.onOk()}),
@@ -42,6 +52,7 @@ export const useQueueMoveGuard = ({
     useTabCloseWarning(() => dirty)
 
     const onSave = async () => {
+        if (saving || busy) return
         const go = pending?.go
         setSaving(true)
         // The save must not open the next item itself: the reader picked where to go.

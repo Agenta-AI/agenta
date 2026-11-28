@@ -58,7 +58,7 @@ export const useSubmitAnnotations = (
               ? hasPendingChanges
               : hasFilledMetrics)
 
-    /** Resolves true once saved; false when there is nothing to save or the save failed. */
+    /** Resolves true once saved; false when no item is open or the save failed. */
     const submit = useCallback(async (): Promise<boolean> => {
         if (!scenarioId) return false
         const replacedTraceIds = store

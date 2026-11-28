@@ -205,7 +205,13 @@ const setStepResults = (results: unknown[]) =>
         {data: results, isSuccess: true, isError: false} as never,
     )
 
-const render = async (props: {canEditQueue?: boolean; onOpenConfiguration?: () => void} = {}) => {
+const render = async (
+    props: {
+        canEditQueue?: boolean
+        onOpenConfiguration?: () => void
+        leaveGuard?: {current: (go: () => void) => void}
+    } = {},
+) => {
     await act(async () =>
         root.render(
             <Provider store={fakeStore}>
@@ -689,6 +695,34 @@ describe("unsaved values in the queue", () => {
         await act(async () => button("Next item")!.click())
         await act(async () => dialogButton("Save").click())
         expect(fixture.toast.error).toHaveBeenCalledWith("Couldn't save the annotations")
+        expect(callsOf("navigateNext")).toEqual([])
+    })
+
+    it("A switch to another tab with a typed value asks first", async () => {
+        typed()
+        const leaveGuard = {current: (go: () => void) => go()}
+        await render({leaveGuard})
+        const go = vi.fn()
+        await act(async () => leaveGuard.current(go))
+        expect(dialogText()).toContain("You have unsaved changes")
+        expect(go).not.toHaveBeenCalled()
+        await act(async () => dialogButton("Discard changes").click())
+        expect(callsOf("resetEdits")).toEqual(["s-1"])
+        expect(go).toHaveBeenCalledTimes(1)
+    })
+
+    it("While a save runs, a move waits and the dialog starts no second save", async () => {
+        typed()
+        await render()
+        await act(async () => button("Next item")!.click())
+        expect(dialogText()).toContain("You have unsaved changes")
+        // The item's own button started a save that has not answered yet.
+        await act(async () => patchSession({isSubmitting: {"s-1": true}}))
+        await act(async () => dialogButton("Save").click())
+        expect(callsOf("submitAnnotations")).toEqual([])
+        await act(async () => dialogButton("Keep editing").click())
+        await act(async () => button("Next item")!.click())
+        expect(document.querySelector('[role="alertdialog"]')).toBeNull()
         expect(callsOf("navigateNext")).toEqual([])
     })
 
