@@ -1,7 +1,9 @@
+import {workflowLatestRevisionQueryAtomFamily} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import drawerCatalog from "@agenta/i18n/catalogs/observabilityUi.traceDrawer"
 import type {TraceSpanNode} from "@agenta/observability"
 import {useEvaluatorNavigation} from "@agenta/observability/traceDrawer"
+import {useAtomValue} from "jotai"
 
 import {mergeReferenceChips, type TraceReference} from "../references/mergeReferenceChips"
 import {ReferenceChipList} from "../references/ReferenceChipList"
@@ -55,15 +57,27 @@ export function spanReferences(span: TraceSpanNode | null | undefined): TraceRef
 
 /**
  * The References section of the side panel: one chip per entity the span references
- * (`ReferenceChipList`). An evaluator chip links to the evaluator page the drawer knows. No
- * section without references.
+ * (`ReferenceChipList`). An evaluator chip links to the evaluator playground, which needs a
+ * revision id: the span's own evaluator revision when it names one, else the evaluator's latest
+ * revision (as `EvaluatorDetailsPopover` resolves it). The chip has no link while the latest
+ * resolves. No section without references.
  */
 const TraceReferences = ({span}: {span: TraceSpanNode | null | undefined}) => {
     const t = useT(drawerCatalog)
     const {buildEvaluatorTarget} = useEvaluatorNavigation()
     const references = spanReferences(span)
+    const chips = mergeReferenceChips(references)
+    const evaluator = chips.find((chip) => chip.kind === "evaluator")
+    const spanRevisionId = evaluator?.revision?.id ?? null
+    const latestRevisionId =
+        useAtomValue(
+            workflowLatestRevisionQueryAtomFamily(
+                spanRevisionId ? "" : (evaluator?.entity?.id ?? ""),
+            ),
+        ).data?.id ?? null
+    const evaluatorRevisionId = spanRevisionId ?? latestRevisionId
 
-    if (mergeReferenceChips(references).length === 0) return null
+    if (chips.length === 0) return null
 
     return (
         <section className="flex flex-col gap-2" data-testid="trace-references">
@@ -71,9 +85,9 @@ const TraceReferences = ({span}: {span: TraceSpanNode | null | undefined}) => {
             <ReferenceChipList
                 references={references}
                 hrefOf={(chip) =>
-                    chip.kind === "evaluator"
+                    chip.kind === "evaluator" && evaluatorRevisionId
                         ? buildEvaluatorTarget({
-                              id: chip.entity?.id ?? undefined,
+                              id: evaluatorRevisionId,
                               slug: chip.entity?.slug ?? undefined,
                           })?.href
                         : undefined
