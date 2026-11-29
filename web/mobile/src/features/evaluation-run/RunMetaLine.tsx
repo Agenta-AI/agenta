@@ -115,7 +115,9 @@ export const RunMetaLine = ({runId, header}: {runId: string; header: RunHeader})
             })
         }
     }
-    if ((references?.queries.length ?? 0) > 0 && !queryConfig.isPending) {
+    // Without the query's configuration (still loading, or the request failed) there is nothing
+    // true to show: no filter would read as every trace.
+    if ((references?.queries.length ?? 0) > 0 && queryConfig.data) {
         const filter = formatQueryFiltering(queryConfig.data?.filtering)
         const rate = t("evaluations.runOverview.sampleRate", {
             rate: formatQuerySampleRate(queryConfig.data?.rate),

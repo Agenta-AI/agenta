@@ -43,5 +43,7 @@
     "clearValue": "値をクリア",
     "copyRaw": "Raw",
     "copyParsed": "JSON としてコピー",
-    "itemLoadFailed": "この項目を読み込めませんでした"
+    "itemLoadFailed": "この項目を読み込めませんでした",
+    "saveAnnotationsFailed": "注釈を保存できませんでした",
+    "loadingTestcase": "テストケースを読み込んでいます"
 }

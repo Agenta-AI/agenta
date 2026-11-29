@@ -122,7 +122,11 @@ export const QueueRunItemContent = ({
 
     if (testcaseId && testcaseQuery.isPending) {
         return (
-            <div className="flex flex-col gap-3" role="status" aria-label="Loading the test case">
+            <div
+                className="flex flex-col gap-3"
+                role="status"
+                aria-label={t("annotation.queueScreens.loadingTestcase")}
+            >
                 <SkeletonBlock className="h-16" />
                 <SkeletonBlock className="h-16" />
             </div>

@@ -16,6 +16,7 @@ import {
     workflowQueryAtomFamily,
 } from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
+import queueScreensCatalog from "@agenta/i18n/catalogs/annotation.queueScreens"
 import annotateCatalog from "@agenta/i18n/catalogs/evaluations.scenarioFocusAnnotate"
 import obsAnnotateCatalog from "@agenta/i18n/catalogs/observability.annotate"
 import {projectIdAtom} from "@agenta/shared/state"
@@ -25,10 +26,7 @@ import {XIcon} from "@phosphor-icons/react"
 import {useQueryClient} from "@tanstack/react-query"
 import {useAtomValue, useSetAtom, useStore} from "jotai"
 
-import {
-    SUBMIT_FAILURE_TEXT,
-    useSubmitAnnotations,
-} from "@/features/annotations/useSubmitAnnotations"
+import {useSubmitAnnotations} from "@/features/annotations/useSubmitAnnotations"
 import {settleAtom} from "@/lib/settleAtom"
 
 import type {ScenarioRow} from "../scenarios/scenarioColumns"
@@ -99,7 +97,7 @@ export const ScenarioFocusAnnotatePanel = ({
     /** Set to the panel's drafts on each render, for the drawer's unsaved warning. */
     draftsRef: MutableRefObject<AnnotatePanelDrafts | null>
 }) => {
-    const t = useT(annotateCatalog, obsAnnotateCatalog)
+    const t = useT(annotateCatalog, obsAnnotateCatalog, queueScreensCatalog)
     const scenarioId = row.scenario.id
     const projectId = useAtomValue(projectIdAtom) ?? ""
     const store = useStore()
@@ -275,7 +273,7 @@ export const ScenarioFocusAnnotatePanel = ({
                     banner
                     type="error"
                     showIcon
-                    message={SUBMIT_FAILURE_TEXT}
+                    message={t("annotation.queueScreens.saveAnnotationsFailed")}
                     action={
                         <Button variant="outline" size="sm" onClick={() => void save()}>
                             {t("observability.annotate.tryAgain")}

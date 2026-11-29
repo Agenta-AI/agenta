@@ -103,7 +103,6 @@ vi.mock("@/features/evaluation-run/focus/useRunAnnotationSession", async () => {
 
 const submission = vi.hoisted(() => ({submit: vi.fn()}))
 vi.mock("@/features/annotations/useSubmitAnnotations", () => ({
-    SUBMIT_FAILURE_TEXT: "Couldn't save the annotations",
     useSubmitAnnotations: () => ({
         submit: submission.submit,
         canSubmit: true,
@@ -848,6 +847,27 @@ describe("Annotate panel in the test case drawer", () => {
         expect(
             commits.map(({body}) => (body.testset_revision as {revision_id: string}).revision_id),
         ).toEqual(["tsr-7", "tsr-8"])
+    })
+
+    it("A scenario on a test case saved from another scenario is not edited again", async () => {
+        await mount({patch: {testcaseIds: {"sc-2": "tc-sc-1"}}})
+        await press("Annotate")
+        await press("Edit fields")
+        await typeInto(
+            dialog().querySelector('textarea[aria-label="country"]') as HTMLTextAreaElement,
+            "Paris",
+        )
+        await press("Save to test set")
+        await press("Next")
+        const target = router.replace.mock.calls.at(-1)?.[0] as {query: Record<string, string>}
+        router.query = target.query
+        await act(async () => root.render(build()))
+        await settle()
+        expect(dialog().textContent).toContain("Test case #2")
+        // The first save gave the test case a new id: a second save would name the old one.
+        expect(section("Test case").textContent).toContain("as version 8.")
+        expect(buttonNamed("Edit fields").hasAttribute("disabled")).toBe(true)
+        expect(posts.filter(({url}) => url.endsWith("/testsets/revisions/commit"))).toHaveLength(1)
     })
 
     it("Use as reference writes the output to the expected column, with Undo", async () => {

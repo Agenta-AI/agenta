@@ -17,11 +17,7 @@ import {useAtomValue, useSetAtom} from "jotai"
 import {AnnotationEvaluatorSection} from "./AnnotationEvaluatorSection"
 import {AnnotationPanelHeader} from "./AnnotationPanelHeader"
 import {useAnnotationFormState} from "./useAnnotationFormState"
-import {
-    SUBMIT_FAILURE_TEXT,
-    useSubmitAnnotations,
-    type OnAnnotationsSaved,
-} from "./useSubmitAnnotations"
+import {useSubmitAnnotations, type OnAnnotationsSaved} from "./useSubmitAnnotations"
 
 const PanelMessage = ({children, action}: {children: string; action?: ReactNode}) => (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 p-4 text-center text-body text-muted-foreground">
@@ -130,7 +126,7 @@ export const AnnotationFormPanel = ({
                     type="warning"
                     showIcon
                     closable
-                    message={SUBMIT_FAILURE_TEXT}
+                    message={t("annotation.queueScreens.saveAnnotationsFailed")}
                     onClose={() => clearSubmitError(scenarioId)}
                 />
             ) : null}

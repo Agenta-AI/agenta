@@ -76,5 +76,6 @@
     "tokensPerTestCase": "每个测试用例的 Token 数",
     "total": "总计",
     "traces": "追踪",
-    "variant": "变体"
+    "variant": "变体",
+    "loadingEvaluation": "正在加载评测"
 }

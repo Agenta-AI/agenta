@@ -27,6 +27,7 @@ const fixture = vi.hoisted(() => ({
     /** A coarse pointer (touch). */
     touch: false,
     invocationPending: false,
+    invocationRunning: false,
     invocationFailed: false,
     routeListeners: new Map<string, Set<(...args: unknown[]) => void>>(),
     push: vi.fn(async () => true),
@@ -167,7 +168,7 @@ vi.mock("@/features/annotations/useScenarioInvocation", async (importOriginal) =
     ...(await importOriginal<typeof import("@/features/annotations/useScenarioInvocation")>()),
     useScenarioInvocation: (_runId: string, scenario: unknown) => ({
         pending: Boolean(scenario) && fixture.invocationPending,
-        running: false,
+        running: Boolean(scenario) && fixture.invocationRunning,
         failed: fixture.invocationFailed,
         canRun: true,
         run: fixture.runApp,
@@ -245,6 +246,7 @@ beforeEach(() => {
     fixture.phone = false
     fixture.touch = false
     fixture.invocationPending = false
+    fixture.invocationRunning = false
     fixture.invocationFailed = false
     resetSession({
         traceRefs: {
@@ -526,6 +528,18 @@ describe("the queue's Annotate tab", () => {
             expect(button("Mark completed and next")).toBeUndefined()
             await press(document.body, {key: "Enter", metaKey: true})
             expect(fixture.runApp).toHaveBeenCalledTimes(1)
+        })
+
+        it("while its app call runs, waits for the output and cannot be completed", async () => {
+            fixture.invocationRunning = true
+            setStepResults([{step_key: "app", status: "running"}])
+            patchSession({hasFilledMetrics: {"s-1": true}})
+            await render()
+            expect(host.textContent).toContain("Generating output...")
+            expect(button("Mark completed and next")).toBeUndefined()
+            await press(document.body, {key: "Enter", metaKey: true})
+            expect(callsOf("submitAnnotations")).toEqual([])
+            expect(fixture.runApp).not.toHaveBeenCalled()
         })
 
         const setResultsState = (state: {isSuccess: boolean; isError: boolean}) => {

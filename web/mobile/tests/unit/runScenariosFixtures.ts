@@ -28,6 +28,8 @@ export interface ScenarioServerState {
     reasons: boolean
     /** True: a person fills the evaluator (its step's origin is human). */
     humanEvaluator: boolean
+    /** The test case of a scenario, by scenario id; `tc-<scenario id>` when absent. */
+    testcaseIds?: Record<string, string>
     /** The run-wide app call duration samples (a run-level metric row), if any. */
     runWideDurationCount?: number
     calls: {url: string; body: unknown}[]
@@ -139,7 +141,7 @@ export function answerRequest(
                     id,
                     run_id: runId,
                     status: state.statuses[id] ?? "success",
-                    testcase_id: `tc-${id}`,
+                    testcase_id: state.testcaseIds?.[id] ?? `tc-${id}`,
                 })),
                 windowing: {next: end < state.ids.length ? state.ids[end - 1] : null},
             },
@@ -156,7 +158,7 @@ export function answerRequest(
                     scenario_id: id,
                     step_key: "ts",
                     status: "success",
-                    testcase_id: `tc-${id}`,
+                    testcase_id: state.testcaseIds?.[id] ?? `tc-${id}`,
                     ...(state.failTraces ? {trace_id: `trace-${id}`} : {}),
                 })),
             },

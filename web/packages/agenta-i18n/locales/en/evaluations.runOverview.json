@@ -81,5 +81,6 @@
     "tokensPerTestCase": "Tokens per test case",
     "total": "total",
     "traces": "Traces",
-    "variant": "Variant"
+    "variant": "Variant",
+    "loadingEvaluation": "Loading evaluation"
 }

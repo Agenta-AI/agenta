@@ -132,11 +132,14 @@ export const FocusView = ({
     const submission = useSubmitAnnotations(scenarioId, {queueId}, onSaved)
     // Only a test case or test set queue can hold a run's items; a trace item has its own trace.
     const runItem = useQueueRunItem(isTraces ? "" : scenarioId)
-    // A run's item has no output until someone runs the app: the form waits for it. A failed app
-    // call does not wait: the form shows below the error and Run again, so people can annotate it.
+    // A run's item has no output until someone runs the app, or while the app call runs: the form
+    // waits for it. A failed app call does not wait: the form shows below the error and Run again,
+    // so people can annotate it.
     const resultsUnknown = Boolean(runItem && !runItem.ready)
     const runFailed = Boolean(runItem?.ready && runItem.invocation.failed)
-    const awaitingOutput = resultsUnknown || (Boolean(runItem?.invocation.pending) && !runFailed)
+    const awaitingOutput =
+        resultsUnknown ||
+        (Boolean(runItem?.invocation.pending || runItem?.invocation.running) && !runFailed)
     const runsApp =
         Boolean(runItem?.invocation.pending && runItem.invocation.canRun) &&
         canAnnotate &&
@@ -233,7 +236,7 @@ export const FocusView = ({
                         <SkeletonBlock className="h-8" />
                     </div>
                 )
-            ) : runsApp && runItem ? (
+            ) : (runsApp || runItem?.invocation.running) && runItem ? (
                 <RunInvocationPanel invocation={runItem.invocation} />
             ) : (
                 <ScenarioMessage title="Run the invocation to generate output before annotating." />
