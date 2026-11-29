@@ -326,7 +326,7 @@ describe("run tiles", () => {
             ["testCases", "9"],
             ["passed", "11%"],
             ["cost", "$0.021"],
-            ["duration", "1.50 s"],
+            ["duration", "1.5 s"],
             ["tokens", "950"],
             ["errors", "2"],
         ])

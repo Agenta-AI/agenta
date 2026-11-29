@@ -525,7 +525,7 @@ describe("scenario focus drawer", () => {
         const header = dialog()?.querySelector('[data-slot="sheet-header"]') as HTMLElement
         expect(header.textContent).toContain("Passed")
         expect(header.textContent).toContain("0 of 1")
-        expect(header.textContent).toContain("522ms")
+        expect(header.textContent).toContain("522 ms")
         expect(header.textContent).toContain("128")
         expect(header.textContent).toContain("$0.000012")
         const passed = [...header.querySelectorAll("span")].find(
@@ -696,7 +696,7 @@ describe("scenario focus drawer", () => {
                 ?.click()
         })
         expect(output.textContent).toContain("pytest -q 0")
-        expect(output.textContent).toContain("1.4s")
+        expect(output.textContent).toContain("1.4 s")
         await click("Open Output trace")
         expect(store.get(traceDrawerTraceIdAtom)).toBe("sc-1-app-trace")
         const unsubscribe = store.sub(traceDrawerQueryAtom, () => undefined)
@@ -796,7 +796,7 @@ describe("scenario focus drawer", () => {
         await openTab("Results")
         await press("Exact Match")
         const evaluators = section("Evaluators")
-        expect(evaluators.textContent).toContain("887ms")
+        expect(evaluators.textContent).toContain("887 ms")
         expect(evaluators.textContent).toContain("126")
     })
 
@@ -804,7 +804,7 @@ describe("scenario focus drawer", () => {
         await mount("sc-1", {}, "auto", withAppTrace())
         await openTab("Metadata")
         const metrics = section("Metrics")
-        expect(metrics.textContent).toContain("522ms")
+        expect(metrics.textContent).toContain("522 ms")
         expect(metrics.textContent).toContain("Total Tokens128")
         expect(metrics.textContent).toContain("Input100")
         expect(metrics.textContent).toContain("Output28")

@@ -144,7 +144,7 @@ describe("trace tree", () => {
     it("labels a tool span from its call, with no cost and no dash", async () => {
         await render()
         const toolRow = rows().find((row) => row?.includes("Run the tests"))
-        expect(toolRow).toBe("Run the tests1.75s")
+        expect(toolRow).toBe("Run the tests1.75 s")
     })
 
     it("draws one row per turn with the user's message when Group turns is on", async () => {
@@ -154,8 +154,8 @@ describe("trace tree", () => {
         )
         await render()
         const text = host.textContent ?? ""
-        expect(text).toContain("1Fix the failing test in the date parser.20s")
-        expect(text).toContain("2Now ship it.20s")
+        expect(text).toContain("1Fix the failing test in the date parser.20 s")
+        expect(text).toContain("2Now ship it.20 s")
     })
 
     it("hides the turn duration when Show latency is off", async () => {
@@ -166,7 +166,7 @@ describe("trace tree", () => {
         await render()
         const text = host.textContent ?? ""
         expect(text).toContain("1Fix the failing test in the date parser.")
-        expect(text).not.toContain("date parser.20s")
+        expect(text).not.toContain("date parser.20 s")
     })
 
     it("finds a tool span by the label its row shows", async () => {

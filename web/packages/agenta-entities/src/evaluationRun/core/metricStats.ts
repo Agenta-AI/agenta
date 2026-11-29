@@ -8,6 +8,8 @@
  * @packageDocumentation
  */
 
+import {formatLatency} from "@agenta/shared/utils"
+
 export interface MetricFrequency {
     value: unknown
     count: number
@@ -218,18 +220,23 @@ export function roundCost(value: number): number {
 }
 
 /**
- * `milliseconds` under 1 s as "N ms", else "N.NN s". Milliseconds, the unit of the duration
- * metric (`attributes.ag.metrics.duration.cumulative`) and of the trace durations.
+ * `milliseconds` with the shared `formatLatency` ("457 ms", "8.48 s"), so the run tiles write
+ * durations like the tables. Milliseconds, the unit of the duration metric
+ * (`attributes.ag.metrics.duration.cumulative`) and of the trace durations.
  */
 export function formatDuration(milliseconds: number): string {
-    if (Math.abs(milliseconds) < 1000) return `${Math.round(milliseconds)} ms`
-    return `${(milliseconds / 1000).toFixed(2)} s`
+    return formatLatency(milliseconds / 1000)
 }
 
 /** A duration in milliseconds rounded as {@link formatDuration} prints it. */
 export function roundDuration(milliseconds: number): number {
-    if (Math.abs(milliseconds) < 1000) return Math.round(milliseconds)
-    return Number((milliseconds / 1000).toFixed(2)) * 1000
+    // The same steps as `formatLatency` on seconds: microseconds, then milliseconds, then seconds.
+    const seconds = milliseconds / 1000
+    const us = Math.round(seconds * 1_000_000)
+    if (Math.abs(us) < 1000) return us / 1000
+    const ms = Math.round(seconds * 1000)
+    if (Math.abs(ms) < 1000) return ms
+    return (Math.round(seconds * 100) / 100) * 1000
 }
 
 /** "950", "12.3K", "4.5M". */

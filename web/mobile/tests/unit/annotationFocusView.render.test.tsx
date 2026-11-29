@@ -349,7 +349,7 @@ describe("the queue's Annotate tab", () => {
         expect(button("Previous item")?.disabled).toBe(true)
         await act(async () => button("Next item")!.click())
         expect(callsOf("navigateNext")).toHaveLength(1)
-        expect(host.textContent).toContain("61s")
+        expect(host.textContent).toContain("61 s")
         await act(async () => button("Open trace")!.click())
         expect(fixture.openTrace).toHaveBeenCalledWith({
             traceId: "trace-1",
