@@ -1,3 +1,5 @@
+import type {MutableRefObject} from "react"
+
 import {annotationSessionController, type SessionView} from "@agenta/annotation"
 import {simpleQueueMolecule} from "@agenta/entities/simpleQueue"
 import {LoadError} from "@agenta/ui/components/presentational"
@@ -20,6 +22,7 @@ export const QueueSessionBody = ({
     view,
     canEdit,
     onViewChange,
+    leaveGuard,
 }: {
     queueId: string
     /** `/w/:workspace/p/:project` */
@@ -27,6 +30,8 @@ export const QueueSessionBody = ({
     view: SessionView
     canEdit: boolean
     onViewChange: (view: SessionView) => void
+    /** The Annotate view's move guard while it is open (see `FocusView`). */
+    leaveGuard?: MutableRefObject<(go: () => void) => void>
 }) => {
     const queueQuery = useAtomValue(simpleQueueMolecule.selectors.query(queueId))
     const queue = queueQuery.data
@@ -76,5 +81,12 @@ export const QueueSessionBody = ({
         )
     }
     if (view === "list") return <ScenarioListTab queueId={queueId} onViewChange={onViewChange} />
-    return <FocusView queueId={queueId} observabilityHref={`${base}/observability`} />
+    return (
+        <FocusView
+            queueId={queueId}
+            canEditQueue={canEdit}
+            onOpenConfiguration={() => onViewChange("configuration")}
+            leaveGuard={leaveGuard}
+        />
+    )
 }

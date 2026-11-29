@@ -1,4 +1,6 @@
-import {annotationSessionController} from "@agenta/annotation"
+import {useCallback, useRef} from "react"
+
+import {annotationSessionController, type SessionView} from "@agenta/annotation"
 import {simpleQueueMolecule} from "@agenta/entities/simpleQueue"
 import {useT} from "@agenta/i18n"
 import queueScreensCatalog from "@agenta/i18n/catalogs/annotation.queueScreens"
@@ -10,6 +12,7 @@ import Link from "next/link"
 
 import {PageTitle} from "@/components/PageTitle"
 import {ScreenScaffold} from "@/components/ScreenScaffold"
+import {useBindWorkspaceMembers} from "@/features/members/useBindWorkspaceMembers"
 
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {useProjectPermission} from "../context/useProjectPermission"
@@ -38,8 +41,17 @@ export const QueueSessionScreen = ({
 }) => {
     const t = useT(queueScreensCatalog)
     useBindProjectContext(projectId)
+    // The panel's last author and the All annotations authors name people from the member list.
+    useBindWorkspaceMembers()
     const base = `/w/${workspaceId}/p/${projectId}`
     const {view, setView} = useQueueSessionRoute(queueId)
+    // The Annotate view sets this while it is open: a tab switch with unsaved values waits for its
+    // dialog, as a move to another item does. The other views have nothing to lose.
+    const leaveGuard = useRef<(go: () => void) => void>((go) => go())
+    const changeView = useCallback(
+        (next: SessionView) => leaveGuard.current(() => setView(next)),
+        [setView],
+    )
     const canEdit = useProjectPermission(projectId, "edit_evaluation_queues")
     const queueQuery = useAtomValue(simpleQueueMolecule.selectors.query(queueId))
     const queueName = useAtomValue(annotationSessionController.selectors.queueName())
@@ -74,7 +86,7 @@ export const QueueSessionScreen = ({
                                 ) : null}
                             </div>
                             {queueQuery.data ? (
-                                <QueueSessionTabs view={view} onChange={setView} />
+                                <QueueSessionTabs view={view} onChange={changeView} />
                             ) : null}
                         </div>
                     }
@@ -84,7 +96,8 @@ export const QueueSessionScreen = ({
                         base={base}
                         view={view}
                         canEdit={canEdit}
-                        onViewChange={setView}
+                        onViewChange={changeView}
+                        leaveGuard={leaveGuard}
                     />
                 </ScreenScaffold>
             </AppShell>
