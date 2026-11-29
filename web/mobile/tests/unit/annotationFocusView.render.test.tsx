@@ -530,16 +530,35 @@ describe("the queue's Annotate tab", () => {
             expect(fixture.runApp).toHaveBeenCalledTimes(1)
         })
 
-        it("while its app call runs, waits for the output and cannot be completed", async () => {
-            fixture.invocationRunning = true
-            setStepResults([{step_key: "app", status: "running"}])
-            patchSession({hasFilledMetrics: {"s-1": true}})
-            await render()
-            expect(host.textContent).toContain("Generating output...")
-            expect(button("Mark completed and next")).toBeUndefined()
-            await press(document.body, {key: "Enter", metaKey: true})
-            expect(callsOf("submitAnnotations")).toEqual([])
-            expect(fixture.runApp).not.toHaveBeenCalled()
+        it("while its app call runs, waits for the output, cannot be completed and reads the results again", async () => {
+            vi.useFakeTimers()
+            try {
+                fixture.invocationRunning = true
+                const refetch = vi.fn()
+                fakeStore.set(
+                    evaluationRunMolecule.selectors.scenarioSteps({
+                        runId: "",
+                        scenarioId: "",
+                    }) as never,
+                    {
+                        data: [{step_key: "app", status: "running"}],
+                        isSuccess: true,
+                        isError: false,
+                        refetch,
+                    } as never,
+                )
+                patchSession({hasFilledMetrics: {"s-1": true}})
+                await render()
+                expect(host.textContent).toContain("Generating output...")
+                expect(button("Mark completed and next")).toBeUndefined()
+                await press(document.body, {key: "Enter", metaKey: true})
+                expect(callsOf("submitAnnotations")).toEqual([])
+                expect(fixture.runApp).not.toHaveBeenCalled()
+                await act(async () => vi.advanceTimersByTime(5_000))
+                expect(refetch).toHaveBeenCalledTimes(1)
+            } finally {
+                vi.useRealTimers()
+            }
         })
 
         const setResultsState = (state: {isSuccess: boolean; isError: boolean}) => {

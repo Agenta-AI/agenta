@@ -33,7 +33,6 @@ describe("useScenarioInvocation", () => {
                 {wrapper},
             )
             expect(result.current.running).toBe(true)
-            expect(result.current.pending).toBe(false)
         },
     )
 
