@@ -15,8 +15,8 @@
         "lint-fix": "next lint --fix",
         "format": "prettier --check .",
         "format-fix": "prettier --write .",
-        "types:check": "tsc",
-        "types:watch": "tsc -w"
+        "types:check": "tsgo --noEmit",
+        "types:watch": "tsgo -w"
     },
     "dependencies": {
         "@agenta/annotation": "workspace:../packages/agenta-annotation",

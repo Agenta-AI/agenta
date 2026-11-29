@@ -22,7 +22,7 @@
     "test:acceptance": "vitest run --project acceptance --reporter=default --reporter=junit --outputFile.junit=./tests/results/junit-acceptance.xml",
     "test:watch": "vitest",
     "test:coverage": "vitest run --project unit --coverage",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsgo --noEmit"
   },
   "dependencies": {
     "@agentclientprotocol/claude-agent-acp": "0.109.0",
@@ -51,6 +51,7 @@
   "devDependencies": {
     "@types/node": "^24.0.0",
     "@types/proper-lockfile": "4.1.4",
+    "@typescript/native-preview": "7.0.0-dev.20260707.2",
     "@vitest/coverage-v8": "^4.1.12",
     "esbuild": "0.28.1",
     "tsx": "4.23.15",

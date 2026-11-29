@@ -13,7 +13,7 @@
         "lint:fix": "eslint src tests --fix",
         "format": "prettier --check .",
         "format-fix": "prettier --write .",
-        "types:check": "tsc",
+        "types:check": "tsgo --noEmit",
         "generate:tokens": "tsx scripts/generate-shadcn-tokens.ts",
         "tokens:check": "tsx scripts/generate-shadcn-tokens.ts --check",
         "generate:theme": "pnpm --filter @agenta/ui generate:theme",

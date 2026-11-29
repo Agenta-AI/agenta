@@ -85,7 +85,7 @@ if (mode === "lint") {
     concurrency = Math.max(2, Math.floor(availableParallelism() / 2))
 } else {
     tasks = [...byPackage.keys()].map(typesTask)
-    // tsc is memory heavy, so two at a time.
+    // Type checks are memory heavy, so two at a time.
     concurrency = 2
 }
 tasks = tasks.filter(Boolean)
