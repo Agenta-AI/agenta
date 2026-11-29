@@ -14,20 +14,7 @@ import {
     type CreatedSkill,
     type ImportedSkill,
 } from "@agenta/skills-ui"
-import {
-    Alert,
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-    Button,
-    IconTile,
-    LoadingButton,
-} from "@agenta/ui/ui"
+import {Alert, Button, IconTile, LoadingButton} from "@agenta/ui/ui"
 import {GithubLogo} from "@phosphor-icons/react"
 import {useAtom} from "jotai"
 import Link from "next/link"
@@ -35,6 +22,7 @@ import {useRouter} from "next/router"
 
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {PageLayout} from "../page-layout/PageLayout"
+import {ConfirmModalDialog} from "../settings/ConfirmModalDialog"
 
 import {pendingSkillUploadAtom} from "./pendingSkillUpload"
 import {skillPageHref, skillsListHref} from "./skillRoutes"
@@ -286,53 +274,7 @@ export const SkillCreateScreen = ({
                     {body}
                 </div>
             </PageLayout>
-            <AlertDialog
-                open={Boolean(confirmDialog.request)}
-                onOpenChange={(next) => {
-                    if (!next && !confirmDialog.pending) confirmDialog.close()
-                }}
-            >
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>{confirmDialog.request?.title ?? ""}</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {confirmDialog.request?.message ?? ""}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    {confirmDialog.error ? (
-                        <p className="m-0 text-body text-destructive">{confirmDialog.error}</p>
-                    ) : null}
-                    <AlertDialogFooter>
-                        <AlertDialogCancel asChild>
-                            <Button
-                                variant="outline"
-                                onClick={confirmDialog.close}
-                                disabled={confirmDialog.pending}
-                            >
-                                {confirmDialog.request?.cancelText ?? t("common.cancel")}
-                            </Button>
-                        </AlertDialogCancel>
-                        <AlertDialogAction asChild>
-                            <Button
-                                variant={
-                                    confirmDialog.request?.danger === false
-                                        ? "default"
-                                        : "destructive"
-                                }
-                                disabled={confirmDialog.pending}
-                                onClick={(event) => {
-                                    event.preventDefault()
-                                    void confirmDialog.runConfirm()
-                                }}
-                            >
-                                {confirmDialog.pending
-                                    ? t("common.working")
-                                    : (confirmDialog.request?.okText ?? t("common.confirm"))}
-                            </Button>
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmModalDialog dialog={confirmDialog} />
         </>
     )
 }

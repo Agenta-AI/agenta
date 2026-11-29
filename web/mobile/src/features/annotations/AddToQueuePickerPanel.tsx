@@ -12,7 +12,7 @@ export interface PickerQueue {
     updated: string
 }
 
-export interface AddToQueuePickerPanelProps {
+interface AddToQueuePickerPanelProps {
     queues: PickerQueue[]
     status: "loading" | "error" | "ready"
     search: string

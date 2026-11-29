@@ -1,7 +1,7 @@
 import {createContext} from "react"
 
 /** What the conversation lets a change result row do (task 26.1). */
-export interface ChangeResultHost {
+interface ChangeResultHost {
     /** The reader cannot send here: no Revert and no Try again. */
     readOnly: boolean
     /** Sends a message as the person, as the composer does; absent while the composer cannot. */

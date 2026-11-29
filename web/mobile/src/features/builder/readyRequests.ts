@@ -7,7 +7,7 @@ type PanelKey = CatalogKey<typeof builderPanelCatalog>
  * A ready request of a new chat in the panel: its title, the line under it and the request it
  * puts in the composer. The request names the agent of the panel as `{{agent}}`.
  */
-export interface ReadyRequest {
+interface ReadyRequest {
     title: PanelKey
     line: PanelKey
     request: PanelKey

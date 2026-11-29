@@ -8,7 +8,7 @@ import {ChatRow} from "./ChatRow"
 import type {BuilderChatRow} from "./useBuilderChatList"
 
 /** Rows under "Recent chats". */
-export const RECENT_CHATS = 3
+const RECENT_CHATS = 3
 
 /**
  * "Recent chats" under a new chat: the three newest chats about this agent, and "View all". No

@@ -10,7 +10,7 @@ import {
     slugFromName,
     validateHumanEvaluator,
     type HumanEvaluatorDraft,
-} from "./humanEvaluatorForm"
+} from "./humanEvaluatorDraft"
 
 /** The human evaluator create and edit form; in edit mode the name and slug stay fixed. */
 export const HumanEvaluatorForm = ({

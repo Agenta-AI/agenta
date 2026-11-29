@@ -19,7 +19,7 @@ const RunErrorProviderDrawer = dynamic(
 )
 
 /** Where a way out leads: a surface opened over the chat, the provider's own site, or a route. */
-export type RunErrorRecoveryTarget =
+type RunErrorRecoveryTarget =
     | {kind: "providers"; providerKind?: string}
     | {kind: "buy-credits"}
     | {kind: "plans"}

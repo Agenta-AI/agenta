@@ -6,7 +6,7 @@ import type {ListTableGroup, ListTableView} from "@agenta/ui/list-table"
 // Grouping and filtering for the skills list; search runs server-side in the query.
 
 /** `all` is every source, `project` the unsourced skills; anything else is a repository. */
-export type SkillSourceFilter = string
+type SkillSourceFilter = string
 export type SkillUsedByFilter = "any" | "used" | "unused"
 export type SkillGrouping = "source" | "none"
 

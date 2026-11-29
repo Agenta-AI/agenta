@@ -2,7 +2,7 @@ import {PageBackBar} from "../page-layout/PageBackBar"
 import {PageBackControl, type PageBack} from "../page-layout/PageBackControl"
 
 /** The form's own column: 16px gutters on a phone, 32px from `sm`, the page frame's. */
-export const AUTOMATION_COLUMN = "mx-auto box-border w-full max-w-content-md px-4 sm:px-8"
+const AUTOMATION_COLUMN = "mx-auto box-border w-full max-w-content-md px-4 sm:px-8"
 
 /**
  * The top of an automation's page. Below `lg` it is the inside page's bar: Back to the parent,

@@ -19,7 +19,7 @@ export interface HeroRenderer {
     dispose(): void
 }
 
-export interface HeroEngineOptions {
+interface HeroEngineOptions {
     state: HeroState
     createRenderer: (canvas: HTMLCanvasElement) => HeroRenderer | null
     /** Called with true when the renderer is missing or lost, and false when it works again. */

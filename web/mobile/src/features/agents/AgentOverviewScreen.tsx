@@ -133,7 +133,6 @@ export const AgentOverviewScreen = ({
                     >
                         <AgentOverviewBody
                             agentId={agentId}
-                            agentName={name}
                             base={base}
                             agentNames={agentNames}
                             channels={

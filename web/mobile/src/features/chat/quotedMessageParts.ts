@@ -1,6 +1,6 @@
 import {splitQuotedMessage, type QuotedExcerpt} from "@agenta/shared/quotes"
 
-export type QuotedMessagePart = {kind: "quote"; quote: QuotedExcerpt} | {kind: "text"; text: string}
+type QuotedMessagePart = {kind: "quote"; quote: QuotedExcerpt} | {kind: "text"; text: string}
 
 /** A sent message in reading order: each quote, the note under it, then the message itself. */
 export const quotedMessageParts = (markdown: string): QuotedMessagePart[] => {

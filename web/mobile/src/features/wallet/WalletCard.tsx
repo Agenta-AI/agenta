@@ -26,7 +26,7 @@ const STATUS_DOT = {
     error: "bg-destructive",
 } as const
 
-export interface WalletCardProps {
+interface WalletCardProps {
     /** Spendable balance in micro-USD; `null` shows `emptyHint` in its place. */
     balanceMusd: number | null
     /** Shown when there is no balance to report. */

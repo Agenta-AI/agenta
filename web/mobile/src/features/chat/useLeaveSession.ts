@@ -13,7 +13,7 @@ import Router, {useRouter} from "next/router"
 import {startBlankSession} from "./useStartBlankSession"
 
 /** The session a verb removed, and the agent whose rail it sat in. */
-export interface LeaveSessionTarget {
+interface LeaveSessionTarget {
     sessionId: string
     appId: string | null
 }

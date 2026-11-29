@@ -26,7 +26,7 @@
  * the desktop's bounded waits (`buildRequestWithinDeadline`, and the build-kit wait in
  * `useFirstRunSeed`): wait for the thing you need, but never without end.
  */
-export type PendingTaskDecision =
+type PendingTaskDecision =
     /** Keep the task parked; a later render decides again. */
     | "hold"
     /** Send it now. */

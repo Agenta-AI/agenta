@@ -12,7 +12,7 @@ import {EndpointsSkeleton} from "./states/EndpointsSkeleton"
 
 export type EndpointsViewState = "loading" | "error" | "pickApp" | "noVariants" | "ready"
 
-export interface EndpointsViewProps {
+interface EndpointsViewProps {
     state: EndpointsViewState
     apps: readonly EndpointApp[]
     appId: string | null

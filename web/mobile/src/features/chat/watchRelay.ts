@@ -15,7 +15,7 @@ export const watchAwarePollMs = (baseMs: number, connected: boolean): number =>
     connected && baseMs > 0 ? 30_000 : baseMs
 
 /** Backoff bounds for a fatal (CLOSED) EventSource — see `watchRetryDelayMs`. */
-export const WATCH_RETRY_BASE_MS = 1_000
+const WATCH_RETRY_BASE_MS = 1_000
 export const WATCH_RETRY_MAX_MS = 30_000
 
 /**

@@ -39,7 +39,7 @@ const matchProvider = (value: string, search: string, keywords: string[] = []) =
         ? 1
         : 0
 
-export interface SavedKey {
+interface SavedKey {
     provider: string
     last4: string
     connectionId: string | null

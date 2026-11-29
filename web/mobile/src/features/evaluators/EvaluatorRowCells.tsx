@@ -1,25 +1,17 @@
 import {UserAuthorLabel} from "@agenta/entities/shared/user"
-import {evaluatorTemplatesDataAtom} from "@agenta/entities/workflow"
 import type {EvaluatorCategory} from "@agenta/entities/workflow"
 import {WorkflowTypeTag} from "@agenta/entity-ui/workflow"
 import {cn} from "@agenta/ui/styles"
 import {Spinner} from "@agenta/ui/ui"
 import {CaretRight} from "@phosphor-icons/react"
-import {useAtomValue} from "jotai"
 
 import {formatDay} from "../archived-apps/archivedAppsView"
 
 import {EvaluatorKeyTags} from "./EvaluatorKeyTags"
 import {EvaluatorRowMenu} from "./EvaluatorRowMenu"
 import type {EvaluatorListRow} from "./evaluatorsView"
+import {EvaluatorTemplateTags} from "./EvaluatorTemplateTags"
 import {useEvaluatorOverviewHref} from "./useEvaluatorOverviewHref"
-
-/** The template categories of an automatic evaluator. Reads the catalog, so only this tab pays. */
-const TemplateTags = ({evaluatorKey}: {evaluatorKey: string | null}) => {
-    const templates = useAtomValue(evaluatorTemplatesDataAtom)
-    const template = evaluatorKey ? templates.find((entry) => entry.key === evaluatorKey) : null
-    return <EvaluatorKeyTags names={template?.categories ?? []} />
-}
 
 const Muted = ({children}: {children: React.ReactNode}) => (
     <span className="block min-w-0 truncate text-label text-muted-foreground">{children}</span>
@@ -109,7 +101,7 @@ export const EvaluatorRowCells = ({
                 </span>
             )}
             {narrow ? null : automatic ? (
-                <TemplateTags evaluatorKey={row.evaluatorKey} />
+                <EvaluatorTemplateTags evaluatorKey={row.evaluatorKey} />
             ) : (
                 <EvaluatorKeyTags names={row.feedbackKeys} />
             )}

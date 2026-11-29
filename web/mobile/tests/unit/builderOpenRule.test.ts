@@ -6,7 +6,7 @@ import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 import {describe, expect, it} from "vitest"
 
 import {chatAge, sessionToOpen} from "@/features/builder/openRule"
-import {READY_REQUESTS} from "@/features/builder/quickActions"
+import {READY_REQUESTS} from "@/features/builder/readyRequests"
 import type {BuilderChatRow} from "@/features/builder/useBuilderChatList"
 
 const NOW = Date.parse("2026-11-20T12:00:00Z")

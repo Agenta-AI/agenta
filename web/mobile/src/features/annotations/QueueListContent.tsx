@@ -20,7 +20,7 @@ import type {QueueKindFilter} from "./useQueueList"
 
 const ALL_TYPES = "all"
 
-export interface QueueListContentProps {
+interface QueueListContentProps {
     rows: SimpleQueueTableRow[]
     /** `/w/:workspace/p/:project` */
     base: string

@@ -7,7 +7,7 @@ import {Input, LoadingButton} from "@agenta/ui/ui"
 
 import {submitNewPasswordDetailed} from "@/lib/auth"
 
-export interface ResetPasswordFormProps {
+interface ResetPasswordFormProps {
     onDone: () => void
     onInvalidLink: () => void
 }

@@ -13,7 +13,7 @@
  * A cached non-empty list short-circuits the hold, so a returning user never waits behind a
  * skeleton for a question that is already answered.
  */
-export type HomeSurface = "loading" | "home"
+type HomeSurface = "loading" | "home"
 
 export interface HomeSurfaceInput {
     /** Agents in the resolved project. */

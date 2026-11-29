@@ -8,7 +8,7 @@ import {
     draftFromEvaluator,
     emptyHumanEvaluatorDraft,
     type HumanEvaluatorDraft,
-} from "./humanEvaluatorForm"
+} from "./humanEvaluatorDraft"
 import {HumanEvaluatorForm} from "./HumanEvaluatorForm"
 import {useSaveHumanEvaluator, type SaveHumanEvaluatorResult} from "./useSaveHumanEvaluator"
 

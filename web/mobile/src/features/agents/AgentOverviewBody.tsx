@@ -31,7 +31,6 @@ import {AgentDriveCard} from "./AgentDriveCard"
  */
 export const AgentOverviewBody = ({
     agentId,
-    agentName,
     base,
     agentNames,
     verbs,
@@ -39,7 +38,6 @@ export const AgentOverviewBody = ({
     channels,
 }: {
     agentId: string
-    agentName: string
     /** `/w/:workspace/p/:project` */
     base: string
     agentNames: ReadonlyMap<string, string>
@@ -93,7 +91,7 @@ export const AgentOverviewBody = ({
             scroll="columns"
             main={
                 <>
-                    <AgentComposer agentId={agentId} agentName={agentName} base={base} />
+                    <AgentComposer agentId={agentId} base={base} />
                     <div className="mt-3 flex min-h-0 flex-1 flex-col">
                         <AgentActivityTabs
                             tab={view.tab}
