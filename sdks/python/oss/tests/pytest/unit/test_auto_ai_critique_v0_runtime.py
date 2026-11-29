@@ -747,7 +747,9 @@ async def test_falls_back_to_the_current_default_judge_model(
         outputs="o",
     )
 
-    mocked_secrets.get_settings.assert_called_once_with(_CURRENT_DEFAULT_JUDGE_MODEL)
+    mocked_secrets.get_settings.assert_called_once_with(
+        _CURRENT_DEFAULT_JUDGE_MODEL, connection=None
+    )
     assert mocked_llm_call.captured["kwargs"]["model"] == _CURRENT_DEFAULT_JUDGE_MODEL
 
 
