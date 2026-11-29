@@ -78,6 +78,36 @@ describe("run details API", () => {
         expect(last).toEqual({scenarios: [scenario("s3")], nextCursor: null})
     })
 
+    it("Scenario pages without windowing continue after the last id of a full page", async () => {
+        // The API answers like the scenarios route today: no windowing, rows after `next` by id.
+        const rows = Array.from({length: 120}, (_, index) =>
+            scenario(`s-${String(index).padStart(3, "0")}`),
+        )
+        postMock.mockImplementation(async (_url, body) => {
+            const {limit, next} = body.windowing
+            const start = next ? rows.findIndex((row) => row.id === next) + 1 : 0
+            return {data: {count: 0, scenarios: rows.slice(start, start + limit)}}
+        })
+
+        const ids: string[] = []
+        let cursor: string | null = null
+        do {
+            const page = await queryEvaluationScenariosPage({
+                projectId: "p1",
+                runId: "run-1",
+                limit: 50,
+                cursor,
+                order: "ascending",
+            })
+            ids.push(...page.scenarios.map((item) => item.id))
+            cursor = page.nextCursor
+        } while (cursor)
+
+        expect(ids).toEqual(rows.map((row) => row.id))
+        expect(postMock).toHaveBeenCalledTimes(3)
+        expect(postMock.mock.calls[1][1].windowing.next).toBe("s-049")
+    })
+
     it("Scenario page query throws when the request fails", async () => {
         postMock.mockRejectedValue(new Error("Request failed with status code 500"))
 
