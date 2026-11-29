@@ -36,7 +36,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: application-unit-tests-${{ github.event.pull_request.number || github.ref_name }}
+  # Each push filters paths against its own previous tip and must finish independently.
+  group: application-unit-tests-${{ github.event_name == 'push' && format('push-{0}', github.run_id) || github.event.pull_request.number || github.ref_name }}
   cancel-in-progress: true
 
 env:
