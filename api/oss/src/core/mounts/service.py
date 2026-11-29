@@ -6,14 +6,26 @@ from posixpath import basename
 from re import sub
 from typing import (
     AsyncIterator,
+    Awaitable,
+    Callable,
     TYPE_CHECKING,
     List,
     Optional,
+    ParamSpec,
     Protocol,
     Tuple,
+    TypeVar,
 )
 from uuid import UUID, uuid4, uuid5, NAMESPACE_DNS
+from xml.etree.ElementTree import ParseError
 
+from aiohttp import (
+    ClientConnectionError,
+    ClientError,
+    ClientPayloadError,
+    ClientResponseError,
+)
+from miniopy_async.error import MinioException, S3Error, ServerError
 import pathspec
 
 if TYPE_CHECKING:
@@ -58,6 +70,7 @@ from oss.src.core.mounts.types import (
     MountProtected,
     MountSlugConflict,
     MountSlugReserved,
+    MountStorageError,
     MountStorageUnavailable,
     organization_storage_prefix,
 )
@@ -80,6 +93,56 @@ _SESSION_CWD_NAME = "cwd"
 # CWD MOUNT ROOT and nowhere else. geesefs degrades the symlink to a plain object of the same name in
 # the cwd store; that object is a runner artifact, never user content.
 _AGENT_FILES_LINK_NAME = "agent-files"
+
+_StoreArgs = ParamSpec("_StoreArgs")
+_StoreResult = TypeVar("_StoreResult")
+
+
+def _is_store_unavailable(error: Exception) -> bool:
+    if isinstance(
+        error,
+        (ConnectionError, TimeoutError, ClientConnectionError, ClientPayloadError),
+    ):
+        return True
+    if isinstance(error, S3Error):
+        if error.code in {
+            "NoSuchBucket",
+            "RequestTimeout",
+            "ServiceUnavailable",
+            "SlowDown",
+        }:
+            return True
+        status = getattr(error.response, "status", 0)
+    elif isinstance(error, ServerError):
+        status = error.status_code
+    elif isinstance(error, ClientResponseError):
+        status = error.status
+    else:
+        return False
+    return status == 429 or status >= 500
+
+
+async def _call_mount_store(
+    operation: Callable[_StoreArgs, Awaitable[_StoreResult]],
+    /,
+    *args: _StoreArgs.args,
+    **kwargs: _StoreArgs.kwargs,
+) -> _StoreResult:
+    """Translate backend I/O errors without replacing existing domain errors."""
+    try:
+        return await operation(*args, **kwargs)
+    except (
+        ConnectionError,
+        TimeoutError,
+        ClientError,
+        MinioException,
+        ParseError,
+    ) as error:
+        if _is_store_unavailable(error):
+            raise MountStorageUnavailable(
+                "Mount storage is temporarily unavailable."
+            ) from error
+        raise MountStorageError() from error
 
 
 def _slugify(value: str) -> str:
@@ -649,7 +712,8 @@ class MountsService:
             workflow_id=workflow_id,
         ):
             base = self._storage_key(mount=mount)
-            objects = await self.mounts_store.list_objects_v2(
+            objects = await _call_mount_store(
+                self.mounts_store.list_objects_v2,
                 bucket=self._bucket(),
                 prefix=base,
             )
@@ -681,7 +745,8 @@ class MountsService:
                     )
                     + "/"
                 )
-                was_created = await self.mounts_store.put_object_if_absent(
+                was_created = await _call_mount_store(
+                    self.mounts_store.put_object_if_absent,
                     bucket=self._bucket(),
                     key=key,
                     body=b"",
@@ -697,7 +762,8 @@ class MountsService:
                     mount=mount,
                     path=item.path,
                 )
-                was_created = await self.mounts_store.put_object_if_absent(
+                was_created = await _call_mount_store(
+                    self.mounts_store.put_object_if_absent,
                     bucket=self._bucket(),
                     key=key,
                     body=item.content,
@@ -762,7 +828,8 @@ class MountsService:
             allow_protected=True,
         )
         key = self._storage_key(mount=mount, path=path)
-        await self.mounts_store.put_object(
+        await _call_mount_store(
+            self.mounts_store.put_object,
             bucket=self._bucket(),
             key=key,
             body=data,
@@ -785,7 +852,9 @@ class MountsService:
             allow_protected=True,
         )
         key = self._storage_key(mount=mount, path=path)
-        return await self.mounts_store.get_object(bucket=self._bucket(), key=key)
+        return await _call_mount_store(
+            self.mounts_store.get_object, bucket=self._bucket(), key=key
+        )
 
     async def delete_attachment_original(
         self,
@@ -804,7 +873,9 @@ class MountsService:
             allow_protected=True,
         )
         key = self._storage_key(mount=mount, path=path)
-        await self.mounts_store.delete_keys(bucket=self._bucket(), keys=[key])
+        await _call_mount_store(
+            self.mounts_store.delete_keys, bucket=self._bucket(), keys=[key]
+        )
 
     async def fetch_mount(
         self,
@@ -1000,7 +1071,8 @@ class MountsService:
         if self.mounts_store is not None and self.bucket:
             for mount in mounts:
                 prefix = self._storage_key(mount=mount)
-                await self.mounts_store.delete_prefix(
+                await _call_mount_store(
+                    self.mounts_store.delete_prefix,
                     bucket=self.bucket,
                     prefix=prefix,
                 )
@@ -1102,7 +1174,8 @@ class MountsService:
         # `[<namespace>/]<storage_prefix>` — the durable prefix, slug-independent (no trailing slash).
         prefix = self._storage_key(mount=mount).rstrip("/")
 
-        creds = await self.mounts_store.sign_temp_credentials(
+        creds = await _call_mount_store(
+            self.mounts_store.sign_temp_credentials,
             bucket=bucket,
             prefix=prefix,
             duration_seconds=env.mounts.credentials_ttl_seconds,
@@ -1143,11 +1216,15 @@ class MountsService:
             ):
                 continue  # this .gitignore is itself inside an ignored/plumbing directory
             try:
-                raw = await self.mounts_store.get_object(bucket=self._bucket(), key=key)
+                raw = await _call_mount_store(
+                    self.mounts_store.get_object, bucket=self._bucket(), key=key
+                )
                 spec = pathspec.PathSpec.from_lines(
                     "gitwildmatch", raw.decode("utf-8", "ignore").splitlines()
                 )
                 specs.append((dir_rel, spec))
+            except MountStorageError:
+                raise
             except Exception:  # noqa: BLE001 - a bad .gitignore must never fail the listing
                 continue
         return specs
@@ -1168,13 +1245,17 @@ class MountsService:
             ):
                 return None
             try:
-                raw = await self.mounts_store.get_object(bucket=self._bucket(), key=key)
+                raw = await _call_mount_store(
+                    self.mounts_store.get_object, bucket=self._bucket(), key=key
+                )
                 return (
                     dir_rel,
                     pathspec.PathSpec.from_lines(
                         "gitwildmatch", raw.decode("utf-8", "ignore").splitlines()
                     ),
                 )
+            except MountStorageError:
+                raise
             except Exception:  # noqa: BLE001
                 return None
 
@@ -1214,8 +1295,8 @@ class MountsService:
 
         async def _shallow(prefix: str):
             async with semaphore:
-                return await self.mounts_store.list_objects_shallow(
-                    bucket=bucket, prefix=prefix
+                return await _call_mount_store(
+                    self.mounts_store.list_objects_shallow, bucket=bucket, prefix=prefix
                 )
 
         truncated = False
@@ -1380,8 +1461,10 @@ class MountsService:
                     return True
                 return not (specs and _path_gitignored(rel, is_dir, specs))
 
-            level_files, level_subdirs = await self.mounts_store.list_objects_shallow(
-                bucket=bucket, prefix=list_prefix
+            level_files, level_subdirs = await _call_mount_store(
+                self.mounts_store.list_objects_shallow,
+                bucket=bucket,
+                prefix=list_prefix,
             )
             shallow: List[MountFile] = []
             seen: set[str] = set()
@@ -1417,8 +1500,10 @@ class MountsService:
 
                 async def _count_children(sub_rel: str) -> Tuple[str, int]:
                     async with semaphore:
-                        c_files, c_subs = await self.mounts_store.list_objects_shallow(
-                            bucket=bucket, prefix=f"{mount_base}{sub_rel}/"
+                        c_files, c_subs = await _call_mount_store(
+                            self.mounts_store.list_objects_shallow,
+                            bucket=bucket,
+                            prefix=f"{mount_base}{sub_rel}/",
                         )
                     child_seen: set[str] = set()
                     n = 0
@@ -1482,7 +1567,8 @@ class MountsService:
                 truncated = False
                 start_after: Optional[str] = None
                 while len(store_files) <= cap:
-                    objs, has_more = await self.mounts_store.list_objects_page(
+                    objs, has_more = await _call_mount_store(
+                        self.mounts_store.list_objects_page,
                         bucket=self._bucket(),
                         prefix=list_prefix,
                         start_after=start_after,
@@ -1499,8 +1585,10 @@ class MountsService:
                     store_files = store_files[:cap]
             else:
                 # RAW: every object under the prefix, no pruning (matches the plain-endpoint contract).
-                objects = await self.mounts_store.list_objects_v2(
-                    bucket=self._bucket(), prefix=list_prefix
+                objects = await _call_mount_store(
+                    self.mounts_store.list_objects_v2,
+                    bucket=self._bucket(),
+                    prefix=list_prefix,
                 )
                 store_files = [o for o in objects if not o.key.endswith("/")]
                 specs: List[Tuple[str, "pathspec.PathSpec"]] = []
@@ -1558,8 +1646,8 @@ class MountsService:
 
         # BROWSE view (no order/limit): the whole tree + synthesized folder entries, via the flat
         # listing (it must surface empty-folder markers, and only opens on demand — not on every load).
-        objects = await self.mounts_store.list_objects_v2(
-            bucket=self._bucket(), prefix=list_prefix
+        objects = await _call_mount_store(
+            self.mounts_store.list_objects_v2, bucket=self._bucket(), prefix=list_prefix
         )
         browse_files: List[MountFile] = []
         folders: set[str] = set()
@@ -1617,7 +1705,9 @@ class MountsService:
         mount = await self._resolve_mount(project_id=project_id, mount_id=mount_id)
 
         key = self._storage_key(mount=mount, path=path)
-        return await self.mounts_store.get_object(bucket=self._bucket(), key=key)
+        return await _call_mount_store(
+            self.mounts_store.get_object, bucket=self._bucket(), key=key
+        )
 
     async def stat_file(
         self,
@@ -1631,7 +1721,9 @@ class MountsService:
         mount = await self._resolve_mount(project_id=project_id, mount_id=mount_id)
 
         key = self._storage_key(mount=mount, path=path)
-        return await self.mounts_store.stat_object(bucket=self._bucket(), key=key)
+        return await _call_mount_store(
+            self.mounts_store.stat_object, bucket=self._bucket(), key=key
+        )
 
     async def build_archive_work_list(
         self,
@@ -1669,8 +1761,8 @@ class MountsService:
             # Scope the listing to a folder when `source_path` is set (folder download); the
             # rel path still keeps the folder, so the zip has "<folder>/…" entries.
             list_prefix = f"{mount_base}{src}/" if src else mount_base
-            objects = await self.mounts_store.list_objects_v2(
-                bucket=bucket, prefix=list_prefix
+            objects = await _call_mount_store(
+                self.mounts_store.list_objects_v2, bucket=bucket, prefix=list_prefix
             )
             for obj in objects:
                 if obj.key.endswith("/"):
@@ -1718,7 +1810,9 @@ class MountsService:
             while len(inflight) < max(1, concurrency) and cursor < len(work):
                 zip_path, key, size, mtime = work[cursor]
                 task = asyncio.create_task(
-                    self.mounts_store.get_object(bucket=bucket, key=key)
+                    _call_mount_store(
+                        self.mounts_store.get_object, bucket=bucket, key=key
+                    )
                 )
                 inflight.append((zip_path, size, mtime, task))
                 cursor += 1
@@ -1747,8 +1841,11 @@ class MountsService:
 
         key = self._storage_key(mount=mount, path=path)
         try:
-            body, etag = await self.mounts_store.get_object_with_etag(
-                bucket=self._bucket(), key=key, max_bytes=_TEXT_READ_MAX_BYTES
+            body, etag = await _call_mount_store(
+                self.mounts_store.get_object_with_etag,
+                bucket=self._bucket(),
+                key=key,
+                max_bytes=_TEXT_READ_MAX_BYTES,
             )
         except StoreObjectTooLarge as e:
             raise MountFileTooLarge(max_bytes=e.max_bytes) from e
@@ -1776,7 +1873,8 @@ class MountsService:
 
         key = self._storage_key(mount=mount, path=path)
         try:
-            result = await self.mounts_store.put_object(
+            result = await _call_mount_store(
+                self.mounts_store.put_object,
                 bucket=self._bucket(),
                 key=key,
                 body=content,
@@ -1801,7 +1899,8 @@ class MountsService:
         # is the S3 console convention for an explicit empty folder.
         folder = path.strip("/")
         key = self._storage_key(mount=mount, path=folder) + "/"
-        await self.mounts_store.put_object(
+        await _call_mount_store(
+            self.mounts_store.put_object,
             bucket=self._bucket(),
             key=key,
             body=b"",
@@ -1831,21 +1930,26 @@ class MountsService:
 
         if if_match is not None:
             try:
-                count = await self.mounts_store.delete_object_if_match(
-                    bucket=bucket, key=exact_key, if_match=if_match
+                count = await _call_mount_store(
+                    self.mounts_store.delete_object_if_match,
+                    bucket=bucket,
+                    key=exact_key,
+                    if_match=if_match,
                 )
             except StorePreconditionFailed as e:
                 raise MountPreconditionFailed(etag=e.current_etag) from e
             return MountFileDeleted(deleted=path, count=count)
 
-        objects = await self.mounts_store.list_objects_v2(
+        objects = await _call_mount_store(
+            self.mounts_store.list_objects_v2,
             bucket=bucket,
             prefix=folder_prefix,
         )
         keys = [obj.key for obj in objects]
 
         # The exact file (or the folder marker) may also exist alongside contents.
-        single = await self.mounts_store.list_objects_v2(
+        single = await _call_mount_store(
+            self.mounts_store.list_objects_v2,
             bucket=bucket,
             prefix=exact_key,
         )
@@ -1856,7 +1960,8 @@ class MountsService:
         if not unique_keys:
             raise MountFileNotFound()
 
-        count = await self.mounts_store.delete_keys(
+        count = await _call_mount_store(
+            self.mounts_store.delete_keys,
             bucket=bucket,
             keys=unique_keys,
         )

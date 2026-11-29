@@ -8,12 +8,15 @@
 - No header: unconditional, exactly as before.
 """
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
+from aiohttp import ServerDisconnectedError
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
+from miniopy_async.error import S3Error
 
 from oss.src.apis.fastapi.mounts.router import MountsRouter
 from oss.src.core.mounts.service import MountsService
@@ -62,6 +65,58 @@ def _put(client, base, path, body, **headers):
 
 def _conflict(etag):
     return {"detail": {"code": "conflict", "etag": etag}}
+
+
+def _s3_error(code, status):
+    return S3Error(
+        code, "internal store detail", None, None, None, SimpleNamespace(status=status)
+    )
+
+
+@pytest.mark.usefixtures("allow_access")
+class TestStoreFailures:
+    def test_read_returns_503_when_the_store_disconnects(self, monkeypatch):
+        monkeypatch.setattr(
+            FakeMountStorage,
+            "get_object_with_etag",
+            AsyncMock(side_effect=ServerDisconnectedError()),
+        )
+        client, base = _client()
+
+        response = client.get(f"{base}?read=notes.txt")
+
+        assert response.status_code == 503
+        assert response.json() == {
+            "detail": "Mount storage is temporarily unavailable."
+        }
+
+    def test_list_returns_503_when_the_store_is_throttled(self, monkeypatch):
+        monkeypatch.setattr(
+            FakeMountStorage,
+            "list_objects_v2",
+            AsyncMock(side_effect=_s3_error("SlowDown", 503)),
+        )
+        client, base = _client()
+
+        response = client.get(base)
+
+        assert response.status_code == 503
+        assert response.json() == {
+            "detail": "Mount storage is temporarily unavailable."
+        }
+
+    def test_write_returns_502_when_the_store_rejects_it(self, monkeypatch):
+        monkeypatch.setattr(
+            FakeMountStorage,
+            "put_object",
+            AsyncMock(side_effect=_s3_error("AccessDenied", 403)),
+        )
+        client, base = _client()
+
+        response = _put(client, base, "notes.txt", b"data")
+
+        assert response.status_code == 502
+        assert response.json() == {"detail": "Mount storage request failed."}
 
 
 @pytest.mark.usefixtures("allow_access")

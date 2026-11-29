@@ -13,7 +13,11 @@ from oss.src.core.agent_templates.exceptions import (
     TemplateSourceUnavailable,
     TemplateWorkflowCreationFailed,
 )
-from oss.src.core.mounts.types import MountPathInvalid, MountStorageUnavailable
+from oss.src.core.mounts.types import (
+    MountPathInvalid,
+    MountStorageError,
+    MountStorageUnavailable,
+)
 from oss.src.core.sessions.inputs.types import (
     SessionInputIdempotencyConflict,
     SessionInputKeyReserved,
@@ -149,12 +153,17 @@ def template_load_error_response(
             retryable=True,
             details=exc.details,
         )
-    if isinstance(exc, MountStorageUnavailable):
+    if isinstance(exc, MountStorageError):
+        retryable = isinstance(exc, MountStorageUnavailable)
         return _response(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            status_code=(
+                status.HTTP_503_SERVICE_UNAVAILABLE
+                if retryable
+                else status.HTTP_502_BAD_GATEWAY
+            ),
             code="template_load_incomplete",
             message="The template workspace could not be stored.",
-            retryable=True,
+            retryable=retryable,
         )
     if isinstance(exc, MountPathInvalid):
         return _response(
