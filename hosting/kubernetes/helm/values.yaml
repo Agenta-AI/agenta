@@ -354,6 +354,13 @@ redisDurable:
 #                              # itself defaults to 127.0.0.1, which the kubelet cannot reach, so
 #                              # the health probes fail forever and the pod never becomes ready.
 #   liveFrames: true           # AGENTA_RUNNER_LIVE_FRAMES; set false to disable live-frame relay
+#   resources:                 # Example for local sessions. The chart sets no default.
+#     requests:
+#       cpu: "1"
+#       memory: 2Gi
+#     limits:
+#       cpu: "2"
+#       memory: 4Gi
 #   replicas: 1                # default 1. More than 1 needs remote sandbox providers only: the
 #                              # render fails when providers.enabled lists local. With only remote
 #                              # providers the runner rolls out RollingUpdate (maxSurge 1,

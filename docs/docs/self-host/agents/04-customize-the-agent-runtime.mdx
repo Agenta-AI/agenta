@@ -197,8 +197,16 @@ writable by any of them. See
 
 ### Container resources
 
-Local runs share the CPU and memory of the runner container. Set limits on the `runner` service in
-a Compose override, then recreate it:
+Local sandboxes and their harness processes share the runner container's memory. Size the limit
+for the peak number of active sessions in that container.
+
+In [release-candidate testing for v0.122.4](https://github.com/Agenta-AI/agenta/issues/7441), the
+local runner used 178 to 313 MiB at idle. It peaked at 465 MiB with one Pi session and 890 MiB with
+two concurrent sessions, one of which used a browser. With three sessions, Kubernetes killed the
+runner at its 1 GiB limit. Memory use depends on the work each session does. Measure peak usage
+with your own workload and increase the limit if it leaves too little room for more sessions.
+
+For Compose, set a memory limit on the `runner` service in an override, then recreate it:
 
 ```yaml
 services:
@@ -210,7 +218,8 @@ services:
           memory: 4G
 ```
 
-For Helm, set them in your values file:
+For Helm, set the memory request and limit in your values file. The chart leaves
+`agentRunner.resources` unset by default:
 
 ```yaml
 agentRunner:
