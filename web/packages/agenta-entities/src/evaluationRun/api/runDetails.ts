@@ -71,7 +71,11 @@ export async function queryEvaluationScenariosPage({
         {params: {project_id: projectId}},
     )
     const page = parseOrThrow(scenariosPageResponseSchema, response?.data, "scenarios")
-    return {scenarios: page.scenarios, nextCursor: page.windowing?.next ?? null}
+    // The route returns no windowing today. Scenarios are read in id order (UUID v7), so a full
+    // page continues after its last id; a short page is the last one.
+    const last = page.scenarios.at(-1)
+    const fallback = last && page.scenarios.length >= limit ? last.id : null
+    return {scenarios: page.scenarios, nextCursor: page.windowing?.next ?? fallback}
 }
 
 /**
