@@ -1,3 +1,5 @@
+# Hooks without `stages` run on commit only.
+default_stages: [pre-commit]
 repos:
   - repo: local
     hooks:
@@ -7,24 +9,46 @@ repos:
         language: system
         types: [python]
         exclude: ^clients/
+      - id: ruff-format-check
+        name: ruff format --check
+        entry: ruff format --check
+        language: system
+        types: [python]
+        exclude: ^clients/
+        stages: [pre-push]
       - id: ruff-check
         name: ruff check
         entry: ruff check
         language: system
         types: [python]
         exclude: ^clients/
+        stages: [pre-commit, pre-push]
+      # Prettier and ESLint get only the changed files: staged on commit, pushed commits on push.
       - id: prettier-format
-        name: prettier --write (web)
-        entry: bash -c 'cd web && pnpm exec prettier --write --cache --log-level warn "**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts,mdx}" --ignore-path ./.prettierignore --ignore-path ./ee/.gitignore --ignore-path ./oss/.gitignore'
+        name: prettier --write (web, changed files)
+        entry: bash -c 'cd web && pnpm exec prettier --write --cache --log-level warn --ignore-path ./.prettierignore --ignore-path ./ee/.gitignore --ignore-path ./oss/.gitignore -- "${@#web/}"' --
         language: system
         files: ^web/(?!packages/agenta-api-client/).*\.(js|jsx|cjs|mjs|ts|tsx|cts|mts|mdx)$
-        pass_filenames: false
-      - id: turbo-lint
-        name: turbo lint (web)
-        entry: bash -c 'cd web && if [ "$(sysctl -in hw.optional.arm64 2>/dev/null || echo 0)" = "1" ] && [ "$(node -p "process.arch")" = "x64" ]; then arch -arm64 pnpm exec turbo run lint; else pnpm exec turbo run lint; fi'
+      - id: prettier-check
+        name: prettier --check (web, changed files)
+        entry: bash -c 'cd web && pnpm exec prettier --check --cache --log-level warn --ignore-path ./.prettierignore --ignore-path ./ee/.gitignore --ignore-path ./oss/.gitignore -- "${@#web/}"' --
         language: system
-        files: ^web/.*\.(js|jsx|cjs|mjs|ts|tsx|cts|mts|mdx)$
-        pass_filenames: false
+        files: ^web/(?!packages/agenta-api-client/).*\.(js|jsx|cjs|mjs|ts|tsx|cts|mts|mdx)$
+        stages: [pre-push]
+      - id: web-lint
+        name: eslint (web, changed packages)
+        entry: node web/scripts/hooks/check-changed.mjs lint
+        language: system
+        files: ^web/(.*\.(js|jsx|cjs|mjs|ts|tsx|cts|mts|mdx)|DESIGN\.md)$
+        require_serial: true
+        stages: [pre-commit, pre-push]
+      - id: web-types
+        name: types:check (web, changed packages)
+        entry: node web/scripts/hooks/check-changed.mjs types
+        language: system
+        files: ^web/.*\.(ts|tsx|cts|mts)$
+        require_serial: true
+        stages: [pre-push]
       - id: check-office-viewers
         name: check office viewer bundles (web)
         entry: bash -c 'cd web/packages/agenta-entity-ui && node scripts/build-office-viewers.mjs --check'
@@ -37,8 +61,9 @@ repos:
         language: system
         pass_filenames: false
       - id: gitleaks-pre-push
-        name: gitleaks git (pre-push, scan diff)
-        entry: bash -c 'gitleaks --config .gitleaks.toml --exit-code 1 --verbose git --log-opts "$(git merge-base HEAD "origin/$(git rev-parse --abbrev-ref HEAD)" 2>/dev/null || git merge-base HEAD origin/main)..HEAD"'
+        name: gitleaks git (pre-push, pushed commits)
+        # pre-commit sets PRE_COMMIT_FROM_REF/TO_REF to the pushed range; HEAD is wrong when GitButler pushes a lane.
+        entry: bash -c 'range="${PRE_COMMIT_FROM_REF:+$PRE_COMMIT_FROM_REF..$PRE_COMMIT_TO_REF}"; [ -n "$range" ] || range="$(git merge-base HEAD "origin/$(git rev-parse --abbrev-ref HEAD)" 2>/dev/null || git merge-base HEAD origin/main)..HEAD"; gitleaks --config .gitleaks.toml --exit-code 1 --verbose git --log-opts "$range"'
         language: system
         stages: [pre-push]
         pass_filenames: false
