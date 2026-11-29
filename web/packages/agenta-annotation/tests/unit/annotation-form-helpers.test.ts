@@ -43,7 +43,7 @@ vi.mock("@agenta/entities/simpleQueue", () => ({
 }))
 
 vi.mock("@agenta/entities/trace", () => ({
-    fetchPreviewTrace: vi.fn(),
+    resolveTraceLinkSpanId: vi.fn(),
 }))
 
 vi.mock("@agenta/shared/api", () => ({

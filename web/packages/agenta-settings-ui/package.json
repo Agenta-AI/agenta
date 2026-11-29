@@ -17,7 +17,8 @@
     },
     "exports": {
         ".": "./src/index.ts",
-        "./channel-icons": "./src/channels/icons.tsx"
+        "./channel-icons": "./src/channels/icons.tsx",
+        "./code-block": "./src/channels/CodeBlock.tsx"
     },
     "dependencies": {
         "@agenta/entities": "workspace:../agenta-entities",

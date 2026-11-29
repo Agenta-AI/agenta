@@ -19,7 +19,9 @@ import {useRouter} from "next/router"
 import {alignComparedRow} from "../compare/scenarios/alignComparedRow"
 import {CompareRowRun} from "../compare/scenarios/CompareRowRun"
 import {useComparedScenarios} from "../compare/scenarios/useComparedScenarios"
+import {useCompareOrder} from "../compare/useCompareOrder"
 import {rowNounKey} from "../focus/scenarioNoun"
+import {useRunReviews} from "../focus/useRunReviews"
 
 import {ScenarioAnnotateButton} from "./ScenarioAnnotateButton"
 import {ScenarioCard} from "./ScenarioCard"
@@ -121,6 +123,14 @@ export const ScenariosTab = ({
         parseScenarioView,
         DEFAULT_SCENARIO_VIEW,
     )
+    const {reviews} = useRunReviews(runId)
+    const reviewCounts = useMemo(() => {
+        if (reviews.length === 0) return null
+        const counts = new Map<string, number>()
+        for (const {scenarioId} of reviews)
+            counts.set(scenarioId, (counts.get(scenarioId) ?? 0) + 1)
+        return counts
+    }, [reviews])
     const filter = useScenarioFilter({
         runId,
         schema: scenarios.schema,
@@ -196,6 +206,7 @@ export const ScenariosTab = ({
     )
 
     const comparing = compareIds.length > 0
+    const {slotOf} = useCompareOrder(runId, compareIds)
     const compared = useComparedScenarios(
         compareIds,
         Math.max(1, Math.ceil(rows.length / SCENARIOS_PAGE_SIZE)),
@@ -420,6 +431,7 @@ export const ScenariosTab = ({
                         metrics={visible.metrics}
                         view={view}
                         comparing={comparing}
+                        slotOf={slotOf}
                         isHumanRun={isHumanRun}
                         sort={sort}
                         fieldLabel={fieldLabel}
@@ -433,6 +445,7 @@ export const ScenariosTab = ({
                         onOpen={openRow}
                         onAnnotate={onAnnotate}
                         onRetry={scenarios.retryValues}
+                        reviewCounts={reviewCounts}
                         onLoadMore={
                             scenarios.hasMore &&
                             !scenarios.isFetchingMore &&
@@ -458,7 +471,7 @@ export const ScenariosTab = ({
                     renderCard={(entry) => (
                         <>
                             {comparing ? (
-                                <CompareRowRun slot={entry.slot} name={entry.runName} />
+                                <CompareRowRun slot={slotOf(entry.runId)} name={entry.runName} />
                             ) : null}
                             {entry.row ? (
                                 <ScenarioCard

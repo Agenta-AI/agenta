@@ -1,0 +1,6 @@
+{
+    "runsOutside": "Dieser Evaluator läuft außerhalb von Agenta, in Ihrem eigenen Code. Agenta speichert seine Ergebnisse.",
+    "outputFields": "Ausgabefelder",
+    "noOutputFields": "Dieser Evaluator nennt keine Ausgabefelder.",
+    "judgeQuestion": "Frage an den Bewerter"
+}

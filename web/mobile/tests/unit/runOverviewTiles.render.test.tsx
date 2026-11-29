@@ -5,6 +5,7 @@ import type {EvaluationMetric, RunReferences} from "@agenta/entities/evaluationR
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
+import type {RunReview} from "@/features/evaluation-run/focus/useRunReviews"
 import {RunOverviewView} from "@/features/evaluation-run/overview/RunOverviewView"
 import type {
     OverviewMetric,
@@ -40,6 +41,7 @@ beforeEach(() => {
 afterEach(() => {
     act(() => root.unmount())
     host.remove()
+    vi.unstubAllGlobals()
 })
 
 const references = (stepKeys: string[]): RunReferences => ({
@@ -53,6 +55,7 @@ const references = (stepKeys: string[]): RunReferences => ({
         revisionId: null,
         slug: stepKey,
         stepKey,
+        origin: "auto",
     })),
     queries: [],
 })
@@ -70,8 +73,10 @@ const view = ({
     scenarioMetrics = {status: "unavailable"},
     status = "success",
     kind = "auto",
+    reviews,
 }: {
     metrics: OverviewMetric[]
+    reviews?: RunReview[]
     stepKeys?: string[]
     scenarioMetrics?: ScenarioMetricsState
     status?: string
@@ -91,6 +96,7 @@ const view = ({
             variant: null,
         },
         scenarioMetrics,
+        reviews,
     })
 
 const tile = (id: string) => host.querySelector(`[data-testid="tile-${id}"]`)?.textContent
@@ -146,13 +152,126 @@ describe("run overview tiles", () => {
         expect(tile("testCases")).toBe("Test cases9all finished")
         expect(tile("passed")).toBe("Passed50%1 of 2 test cases3 of 4 assertions true")
         expect(tile("cost")).toBe("Cost$0.021per case, average")
-        expect(tile("errors")).toBe("Errors2total")
+        // The rows show no failed test case: the 2 trace errors were recovered from.
+        expect(tile("errors")).toBe("Errors0total")
+    })
+
+    it("Saved reviews add the Evaluator agreement tile; with none it is not shown", () => {
+        render(view({metrics: INVOCATION}))
+        expect(tile("agreement")).toBeUndefined()
+        const reviews: RunReview[] = [
+            ...Array.from({length: 18}, (_, index) => ({
+                scenarioId: `s${index}`,
+                judge: "short-to-read",
+                verdict: "agree" as const,
+            })),
+            ...Array.from({length: 4}, (_, index) => ({
+                scenarioId: `s${index}`,
+                judge: "low-effort",
+                verdict: "disagree" as const,
+            })),
+        ]
+        render(view({metrics: INVOCATION, reviews}))
+        expect(tile("agreement")).toBe("Evaluator agreement18 of 224 disagreements on low-effort")
     })
 
     it("A run with no binary metric has no Passed tile", () => {
         render(view({metrics: [evaluatorMetric("attributes.ag.data.outputs.score", NUMERIC)]}))
         expect(tile("passed")).toBeUndefined()
         expect(host.querySelectorAll("[data-testid^='tile-']")).toHaveLength(5)
+    })
+
+    it("Test cases that did not run, and no evaluator failure, show no alert", () => {
+        render(
+            view({
+                metrics: [
+                    evaluatorMetric("attributes.ag.data.outputs.success", BOOLEAN),
+                    {...invocationMetric("duration", {mean: 1, count: 2}), stepKey: "app"},
+                ],
+                scenarioMetrics: {
+                    status: "ready",
+                    rows: [binaryRow("s1", {success: true}), binaryRow("s2", {})],
+                    failedSteps: [{scenarioId: "s2", stepKey: "app"}],
+                },
+            }),
+        )
+        expect(host.querySelector('[role="alert"]')).toBeNull()
+        expect(tile("testCases")).toBe("Test cases1 of 21 did not run")
+    })
+
+    it("On touch, a tap on the did not run line opens the explanation in a popover", () => {
+        vi.stubGlobal("matchMedia", (query: string) => ({
+            matches: query === "(pointer: coarse)",
+            addEventListener() {},
+            removeEventListener() {},
+        }))
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe() {}
+                unobserve() {}
+                disconnect() {}
+            },
+        )
+        render(
+            view({
+                metrics: [
+                    evaluatorMetric("attributes.ag.data.outputs.success", BOOLEAN),
+                    {...invocationMetric("duration", {mean: 1, count: 2}), stepKey: "app"},
+                ],
+                scenarioMetrics: {
+                    status: "ready",
+                    rows: [binaryRow("s1", {success: true}), binaryRow("s2", {})],
+                    failedSteps: [{scenarioId: "s2", stepKey: "app"}],
+                },
+            }),
+        )
+        const line = host.querySelector<HTMLButtonElement>('[data-testid="tile-testCases"] button')!
+        expect(line.textContent).toBe("1 did not run")
+        // The kit Button, not a raw <button> (design ratchet CONS-03).
+        expect(line.dataset.variant).toBe("ghost")
+        act(() => line.click())
+        expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+            "1 of 2 test cases did not run, because the application returned an error.",
+        )
+    })
+
+    it("The did not run explanation groups the total's digits", () => {
+        vi.stubGlobal("matchMedia", (query: string) => ({
+            matches: query === "(pointer: coarse)",
+            addEventListener() {},
+            removeEventListener() {},
+        }))
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe() {}
+                unobserve() {}
+                disconnect() {}
+            },
+        )
+        render(
+            view({
+                metrics: [evaluatorMetric("attributes.ag.data.outputs.success", BOOLEAN)],
+                scenarioMetrics: {
+                    status: "ready",
+                    rows: [binaryRow("s1", {success: true})],
+                    failedSteps: [
+                        {scenarioId: "s2", stepKey: "app"},
+                        ...Array.from({length: 999}, (_, i) => ({
+                            scenarioId: `x${i}`,
+                            stepKey: "app",
+                        })),
+                    ],
+                },
+            }),
+        )
+        act(() =>
+            host.querySelector<HTMLButtonElement>('[data-testid="tile-testCases"] button')!.click(),
+        )
+        expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+            "1000 of 1,001 test cases did not run",
+        )
     })
 
     it("Without per-test-case rows the Passed tile shows a dash and the assertions line", () => {
@@ -175,7 +294,7 @@ describe("run overview tiles", () => {
         expect(tile("cost")).toBe("Cost—per trace, average")
     })
 
-    it("Failed test cases show the alert, the ran count and the no result part of a cell", () => {
+    it("Failed test cases show the evaluator alert, the ran count and the no result part of a cell", () => {
         render(
             view({
                 metrics: [
@@ -197,16 +316,36 @@ describe("run overview tiles", () => {
                 },
             }),
         )
+        // Test cases that did not run are told by the tile, not by the alert.
         const alert = host.querySelector('[role="alert"]')?.textContent ?? ""
         expect(alert).toContain(
-            "1 of 3 test cases did not run, because the application returned an error.",
+            "1 test case has no result from one evaluator, because the evaluator failed.",
         )
-        expect(alert).toContain(
-            "1 more test case has no result from one evaluator, because the evaluator failed.",
-        )
-        expect(alert).toContain("A test case that did not run counts as neither passed nor failed.")
+        expect(alert).toContain("The numbers below count only the results that exist.")
+        expect(alert).not.toContain("did not run")
         expect(host.querySelector('[role="alert"] a')?.textContent).toBe("Show test cases")
         expect(tile("testCases")).toBe("Test cases2 of 31 did not run")
+        const notRun = host.querySelector<HTMLElement>(
+            '[data-testid="tile-testCases"] [tabindex="0"]',
+        )!
+        expect(notRun.className).toContain("decoration-dotted")
+        // The tooltip content measures itself; jsdom has no ResizeObserver.
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                observe() {}
+                unobserve() {}
+                disconnect() {}
+            },
+        )
+        act(() => notRun.focus())
+        const tooltip = document.querySelector('[role="tooltip"]')?.textContent ?? ""
+        expect(tooltip).toContain(
+            "1 of 3 test cases did not run, because the application returned an error.",
+        )
+        expect(tooltip).toContain(
+            "A test case that did not run counts as neither passed nor failed.",
+        )
         expect(tile("passed")).toContain("1 of 1 that ran")
         expect(tile("errors")).toBe("Errors21 runs, 1 evaluator")
         expect(host.textContent).toContain("3 of 4, 1 no result")
