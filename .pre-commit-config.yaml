@@ -34,10 +34,11 @@ repos:
         require_serial: true
       - id: i18n-check
         name: i18n catalogs (changed locale files)
-        entry: bash -c 'cd web/packages/agenta-i18n && node scripts/check.ts'
+        # Uses git diff, not the file list, so a push that only deletes a locale or script file still runs it.
+        entry: bash -c 'range="${PRE_COMMIT_FROM_REF:+$PRE_COMMIT_FROM_REF..$PRE_COMMIT_TO_REF}"; [ -z "$range" ] || [ -n "$(git diff --name-only "$range" -- web/packages/agenta-i18n/locales web/packages/agenta-i18n/scripts)" ] || exit 0; cd web/packages/agenta-i18n && node scripts/check.ts'
         language: system
-        files: ^web/packages/agenta-i18n/(locales|scripts)/
         pass_filenames: false
+        always_run: true
       - id: gitleaks
         name: gitleaks (pushed commits)
         # pre-commit sets PRE_COMMIT_FROM_REF/TO_REF to the pushed range; HEAD is wrong when GitButler pushes a lane.
