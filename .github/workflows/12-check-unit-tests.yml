@@ -12,6 +12,10 @@ on:
       - 'hosting/kubernetes/helm/**'
       - 'hosting/docker-compose/**'
       - '.github/workflows/12-check-unit-tests.yml'
+  push:
+    branches:
+      - main
+      - 'release/**'
   workflow_dispatch:
     inputs:
       packages:
@@ -41,9 +45,9 @@ env:
 jobs:
 
   detect-web-changes:
-    # Web unit tests take minutes of runner time; skip them on PRs that change no web code.
+    # Web unit tests take minutes of runner time; skip them when no web code changed.
     if: |
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name != 'pull_request' ||
       !github.event.pull_request.draft
     runs-on: ubuntu-latest
     permissions:
@@ -52,11 +56,16 @@ jobs:
     outputs:
       web: ${{ steps.decide.outputs.web }}
     steps:
+      - uses: actions/checkout@v6
+        if: github.event_name == 'push'
+
       - name: Find changed web files
         id: filter
-        if: github.event_name == 'pull_request'
+        if: github.event_name != 'workflow_dispatch'
         uses: dorny/paths-filter@v3
         with:
+          # On a push, compare against the previous tip of the same branch.
+          base: ${{ github.ref }}
           filters: |
             web:
               - 'web/**'
@@ -181,7 +190,7 @@ jobs:
     # lint/build scripts, but nothing in CI type-checked or built it, so a story could
     # break silently. Run the package's own lint and build scripts directly.
     if: |
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name != 'pull_request' ||
       !github.event.pull_request.draft
     runs-on: ubuntu-latest
     permissions:
@@ -238,7 +247,7 @@ jobs:
     # Ensures the office viewer script bundles stay in sync with their source frames.
     # An independent job ensures failures cannot be hidden by unit tests failing in another package.
     if: |
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name != 'pull_request' ||
       !github.event.pull_request.draft
     runs-on: ubuntu-latest
     permissions:
@@ -288,7 +297,7 @@ jobs:
 
   run-sdk-unit-tests:
     if: |
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name != 'pull_request' ||
       !github.event.pull_request.draft
     runs-on: ubuntu-latest
     permissions:
@@ -342,7 +351,7 @@ jobs:
 
   run-api-unit-tests:
     if: |
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name != 'pull_request' ||
       !github.event.pull_request.draft
     runs-on: ubuntu-latest
     permissions:
@@ -408,7 +417,7 @@ jobs:
     # exits 0 and reports green, which is the worst possible outcome for a suite whose
     # whole job is to prove a concurrency guarantee against real infrastructure.
     if: |
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name != 'pull_request' ||
       !github.event.pull_request.draft
     runs-on: ubuntu-latest
     permissions:
@@ -603,7 +612,7 @@ jobs:
     # An unreachable database fails this layer rather than skipping it, so a broken service
     # container cannot turn into a green run of nothing.
     if: |
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name != 'pull_request' ||
       !github.event.pull_request.draft
     runs-on: ubuntu-latest
     permissions:
@@ -760,7 +769,7 @@ jobs:
 
   run-services-unit-tests:
     if: |
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name != 'pull_request' ||
       !github.event.pull_request.draft
     runs-on: ubuntu-latest
     permissions:
@@ -833,7 +842,7 @@ jobs:
     # No "has_tests" guard, matching the runner job below: pytest exits non-zero when it
     # collects nothing, and a suite that disappears must fail rather than quietly pass.
     if: |
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name != 'pull_request' ||
       !github.event.pull_request.draft
     runs-on: ubuntu-latest
     permissions:
@@ -892,7 +901,7 @@ jobs:
     # No "has_tests" guard on purpose: this suite is established, so a missing/empty suite must
     # FAIL the job (vitest exits non-zero on no test files), not silently skip it.
     if: |
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name != 'pull_request' ||
       !github.event.pull_request.draft
     runs-on: ubuntu-latest
     permissions:
@@ -997,7 +1006,7 @@ jobs:
     # keys, no static AGENTA_API_KEY). A self-hosted local harness shares the runner container, so
     # a widened env is a credential-exposure regression. Renders with `helm template` and asserts.
     if: |
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name != 'pull_request' ||
       !github.event.pull_request.draft
     runs-on: ubuntu-latest
     permissions:
@@ -1075,7 +1084,7 @@ jobs:
 
   run-runner-integration-tests:
     if: |
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name != 'pull_request' ||
       !github.event.pull_request.draft
     runs-on: ubuntu-latest
     permissions:
@@ -1135,7 +1144,7 @@ jobs:
 
   run-runner-acceptance-tests:
     if: |
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name != 'pull_request' ||
       !github.event.pull_request.draft
     runs-on: ubuntu-latest
     permissions:
