@@ -206,8 +206,13 @@ two concurrent sessions, one of which used a browser. With three sessions, Kuber
 runner at its 1 GiB limit. Memory use depends on the work each session does. While running your
 expected mix of concurrent sessions, watch the runner's memory usage:
 
-- For Compose, run `docker compose stats runner` from the Compose project directory and watch
-  `MEM USAGE`.
+- For Compose, use the same project, files, and environment as when you started the stack. For
+  the open-source quick start, run this from the repository root and watch `MEM USAGE`:
+
+  ```bash
+  docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
+    --env-file hosting/docker-compose/oss/.env.oss.gh stats runner
+  ```
 - For Helm, run the following command repeatedly during the workload. Metrics Server must be
   available. Replace `agenta` with your namespace and release name, respectively, and watch the
   `MEMORY(bytes)` column for the `runner` container in each pod:
