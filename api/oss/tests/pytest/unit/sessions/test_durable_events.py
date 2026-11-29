@@ -1,8 +1,13 @@
 from datetime import datetime, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
-from oss.src.core.sessions.records.dtos import SessionRecord
+import pytest
+
+from oss.src.core.sessions.records.dtos import SessionRecord, SessionRecordsReplay
 from oss.src.core.sessions.records.events import durable_events_from_records
+from oss.src.core.sessions.records.service import RecordsService
 
 
 def _record(*, sequence: int, record_type: str, attributes: dict, source="agent"):
@@ -111,6 +116,71 @@ def test_maps_interaction_records_to_durable_lifecycle_events():
     assert events[0].payload.interaction_id == "interaction-1"
     assert events[0].payload.kind == "client_tool"
     assert events[1].payload.kind == "user_approval"
+
+
+@pytest.mark.asyncio
+async def test_replay_preserves_the_runner_error_recovery_detail():
+    detail = {
+        "code": "reconnect_required",
+        "message": "Reconnect the calendar connection.",
+        "retryable": False,
+        "next_step": "Reconnect Calendar in Settings.",
+        "details": {"connection": "calendar"},
+    }
+    failed = _record(
+        sequence=3,
+        record_type="error",
+        attributes={
+            "type": "error",
+            "code": "runner_error",
+            "message": detail["message"],
+            "detail": detail,
+        },
+    )
+    done = _record(sequence=4, record_type="done", attributes={"stopReason": "error"})
+    dao = SimpleNamespace(
+        get_records_after=AsyncMock(
+            return_value=SessionRecordsReplay(records=[failed, done], watermark=4)
+        )
+    )
+
+    result = await RecordsService(records_dao=dao).get_events_after(
+        project_id=failed.project_id, session_id=failed.session_id, after=2
+    )
+
+    assert [event.type for event in result.events] == [
+        "execution.failed",
+        "execution.stopped",
+    ]
+    assert result.watermark == 4
+    event = result.events[0]
+    assert event.sequence == 3
+    assert event.payload.failed_at == failed.created_at
+    assert event.payload.error.model_dump() == {
+        "code": "runner_error",
+        "message": detail["message"],
+        "retryable": False,
+        "details": detail,
+    }
+
+
+def test_maps_a_legacy_runner_error_without_recovery_detail():
+    record = _record(
+        sequence=1,
+        record_type="error",
+        attributes={"type": "error", "message": "The run failed."},
+    )
+    record.sequence = None
+
+    (event,) = durable_events_from_records([record], include_legacy=True)
+
+    assert event.type == "execution.failed"
+    assert event.payload.error.model_dump() == {
+        "code": "runner_error",
+        "message": "The run failed.",
+        "retryable": False,
+        "details": None,
+    }
 
 
 def test_invalid_open_wire_strings_do_not_poison_durable_event_projection():

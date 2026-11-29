@@ -126,6 +126,29 @@ def durable_events_from_records(
         if base is None:
             continue
 
+        if record.record_type == "error":
+            detail = attributes.get("detail")
+            if not isinstance(detail, dict):
+                detail = {}
+            event = _validated_event(
+                base=base,
+                event_type="execution.failed",
+                payload={
+                    "failed_at": base["created_at"],
+                    "error": {
+                        "code": attributes.get("code")
+                        or detail.get("code")
+                        or "runner_error",
+                        "message": attributes.get("message"),
+                        "retryable": detail.get("retryable", False),
+                        "details": detail or None,
+                    },
+                },
+            )
+            if event is not None:
+                events.append(event)
+            continue
+
         # Runner completion is persisted as `done`, including paused and cancelled turns.
         if record.record_type == "done":
             stop_reason = attributes.get("stopReason")
