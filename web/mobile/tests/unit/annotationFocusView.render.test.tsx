@@ -27,6 +27,7 @@ const fixture = vi.hoisted(() => ({
     /** A coarse pointer (touch). */
     touch: false,
     invocationPending: false,
+    invocationRunning: false,
     invocationFailed: false,
     routeListeners: new Map<string, Set<(...args: unknown[]) => void>>(),
     push: vi.fn(async () => true),
@@ -167,7 +168,7 @@ vi.mock("@/features/annotations/useScenarioInvocation", async (importOriginal) =
     ...(await importOriginal<typeof import("@/features/annotations/useScenarioInvocation")>()),
     useScenarioInvocation: (_runId: string, scenario: unknown) => ({
         pending: Boolean(scenario) && fixture.invocationPending,
-        running: false,
+        running: Boolean(scenario) && fixture.invocationRunning,
         failed: fixture.invocationFailed,
         canRun: true,
         run: fixture.runApp,
@@ -245,6 +246,7 @@ beforeEach(() => {
     fixture.phone = false
     fixture.touch = false
     fixture.invocationPending = false
+    fixture.invocationRunning = false
     fixture.invocationFailed = false
     resetSession({
         traceRefs: {
@@ -526,6 +528,37 @@ describe("the queue's Annotate tab", () => {
             expect(button("Mark completed and next")).toBeUndefined()
             await press(document.body, {key: "Enter", metaKey: true})
             expect(fixture.runApp).toHaveBeenCalledTimes(1)
+        })
+
+        it("while its app call runs, waits for the output, cannot be completed and reads the results again", async () => {
+            vi.useFakeTimers()
+            try {
+                fixture.invocationRunning = true
+                const refetch = vi.fn()
+                fakeStore.set(
+                    evaluationRunMolecule.selectors.scenarioSteps({
+                        runId: "",
+                        scenarioId: "",
+                    }) as never,
+                    {
+                        data: [{step_key: "app", status: "running"}],
+                        isSuccess: true,
+                        isError: false,
+                        refetch,
+                    } as never,
+                )
+                patchSession({hasFilledMetrics: {"s-1": true}})
+                await render()
+                expect(host.textContent).toContain("Generating output...")
+                expect(button("Mark completed and next")).toBeUndefined()
+                await press(document.body, {key: "Enter", metaKey: true})
+                expect(callsOf("submitAnnotations")).toEqual([])
+                expect(fixture.runApp).not.toHaveBeenCalled()
+                await act(async () => vi.advanceTimersByTime(5_000))
+                expect(refetch).toHaveBeenCalledTimes(1)
+            } finally {
+                vi.useRealTimers()
+            }
         })
 
         const setResultsState = (state: {isSuccess: boolean; isError: boolean}) => {

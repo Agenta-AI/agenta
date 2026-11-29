@@ -86,5 +86,6 @@
     "tokensPerTestCase": "Tokens por caso de prueba",
     "total": "en total",
     "traces": "Trazas",
-    "variant": "Variante"
+    "variant": "Variante",
+    "loadingEvaluation": "Cargando la evaluación"
 }

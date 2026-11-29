@@ -76,5 +76,6 @@
     "tokensPerTestCase": "テストケースあたりのトークン数",
     "total": "合計",
     "traces": "トレース",
-    "variant": "バリアント"
+    "variant": "バリアント",
+    "loadingEvaluation": "評価を読み込んでいます"
 }

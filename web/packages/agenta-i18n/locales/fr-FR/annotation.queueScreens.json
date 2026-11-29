@@ -49,5 +49,7 @@
     "clearValue": "Effacer la valeur",
     "copyRaw": "Brut",
     "copyParsed": "Copier en JSON",
-    "itemLoadFailed": "Impossible de charger cet élément"
+    "itemLoadFailed": "Impossible de charger cet élément",
+    "saveAnnotationsFailed": "Impossible d'enregistrer les annotations",
+    "loadingTestcase": "Chargement du cas de test"
 }

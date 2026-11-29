@@ -8,9 +8,9 @@ import {queryClientAtom} from "jotai-tanstack-query"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-import {page} from "./evaluationRunsFixtures"
-
 import {EvaluationsScreen} from "@/features/evaluations/list/EvaluationsScreen"
+
+import {page} from "./evaluationRunsFixtures"
 
 const http = vi.hoisted(() => ({post: vi.fn(), delete: vi.fn()}))
 const queries = vi.hoisted(() => ({queryQueryRevisions: vi.fn()}))

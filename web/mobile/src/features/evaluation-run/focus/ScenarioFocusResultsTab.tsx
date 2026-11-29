@@ -142,7 +142,18 @@ const ReviewLine = ({
     const t = useT(annotateCatalog)
     const name = useUserDisplayName(review.authorId ?? undefined)
     const time = review.at ? timeAgo(Date.parse(review.at)) : null
-    if (!name || name === "-") return null
+    // An author who is not a member any more still counts: the line keeps the verdict.
+    if (!name || name === "-") {
+        return (
+            <span className="text-meta text-muted-foreground">
+                {t(
+                    review.verdict === "agree"
+                        ? "evaluations.scenarioFocusAnnotate.agreed"
+                        : "evaluations.scenarioFocusAnnotate.disagreed",
+                )}
+            </span>
+        )
+    }
     return (
         <span className="flex items-center gap-1.5 text-meta text-muted-foreground">
             <InitialsAvatar name={name} className="h-4 w-4 text-caption" />
@@ -288,7 +299,9 @@ export const ScenarioFocusResultsTab = ({
                     <EvaluatorResultList
                         items={human.map((result) => {
                             const item = itemOf(result)
+                            // A failed evaluator keeps its error; it is not a row nobody filled.
                             const empty =
+                                result.summary.state !== "error" &&
                                 result.summary.short.length === 0 &&
                                 result.summary.text.length === 0
                             return {

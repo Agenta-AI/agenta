@@ -1,9 +1,10 @@
-import {useMemo} from "react"
+import {useEffect, useMemo} from "react"
 
 import {annotationSessionController, categorizeTestcaseFields} from "@agenta/annotation"
 import {
     evaluationRunMolecule,
     evaluationRunQueryAtomFamily,
+    RUN_METRICS_REFRESH_MS,
     type EvaluationResult,
 } from "@agenta/entities/evaluationRun"
 import {traceEntityAtomFamily, traceRootSpanAtomFamily} from "@agenta/entities/trace"
@@ -23,6 +24,7 @@ import {ScenarioMessage} from "./ScenarioMessage"
 import {TraceReadProblem, traceTurnActivity} from "./TraceScenarioContent"
 import {
     isFailedInvocationStatus,
+    isInFlightInvocationStatus,
     useScenarioInvocation,
     type ScenarioInvocationState,
 } from "./useScenarioInvocation"
@@ -74,6 +76,15 @@ export const useQueueRunItem = (scenarioId: string): QueueRunItem | null => {
     const invocationResult = resultsQuery.data?.find(
         (result) => result.step_key === invocationStep?.key,
     )
+    // While the app call runs elsewhere (an auto run, another session) the item waits for its
+    // output: read the results again until the call ends.
+    const inFlight = isInFlightInvocationStatus(invocationResult?.status)
+    const refetchResults = resultsQuery.refetch
+    useEffect(() => {
+        if (!inFlight) return
+        const timer = setInterval(() => void refetchResults(), RUN_METRICS_REFRESH_MS)
+        return () => clearInterval(timer)
+    }, [inFlight, refetchResults])
     // An unknown result is not a missing output: Run waits for the results, or it could call
     // the app again over an output that exists.
     const invocation = useScenarioInvocation(
@@ -122,7 +133,11 @@ export const QueueRunItemContent = ({
 
     if (testcaseId && testcaseQuery.isPending) {
         return (
-            <div className="flex flex-col gap-3" role="status" aria-label="Loading the test case">
+            <div
+                className="flex flex-col gap-3"
+                role="status"
+                aria-label={t("annotation.queueScreens.loadingTestcase")}
+            >
                 <SkeletonBlock className="h-16" />
                 <SkeletonBlock className="h-16" />
             </div>

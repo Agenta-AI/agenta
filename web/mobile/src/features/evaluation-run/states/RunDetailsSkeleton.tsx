@@ -8,7 +8,11 @@ import {EvaluatorTableSkeleton} from "./EvaluatorTableSkeleton"
 export const RunDetailsSkeleton = () => {
     const t = useT(runOverviewCatalog)
     return (
-        <div role="status" aria-label="Loading evaluation" className="flex flex-col gap-6">
+        <div
+            role="status"
+            aria-label={t("evaluations.runOverview.loadingEvaluation")}
+            className="flex flex-col gap-6"
+        >
             <div className="flex gap-4">
                 {[0, 1, 2].map((index) => (
                     <SkeletonBlock key={index} className="h-6 w-24" />

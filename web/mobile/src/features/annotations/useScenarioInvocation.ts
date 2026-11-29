@@ -23,12 +23,17 @@ const FAILED_STATUSES = new Set(["failure", "failed", "error", "errors"])
 export const isFailedInvocationStatus = (status: string | null | undefined) =>
     FAILED_STATUSES.has(status?.toLowerCase() ?? "")
 
+/** True when a stored app call result has not ended yet. */
+export const isInFlightInvocationStatus = (status: string | null | undefined) =>
+    IN_FLIGHT_STATUSES.has(status?.toLowerCase() ?? "")
+
 /** Runs started from this screen, by `runId:scenarioId`; it outlives a move to another scenario. */
 const invocationRunsAtom = atom<Record<string, "running" | "failed">>({})
 
 export interface ScenarioInvocationState {
     /** The scenario waits for a person to run the app before it can be annotated. */
     pending: boolean
+    /** The app call runs: started here, or stored as running (another session, an auto run). */
     running: boolean
     /** The last run of the app for this scenario failed. */
     failed: boolean
@@ -71,7 +76,8 @@ export function useScenarioInvocation(
         Boolean(stepKey && scenario) &&
         !SUCCESS_STATUSES.has(status) &&
         !IN_FLIGHT_STATUSES.has(status)
-    const running = runs[key] === "running"
+    const running =
+        runs[key] === "running" || (Boolean(scenario) && isInFlightInvocationStatus(status))
 
     const start = useCallback(() => {
         if (!stepKey || !scenarioId) return

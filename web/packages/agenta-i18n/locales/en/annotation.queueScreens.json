@@ -46,5 +46,7 @@
     "clearValue": "Clear value",
     "copyRaw": "Raw",
     "copyParsed": "Copy as JSON",
-    "itemLoadFailed": "Could not load this item"
+    "itemLoadFailed": "Could not load this item",
+    "saveAnnotationsFailed": "Couldn't save the annotations",
+    "loadingTestcase": "Loading the test case"
 }

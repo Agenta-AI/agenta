@@ -23,8 +23,9 @@ export interface SavedTestcase {
 /**
  * What "Save to test set" made from a run's test set revision, for the life of the page: the
  * newest revision (the next save starts from it, so it keeps the corrections saved before) and
- * the saved test cases by scenario. A saved test case has a new id in that revision (ids follow
- * the content), so it is not edited again from the drawer.
+ * the saved test cases by their id in the run. A saved test case has a new id in that revision
+ * (ids follow the content), so it is not edited again from the drawer, also not from another
+ * scenario on the same test case: its save would name an id the new revision does not have.
  */
 const testcaseSavesAtomFamily = atomFamily((_runRevision: string) =>
     atom<{head: string | null; saved: Record<string, SavedTestcase>}>({head: null, saved: {}}),
@@ -74,7 +75,7 @@ export function useTestcaseDraft({
             testset ? `${runId}:${testset.revisionId ?? testset.testsetId}` : "",
         ),
     )
-    const savedHere = saved[scenarioId] ?? null
+    const savedHere = (testcaseId && saved[testcaseId]) || null
     const draft = state?.scenarioId === scenarioId ? state : null
     const base = (testcase.data?.data ?? null) as Record<string, unknown> | null
 
@@ -127,7 +128,7 @@ export function useTestcaseDraft({
                 head: revisionId ?? prev.head,
                 saved: {
                     ...prev.saved,
-                    [scenarioId]: {
+                    [testcaseId]: {
                         revisionId,
                         version: revision?.version == null ? null : Number(revision.version),
                     },

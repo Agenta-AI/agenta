@@ -115,4 +115,17 @@ describe("run meta line", () => {
         )
         expect(item("rate")?.textContent).toBe("Sample rate: 25%")
     })
+
+    it("A live run whose query fails to load shows no query and no sample rate", () => {
+        setAtom("references", {...REFERENCES, queries: [{queryId: "q-1", revisionId: null}]})
+        setAtom("query", {isPending: false, isError: true, data: undefined})
+        act(() =>
+            root.render(
+                createElement(RunMetaLine, {runId: "run-1", header: header({kind: "online"})}),
+            ),
+        )
+        expect(item("query")).toBeNull()
+        expect(item("rate")).toBeNull()
+        expect(item("created")).not.toBeNull()
+    })
 })

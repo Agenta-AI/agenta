@@ -2,13 +2,13 @@ import {useCallback} from "react"
 
 import {annotationFormController, annotationSessionController} from "@agenta/annotation"
 import {runHeaderAtomFamily} from "@agenta/entities/evaluationRun"
-import {useT} from "@agenta/i18n"
+import {createT, useT} from "@agenta/i18n"
 import queueScreensCatalog from "@agenta/i18n/catalogs/annotation.queueScreens"
 import {message} from "@agenta/ui/app-message"
 import {useAtomValue, useSetAtom, useStore} from "jotai"
 
-/** The one failure text a reader sees; the cause goes to the console. */
-export const SUBMIT_FAILURE_TEXT = "Couldn't save the annotations"
+/** For the toast a save shows when it ends, in the language of that moment. */
+const tNow = createT(queueScreensCatalog)
 
 /** Where the annotations go: a queue's item, or a scenario of an evaluation run. */
 export type AnnotationScope = {queueId: string} | {runId: string}
@@ -75,7 +75,8 @@ export const useSubmitAnnotations = (
             })
         } catch (cause) {
             console.error("Saving the annotations failed", cause)
-            message.error(SUBMIT_FAILURE_TEXT)
+            // The one failure text a reader sees; the cause goes to the console.
+            message.error(tNow("annotation.queueScreens.saveAnnotationsFailed"))
             return false
         }
         message.success(
