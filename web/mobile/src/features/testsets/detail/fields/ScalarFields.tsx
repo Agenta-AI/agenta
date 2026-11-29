@@ -1,7 +1,7 @@
 import {useCallback} from "react"
 
+import {Segmented} from "@agenta/ui/composed"
 import {NumberField} from "@agenta/ui/drill-in"
-import {Segmented} from "@agenta/ui/ui"
 
 const BOOLEAN_OPTIONS = [
     // The JSON values themselves, not words: they read the same in every language.

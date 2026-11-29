@@ -7,7 +7,7 @@ import {act, cleanup, render, waitFor} from "@testing-library/react"
 import type {LexicalEditor} from "lexical"
 import {afterEach, describe, expect, it} from "vitest"
 
-import {Editor, EditorProvider} from "../../src/Editor"
+import {Editor, EditorProvider} from "../../src/editor/editor"
 
 afterEach(cleanup)
 
