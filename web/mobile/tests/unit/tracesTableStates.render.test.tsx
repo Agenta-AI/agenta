@@ -2,6 +2,7 @@
 /** The traces table's own states on /m: rate limit, and no match for the filters. */
 import {act, type ReactNode} from "react"
 
+import type {TracesView} from "@agenta/observability-ui"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 ;(globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true
@@ -30,10 +31,28 @@ vi.mock("@agenta/observability-ui", () => ({
 
 import {TracesTable} from "@/features/observability/TracesTable"
 
+const VIEW = {
+    density: "compact",
+    rowHeight: "short",
+    hide: [],
+    show: [],
+    order: [],
+    widths: {},
+} as const satisfies TracesView
+
 let host: HTMLDivElement
 let root: Root
 const render = () =>
-    act(() => root.render(<TracesTable selectedRowKeys={[]} onSelectionChange={() => undefined} />))
+    act(() =>
+        root.render(
+            <TracesTable
+                selectedRowKeys={[]}
+                onSelectionChange={() => undefined}
+                view={VIEW}
+                onViewChange={() => undefined}
+            />,
+        ),
+    )
 
 beforeEach(() => {
     fixture.state = {isRateLimited: false, rateLimitMessage: null, filters: [], setFilters: vi.fn()}

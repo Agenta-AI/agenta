@@ -3,10 +3,9 @@ import {type Key, type ReactNode, useCallback, useEffect, useMemo, useState, use
 import {setTraceDrawerActiveSpanAtom} from "@agenta/observability/traceDrawer"
 import {AUTO_REFRESH_INTERVAL} from "@agenta/observability-ui"
 import {
-    getDefaultHiddenObservabilityColumnKeys,
     getObservabilityColumns,
     ObservabilityTracesTable,
-    useEvaluatorSlugs,
+    useTracesView,
     type ObservabilityTraceRow as TraceRow,
 } from "@agenta/observability-ui"
 import type {TableScopeConfig} from "@agenta/ui/table"
@@ -76,23 +75,16 @@ const ObservabilityTable = () => {
     const requestedTraceRef = useRef<string | null>(null)
 
     const [refreshTrigger, setRefreshTrigger] = useState(0)
-    // One derivation, in the package, so /m gets the same columns.
-    const evaluatorSlugs = useEvaluatorSlugs()
+    const [tracesView, updateTracesView] = useTracesView()
 
-    const columns = useMemo(() => getObservabilityColumns({evaluatorSlugs}), [evaluatorSlugs])
-    const defaultHiddenColumnKeys = useMemo(
-        () => getDefaultHiddenObservabilityColumnKeys({evaluatorSlugs}),
-        [evaluatorSlugs],
-    )
+    const columns = useMemo(() => getObservabilityColumns(), [])
 
     const tableScope: TableScopeConfig = useMemo(
         () => ({
             scopeId: "observability-traces-table",
             pageSize: limit,
-            columnVisibilityStorageKey: "observability-table-columns",
-            columnVisibilityDefaults: defaultHiddenColumnKeys,
         }),
-        [defaultHiddenColumnKeys, limit],
+        [limit],
     )
 
     useEffect(() => {
@@ -237,12 +229,13 @@ const ObservabilityTable = () => {
                 // header and its controls stay put instead of vanishing with the rows.
                 <ObservabilityTracesTable
                     tableScope={tableScope}
-                    evaluatorSlugs={evaluatorSlugs}
+                    view={tracesView}
+                    onViewChange={updateTracesView}
                     resizableColumns
                     enableExport={false}
                     useSettingsDropdown={false}
                     store={store}
-                    className="flex-1 min-h-0 [&_.avt-thead_tr:nth-child(2)]:hidden"
+                    className="flex-1 min-h-0"
                     rowSelection={{
                         selectedRowKeys,
                         type: "checkbox",

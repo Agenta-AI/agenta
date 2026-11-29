@@ -12,6 +12,7 @@ import scenariosCatalog from "@agenta/i18n/catalogs/evaluations.scenarios"
 import {LoadError} from "@agenta/ui/components/presentational"
 import {useMediaQuery} from "@agenta/ui/hooks"
 import {ListTable, type ListTableGroup} from "@agenta/ui/list-table"
+import {TABLE_ROW_HEIGHT, useTableView} from "@agenta/ui/table"
 import {useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
 
@@ -43,10 +44,12 @@ import {
 import {scenarioFilterAtomFamily} from "./scenarioTableState"
 import {
     hiddenKeys,
+    DEFAULT_SCENARIO_VIEW,
     labelColumnKey,
-    ROW_HEIGHT,
     moveKey,
     orderedByKeys,
+    parseScenarioView,
+    scenarioViewKey,
     setColumnsHidden,
     withDensity,
 } from "./scenarioViewDefaults"
@@ -58,7 +61,6 @@ import {ScenariosSkeleton} from "./states/ScenariosSkeleton"
 import {SCENARIOS_PAGE_SIZE, useRunScenarios} from "./useRunScenarios"
 import {useScenarioFilter} from "./useScenarioFilter"
 import {useScenarioGroupLabels} from "./useScenarioGroupLabels"
-import {useScenarioView} from "./useScenarioView"
 import {useTableBodyHeight} from "./useTableBodyHeight"
 
 /** Tailwind's `lg`. Below it each scenario is a card. */
@@ -107,7 +109,11 @@ export const ScenariosTab = ({
     const isTable = useMediaQuery(TABLE_QUERY)
     const {rows, columnGroups} = scenarios
     const setFilter = useSetAtom(scenarioFilterAtomFamily(runId))
-    const [view, updateView] = useScenarioView(runId)
+    const [view, updateView] = useTableView(
+        scenarioViewKey(runId),
+        parseScenarioView,
+        DEFAULT_SCENARIO_VIEW,
+    )
     const {reviews} = useRunReviews(runId)
     const reviewCounts = useMemo(() => {
         if (reviews.length === 0) return null
@@ -327,7 +333,7 @@ export const ScenariosTab = ({
 
     // A bounded body keeps the header in place while the rows scroll.
     const {boxRef, height: bodyHeight} = useTableBodyHeight(
-        entries.length * (ROW_HEIGHT[view.rowHeight] + 1),
+        entries.length * (TABLE_ROW_HEIGHT[view.rowHeight] + 1),
     )
 
     if (scenarios.isError) {
