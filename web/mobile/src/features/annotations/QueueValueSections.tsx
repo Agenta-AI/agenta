@@ -146,7 +146,8 @@ export const OutputSection = ({
             <SectionHeader title={title} meta={meta} copy={copy} />
             {error ? (
                 <div role="alert" className="flex flex-col items-start gap-2">
-                    <p className="m-0 whitespace-pre-wrap break-words text-body text-destructive">
+                    {/* An error is often one long line of JSON: it breaks anywhere, so it fits a phone. */}
+                    <p className="m-0 whitespace-pre-wrap wrap-anywhere text-body text-destructive">
                         {t("annotation.queueScreens.errorMessage", {message: error})}
                     </p>
                     {onOpenTrace ? (

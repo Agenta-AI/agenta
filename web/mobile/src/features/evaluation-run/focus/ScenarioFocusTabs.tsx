@@ -38,7 +38,8 @@ export const ScenarioFocusTabs = ({
             onValueChange={(next) => onTab(next as ScenarioFocusTab)}
             className="min-h-0 flex-1 gap-0"
         >
-            <div className="flex items-center justify-between gap-2 border-0 border-b border-solid border-border-muted px-4">
+            {/* On a phone the switch goes under the tabs, not past the edge. */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-0 border-b border-solid border-border-muted px-4">
                 <TabsList aria-label={t("evaluations.scenarioFocus.views")}>
                     {tabs.map(({value, label}) => (
                         <TabsTrigger key={value} value={value}>

@@ -576,6 +576,12 @@ describe("scenario focus drawer", () => {
         expect(section("Evaluators")).not.toBeNull()
     })
 
+    it("On a phone the Formatted or Raw switch wraps under the tabs", async () => {
+        await mount("sc-1")
+        const row = document.querySelector("[role=tablist]")?.parentElement
+        expect(row?.classList).toContain("flex-wrap")
+    })
+
     it("Raw shows the open tab's JSON, and Copy as JSON copies the whole test case", async () => {
         const writeText = vi.fn(async () => undefined)
         vi.stubGlobal("navigator", {...navigator, clipboard: {writeText}})
