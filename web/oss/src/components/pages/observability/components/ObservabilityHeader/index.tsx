@@ -16,6 +16,7 @@ import type {FilterItem} from "@agenta/observability/filters"
 import {
     ObservabilityRangePicker,
     ObservabilityToolbar,
+    useEvaluatorSlugs,
     useTracesExport,
     DeleteTraceModal,
     AddActionsDropdown,
@@ -72,8 +73,10 @@ const ObservabilityHeader = ({
     } = useObservability()
     const runBatchAdd = useBatchAddTracesToQueue()
 
+    const evaluatorSlugs = useEvaluatorSlugs()
     const {onExport: handleExportClick, isExporting} = useTracesExport({
         columns,
+        evaluatorSlugs,
         canExportData,
         resolveAppId: () => getAppValues().currentApp?.id || "",
         resolveFilename: () => {

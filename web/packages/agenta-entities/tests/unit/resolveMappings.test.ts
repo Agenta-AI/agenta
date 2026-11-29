@@ -440,6 +440,67 @@ describe("annotation step → composeResolvers(metric, trace)", () => {
 // Extensibility — custom step types
 // =============================================================================
 
+describe("human annotation step with a data.outputs path", () => {
+    // A human step maps `data.outputs.<field>`; its metric row and its span keep the value under
+    // `attributes.ag.data.outputs.<field>`.
+    const schema: RunSchema = {
+        steps: [{key: "app.reviewer", type: "annotation"}],
+        mappings: [
+            {
+                column: {kind: "annotation", name: "good"},
+                step: {key: "app.reviewer", path: "data.outputs.good"},
+            },
+            {
+                column: {kind: "annotation", name: "note"},
+                step: {key: "app.reviewer", path: "data.outputs.note"},
+            },
+        ],
+    }
+    const result = {
+        run_id: "r1",
+        scenario_id: "scen1",
+        step_key: "app.reviewer",
+        trace_id: "trace-ann",
+        status: "success",
+    }
+    const span = {spans: {root: {attributes: {ag: {data: {outputs: {good: true, note: "Fine"}}}}}}}
+
+    it("reads the metric under the attributes.ag. key, and a text value from the span", () => {
+        const row = makeRow({
+            results: [result],
+            metrics: [
+                {
+                    id: "m1",
+                    run_id: "r1",
+                    data: {
+                        "app.reviewer": {
+                            "attributes.ag.data.outputs.good": {
+                                type: "binary",
+                                count: 1,
+                                freq: [{value: true, count: 1}],
+                            },
+                            "attributes.ag.data.outputs.note": {type: "string", count: 1},
+                        },
+                    },
+                } as unknown as HydratedScenarioRow<TestScenario>["metrics"][number],
+            ],
+            traces: {"trace-ann": span},
+        })
+        const [good, note] = resolveMappings(row, schema)
+        expect(good.source).toBe("metric")
+        expect((good.value as {type: string}).type).toBe("binary")
+        expect(note.source).toBe("trace")
+        expect(note.value).toBe("Fine")
+    })
+
+    it("reads the span when there is no metric row", () => {
+        const row = makeRow({results: [result], traces: {"trace-ann": span}})
+        const [good, note] = resolveMappings(row, schema)
+        expect(good).toMatchObject({source: "trace", value: true})
+        expect(note).toMatchObject({source: "trace", value: "Fine"})
+    })
+})
+
 describe("customResolvers extensibility", () => {
     it("a new step.type can be added without editing the registry", () => {
         const schema: RunSchema = {
