@@ -349,6 +349,24 @@ jobs:
       checks: write
       pull-requests: write
       contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: username
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      POSTGRES_DB_PREFIX: agenta_oss
+      POSTGRES_URI_CORE: postgresql+asyncpg://username:password@localhost:5432/agenta_oss_core
+      POSTGRES_URI_TRACING: postgresql+asyncpg://username:password@localhost:5432/agenta_oss_tracing
     steps:
       - uses: actions/checkout@v6
 
@@ -381,6 +399,24 @@ jobs:
         run: |
           uv sync --locked --python 3.13
           uv pip install --python .venv/bin/python --editable ../sdks/python/
+
+      - name: Prepare the unit test databases
+        if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages)
+        working-directory: api
+        env:
+          PGPASSWORD: password
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -h localhost -p 5432 -U username -d postgres \
+            -f oss/databases/postgres/init-db-oss.sql
+          for chain in core tracing; do
+            src="$PWD/oss/databases/postgres/migrations/${chain}"
+            sed "s#^script_location = .*#script_location = ${src}#" \
+              "${src}/alembic.ini" > "${RUNNER_TEMP}/alembic-${chain}.ini"
+          done
+          ALEMBIC_CFG_PATH_CORE="${RUNNER_TEMP}/alembic-core.ini" \
+            ALEMBIC_CFG_PATH_TRACING="${RUNNER_TEMP}/alembic-tracing.ini" \
+            uv run --no-sync python -m ee.databases.postgres.migrations.runner
 
       - name: Run API unit tests
         if: github.event_name != 'workflow_dispatch' || contains(fromJSON('["all","api-only"]'), inputs.packages)
