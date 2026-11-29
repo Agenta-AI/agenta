@@ -1,4 +1,5 @@
 import {useT} from "@agenta/i18n"
+import queueDeleteCatalog from "@agenta/i18n/catalogs/annotation.queueDelete"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {
     AlertDialog,
@@ -16,7 +17,7 @@ import type {useQueueDelete} from "./useQueueDelete"
 
 /** The confirm dialog that a `useQueueDelete()` state opens. */
 export const QueueDeleteDialog = ({remove}: {remove: ReturnType<typeof useQueueDelete>}) => {
-    const t = useT(commonCatalog)
+    const t = useT(commonCatalog, queueDeleteCatalog)
     return (
         <AlertDialog
             open={remove.target !== null}
@@ -26,14 +27,18 @@ export const QueueDeleteDialog = ({remove}: {remove: ReturnType<typeof useQueueD
         >
             <AlertDialogContent>
                 <AlertDialogHeader>
-                    <AlertDialogTitle>
-                        Are you sure you want to delete the following?
-                    </AlertDialogTitle>
-                    <AlertDialogDescription>This action cannot be undone.</AlertDialogDescription>
+                    <AlertDialogTitle>{t("annotation.queueDelete.confirmTitle")}</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        {t("annotation.queueDelete.cannotBeUndone")}
+                    </AlertDialogDescription>
                 </AlertDialogHeader>
                 <div className="flex flex-col gap-1 text-body">
-                    <span className="text-meta text-muted-foreground">Annotation queue</span>
-                    <span className="font-medium">{remove.target?.name || "Untitled queue"}</span>
+                    <span className="text-meta text-muted-foreground">
+                        {t("annotation.queueDelete.queueLabel")}
+                    </span>
+                    <span className="font-medium">
+                        {remove.target?.name || t("annotation.queueDelete.untitledQueue")}
+                    </span>
                 </div>
                 {remove.error ? (
                     <p className="m-0 text-body text-destructive">{remove.error}</p>
@@ -57,7 +62,7 @@ export const QueueDeleteDialog = ({remove}: {remove: ReturnType<typeof useQueueD
                                 void remove.confirm()
                             }}
                         >
-                            {remove.isDeleting ? t("common.working") : "Delete"}
+                            {remove.isDeleting ? t("common.working") : t("common.delete")}
                         </Button>
                     </AlertDialogAction>
                 </AlertDialogFooter>
