@@ -2,7 +2,8 @@ import {useId, useRef} from "react"
 
 import {useT} from "@agenta/i18n"
 import queueScreensCatalog from "@agenta/i18n/catalogs/annotation.queueScreens"
-import {InputNumber, Slider} from "@agenta/ui/ui"
+import {InputNumber} from "@agenta/ui/composed"
+import {Slider} from "@agenta/ui/ui"
 
 import {AnnotationFieldLabel} from "./AnnotationFieldLabel"
 
