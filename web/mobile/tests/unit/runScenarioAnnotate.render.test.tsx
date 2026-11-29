@@ -393,6 +393,8 @@ const review = (verdict: "agree" | "disagree", author: string) => ({
 beforeAll(async () => {
     // The panel's chunk is ready before the first click, as after the app has loaded it once.
     await import("@/features/evaluation-run/focus/ScenarioFocusAnnotatePanel")
+    // The evaluator editor's chunk too: a load still running when the file ends fails the run.
+    await import("@/features/evaluators/create/EvaluatorEditorDrawer")
 })
 
 beforeEach(() => {
