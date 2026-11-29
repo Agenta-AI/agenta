@@ -335,15 +335,15 @@ async def test_internal_path_error_is_not_exposed(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("error", "status_code", "retryable"),
+    ("error", "status_code", "code", "retryable"),
     [
-        (MountStorageUnavailable, 503, True),
-        (MountStorageError, 502, False),
+        (MountStorageUnavailable, 503, "template_load_incomplete", True),
+        (MountStorageError, 502, "template_workspace_storage_failed", False),
     ],
 )
 @pytest.mark.asyncio
 async def test_workspace_storage_error_keeps_template_error_contract(
-    monkeypatch, error, status_code, retryable
+    monkeypatch, error, status_code, code, retryable
 ):
     loader = AsyncMock()
     loader.load.side_effect = error()
@@ -354,7 +354,7 @@ async def test_workspace_storage_error_keeps_template_error_contract(
     response = await _post(_app(loader))
 
     assert response.status_code == status_code
-    assert response.json()["code"] == "template_load_incomplete"
+    assert response.json()["code"] == code
     assert response.json()["retryable"] is retryable
 
 

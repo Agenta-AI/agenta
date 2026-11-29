@@ -161,7 +161,11 @@ def template_load_error_response(
                 if retryable
                 else status.HTTP_502_BAD_GATEWAY
             ),
-            code="template_load_incomplete",
+            code=(
+                "template_load_incomplete"
+                if retryable
+                else "template_workspace_storage_failed"
+            ),
             message="The template workspace could not be stored.",
             retryable=retryable,
         )

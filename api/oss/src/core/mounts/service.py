@@ -25,7 +25,12 @@ from aiohttp import (
     ClientPayloadError,
     ClientResponseError,
 )
-from miniopy_async.error import MinioException, S3Error, ServerError
+from miniopy_async.error import (
+    InvalidResponseError,
+    MinioException,
+    S3Error,
+    ServerError,
+)
 import pathspec
 
 if TYPE_CHECKING:
@@ -115,11 +120,14 @@ def _is_store_unavailable(error: Exception) -> bool:
         status = getattr(error.response, "status", 0)
     elif isinstance(error, ServerError):
         status = error.status_code
+    elif isinstance(error, InvalidResponseError):
+        # miniopy-async 1.21 stores the HTTP status here without a public accessor.
+        status = getattr(error, "_code", None)
     elif isinstance(error, ClientResponseError):
         status = error.status
     else:
         return False
-    return status == 429 or status >= 500
+    return isinstance(status, int) and (status == 429 or status >= 500)
 
 
 async def _call_mount_store(

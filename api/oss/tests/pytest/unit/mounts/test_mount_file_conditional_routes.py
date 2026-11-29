@@ -16,7 +16,7 @@ import pytest
 from aiohttp import ServerDisconnectedError
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
-from miniopy_async.error import S3Error
+from miniopy_async.error import InvalidResponseError, S3Error
 
 from oss.src.apis.fastapi.mounts.router import MountsRouter
 from oss.src.core.mounts.service import MountsService
@@ -89,6 +89,33 @@ class TestStoreFailures:
         assert response.json() == {
             "detail": "Mount storage is temporarily unavailable."
         }
+
+    @pytest.mark.parametrize(
+        ("upstream_status", "expected_status", "detail"),
+        [
+            (429, 503, "Mount storage is temporarily unavailable."),
+            (503, 503, "Mount storage is temporarily unavailable."),
+            (403, 502, "Mount storage request failed."),
+        ],
+    )
+    def test_non_xml_store_response_uses_the_upstream_status(
+        self, monkeypatch, upstream_status, expected_status, detail
+    ):
+        monkeypatch.setattr(
+            FakeMountStorage,
+            "get_object_with_etag",
+            AsyncMock(
+                side_effect=InvalidResponseError(
+                    upstream_status, "text/plain", "internal store detail"
+                )
+            ),
+        )
+        client, base = _client()
+
+        response = client.get(f"{base}?read=notes.txt")
+
+        assert response.status_code == expected_status
+        assert response.json() == {"detail": detail}
 
     def test_list_returns_503_when_the_store_is_throttled(self, monkeypatch):
         monkeypatch.setattr(
