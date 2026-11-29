@@ -69,8 +69,19 @@ export function useRunTileText(online: boolean) {
     return {label, value, detail, assertions}
 }
 
-/** The run's totals as tiles: test cases, passed, cost, duration, tokens, errors. */
-export const RunMetaTiles = ({tiles, online}: {tiles: readonly RunTile[]; online: boolean}) => {
+/**
+ * The run's totals as tiles: test cases, passed, cost, duration, tokens, errors; `children` adds
+ * tiles of their own after them (evaluator agreement).
+ */
+export const RunMetaTiles = ({
+    tiles,
+    online,
+    children,
+}: {
+    tiles: readonly RunTile[]
+    online: boolean
+    children?: ReactNode
+}) => {
     const t = useT(runOverviewCatalog)
     // A tooltip does not open on a tap, so touch gets a popover (TOUCH-02).
     const touch = useWindowMatch(COARSE_POINTER_QUERY)
@@ -123,6 +134,7 @@ export const RunMetaTiles = ({tiles, online}: {tiles: readonly RunTile[]; online
                     ) : null}
                 </div>
             ))}
+            {children}
         </div>
     )
 }

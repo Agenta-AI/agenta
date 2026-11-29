@@ -2,7 +2,10 @@ import {useMemo} from "react"
 
 import type {RunHeader, RunReferences} from "@agenta/entities/evaluationRun"
 
+import type {RunReview} from "../focus/useRunReviews"
+
 import {EvaluatorResultsSection} from "./EvaluatorResultsSection"
+import {RunAgreementTile} from "./RunAgreementTile"
 import {RunFailuresAlert} from "./RunFailuresAlert"
 import {RunMetaTiles} from "./RunMetaTiles"
 import {runOverviewModel} from "./runOverviewModel"
@@ -18,7 +21,11 @@ export interface RunOverviewViewProps {
     names: OverviewNames
     scenarioMetrics: ScenarioMetricsState
     onRetryMetrics?: () => void
+    /** The saved reviews of the run's automatic evaluators ("Evaluator agreement"). */
+    reviews?: readonly RunReview[]
 }
+
+const NO_REVIEWS: readonly RunReview[] = []
 
 /** The Overview tab: the meta tiles, then one table row per evaluator (and charts over time online). */
 export const RunOverviewView = ({
@@ -31,6 +38,7 @@ export const RunOverviewView = ({
     names,
     scenarioMetrics,
     onRetryMetrics,
+    reviews = NO_REVIEWS,
 }: RunOverviewViewProps) => {
     const online = header.kind === "online"
 
@@ -45,7 +53,9 @@ export const RunOverviewView = ({
             {failures && failures.evaluatorFailed > 0 ? (
                 <RunFailuresAlert failures={failures} />
             ) : null}
-            <RunMetaTiles tiles={tiles} online={online} />
+            <RunMetaTiles tiles={tiles} online={online}>
+                <RunAgreementTile reviews={reviews} />
+            </RunMetaTiles>
             <EvaluatorResultsSection
                 runId={runId}
                 runName={header.name}
