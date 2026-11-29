@@ -73,8 +73,6 @@ clients/python/tests/results/
 !**/.gitkeep
 !.github/
 !.github/**
-!.husky/
-!.husky/**
 !.coderabbit.yaml
 !.gitattributes
 !web/packages/agenta-i18n/locales/.meta/

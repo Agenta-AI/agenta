@@ -12,25 +12,6 @@ const REPO = resolve(WEB, "..")
 const BIN = join(WEB, "node_modules/.bin")
 const TOP_LEVEL_PACKAGES = new Set(["oss", "ee", "mobile", "tests", "storybook", "website"])
 
-// Steps of @agenta/mobile's lint script that read files outside web/mobile.
-const WORKSPACE_CHECKS = [
-    {
-        name: "design ratchet",
-        reads: (rel) => /^(mobile|packages\/[^/]+)\/src\//.test(rel),
-        cwd: "packages/agenta-ui",
-        cmd: [join(BIN, "tsx"), "scripts/design-ratchet.ts", "--check"],
-    },
-    {
-        name: "theme check",
-        reads: (rel) =>
-            rel === "DESIGN.md" ||
-            rel.startsWith("packages/agenta-ui/src/design/") ||
-            rel === "packages/agenta-ui/scripts/generate-theme.ts",
-        cwd: "packages/agenta-ui",
-        cmd: [join(BIN, "tsx"), "scripts/generate-theme.ts", "--check"],
-    },
-]
-
 const [mode, ...files] = process.argv.slice(2)
 if (mode !== "lint" && mode !== "types") {
     console.error("usage: check-changed.mjs <lint|types> <file>...")
@@ -101,9 +82,6 @@ let tasks
 let concurrency
 if (mode === "lint") {
     tasks = [...byPackage].map(([dir, pkgFiles]) => eslintTask(dir, pkgFiles))
-    for (const check of WORKSPACE_CHECKS) {
-        if (webFiles.some(check.reads)) tasks.push(check)
-    }
     concurrency = Math.max(2, Math.floor(availableParallelism() / 2))
 } else {
     tasks = [...byPackage.keys()].map(typesTask)

@@ -44,26 +44,12 @@ if ! command -v gitleaks >/dev/null 2>&1; then
   fi
 fi
 
-# --- install turbo globally if missing ---
-if ! command -v turbo >/dev/null 2>&1; then
-  echo "📦 Installing turbo globally..."
-  pnpm add -g turbo
-fi
-
 # --- install web workspace dependencies (prettier, eslint, etc.) ---
 echo "📦 Installing web workspace dependencies..."
 (cd web && pnpm install)
 
-# --- install hooks into .git/hooks/ ---
-echo "⚙️  Installing pre-commit hooks..."
-pre-commit install --install-hooks
-pre-commit install --hook-type pre-push
+# --- install the pre-push hook into .git/hooks/ (all checks run on push) ---
+echo "⚙️  Installing pre-push hook..."
+pre-commit install --install-hooks --hook-type pre-push
 
-# --- verify all hooks pass ---
-echo "🔍 Running all pre-commit hooks to verify setup..."
-pre-commit run --all-files || {
-  echo "❌ Some hooks failed. Please fix the issues above and re-run."
-  exit 1
-}
-
-echo "✅ Setup complete! Hooks installed and all checks passed. You are safe to commit."
+echo "✅ Setup complete! Checks run on push, only on the files you changed."
