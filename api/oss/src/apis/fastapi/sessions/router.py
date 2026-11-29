@@ -687,8 +687,16 @@ class SessionStreamsRouter:
         self.router.add_api_route(
             "/sessions/streams/header",
             self.set_session_stream_header,
-            methods=["PUT", "POST"],
+            methods=["PUT"],
             operation_id="set_session_stream_header",
+            tags=["Sessions"],
+        )
+
+        self.router.add_api_route(
+            "/sessions/streams/header",
+            self.set_session_stream_header,
+            methods=["POST"],
+            operation_id="post_session_stream_header",
             tags=["Sessions"],
         )
 
