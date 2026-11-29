@@ -9,7 +9,8 @@ import {NavDrawer} from "../nav/NavDrawer"
 
 /**
  * The evaluator playground's top bar: the evaluator's name, what it runs on, and in app mode the
- * app it runs on, with a button that disconnects it.
+ * app it runs on, with a button that disconnects it. No run controls when `runOn` is null: the
+ * evaluator runs outside Agenta.
  */
 export const EvaluatorPlaygroundHeader = ({
     workspaceId,
@@ -27,7 +28,7 @@ export const EvaluatorPlaygroundHeader = ({
     evaluatorName: string | null
     /** The evaluator's template ("LLM-as-a-judge"), after the title. */
     typeTag?: ReactNode
-    runOn: RunOnMode
+    runOn: RunOnMode | null
     /** The connected app's name, or null. */
     appLabel: string | null
     onRunOnChange: (mode: RunOnMode) => void
@@ -41,23 +42,25 @@ export const EvaluatorPlaygroundHeader = ({
         </h1>
         <span className="shrink-0 text-title font-normal text-muted-foreground">Playground</span>
         {typeTag}
-        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
-            <RunOnSelector mode={runOn} onPick={onRunOnChange} />
-            {runOn === "app" ? (
-                <AppPicker selectedLabel={appLabel} onSelect={onConnectApp} />
-            ) : null}
-            {runOn === "app" && appLabel !== null ? (
-                <SimpleTooltip title="Disconnect app" side="bottom">
-                    <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label="Disconnect app"
-                        onClick={onDisconnectApp}
-                    >
-                        <X aria-hidden />
-                    </Button>
-                </SimpleTooltip>
-            ) : null}
-        </div>
+        {runOn === null ? null : (
+            <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1">
+                <RunOnSelector mode={runOn} onPick={onRunOnChange} />
+                {runOn === "app" ? (
+                    <AppPicker selectedLabel={appLabel} onSelect={onConnectApp} />
+                ) : null}
+                {runOn === "app" && appLabel !== null ? (
+                    <SimpleTooltip title="Disconnect app" side="bottom">
+                        <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label="Disconnect app"
+                            onClick={onDisconnectApp}
+                        >
+                            <X aria-hidden />
+                        </Button>
+                    </SimpleTooltip>
+                ) : null}
+            </div>
+        )}
     </header>
 )
