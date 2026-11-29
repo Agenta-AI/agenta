@@ -203,8 +203,21 @@ for the peak number of active sessions in that container.
 In [release-candidate testing for v0.122.4](https://github.com/Agenta-AI/agenta/issues/7441), the
 local runner used 178 to 313 MiB at idle. It peaked at 465 MiB with one Pi session and 890 MiB with
 two concurrent sessions, one of which used a browser. With three sessions, Kubernetes killed the
-runner at its 1 GiB limit. Memory use depends on the work each session does. Measure peak usage
-with your own workload and increase the limit if it leaves too little room for more sessions.
+runner at its 1 GiB limit. Memory use depends on the work each session does. While running your
+expected mix of concurrent sessions, watch the runner's memory usage:
+
+- For Compose, run `docker compose stats runner` from the Compose project directory and watch
+  `MEM USAGE`.
+- For Helm, run the following command repeatedly during the workload. Metrics Server must be
+  available. Replace `agenta` with your namespace and release name, respectively, and watch the
+  `MEMORY(bytes)` column for the `runner` container in each pod:
+
+  ```bash
+  kubectl top pod -n agenta --containers \
+    -l app.kubernetes.io/instance=agenta,app.kubernetes.io/component=runner
+  ```
+
+Use the largest observed value for each runner and leave room for brief peaks between samples.
 
 For Compose, set a memory limit on the `runner` service in an override, then recreate it:
 
