@@ -325,6 +325,20 @@ describe("the queue's Annotate tab", () => {
         expect(host.textContent).toContain("Error: the model provider returned 429")
     })
 
+    it("A long error line breaks anywhere, so it does not run past a phone's edge", async () => {
+        patchSession({
+            traceRefs: {
+                "s-1": {traceId: "trace-failed", spanId: "x"},
+                "s-2": {traceId: "trace-1", spanId: "span-root"},
+            },
+        })
+        await render()
+        const error = Array.from(host.querySelectorAll("[role=alert] p")).find((node) =>
+            node.textContent?.startsWith("Error: "),
+        )
+        expect(error?.classList).toContain("wrap-anywhere")
+    })
+
     it("opens an item from the list", async () => {
         await render()
         const rows = Array.from(host.querySelectorAll("nav button[type=button]")).filter((b) =>
