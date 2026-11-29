@@ -69,6 +69,21 @@ SKIPPED_STATUS_CODE = "422"
 SKIPPED_STATUS_MESSAGE = "skipped"
 
 
+def _resolve_trigger_inputs(template: Any, context: Dict[str, Any]) -> Any:
+    """Resolve references into the trigger context and keep other text literal."""
+
+    def is_selector(value: str) -> bool:
+        # The same context roots are used by the web automation message composer.
+        if value.startswith("/"):
+            root, _, _ = value[1:].partition("/")
+            return root in context
+        return value == "$" or value.startswith(("$.", "$["))
+
+    return resolve_target_fields(
+        template if template is not None else "$", context, is_selector=is_selector
+    )
+
+
 def _needs_setup_details(failure_code: Any, details: Any) -> Optional[AgentError]:
     """The delivery's error envelope when the run start says the model needs setup."""
     if failure_code != AGENT_NEEDS_SETUP:
@@ -199,9 +214,7 @@ class TriggersDispatcher:
                 project_id=project_id,
             )
             template = subscription.data.inputs_fields
-            inputs = resolve_target_fields(
-                template if template is not None else "$", context
-            )
+            inputs = _resolve_trigger_inputs(template, context)
             inputs = compose_event_inputs(
                 inputs if isinstance(inputs, dict) else {"value": inputs},
                 context=context,
@@ -505,9 +518,7 @@ class TriggersDispatcher:
                 session_id=session_id, event=recorded_event
             )
             template = entity.data.inputs_fields
-            inputs = resolve_target_fields(
-                template if template is not None else "$", context
-            )
+            inputs = _resolve_trigger_inputs(template, context)
             inputs = inputs if isinstance(inputs, dict) else {"value": inputs}
             if is_subscription:
                 inputs = compose_event_inputs(

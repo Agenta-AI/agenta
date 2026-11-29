@@ -6,7 +6,7 @@
  */
 import {selectorLabel} from "./eventFields"
 import {splitTemplate} from "./eventMessageTemplate"
-import {resolveSelectorPreview} from "./selectorPreview"
+import {isTriggerSelector, resolveSelectorPreview} from "./selectorPreview"
 
 /** A resolved pill value as text: a string unchanged, null or absent empty, else compact JSON. */
 export function eventValueText(value: unknown): string {
@@ -50,6 +50,7 @@ export function renderMessagePreview(
     const text = splitTemplate(template)
         .map((segment) => {
             if (segment.selector === undefined) return segment.literal ?? ""
+            if (!isTriggerSelector(segment.selector)) return segment.selector
             if (event) return eventValueText(resolveSelectorPreview(segment.selector, {event}))
             return `[${selectorLabel(segment.selector)}]`
         })
