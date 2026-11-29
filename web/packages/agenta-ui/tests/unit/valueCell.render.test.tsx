@@ -140,6 +140,14 @@ describe("ValueCell shapes", () => {
         expect(text(render(<ValueCell value="x" state="error" />))).toBe("Error")
     })
 
+    it("follows the Error badge with the message when given one", () => {
+        const message = "Agent run failed: No user message to send."
+        const cell = render(<ValueCell value={null} state="error" errorText={message} />)
+        expect(text(cell)).toBe(`Error${message}`)
+        expect(cell.container.querySelector("[title]")?.getAttribute("title")).toBe(message)
+        expect(cell.container.querySelector(".truncate")?.textContent).toBe(message)
+    })
+
     it("lets text wrap to three lines when asked", () => {
         const cell = render(<ValueCell value="a long answer" lines={3} />)
         expect(cell.container.firstElementChild?.getAttribute("data-lines")).toBe("3")

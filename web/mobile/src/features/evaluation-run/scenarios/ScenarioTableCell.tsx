@@ -1,9 +1,9 @@
 import {metricCellText} from "@agenta/entities/evaluationRun"
 import {ValueCell} from "@agenta/ui/cell-renderers"
+import type {TableDensity} from "@agenta/ui/table"
 
 import type {ScenarioRow} from "./scenarioColumns"
 import {cellOf, metricValueOf, type ScenarioColumn} from "./scenarioTableColumns"
-import type {ScenarioDensity} from "./scenarioViewDefaults"
 import {ScenarioValuesError} from "./states/ScenarioValuesError"
 
 /**
@@ -21,7 +21,7 @@ export const ScenarioTableCell = ({
 }: {
     row: ScenarioRow
     column: ScenarioColumn
-    density: ScenarioDensity
+    density: TableDensity
     lines: 1 | 3
     /**
      * Only the row's first visible trace column without a step error: one error line and one

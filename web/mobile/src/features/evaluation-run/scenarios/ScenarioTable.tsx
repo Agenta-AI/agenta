@@ -5,7 +5,12 @@ import {useT} from "@agenta/i18n"
 import annotateCatalog from "@agenta/i18n/catalogs/evaluations.scenarioFocusAnnotate"
 import scenariosCatalog from "@agenta/i18n/catalogs/evaluations.scenarios"
 import {ValueCell} from "@agenta/ui/cell-renderers"
-import {VirtualTable, type ColumnDefs, type VirtualTableProps} from "@agenta/ui/table"
+import {
+    TABLE_ROW_HEIGHT,
+    VirtualTable,
+    type ColumnDefs,
+    type VirtualTableProps,
+} from "@agenta/ui/table"
 import clsx from "clsx"
 
 import {CompareRowRun} from "../compare/scenarios/CompareRowRun"
@@ -25,7 +30,7 @@ import {
     type ScenarioMetricColumn,
     type SortDirection,
 } from "./scenarioTableColumns"
-import {defaultColumnWidth, LEAD_WIDTH, ROW_HEIGHT, type ScenarioView} from "./scenarioViewDefaults"
+import {defaultColumnWidth, LEAD_WIDTH, type ScenarioView} from "./scenarioViewDefaults"
 
 /** The table's width change, as `VirtualTable` reports a drag. */
 export type ScenarioWidthsChange = NonNullable<VirtualTableProps<object>["onColumnSizingChange"]>
@@ -533,7 +538,7 @@ export const ScenarioTable = ({
                     columns={columns}
                     dataSource={entries}
                     rowKey={(entry) => entry.key}
-                    rowHeight={ROW_HEIGHT[rowHeight] + 1}
+                    rowHeight={TABLE_ROW_HEIGHT[rowHeight] + 1}
                     enableColumnResizing
                     columnSizing={widths}
                     onColumnSizingChange={onCappedWidths}

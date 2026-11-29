@@ -78,6 +78,8 @@ interface CellContentPopoverProps {
     maxWidth?: number
     /** Show copy button */
     showCopy?: boolean
+    /** Classes of the hover box around the cell content. */
+    anchorClassName?: string
 }
 
 /**
@@ -97,6 +99,7 @@ const CellContentPopover = memo(
         disabled,
         maxWidth = 500,
         showCopy = true,
+        anchorClassName = "self-start h-fit",
     }: CellContentPopoverProps) => {
         const handleCopy = useCallback(() => {
             if (copyText) {
@@ -120,7 +123,7 @@ const CellContentPopover = memo(
                         stretch to the full (often oversized) row height, throwing off both the
                         anchor's bounds and the "close to the item" top-centered positioning. */}
                     <div
-                        className="self-start h-fit"
+                        className={anchorClassName}
                         onMouseEnter={hover.onMouseEnter}
                         onMouseLeave={hover.onMouseLeave}
                         onPointerDown={hover.onPointerDown}

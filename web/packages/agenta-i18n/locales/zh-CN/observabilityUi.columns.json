@@ -21,5 +21,16 @@
     "endTime": "结束时间",
     "totalLatency": "总延迟",
     "totalUsage": "总用量",
-    "totalCost": "总费用"
+    "totalCost": "总费用",
+    "evaluatorsSummary": "评估器（汇总）",
+    "evaluatorsSummaryHint": "通过数 / 总数",
+    "ownColumn": "单独一列",
+    "sectionTrace": "追踪",
+    "nameAlwaysShown": "名称始终显示",
+    "evaluatorsOnRows_other": "已加载的行中有 {{count}} 个",
+    "failedNames": "未通过：{{names}}",
+    "evaluatorResults": "评估器结果",
+    "resultsFailedFirst": "未通过的排在前面。在抽屉中点击一行可查看原因。",
+    "resultsCount_other": "{{count}} 条结果",
+    "findColumn": "查找列"
 }
