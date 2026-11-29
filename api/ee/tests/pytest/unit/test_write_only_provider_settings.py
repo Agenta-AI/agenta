@@ -8,15 +8,28 @@ not hide a value, it reports a working provider as broken and deactivates it. Th
 login-time reader (SuperTokens overrides) resolves through `VaultService` directly.
 """
 
+from asyncio import current_task
 from datetime import datetime
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import JSON, MetaData
+from sqlalchemy.ext.asyncio import (
+    async_scoped_session,
+    async_sessionmaker,
+    create_async_engine,
+)
+from sqlalchemy.schema import CreateTable
 
 from ee.src.core.organizations import service as organization_service_module
 from ee.src.core.organizations.service import OrganizationProvidersService
-from ee.src.core.organizations.types import OrganizationProviderCreate
+from ee.src.core.organizations.types import (
+    OrganizationProviderCreate,
+    OrganizationProviderUpdate,
+)
+from ee.src.dbs.postgres.organizations.dbes import OrganizationProviderDBE
 from oss.src.core.secrets.dtos import SecretResponseDTO
+from oss.src.dbs.postgres.shared import engine as engine_module
 
 
 ORGANIZATION_ID = uuid4()
@@ -203,8 +216,6 @@ async def test_testing_a_write_only_provider_uses_the_stored_secret(monkeypatch)
 
 @pytest.mark.asyncio
 async def test_update_without_a_client_secret_keeps_the_stored_one(monkeypatch):
-    from ee.src.core.organizations.types import OrganizationProviderUpdate
-
     provider_id = uuid4()
     saved = []
 
@@ -226,7 +237,9 @@ async def test_update_without_a_client_secret_keeps_the_stored_one(monkeypatch):
         async def get_by_id(self, *, provider_id, organization_id):
             return _Provider()
 
-        async def update(self, *, updated_by_id, provider_id, flags):
+        async def update(
+            self, *, updated_by_id, provider_id, slug, name, description, flags
+        ):
             return _Provider()
 
     class _Session2(_Session):
@@ -277,3 +290,88 @@ async def test_update_without_a_client_secret_keeps_the_stored_one(monkeypatch):
         user_id=str(uuid4()),
     )
     assert saved[0].secret.data.provider.client_secret == "rotated-value-456"
+
+
+class _SQLiteUuid(str):
+    # SQLite's UUID binder needs .hex, while the service receives IDs as strings.
+    @property
+    def hex(self):
+        return self.replace("-", "")
+
+
+@pytest.mark.asyncio
+async def test_provider_metadata_updates_survive_nested_vault_reads(monkeypatch):
+    db = create_async_engine("sqlite+aiosqlite:///:memory:")
+    engine = object.__new__(engine_module.TransactionsEngine)
+    engine._session = async_scoped_session(
+        async_sessionmaker(db, autoflush=False, expire_on_commit=False),
+        scopefunc=current_task,
+    )
+    monkeypatch.setattr(engine_module, "_transactions_engine", engine)
+
+    class _Vault(_StubVaultService):
+        async def get_secret_by_id(self, **kwargs):
+            async with engine.session():
+                return await super().get_secret_by_id(**kwargs)
+
+    monkeypatch.setattr(
+        OrganizationProvidersService,
+        "_vault_service",
+        staticmethod(lambda: _Vault(_sso_secret(write_only=True))),
+    )
+
+    table = OrganizationProviderDBE.__table__.to_metadata(MetaData())
+    table.c.flags.type = JSON()
+    table.c.tags.type = JSON()
+    provider_id = uuid4()
+    user_id = _SQLiteUuid(str(uuid4()))
+    organization_id = _SQLiteUuid(str(ORGANIZATION_ID))
+
+    try:
+        async with db.begin() as connection:
+            await connection.execute(
+                CreateTable(table, include_foreign_key_constraints=[])
+            )
+        async with engine.session() as session:
+            session.add(
+                OrganizationProviderDBE(
+                    id=provider_id,
+                    organization_id=ORGANIZATION_ID,
+                    secret_id=SECRET_ID,
+                    slug="okta",
+                    name="Old name",
+                    description="Old description",
+                    flags={"is_valid": True, "is_active": True},
+                )
+            )
+
+        service = OrganizationProvidersService()
+        provider_id = _SQLiteUuid(str(provider_id))
+        updated = await service.update_provider(
+            organization_id,
+            provider_id,
+            OrganizationProviderUpdate(name="New name"),
+            user_id,
+        )
+        assert updated.name == "New name"
+        assert updated.description == "Old description"
+
+        await service.update_provider(
+            organization_id,
+            provider_id,
+            OrganizationProviderUpdate(slug="new-okta", description="New description"),
+            user_id,
+        )
+        await service.update_provider(
+            organization_id,
+            provider_id,
+            OrganizationProviderUpdate(slug="new-okta"),
+            user_id,
+        )
+        [saved_provider] = await service.list_providers(organization_id)
+        assert saved_provider.slug == "new-okta"
+        assert saved_provider.name == "New name"
+        assert saved_provider.description == "New description"
+        assert saved_provider.flags == {"is_valid": True, "is_active": True}
+    finally:
+        await db.dispose()
