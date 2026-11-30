@@ -32,10 +32,9 @@ services:
         networks:
             - agenta-ee-gh-network
         # === LABELS =============================================== #
-        # Catch-all; no stripprefix (the app owns /m). Priority 1000 is above the default
-        # priority (the rule length) of any other catch-all router, such as the `web`
-        # container that an upgrade from v0.131.3 without --remove-orphans leaves running.
-        # The api, services and store routers use 2000 so they stay above this one.
+        # Catch-all; no stripprefix (the app owns /m). Priority 1000 beats the default priority
+        # (rule length) of a leftover catch-all router, such as an orphaned `web` container.
+        # The api and services routers use 2000, and store 3000.
         labels:
             - "traefik.http.routers.web-mobile.rule=PathPrefix(`/`)"
             - "traefik.http.routers.web-mobile.priority=1000"
@@ -547,7 +546,7 @@ services:
         labels:
             - "traefik.enable=${AGENTA_STORE_TRAEFIK_ENABLE:-false}"
             - "traefik.http.routers.store.rule=Host(`${AGENTA_STORE_DOMAIN:-store.localhost}`)"
-            - "traefik.http.routers.store.priority=2000"
+            - "traefik.http.routers.store.priority=3000"
             - "traefik.http.routers.store.entrypoints=web"
             - "traefik.http.routers.store.service=store"
             - "traefik.http.services.store.loadbalancer.server.port=8333"

@@ -333,7 +333,7 @@ export AGENTA_WEB_MOBILE_IMAGE="ghcr.io/agenta-ai/agenta-web-mobile:v0.121.0"
 ./hosting/railway/oss/scripts/bootstrap.sh
 ```
 
-Then deploy with `deploy-from-images.sh`, with every image at the same tag. It requires `AGENTA_WEB_MOBILE_IMAGE`, which you set above. `upgrade.sh` redeploys `web-mobile` from the `latest` image.
+Then deploy with `deploy-from-images.sh`, with every image at the same tag. It requires `AGENTA_WEB_MOBILE_IMAGE`. `upgrade.sh` redeploys `web-mobile` from the `latest` image.
 
 ```bash
 export AGENTA_API_IMAGE="ghcr.io/agenta-ai/agenta-api:v0.121.0"
