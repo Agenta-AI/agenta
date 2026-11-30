@@ -220,9 +220,10 @@ async def target_slug(
 
     `start_session`: the agent that the `agent` argument (a slug or an id) names.
     `send_session_message`: the agent of the session that the `session_id` argument
-    names, when that session is a child of the calling session. The stored slug is
-    returned, so a different spelling of the argument cannot miss an entry. None when the
-    target is not found; the caller then answers `ask`."""
+    names, a child of the calling session or any other session of the project (the
+    send handler checks the run authority's right and the agent rule). The stored slug
+    is returned, so a different spelling of the argument cannot miss an entry. None when
+    the target is not found; the caller then answers `ask`."""
 
     if call_ref == START_SESSION_CALL_REF:
         reference = _agent_reference(arguments.get("agent"))
@@ -236,14 +237,10 @@ async def target_slug(
         session_id = arguments.get("session_id")
         if not isinstance(session_id, str) or not session_id:
             return None
-        child = await reader.session(project_id=project_id, session_id=session_id)
-        if (
-            child is None
-            or child.calling_session is None
-            or child.calling_session.id != caller.run_session_id
-        ):
+        target = await reader.session(project_id=project_id, session_id=session_id)
+        if target is None or session_id == caller.run_session_id:
             return None
-        reference = _workflow_reference(child.references)
+        reference = _workflow_reference(target.references)
         if reference is None:
             return None
         return await reader.agent_slug(
@@ -346,7 +343,7 @@ async def _configured_answer(
         )
         if slug is None:
             return ASK
-        # A send needs the run authority's own right on the child, now.
+        # A send needs the run authority's own right on the target session, now.
         if request.call_ref == SEND_SESSION_MESSAGE_CALL_REF and not await caller_may(
             caller,
             session_id=request.arguments["session_id"],
