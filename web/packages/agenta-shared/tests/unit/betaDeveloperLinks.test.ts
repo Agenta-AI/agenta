@@ -234,8 +234,12 @@ describe("readSettledBetaDeveloperModeCookie", () => {
         localStorage.clear()
     })
 
-    it("publishes 1 while Developer Mode is on and the classic app is off", () => {
+    it("publishes 1 while Developer Mode is on, stale classic app choice or not", () => {
         store({developerMode: true})
+        expect(readSettledBetaDeveloperModeCookie(user(OLD))).toBe("1")
+        store({developerMode: true, classicApp: true})
+        expect(readSettledBetaDeveloperModeCookie(user(OLD))).toBe("1")
+        store({classicApp: true})
         expect(readSettledBetaDeveloperModeCookie(user(OLD))).toBe("1")
         store({developerMode: true, classicApp: false})
         expect(readSettledBetaDeveloperModeCookie(user(OLD))).toBe("1")
@@ -246,8 +250,6 @@ describe("readSettledBetaDeveloperModeCookie", () => {
 
     it("clears it in every other settled state", () => {
         for (const state of [
-            {developerMode: true, classicApp: true},
-            {classicApp: true},
             {developerMode: false},
             {developerMode: false, classicApp: true},
         ]) {

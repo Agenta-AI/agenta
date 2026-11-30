@@ -17,8 +17,6 @@ import type {User} from "../types/user"
 import {
     ACTIVE_USER_ID_KEY,
     activeUserIdAtom,
-    userScopedFlagAtom,
-    userSettingsKey,
 } from "./featureFlags"
 import {userAtom} from "./user"
 
@@ -165,35 +163,10 @@ export const readSettledAdvancedNavHidden = (user: User | null): boolean | null 
     return user ? isSimplifiedCohort(user) : null
 }
 
-const CLASSIC_APP_KEY = "classic-app"
-
-/**
- * The "Use classic app" switch. It means something only while Developer Mode is on: Developer
- * Mode then opens the classic app (`/w`) instead of the Developer section in `/m`. Off by
- * default. Read {@link betaDeveloperModeActiveAtom} to act on it.
- */
-export const classicAppFlagAtom = userScopedFlagAtom(CLASSIC_APP_KEY)
-
-const readStoredClassicApp = (userId: string): boolean =>
-    readStoredBoolean(userSettingsKey(userId, CLASSIC_APP_KEY)) === true
-
 /**
  * What the gate cookie should say, or `undefined` to leave it alone. `null` means "publish
- * nothing" — clear it.
- *
- * Distinct from {@link readSettledAdvancedNavHidden}, and deliberately so. That one answers
- * "which surface does this user get", where the signup-era default is as good an answer as a
- * choice. The gates ask something narrower: both treat `"1"` as the user asking for the desktop
- * app in as many words, and rank it ABOVE the device heuristic. Only an explicit choice earns
- * that. An account that predates the switch has classic mode on because nobody ever turned it
- * off, and publishing `"1"` for them tells the gate a phone should get the desktop app — which
- * is how every pre-existing account lost `/m`.
- *
- * So classic-mode-ON publishes only from the override. The default answers UNKNOWN, and the
- * device gate decides, exactly as it did before this preference existed.
- *
- * Simplified (`"0"`) has no such problem and publishes from any source: it is the cohort the
- * default was built to route, and `/m` is where they belong however we learned it.
+ * nothing": clear it. With the classic app gone every signed-in user gets `"0"`, which also
+ * overwrites a stale `"1"` left by the removed "Use classic app" switch.
  */
 export const readSettledClassicModeCookie = (user: User | null): "0" | "1" | null | undefined => {
     if (typeof window === "undefined") return undefined
@@ -205,25 +178,12 @@ export const readSettledClassicModeCookie = (user: User | null): "0" | "1" | nul
     // The host must migrate and settle the profile scope before publishing a gate answer.
     if (user?.uid && user.uid !== userId) return undefined
 
-    // Developer Mode stays in `/m` unless the user chose the classic app, and simplified lives
-    // there too, so without the classic app every user is "0". It also sends a desktop browser
-    // from a `/w` address to `/m`; no cookie would leave it in `/w`.
-    if (!readStoredClassicApp(userId)) return "0"
-
-    const override = readStoredBoolean(onboardingScopedKey(userId, "nav-simplified-override"))
-    if (override !== null) return override ? "0" : "1"
-
-    if (readStoredBoolean(onboardingScopedKey(userId, "nav-simplified")) === true) return "0"
-
-    // The cohort answer lives on the profile. Until it lands we know nothing new, and a stale
-    // cookie beats no cookie: clearing here would drop a correct answer on every reload.
-    if (!user) return undefined
-
-    return isSimplifiedCohort(user) ? "0" : null
+    // The classic app is gone: every signed-in user lives in `/m`.
+    return "0"
 }
 
 /**
- * Developer Mode is on and opens in `/m` (the "Use classic app" switch is off), from storage:
+ * Developer Mode is on, from storage:
  * `null` while that is unknown. Exact where the atoms are not: see
  * {@link readSettledAdvancedNavHidden}.
  */
@@ -233,7 +193,7 @@ export const readSettledDeveloperViewsActive = (user: User | null): boolean | nu
     if (!userId) return false
     const advancedNavHidden = readSettledAdvancedNavHidden(user)
     if (advancedNavHidden === null) return null
-    return !advancedNavHidden && !readStoredClassicApp(userId)
+    return !advancedNavHidden
 }
 
 /**
@@ -256,9 +216,7 @@ export const classicModeEnabledAtom = atom(
 )
 
 /**
- * Developer Mode is on and opens in `/m`: the Developer section shows there, and neither app
- * sends the user to `/w`. The default for Developer Mode; the "Use classic app" switch turns it
- * off. The gate cookie then says "0" (see {@link readSettledClassicModeCookie}).
+ * Developer Mode is on: the Developer section shows in `/m`.
  *
  * False until the signed-in user is known, so the first render matches the prerendered HTML.
  * After that the answer comes from storage, not from the atoms: Developer Mode is on by default,
@@ -267,7 +225,6 @@ export const classicModeEnabledAtom = atom(
  */
 export const betaDeveloperModeActiveAtom = atom((get) => {
     get(classicModeEnabledAtom)
-    get(classicAppFlagAtom)
     if (!get(activeUserIdAtom)) return false
     return readSettledDeveloperViewsActive(get(userAtom)) === true
 })

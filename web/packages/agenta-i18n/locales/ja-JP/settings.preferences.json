@@ -5,8 +5,6 @@
     "channelDebugDescription": "チャネル設定に、チャネルのスペース、スレッド、生のイベントを表示します。",
     "channelProbe": "Agenta チャネルプローブ",
     "channelProbeDescription": "ブラウザー内の一時的なチャネルプローブを表示します。",
-    "classicApp": "クラシックアプリを使用（廃止予定）",
-    "classicAppDescription": "開発者モードで、開発者セクションの代わりにクラシックアプリを開きます。",
     "debugging": "デバッグ",
     "debuggingDescription": "実行とチャネルを調べるためのツールです。",
     "developerMode": "開発者モード",

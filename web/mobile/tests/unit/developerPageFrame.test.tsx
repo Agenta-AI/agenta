@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {act} from "react"
 
-import {activeUserIdAtom, classicAppFlagAtom, navSimplifiedOverrideAtom} from "@agenta/shared/state"
+import {activeUserIdAtom, navSimplifiedOverrideAtom} from "@agenta/shared/state"
 import {createStore, Provider} from "jotai"
 import {createRoot} from "react-dom/client"
 import {afterEach, describe, expect, it} from "vitest"
@@ -11,11 +11,10 @@ import {useDeveloperPageFrame, useDetailHeaderTop} from "@/features/developer/de
 
 const Probe = () => <div data-frame={useDeveloperPageFrame()} data-top={useDetailHeaderTop()} />
 
-const render = (beta: boolean) => {
+const render = (developerMode: boolean) => {
     const store = createStore()
     store.set(activeUserIdAtom, "u1")
-    store.set(navSimplifiedOverrideAtom, false)
-    store.set(classicAppFlagAtom, !beta)
+    store.set(navSimplifiedOverrideAtom, !developerMode)
     const host = document.createElement("div")
     act(() => {
         createRoot(host).render(
@@ -32,13 +31,13 @@ afterEach(() => {
 })
 
 describe("developer page frame", () => {
-    it("uses the full width and the compact detail header in beta developer mode", () => {
+    it("uses the full width and the compact detail header in Developer Mode", () => {
         const el = render(true)
         expect(el.dataset.frame).not.toContain("max-w-")
         expect(el.dataset.top).toBe("lg:pt-3")
     })
 
-    it("keeps the capped column and the tall header without beta developer mode", () => {
+    it("keeps the capped column and the tall header without Developer Mode", () => {
         const el = render(false)
         expect(el.dataset.frame).toContain("max-w-[1248px]")
         expect(el.dataset.top).toBe("lg:pt-14")
