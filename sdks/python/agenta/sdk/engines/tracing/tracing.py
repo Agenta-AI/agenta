@@ -397,7 +397,7 @@ class Tracing(metaclass=Singleton):
             )
 
         return (
-            f"{web_url}/w/{workspace_id}/p/{project_id}/observability?trace={trace_id}"
+            f"{web_url}/m/w/{workspace_id}/p/{project_id}/observability?trace={trace_id}"
         )
 
 

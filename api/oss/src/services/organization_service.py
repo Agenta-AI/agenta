@@ -606,7 +606,7 @@ async def notify_org_admin_invitation(
             workspace=f'"{row.organization_name}"',
             call_to_action=(
                 "Click the link below to view your Organization:</p><br>"
-                f'<a href="{env.agenta.web_url}/w/{organization_id}/p/{project_id}/settings?tab=workspace">View Organization</a>'
+                f'<a href="{env.agenta.web_url}/m/w/{organization_id}/p/{project_id}/settings?tab=workspace">View Organization</a>'
             ),
         )
 
