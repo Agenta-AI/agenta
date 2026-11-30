@@ -5,7 +5,7 @@ import {sessionRowVm} from "@agenta/sessions/row"
 import {timeAgo} from "@agenta/shared/utils"
 import {LoadError} from "@agenta/ui/components/presentational"
 import {SkeletonRows} from "@agenta/ui/composed"
-import {Spinner} from "@agenta/ui/ui"
+import {Button, Spinner} from "@agenta/ui/ui"
 import {Plus} from "@phosphor-icons/react"
 
 import {cn} from "@/lib/utils"
@@ -13,7 +13,7 @@ import {cn} from "@/lib/utils"
 import type {PaneSessionPick} from "./PaneSessions"
 
 const ROW =
-    "flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-control border-0 bg-transparent px-2 text-left text-body text-foreground hover:bg-accent focus-visible:bg-accent"
+    "flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-control border-0 bg-transparent px-2 text-left text-body text-foreground hover:bg-accent focus-visible:bg-accent h-auto justify-start font-normal"
 
 /**
  * The Sessions pane tab's list: "New session" first, then the agent's latest sessions. A row opens
@@ -51,7 +51,8 @@ export const PaneSessionList = ({
             const vm = sessionRowVm(row, {pinned: false, pending: undefined})
             const current = row.session_id === pick.session?.session_id
             return (
-                <button
+                <Button
+                    variant="ghost"
                     key={row.session_id}
                     type="button"
                     aria-current={current || undefined}
@@ -66,7 +67,7 @@ export const PaneSessionList = ({
                             {timeAgo(Date.parse(vm.activityAt))}
                         </span>
                     ) : null}
-                </button>
+                </Button>
             )
         })
     return (
@@ -75,10 +76,16 @@ export const PaneSessionList = ({
             data-testid="pane-session-list"
             className="flex h-full min-h-0 flex-col gap-0.5 overflow-y-auto px-2 py-2"
         >
-            <button type="button" data-testid="pane-new-session" onClick={onNew} className={ROW}>
+            <Button
+                variant="ghost"
+                type="button"
+                data-testid="pane-new-session"
+                onClick={onNew}
+                className={ROW}
+            >
                 <Plus aria-hidden size={16} className="shrink-0 text-muted-foreground" />
                 {t("agentSidebar.newSession")}
-            </button>
+            </Button>
             {rest}
         </nav>
     )

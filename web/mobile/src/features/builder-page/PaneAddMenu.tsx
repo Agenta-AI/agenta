@@ -14,7 +14,7 @@ import {useAgentRefOf} from "./useAgentRefOf"
 
 const ROW = cn(
     MENU_ITEM,
-    "focus-ring border-0 bg-transparent text-left text-foreground hover:bg-accent focus-visible:bg-accent",
+    "focus-ring border-0 bg-transparent text-left text-foreground hover:bg-accent focus-visible:bg-accent h-auto justify-start font-normal",
 )
 
 const NO_SELECTION: string[] = []
@@ -79,7 +79,8 @@ export const PaneAddMenu = ({
                         aria-label={t("builder.page.openItem")}
                         className="flex flex-col"
                     >
-                        <button
+                        <Button
+                            variant="ghost"
                             type="button"
                             role="menuitem"
                             className={ROW}
@@ -90,8 +91,9 @@ export const PaneAddMenu = ({
                                 {t("builder.page.homeAgents")}
                             </span>
                             <CaretRight aria-hidden className="text-muted-foreground" />
-                        </button>
-                        <button
+                        </Button>
+                        <Button
+                            variant="ghost"
                             type="button"
                             role="menuitem"
                             className={ROW}
@@ -101,8 +103,9 @@ export const PaneAddMenu = ({
                             <span className="min-w-0 flex-1 truncate">
                                 {t("builder.page.kindFiles")}
                             </span>
-                        </button>
-                        <button
+                        </Button>
+                        <Button
+                            variant="ghost"
                             type="button"
                             role="menuitem"
                             className={ROW}
@@ -112,7 +115,7 @@ export const PaneAddMenu = ({
                             <span className="min-w-0 flex-1 truncate">
                                 {t("builder.page.kindSettings")}
                             </span>
-                        </button>
+                        </Button>
                     </div>
                 ) : (
                     <div

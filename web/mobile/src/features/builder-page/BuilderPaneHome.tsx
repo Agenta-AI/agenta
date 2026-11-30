@@ -1,7 +1,7 @@
 import {agentWorkflowsListQueryStateAtom} from "@agenta/entities/workflow"
 import {formatNumber, useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
-import {MENU_ITEM} from "@agenta/ui/ui"
+import {Button, MENU_ITEM} from "@agenta/ui/ui"
 import {Folder, Gear, Robot} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
@@ -13,7 +13,7 @@ import type {AgentRef} from "./paneAgent"
 // ROW-02: the home list is a menu, so its rows are menu rows.
 const ROW = cn(
     MENU_ITEM,
-    "focus-ring border-0 bg-transparent text-left text-foreground hover:bg-accent",
+    "focus-ring border-0 bg-transparent text-left text-foreground hover:bg-accent h-auto justify-start font-normal",
 )
 
 /** The pane with no tab shown: a short list of what the pane can open. */
@@ -36,7 +36,7 @@ export const BuilderPaneHome = ({
                 <AgentPicker
                     onPick={onOpenAgent}
                     trigger={
-                        <button type="button" className={ROW}>
+                        <Button variant="ghost" type="button" className={ROW}>
                             <Robot aria-hidden />
                             <span className="min-w-0 flex-1 truncate">
                                 {t("builder.page.homeAgents")}
@@ -46,19 +46,19 @@ export const BuilderPaneHome = ({
                                     {formatNumber(agentCount)}
                                 </span>
                             ) : null}
-                        </button>
+                        </Button>
                     }
                 />
-                <button type="button" className={ROW} onClick={onOpenFiles}>
+                <Button variant="ghost" type="button" className={ROW} onClick={onOpenFiles}>
                     <Folder aria-hidden />
                     <span className="min-w-0 flex-1 truncate">{t("builder.page.kindFiles")}</span>
-                </button>
-                <button type="button" className={ROW} onClick={onOpenSettings}>
+                </Button>
+                <Button variant="ghost" type="button" className={ROW} onClick={onOpenSettings}>
                     <Gear aria-hidden />
                     <span className="min-w-0 flex-1 truncate">
                         {t("builder.page.kindSettings")}
                     </span>
-                </button>
+                </Button>
             </div>
         </div>
     )

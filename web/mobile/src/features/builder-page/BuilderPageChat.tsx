@@ -6,6 +6,7 @@ import {useT} from "@agenta/i18n"
 import builderContextCatalog from "@agenta/i18n/catalogs/builder.context"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {SimpleTooltip} from "@agenta/ui/composed"
+import {Button} from "@agenta/ui/ui"
 import {X} from "@phosphor-icons/react"
 import type {UIMessage} from "ai"
 import {useSetAtom, useStore} from "jotai"
@@ -162,17 +163,19 @@ export const BuilderPageChat = ({
                 onPick={pickAgent}
                 selectedId={chipAgent.id}
                 trigger={
-                    <button
+                    <Button
+                        variant="ghost"
                         type="button"
                         aria-label={t("builder.page.changeAgent")}
-                        className="focus-ring flex min-w-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-inherit hover:text-foreground"
+                        className="focus-ring flex min-w-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-inherit hover:text-foreground size-auto shrink font-[inherit] text-[length:inherit]"
                     >
                         <span className="truncate">{chipAgent.name}</span>
-                    </button>
+                    </Button>
                 }
             />
             <SimpleTooltip title={t("builder.context.remove")}>
-                <button
+                <Button
+                    variant="ghost"
                     type="button"
                     aria-label={t("builder.context.remove")}
                     onClick={() => {
@@ -182,7 +185,7 @@ export const BuilderPageChat = ({
                     className="focus-ring flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground hover:bg-accent hover:text-foreground"
                 >
                     <X aria-hidden size={12} />
-                </button>
+                </Button>
             </SimpleTooltip>
         </span>
     ) : null

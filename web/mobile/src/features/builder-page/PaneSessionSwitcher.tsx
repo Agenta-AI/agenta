@@ -4,7 +4,7 @@ import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {sessionRowVm} from "@agenta/sessions/row"
 import {SimpleTooltip} from "@agenta/ui/composed"
-import {MENU_ITEM, Popover, PopoverContent, PopoverTrigger, Spinner} from "@agenta/ui/ui"
+import {Button, MENU_ITEM, Popover, PopoverContent, PopoverTrigger, Spinner} from "@agenta/ui/ui"
 import {CaretDown} from "@phosphor-icons/react"
 
 import {cn} from "@/lib/utils"
@@ -26,10 +26,11 @@ export const PaneSessionSwitcher = ({pick}: {pick: PaneSessionPick}) => {
         <Popover open={open} onOpenChange={setOpen}>
             <SimpleTooltip title={t("builder.page.switchSession")}>
                 <PopoverTrigger asChild>
-                    <button
+                    <Button
+                        variant="ghost"
                         type="button"
                         data-testid="pane-session-switcher"
-                        className="-mx-1.5 flex min-w-0 cursor-pointer items-center gap-1 rounded-control-sm border-0 bg-transparent px-1.5 py-1 text-label text-foreground hover:bg-accent"
+                        className="-mx-1.5 flex min-w-0 cursor-pointer items-center gap-1 rounded-control-sm border-0 bg-transparent px-1.5 py-1 text-label text-foreground hover:bg-accent h-auto justify-start font-normal"
                     >
                         <span className="truncate">{title(current)}</span>
                         <CaretDown
@@ -37,7 +38,7 @@ export const PaneSessionSwitcher = ({pick}: {pick: PaneSessionPick}) => {
                             size={12}
                             className="ag-caret shrink-0 text-muted-foreground"
                         />
-                    </button>
+                    </Button>
                 </PopoverTrigger>
             </SimpleTooltip>
             <PopoverContent
@@ -49,7 +50,8 @@ export const PaneSessionSwitcher = ({pick}: {pick: PaneSessionPick}) => {
                     const vm = sessionRowVm(row, {pinned: false, pending: undefined})
                     const selected = row.session_id === current.session_id
                     return (
-                        <button
+                        <Button
+                            variant="ghost"
                             key={row.session_id}
                             type="button"
                             aria-current={selected || undefined}
@@ -59,7 +61,7 @@ export const PaneSessionSwitcher = ({pick}: {pick: PaneSessionPick}) => {
                             }}
                             className={cn(
                                 MENU_ITEM,
-                                "shrink-0 border-0 bg-transparent text-left text-foreground hover:bg-accent focus-visible:bg-accent",
+                                "shrink-0 border-0 bg-transparent text-left text-foreground hover:bg-accent focus-visible:bg-accent h-auto justify-start font-normal",
                                 selected && "bg-selected",
                             )}
                         >
@@ -67,7 +69,7 @@ export const PaneSessionSwitcher = ({pick}: {pick: PaneSessionPick}) => {
                             {vm.status.status === "running" ? (
                                 <Spinner className="size-3 shrink-0" />
                             ) : null}
-                        </button>
+                        </Button>
                     )
                 })}
             </PopoverContent>
