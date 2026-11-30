@@ -49,6 +49,13 @@ echo "📦 Installing web workspace dependencies..."
 (cd web && pnpm install)
 
 # --- install the hooks into .git/hooks/ (gitleaks on commit, all checks on push) ---
+# pre-commit refuses to install while core.hooksPath is set. Older setups point it at .husky.
+case "$(git config --local --get core.hooksPath || true)" in
+  .husky | */.husky)
+    echo "ℹ️  Unsetting core.hooksPath (.husky) so pre-commit can install the hooks."
+    git config --local --unset core.hooksPath
+    ;;
+esac
 echo "⚙️  Installing pre-commit and pre-push hooks..."
 pre-commit install --install-hooks --hook-type pre-commit --hook-type pre-push
 

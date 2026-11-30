@@ -1,0 +1,9 @@
+#!/usr/bin/env sh
+
+# For clones with core.hooksPath=.husky, where `pre-commit install` does not apply.
+# Runs the same pre-commit hooks from .pre-commit-config.yaml as `pre-commit install` would.
+if ! command -v pre-commit >/dev/null 2>&1; then
+  echo "pre-commit not found. Run hooks/setup.sh, or install pre-commit and gitleaks." >&2
+  exit 1
+fi
+exec pre-commit hook-impl --config=.pre-commit-config.yaml --hook-type=pre-commit --hook-dir "$(dirname "$0")" -- "$@"

@@ -50,7 +50,10 @@ function eslintTask(dir, pkgFiles) {
     const script = scriptOf(dir, "lint")
     if (!script) return null
     const tokens = script.split("&&")[0].trim().split(/\s+/)
-    if (tokens[0] !== "eslint") return null
+    if (tokens[0] !== "eslint") {
+        console.log(`skipped ${dir}: its lint script is not an eslint command, CI lints it`)
+        return null
+    }
     const flags = []
     const scopes = []
     for (let i = 1; i < tokens.length; i++) {

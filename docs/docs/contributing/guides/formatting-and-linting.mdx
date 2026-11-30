@@ -38,7 +38,7 @@ The repository defines git hooks in `.pre-commit-config.yaml` at the root. On co
 - The translation catalog check when files in `web/packages/agenta-i18n/locales/` change.
 - gitleaks on the pushed commits, which catches commits made without hooks.
 
-CI runs the full checks on every pull request. The hooks need the `pre-commit` and `gitleaks` binaries installed. Enable them with `pre-commit install --hook-type pre-commit --hook-type pre-push`, or run `hooks/setup.sh`.
+CI runs the full checks on every pull request. The hooks need the `pre-commit` and `gitleaks` binaries installed. Enable them with `pre-commit install --hook-type pre-commit --hook-type pre-push`, or run `hooks/setup.sh`. If your clone sets `core.hooksPath` to `.husky`, the hooks in `.husky/` run the same checks, and `hooks/setup.sh` unsets `core.hooksPath` before it installs the hooks.
 
 If the Prettier check fails, run `pnpm exec prettier --write <files>` from `web/`, amend the commit, and push again.
 
