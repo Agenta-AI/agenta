@@ -21,10 +21,9 @@ agenta:
 
 # ================================================================== #
 # Global (Bitnami subchart conventions, image pull secrets)
-# Every default image is public, so no pull secret is needed. To run the private
-# Enterprise build of the classic web (/w), set web.image.repository to
-# ghcr.io/agenta-ai/internal-ee-agenta-web, create a Secret named
-# `ghcr-pull-secret` in this namespace, and uncomment the block below:
+# Every default image is public, so no pull secret is needed. To pull a private
+# image, create a Secret named `ghcr-pull-secret` in this namespace and uncomment
+# the block below:
 #   kubectl create secret docker-registry ghcr-pull-secret \
 #     --docker-server=ghcr.io \
 #     --docker-username=<gh-user> --docker-password=<gh-token> \
