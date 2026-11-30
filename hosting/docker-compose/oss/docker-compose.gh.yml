@@ -23,10 +23,12 @@ services:
         networks:
             - agenta-oss-gh-network
         # === LABELS =============================================== #
-        # Catch-all below the api and services routers; no stripprefix (the app owns /m).
+        # Catch-all; no stripprefix (the app owns /m). Priority 1000 beats the default priority
+        # (rule length) of a leftover catch-all router, such as an orphaned `web` container.
+        # The api and services routers use 2000, and store 3000.
         labels:
             - "traefik.http.routers.web-mobile.rule=PathPrefix(`/`)"
-            - "traefik.http.routers.web-mobile.priority=1"
+            - "traefik.http.routers.web-mobile.priority=1000"
             - "traefik.http.routers.web-mobile.entrypoints=web"
             - "traefik.http.services.web-mobile.loadbalancer.server.port=3000"
         # === LIFECYCLE ============================================ #
@@ -103,6 +105,7 @@ services:
         # === LABELS =============================================== #
         labels:
             - "traefik.http.routers.api.rule=PathPrefix(`/api/`)"
+            - "traefik.http.routers.api.priority=2000"
             - "traefik.http.routers.api.entrypoints=web"
             # Do NOT strip /api: the app is mounted at /api (SCRIPT_NAME + FastAPI root_path).
             # Forward /api/* unchanged so app-generated redirects keep the prefix.
@@ -302,6 +305,7 @@ services:
         # === LABELS =============================================== #
         labels:
             - "traefik.http.routers.services.rule=PathPrefix(`/services/`)"
+            - "traefik.http.routers.services.priority=2000"
             - "traefik.http.routers.services.entrypoints=web"
             - "traefik.http.middlewares.services-strip.stripprefix.prefixes=/services"
             - "traefik.http.middlewares.services-strip.stripprefix.forceslash=true"
@@ -543,6 +547,7 @@ services:
         labels:
             - "traefik.enable=${AGENTA_STORE_TRAEFIK_ENABLE:-false}"
             - "traefik.http.routers.store.rule=Host(`${AGENTA_STORE_DOMAIN:-store.localhost}`)"
+            - "traefik.http.routers.store.priority=3000"
             - "traefik.http.routers.store.entrypoints=web"
             - "traefik.http.routers.store.service=store"
             - "traefik.http.services.store.loadbalancer.server.port=8333"
