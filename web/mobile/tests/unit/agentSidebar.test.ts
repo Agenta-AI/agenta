@@ -18,6 +18,7 @@ import {
     openAgentSidebar,
     parseSelectedSidebar,
     openMainSidebar,
+    setSelectedSidebar,
 } from "../../src/features/agent-sidebar/selectedSidebar"
 import {switchTarget} from "../../src/features/agent-sidebar/switchAgent"
 import {sidebarEnterFrom} from "../../src/features/nav/railScope"
@@ -78,6 +79,35 @@ describe("the sidebar after a page change", () => {
         expect(sidebarAfterRoute(shown, AGENT, "a1")).toBeNull()
         expect(sidebarAfterRoute(shown, SESSION, null)).toBeNull()
     })
+})
+
+describe("the builder sidebar choice", () => {
+    const builder = {kind: "builder"} as const
+    const route = "/w/[workspace_id]/p/[project_id]/builder/[[...chat]]"
+
+    it("keeps the builder sidebar across reload and clears it on Back", () => {
+        setSelectedSidebar(builder)
+        expect(parseSelectedSidebar(window.sessionStorage.getItem(SELECTED_SIDEBAR_KEY))).toEqual(
+            builder,
+        )
+        openMainSidebar()
+        expect(parseSelectedSidebar(window.sessionStorage.getItem(SELECTED_SIDEBAR_KEY))).toEqual({
+            kind: "main",
+        })
+    })
+
+    it("keeps the chosen sidebar when opening another builder chat", () => {
+        expect(sidebarAfterRoute(builder, route, null)).toBeNull()
+        expect(sidebarAfterRoute(MAIN_SIDEBAR, route, null)).toBeNull()
+        expect(sidebarAfterRoute(shown, route, null)).toBeNull()
+    })
+
+    it.each(["/w/[workspace_id]/p/[project_id]", AGENT, SESSION])(
+        "returns to main when leaving Builder for %s",
+        (pathname) => {
+            expect(sidebarAfterRoute(builder, pathname, "a1")).toEqual({kind: "main"})
+        },
+    )
 })
 
 describe("sessions grouped by day", () => {
