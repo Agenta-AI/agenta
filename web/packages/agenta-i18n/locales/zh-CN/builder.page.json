@@ -81,6 +81,7 @@
     "sessionsFailed": "无法加载会话。",
     "newSessionShort": "新建",
     "openItem": "打开项目",
+    "homeAgents": "Agent",
     "closeTab": "关闭 {{name}}",
     "moreTabs": "还有 {{count}} 个",
     "kindAgent": "Agent",

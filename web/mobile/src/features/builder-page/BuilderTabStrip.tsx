@@ -7,11 +7,9 @@ import {CaretDown, Plus} from "@phosphor-icons/react"
 
 import {cn} from "@/lib/utils"
 
-import {AgentPicker} from "./AgentPicker"
 import {BUILDER_TAB_ICONS, BuilderTabButton} from "./BuilderTabButton"
 import {builderTabKey, type BuilderTab} from "./builderTabs"
 import {fitTabs} from "./fitTabs"
-import type {AgentRef} from "./paneAgent"
 
 /** Room kept at the end of the row for "N more" and "+". */
 const MORE_WIDTH = 92
@@ -28,7 +26,7 @@ type TabLabel = (tab: BuilderTab) => string
 /**
  * The strip of builder tabs at the top of the pane (B03): one tab per item open in this chat
  * (agent, automation, tool or app), "N more" for the tabs that do not fit (the active tab always
- * shows), and "+" ("Open an item").
+ * shows), and "+" ("Open an item"), which shows the pane's home list.
  */
 export const BuilderTabStrip = ({
     tabs,
@@ -36,7 +34,7 @@ export const BuilderTabStrip = ({
     label,
     onActivate,
     onClose,
-    onOpenAgent,
+    onAdd,
 }: {
     tabs: BuilderTab[]
     active: string | null
@@ -44,7 +42,8 @@ export const BuilderTabStrip = ({
     onActivate: (key: string) => void
     /** Resolves once the tab is closed (the page may ask first). */
     onClose: (key: string) => void | Promise<void>
-    onOpenAgent: (agent: AgentRef) => void
+    /** "+": shows the pane's home list. */
+    onAdd: () => void
 }) => {
     const t = useT(builderPageCatalog)
     const rowRef = useRef<HTMLDivElement>(null)
@@ -200,20 +199,16 @@ export const BuilderTabStrip = ({
                     </PopoverContent>
                 </Popover>
             ) : null}
-            <AgentPicker
-                onPick={onOpenAgent}
-                trigger={
-                    <Button
-                        variant="ghost"
-                        size="icon-compact"
-                        aria-label={t("builder.page.openItem")}
-                        title={t("builder.page.openItem")}
-                        className="shrink-0"
-                    >
-                        <Plus aria-hidden />
-                    </Button>
-                }
-            />
+            <Button
+                variant="ghost"
+                size="icon-compact"
+                aria-label={t("builder.page.openItem")}
+                title={t("builder.page.openItem")}
+                className="shrink-0"
+                onClick={onAdd}
+            >
+                <Plus aria-hidden />
+            </Button>
         </div>
     )
 }

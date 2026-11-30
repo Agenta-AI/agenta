@@ -81,6 +81,7 @@
     "sessionsFailed": "No se pudieron cargar las sesiones.",
     "newSessionShort": "Nueva",
     "openItem": "Abrir un elemento",
+    "homeAgents": "Agentes",
     "closeTab": "Cerrar {{name}}",
     "moreTabs": "{{count}} más",
     "kindAgent": "Agente",

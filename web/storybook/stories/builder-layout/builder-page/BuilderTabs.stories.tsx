@@ -27,7 +27,7 @@ const TabStripFrame = ({tabs, initialActive}: {tabs: BuilderTab[]; initialActive
                         setOpen((current) => current.filter((tab) => builderTabKey(tab) !== key))
                         if (key === active) setActive(null)
                     }}
-                    onOpenAgent={noop}
+                    onAdd={noop}
                 />
             </div>
         </div>

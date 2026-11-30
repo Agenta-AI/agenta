@@ -12,7 +12,7 @@ import {userAtom} from "@agenta/shared/state"
 import {SimpleTooltip, SplitPane} from "@agenta/ui/composed"
 import {useMediaQuery} from "@agenta/ui/hooks"
 import {Button} from "@agenta/ui/ui"
-import {ArrowsInSimple, ArrowsOutSimple, Plus, SidebarSimple} from "@phosphor-icons/react"
+import {ArrowsInSimple, ArrowsOutSimple, SidebarSimple} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {PageTitle} from "@/components/PageTitle"
@@ -29,7 +29,6 @@ import {useBindProjectContext} from "../context/useBindProjectContext"
 import {AppShell} from "../nav/AppShell"
 import {NavDrawer} from "../nav/NavDrawer"
 
-import {AgentPicker} from "./AgentPicker"
 import {BuilderChatTitle} from "./BuilderChatTitle"
 import {
     PANE_MAX_WIDTH,
@@ -39,6 +38,7 @@ import {
     type BuilderPaneLayout,
 } from "./builderLayout"
 import {BuilderPageChat} from "./BuilderPageChat"
+import {BuilderPaneHome} from "./BuilderPaneHome"
 import {BuilderSidebarExpand} from "./BuilderSidebarExpand"
 import {createBuilderSidebarScope} from "./builderSidebarScope"
 import {BUILDER_TAB_ID, BUILDER_TAB_PANEL_ID} from "./BuilderTabButton"
@@ -203,8 +203,39 @@ export const BuilderPage = ({
     // when the person opens it, and this choice is not stored (a wider window keeps its layout).
     const phone = useMediaQuery("(max-width: 767.98px)")
     const [phonePane, setPhonePane] = useState(false)
-    const paneOpen = Boolean(activeTab) && (phone ? phonePane : !layout.hidden)
-    const paneFull = paneOpen && (phone || layout.fullScreen)
+    // The pane shows its home list instead of a tab; a new chat starts with the pane closed.
+    const [paneHome, setPaneHome] = useState(false)
+    // Another chat, or a tab that opens (also one the builder opens), leaves the home list.
+    const [homeFor, setHomeFor] = useState({sessionId, active: tabs.state.active})
+    if (homeFor.sessionId !== sessionId || homeFor.active !== tabs.state.active) {
+        setHomeFor({sessionId, active: tabs.state.active})
+        if (homeFor.sessionId !== sessionId || tabs.state.active) setPaneHome(false)
+    }
+    const showHome = paneHome || !activeTab
+    const paneOpen = (Boolean(activeTab) || paneHome) && (phone ? phonePane : !layout.hidden)
+    const paneFull = paneOpen && (phone || (layout.fullScreen && !showHome))
+    const openPane = () => {
+        if (!activeTab) setPaneHome(true)
+        if (phone) setPhonePane(true)
+        else setLayout({hidden: false})
+    }
+    const hidePane = () => {
+        setPaneHome(false)
+        if (phone) setPhonePane(false)
+        else setLayout({hidden: true, fullScreen: false})
+    }
+    const showPaneHome = async () => {
+        if (!showHome && !(await leaveActiveTab())) return
+        setPaneHome(true)
+    }
+    const openAgentTab = async (agent: AgentRef) => {
+        const next: BuilderTab = {kind: "agent", id: agent.id, name: agent.name}
+        // Only a real change of the shown tab asks and passes the next navigation.
+        const leaves = !showHome && builderTabKey(next) !== tabs.state.active
+        if (leaves && !(await leaveActiveTab())) return
+        setPaneHome(false)
+        tabs.open(next)
+    }
     // Live width while the divider moves; stored when the drag ends.
     const [dragWidth, setDragWidth] = useState<number | null>(null)
     const chatColumn = (
@@ -226,38 +257,18 @@ export const BuilderPage = ({
                         {title}
                     </span>
                 )}
-                {activeTab && !paneOpen ? (
+                {paneOpen ? null : (
                     <SimpleTooltip title={t("builder.page.openItems")}>
                         <Button
                             variant="ghost"
                             size="icon-compact"
                             aria-label={t("builder.page.openItems")}
-                            onClick={() =>
-                                phone ? setPhonePane(true) : setLayout({hidden: false})
-                            }
+                            onClick={openPane}
                         >
                             <SidebarSimple className="-scale-x-100" />
                         </Button>
                     </SimpleTooltip>
-                ) : null}
-                {!activeTab && routeChatId === sessionId ? (
-                    // Every tab of this chat is closed: "+" opens an item again.
-                    <AgentPicker
-                        onPick={(agent) =>
-                            tabs.open({kind: "agent", id: agent.id, name: agent.name})
-                        }
-                        trigger={
-                            <Button
-                                variant="ghost"
-                                size="icon-compact"
-                                aria-label={t("builder.page.openItem")}
-                                title={t("builder.page.openItem")}
-                            >
-                                <Plus />
-                            </Button>
-                        }
-                    />
-                ) : null}
+                )}
             </header>
             <div className="min-h-0 flex-1">{chat}</div>
         </section>
@@ -265,7 +276,7 @@ export const BuilderPage = ({
 
     // The pane stays mounted while it is hidden or the chat is full screen, so neither an open
     // form in the pane nor a running answer in the chat is lost by a layout change.
-    const pane = activeTab ? (
+    const pane = (
         <section
             aria-label={t("builder.page.openItems")}
             className="flex h-full min-h-0 min-w-0 flex-col border-0 border-l border-solid border-border-muted bg-background"
@@ -273,25 +284,24 @@ export const BuilderPage = ({
             <div className="flex h-12 shrink-0 items-center gap-2 border-0 border-b border-solid border-border-muted px-3">
                 <BuilderTabStrip
                     tabs={tabs.state.tabs}
-                    active={tabs.state.active}
+                    active={showHome ? null : tabs.state.active}
                     label={label}
                     onActivate={async (key) => {
-                        if (key === tabs.state.active || !(await leaveActiveTab())) return
+                        if (!showHome && key === tabs.state.active) return
+                        if (!showHome && !(await leaveActiveTab())) return
+                        setPaneHome(false)
                         tabs.activate(key)
                     }}
                     onClose={async (key) => {
-                        if (key === tabs.state.active && !(await leaveActiveTab())) return
+                        const shown = !showHome && key === tabs.state.active
+                        if (shown && !(await leaveActiveTab())) return
+                        // The last tab closed: the pane stays open on its home list.
+                        if (tabs.state.tabs.length === 1) setPaneHome(true)
                         tabs.close(key)
                     }}
-                    onOpenAgent={async (agent) => {
-                        const next: BuilderTab = {kind: "agent", id: agent.id, name: agent.name}
-                        // Only a real change of the active tab asks and passes the next navigation.
-                        const changes = builderTabKey(next) !== tabs.state.active
-                        if (changes && !(await leaveActiveTab())) return
-                        tabs.open(next)
-                    }}
+                    onAdd={() => void showPaneHome()}
                 />
-                {phone ? null : (
+                {phone || showHome ? null : (
                     <>
                         <span aria-hidden className="h-4 w-px shrink-0 bg-border-muted" />
                         <SimpleTooltip title={t("builder.page.fullScreen")}>
@@ -312,37 +322,39 @@ export const BuilderPage = ({
                         variant="ghost"
                         size="icon-compact"
                         aria-label={t("builder.page.hideOpenItems")}
-                        onClick={() =>
-                            phone
-                                ? setPhonePane(false)
-                                : setLayout({hidden: true, fullScreen: false})
-                        }
+                        onClick={hidePane}
                     >
                         <SidebarSimple className="-scale-x-100" />
                     </Button>
                 </SimpleTooltip>
             </div>
-            <div
-                role="tabpanel"
-                id={BUILDER_TAB_PANEL_ID}
-                aria-labelledby={BUILDER_TAB_ID}
-                className="min-h-0 flex-1"
-            >
-                {/* Only the active tab is mounted. */}
-                <BuilderTabContent
-                    key={builderTabKey(activeTab)}
-                    tab={activeTab}
-                    builderSaveToolCallId={tabs.activeSaveToolCallId}
-                    builderSaveRevisionId={tabs.activeSaveRevisionId}
-                    onSectionOpened={onSectionOpened}
-                    guardRef={paneGuard}
-                    builderSessionId={sessionId}
-                    workspaceId={workspaceId}
-                    projectId={projectId}
-                />
-            </div>
+            {showHome || !activeTab ? (
+                <div className="min-h-0 flex-1">
+                    <BuilderPaneHome onOpenAgent={(agent) => void openAgentTab(agent)} />
+                </div>
+            ) : (
+                <div
+                    role="tabpanel"
+                    id={BUILDER_TAB_PANEL_ID}
+                    aria-labelledby={BUILDER_TAB_ID}
+                    className="min-h-0 flex-1"
+                >
+                    {/* Only the active tab is mounted. */}
+                    <BuilderTabContent
+                        key={builderTabKey(activeTab)}
+                        tab={activeTab}
+                        builderSaveToolCallId={tabs.activeSaveToolCallId}
+                        builderSaveRevisionId={tabs.activeSaveRevisionId}
+                        onSectionOpened={onSectionOpened}
+                        guardRef={paneGuard}
+                        builderSessionId={sessionId}
+                        workspaceId={workspaceId}
+                        projectId={projectId}
+                    />
+                </div>
+            )}
         </section>
-    ) : null
+    )
 
     return (
         <>
