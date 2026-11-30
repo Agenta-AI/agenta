@@ -44,7 +44,7 @@ import {
 } from "@agenta/chat/model"
 import {getSessionTurnId} from "@agenta/chat/state"
 import {QuoteSelectionLayer} from "@agenta/editor/quote-selection"
-import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
+import type {RichChatInputHandle, SlashCommandSection} from "@agenta/editor/rich-chat-input"
 import {
     cancelSessionExecution,
     dropUnacceptedLocalSessionAtom,
@@ -185,6 +185,7 @@ export const LiveConversation = ({
     composerPlaceholder,
     inputRef,
     hideSlashCommands = false,
+    slashSections,
     hideComposer = false,
     userMessageAccessory,
     onMessagesChanged,
@@ -244,6 +245,8 @@ export const LiveConversation = ({
     inputRef?: MutableRefObject<RichChatInputHandle | null>
     /** The `/` palette would change the agent's own configuration: offer none (the builder). */
     hideSlashCommands?: boolean
+    /** The host's own `/` palette, in place of the agent's commands. */
+    slashSections?: SlashCommandSection[]
     /**
      * No composer and no model or credit strips: a finished automation run is read here only.
      * Its approval and connect cards still answer.
@@ -1443,6 +1446,7 @@ export const LiveConversation = ({
                                 modelPickerRef={modelPickerRef}
                                 headerExtra={composerHeaderExtra}
                                 hideSlashCommands={hideSlashCommands}
+                                slashSections={slashSections}
                                 modelButtonHidden={modelBlocked || setupBlocked}
                                 // Same gate the rail's `+` uses: starting one needs an agent.
                                 onNewSession={

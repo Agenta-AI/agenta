@@ -90,6 +90,8 @@
     "kindApp": "应用",
     "kindFiles": "文件",
     "kindSettings": "设置",
+    "slashNewDescription": "开始新的构建器对话",
+    "changeAgent": "选择另一个 Agent",
     "itemNotShown": "此项目暂时无法在这里显示。",
     "changedByBuilder": "由构建器更改",
     "noChatsYet": "还没有会话。请通过“新建会话”开始一个。"

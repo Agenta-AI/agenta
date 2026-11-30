@@ -90,6 +90,8 @@
     "kindApp": "アプリ",
     "kindFiles": "ファイル",
     "kindSettings": "設定",
+    "slashNewDescription": "新しいビルダーチャットを開始",
+    "changeAgent": "別のエージェントを選ぶ",
     "itemNotShown": "この項目はまだここに表示できません。",
     "changedByBuilder": "ビルダーが変更",
     "noChatsYet": "まだセッションはありません。「新しいセッション」で開始してください。"

@@ -90,6 +90,8 @@
     "kindApp": "App",
     "kindFiles": "Dateien",
     "kindSettings": "Einstellungen",
+    "slashNewDescription": "Einen neuen Builder-Chat starten",
+    "changeAgent": "Einen anderen Agent wählen",
     "itemNotShown": "Dieses Element kann hier noch nicht angezeigt werden.",
     "changedByBuilder": "Vom Builder geändert",
     "noChatsYet": "Noch keine Sitzungen. Starte eine mit „Neue Sitzung“."

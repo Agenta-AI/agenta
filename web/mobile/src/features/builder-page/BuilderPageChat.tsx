@@ -4,9 +4,10 @@ import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {useT} from "@agenta/i18n"
 import builderContextCatalog from "@agenta/i18n/catalogs/builder.context"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
-import {Robot, X} from "@phosphor-icons/react"
+import {CaretDown, Robot, X} from "@phosphor-icons/react"
 import type {UIMessage} from "ai"
 import {useSetAtom, useStore} from "jotai"
+import {useRouter} from "next/router"
 
 import {cn} from "@/lib/utils"
 
@@ -23,17 +24,20 @@ import {useSessionHeader} from "../chat/useSessionHeader"
 import {viewFormDirtyAtom} from "../chat/viewFormDirty"
 import {useLivenessPoll} from "../sessions/useLivenessPoll"
 
+import {AgentPicker} from "./AgentPicker"
 import type {HeroState} from "./hero/BuilderHero"
 import {MoreIdeasDialog} from "./MoreIdeasDialog"
 import {NewBuilderChat} from "./NewBuilderChat"
 import {PageQuickActions} from "./PageQuickActions"
 import type {AgentRef} from "./paneAgent"
+import {useBuilderSlashSections} from "./useBuilderSlashSections"
 
 /**
  * The conversation of one builder chat on the builder page. A new chat shows the hero, the
  * quick actions and "More ideas" (B01, B02). Every message carries the agent of the chip as
  * page context (design D13): the agent picked with "Optimize an agent", else the agent of the
- * pane. A removed chip sends no agent.
+ * pane. `/` picks an agent for the chip, and a click on the chip picks another. A removed chip
+ * sends no agent.
  */
 export const BuilderPageChat = ({
     builderRevisionId,
@@ -79,14 +83,26 @@ export const BuilderPageChat = ({
     const [ideasOpen, setIdeasOpen] = useState(false)
     const [heroState, setHeroState] = useState<HeroState>("idle")
     const chipAgent = chipRemoved ? null : (pickedAgent ?? paneAgent)
-    // Another active tab: the chip follows it, and an earlier pick or removal no longer holds
-    // (reset while rendering, so the old chip never shows).
-    const [chipTabKey, setChipTabKey] = useState(activeTabKey)
-    if (chipTabKey !== activeTabKey) {
-        setChipTabKey(activeTabKey)
-        setPickedAgent(null)
-        setChipRemoved(false)
+    // An agent tab that becomes active puts its agent on the chip; a Files or Settings tab keeps
+    // the chip as it was (reset while rendering, so the old chip never shows).
+    const [chipTab, setChipTab] = useState({key: activeTabKey, agent: paneAgent})
+    if (chipTab.key !== activeTabKey) {
+        setChipTab({key: activeTabKey, agent: paneAgent})
+        if (paneAgent) {
+            setPickedAgent(null)
+            setChipRemoved(false)
+        } else if (!pickedAgent && !chipRemoved && chipTab.agent) setPickedAgent(chipTab.agent)
     }
+    const pickAgent = useCallback((agent: AgentRef) => {
+        setPickedAgent(agent)
+        setChipRemoved(false)
+    }, [])
+    const router = useRouter()
+    const startNewChat = useCallback(
+        () => void router.push(`/w/${workspaceId}/p/${projectId}/builder`),
+        [projectId, router, workspaceId],
+    )
+    const slashSections = useBuilderSlashSections({onPickAgent: pickAgent, onNewChat: startNewChat})
 
     const handleMessages = useCallback(
         (messages: UIMessage[]) => {
@@ -136,8 +152,20 @@ export const BuilderPageChat = ({
             className={cn(chipClass, "self-start pr-1")}
             title={`${t("builder.context.title")}: ${chipAgent.name}`}
         >
-            <Robot aria-hidden size={12} className="shrink-0" />
-            <span className="truncate">{chipAgent.name}</span>
+            <AgentPicker
+                onPick={pickAgent}
+                trigger={
+                    <button
+                        type="button"
+                        aria-label={t("builder.page.changeAgent")}
+                        className="focus-ring flex min-w-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-inherit hover:text-foreground"
+                    >
+                        <Robot aria-hidden size={12} className="shrink-0" />
+                        <span className="truncate">{chipAgent.name}</span>
+                        <CaretDown aria-hidden size={10} className="shrink-0" />
+                    </button>
+                }
+            />
             <button
                 type="button"
                 aria-label={t("builder.context.remove")}
@@ -173,6 +201,7 @@ export const BuilderPageChat = ({
                         beforeSend={beforeSend}
                         inputRef={inputRef}
                         hideSlashCommands
+                        slashSections={slashSections}
                         composerPlaceholder={
                             isNew && !hasMessages
                                 ? t("builder.page.placeholderNew")
@@ -186,10 +215,7 @@ export const BuilderPageChat = ({
                                 <div className="px-3 pb-2.5">
                                     <PageQuickActions
                                         onFill={fillComposer}
-                                        onPickAgent={(agent) => {
-                                            setPickedAgent(agent)
-                                            setChipRemoved(false)
-                                        }}
+                                        onPickAgent={pickAgent}
                                         onMoreIdeas={() => setIdeasOpen(true)}
                                     />
                                 </div>
