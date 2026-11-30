@@ -70,7 +70,7 @@ AGENTA_WEB_URL=http://localhost:90
 
 2. Run the start command again. Docker Compose recreates the containers whose settings changed:
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-web --profile with-traefik up -d
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans
 ```
 
 3. Open Agenta at `http://localhost:90`.

@@ -30,6 +30,14 @@ If you deploy with the compose files or the Helm chart from this repository, and
 docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans
 ```
 
+Without `--remove-orphans`, the old `web` container keeps running, because the new compose file no longer lists it. The bundled Traefik still sends `/` and `/m` to `web-mobile`, so the new app opens. The old container uses memory, and with your own Traefik rules it can answer `/` and `/m` with the old app. To remove it, run the command above again, or remove the container by name. For example, on the open source compose file:
+
+```bash
+docker rm -f agenta-oss-gh-web-1
+```
+
+`docker compose ... ps --all` lists the container names of your stack.
+
 If you keep your own compose file or reverse proxy, update the compose file and the `agenta-web-mobile` tag in the same change:
 
 - Delete the `web` service.
@@ -325,11 +333,11 @@ export AGENTA_WEB_MOBILE_IMAGE="ghcr.io/agenta-ai/agenta-web-mobile:v0.121.0"
 ./hosting/railway/oss/scripts/bootstrap.sh
 ```
 
-Then deploy with `deploy-from-images.sh`, with every image at the same tag. It redeploys `web-mobile` only when `AGENTA_WEB_MOBILE_IMAGE` is set. `upgrade.sh` builds from source and does not deploy `web-mobile` at all.
+Then deploy with `deploy-from-images.sh`, with every image at the same tag. It requires `AGENTA_WEB_MOBILE_IMAGE`, which you set above. `upgrade.sh` redeploys `web-mobile` from the `latest` image.
 
 ```bash
 export AGENTA_API_IMAGE="ghcr.io/agenta-ai/agenta-api:v0.121.0"
-export AGENTA_WEB_IMAGE="ghcr.io/agenta-ai/agenta-web:v0.121.0"
+export AGENTA_WEB_MOBILE_IMAGE="ghcr.io/agenta-ai/agenta-web-mobile:v0.121.0"
 export AGENTA_SERVICES_IMAGE="ghcr.io/agenta-ai/agenta-services:v0.121.0"
 export AGENTA_RUNNER_IMAGE="ghcr.io/agenta-ai/agenta-runner:v0.121.0"
 

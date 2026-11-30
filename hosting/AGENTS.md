@@ -50,7 +50,10 @@ subscription logins. Because `run.sh` assembles the same set every time, a routi
 
 `web-mobile` is the only frontend service. Every stack starts it; the compose files carry no
 profile for it and no env key is needed. It owns the catch-all: Traefik routes
-``PathPrefix(`/`)`` to it with `priority=1`, below the api and services routers, and nginx sends
+``PathPrefix(`/`)`` to it with `priority=1000`, below the api, services and store routers
+(`priority=2000`). The explicit 1000 beats the default priority (the rule length) of a leftover
+catch-all router, such as the old `web` container after an upgrade without `--remove-orphans`.
+nginx sends
 `location /` to it through a variable upstream, so nginx still starts when it is left out. The
 app answers `/m` itself and redirects legacy root paths into `/m`. A backend-only run
 (`--no-web` / `--web-mode none`) leaves it out; `--web-local` leaves it out and runs
