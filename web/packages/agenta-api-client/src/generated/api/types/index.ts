@@ -642,6 +642,8 @@ export * from "./SessionDelivery.js";
 export * from "./SessionExcludeRequest.js";
 export * from "./SessionExecutionSnapshot.js";
 export * from "./SessionExpansion.js";
+export * from "./SessionFeedbackAnnotation.js";
+export * from "./SessionFeedbackResponse.js";
 export * from "./SessionFileTemplateSource.js";
 export * from "./SessionGrant.js";
 export * from "./SessionHeartbeatResult.js";
