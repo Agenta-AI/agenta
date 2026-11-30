@@ -7,7 +7,7 @@ import {useRouter} from "next/router"
 
 import {useSessionHeader} from "../chat/useSessionHeader"
 
-import {routeAgentId, routeSessionId, sidebarAfterRoute} from "./agentSidebarRoute"
+import {isBuilderRoute, routeAgentId, routeSessionId, sidebarAfterRoute} from "./agentSidebarRoute"
 import {
     currentSidebar,
     openMainSidebar,
@@ -65,6 +65,10 @@ export const useAgentSidebarSync = (projectId: string) => {
     useEffect(() => {
         if (lastSeenPath === null) {
             lastSeenPath = router.asPath
+            // The Builder choice belongs to the Builder page. A load of any other page (a typed
+            // link, a sign-in redirect) shows the main sidebar.
+            if (currentSidebar().kind === "builder" && !isBuilderRoute(router.pathname))
+                openMainSidebar()
             return
         }
         if (lastSeenPath === router.asPath) return

@@ -63,7 +63,7 @@ jobs:
       - name: Install dependencies
         run: cd web && pnpm install --frozen-lockfile
 
-      - name: Typecheck @agenta/mobile
+      - name: Typecheck @agenta/mobile (tsgo)
         run: cd web && pnpm turbo run types:check --filter=@agenta/mobile --filter=@agenta/chat
 
   prepare:

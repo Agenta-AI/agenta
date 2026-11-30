@@ -2,7 +2,7 @@ import {getDefaultStore, useAtomValue} from "jotai"
 import {atomWithStorage} from "jotai/utils"
 
 /**
- * Which sidebar this browser tab shows: the main one, or the agent sidebar of one agent. It is
+ * Which sidebar this browser tab shows: main, Builder, or one agent. It is
  * its own state, not the route: the agent sidebar stays while the person opens a session, the
  * Configuration page or another page of that agent.
  *
@@ -11,6 +11,7 @@ import {atomWithStorage} from "jotai/utils"
  */
 export type SelectedSidebar =
     | {kind: "main"}
+    | {kind: "builder"}
     | {kind: "agent"; agentId: string; from: AgentSidebarOrigin}
 
 export type AgentSidebarOrigin = "main" | "agents"
@@ -25,6 +26,7 @@ export const parseSelectedSidebar = (raw: string | null): SelectedSidebar => {
     if (!raw) return MAIN_SIDEBAR
     try {
         const value = JSON.parse(raw) as {kind?: unknown; agentId?: unknown; from?: unknown}
+        if (value?.kind === "builder") return {kind: "builder"}
         if (value?.kind === "agent" && typeof value.agentId === "string" && value.agentId) {
             return {
                 kind: "agent",
