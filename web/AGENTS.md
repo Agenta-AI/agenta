@@ -50,7 +50,7 @@ References:
 
 Prerequisite: the consuming package must declare `"@agenta/sdk": "workspace:../agenta-sdk"`
 in its `package.json` `dependencies`. `@agenta/entities`, `@agenta/settings`, and
-`@agenta/skills` already do; any new package adopting Fern must add this dep first, otherwise `tsc --noEmit` fails on the
+`@agenta/skills` already do; any new package adopting Fern must add this dep first, otherwise `tsgo --noEmit` fails on the
 `@agenta/sdk` import at type-check time.
 
 ### Pattern

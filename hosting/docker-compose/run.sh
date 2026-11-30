@@ -560,7 +560,7 @@ fi
 echo "Stopping existing Docker containers..."
 
 # Include all profiles to ensure clean shutdown
-SHUTDOWN_CMD="$COMPOSE_CMD --profile with-nginx --profile with-traefik --profile with-tunnel down"
+SHUTDOWN_CMD="$COMPOSE_CMD --profile with-nginx --profile with-traefik --profile with-tunnel down --remove-orphans"
 
 if $NUKE; then
     SHUTDOWN_CMD+=" --volumes"

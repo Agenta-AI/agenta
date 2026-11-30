@@ -17,8 +17,8 @@ import {AgentSidebarHeader} from "../agent-sidebar/AgentSidebarHeader"
 import {ConnectedAgentSwitcher} from "../agent-sidebar/ConnectedAgentSwitcher"
 import {dayGroupedRows} from "../agent-sidebar/dayGroups"
 import {builderChatHref} from "../builder/builderChatHref"
-import {sessionStatusMark, withStatusMark} from "../nav/sessionStatusMark"
-import {useMobileBottomNavItems} from "../nav/useMobileNavItems"
+import {sessionStatusMark} from "../nav/sessionStatusMark"
+import {useMobileBottomNavItems, useRailSessionRowWrapper} from "../nav/useMobileNavItems"
 import {CreditsRemainingWidget} from "../wallet/CreditsRemainingWidget"
 
 import {BuilderChatSearch} from "./BuilderChatSearch"
@@ -49,6 +49,7 @@ export const createBuilderSidebarScope = (
         const t = useT(builderPageCatalog, agentSidebarCatalog)
         const bottomItems = useMobileBottomNavItems(projectURL)
         const chats = useBuilderChats()
+        const wrapSessionRow = useRailSessionRowWrapper(projectURL)
         return useMemo(() => {
             const rows = dayGroupedRows(chats.rows, {
                 activityAt: (row) => row.updated_at ?? null,
@@ -62,7 +63,14 @@ export const createBuilderSidebarScope = (
                         tooltip: title,
                         // The state shows as a quiet mark on the right, as on the agent sidebar.
                         wrapRow: (node) =>
-                            withStatusMark(
+                            wrapSessionRow(
+                                {
+                                    sessionId: row.session_id,
+                                    appId: chats.builderWorkflowId,
+                                    name: row.name,
+                                    archived: Boolean(row.archived_at),
+                                    ownerUserId: row.owner_user_id ?? null,
+                                },
                                 node,
                                 sessionStatusMark(row.flags?.is_running ? "running" : null),
                             ),
@@ -143,7 +151,7 @@ export const createBuilderSidebarScope = (
                 },
                 {key: "bottom", items: bottomItems, placement: "bottom", mode: "vertical"},
             ]
-        }, [bottomItems, chats, t])
+        }, [bottomItems, chats, t, wrapSessionRow])
     }
 
     const Header = ({collapsed, onDismiss}: SidebarSlotContext) => {

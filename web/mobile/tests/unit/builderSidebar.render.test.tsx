@@ -85,6 +85,7 @@ vi.mock("../../src/features/builder-page/useBuilderChats", () => ({
 vi.mock("../../src/features/nav/useMobileNavItems", () => ({
     MOBILE_NAV_SCOPE_ID: "mobile-main",
     useMobileBottomNavItems: () => [],
+    useRailSessionRowWrapper: () => (_session: unknown, node: ReactNode) => node,
 }))
 
 const routerPush = vi.fn()
