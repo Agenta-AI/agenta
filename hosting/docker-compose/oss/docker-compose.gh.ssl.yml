@@ -312,6 +312,7 @@ services:
             - AGENTA_SERVICES_INTERNAL_KEY=${AGENTA_SERVICES_INTERNAL_KEY:?AGENTA_SERVICES_INTERNAL_KEY is required}
             - SCRIPT_NAME=/services
             - AGENTA_RUNNER_INTERNAL_URL=${AGENTA_RUNNER_INTERNAL_URL:-http://runner:8765}
+            - AGENTA_API_INTERNAL_URL=${AGENTA_API_INTERNAL_URL:-http://api:8000}
             - AGENTA_RUNNER_TOKEN=${AGENTA_RUNNER_TOKEN:?AGENTA_RUNNER_TOKEN is required}
             - AGENTA_STORE_ENDPOINT_URL=${AGENTA_STORE_ENDPOINT_URL:-}
             - AGENTA_STORE_ACCESS_KEY=${AGENTA_STORE_ACCESS_KEY:-}
@@ -600,6 +601,14 @@ services:
             - ${ENV_FILE:-./.env.oss.gh}
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ""
+            # A set URI wins over the POSTGRESQL_* parts below. The parts keep a
+            # password with URI reserved characters (@ : /) working.
+            POSTGRESQL_CONNECTION_URI: ${POSTGRES_URI_SUPERTOKENS:-${POSTGRESQL_CONNECTION_URI:-}}
+            POSTGRESQL_HOST: postgres
+            POSTGRESQL_PORT: "5432"
+            POSTGRESQL_USER: ${POSTGRES_USER:-username}
+            POSTGRESQL_PASSWORD: ${POSTGRES_PASSWORD:-password}
+            POSTGRESQL_DATABASE_NAME: agenta_oss_supertokens
         # === NETWORK ============================================== #
         networks:
             - agenta-gh-ssl-network

@@ -44,6 +44,11 @@ export interface UseSmartResizableColumnsArgs<RowType> {
     columns: ColumnDefs<RowType>
     enabled?: boolean
     minWidth?: number
+    /**
+     * Host-kept widths; the session atom is used without them. The host gets drags from the
+     * table engine's columnSizing (see InfiniteVirtualTableInner), not from this hook.
+     */
+    widths?: Record<string, number>
     scopeId?: string | null
     containerWidth: number
     selectionColumnWidth: number
@@ -73,12 +78,14 @@ export const useSmartResizableColumns = <RowType>({
     columns,
     enabled = false,
     minWidth = DEFAULT_MIN_WIDTH,
+    widths,
     scopeId = null,
     containerWidth,
     selectionColumnWidth,
 }: UseSmartResizableColumnsArgs<RowType>): UseSmartResizableColumnsResult<RowType> => {
     const widthsAtom = useMemo(() => getColumnWidthsAtom(scopeId), [scopeId])
-    const [userResizedWidths, setUserResizedWidths] = useAtom(widthsAtom)
+    const [sessionWidths, setUserResizedWidths] = useAtom(widthsAtom)
+    const userResizedWidths = widths ?? sessionWidths
     const [isResizing, setIsResizing] = useState(false)
     const columnMetaRef = useRef<Record<string, ColumnMeta>>({})
     // Snapshot of every child of a column group at drag start. The delta is

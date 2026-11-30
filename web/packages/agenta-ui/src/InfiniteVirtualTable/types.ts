@@ -244,6 +244,9 @@ export interface InfiniteVirtualTableKeyboardShortcuts<RecordType = unknown> {
 
 export interface ResizableColumnsConfig {
     minWidth?: number
+    /** The user's widths by column key, kept by the host; without it they last for the session. */
+    widths?: Record<string, number>
+    onWidthsChange?: (widths: Record<string, number>) => void
 }
 
 /**

@@ -15,7 +15,7 @@ import {useProjectPermission} from "@/features/context/useProjectPermission"
  */
 export const useTracesExportBinding = (projectId: string, appId: string | null) => {
     const evaluatorSlugs = useEvaluatorSlugs()
-    const columns = useMemo(() => getObservabilityColumns({evaluatorSlugs}), [evaluatorSlugs])
+    const columns = useMemo(() => getObservabilityColumns(), [])
     const canView = useProjectPermission(projectId, "view_api_keys")
     const canEdit = useProjectPermission(projectId, "edit_api_keys")
     const canExportData = canView && canEdit
@@ -24,6 +24,7 @@ export const useTracesExportBinding = (projectId: string, appId: string | null) 
 
     const exporter = useTracesExport({
         columns,
+        evaluatorSlugs,
         canExportData,
         resolveAppId: () => appId ?? "",
         resolveFilename: () => (appName ? `${appName}_observability.csv` : "observability.csv"),

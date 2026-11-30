@@ -4,8 +4,8 @@ import {createT, useT, type CatalogKey} from "@agenta/i18n"
 import spanCatalog from "@agenta/i18n/catalogs/observabilityUi.traceSpan"
 import {messagesToText} from "@agenta/observability/traceDrawer"
 import {sanitizeDataWithBlobUrls} from "@agenta/shared/utils"
-import {getStringOrJson} from "@agenta/shared/utils"
-import {CopyButton, EnhancedButton} from "@agenta/ui/components/presentational"
+import {getStringOrJson, parseStructuredJson} from "@agenta/shared/utils"
+import {CopyButton} from "@agenta/ui/components/presentational"
 import {
     Editor as EditorWrapper,
     EditorProvider,
@@ -20,12 +20,14 @@ import {
     AccordionContent,
     AccordionItem,
     AccordionTrigger,
+    Button,
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuTrigger,
     Input,
     Segmented,
+    SimpleTooltip,
 } from "@agenta/ui/ui"
 import {copyToClipboard} from "@agenta/ui/utils"
 import {
@@ -41,11 +43,7 @@ import {
 import yaml from "js-yaml"
 import dynamic from "next/dynamic"
 
-import {
-    buildDecodedJsonOutput,
-    normalizeEscapedLineBreaks,
-    parseStructuredJson,
-} from "../drillIn/decodedJsonHelpers"
+import {buildDecodedJsonOutput, normalizeEscapedLineBreaks} from "../drillIn/decodedJsonHelpers"
 import {getDefaultJsonViewMode} from "../drillIn/viewModes"
 
 import {getTraceDrawerReferences} from "./referenceSlots"
@@ -67,6 +65,8 @@ type AccordionTreePanelProps = {
     enableSearch?: boolean
     viewModePreset?: "default" | "message"
     defaultCollapsed?: boolean
+    /** The stored data only: JSON or YAML, no readable or decoded views (the Raw mode). */
+    rawOnly?: boolean
 } & React.HTMLAttributes<HTMLDivElement>
 
 /**
@@ -105,17 +105,18 @@ const viewModeLabel = (t: (key: CatalogKey<typeof spanCatalog>) => string, mode:
 
 // The JSS block these replace targeted `.ant-collapse-*` internals. This renders its own
 // accordion markup, so the same rules apply directly — measurements unchanged (42px header,
-// 1px borders on colorBorder, the panel filling the remaining height).
+// 1px borders on `border`, the panel filling the remaining height).
 const collapseContainerClass =
-    "bg-[unset] flex flex-col relative [&>div]:flex [&>div]:flex-col [&>div]:h-full [&>div]:bg-colorFillAlter [&>div]:rounded-control-lg [&>div]:border [&>div]:border-solid [&>div]:border-colorBorder [&>div]:overflow-y-auto"
+    "bg-[unset] flex flex-col relative [&>div]:flex [&>div]:flex-col [&>div]:h-full [&>div]:bg-secondary [&>div]:rounded-control-lg [&>div]:overflow-y-auto"
 
-const collapseHeaderClass = "items-center h-[42px] bg-colorBgContainer"
+// Toned, not bordered: the sections separate by the secondary fill (SURF-01, SURF-02).
+const collapseHeaderClass = "box-border items-center h-row-single"
 
 const collapsePanelClass =
-    "border-t border-solid border-colorBorder p-0 leading-normal text-field-md grow rounded-b-control [&_.agenta-editor-wrapper]:bg-[inherit]"
+    "border-0 border-t border-solid border-border-muted p-0 leading-normal text-field-md grow rounded-b-control [&_.agenta-editor-wrapper]:bg-[inherit]"
 
 const searchBarClass =
-    "absolute top-12 right-6 z-[100] bg-colorBgContainer rounded-md shadow-lg flex items-center p-1 gap-1 border border-solid border-colorBorder"
+    "absolute top-12 right-6 z-[100] bg-popover rounded-lg shadow-overlay flex items-center p-1 gap-1 border border-solid border-border"
 
 const LanguageAwareViewer = ({
     initialValue,
@@ -234,6 +235,7 @@ const AccordionTreePanel = ({
     enableSearch = false,
     viewModePreset = "default",
     defaultCollapsed = false,
+    rawOnly = false,
     ...props
 }: AccordionTreePanelProps) => {
     const t = useT(spanCatalog)
@@ -285,6 +287,7 @@ const AccordionTreePanel = ({
         (!isStringValue && isObjectOrArrayValue)
 
     const availableViewModes = useMemo<PanelViewMode[]>(() => {
+        if (rawOnly) return ["json", "yaml"]
         if (viewModePreset === "message") {
             const modes: PanelViewMode[] = ["text", "markdown"]
             if (hasStructuredValue) {
@@ -301,7 +304,7 @@ const AccordionTreePanel = ({
         }
 
         return ["json", "yaml", "decoded-json", "pretty-json"]
-    }, [viewModePreset, isStringValue, hasStructuredValue, parsedStructuredString])
+    }, [rawOnly, viewModePreset, isStringValue, hasStructuredValue, parsedStructuredString])
     const [panelViewMode, setPanelViewMode] = useState<PanelViewMode>(() =>
         getDefaultJsonViewMode(availableViewModes),
     )
@@ -354,7 +357,10 @@ const AccordionTreePanel = ({
     const yamlOutput = useMemo(() => {
         if (panelViewMode !== "yaml") return ""
 
-        const yamlSource = isStringValue ? parsedStructuredString : sanitizedValue
+        // Raw offers YAML for any value: a string that is not JSON is dumped as the string.
+        const yamlSource = isStringValue
+            ? (parsedStructuredString ?? (rawOnly ? sanitizedValue : null))
+            : sanitizedValue
         if (yamlSource === null || yamlSource === undefined) return ""
 
         try {
@@ -367,7 +373,7 @@ const AccordionTreePanel = ({
                     tNow("observabilityUi.traceSpan.unknownError"),
             })
         }
-    }, [panelViewMode, isStringValue, parsedStructuredString, sanitizedValue])
+    }, [panelViewMode, isStringValue, parsedStructuredString, sanitizedValue, rawOnly])
 
     const decodedJsonOutput = useMemo(() => {
         if (panelViewMode !== "decoded-json") return ""
@@ -438,30 +444,29 @@ const AccordionTreePanel = ({
                     />
                     {/* antd rendered this inside the input's `suffix` slot. */}
                     {resultCount > 0 ? (
-                        <span className="text-xs text-gray-400">
+                        <span className="text-meta text-muted-foreground tabular-nums">
                             {currentResultIndex + 1}/{resultCount}
                         </span>
                     ) : null}
-                    <EnhancedButton
-                        size="small"
-                        type="text"
-                        icon={<ArrowUpIcon size={14} />}
+                    <Button
+                        size="sm"
+                        variant="ghost"
                         onClick={handlePrevMatch}
                         disabled={resultCount === 0}
-                    />
-                    <EnhancedButton
-                        size="small"
-                        type="text"
-                        icon={<ArrowDownIcon size={14} />}
+                    >
+                        <ArrowUpIcon size={14} />
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="ghost"
                         onClick={handleNextMatch}
                         disabled={resultCount === 0}
-                    />
-                    <EnhancedButton
-                        size="small"
-                        type="text"
-                        icon={<XIcon size={14} />}
-                        onClick={closeSearch}
-                    />
+                    >
+                        <ArrowDownIcon size={14} />
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={closeSearch}>
+                        <XIcon size={14} />
+                    </Button>
                 </div>
             )}
             <Accordion
@@ -481,15 +486,15 @@ const AccordionTreePanel = ({
                         >
                             <div className="flex items-center gap-2">
                                 {enableSearch && isCodeMode && (
-                                    <EnhancedButton
-                                        icon={<MagnifyingGlassIcon size={14} />}
-                                        type={isSearchOpen ? "primary" : "text"}
-                                        onClick={() => setIsSearchOpen((prev) => !prev)}
-                                        size="small"
-                                        tooltipProps={{
-                                            title: t("observabilityUi.traceSpan.search"),
-                                        }}
-                                    />
+                                    <SimpleTooltip title={t("observabilityUi.traceSpan.search")}>
+                                        <Button
+                                            variant={isSearchOpen ? "default" : "ghost"}
+                                            onClick={() => setIsSearchOpen((prev) => !prev)}
+                                            size="sm"
+                                        >
+                                            <MagnifyingGlassIcon size={14} />
+                                        </Button>
+                                    </SimpleTooltip>
                                 )}
                                 {enableFormatSwitcher &&
                                     availableViewModes.length > 1 &&
@@ -511,10 +516,10 @@ const AccordionTreePanel = ({
                                         <DropdownMenu>
                                             <DropdownMenuTrigger asChild>
                                                 <span className="inline-flex">
-                                                    <EnhancedButton size="small" type="text">
+                                                    <Button size="sm" variant="ghost">
                                                         {viewModeLabel(t, panelViewMode)}
                                                         <CaretUpDown size={14} />
-                                                    </EnhancedButton>
+                                                    </Button>
                                                 </span>
                                             </DropdownMenuTrigger>
                                             {/* antd sized this overlay 168px minimum. */}
@@ -536,7 +541,7 @@ const AccordionTreePanel = ({
                                 <CopyButton
                                     text={copyText}
                                     icon={true}
-                                    buttonText={null}
+                                    buttonText=""
                                     stopPropagation
                                     size="icon-sm"
                                 />
@@ -624,14 +629,14 @@ const AccordionTreePanel = ({
                         {(fileAttachments || [])?.map((file, index) => (
                             <a
                                 key={`${file.data}-${index}`}
-                                className="group w-[80px] h-[60px] rounded border border-solid border-gray-200 bg-gray-100 px-2 pt-3 pb-2 hover:bg-gray-200 hover:scale-[1.02] cursor-pointer flex flex-col justify-between"
+                                className="group w-[80px] h-15 rounded-md border border-solid border-border bg-secondary px-2 pt-3 pb-2 hover:bg-accent cursor-pointer flex flex-col justify-between"
                                 href={file.data}
                                 target="_blank"
                                 rel="noreferrer"
                             >
                                 <div className="w-full flex items-start gap-1">
                                     <FileTextIcon size={16} className="shrink-0" />
-                                    <span className="text-[12px] truncate">
+                                    <span className="text-meta truncate">
                                         {file.filename ||
                                             t("observabilityUi.traceSpan.fileN", {
                                                 number: index + 1,
@@ -639,30 +644,30 @@ const AccordionTreePanel = ({
                                     </span>
                                 </div>
                                 <div className="flex gap-1.5 shrink-0 invisible group-hover:visible">
-                                    <EnhancedButton
-                                        icon={<DownloadIcon size={10} className="mb-[1px]" />}
-                                        size="small"
-                                        tooltipProps={{
-                                            title: t("observabilityUi.traceSpan.download"),
-                                        }}
-                                        className="!w-5 !h-5"
-                                        onClick={(e) => {
-                                            e.preventDefault()
-                                            downloadFile(file.data)
-                                        }}
-                                    />
-                                    <EnhancedButton
-                                        icon={<CopyIcon size={10} className="mb-[1px]" />}
-                                        size="small"
-                                        tooltipProps={{
-                                            title: t("observabilityUi.traceSpan.copyUrl"),
-                                        }}
-                                        className="!w-5 !h-5"
-                                        onClick={(e) => {
-                                            e.preventDefault()
-                                            copyToClipboard(file.data)
-                                        }}
-                                    />
+                                    <SimpleTooltip title={t("observabilityUi.traceSpan.download")}>
+                                        <Button
+                                            variant="outline"
+                                            size="icon-xs"
+                                            onClick={(e) => {
+                                                e.preventDefault()
+                                                downloadFile(file.data)
+                                            }}
+                                        >
+                                            <DownloadIcon />
+                                        </Button>
+                                    </SimpleTooltip>
+                                    <SimpleTooltip title={t("observabilityUi.traceSpan.copyUrl")}>
+                                        <Button
+                                            variant="outline"
+                                            size="icon-xs"
+                                            onClick={(e) => {
+                                                e.preventDefault()
+                                                copyToClipboard(file.data)
+                                            }}
+                                        >
+                                            <CopyIcon />
+                                        </Button>
+                                    </SimpleTooltip>
                                 </div>
                             </a>
                         ))}

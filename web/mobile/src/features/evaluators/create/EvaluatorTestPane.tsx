@@ -2,6 +2,8 @@ import {useCallback, useState} from "react"
 
 import {workflowMolecule} from "@agenta/entities/workflow"
 import type {WorkflowRevisionSelectionResult} from "@agenta/entity-ui/selection"
+import {useT} from "@agenta/i18n"
+import evaluatorCatalog from "@agenta/i18n/catalogs/playground.evaluator"
 import {evaluatorChainController, playgroundController} from "@agenta/playground"
 import {AppPicker, RunOnSelector, type RunOnMode} from "@agenta/playground-ui/panels/evaluator"
 import {Button, SimpleTooltip} from "@agenta/ui/ui"
@@ -17,6 +19,7 @@ import {SelectAppEmpty} from "../../playground/states/SelectAppEmpty"
  * connected when the evaluator is created or committed.
  */
 export const EvaluatorTestPane = ({revisionId}: {revisionId: string}) => {
+    const t = useT(evaluatorCatalog)
     const store = useStore()
     const nodes = useAtomValue(playgroundController.selectors.nodes())
     const name = useAtomValue(workflowMolecule.selectors.artifactName(revisionId))
@@ -51,17 +54,17 @@ export const EvaluatorTestPane = ({revisionId}: {revisionId: string}) => {
     return (
         <section className="flex min-h-full flex-col" aria-label="Test evaluator">
             <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-1 border-0 border-b border-solid border-border px-4 py-2">
-                <span className="mr-auto text-sm font-medium text-foreground">Test evaluator</span>
+                <span className="mr-auto text-label text-foreground">Test evaluator</span>
                 <RunOnSelector mode={runOn} onPick={pickRunOn} />
                 {runOn === "app" ? (
                     <AppPicker selectedLabel={appLabel} onSelect={connectApp} />
                 ) : null}
                 {runOn === "app" && appLabel !== null ? (
-                    <SimpleTooltip title="Disconnect app" side="bottom">
+                    <SimpleTooltip title={t("playground.evaluator.disconnectApp")} side="bottom">
                         <Button
                             size="icon-sm"
                             variant="ghost"
-                            aria-label="Disconnect app"
+                            aria-label={t("playground.evaluator.disconnectApp")}
                             onClick={disconnectApp}
                         >
                             <X aria-hidden />

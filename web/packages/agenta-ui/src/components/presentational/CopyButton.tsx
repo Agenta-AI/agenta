@@ -41,7 +41,7 @@ export interface CopyButtonProps extends Omit<ComponentProps<typeof Button>, "on
      */
     text: string
     /**
-     * Button label text. Set to null to hide text.
+     * Button label text. Leave it out for "Copy". Pass null for an icon-only button.
      * @default "Copy"
      */
     buttonText?: string | null
@@ -83,7 +83,8 @@ export const CopyButton = memo(function CopyButton({
     ...props
 }: CopyButtonProps) {
     const t = useT(uiChatActionsCatalog, commonCatalog)
-    const buttonText = buttonTextProp ?? t("common.copy")
+    // `undefined` means the default label. `null` means icon only, so do not use `??` here.
+    const buttonText = buttonTextProp === undefined ? t("common.copy") : buttonTextProp
     const successMessage = successMessageProp ?? t("ui.chatActions.copiedBang")
     const [copied, setCopied] = useState(false)
 

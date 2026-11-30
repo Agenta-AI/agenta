@@ -134,7 +134,7 @@ export {useDefaultStoreAtomValue} from "../hooks/useDefaultStoreAtomValue"
 
 // Additional exports
 export {default as SkeletonLine} from "./components/common/SkeletonLine"
-export {ResizableTitle, SkeletonCell} from "./components/common/ResizableTitle"
+export {ResizableTitle} from "./components/common/ResizableTitle"
 export {useTableExport, EXPORT_RESOLVE_SKIP} from "./hooks/useTableExport"
 export type {TableExportColumnContext} from "./hooks/useTableExport"
 
@@ -221,3 +221,20 @@ export {
     type VirtualTableRowSelectionProps,
 } from "./hooks/useVirtualTableRowSelection"
 export {toTanstackColumns, sourceOf, type ColumnMeta} from "./tanstackColumns"
+
+// ============================================================================
+// TABLE VIEW (density, row height, columns, widths) AND THE DISPLAY MENU
+// ============================================================================
+
+export {
+    DEFAULT_TABLE_VIEW,
+    TABLE_ROW_HEIGHT,
+    parseTableView,
+    setTableColumnsHidden,
+    tableHiddenKeys,
+    type TableDensity,
+    type TableRowHeight,
+    type TableView,
+} from "./view/tableView"
+export {useTableView} from "./view/useTableView"
+export {TableDisplayHint, TableDisplayMenu, TableDisplaySubValue} from "./view/TableDisplayMenu"
