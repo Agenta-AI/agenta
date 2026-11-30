@@ -93,5 +93,6 @@
     "changeAgent": "別のエージェントを選ぶ",
     "itemNotShown": "この項目はまだここに表示できません。",
     "changedByBuilder": "ビルダーが変更",
-    "noChatsYet": "まだセッションはありません。「新しいセッション」で開始してください。"
+    "noChatsYet": "まだセッションはありません。「新しいセッション」で開始してください。",
+    "switchSession": "セッションを切り替え"
 }

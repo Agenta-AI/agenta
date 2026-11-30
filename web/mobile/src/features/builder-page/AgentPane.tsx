@@ -35,8 +35,10 @@ import {ConfigPane} from "../chat/ConfigPane"
 import {useTriggerTestRun} from "../chat/useTriggerTestRun"
 
 import {followAction} from "./followBuilder"
-import {PaneSessionBar} from "./PaneSessionBar"
+import {PaneNewSessionButton} from "./PaneNewSessionButton"
+import {PaneSessionList} from "./PaneSessionList"
 import {PaneSessions, usePaneSessionPick} from "./PaneSessions"
+import {PaneSessionSwitcher} from "./PaneSessionSwitcher"
 
 /** The pane tabs of an agent tab (B03): the Configuration tabs, then Drives and Sessions. */
 const PANE_TABS = ["agent", "automations", "channels", "access", "drives", "sessions"] as const
@@ -87,6 +89,8 @@ export const AgentPane = ({
     const [agentDot, setAgentDot] = useState(false)
     // A view open inside a tab (a channel's manage view) puts its back link in the header.
     const [paneBack, setPaneBack] = useState<PaneBack | null>(null)
+    // The Sessions tab opens on its latest session; its back link shows the whole list.
+    const [sessionsList, setSessionsList] = useState(false)
     const [footerSlot, setFooterSlot] = useState<HTMLDivElement | null>(null)
     // The open pane tab's views: an open form with edits asks before a switch.
     const openTab = async (next: PaneTab) => {
@@ -94,6 +98,7 @@ export const AgentPane = ({
         if (guardRef.current && !(await guardRef.current.stack.closeAll())) return
         setTab(next)
         if (next === "agent") setAgentDot(false)
+        if (next === "sessions") setSessionsList(false)
     }
 
     // Follow the builder (the 10 second rule): a save of this agent shows the Agent pane tab,
@@ -138,6 +143,17 @@ export const AgentPane = ({
     )
 
     const needsRevision = tab === "agent" || tab === "automations"
+    // With no session to open, the tab shows the list (with "New session").
+    const showSessionList = sessionsList || !sessionPick.session
+    const sessionsBack: PaneBack | null =
+        tab === "sessions" && !showSessionList
+            ? {
+                  title: t("builder.page.sessions"),
+                  onBack: () => setSessionsList(true),
+                  currentNode: <PaneSessionSwitcher pick={sessionPick} />,
+                  actions: <PaneNewSessionButton pick={sessionPick} />,
+              }
+            : null
     let body
     if (needsRevision && failed)
         body = (
@@ -180,6 +196,20 @@ export const AgentPane = ({
                 agentId={agentId}
                 revisionId={revisionId}
                 builderSessionId={builderSessionId}
+            />
+        )
+    else if (showSessionList)
+        body = (
+            <PaneSessionList
+                pick={sessionPick}
+                onOpen={(sessionId) => {
+                    sessionPick.pick(sessionId)
+                    setSessionsList(false)
+                }}
+                onNew={() => {
+                    sessionPick.startNew()
+                    setSessionsList(false)
+                }}
             />
         )
     else
@@ -238,9 +268,8 @@ export const AgentPane = ({
                             }))}
                             value={tab}
                             onSelect={(key) => void openTab(key)}
-                            back={paneBack}
+                            back={sessionsBack ?? paneBack}
                         />
-                        {tab === "sessions" ? <PaneSessionBar pick={sessionPick} /> : null}
                         <PaneBackContext.Provider value={setPaneBack}>
                             <PaneFooterSlotContext.Provider value={footerSlot}>
                                 <div

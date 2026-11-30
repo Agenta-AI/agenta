@@ -93,5 +93,6 @@
     "slashNewDescription": "Start a new builder session",
     "changeAgent": "Pick another agent",
     "itemNotShown": "This item cannot be shown here yet.",
-    "changedByBuilder": "Changed by the builder"
+    "changedByBuilder": "Changed by the builder",
+    "switchSession": "Switch session"
 }

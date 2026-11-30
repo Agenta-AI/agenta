@@ -93,5 +93,6 @@
     "changeAgent": "Escolher outro agente",
     "itemNotShown": "Este item ainda não pode ser exibido aqui.",
     "changedByBuilder": "Alterado pelo Builder",
-    "noChatsYet": "Ainda não há sessões. Inicie uma com Nova sessão."
+    "noChatsYet": "Ainda não há sessões. Inicie uma com Nova sessão.",
+    "switchSession": "Trocar de sessão"
 }

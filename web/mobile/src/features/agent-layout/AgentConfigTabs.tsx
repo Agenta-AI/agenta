@@ -41,7 +41,8 @@ export const AgentConfigTabs = <K extends string>({
         return (
             <PaneHeader
                 back={{title: back.title, onBack: back.onBack}}
-                title={back.current}
+                title={back.currentNode ?? back.current}
+                actions={back.actions}
                 onWiden={
                     widen
                         ? {wide: widen.wide, onToggle: () => widen.setWide(!widen.wide)}

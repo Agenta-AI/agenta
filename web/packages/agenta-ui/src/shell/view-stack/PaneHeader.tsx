@@ -20,8 +20,8 @@ const ITEM_OPEN_BACK =
 export interface PaneHeaderProps {
     /** The way up, named for where it leads ("← Agent"). */
     back?: {title: string; onBack: () => void} | null
-    /** The open view's name, after the back link ("← Agent / Add MCP server"). */
-    title?: string
+    /** The open view's name, after the back link ("← Agent / Add MCP server"); text or a control. */
+    title?: ReactNode
     /** In place of back and title: the pane's tab row. */
     children?: ReactNode
     /** Before Widen and Close. */
@@ -81,7 +81,13 @@ export const PaneHeader = ({
                                         /
                                     </span>
                                 ) : null}
-                                <span className="truncate text-label text-foreground">{title}</span>
+                                {typeof title === "string" ? (
+                                    <span className="truncate text-label text-foreground">
+                                        {title}
+                                    </span>
+                                ) : (
+                                    title
+                                )}
                             </span>
                         ) : null}
                     </>
