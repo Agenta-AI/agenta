@@ -2,6 +2,7 @@
 set -eu
 
 AGENTA_AUTH_KEY="${AGENTA_AUTH_KEY:-replace-me}"
+AGENTA_API_INTERNAL_URL="${AGENTA_API_INTERNAL_URL:-http://api:8000}"
 
 echo "--------------------------------------------------------"
 echo "[$(date)] records.sh running from cron"
@@ -14,7 +15,7 @@ RESPONSE=$(curl \
     -w "\nHTTP_STATUS:%{http_code}\n" \
     -X POST \
     -H "Authorization: Access ${AGENTA_AUTH_KEY}" \
-    "http://api:8000/admin/records/flush" 2>&1) || CURL_EXIT=$?
+    "${AGENTA_API_INTERNAL_URL%/}/admin/records/flush" 2>&1) || CURL_EXIT=$?
 
 if [ -n "${CURL_EXIT:-}" ]; then
     echo "❌ CURL failed with exit code: ${CURL_EXIT}"

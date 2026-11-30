@@ -11,10 +11,18 @@ index cf6e52b462bd8d70530c6a56b515e25c1f1d8a5e..19d526b52c496b38dda200a1dcbd36dc
 +
 +export { type AcpEnvelopeDirection, type AcpEnvelopeObserver, AcpHttpClient, type AcpHttpClientOptions, AcpHttpError, type AcpHttpTransportOptions, AcpRpcError, type ProblemDetails, type QueryValue, type RpcErrorResponse, isRetryableAcpWriteError };
 diff --git a/dist/index.js b/dist/index.js
-index b0f33f0766f1a93c14ee4970f45ef3f519e4aaea..d09d67d0adc19aa3da13e5ed769ecc2f422816cb 100644
+index b0f33f0766f1a93c14ee4970f45ef3f519e4aaea..dba4cbfff91640e7d46c03e661ae05bb8ff10098 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -17,6 +17,29 @@ var AcpHttpError = class extends Error {
+@@ -5,6 +5,7 @@ import {
+ } from "@agentclientprotocol/sdk";
+ import { PROTOCOL_VERSION as PROTOCOL_VERSION2 } from "@agentclientprotocol/sdk";
+ var DEFAULT_ACP_PATH = "/v1/rpc";
++var PROMPT_RESPONSE_SSE_WAIT_MS = 5e3;
+ var AcpHttpError = class extends Error {
+   status;
+   problem;
+@@ -17,6 +18,29 @@ var AcpHttpError = class extends Error {
      this.response = response;
    }
  };
@@ -44,7 +52,24 @@ index b0f33f0766f1a93c14ee4970f45ef3f519e4aaea..d09d67d0adc19aa3da13e5ed769ecc2f
  var RPC_CODE_LABELS = {
    [-32700]: "Parse error",
    [-32600]: "Invalid request",
-@@ -242,28 +265,45 @@ var StreamableHttpAcpTransport = class {
+@@ -154,6 +178,8 @@ var StreamableHttpAcpTransport = class {
+   postedOnce = false;
+   seenResponseIds = /* @__PURE__ */ new Set();
+   seenResponseIdOrder = [];
++  heldPromptResponses = /* @__PURE__ */ new Map();
++  promptResponseSseWaitMs = PROMPT_RESPONSE_SSE_WAIT_MS;
+   constructor(options) {
+     this.baseUrl = options.baseUrl.replace(/\/$/, "");
+     this.path = normalizePath(options.transport?.path ?? DEFAULT_ACP_PATH);
+@@ -196,6 +222,7 @@ var StreamableHttpAcpTransport = class {
+       return;
+     }
+     this.closed = true;
++    this.releaseHeldPromptResponses();
+     if (this.sseAbortController) {
+       this.sseAbortController.abort();
+     }
+@@ -242,28 +269,45 @@ var StreamableHttpAcpTransport = class {
      void this.postMessage(url, headers, message);
    }
    async postMessage(url, headers, message) {
@@ -78,7 +103,7 @@ index b0f33f0766f1a93c14ee4970f45ef3f519e4aaea..d09d67d0adc19aa3da13e5ed769ecc2f
 +          const text = await response.text();
 +          if (text.trim()) {
 +            const envelope = JSON.parse(text);
-+            this.pushInbound(envelope);
++            this.pushPostResponse(message, envelope);
 +          }
 +          return;
          }
@@ -109,7 +134,63 @@ index b0f33f0766f1a93c14ee4970f45ef3f519e4aaea..d09d67d0adc19aa3da13e5ed769ecc2f
      }
    }
    ensureSseLoop() {
-@@ -531,6 +571,7 @@ export {
+@@ -366,12 +410,47 @@ var StreamableHttpAcpTransport = class {
+     const envelope = JSON.parse(payloadText);
+     this.pushInbound(envelope);
+   }
++  // sandbox-agent sends a response twice: on the request's POST, and on the SSE stream after
++  // every notification the agent wrote before it. A `session/prompt` result read from the POST
++  // can resolve the prompt while the turn's last `session/update` notifications are still on
++  // the SSE stream, and the caller then closes the turn without them. So hold the POST copy of
++  // a prompt result until the SSE copy arrives: the SSE copy is pushed in order and the held
++  // copy is dropped. If the SSE copy has not come after PROMPT_RESPONSE_SSE_WAIT_MS, push the
++  // POST copy and log it: the prompt then returns as before this patch, and chunks still on the
++  // SSE stream can be lost. Failing the prompt there would drop the whole reply and the
++  // connection, which is worse than a lost tail. Errors are not held, because errors the
++  // daemon makes itself (a timeout, an exited agent) never reach the SSE stream, and every one
++  // of them would wait the full fallback.
++  pushPostResponse(request, envelope) {
++    const responseId = responseEnvelopeId(envelope);
++    if (request?.method !== "session/prompt" || !responseId || !("result" in envelope) || !this.sseLoop || this.closed || this.seenResponseIds.has(responseId)) {
++      this.pushInbound(envelope);
++      return;
++    }
++    const timer = setTimeout(() => {
++      this.heldPromptResponses.delete(responseId);
++      console.warn(`ACP prompt result ${responseId}: no SSE copy after ${this.promptResponseSseWaitMs}ms; using the POST copy, so late session updates can be lost`);
++      this.pushInbound(envelope);
++    }, this.promptResponseSseWaitMs);
++    this.heldPromptResponses.set(responseId, timer);
++  }
++  releaseHeldPromptResponses() {
++    for (const timer of this.heldPromptResponses.values()) {
++      clearTimeout(timer);
++    }
++    this.heldPromptResponses.clear();
++  }
+   pushInbound(envelope) {
+     if (this.closed) {
+       return;
+     }
+     const responseId = responseEnvelopeId(envelope);
+     if (responseId) {
++      const held = this.heldPromptResponses.get(responseId);
++      if (held !== void 0) {
++        clearTimeout(held);
++        this.heldPromptResponses.delete(responseId);
++      }
+       if (this.seenResponseIds.has(responseId)) {
+         return;
+       }
+@@ -396,6 +475,7 @@ var StreamableHttpAcpTransport = class {
+       return;
+     }
+     this.closed = true;
++    this.releaseHeldPromptResponses();
+     try {
+       this.readableController?.error(error);
+     } catch {
+@@ -531,6 +611,7 @@ export {
    AcpHttpClient,
    AcpHttpError,
    AcpRpcError,

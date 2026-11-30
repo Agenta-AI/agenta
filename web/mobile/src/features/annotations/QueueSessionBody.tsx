@@ -1,3 +1,5 @@
+import type {MutableRefObject} from "react"
+
 import {annotationSessionController, type SessionView} from "@agenta/annotation"
 import {simpleQueueMolecule} from "@agenta/entities/simpleQueue"
 import {LoadError} from "@agenta/ui/components/presentational"
@@ -17,16 +19,25 @@ import {QueueSessionSkeleton} from "./states/QueueSessionSkeleton"
 export const QueueSessionBody = ({
     queueId,
     base,
+    listHref,
+    backLabel,
     view,
     canEdit,
     onViewChange,
+    leaveGuard,
 }: {
     queueId: string
     /** `/w/:workspace/p/:project` */
     base: string
+    /** The queue list, or the run list when the user has no queue list. */
+    listHref: string
+    /** "Back to queues", or "Back" when `listHref` is the run list. */
+    backLabel: string
     view: SessionView
     canEdit: boolean
     onViewChange: (view: SessionView) => void
+    /** The Annotate view's move guard while it is open (see `FocusView`). */
+    leaveGuard?: MutableRefObject<(go: () => void) => void>
 }) => {
     const queueQuery = useAtomValue(simpleQueueMolecule.selectors.query(queueId))
     const queue = queueQuery.data
@@ -48,16 +59,10 @@ export const QueueSessionBody = ({
             />
         )
     }
-    if (!queue) return <QueueNotFound listHref={`${base}/annotations`} />
+    if (!queue) return <QueueNotFound listHref={listHref} backLabel={backLabel} />
 
     if (view === "configuration") {
-        return (
-            <QueueConfigurationTab
-                queueId={queueId}
-                canEdit={canEdit}
-                listHref={`${base}/annotations`}
-            />
-        )
+        return <QueueConfigurationTab queueId={queueId} canEdit={canEdit} listHref={listHref} />
     }
     if (scenariosQuery.isError) {
         return (
@@ -76,5 +81,12 @@ export const QueueSessionBody = ({
         )
     }
     if (view === "list") return <ScenarioListTab queueId={queueId} onViewChange={onViewChange} />
-    return <FocusView queueId={queueId} observabilityHref={`${base}/observability`} />
+    return (
+        <FocusView
+            queueId={queueId}
+            canEditQueue={canEdit}
+            onOpenConfiguration={() => onViewChange("configuration")}
+            leaveGuard={leaveGuard}
+        />
+    )
 }

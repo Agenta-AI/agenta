@@ -21,5 +21,20 @@
     "endTime": "Heure de fin",
     "totalLatency": "Latence totale",
     "totalUsage": "Utilisation totale",
-    "totalCost": "Coût total"
+    "totalCost": "Coût total",
+    "evaluatorsSummary": "Évaluateurs (résumé)",
+    "evaluatorsSummaryHint": "réussis sur le total",
+    "ownColumn": "colonne propre",
+    "sectionTrace": "Trace",
+    "nameAlwaysShown": "Le nom est toujours affiché",
+    "evaluatorsOnRows_one": "{{count}} sur les lignes chargées",
+    "evaluatorsOnRows_many": "{{count}} sur les lignes chargées",
+    "evaluatorsOnRows_other": "{{count}} sur les lignes chargées",
+    "failedNames": "Échecs : {{names}}",
+    "evaluatorResults": "Résultats des évaluateurs",
+    "resultsFailedFirst": "Échecs en premier. Cliquez sur une ligne dans le panneau pour voir la raison.",
+    "resultsCount_one": "{{count}} résultat",
+    "resultsCount_many": "{{count}} résultats",
+    "resultsCount_other": "{{count}} résultats",
+    "findColumn": "Rechercher une colonne"
 }

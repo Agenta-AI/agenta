@@ -1,4 +1,6 @@
 import {runReferencesAtomFamily, type RunHeader} from "@agenta/entities/evaluationRun"
+import {useT} from "@agenta/i18n"
+import runConfigurationCatalog from "@agenta/i18n/catalogs/evaluations.runConfiguration"
 import {useAtomValue} from "jotai"
 
 import {useRunEditDialog} from "../useRunEditDialog"
@@ -25,6 +27,7 @@ export const ConfigurationTab = ({
     runId: string
     header: RunHeader
 }) => {
+    const t = useT(runConfigurationCatalog)
     const references = useAtomValue(runReferencesAtomFamily(runId))
     const application = useApplicationConfig(runId)
     const evaluators = useEvaluatorConfigs(runId)
@@ -34,10 +37,28 @@ export const ConfigurationTab = ({
 
     const nav: ConfigNavItem[] = [
         ...(testsets.length > 0
-            ? [{id: "config-testset", label: "Test set", count: testsets.length}]
+            ? [
+                  {
+                      id: "config-testset",
+                      label: t("evaluations.runConfiguration.testSet"),
+                      count: testsets.length,
+                  },
+              ]
             : []),
-        ...(application ? [{id: "config-application", label: "Application", count: 1}] : []),
-        {id: "config-evaluators", label: "Evaluators", count: evaluators.length},
+        ...(application
+            ? [
+                  {
+                      id: "config-application",
+                      label: t("evaluations.runConfiguration.application"),
+                      count: 1,
+                  },
+              ]
+            : []),
+        {
+            id: "config-evaluators",
+            label: t("evaluations.runConfiguration.evaluators"),
+            count: evaluators.length,
+        },
     ]
 
     return (
