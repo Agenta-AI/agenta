@@ -120,6 +120,30 @@ export function generateFieldKey(fullPath: string[]): string {
 }
 
 /**
+ * Puts a space at each camelCase word start: before a capital after a lowercase letter or digit,
+ * and before the last capital of a run that a lowercase letter follows ("XMLHttp" → "XML Http").
+ * One pass, so a long run of capitals cannot make it slow.
+ */
+function splitWords(text: string): string {
+    const isUpper = (c: string | undefined) => c !== undefined && c >= "A" && c <= "Z"
+    const isLower = (c: string | undefined) => c !== undefined && c >= "a" && c <= "z"
+    const isDigit = (c: string | undefined) => c !== undefined && c >= "0" && c <= "9"
+    let out = ""
+    for (let i = 0; i < text.length; i++) {
+        const c = text[i]
+        const prev = text[i - 1]
+        if (
+            isUpper(c) &&
+            (isLower(prev) || isDigit(prev) || (isUpper(prev) && isLower(text[i + 1])))
+        ) {
+            out += " "
+        }
+        out += c
+    }
+    return out
+}
+
+/**
  * Format a property key as a human-readable label.
  * Converts snake_case and camelCase to Title Case.
  *
@@ -129,10 +153,7 @@ export function generateFieldKey(fullPath: string[]): string {
  * formatLabel("model") // "Model"
  */
 export function formatLabel(key: string): string {
-    return key
-        .replace(/_/g, " ")
-        .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
-        .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    return splitWords(key.replace(/_/g, " "))
         .split(" ")
         .map((word) => {
             if (word === word.toUpperCase()) return word
