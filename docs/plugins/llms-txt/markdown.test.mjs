@@ -1,0 +1,146 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { apiPageToMarkdown, mdxToMarkdown, renderFields } from "./markdown.mjs";
+
+const ctx = {
+  resolveUrl: (url) => (url.startsWith("/") ? `https://agenta.ai/docs${url}` : url),
+};
+
+test("removes frontmatter, imports, exports and MDX comments", () => {
+  const source = [
+    "---",
+    "title: Hello",
+    "---",
+    'import Image from "@theme/IdealImage";',
+    "import {",
+    "  Stream,",
+    '} from "@cloudflare/stream-react";',
+    "export const meta = {",
+    "  a: 1,",
+    "};",
+    "",
+    "Intro text.",
+    "{/* truncate */}",
+    "<!-- hidden -->",
+    "More text.",
+  ].join("\n");
+  assert.equal(mdxToMarkdown(source, ctx), "Intro text.\n\nMore text.");
+});
+
+test("unwraps mdx-code-block fences, which Docusaurus renders as MDX", () => {
+  const source = ["```mdx-code-block", 'import Image from "@theme/IdealImage";', "```", "", "Body."].join("\n");
+  assert.equal(mdxToMarkdown(source, ctx), "Body.");
+});
+
+test("keeps code blocks and inline code exactly as written", () => {
+  const source = [
+    "Use `Authorization: ApiKey <key>` here.",
+    "",
+    "```python",
+    'import os  # not an MDX import',
+    "x = '<Tag />'",
+    "```",
+  ].join("\n");
+  assert.equal(mdxToMarkdown(source, ctx), source);
+});
+
+test("turns components into Markdown and drops the rest", () => {
+  const source = [
+    "<Tabs>",
+    '<TabItem value="py" label="Python">',
+    "Run it.",
+    "</TabItem>",
+    "</Tabs>",
+    "<Image img={require('/static/images/a.png')} alt=\"Alt text\" style={{display: 'block', margin: '20px auto'}} />",
+    '<Stream controls autoplay src="abc123" height="400px" />',
+    "<details>",
+    "<summary>More</summary>",
+    "Hidden body.",
+    "</details>",
+  ].join("\n");
+  const out = mdxToMarkdown(source, ctx);
+  assert.match(out, /\*\*Python\*\*\n+Run it\./);
+  assert.match(out, /!\[Alt text\]\(https:\/\/agenta\.ai\/docs\/static\/images\/a\.png\)/);
+  assert.match(out, /\[Video\]\(https:\/\/watch\.cloudflarestream\.com\/abc123\)/);
+  assert.match(out, /\*\*More\*\*/);
+  assert.doesNotMatch(out, /<\/?[A-Za-z]/);
+});
+
+test("rewrites links with the resolver and strips heading ids", () => {
+  const out = mdxToMarkdown("## Setup {#setup}\n\nSee [the guide](/guides/x#a) and [site](https://x.com).", ctx);
+  assert.equal(out, "## Setup\n\nSee [the guide](https://agenta.ai/docs/guides/x#a) and [site](https://x.com).");
+});
+
+test("replaces DocCardList with the child page list", () => {
+  const out = mdxToMarkdown("<DocCardList items={useCurrentSidebarCategory().items}/>", { ...ctx, childList: "- [A](a.md)" });
+  assert.equal(out, "- [A](a.md)");
+});
+
+test("renders schema fields with types, required and nullable flags", () => {
+  const schema = {
+    properties: {
+      windowing: {
+        anyOf: [
+          {
+            properties: {
+              oldest: { anyOf: [{ type: "string", format: "date-time" }, { type: "null" }] },
+              limit: { type: "integer", description: "Page size." },
+            },
+          },
+          { type: "null" },
+        ],
+      },
+      spans: { type: "array", items: "circular(SpansNode)" },
+      focus: { type: "string", enum: ["span", "trace"] },
+    },
+    required: ["focus"],
+  };
+  assert.equal(
+    renderFields(schema),
+    [
+      "- `windowing` (object, nullable)",
+      "  - `oldest` (string (date-time), nullable)",
+      "  - `limit` (integer): Page size.",
+      "- `spans` (array of SpansNode (recursive))",
+      '- `focus` (string, one of: "span", "trace", required)',
+    ].join("\n"),
+  );
+});
+
+test("builds an API page from the MDX and the schema files", () => {
+  const source = [
+    "---",
+    "id: query-traces",
+    "---",
+    'import Heading from "@theme/Heading";',
+    '<Heading as={"h1"} children={"Query Traces"}></Heading>',
+    '<MethodEndpoint method={"post"} path={"/traces/query"} context={"endpoint"}></MethodEndpoint>',
+    "Query traces.",
+    '<Heading id={"request"} as={"h2"}>Request</Heading>',
+    "<RequestSchema />",
+  ].join("\n");
+  const { method, path, markdown } = apiPageToMarkdown(
+    source,
+    {
+      request: { body: { required: true, content: { "application/json": { schema: { properties: { windowing: { type: "object" } } } } } } },
+      statusCodes: { responses: { 200: { description: "OK" } } },
+    },
+    { ...ctx, apiIntro: "Intro." },
+  );
+  assert.equal(method, "post");
+  assert.equal(path, "/traces/query");
+  assert.equal(
+    markdown,
+    [
+      "`POST /traces/query`",
+      "Intro.",
+      "Query traces.",
+      "## Request body schema",
+      "Content type: `application/json` (required)",
+      "- `windowing` (object)",
+      "## Response schemas",
+      "### 200: OK",
+    ].join("\n\n"),
+  );
+});
