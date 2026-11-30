@@ -1,6 +1,7 @@
 import {useCallback, useRef, useState} from "react"
 
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
+import {DriveSessionProvider} from "@agenta/entity-ui/drive"
 import {useT} from "@agenta/i18n"
 import builderContextCatalog from "@agenta/i18n/catalogs/builder.context"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
@@ -13,9 +14,9 @@ import {useRouter} from "next/router"
 import {cn} from "@/lib/utils"
 
 import {rememberBuilderChat} from "../builder/builderChatLink"
+import {BuilderChatNameContext} from "../builder/builderChatName"
 import {chipClass} from "../builder/chipText"
 import {withContextLine, type PageContext} from "../builder/pageContext"
-import {BuilderChatNameContext} from "../builder/builderChatName"
 import {sentContextDivider} from "../builder/SentContextDivider"
 import {builderChatLinkVersionAtom} from "../builder/useBuilderChatList"
 import {BuilderChatContext} from "../chat/builderChat"
@@ -190,56 +191,62 @@ export const BuilderPageChat = ({
         <ConversationRoleContext.Provider value="page">
             <BuilderChatContext.Provider value>
                 <BuilderChatNameContext.Provider value={chatName ?? null}>
-                    <div className="flex h-full min-h-0 flex-col" onInputCapture={onComposerInput}>
-                        <LiveConversation
-                            key={sessionId}
-                            parentOwnsShell
-                            entityId={builderRevisionId}
-                            sessionId={sessionId}
-                            projectId={projectId}
-                            workspaceId={workspaceId}
-                            running={Boolean(liveStream?.flags?.is_running)}
-                            stopStateLoading={liveness.isLoading}
-                            sessionTurnId={liveStream?.turn_id}
-                            stoppingTurnId={liveStream?.stopping_turn_id}
-                            sharedReader={Boolean(liveStream?.capabilities?.shared_reader)}
-                            privateSession={privateSession}
-                            beforeSend={beforeSend}
-                            inputRef={inputRef}
-                            hideSlashCommands
-                            slashSections={slashSections}
-                            composerPlaceholder={
-                                isNew && !hasMessages
-                                    ? t("builder.page.placeholderNew")
-                                    : t("builder.page.placeholder")
-                            }
-                            composerHeaderExtra={chip}
-                            emptyState={<NewBuilderChat heroState={heroState} />}
-                            // Above the composer (B01), only in a new chat once it has loaded.
-                            aboveComposer={
-                                isNew ? (
-                                    <div className="px-3 pb-2">
-                                        <PageQuickActions
-                                            onFill={fillComposer}
-                                            onPickAgent={pickAgent}
-                                            onMoreIdeas={() => setIdeasOpen(true)}
-                                        />
-                                    </div>
-                                ) : null
-                            }
-                            userMessageAccessory={sentContextDivider}
-                            onMessagesChanged={handleMessages}
-                        />
-                        <MoreIdeasDialog
-                            container={dialogContainer}
-                            open={ideasOpen}
-                            onOpenChange={setIdeasOpen}
-                            onPick={(prompt) => {
-                                setIdeasOpen(false)
-                                fillComposer(prompt)
-                            }}
-                        />
-                    </div>
+                    {/* The chat's file cards read this session's drive and open in the Files tab. */}
+                    <DriveSessionProvider sessionId={sessionId} revisionId={builderRevisionId}>
+                        <div
+                            className="flex h-full min-h-0 flex-col"
+                            onInputCapture={onComposerInput}
+                        >
+                            <LiveConversation
+                                key={sessionId}
+                                parentOwnsShell
+                                entityId={builderRevisionId}
+                                sessionId={sessionId}
+                                projectId={projectId}
+                                workspaceId={workspaceId}
+                                running={Boolean(liveStream?.flags?.is_running)}
+                                stopStateLoading={liveness.isLoading}
+                                sessionTurnId={liveStream?.turn_id}
+                                stoppingTurnId={liveStream?.stopping_turn_id}
+                                sharedReader={Boolean(liveStream?.capabilities?.shared_reader)}
+                                privateSession={privateSession}
+                                beforeSend={beforeSend}
+                                inputRef={inputRef}
+                                hideSlashCommands
+                                slashSections={slashSections}
+                                composerPlaceholder={
+                                    isNew && !hasMessages
+                                        ? t("builder.page.placeholderNew")
+                                        : t("builder.page.placeholder")
+                                }
+                                composerHeaderExtra={chip}
+                                emptyState={<NewBuilderChat heroState={heroState} />}
+                                // Above the composer (B01), only in a new chat once it has loaded.
+                                aboveComposer={
+                                    isNew ? (
+                                        <div className="px-3 pb-2">
+                                            <PageQuickActions
+                                                onFill={fillComposer}
+                                                onPickAgent={pickAgent}
+                                                onMoreIdeas={() => setIdeasOpen(true)}
+                                            />
+                                        </div>
+                                    ) : null
+                                }
+                                userMessageAccessory={sentContextDivider}
+                                onMessagesChanged={handleMessages}
+                            />
+                            <MoreIdeasDialog
+                                container={dialogContainer}
+                                open={ideasOpen}
+                                onOpenChange={setIdeasOpen}
+                                onPick={(prompt) => {
+                                    setIdeasOpen(false)
+                                    fillComposer(prompt)
+                                }}
+                            />
+                        </div>
+                    </DriveSessionProvider>
                 </BuilderChatNameContext.Provider>
             </BuilderChatContext.Provider>
         </ConversationRoleContext.Provider>

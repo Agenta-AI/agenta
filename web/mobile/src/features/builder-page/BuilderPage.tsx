@@ -6,6 +6,7 @@ import {
     builderAgentRevisionIdQueryAtom,
 } from "@agenta/entities/workflow"
 import type {MarkableSectionKey} from "@agenta/entity-ui/drill-in"
+import {driveQuickLookAtomFamily} from "@agenta/entity-ui/drive"
 import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {userAtom} from "@agenta/shared/state"
@@ -38,12 +39,12 @@ import {
     type BuilderPaneLayout,
 } from "./builderLayout"
 import {BuilderPageChat} from "./BuilderPageChat"
+import {BuilderPaneContext} from "./builderPaneContext"
 import {BuilderPaneHome} from "./BuilderPaneHome"
 import {BuilderSidebarExpand} from "./BuilderSidebarExpand"
 import {createBuilderSidebarScope} from "./builderSidebarScope"
 import {BUILDER_TAB_ID, BUILDER_TAB_PANEL_ID} from "./BuilderTabButton"
 import {BuilderTabContent} from "./BuilderTabContent"
-import {BuilderPaneContext} from "./builderPaneContext"
 import {builderTabKey, FILES_TAB, SETTINGS_TAB, type BuilderTab} from "./builderTabs"
 import {BuilderTabStrip} from "./BuilderTabStrip"
 import {PaneAddMenu} from "./PaneAddMenu"
@@ -250,6 +251,18 @@ export const BuilderPage = ({
     // One stable value, so the composer does not render again with each page render.
     const openModelProvidersRef = useRef(openModelProviders)
     openModelProvidersRef.current = openModelProviders
+    // A file card or file link in the chat asks to open a file: the Files tab shows it.
+    const openFiles = async () => {
+        if (!(await openTab(FILES_TAB))) return
+        if (phone) setPhonePane(true)
+        else setLayout({hidden: false})
+    }
+    const openFilesRef = useRef(openFiles)
+    openFilesRef.current = openFiles
+    const fileRequest = useAtomValue(driveQuickLookAtomFamily(sessionId))
+    useEffect(() => {
+        if (fileRequest) void openFilesRef.current()
+    }, [fileRequest])
     const paneApi = useMemo(
         () => ({openModelProviders: () => void openModelProvidersRef.current()}),
         [],
