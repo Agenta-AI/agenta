@@ -1551,37 +1551,29 @@ def _answering_a_session(caller, origin_id):
 
 
 @pytest.mark.asyncio
-async def test_a_turn_that_answers_a_session_messages_only_its_own_children(world):
-    """No loop through three sessions: a turn that another session's message started
-    may not wake a session that this session did not start."""
+async def test_a_turn_that_answers_a_session_may_message_a_session_it_did_not_start(
+    world,
+):
+    """A turn that another session's message started may message any session its
+    person may run, not only the sessions that this session started."""
     email = world.workflows.add("email-writer")
     caller, _ = world.calling(agent=None)
-    child = world.child(caller, agent=email)
-    _started_by_another_session(world)
+    _started_by_another_session(world, agent_id=email.id)
     caller = _answering_a_session(caller, "s-third")
 
-    refused = await _call(
+    result = await _call(
         world,
         "send_session_message",
         caller,
         session_id="s-earlier",
         text="Pass it on",
-        tool_call_id="t-1",
-    )
-    assert _error(refused)["code"] == "session_not_child"
-    assert world.starts.enqueued == []
-
-    allowed = await _call(
-        world,
-        "send_session_message",
-        caller,
-        session_id=child.session_id,
-        text="Pass it on",
         wait_ms=0,
-        tool_call_id="t-2",
+        tool_call_id="t",
     )
-    assert allowed.ok
-    assert world.starts.enqueued[0]["session_id"] == child.session_id
+
+    assert result.ok, result.content
+    [enqueued] = world.starts.enqueued
+    assert enqueued["session_id"] == "s-earlier"
 
 
 @pytest.mark.asyncio
