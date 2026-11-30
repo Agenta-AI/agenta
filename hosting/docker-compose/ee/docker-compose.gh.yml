@@ -5,41 +5,15 @@ name: agenta-ee-gh
 #   echo $GHCR_PAT | docker login ghcr.io -u <github-username> --password-stdin
 #
 # The api, services, runner and web-mobile images are the public ones
-# (ghcr.io/agenta-ai/agenta-*), the same as the OSS compose. Only the EE
-# classic web is a private package (ghcr.io/agenta-ai/internal-ee-agenta-web).
+# (ghcr.io/agenta-ai/agenta-*), the same as the OSS compose.
 # Set image tags via environment variables (defaults to latest):
 #   AGENTA_API_IMAGE_TAG=a1b2c3d4 docker compose --env-file ./.env.ee.gh -f docker-compose.gh.yml up
 # ================================================================== #
 
 services:
-    web:
-        # === ACTIVATION =========================================== #
-        profiles:
-            - with-web
-        # === IMAGE ================================================ #
-        image: ghcr.io/agenta-ai/${AGENTA_WEB_IMAGE_NAME:-internal-ee-agenta-web}:${AGENTA_WEB_IMAGE_TAG:-latest}
-        # === EXECUTION ============================================ #
-        command: sh -c "node ./ee/server.js"
-        # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.ee.gh}
-        environment:
-            - AGENTA_SERVICES_INTERNAL_KEY=
-        # === NETWORK ============================================== #
-        networks:
-            - agenta-ee-gh-network
-        # === LABELS =============================================== #
-        labels:
-            - "traefik.http.routers.web.rule=PathPrefix(`/`)"
-            - "traefik.http.routers.web.entrypoints=web"
-            - "traefik.http.services.web.loadbalancer.server.port=3000"
-        # === LIFECYCLE ============================================ #
-        restart: always
-
     web-mobile:
         # === ACTIVATION =========================================== #
-        # No profile: the mobile app (/m) starts with the stack, like api and web.
-        # Always on: /m is part of every deployment.
+        # No profile: the only frontend; it starts with every stack that has a web app.
         # === IMAGE ================================================ #
         # The mobile app is edition-agnostic OSS-repo code: one public image
         # serves both editions (no internal-ee variant).
@@ -58,10 +32,10 @@ services:
         networks:
             - agenta-ee-gh-network
         # === LABELS =============================================== #
-        # (Path(`/m`) || PathPrefix(`/m/`)) auto-wins over the web catch-all PathPrefix(`/`)
-        # by rule length; no stripprefix — the app is built with basePath /m.
+        # Catch-all below the api and services routers; no stripprefix (the app owns /m).
         labels:
-            - "traefik.http.routers.web-mobile.rule=(Path(`/m`) || PathPrefix(`/m/`))"
+            - "traefik.http.routers.web-mobile.rule=PathPrefix(`/`)"
+            - "traefik.http.routers.web-mobile.priority=1"
             - "traefik.http.routers.web-mobile.entrypoints=web"
             - "traefik.http.services.web-mobile.loadbalancer.server.port=3000"
         # === LIFECYCLE ============================================ #
