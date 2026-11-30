@@ -183,6 +183,20 @@ def test_maps_a_legacy_runner_error_without_recovery_detail():
     }
 
 
+def test_maps_a_runner_error_without_a_message():
+    record = _record(
+        sequence=1,
+        record_type="error",
+        attributes={"type": "error", "detail": {"retryable": "yes"}},
+    )
+
+    (event,) = durable_events_from_records([record])
+
+    assert event.type == "execution.failed"
+    assert event.payload.error.message == ""
+    assert event.payload.error.retryable is False
+
+
 def test_invalid_open_wire_strings_do_not_poison_durable_event_projection():
     records = [
         _record(

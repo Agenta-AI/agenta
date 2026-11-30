@@ -139,8 +139,10 @@ def durable_events_from_records(
                         "code": attributes.get("code")
                         or detail.get("code")
                         or "runner_error",
-                        "message": attributes.get("message"),
-                        "retryable": detail.get("retryable", False),
+                        "message": attributes.get("message")
+                        or detail.get("message")
+                        or "",
+                        "retryable": detail.get("retryable") is True,
                         "details": detail or None,
                     },
                 },
