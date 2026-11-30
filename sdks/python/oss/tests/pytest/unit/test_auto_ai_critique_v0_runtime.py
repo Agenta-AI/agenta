@@ -707,10 +707,10 @@ async def test_each_version_renders_with_each_explicit_mode(
 
 
 # =============================================================================
-# Default model (issue #8598: gpt-3.5-turbo was shut down)
+# Default model (issue #8598: gpt-3.5-turbo was shut down; gpt-4o-mini shuts down 2027-01-14)
 # =============================================================================
 
-_CURRENT_DEFAULT_JUDGE_MODEL = "gpt-4o-mini"
+_CURRENT_DEFAULT_JUDGE_MODEL = "gpt-6-luna"
 
 
 async def test_falls_back_to_the_current_default_judge_model(

@@ -500,7 +500,7 @@ chat_v0_interface = WorkflowRevisionData(
                 ],
                 "template_format": "mustache",
                 "input_keys": None,
-                "llm_config": {"model": "gpt-4o-mini"},
+                "llm_config": {"model": "gpt-6-luna"},
             },
         ),
         inputs=llm_inputs_schema(
@@ -567,7 +567,7 @@ completion_v0_interface = WorkflowRevisionData(
                 ],
                 "template_format": "mustache",
                 "input_keys": None,
-                "llm_config": {"model": "gpt-4o-mini"},
+                "llm_config": {"model": "gpt-6-luna"},
             },
         ),
         inputs=llm_inputs_schema(

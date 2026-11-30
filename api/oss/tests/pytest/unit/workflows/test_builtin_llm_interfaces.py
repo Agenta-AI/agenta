@@ -19,7 +19,7 @@ def test_chat_v0_interface_uses_prompt_template_parameters_schema():
     assert "x-ag-type" not in prompt
     assert prompt["type"] == "object"
     assert prompt["default"]["messages"][0]["role"] == "system"
-    assert prompt["default"]["llm_config"]["model"] == "gpt-4o-mini"
+    assert prompt["default"]["llm_config"]["model"] == "gpt-6-luna"
 
 
 def test_chat_v0_interface_inputs_allow_any_variables_and_messages():

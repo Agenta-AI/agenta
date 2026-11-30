@@ -61,7 +61,7 @@ evaluators = [
                             "content": "## Model inputs\n{{inputs}}\n## Model outputs\n{{outputs}}",
                         },
                     ],
-                    "model": "gpt-4o-mini",
+                    "model": "gpt-6-luna",
                     "response_type": "json_schema",
                     "json_schema": {
                         "name": "schema",
@@ -100,7 +100,7 @@ evaluators = [
                             "content": "## Model inputs\n{{inputs}}\n## Model outputs\n{{outputs}}",
                         },
                     ],
-                    "model": "gpt-4o-mini",
+                    "model": "gpt-6-luna",
                     "response_type": "json_schema",
                     "json_schema": {
                         "name": "schema",
@@ -146,7 +146,7 @@ evaluators = [
                             "content": "## Model outputs\n{{outputs}}",
                         },
                     ],
-                    "model": "gpt-4o-mini",
+                    "model": "gpt-6-luna",
                     "response_type": "json_schema",
                     "json_schema": {
                         "name": "schema",
@@ -191,7 +191,7 @@ evaluators = [
                             "content": "## Model inputs\n{{inputs}}\n## Model outputs\n{{outputs}}",
                         },
                     ],
-                    "model": "gpt-4o-mini",
+                    "model": "gpt-6-luna",
                     "response_type": "json_schema",
                     "json_schema": {
                         "name": "schema",

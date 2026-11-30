@@ -390,7 +390,7 @@ export function useModelConfigurePopover({
         setFallbackDetail({
             mode: "new",
             index: null,
-            draft: {model: primaryModel || "gpt-4o-mini"},
+            draft: {model: primaryModel || "gpt-6-luna"},
         })
     }, [promptModelInfo])
 
