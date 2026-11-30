@@ -44,7 +44,8 @@ export const BuilderTabStrip = ({
     /** Resolves once the tab is closed (the page may ask first). */
     onClose: (key: string) => void | Promise<void>
     /** "+": shows the pane's home list. */
-    onAdd: () => void
+    /** Shows the pane home; no "+" when the home is already shown. */
+    onAdd?: () => void
 }) => {
     const t = useT(builderPageCatalog)
     const rowRef = useRef<HTMLDivElement>(null)
@@ -198,17 +199,19 @@ export const BuilderTabStrip = ({
                     </PopoverContent>
                 </Popover>
             ) : null}
-            <SimpleTooltip title={t("builder.page.openItem")}>
-                <Button
-                    variant="ghost"
-                    size="icon-compact"
-                    aria-label={t("builder.page.openItem")}
-                    className="shrink-0"
-                    onClick={onAdd}
-                >
-                    <Plus aria-hidden />
-                </Button>
-            </SimpleTooltip>
+            {onAdd ? (
+                <SimpleTooltip title={t("builder.page.openItem")}>
+                    <Button
+                        variant="ghost"
+                        size="icon-compact"
+                        aria-label={t("builder.page.openItem")}
+                        className="shrink-0"
+                        onClick={onAdd}
+                    >
+                        <Plus aria-hidden />
+                    </Button>
+                </SimpleTooltip>
+            ) : null}
         </div>
     )
 }

@@ -9,7 +9,7 @@ import type {MarkableSectionKey} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {userAtom} from "@agenta/shared/state"
-import {SimpleTooltip, SplitPane} from "@agenta/ui/composed"
+import {SimpleTooltip, SplitPane, usePaneSlide} from "@agenta/ui/composed"
 import {useMediaQuery} from "@agenta/ui/hooks"
 import {Button} from "@agenta/ui/ui"
 import {ArrowsInSimple, ArrowsOutSimple, SidebarSimple} from "@phosphor-icons/react"
@@ -258,6 +258,8 @@ export const BuilderPage = ({
     )
     // Live width while the divider moves; stored when the drag ends.
     const [dragWidth, setDragWidth] = useState<number | null>(null)
+    // MOTION: the pane slides open and closed like the session playground's panel.
+    const paneSlide = usePaneSlide(paneOpen && !paneFull, dragWidth !== null)
     const chatColumn = (
         <section aria-label={title} className="flex h-full min-h-0 min-w-0 flex-col">
             <header className="flex h-12 shrink-0 items-center gap-2 px-3 md:pl-4">
@@ -319,7 +321,7 @@ export const BuilderPage = ({
                         if (tabs.state.tabs.length === 1) setPaneHome(true)
                         tabs.close(key)
                     }}
-                    onAdd={() => void showPaneHome()}
+                    onAdd={showHome ? undefined : () => void showPaneHome()}
                 />
                 {phone || showHome ? null : (
                     <>
@@ -344,7 +346,7 @@ export const BuilderPage = ({
                         aria-label={t("builder.page.hideOpenItems")}
                         onClick={hidePane}
                     >
-                        <SidebarSimple className="-scale-x-100" />
+                        <SidebarSimple weight="fill" className="-scale-x-100" />
                     </Button>
                 </SimpleTooltip>
             </div>
@@ -394,6 +396,7 @@ export const BuilderPage = ({
                     {/* One tree for every layout: a change of layout never remounts the chat. */}
                     <SplitPane
                         className="h-full"
+                        animate={paneSlide.animate}
                         paneSide="end"
                         paneSize={paneOpen && !paneFull ? (dragWidth ?? layout.width) : 0}
                         paneMin={paneOpen && !paneFull ? PANE_MIN_WIDTH : 0}
@@ -410,7 +413,8 @@ export const BuilderPage = ({
                             setLayout({width: size})
                         }}
                         pane={pane}
-                        paneClassName={paneOpen ? undefined : "hidden"}
+                        // Invisible, not display:none, so the next open can slide from 0.
+                        paneClassName={paneOpen || paneSlide.keepMounted ? undefined : "invisible"}
                         fill={chatColumn}
                         fillClassName={paneFull ? "hidden" : undefined}
                     />
