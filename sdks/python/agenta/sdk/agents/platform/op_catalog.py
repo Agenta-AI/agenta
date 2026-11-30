@@ -2448,8 +2448,10 @@ Past that limit the call is refused: then do the work yourself.
 _SEND_SESSION_MESSAGE_DESCRIPTION = f"""Send a message to another session, to answer its question or give it more work: a child
 session that this session started, or any other session of this project that the person
 you act for could send to themselves, such as a session that another session of theirs
-started. That other session must run your own agent or an agent you may start with
-`start_session`; otherwise the call answers `agent_not_allowed`.
+started. For a configured agent, that other session must run its own agent or an agent
+it may start with `start_session`; otherwise the call answers `agent_not_allowed`.
+A turn that another session's message started may message only the sessions that this
+session started.
 
 `session_id` is the `session_id` from `start_session` or `list_sessions`. The message is
 marked as coming from this session, never as a message from the person. When the

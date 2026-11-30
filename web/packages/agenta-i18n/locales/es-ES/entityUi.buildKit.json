@@ -91,7 +91,7 @@
     "startSessionName": "Iniciar una sesión de un agente",
     "startSessionDescription": "Inicia una nueva sesión de un agente con un primer mensaje. La nueva sesión se ejecuta por su cuenta.",
     "sendSessionMessageName": "Enviar un mensaje a una sesión",
-    "sendSessionMessageDescription": "Envía un mensaje a una sesión a la que usted mismo podría escribir, incluida una que otra sesión inició, cuando esa sesión ejecuta este agente o uno de sus subagentes.",
+    "sendSessionMessageDescription": "Envía un mensaje a una sesión que este agente inició, o a otra sesión a la que usted mismo podría escribir y que ejecuta este agente o uno de sus subagentes.",
     "waitForSessionsName": "Esperar sesiones",
     "waitForSessionsDescription": "Espera hasta que las sesiones que este agente inició o a las que escribió terminen su turno.",
     "cancelSessionName": "Cancelar el turno de una sesión",

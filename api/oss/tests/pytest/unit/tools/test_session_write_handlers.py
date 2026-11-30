@@ -1532,6 +1532,58 @@ async def test_a_turn_cannot_message_the_session_whose_message_it_answers(world)
     assert world.starts.enqueued == []
 
 
+def _answering_a_session(caller, origin_id):
+    """The same caller, in a turn that another session's message started."""
+    return SessionCaller(
+        envelope=caller.envelope.model_copy(
+            update={
+                "context": caller.envelope.context.model_copy(
+                    update={
+                        "origin": RunOrigin.CALLING_SESSION,
+                        "origin_id": origin_id,
+                    }
+                )
+            }
+        ),
+        run_session_id=caller.run_session_id,
+        run_agent_id=caller.run_agent_id,
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_turn_that_answers_a_session_messages_only_its_own_children(world):
+    """No loop through three sessions: a turn that another session's message started
+    may not wake a session that this session did not start."""
+    email = world.workflows.add("email-writer")
+    caller, _ = world.calling(agent=None)
+    child = world.child(caller, agent=email)
+    _started_by_another_session(world)
+    caller = _answering_a_session(caller, "s-third")
+
+    refused = await _call(
+        world,
+        "send_session_message",
+        caller,
+        session_id="s-earlier",
+        text="Pass it on",
+        tool_call_id="t-1",
+    )
+    assert _error(refused)["code"] == "session_not_child"
+    assert world.starts.enqueued == []
+
+    allowed = await _call(
+        world,
+        "send_session_message",
+        caller,
+        session_id=child.session_id,
+        text="Pass it on",
+        wait_ms=0,
+        tool_call_id="t-2",
+    )
+    assert allowed.ok
+    assert world.starts.enqueued[0]["session_id"] == child.session_id
+
+
 @pytest.mark.asyncio
 async def test_an_agent_messages_another_session_only_of_an_agent_it_may_start(world):
     email = world.workflows.add("email-writer")
