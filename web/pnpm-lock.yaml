@@ -1360,15 +1360,9 @@ importers:
       '@agenta/ui':
         specifier: workspace:../agenta-ui
         version: link:../agenta-ui
-      '@ant-design/icons':
-        specifier: '>=5.0.0'
-        version: 6.2.2(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       '@phosphor-icons/react':
         specifier: ^2.1.10
         version: 2.1.10(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
-      antd:
-        specifier: '>=5.0.0'
-        version: 6.3.7(date-fns@4.4.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
