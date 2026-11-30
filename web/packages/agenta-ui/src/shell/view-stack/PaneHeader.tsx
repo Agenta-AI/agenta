@@ -46,11 +46,12 @@ export const PaneHeader = ({
         <div
             data-pane-header=""
             className={cn(
-                "flex h-12 shrink-0 items-center gap-2 border-0 border-b border-solid border-border-muted pl-4 pr-2.5",
+                "group/pane-header flex h-12 shrink-0 items-center gap-2 border-0 border-b border-solid border-border-muted pl-4 pr-2.5",
                 className,
             )}
         >
-            <div className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch">
+            {/* With a view's tools on the line, the path keeps up to half of it. */}
+            <div className="flex min-w-0 flex-[1_1_auto] items-center gap-1.5 self-stretch group-has-[[data-header-tools]:not(:empty)]/pane-header:max-w-1/2">
                 {children ?? (
                     <>
                         {back ? (

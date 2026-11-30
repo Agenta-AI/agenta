@@ -450,6 +450,9 @@ export function DriveExplorer({
     )
     // Row 2's slot for the editor's formatting bar.
     const [toolbarEl, setToolbarEl] = useState<HTMLDivElement | null>(null)
+    // Row 1's slot for row 2's controls: on a desktop the two rows are one bar.
+    const [headerToolsEl, setHeaderToolsEl] = useState<HTMLElement | null>(null)
+    const headerSlot = touch ? null : headerToolsEl
     const {save: saveDraft, discard: discardDraft} = editor
     const onSave = useCallback(() => void saveDraft(), [saveDraft])
 
@@ -721,12 +724,14 @@ export function DriveExplorer({
                 setSort={setSort}
                 {...folderMenu}
                 phone={phoneRowParts}
+                headerSlot={headerSlot}
             />
         ) : editableMarkdown ? (
             <DriveToolbar
                 variant="markdown"
                 path={selectedPath ?? ""}
                 toolbarRef={setToolbarEl}
+                headerSlot={headerSlot}
                 mode={editorMode}
                 setMode={setEditorMode}
                 status={editor.status}
@@ -759,6 +764,7 @@ export function DriveExplorer({
                 onDownload={onDownloadCurrent}
                 readOnly={readOnly}
                 phone={phoneRowParts}
+                headerSlot={headerSlot}
             />
         )
 
@@ -940,7 +946,12 @@ export function DriveExplorer({
             {lazyTree.subscribers}
             {chrome ? (
                 <div ref={paneRef} className="relative flex h-full min-h-0 w-full flex-col">
-                    {headerInToolbar ? null : <DriveHeader {...headerProps} />}
+                    {headerInToolbar ? null : (
+                        <DriveHeader
+                            {...headerProps}
+                            toolsRef={touch ? undefined : setHeaderToolsEl}
+                        />
+                    )}
                     <input
                         ref={uploadInputRef}
                         type="file"
