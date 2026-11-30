@@ -13,7 +13,7 @@ import {useTabHoverLine} from "./useTabHoverLine"
 export const BUILDER_TAB_ID = "builder-tab-active"
 export const BUILDER_TAB_PANEL_ID = "builder-tab-panel"
 
-/** One tab of the strip: name (cut with an ellipsis, full on hover), dot, close. */
+/** One tab of the strip: dot, name (faded when cut, full on hover), close on hover. */
 export const BuilderTabButton = ({
     tab,
     label,
@@ -48,13 +48,13 @@ export const BuilderTabButton = ({
                 }
             }}
             className={cn(
-                "focus-ring flex h-control-sm min-w-30 max-w-50 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm pl-2 pr-1 text-label",
+                // Sized to the name, 72 to 200 px; the strip scrolls when the tabs do not fit.
+                "group/tab focus-ring relative box-border flex h-control-sm min-w-18 max-w-50 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-label",
                 active
                     ? "bg-selected text-foreground"
                     : "text-muted-foreground hover:bg-accent hover:text-foreground",
             )}
         >
-            <span className="min-w-0 flex-1 truncate">{label}</span>
             {tab.dot ? (
                 <span
                     data-testid="builder-tab-dot"
@@ -63,20 +63,36 @@ export const BuilderTabButton = ({
                     className="size-1.5 shrink-0 rounded-round bg-info"
                 />
             ) : null}
-            <SimpleTooltip title={t("builder.page.closeTab", {name: label})}>
-                <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={t("builder.page.closeTab", {name: label})}
-                    onClick={(event) => {
-                        event.stopPropagation()
-                        onClose?.()
-                    }}
-                    className="shrink-0"
-                >
-                    <X aria-hidden />
-                </Button>
-            </SimpleTooltip>
+            {/* The name runs to the tab's edge: a cut name fades out there, and under the close button while it shows. */}
+            <span
+                className={cn(
+                    "-mr-2.5 min-w-0 flex-1 overflow-hidden whitespace-nowrap pr-4",
+                    "[mask-image:linear-gradient(to_right,#000_calc(100%-16px),transparent)]",
+                    "group-hover/tab:[mask-image:linear-gradient(to_right,#000_calc(100%-34px),transparent_calc(100%-26px))]",
+                    "group-has-[:focus-visible]/tab:[mask-image:linear-gradient(to_right,#000_calc(100%-34px),transparent_calc(100%-26px))]",
+                    "[@media(hover:none)]:[mask-image:linear-gradient(to_right,#000_calc(100%-34px),transparent_calc(100%-26px))]",
+                )}
+            >
+                {label}
+            </span>
+            {/* Over the name's end, so it takes no room while hidden. */}
+            <span className="absolute inset-y-0 right-1 flex items-center">
+                <SimpleTooltip title={t("builder.page.closeTab", {name: label})}>
+                    <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={t("builder.page.closeTab", {name: label})}
+                        onClick={(event) => {
+                            event.stopPropagation()
+                            onClose?.()
+                        }}
+                        // Shows on hover or keyboard focus; always on touch screens.
+                        className="opacity-0 focus-visible:opacity-100 group-hover/tab:opacity-100 [@media(hover:none)]:opacity-100"
+                    >
+                        <X aria-hidden />
+                    </Button>
+                </SimpleTooltip>
+            </span>
         </div>
     )
 }

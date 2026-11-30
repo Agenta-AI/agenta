@@ -83,7 +83,6 @@
     "openItem": "打开项目",
     "homeAgents": "Agent",
     "closeTab": "关闭 {{name}}",
-    "moreTabs": "还有 {{count}} 个",
     "kindAgent": "Agent",
     "kindAutomation": "自动化",
     "kindTool": "工具",

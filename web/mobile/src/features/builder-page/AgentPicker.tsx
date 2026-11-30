@@ -1,13 +1,12 @@
 import {useState, type ReactNode} from "react"
 
-import {agentWorkflowsListQueryStateAtom} from "@agenta/entities/workflow"
 import {AgentPickerPanel} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {Popover, PopoverContent, PopoverTrigger} from "@agenta/ui/ui"
-import {useAtomValue, useStore} from "jotai"
 
 import type {AgentRef} from "./paneAgent"
+import {useAgentRefOf} from "./useAgentRefOf"
 
 const NO_SELECTION: string[] = []
 
@@ -26,14 +25,11 @@ export const AgentPicker = ({
     selectedId?: string | null
 }) => {
     const t = useT(builderPageCatalog)
-    const store = useStore()
+    const agentRefOf = useAgentRefOf()
     const [open, setOpen] = useState(false)
     const pick = (agentId: string) => {
-        const agent = store
-            .get(agentWorkflowsListQueryStateAtom)
-            .data?.find((a) => a.id === agentId)
         setOpen(false)
-        onPick({id: agentId, name: agent?.name || agent?.slug || ""})
+        onPick(agentRefOf(agentId))
     }
 
     return (

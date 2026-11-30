@@ -9,8 +9,6 @@ import {
 import {BuilderTabStrip} from "../../../../mobile/src/features/builder-page/BuilderTabStrip"
 import {B03_ACTIVE, B03_TABS} from "../../../fixtures/builderLayout/builder-page"
 
-const noop = () => undefined
-
 /** The tab strip at the top of the builder pane (B03), at the pane width of the canvas. */
 const TabStripFrame = ({tabs, initialActive}: {tabs: BuilderTab[]; initialActive: string}) => {
     const [active, setActive] = useState<string | null>(initialActive)
@@ -27,7 +25,6 @@ const TabStripFrame = ({tabs, initialActive}: {tabs: BuilderTab[]; initialActive
                         setOpen((current) => current.filter((tab) => builderTabKey(tab) !== key))
                         if (key === active) setActive(null)
                     }}
-                    onAdd={noop}
                 />
             </div>
         </div>

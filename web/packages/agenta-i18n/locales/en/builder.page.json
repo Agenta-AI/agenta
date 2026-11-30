@@ -84,7 +84,6 @@
     "openItem": "Open an item",
     "homeAgents": "Agents",
     "closeTab": "Close {{name}}",
-    "moreTabs": "{{count}} more",
     "kindAgent": "Agent",
     "kindAutomation": "Automation",
     "kindTool": "Tool",

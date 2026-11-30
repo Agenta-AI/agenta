@@ -83,7 +83,6 @@
     "openItem": "Abrir un elemento",
     "homeAgents": "Agentes",
     "closeTab": "Cerrar {{name}}",
-    "moreTabs": "{{count}} más",
     "kindAgent": "Agente",
     "kindAutomation": "Automatización",
     "kindTool": "Herramienta",

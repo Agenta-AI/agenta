@@ -46,6 +46,7 @@ import {BuilderTabContent} from "./BuilderTabContent"
 import {BuilderPaneContext} from "./builderPaneContext"
 import {builderTabKey, FILES_TAB, SETTINGS_TAB, type BuilderTab} from "./builderTabs"
 import {BuilderTabStrip} from "./BuilderTabStrip"
+import {PaneAddMenu} from "./PaneAddMenu"
 import type {AgentRef} from "./paneAgent"
 import type {BuilderSettingsSection} from "./SettingsTabRoot"
 import {useBuilderTabs} from "./useBuilderTabs"
@@ -228,10 +229,6 @@ export const BuilderPage = ({
         if (phone) setPhonePane(false)
         else setLayout({hidden: true, fullScreen: false})
     }
-    const showPaneHome = async () => {
-        if (!showHome && !(await leaveActiveTab())) return
-        setPaneHome(true)
-    }
     // The section the Settings tab opens on, set by "Manage model providers" in the composer.
     const [settingsRequest, setSettingsRequest] = useState<BuilderSettingsSection | null>(null)
     /** Resolves false when the person keeps the shown tab. */
@@ -321,7 +318,17 @@ export const BuilderPage = ({
                         if (tabs.state.tabs.length === 1) setPaneHome(true)
                         tabs.close(key)
                     }}
-                    onAdd={showHome ? undefined : () => void showPaneHome()}
+                    add={
+                        showHome ? undefined : (
+                            <PaneAddMenu
+                                onOpenAgent={(agent) =>
+                                    void openTab({kind: "agent", id: agent.id, name: agent.name})
+                                }
+                                onOpenFiles={() => void openTab(FILES_TAB)}
+                                onOpenSettings={() => void openTab(SETTINGS_TAB)}
+                            />
+                        )
+                    }
                 />
                 {phone || showHome ? null : (
                     <>

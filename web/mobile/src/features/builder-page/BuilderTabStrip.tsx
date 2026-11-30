@@ -1,33 +1,18 @@
-import {Fragment, useLayoutEffect, useMemo, useRef, useState} from "react"
+import {useEffect, useRef, type ReactNode} from "react"
 
-import {formatNumber, useT} from "@agenta/i18n"
+import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
-import {SimpleTooltip} from "@agenta/ui/composed"
-import {Button, MENU_ITEM, Popover, PopoverContent, PopoverTrigger} from "@agenta/ui/ui"
-import {CaretDown, Plus} from "@phosphor-icons/react"
-
-import {cn} from "@/lib/utils"
+import {useScrollFadeEdges} from "@agenta/ui/hooks"
 
 import {BuilderTabButton} from "./BuilderTabButton"
 import {builderTabKey, type BuilderTab} from "./builderTabs"
-import {fitTabs} from "./fitTabs"
-
-/** Room kept at the end of the row for "N more" and "+". */
-const MORE_WIDTH = 92
-const PLUS_WIDTH = 36
-/** The space between two tabs: 8 px, a 1 px line, 8 px (B03). */
-const TAB_GAP = 17
-
-/** The line between two tabs, and before "N more". */
-const tabSeparator = <span aria-hidden className="h-4 w-px shrink-0 bg-border" />
 
 /** The label a tab shows: its name, else the agent list's name, else the kind. */
 type TabLabel = (tab: BuilderTab) => string
 
 /**
- * The strip of builder tabs at the top of the pane (B03): one tab per item open in this chat
- * (agent, automation, tool or app), "N more" for the tabs that do not fit (the active tab always
- * shows), and "+" ("Open an item"), which shows the pane's home list.
+ * The strip of builder tabs at the top of the pane (B03): one tab per item open in this chat.
+ * Tabs that do not fit scroll sideways under a fade; the active tab scrolls into view.
  */
 export const BuilderTabStrip = ({
     tabs,
@@ -35,7 +20,7 @@ export const BuilderTabStrip = ({
     label,
     onActivate,
     onClose,
-    onAdd,
+    add,
 }: {
     tabs: BuilderTab[]
     active: string | null
@@ -43,57 +28,22 @@ export const BuilderTabStrip = ({
     onActivate: (key: string) => void
     /** Resolves once the tab is closed (the page may ask first). */
     onClose: (key: string) => void | Promise<void>
-    /** "+": shows the pane's home list. */
-    /** Shows the pane home; no "+" when the home is already shown. */
-    onAdd?: () => void
+    /** The "+" menu at the end of the strip; none while the pane home is shown. */
+    add?: ReactNode
 }) => {
     const t = useT(builderPageCatalog)
-    const rowRef = useRef<HTMLDivElement>(null)
-    const measureRef = useRef<HTMLDivElement>(null)
-    const [rowWidth, setRowWidth] = useState(0)
-    const [widths, setWidths] = useState<Record<string, number>>({})
-    const [moreOpen, setMoreOpen] = useState(false)
+    const tablistRef = useRef<HTMLDivElement>(null)
+    useScrollFadeEdges(tablistRef, {axis: "x"})
+    const keys = tabs.map(builderTabKey)
 
-    useLayoutEffect(() => {
-        const row = rowRef.current
-        if (!row || typeof ResizeObserver === "undefined") return
-        const read = () => setRowWidth(row.getBoundingClientRect().width)
-        read()
-        const observer = new ResizeObserver(read)
-        observer.observe(row)
-        return () => observer.disconnect()
-    }, [])
-    // The width of every tab, measured in a hidden copy of the row.
-    const labels = tabs
-        .map((tab) => `${builderTabKey(tab)}=${label(tab)}=${tab.dot ? 1 : 0}`)
-        .join("|")
-    useLayoutEffect(() => {
-        const box = measureRef.current
-        if (!box) return
-        const next: Record<string, number> = {}
-        box.querySelectorAll<HTMLElement>("[data-tab-key]").forEach((node) => {
-            next[node.dataset.tabKey ?? ""] = node.getBoundingClientRect().width
-        })
-        setWidths(next)
-    }, [labels])
-
-    const {visible, hidden} = useMemo(
-        () =>
-            fitTabs({
-                keys: tabs.map(builderTabKey),
-                active,
-                widths,
-                room: rowWidth - PLUS_WIDTH,
-                moreWidth: MORE_WIDTH,
-                gap: TAB_GAP,
-            }),
-        [active, rowWidth, tabs, widths],
-    )
-    const byKey = new Map(tabs.map((tab) => [builderTabKey(tab), tab]))
-    const hiddenTabs = hidden.map((key) => byKey.get(key)).filter((tab): tab is BuilderTab => !!tab)
+    useEffect(() => {
+        if (!active) return
+        tablistRef.current
+            ?.querySelector<HTMLElement>(`[data-tab-key="${CSS.escape(active)}"]`)
+            ?.scrollIntoView({block: "nearest", inline: "nearest"})
+    }, [active, tabs.length])
 
     // The closed tab held the focus: it moves to the tab that is active now.
-    const tablistRef = useRef<HTMLDivElement>(null)
     const closeAndRefocus = async (key: string) => {
         await onClose(key)
         requestAnimationFrame(() =>
@@ -104,114 +54,44 @@ export const BuilderTabStrip = ({
     }
 
     return (
-        <div ref={rowRef} className="relative flex min-w-0 flex-1 items-center gap-2">
-            <div
-                ref={measureRef}
-                aria-hidden
-                className="pointer-events-none invisible absolute left-0 top-0 flex gap-1"
-            >
-                {tabs.map((tab) => (
-                    <BuilderTabButton
-                        key={builderTabKey(tab)}
-                        tab={tab}
-                        label={label(tab)}
-                        active={false}
-                    />
-                ))}
-            </div>
+        <div className="flex min-w-0 flex-1 items-center gap-2">
             <div
                 ref={tablistRef}
                 role="tablist"
                 aria-label={t("builder.page.openItems")}
-                className="flex min-w-0 items-center gap-2"
+                className="ag-scroll-fade-x flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 onKeyDown={(event) => {
-                    // Arrow keys move the focus between the shown tabs; Enter or Space opens one.
+                    // Arrow keys move the focus between the tabs; Enter or Space opens one.
                     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0
                     if (!step) return
                     event.preventDefault()
                     const focused = (event.target as HTMLElement).closest<HTMLElement>(
                         "[data-tab-key]",
                     )?.dataset.tabKey
-                    const index = Math.max(0, visible.indexOf(focused ?? ""))
-                    const next = visible[(index + step + visible.length) % visible.length]
-                    event.currentTarget
-                        .querySelector<HTMLElement>(`[data-tab-key="${CSS.escape(next)}"]`)
-                        ?.focus()
+                    const index = Math.max(0, keys.indexOf(focused ?? ""))
+                    const next = keys[(index + step + keys.length) % keys.length]
+                    const node = event.currentTarget.querySelector<HTMLElement>(
+                        `[data-tab-key="${CSS.escape(next)}"]`,
+                    )
+                    node?.focus()
+                    node?.scrollIntoView({block: "nearest", inline: "nearest"})
                 }}
             >
-                {visible.map((key, index) => {
-                    const tab = byKey.get(key)
-                    if (!tab) return null
+                {tabs.map((tab) => {
+                    const key = builderTabKey(tab)
                     return (
-                        <Fragment key={key}>
-                            {index > 0 ? tabSeparator : null}
-                            <BuilderTabButton
-                                tab={tab}
-                                label={label(tab)}
-                                active={key === active}
-                                onActivate={() => onActivate(key)}
-                                onClose={() => void closeAndRefocus(key)}
-                            />
-                        </Fragment>
+                        <BuilderTabButton
+                            key={key}
+                            tab={tab}
+                            label={label(tab)}
+                            active={key === active}
+                            onActivate={() => onActivate(key)}
+                            onClose={() => void closeAndRefocus(key)}
+                        />
                     )
                 })}
             </div>
-            {hiddenTabs.length > 0 ? tabSeparator : null}
-            {hiddenTabs.length > 0 ? (
-                <Popover open={moreOpen} onOpenChange={setMoreOpen}>
-                    <PopoverTrigger asChild>
-                        <Button
-                            variant="ghost"
-                            size="compact"
-                            aria-haspopup="menu"
-                            className="shrink-0 gap-1 text-muted-foreground"
-                        >
-                            {t("builder.page.moreTabs", {count: formatNumber(hiddenTabs.length)})}
-                            <CaretDown aria-hidden className="ag-caret" />
-                        </Button>
-                    </PopoverTrigger>
-                    <PopoverContent align="start" className="flex w-popover-sm flex-col p-1">
-                        {hiddenTabs.map((tab) => {
-                            return (
-                                <button
-                                    key={builderTabKey(tab)}
-                                    type="button"
-                                    onClick={() => {
-                                        setMoreOpen(false)
-                                        onActivate(builderTabKey(tab))
-                                    }}
-                                    className={cn(
-                                        MENU_ITEM,
-                                        "border-0 bg-transparent text-left text-foreground hover:bg-accent focus-visible:bg-accent",
-                                    )}
-                                >
-                                    <span className="min-w-0 flex-1 truncate">{label(tab)}</span>
-                                    {tab.dot ? (
-                                        <span
-                                            role="img"
-                                            aria-label={t("builder.page.changedByBuilder")}
-                                            className="size-1.5 shrink-0 rounded-round bg-info"
-                                        />
-                                    ) : null}
-                                </button>
-                            )
-                        })}
-                    </PopoverContent>
-                </Popover>
-            ) : null}
-            {onAdd ? (
-                <SimpleTooltip title={t("builder.page.openItem")}>
-                    <Button
-                        variant="ghost"
-                        size="icon-compact"
-                        aria-label={t("builder.page.openItem")}
-                        className="shrink-0"
-                        onClick={onAdd}
-                    >
-                        <Plus aria-hidden />
-                    </Button>
-                </SimpleTooltip>
-            ) : null}
+            {add}
         </div>
     )
 }
