@@ -36,6 +36,7 @@ export const PaneAddMenu = ({
 
     const run = (action: () => void) => {
         setOpen(false)
+        setView("menu")
         action()
     }
 

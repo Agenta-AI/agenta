@@ -275,7 +275,11 @@ export const AgentPane = ({
                                 <div
                                     id={AGENT_CONFIG_TABPANEL_ID}
                                     role="tabpanel"
-                                    aria-labelledby={agentConfigTabId(tab)}
+                                    // The session header replaces the tab row, so the panel takes its name.
+                                    aria-labelledby={
+                                        sessionsBack ? undefined : agentConfigTabId(tab)
+                                    }
+                                    aria-label={sessionsBack?.title}
                                     className="min-h-0 flex-1"
                                 >
                                     {body}

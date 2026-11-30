@@ -99,6 +99,13 @@ export const BuilderPageChat = ({
             setPickedAgent(null)
             setChipRemoved(false)
         } else if (!pickedAgent && !chipRemoved && chipTab.agent) setPickedAgent(chipTab.agent)
+    } else if (
+        paneAgent &&
+        chipTab.agent?.id === paneAgent.id &&
+        chipTab.agent.name !== paneAgent.name
+    ) {
+        // The followed agent was renamed: keep its cached name current.
+        setChipTab({key: activeTabKey, agent: paneAgent})
     }
     const pickAgent = useCallback((agent: AgentRef) => {
         setPickedAgent(agent)

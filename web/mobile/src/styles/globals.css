@@ -522,6 +522,9 @@
     .ag-panel-motion[data-state] {
         animation: none;
     }
+    .ag-panel-motion[data-unfull][data-state="open"] {
+        animation: none;
+    }
 }
 @keyframes accordion-down {
     from {

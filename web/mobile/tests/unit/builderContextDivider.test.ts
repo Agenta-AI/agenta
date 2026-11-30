@@ -34,6 +34,16 @@ describe("sentContextDivider", () => {
         expect(sentContextDivider(second, [first])).not.toBeNull()
     })
 
+    it("skips a child-update notice when it looks for the last sent message", () => {
+        const first = sent(agentOnly("a2", "Bug Triage Assistant"), "hi")
+        const notice: UIMessage = {
+            ...sent(null, "the subagent finished"),
+            metadata: {childUpdate: {sessionId: "child-1"}},
+        }
+        const second = sent(agentOnly("a2", "Bug Triage Assistant"), "and then?")
+        expect(sentContextDivider(second, [first, notice])).toBeNull()
+    })
+
     it("draws no divider when the agent-only context repeats", () => {
         const first = sent(agentOnly("a2", "Bug Triage Assistant"), "hi")
         const second = sent(agentOnly("a2", "Bug Triage Assistant"), "again")

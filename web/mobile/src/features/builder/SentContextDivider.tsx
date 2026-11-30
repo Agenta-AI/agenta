@@ -1,5 +1,6 @@
 import {useContext, type ReactNode} from "react"
 
+import {getMessageChildUpdate} from "@agenta/chat/assets"
 import {parseTraceTime} from "@agenta/chat/model"
 import {messageCreatedAtAtomFamily} from "@agenta/chat/state"
 import {workflowMolecule} from "@agenta/entities/workflow"
@@ -37,7 +38,9 @@ const sentContextOfMessage = (message: UIMessage): SentContext | null => {
 
 /** A message the person sent: it opens or continues a group. */
 const isSent = (message: UIMessage) =>
-    message.role === "user" && message.parts.some((part) => part.type === "text" && part.text)
+    message.role === "user" &&
+    !getMessageChildUpdate(message) &&
+    message.parts.some((part) => part.type === "text" && part.text)
 
 /** A group is one subject, by id; its page part only names it (several sessions, one agent). */
 const groupKey = (context: SentContext | null) => (context ? subjectKey(context.subject) : null)
