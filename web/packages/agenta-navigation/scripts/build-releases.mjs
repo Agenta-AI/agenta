@@ -19,13 +19,11 @@ const compareSemverDesc = (a, b) => {
     return 0
 }
 
-const files = new Map()
 const entries = readdirSync(ENTRIES_DIR)
     .filter((name) => name.endsWith(".mdx"))
     .map((name) => {
         const entry = parseEntry(readFileSync(join(ENTRIES_DIR, name), "utf8"), name)
-        if (entry) files.set(entry.version, [...(files.get(entry.version) ?? []), name])
-        return entry
+        return entry && {...entry, file: name}
     })
     .filter(Boolean)
 
@@ -56,7 +54,7 @@ const allReleases = [...byVersion.entries()]
         }
     })
     .sort((a, b) => b.date.localeCompare(a.date) || compareSemverDesc(a.id, b.id))
-checkReleases(allReleases, files)
+checkReleases(allReleases, entries)
 
 const releases = allReleases.slice(0, KEEP_VERSIONS)
 // An instance far behind must still hear about the newest security fix.

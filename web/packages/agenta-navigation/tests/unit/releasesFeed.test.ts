@@ -225,7 +225,7 @@ describe("latestSecurityRelease", () => {
 describe("updateSize", () => {
     // The not-installed versions of `releases` above `running`, as the app computes them.
     const size = (releases: Release[], running: string | null) =>
-        updateSize(newerVersions(releases, "v0.0.0"), running)
+        updateSize(newerVersions(releases, running), running)
 
     it("is minor when a newer minor exists", () => {
         expect(size([release("v0.131.0"), release("v0.130.0")], "v0.129.4")).toBe("minor")
@@ -293,6 +293,28 @@ describe("newerVersions", () => {
     })
 })
 
+describe("newerVersions with a version listed twice", () => {
+    it("pairs a version that has its own entry with that entry", () => {
+        const security = release("v0.132.2", {securityFix: true})
+        const minor = release("v0.132.0", {patches: ["v0.132.2", "v0.132.1"]})
+        const versions = newerVersions([security, minor], "v0.132.0")
+        expect(versions.map(({version}) => version)).toEqual(["v0.132.2", "v0.132.1"])
+        expect(versions[0]?.release).toBe(security)
+    })
+
+    it("counts a patch listed by two releases once", () => {
+        const versions = newerVersions(
+            [
+                release("v0.132.0", {patches: ["v0.132.1"]}),
+                release("v0.131.0", {patches: ["v0.132.1"]}),
+            ],
+            "v0.132.0",
+        )
+        expect(versions.map(({version}) => version)).toEqual(["v0.132.1"])
+        expect(versions[0]?.release.id).toBe("v0.132.0")
+    })
+})
+
 describe("newestVersion and isLaterPatch", () => {
     it("takes the highest of the id and the patches", () => {
         expect(newestVersion(release("v0.132.0"))).toBe("v0.132.0")
@@ -328,6 +350,13 @@ describe("mergeReleases patches", () => {
         const bundled = [release("v0.132.0", {patches: ["v0.132.2", "v0.132.1"]})]
         const merged = mergeReleases(bundled, [release("v0.132.0", {patches: ["v0.132.1"]})])
         expect(merged).toBe(bundled)
+    })
+
+    it("keeps the bundled security flag when the feed copy names a newer patch", () => {
+        const bundled = [release("v0.131.0", {securityFix: true})]
+        const merged = mergeReleases(bundled, [release("v0.131.0", {patches: ["v0.131.1"]})])
+        expect(merged[0].patches).toEqual(["v0.131.1"])
+        expect(latestSecurityRelease(merged, "v0.130.5")?.id).toBe("v0.131.0")
     })
 
     it("drops patches of another minor and keeps the release", () => {

@@ -21,7 +21,7 @@ Each `improvements` or `fixes` line of a changelog entry SHALL be able to name t
 
 ### Requirement: The generator rejects bad patch data
 
-The generator SHALL fail with the entry file name when a patch version (in `patches` or in a `since`) is not a later patch of the entry's minor, when a patch version is the version tag of another entry, or when a merged release has more than 50 items in `features`, `improvements`, `fixes` or `patches`.
+The generator SHALL fail with the entry file name when a patch version (in `patches` or in a `since`) is not a later patch of the entry's minor, when a patch version is the version tag of another entry, when a patch version is listed in the `patches` of more than one entry, or when a merged release has more than 50 items in `features`, `improvements`, `fixes` or `patches`.
 
 #### Scenario: A patch of another minor
 
@@ -40,7 +40,12 @@ The generator SHALL fail with the entry file name when a patch version (in `patc
 
 ### Requirement: The feed copy wins when it names a newer patch
 
-When the bundled list and the feed both have a release with the same id, the app SHALL use the feed copy if its newest version (the highest of `id` and `patches`) is above the bundled copy's newest version, and the bundled copy otherwise.
+When the bundled list and the feed both have a release with the same id, the app SHALL use the feed copy if its newest version (the highest of `id` and `patches`) is above the bundled copy's newest version, and the bundled copy otherwise. When the feed copy replaces a bundled copy that has `securityFix`, the release SHALL keep `securityFix`.
+
+#### Scenario: A feed copy without the security flag
+
+- **WHEN** the image bundled `v0.131.0` with `securityFix: true` and the feed has `v0.131.0` with `patches: ["v0.131.1"]` and no flag
+- **THEN** the release list holds the feed copy with `securityFix: true`, and an instance on `v0.130.5` still sees it as its security release
 
 #### Scenario: A new patch after the image was built
 
@@ -68,7 +73,7 @@ The app SHALL drop a `patches` field that is not a list of at most 50 later patc
 
 ### Requirement: Not-installed versions include patches
 
-The app SHALL compute the versions above the running version from release ids and their `patches`, newest first, each paired with the release whose notes cover it. On cloud, and without the feed, the list SHALL be empty.
+The app SHALL compute the versions above the running version from release ids and their `patches`, newest first, each listed once and paired with the release whose notes cover it. A version that has its own entry SHALL be paired with that entry's release. On cloud, and without the feed, the list SHALL be empty.
 
 #### Scenario: A patch of the running minor
 

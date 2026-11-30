@@ -132,7 +132,8 @@ export const mergeReleases = (bundled: Release[], feed: readonly unknown[] = [])
         const current = byId.get(release.id)
         if (current && compareVersions(newestVersion(release), newestVersion(current)) <= 0)
             continue
-        byId.set(release.id, release)
+        // A feed copy never takes away the security flag that this build shipped.
+        byId.set(release.id, current?.securityFix ? {...release, securityFix: true} : release)
         changed = true
     }
     if (!changed) return bundled
@@ -143,16 +144,21 @@ export const mergeReleases = (bundled: Release[], feed: readonly unknown[] = [])
 export const newerReleases = (releases: Release[], version: string | null): Release[] =>
     isVersion(version) ? releases.filter((release) => compareVersions(release.id, version) > 0) : []
 
-/** Every version above `running` (release ids and their patches), newest first. Empty when the version is unknown. */
-export const newerVersions = (releases: Release[], running: string | null): NewerVersion[] =>
-    isVersion(running)
-        ? releases
-              .flatMap((release) =>
-                  [release.id, ...(release.patches ?? [])].map((version) => ({version, release})),
-              )
-              .filter(({version}) => compareVersions(version, running) > 0)
-              .sort((a, b) => compareVersions(b.version, a.version))
-        : []
+/**
+ * Every version above `running` (release ids and their patches), each once, newest first. A
+ * version with its own entry is paired with that release. Empty when the version is unknown.
+ */
+export const newerVersions = (releases: Release[], running: string | null): NewerVersion[] => {
+    if (!isVersion(running)) return []
+    const byVersion = new Map<string, NewerVersion>()
+    for (const release of releases) byVersion.set(release.id, {version: release.id, release})
+    for (const release of releases)
+        for (const version of release.patches ?? [])
+            if (!byVersion.has(version)) byVersion.set(version, {version, release})
+    return [...byVersion.values()]
+        .filter(({version}) => compareVersions(version, running) > 0)
+        .sort((a, b) => compareVersions(b.version, a.version))
+}
 
 /** The newest release with a security fix that the running version does not have yet. */
 export const latestSecurityRelease = (

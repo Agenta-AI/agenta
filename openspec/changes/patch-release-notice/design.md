@@ -122,6 +122,7 @@ Generator checks (the build fails, as it does today for a bad cover or link):
 - each `patches` value is a version with the entry's major and minor and a higher patch number;
 - each `since` is listed in the entry's `patches` (so it is a later patch of the entry's minor);
 - no `patches` value is the version tag of another entry (a security fix has its own entry and is not listed);
+- no patch is listed in the `patches` of more than one entry;
 - after merging the entries of one version, `features`, `improvements`, `fixes` and `patches` each hold at most 50 items.
 
 When two entries share a minor version, the generator joins their `patches` lists.
@@ -146,7 +147,7 @@ The changelog skill states the rule.
 | **Feed copy wins when its newest version (the highest of `id` and `patches`) is above the bundled copy's** | **The app sees new patches and their lines. The bundled copy still wins when the feed has nothing newer, so a stale feed or an older feed URL never replaces it.** |
 | Feed copy always wins | Also works, but a feed that lags behind the image (a custom `AGENTA_RELEASE_FEED_URL`, or a cached feed) would replace newer bundled notes with older ones. |
 
-The feed copy goes through the same validation as any feed release (`isRelease`, `withSafeFields`). New validation in `withSafeFields`: `patches` is kept only if it is a list of at most 50 versions that each pass `isLaterPatch` (Decision 3); a `since` that is not a version is dropped from its line. A bad field never drops the release, as today for links and covers (`feed.ts:77-87`).
+When the feed copy replaces the bundled copy, it keeps `securityFix: true` if the bundled copy has it: a feed copy never removes a security flag that the build shipped. The feed copy goes through the same validation as any feed release (`isRelease`, `withSafeFields`). New validation in `withSafeFields`: `patches` is kept only if it is a list of at most 50 versions that each pass `isLaterPatch` (Decision 3); a `since` that is not a version is dropped from its line. A bad field never drops the release, as today for links and covers (`feed.ts:77-87`).
 
 ### Decision 3: one list of not-installed versions drives the update row and the upgrade box
 
@@ -172,7 +173,7 @@ export const newerVersions = (releases: Release[], running: string | null): Newe
 
 New atom in `state.ts`, next to `notInstalledReleasesAtom`: `notInstalledVersionsAtom = newerVersions(releaseListAtom, upgradableVersionAtom)`. It is derived, not stored. It reads the same `upgradableVersionAtom` as today's readers, which is null on cloud and without the feed (`state.ts:67-71`), so cloud stays as today.
 
-`updateSize` takes the not-installed versions: "security" when one of them is the id of a release with `securityFix`; otherwise "patch" when the newest one has the running major and minor; otherwise "minor".
+`newerVersions` returns each version once: a version that has its own entry is paired with that release, and a patch listed by two releases is paired with the first. `updateSize` takes the not-installed versions: "security" when one of them is the id of a release with `securityFix`; otherwise "patch" when the newest one has the running major and minor; otherwise "minor".
 
 | Reader | Today | After |
 | --- | --- | --- |

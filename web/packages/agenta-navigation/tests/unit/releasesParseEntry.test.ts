@@ -124,11 +124,11 @@ describe("checkReleases", () => {
         fixes: [],
         ...extra,
     })
-    const files = new Map([["v0.131.0", ["a.mdx"]]])
+    const entries = [{version: "v0.131.0", file: "a.mdx", patches: []}]
 
     it("passes releases that follow the rules", () => {
         expect(() =>
-            checkReleases([release("v0.131.0", {patches: ["v0.131.1"]})], files),
+            checkReleases([release("v0.131.0", {patches: ["v0.131.1"]})], entries),
         ).not.toThrow()
     })
 
@@ -139,14 +139,24 @@ describe("checkReleases", () => {
                     release("v0.131.2", {securityFix: true}),
                     release("v0.131.0", {patches: ["v0.131.2"]}),
                 ],
-                files,
+                entries,
             ),
         ).toThrow(/a\.mdx: v0\.131\.2 has its own entry/)
     })
 
+    it("fails when two entries list the same patch", () => {
+        const twice = [
+            {version: "v0.131.0", file: "a.mdx", patches: ["v0.131.1"]},
+            {version: "v0.131.0", file: "b.mdx", patches: ["v0.131.1"]},
+        ]
+        expect(() => checkReleases([release("v0.131.0", {patches: ["v0.131.1"]})], twice)).toThrow(
+            /b\.mdx: v0\.131\.1 is already listed by a\.mdx/,
+        )
+    })
+
     it("fails when a merged list has more than 50 items", () => {
         const improvements = Array.from({length: 51}, () => ({area: "Chat", text: "A line"}))
-        expect(() => checkReleases([release("v0.131.0", {improvements})], files)).toThrow(
+        expect(() => checkReleases([release("v0.131.0", {improvements})], entries)).toThrow(
             /more than 50 improvements/,
         )
     })

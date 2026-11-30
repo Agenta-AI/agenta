@@ -91,13 +91,25 @@ const MAX_LIST_LENGTH = 50
 
 /**
  * Fails on rules that span entries: a patch that is the version tag of another entry (a
- * security fix has its own entry), and a merged list longer than instances accept.
- * `files` maps each release id to the names of its entry files.
+ * security fix has its own entry), a patch listed by more than one entry, and a merged list
+ * longer than instances accept. Each entry carries its `file` name.
  */
-export const checkReleases = (releases, files) => {
+export const checkReleases = (releases, entries) => {
+    const listedBy = new Map()
+    for (const entry of entries)
+        for (const patch of entry.patches) {
+            if (listedBy.has(patch))
+                throw new Error(
+                    `${entry.file}: ${patch} is already listed by ${listedBy.get(patch)}`,
+                )
+            listedBy.set(patch, entry.file)
+        }
     const ids = new Set(releases.map((release) => release.id))
     for (const release of releases) {
-        const where = files.get(release.id)?.join(", ") ?? release.id
+        const where = entries
+            .filter((entry) => entry.version === release.id)
+            .map((entry) => entry.file)
+            .join(", ")
         const tagged = (release.patches ?? []).find((patch) => ids.has(patch))
         if (tagged)
             throw new Error(`${where}: ${tagged} has its own entry, so it cannot be a patch`)
