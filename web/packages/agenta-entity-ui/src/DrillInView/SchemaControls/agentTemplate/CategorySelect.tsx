@@ -44,18 +44,19 @@ export function CategorySelect({
     // A failed read leaves All apps and search working; the filter just has nothing to offer.
     if (error && !categories.length) return null
 
+    const loading = isLoading && !categories.length
     return (
         <Combobox
             aria-label={t("entityUi.integrationDrawer.category")}
-            // Narrower on a phone so the search keeps room for its placeholder.
-            className="w-36 shrink-0 sm:w-48"
+            // Width only: the kit owns height, radius, text and the turning caret (MICRO-01).
+            className="w-36 shrink-0"
             // The list may be wider than its field, so names stay on one line on a phone.
             contentClassName="w-56"
             options={options}
             value={value?.id ?? ALL}
             placeholder={t("entityUi.integrationDrawer.allCategories")}
             emptyText={t("entityUi.integrationDrawer.noMatchingCategory")}
-            loading={isLoading && !categories.length}
+            loading={loading}
             container={container}
             onChange={(id) => {
                 if (!id || id === ALL) return onChange(null)

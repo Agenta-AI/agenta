@@ -2,7 +2,6 @@
     "removeAsSubagent": "{{name}} をサブエージェントから外す",
     "addAsSubagent": "{{name}} をサブエージェントとして追加",
     "noDescription": "説明なし",
-    "appsConnectedTo": "{{name}} に接続されたアプリ",
     "add": "追加",
     "addSubagents": "サブエージェントを追加",
     "pickAgents": "· このエージェントが呼び出せるエージェントを選択します。",
@@ -13,5 +12,7 @@
     "noAgentsMatch": "検索に一致するエージェントはありません",
     "noAgentsYet": "エージェントはまだありません",
     "tryDifferentName": "別の名前を試してください。",
-    "createAgentFirst": "エージェントを作成してから、ここに戻って追加してください。"
+    "createAgentFirst": "エージェントを作成してから、ここに戻って追加してください。",
+    "addedGroup": "追加済み",
+    "allAgents": "すべてのエージェント"
 }

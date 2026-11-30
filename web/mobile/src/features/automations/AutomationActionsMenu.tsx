@@ -1,11 +1,19 @@
-import {useCallback} from "react"
+import {useCallback, useState} from "react"
 
 import {type Automation, useAutomation} from "@agenta/automation-ui"
-import {getScheduleMessagePreview} from "@agenta/entities/gatewayTrigger"
+import {useAutomationDelete} from "@agenta/entity-ui/drill-in"
 import {createT, useT} from "@agenta/i18n"
+import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
 import {message} from "@agenta/ui/app-message"
 import {
+    AlertDialog,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
     Button,
     DropdownMenu,
     DropdownMenuContent,
@@ -13,14 +21,10 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {ClockCounterClockwise, DotsThreeVertical, Pause, Play, Trash} from "@phosphor-icons/react"
+import {ClockCounterClockwise, DotsThree, Pause, Play, Trash} from "@phosphor-icons/react"
 import {useRouter} from "next/router"
 
-import {useStartTaskSession} from "../chat/useStartTaskSession"
-import {useConfirmModal} from "../settings/useConfirmModal"
-
-import {TEST_RUN_BLOCKED_TEXT, testRunBlockedReason} from "./AutomationTestRunButton"
-import {runNowText} from "./runNowText"
+import {useAutomationRunNow} from "./useAutomationRunNow"
 
 const tNow = createT(automationsScreensCatalog)
 
@@ -28,11 +32,11 @@ const tNow = createT(automationsScreensCatalog)
  * The automation's own actions — everything that acts on the row rather than on a field.
  *
  * A kebab, because none of these is a thing to do often and one of them is one keystroke from
- * being irreversible. Delete goes through the same confirm modal every destructive action on
- * this surface uses, and names the automation, so it is never a generic "are you sure".
+ * being irreversible. Delete asks first with the "Delete this automation?" dialog (F06 f4), which
+ * names the automation, so it is never a generic "are you sure".
  *
  * On a list row the kebab is the row's only control, so it also carries the three things the
- * detail screen exposes as its own controls — test run, run history, and the on/off switch.
+ * detail screen exposes as its own controls — Run now, run history, and the on/off switch.
  * `surface` decides which set applies, so the detail screen never offers a second copy of a
  * control already sitting beside it.
  */
@@ -56,11 +60,12 @@ export const AutomationActionsMenu = ({
      */
     onLeave?: (url: string) => void
 }) => {
-    const t = useT(automationsScreensCatalog)
+    const t = useT(automationsScreensCatalog, automationsPanelCatalog)
     const router = useRouter()
     const {remove, setActive} = useAutomation(automation.id, automation.kind)
-    const startTask = useStartTaskSession(base)
-    const {confirm, modal} = useConfirmModal()
+    // The list row's Run now ignores unsaved edits: the row has none.
+    const {run: onRunNow} = useAutomationRunNow(automation, base)
+    const [confirmDelete, setConfirmDelete] = useState(false)
 
     const onToggle = useCallback(async () => {
         const next = !automation.isActive
@@ -76,36 +81,15 @@ export const AutomationActionsMenu = ({
         }
     }, [automation.id, automation.isActive, setActive])
 
-    const onTestRun = useCallback(async () => {
-        const instruction = getScheduleMessagePreview(automation.raw.data?.inputs_fields).trim()
-        // A menu item has no disabled-with-tooltip state, so the detail button's reasons surface
-        // as a toast instead.
-        const blocked = testRunBlockedReason({agentId: automation.agentId, instruction})
-        if (blocked !== null || !automation.agentId) {
-            if (blocked !== null) message.error(tNow(TEST_RUN_BLOCKED_TEXT[blocked]))
-            return
-        }
-        const text = await runNowText(automation)
-        // Null: the deliveries call failed. Empty: the pills resolved to nothing. Either way
-        // there is no message, so no session opens.
-        if (!text) return
-        // Sent on landing, like the detail screen's Run now.
-        void startTask(automation.agentId, text)
-    }, [automation, startTask])
-
-    const onDelete = useCallback(() => {
-        confirm({
-            title: tNow("automations.screens.deleteTitle"),
-            message: tNow("automations.screens.deleteMessage", {name: automation.name}),
-            onOk: async () => {
-                await remove(automation.id)
-                message.success(tNow("automations.screens.deleted"))
-                const list = `${base}/automations`
-                if (onLeave) onLeave(list)
-                else void router.push(list).catch(() => undefined)
-            },
-        })
-    }, [automation.id, automation.name, base, confirm, onLeave, remove, router])
+    // F06 f4: the dialog runs the delete, and keeps the automation when it fails.
+    const onDelete = useCallback(async () => {
+        await remove(automation.id)
+        message.success(tNow("automations.screens.deleted"))
+        const list = `${base}/automations`
+        if (onLeave) onLeave(list)
+        else void router.push(list).catch(() => undefined)
+    }, [automation.id, base, onLeave, remove, router])
+    const deletion = useAutomationDelete({onDelete, onClose: () => setConfirmDelete(false)})
 
     return (
         <>
@@ -121,22 +105,20 @@ export const AutomationActionsMenu = ({
                         size={surface === "list" ? "icon-xs" : "icon-sm"}
                         variant="ghost"
                         aria-label={t("automations.screens.actionsAria")}
-                        className="hover:bg-foreground/10 dark:hover:bg-foreground/15"
                     >
                         {/* Bigger than the box would give it: three small dots read smaller than
                             a glyph that fills its box, so matching by measurement mismatches by
                             eye. */}
-                        <DotsThreeVertical
+                        <DotsThree
                             aria-hidden
                             className={surface === "list" ? "size-3.5" : "size-4"}
-                            weight="bold"
                         />
                     </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-[220px]">
+                <DropdownMenuContent align="end" className="w-popover-sm">
                     {surface === "list" ? (
                         <>
-                            <DropdownMenuItem onSelect={() => void onTestRun()}>
+                            <DropdownMenuItem onSelect={() => void onRunNow()}>
                                 <Play aria-hidden size={14} />
                                 {t("automations.screens.runNow")}
                             </DropdownMenuItem>
@@ -166,13 +148,45 @@ export const AutomationActionsMenu = ({
                             <DropdownMenuSeparator />
                         </>
                     ) : null}
-                    <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+                    <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelete(true)}>
                         <Trash aria-hidden size={14} />
                         {t("automations.screens.delete")}
                     </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
-            {modal}
+            <AlertDialog
+                open={confirmDelete}
+                onOpenChange={(next) => (next ? undefined : deletion.close())}
+            >
+                <AlertDialogContent data-testid="automation-delete-dialog">
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>{t("automations.screens.deleteTitle")}</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            {t("automations.screens.deleteMessage", {name: automation.name})}
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    {deletion.failed ? (
+                        <p role="alert" className="m-0 text-label text-destructive">
+                            {t("automations.panel.deleteFailed")}
+                        </p>
+                    ) : null}
+                    <AlertDialogFooter>
+                        {/* Focus starts on Cancel when the dialog opens. */}
+                        <AlertDialogCancel asChild>
+                            <Button variant="outline" disabled={deletion.pending}>
+                                {t("automations.screens.cancel")}
+                            </Button>
+                        </AlertDialogCancel>
+                        <Button
+                            variant="destructive"
+                            disabled={deletion.pending}
+                            onClick={() => void deletion.remove()}
+                        >
+                            {t("automations.screens.delete")}
+                        </Button>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </>
     )
 }

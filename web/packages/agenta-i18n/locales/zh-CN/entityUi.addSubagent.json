@@ -2,7 +2,6 @@
     "removeAsSubagent": "将 {{name}} 从子 Agent 中移除",
     "addAsSubagent": "将 {{name}} 添加为子 Agent",
     "noDescription": "无描述",
-    "appsConnectedTo": "已连接到 {{name}} 的应用",
     "add": "添加",
     "addSubagents": "添加子 Agent",
     "pickAgents": "· 选择此 Agent 可以调用的 Agent。",
@@ -13,5 +12,7 @@
     "noAgentsMatch": "没有与你的搜索匹配的 Agent",
     "noAgentsYet": "还没有 Agent",
     "tryDifferentName": "试试其他名称。",
-    "createAgentFirst": "先创建一个 Agent，然后回到这里添加它。"
+    "createAgentFirst": "先创建一个 Agent，然后回到这里添加它。",
+    "addedGroup": "已添加",
+    "allAgents": "所有 Agent"
 }

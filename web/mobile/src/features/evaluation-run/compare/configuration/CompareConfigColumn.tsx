@@ -5,6 +5,8 @@ import {
     type RunConfigIdentity,
     type RunReferences,
 } from "@agenta/entities/evaluationRun"
+import {useT} from "@agenta/i18n"
+import runConfigurationCatalog from "@agenta/i18n/catalogs/evaluations.runConfiguration"
 import {useAtomValue} from "jotai"
 
 import {ApplicationConfigSection} from "../../configuration/ApplicationConfigSection"
@@ -49,6 +51,7 @@ export const CompareConfigColumn = ({
     baseRunId: string
     slot: number
 }) => {
+    const t = useT(runConfigurationCatalog)
     const header = useAtomValue(runHeaderAtomFamily(runId))
     const references = useAtomValue(runReferencesAtomFamily(runId))
     const application = useApplicationConfig(runId)
@@ -83,11 +86,11 @@ export const CompareConfigColumn = ({
                     ) : (
                         <ConfigSection
                             id={`config-testset${suffix}`}
-                            title="Test set"
+                            title={t("evaluations.runConfiguration.testSet")}
                             differs={diff?.testset}
                         >
-                            <p className="m-0 text-sm text-muted-foreground">
-                                No linked test sets.
+                            <p className="m-0 text-body text-muted-foreground">
+                                {t("evaluations.runConfiguration.noTestsets")}
                             </p>
                         </ConfigSection>
                     )}
@@ -98,9 +101,12 @@ export const CompareConfigColumn = ({
                             diff={diff ?? undefined}
                         />
                     ) : (
-                        <ConfigSection id={`config-application${suffix}`} title="Application">
-                            <p className="m-0 text-sm text-muted-foreground">
-                                Application metadata unavailable.
+                        <ConfigSection
+                            id={`config-application${suffix}`}
+                            title={t("evaluations.runConfiguration.application")}
+                        >
+                            <p className="m-0 text-body text-muted-foreground">
+                                {t("evaluations.runConfiguration.appUnavailable")}
                             </p>
                         </ConfigSection>
                     )}

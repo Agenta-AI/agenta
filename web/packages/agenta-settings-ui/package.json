@@ -16,7 +16,9 @@
         "test:unit:coverage": "vitest run --coverage"
     },
     "exports": {
-        ".": "./src/index.ts"
+        ".": "./src/index.ts",
+        "./channel-icons": "./src/channels/icons.tsx",
+        "./code-block": "./src/channels/CodeBlock.tsx"
     },
     "dependencies": {
         "@agenta/entities": "workspace:../agenta-entities",

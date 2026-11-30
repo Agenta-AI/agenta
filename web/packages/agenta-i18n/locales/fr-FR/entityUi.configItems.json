@@ -7,7 +7,6 @@
     "noSkillsYet": "Aucun skill pour l’instant",
     "newSkill": "Nouveau skill",
     "locked": "Verrouillé",
-    "remove": "Retirer",
     "wordCount_one": "{{count}} mot",
     "wordCount_many": "{{count}} mots",
     "wordCount_other": "{{count}} mots",
@@ -63,5 +62,9 @@
     "countSkill_other": "{{count}} skills",
     "countTool_one": "{{count}} outil",
     "countTool_many": "{{count}} outils",
-    "countTool_other": "{{count}} outils"
+    "countTool_other": "{{count}} outils",
+    "removeName": "Retirer {{name}}",
+    "groupSetup": "Modèle et instructions",
+    "groupUses": "Ce qu'il peut utiliser",
+    "groupMore": "Autres paramètres"
 }

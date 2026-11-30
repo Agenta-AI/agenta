@@ -64,7 +64,7 @@ services:
         # === IMAGE ================================================ #
         build:
             context: ../../..
-            dockerfile: api/ee/docker/Dockerfile.gh
+            dockerfile: api/docker/Dockerfile.gh
         # === EXECUTION ============================================ #
         # A worker recycled at --max-requests finishes its open requests (an LLM gateway
         # stream can run for minutes) for --graceful-timeout seconds while the other
@@ -93,6 +93,8 @@ services:
         env_file:
             - ${ENV_FILE:-./.env.ee.gh}
         environment:
+            # Telemetry reports how Agenta was deployed. A value from the shell or --env-file wins.
+            - AGENTA_DEPLOYMENT_METHOD=${AGENTA_DEPLOYMENT_METHOD:-compose}
             - AGENTA_SERVICES_INTERNAL_KEY=${AGENTA_SERVICES_INTERNAL_KEY:?AGENTA_SERVICES_INTERNAL_KEY is required}
             - SCRIPT_NAME=/api
             # The api calls the runner directly for Stop (session cancel) and kill (sandbox
@@ -135,7 +137,7 @@ services:
         # === IMAGE ================================================ #
         build:
             context: ../../..
-            dockerfile: api/ee/docker/Dockerfile.gh
+            dockerfile: api/docker/Dockerfile.gh
         # === EXECUTION ============================================ #
         command:
             [
@@ -178,7 +180,7 @@ services:
         # === IMAGE ================================================ #
         build:
             context: ../../..
-            dockerfile: api/ee/docker/Dockerfile.gh
+            dockerfile: api/docker/Dockerfile.gh
         # === EXECUTION ============================================ #
         command:
             [
@@ -221,7 +223,7 @@ services:
         # === IMAGE ================================================ #
         build:
             context: ../../..
-            dockerfile: api/ee/docker/Dockerfile.gh
+            dockerfile: api/docker/Dockerfile.gh
         # === EXECUTION ============================================ #
         init: true
         command: supercronic /app/crontab
@@ -246,7 +248,7 @@ services:
         # === IMAGE ================================================ #
         build:
             context: ../../..
-            dockerfile: api/ee/docker/Dockerfile.gh
+            dockerfile: api/docker/Dockerfile.gh
         # === EXECUTION ============================================ #
         command: sh -c "python -m ee.databases.postgres.migrations.runner"
         # === CONFIGURATION ======================================== #
@@ -269,7 +271,7 @@ services:
         # === IMAGE ================================================ #
         build:
             context: ../../..
-            dockerfile: services/ee/docker/Dockerfile.gh
+            dockerfile: services/docker/Dockerfile.gh
         # === EXECUTION ============================================ #
         # --keep-alive is longer than the idle timeout of the proxy in front (Traefik keeps an
         # idle connection to the worker for 90 s). If the worker closed first, a request the
@@ -580,7 +582,14 @@ services:
             - ${ENV_FILE:-./.env.ee.gh}
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ""
-            POSTGRESQL_CONNECTION_URI: ${POSTGRES_URI_SUPERTOKENS:-postgresql://username:password@postgres:5432/agenta_ee_supertokens}
+            # A set URI wins over the POSTGRESQL_* parts below. The parts keep a
+            # password with URI reserved characters (@ : /) working.
+            POSTGRESQL_CONNECTION_URI: ${POSTGRES_URI_SUPERTOKENS:-${POSTGRESQL_CONNECTION_URI:-}}
+            POSTGRESQL_HOST: postgres
+            POSTGRESQL_PORT: "5432"
+            POSTGRESQL_USER: ${POSTGRES_USER:-username}
+            POSTGRESQL_PASSWORD: ${POSTGRES_PASSWORD:-password}
+            POSTGRESQL_DATABASE_NAME: agenta_ee_supertokens
         # === NETWORK ============================================== #
         networks:
             - agenta-ee-gh-network

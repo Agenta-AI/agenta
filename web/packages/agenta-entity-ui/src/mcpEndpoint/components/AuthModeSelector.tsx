@@ -4,11 +4,12 @@
  * The probe only suggests a mode. A server that publishes OAuth metadata may also take a
  * personal token, and one that answered without a key may give higher limits with one, so the
  * probe's answer is marked "Detected" and the person can pick another.
+
  */
 import type {MCPAuthMode} from "@agenta/entities/mcpEndpoint"
 import {useT, type CatalogKey} from "@agenta/i18n"
 import mcpConnectCatalog from "@agenta/i18n/catalogs/entityUi.mcpConnect"
-import {Badge, Segmented} from "@agenta/ui/ui"
+import {ChoiceSwitch, Field} from "@agenta/ui/ui"
 
 type McpConnectKey = CatalogKey<typeof mcpConnectCatalog>
 
@@ -19,7 +20,7 @@ export const MCP_AUTH_MODE_LABEL: Record<MCPAuthMode, McpConnectKey> = {
     oauth: "entityUi.mcpConnect.authOauth",
 }
 
-const ORDER: MCPAuthMode[] = ["none", "api_key", "oauth"]
+const ORDER: MCPAuthMode[] = ["oauth", "api_key", "none"]
 
 /** Said when the choice moves away from what the probe found, to say why one might. */
 const AWAY_FROM_DETECTED: Partial<Record<MCPAuthMode, McpConnectKey>> = {
@@ -52,32 +53,25 @@ export const AuthModeSelector = ({
         oauthSelectable ? null : OAUTH_UNAVAILABLE,
     ].filter((key): key is McpConnectKey => Boolean(key))
 
+    // The Owner field's ChoiceSwitch, so the two choices on this form are drawn the same way.
     return (
         <div className="flex flex-col gap-1.5" data-testid="mcp-auth-mode">
-            <span className="text-xs font-medium text-colorText">
-                {t("entityUi.mcpConnect.authentication")}
-            </span>
-            <Segmented
-                block
-                aria-label={t("entityUi.mcpConnect.authentication")}
-                value={value}
-                disabled={disabled}
-                onChange={(mode) => onChange(mode as MCPAuthMode)}
-                options={ORDER.map((mode) => ({
-                    value: mode,
-                    disabled: mode === "oauth" && !oauthSelectable,
-                    label: (
-                        <>
-                            {t(MCP_AUTH_MODE_LABEL[mode])}
-                            {mode === detected ? (
-                                <Badge>{t("entityUi.mcpConnect.detected")}</Badge>
-                            ) : null}
-                        </>
-                    ),
-                }))}
-            />
+            <Field label={t("entityUi.mcpConnect.authentication")}>
+                <ChoiceSwitch<MCPAuthMode>
+                    aria-label={t("entityUi.mcpConnect.authentication")}
+                    value={value}
+                    disabled={disabled}
+                    onChange={onChange}
+                    choices={ORDER.map((mode) => ({
+                        value: mode,
+                        label: t(MCP_AUTH_MODE_LABEL[mode]),
+                        tag: mode === detected ? t("entityUi.mcpConnect.detected") : undefined,
+                        disabled: mode === "oauth" && !oauthSelectable,
+                    }))}
+                />
+            </Field>
             {hints.length ? (
-                <p className="m-0 text-xs leading-normal text-colorTextTertiary">
+                <p className="m-0 text-meta text-muted-foreground">
                     {hints.map((key) => t(key)).join(" ")}
                 </p>
             ) : null}

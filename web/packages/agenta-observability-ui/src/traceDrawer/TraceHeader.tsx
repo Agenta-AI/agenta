@@ -8,6 +8,8 @@ import {
     transformTracingResponse,
 } from "@agenta/entities/trace"
 import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import analyticsCatalog from "@agenta/i18n/catalogs/observabilityUi.analytics"
 import drawerCatalog from "@agenta/i18n/catalogs/observabilityUi.traceDrawer"
 import type {TraceSpanNode} from "@agenta/observability"
 import {buildTraceUrlParams as buildTraceQueryParams} from "@agenta/observability"
@@ -24,12 +26,12 @@ import {
     toISOString,
 } from "@agenta/observability/traceDrawer"
 import {projectIdAtom} from "@agenta/shared/state"
-import {EnhancedButton, Tag} from "@agenta/ui/components/presentational"
+import {Tag} from "@agenta/ui/components/presentational"
 import {CopyTooltip as TooltipWithCopyAction} from "@agenta/ui/copy-tooltip"
+import {Button, SimpleTooltip} from "@agenta/ui/ui"
 import {ArrowLeft, CaretDown, CaretUp} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
-import {getTraceDrawerReferences} from "./referenceSlots"
 import type {NavSource, NavState, TraceHeaderProps} from "./traceHeaderTypes"
 
 const TraceHeader = ({
@@ -49,7 +51,7 @@ const TraceHeader = ({
     activeTraceIndex: _activeTraceIndex,
     setSelected,
 }: TraceHeaderProps) => {
-    const t = useT(drawerCatalog)
+    const t = useT(drawerCatalog, commonCatalog, analyticsCatalog)
     const {traces: tableTracesRaw, hasMoreTraces, fetchMoreTraces} = useObservability()
     // `selectedAppIdAtom` in the app; the package reads the same value through its host seam.
     const appId = useAtomValue(observabilityScopeAtom).appId
@@ -466,40 +468,50 @@ const TraceHeader = ({
     const displayTrace = propActiveTrace || drawerTraces?.[0]
     const displayTraceId = getTraceIdFromNode(displayTrace) || ""
 
-    const {AddToQueuePopover} = getTraceDrawerReferences()
-
     return (
         <>
-            {/* flex-wrap: on a phone-width panel the queue button drops to a second line
-                instead of pushing the row past the edge. It is a no-op wherever the row fits. */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                     {backTarget && (
-                        <EnhancedButton
-                            type="default"
-                            size="small"
-                            onClick={handleBackToOrigin}
-                            icon={<ArrowLeft size={14} />}
-                        />
+                        <SimpleTooltip title={t("common.back")}>
+                            <Button
+                                variant="outline"
+                                size="icon"
+                                aria-label={t("common.back")}
+                                onClick={handleBackToOrigin}
+                            >
+                                <ArrowLeft size={14} />
+                            </Button>
+                        </SimpleTooltip>
                     )}
                     {!isLinkedView && (
                         <div className="flex shrink-0">
-                            <EnhancedButton
-                                onClick={handlePrevTrace}
-                                type="text"
-                                disabled={isPrevDisabled}
-                                icon={<CaretUp size={16} />}
-                            />
-                            <EnhancedButton
-                                onClick={handleNextTrace}
-                                type="text"
-                                disabled={isNextDisabled}
-                                icon={<CaretDown size={16} />}
-                            />
+                            <SimpleTooltip title={t("observabilityUi.analytics.previous")}>
+                                <Button
+                                    onClick={handlePrevTrace}
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={t("observabilityUi.analytics.previous")}
+                                    disabled={isPrevDisabled}
+                                >
+                                    <CaretUp size={16} />
+                                </Button>
+                            </SimpleTooltip>
+                            <SimpleTooltip title={t("observabilityUi.analytics.next")}>
+                                <Button
+                                    onClick={handleNextTrace}
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={t("observabilityUi.analytics.next")}
+                                    disabled={isNextDisabled}
+                                >
+                                    <CaretDown size={16} />
+                                </Button>
+                            </SimpleTooltip>
                         </div>
                     )}
 
-                    <span className="shrink-0 text-sm font-medium">
+                    <span className="shrink-0 text-label">
                         {t("observabilityUi.traceDrawer.trace")}
                     </span>
                     <TooltipWithCopyAction
@@ -509,20 +521,11 @@ const TraceHeader = ({
                         {/* min-w-0 + truncate: a 32-char id ends in an ellipsis on a narrow
                             panel rather than widening the row. */}
                         <Tag
-                            className="min-w-0 font-mono bg-[var(--ag-c-0517290F)]"
+                            className="min-w-0 font-mono bg-secondary"
                             label={<span className="truncate">{`# ${displayTraceId || "—"}`}</span>}
                         />
                     </TooltipWithCopyAction>
                 </div>
-                <AddToQueuePopover
-                    itemType="traces"
-                    itemIds={activeTraceKey ? [activeTraceKey] : []}
-                    disabled={!activeTraceKey}
-                >
-                    <EnhancedButton size="small" disabled={!activeTraceKey}>
-                        {t("observabilityUi.traceDrawer.addAnnotationQueue")}
-                    </EnhancedButton>
-                </AddToQueuePopover>
             </div>
         </>
     )

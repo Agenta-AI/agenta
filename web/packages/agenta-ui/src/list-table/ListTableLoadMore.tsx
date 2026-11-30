@@ -49,7 +49,7 @@ export const ListTableLoadMore = ({
                 disabled={loading}
                 onClick={onLoadMore}
             >
-                {loading ? <Spinner aria-hidden className="animate-spin" /> : null}
+                {loading ? <Spinner aria-hidden /> : null}
                 {label}
             </Button>
         </div>
