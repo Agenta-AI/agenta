@@ -17,7 +17,11 @@ import {
     parseOutputMetrics,
 } from "@agenta/annotation"
 import {simpleQueueMolecule} from "@agenta/entities/simpleQueue"
-import {resolveOutputSchema, workflowMolecule} from "@agenta/entities/workflow"
+import {
+    resolveOutputSchema,
+    workflowLatestRevisionQueryAtomFamily,
+    workflowMolecule,
+} from "@agenta/entities/workflow"
 import {EntityDeleteModal} from "@agenta/entity-ui"
 import {Editor} from "@agenta/ui/editor"
 import {SharedEditor} from "@agenta/ui/shared-editor"
@@ -141,10 +145,16 @@ const EvaluatorCard = memo(function EvaluatorCard({evaluatorId}: {evaluatorId: s
     const uri = evaluator?.data?.uri
     const typeLabel = deriveEvaluatorTypeLabel(uri)
 
+    // The evaluator playground needs a revision id; `evaluatorId` is the evaluator's own id, so
+    // the link opens its latest revision (as `EvaluatorDetailsPopover` does). No link until then.
+    const latestRevisionId =
+        useAtomValue(workflowLatestRevisionQueryAtomFamily(evaluatorId)).data?.id ?? null
     const evaluatorHref = useMemo(() => {
         const base = getProjectBaseUrl()
-        return base ? `${base}/evaluators/playground?revisions=${evaluatorId}` : undefined
-    }, [evaluatorId])
+        return base && latestRevisionId
+            ? `${base}/evaluators/playground?revisions=${latestRevisionId}`
+            : undefined
+    }, [latestRevisionId])
 
     const paramEntries = useMemo(
         () => extractEvaluatorParameters(evaluator?.data as Record<string, unknown> | null),

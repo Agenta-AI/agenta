@@ -4,7 +4,6 @@ import "@/lib/prismManualMode"
 import {registerDriveMarkdown} from "@agenta/entity-ui/drive"
 import {DEFAULT_PAGE_TITLE} from "@agenta/shared/utils"
 import AppMessageContext from "@agenta/ui/app-message"
-import {iconStrokeAttr, iconWeight} from "@agenta/ui/design/icons"
 import {useVisualViewportHeight} from "@agenta/ui/hooks"
 import {IconContext} from "@phosphor-icons/react"
 import type {AppProps} from "next/app"
@@ -14,6 +13,7 @@ import {AppFonts} from "@/features/app/AppFonts"
 import {AppProviders} from "@/features/app/AppProviders"
 import {BareProviders} from "@/features/app/BareProviders"
 import {GlobalDrawers} from "@/features/app/GlobalDrawers"
+import {ICON_DEFAULTS} from "@/features/app/iconDefaults"
 import {TabRunFavicon} from "@/features/app/TabRunFavicon"
 import {DriveMarkdownRenderer} from "@/features/chat/DriveMarkdownRenderer"
 import {isEmbedPath} from "@/features/embed/embedRoute"
@@ -28,10 +28,6 @@ import "@/styles/globals.css"
 // The drive's rendered markdown (quick look, previews) uses the chat's renderer — by injection,
 // so the package never depends on a host's markdown stack.
 registerDriveMarkdown(DriveMarkdownRenderer)
-
-// Every Phosphor icon draws at the design system weight (ICON-01). One stable object, so the
-// context never changes identity between renders.
-const ICON_DEFAULTS = {weight: iconWeight, [iconStrokeAttr]: ""}
 
 // Deliberately minimal: no provider fleet (the desktop _app's ~10 providers
 // are the reason this app exists as a separate bundle). AppProviders holds
