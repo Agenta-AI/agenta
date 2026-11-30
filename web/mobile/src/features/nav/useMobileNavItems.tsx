@@ -80,7 +80,7 @@ import {AgentsNavAction} from "./AgentsNavAction"
 import {AgentsQuickPanel} from "./AgentsQuickPanel"
 import {developerNavSlots} from "./developerNavSlots"
 import {useSyncLocalSessionRefs} from "./localSessionRefs"
-import {sessionMarkOf, sessionStatusMark, withStatusMark} from "./sessionStatusMark"
+import {sessionMarkOf, sessionStatusMark} from "./sessionStatusMark"
 import {SupportActions} from "./SupportActions"
 
 /** Outside React: the row-level labels the entity registry builds at call time. */
@@ -175,7 +175,7 @@ export const mobileSessionsEntity = defineSidebarEntity<SessionSidebarRef>(
 
 /**
  * Wraps a rail session row with its verbs (the kebab and the right-click menu, rename in place).
- * The main sidebar and the agent sidebar both use it, so a row behaves the same in each.
+ * The main, agent, and Builder sidebars use the same verbs.
  */
 export const useRailSessionRowWrapper = (projectURL: string) => {
     // Resolved ONCE for the rail, not once per row: the verbs do not differ by session.
@@ -258,14 +258,10 @@ export const useMobileNavItems = (projectURL: string): MobileNavItems => {
     const developerMode = useAtomValue(betaDeveloperModeActiveAtom)
     const wrapSession = useRailSessionRowWrapper(projectURL)
     const wrapSessionRow = useCallback(
-        // A builder chat gets no row menu, as in the builder sidebar: its verbs (share link,
-        // leave on archive) know only the session page.
         (ref: SidebarEntityRef, node: ReactNode) => {
             const session = ref as SessionSidebarRef
             const status = sessionStatusMark(sessionMarkOf(session))
-            return isBuilderAgent(session.agentId)
-                ? withStatusMark(node, status)
-                : wrapSession(session, node, status)
+            return wrapSession(session, node, status)
         },
         [wrapSession],
     )
