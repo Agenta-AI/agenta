@@ -2,12 +2,14 @@ import {useEffect} from "react"
 
 import type {RunTestsetReference} from "@agenta/entities/evaluationRun"
 import {revisionMolecule, testsetQueryAtomFamily} from "@agenta/entities/testset"
+import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import runConfigurationCatalog from "@agenta/i18n/catalogs/evaluations.runConfiguration"
+import {ReferenceChip} from "@agenta/observability-ui/traceDrawer"
 import {Badge, Button, SkeletonBlock} from "@agenta/ui/ui"
-import {Database} from "@phosphor-icons/react"
 import {useQueryClient} from "@tanstack/react-query"
 import {useAtomValue, useSetAtom} from "jotai"
 
-import {RunReferenceChip} from "../overview/RunReferenceChip"
 import {useRunReferenceLinks} from "../overview/useRunReferenceLinks"
 
 import {ConfigRows, type ConfigRowData} from "./ConfigRows"
@@ -35,6 +37,7 @@ export const TestsetRows = ({
     const columns = useAtomValue(revisionMolecule.atoms.testcaseColumns(revisionId))
     // The columns come from the test case read, which has its own loading and error state.
     const casesRead = useAtomValue(revisionMolecule.atoms.withTestcasesQueryResult(revisionId))
+    const t = useT(runConfigurationCatalog, commonCatalog)
     const queryClient = useQueryClient()
     const links = useRunReferenceLinks()
 
@@ -51,14 +54,18 @@ export const TestsetRows = ({
     const rows: ConfigRowData[] = [
         {
             key: "name",
-            label: "Test set",
+            label: t("evaluations.runConfiguration.testSet"),
             differs,
             value: testsetQuery.data?.name ? (
-                <RunReferenceChip
-                    icon={<Database size={14} />}
+                <ReferenceChip
+                    kind="testset"
                     label={testsetQuery.data.name}
-                    version={testset.version}
                     href={revisionId ? links.testset(revisionId) : null}
+                    identifiers={{
+                        id: testset.testsetId,
+                        version: testset.version,
+                        revisionId: testset.revisionId,
+                    }}
                 />
             ) : testsetQuery.isPending ? (
                 <SkeletonBlock className="h-5 w-32" />
@@ -68,12 +75,12 @@ export const TestsetRows = ({
         },
         {
             key: "cases",
-            label: "Test cases",
+            label: t("evaluations.runConfiguration.testCases"),
             value: caseCount === undefined ? MISSING : caseCount,
         },
         {
             key: "columns",
-            label: "Columns",
+            label: t("evaluations.runConfiguration.columns"),
             value:
                 columns.length > 0 ? (
                     <ul className="m-0 flex list-none flex-wrap gap-1 p-0">
@@ -87,7 +94,7 @@ export const TestsetRows = ({
                     </ul>
                 ) : columnsFailed ? (
                     <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
-                        Could not load the columns.
+                        {t("evaluations.runConfiguration.columnsFailed")}
                         <Button
                             variant="outline"
                             size="sm"
@@ -97,16 +104,20 @@ export const TestsetRows = ({
                                 })
                             }
                         >
-                            Try again
+                            {t("common.tryAgain")}
                         </Button>
                     </span>
                 ) : columnsPending ? (
                     <SkeletonBlock className="h-5 w-40" />
                 ) : (
-                    <span className="text-muted-foreground">No column metadata.</span>
+                    <span className="text-muted-foreground">
+                        {t("evaluations.runConfiguration.noColumns")}
+                    </span>
                 ),
         },
     ]
-    if (description) rows.push({key: "description", label: "Description", value: description})
+    if (description) {
+        rows.push({key: "description", label: t("common.description"), value: description})
+    }
     return <ConfigRows rows={rows} />
 }

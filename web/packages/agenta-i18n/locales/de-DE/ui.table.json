@@ -31,5 +31,18 @@
     "tableSettings": "Tabelleneinstellungen",
     "toggleColumns": "Spalten ein-/ausblenden",
     "totalItems": "Insgesamt {{total}} Einträge",
-    "visibility": "Sichtbarkeit"
+    "visibility": "Sichtbarkeit",
+    "display": "Anzeige",
+    "density": "Dichte",
+    "densityCompact": "Kompakt",
+    "densityCompactHint": "Symbole und Zahlen",
+    "densityComfortable": "Komfortabel",
+    "densityComfortableHint": "Badges und Punktbalken",
+    "columns": "Spalten",
+    "hiddenCount_one": "{{count}} ausgeblendet",
+    "hiddenCount_other": "{{count}} ausgeblendet",
+    "rowHeightShort": "Niedrig",
+    "rowHeightTall": "Hoch",
+    "pixels": "{{size}} px",
+    "resetWidths": "Spaltenbreiten zurücksetzen"
 }
