@@ -131,6 +131,23 @@ test("lists the fields of each object alternative in anyOf", () => {
   );
 });
 
+test("adds the more-fields notice when the line cap cuts off an option", () => {
+  const schema = {
+    properties: {
+      data: {
+        anyOf: [
+          { properties: { a: { type: "string" } } },
+          { properties: { b: { type: "string" } } },
+        ],
+      },
+    },
+  };
+  assert.equal(
+    renderFields(schema, { maxLines: 3 }),
+    ["- `data` (object)", "  - One of, option 1:", "    - `a` (string)", "- … more fields: see the OpenAPI specification."].join("\n"),
+  );
+});
+
 test("keeps whitespace in code and comment text in inline code", () => {
   const source = ["Use `<!-- keep -->` here.", "", "```python", 'x = """a', "", "", "", 'b"""  ', "```"].join("\n");
   assert.equal(mdxToMarkdown(source, ctx), source);

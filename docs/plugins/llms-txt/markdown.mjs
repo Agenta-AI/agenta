@@ -259,7 +259,10 @@ export function renderFields(schema, { maxDepth = 3, maxLines = 120 } = {}) {
           continue;
         }
         alternatives.forEach((alternative, index) => {
-          if (lines.length >= maxLines) return;
+          if (lines.length >= maxLines) {
+            truncated = true;
+            return;
+          }
           lines.push(`${"  ".repeat(depth + 1)}- One of, option ${index + 1}${alternative.title ? ` (${alternative.title})` : ""}:`);
           walk(alternative, depth + 2);
         });
