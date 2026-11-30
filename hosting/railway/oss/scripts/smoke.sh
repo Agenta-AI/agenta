@@ -143,7 +143,7 @@ legacy_landing() {
             return 1
         fi
         case "${out#* }" in
-            "https://${DOMAIN}"/* | "http://${DOMAIN}"/* | /*) ;;
+            "${BASE}"/* | /*) ;;
             *)
                 printf 'redirect to another origin at %s: %s' "$url" "${out#* }"
                 return 1
@@ -189,7 +189,9 @@ check_legacy_urls() {
 TABLE
 
     for path in /favicon.ico /robots.txt; do
-        if curl -fsSL -o /dev/null --connect-timeout "$CURL_CONNECT_TIMEOUT" --max-time "$CURL_MAX_TIME" "${BASE}${path}"; then
+        local type
+        if type="$(curl -fsSL -o /dev/null -w '%{content_type}' --connect-timeout "$CURL_CONNECT_TIMEOUT" --max-time "$CURL_MAX_TIME" "${BASE}${path}")" &&
+            [[ "$type" != text/html* ]]; then
             printf "OK: %s\n" "$path"
         else
             printf "FAILED: %s does not resolve to a file\n" "$path" >&2
