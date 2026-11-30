@@ -135,6 +135,10 @@ function cleanText(input, ctx) {
     text = text.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/<!--[\s\S]*?-->/g, "");
   } while (text !== previous);
 
+  // Text inside an indented wrapper tag would read as an indented code block
+  // once the tag is gone, so those lines lose their indent.
+  text = text.replace(/^[ \t]+(?=<\/?(?:div|span|Link|a)\b)/gm, "");
+
   text = text.replace(TAG, (tag, rawName) => {
     const name = rawName.toLowerCase();
     const closing = tag.startsWith("</");
@@ -164,8 +168,8 @@ function cleanText(input, ctx) {
     }
     if (name === "summary") return "\n**";
     if (name === "br") return "\n";
-    if (name === "a") {
-      const href = attr(tag, "href");
+    if (name === "a" || name === "link") {
+      const href = attr(tag, "href") || attr(tag, "to");
       return href ? `<${ctx.resolveUrl(href, ctx.source)}> ` : "";
     }
     return "";
@@ -229,7 +233,7 @@ function oneLine(text) {
 
 /**
  * Render an object schema as a nested Markdown list of its fields.
- * `budget.lines` caps the output, because some response schemas are huge.
+ * `maxLines` caps the output, because some response schemas are huge.
  */
 export function renderFields(schema, { maxDepth = 3, maxLines = 120 } = {}) {
   const lines = [];
@@ -270,8 +274,20 @@ export function renderFields(schema, { maxDepth = 3, maxLines = 120 } = {}) {
     }
   };
   const root = objectOf(schema);
+  const options = root ? [] : objectAlternatives(schema);
   if (root) walk(root, 0);
-  else lines.push(`- ${typeLabel(schema)}`);
+  else if (options.length) {
+    const variants = (schema.anyOf || schema.oneOf).filter((v) => v?.type !== "null" && objectOf(v));
+    options.forEach((option, index) => {
+      if (lines.length >= maxLines) {
+        truncated = true;
+        return;
+      }
+      const variant = variants[index];
+      lines.push(`- One of, option ${index + 1} (${variant.type === "array" ? typeLabel(variant) : option.title || "object"}):`);
+      walk(option, 1);
+    });
+  } else lines.push(`- ${typeLabel(schema)}`);
   if (truncated) lines.push("- … more fields: see the OpenAPI specification.");
   return lines.join("\n");
 }

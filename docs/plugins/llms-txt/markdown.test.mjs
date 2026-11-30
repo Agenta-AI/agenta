@@ -131,6 +131,31 @@ test("lists the fields of each object alternative in anyOf", () => {
   );
 });
 
+test("lists the fields of each object option when the schema root is anyOf", () => {
+  const record = { title: "Record", properties: { session_id: { type: "string" } }, required: ["session_id"] };
+  const schema = { anyOf: [record, { type: "array", items: record }] };
+  assert.equal(
+    renderFields(schema),
+    [
+      "- One of, option 1 (Record):",
+      "  - `session_id` (string, required)",
+      "- One of, option 2 (array of object):",
+      "  - `session_id` (string, required)",
+    ].join("\n"),
+  );
+});
+
+test("keeps Link targets and does not indent the text of wrapper tags", () => {
+  const source = [
+    '<div className="cards">',
+    '  <Link to="/faq/limits" className="card">',
+    '    <span className="title">What are the limits?</span>',
+    "  </Link>",
+    "</div>",
+  ].join("\n");
+  assert.equal(mdxToMarkdown(source, ctx), "<https://agenta.ai/docs/faq/limits>\nWhat are the limits?");
+});
+
 test("adds the more-fields notice when the line cap cuts off an option", () => {
   const schema = {
     properties: {

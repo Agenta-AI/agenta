@@ -80,6 +80,8 @@ export default function llmsTxtPlugin(context, options) {
   const baseUrl = siteConfig.baseUrl; // "/docs/"
   const siteUrl = new URL(baseUrl, siteConfig.url).href.replace(/\/$/, ""); // https://agenta.ai/docs
   let pages = [];
+  // Doc id of a sidebar category's page -> doc ids of the items in that category.
+  let categoryItems = new Map();
 
   const toRoute = (permalink) => {
     const route = permalink.startsWith(baseUrl) ? `/${permalink.slice(baseUrl.length)}` : permalink;
@@ -95,12 +97,25 @@ export default function llmsTxtPlugin(context, options) {
       const blog = allContent["docusaurus-plugin-content-blog"]?.default;
       const current = docs?.loadedVersions.find((v) => v.isLast) ?? docs?.loadedVersions[0];
       pages = [];
+      categoryItems = new Map();
+      const walkSidebar = (items) => {
+        for (const item of items) {
+          if (item.type !== "category") continue;
+          if (item.link?.type === "doc") {
+            const ids = item.items.map((child) => (child.type === "doc" ? child.id : child.link?.type === "doc" ? child.link.id : null));
+            categoryItems.set(item.link.id, ids.filter(Boolean));
+          }
+          walkSidebar(item.items);
+        }
+      };
+      for (const sidebar of Object.values(current?.sidebars ?? {})) walkSidebar(sidebar);
       for (const doc of current?.docs ?? []) {
         if (doc.unlisted || doc.draft) continue;
         const route = toRoute(doc.permalink);
         const source = fromAlias(doc.source);
         pages.push({
           kind: source.endsWith(".api.mdx") ? "api" : "doc",
+          id: doc.id,
           title: doc.title,
           description: doc.description,
           route,
@@ -150,11 +165,16 @@ export default function llmsTxtPlugin(context, options) {
         return `${siteUrl}${target}${suffix}`;
       };
 
+      // <DocCardList /> shows the items of the page's sidebar category. Pages
+      // outside a sidebar category fall back to the pages in the same folder.
+      const byId = new Map(pages.filter((p) => p.id).map((p) => [p.id, p]));
       const childList = (page) => {
         const dir = path.dirname(page.source);
-        const children = pages
-          .filter((p) => p !== page && p.kind === "doc" && (path.dirname(p.source) === dir || path.dirname(path.dirname(p.source)) === dir))
-          .sort((a, b) => a.source.localeCompare(b.source));
+        const children = categoryItems.has(page.id)
+          ? categoryItems.get(page.id).map((id) => byId.get(id)).filter(Boolean)
+          : pages
+              .filter((p) => p !== page && p.kind === "doc" && (path.dirname(p.source) === dir || path.dirname(path.dirname(p.source)) === dir))
+              .sort((a, b) => a.source.localeCompare(b.source));
         return children.map((p) => `- [${p.title}](${pageUrl(p.route)})`).join("\n");
       };
 
