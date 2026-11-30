@@ -37,7 +37,7 @@ export interface CopyButtonProps extends Omit<ComponentProps<typeof Button>, "on
      */
     text: string
     /**
-     * Button label text. Set to null to hide text.
+     * Button label text. Leave it out for "Copy". Pass null for an icon-only button.
      * @default "Copy"
      */
     buttonText?: string | null

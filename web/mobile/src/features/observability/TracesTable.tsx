@@ -1,16 +1,29 @@
-import type {Key} from "react"
+import {useCallback, type Key} from "react"
 
 import {useObservability} from "@agenta/observability"
 import {openTraceDrawerAtom} from "@agenta/observability/traceDrawer"
-import {EmptyObservability, ObservabilityTracesTable} from "@agenta/observability-ui"
+import {
+    EmptyObservability,
+    ObservabilityTracesTable,
+    type EvaluatorResultsCardProps,
+    type ObservabilityTraceRow,
+    type TracesView,
+} from "@agenta/observability-ui"
 import {RoleColorClassesProvider, THEME_ROLE_COLOR_CLASSES} from "@agenta/ui/cell-renderers"
 import {useSetAtom} from "jotai"
+import dynamic from "next/dynamic"
 
 import {
     ObservabilityEmpty,
     ObservabilityFiltered,
     ObservabilityListSkeleton,
 } from "./states/ObservabilityStates"
+
+// The card brings the evaluator result rows: it loads on the first click on a summary.
+const TraceEvaluatorResultsCard = dynamic<EvaluatorResultsCardProps>(
+    () => import("./TraceEvaluatorResultsCard"),
+    {ssr: false},
+)
 
 // Every cell draws its own row line, as an inset shadow: in a collapsed table a pinned (sticky)
 // cell does not paint the row's border, so the checkbox and Name cells showed no line. The row's
@@ -27,12 +40,24 @@ const ROW_LINES =
 export const TracesTable = ({
     selectedRowKeys,
     onSelectionChange,
+    view,
+    onViewChange,
 }: {
     selectedRowKeys: Key[]
     onSelectionChange: (keys: Key[]) => void
+    view: TracesView
+    onViewChange: (change: (current: TracesView) => TracesView) => void
 }) => {
     const openTraceDrawer = useSetAtom(openTraceDrawerAtom)
     const {isRateLimited, rateLimitMessage, filters, setFilters} = useObservability()
+    const openTrace = useCallback(
+        (record: ObservabilityTraceRow) =>
+            openTraceDrawer({
+                traceId: record.trace_id || record.key,
+                activeSpanId: record.span_id ?? null,
+            }),
+        [openTraceDrawer],
+    )
 
     // As in the old app, a rate-limited project gets its own state instead of the table.
     if (isRateLimited) {
@@ -54,16 +79,15 @@ export const TracesTable = ({
                 }
                 rowSelection={{
                     type: "checkbox",
+                    columnWidth: 36,
                     selectedRowKeys,
                     onChange: (keys) => onSelectionChange(keys),
                 }}
+                view={view}
+                onViewChange={onViewChange}
+                EvaluatorResultsCard={TraceEvaluatorResultsCard}
                 // Tapping a row opens the trace drawer.
-                onRowClick={(record) =>
-                    openTraceDrawer({
-                        traceId: record.trace_id || record.key,
-                        activeSpanId: record.span_id ?? null,
-                    })
-                }
+                onRowClick={openTrace}
             />
         </RoleColorClassesProvider>
     )

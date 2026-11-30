@@ -7,7 +7,9 @@ import {useObservability} from "@agenta/observability"
 import {
     ObservabilityRangePicker,
     ObservabilityToolbar,
+    TracesDisplayMenu,
     useAutoRefresh,
+    useTracesView,
 } from "@agenta/observability-ui"
 import {AddActionsDropdown, deleteTraceModalAtom} from "@agenta/observability-ui"
 import {useIsNarrowScreen} from "@agenta/ui/hooks"
@@ -120,6 +122,7 @@ const ObservabilityContent = ({
     // selection is only meaningful when the table is what is on screen.
 
     const showsTable = !isNarrow
+    const [tracesView, updateTracesView] = useTracesView()
     const bodyRef = useRef<HTMLDivElement | null>(null)
 
     // The selection lives in the shared atom: the toolbar's Delete button reads it to enable.
@@ -222,6 +225,14 @@ const ObservabilityContent = ({
                                     tracesFilters
                                 )
                             }
+                            displaySlot={
+                                tab === "traces" && showsTable ? (
+                                    <TracesDisplayMenu
+                                        view={tracesView}
+                                        onViewChange={updateTracesView}
+                                    />
+                                ) : undefined
+                            }
                             onExport={tab === "traces" && canExportData ? onExport : undefined}
                             isExporting={isExporting}
                             onDelete={tab === "traces" && showsTable ? onDelete : undefined}
@@ -274,6 +285,8 @@ const ObservabilityContent = ({
                                 <TracesTable
                                     selectedRowKeys={selectedRowKeys}
                                     onSelectionChange={setSelectedRowKeys}
+                                    view={tracesView}
+                                    onViewChange={updateTracesView}
                                 />
                             )}
                         </div>

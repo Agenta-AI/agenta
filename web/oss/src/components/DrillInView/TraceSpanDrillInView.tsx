@@ -20,13 +20,9 @@ import {
     SearchPlugin,
 } from "@agenta/editor/editor"
 import {traceSpanMolecule} from "@agenta/entities/trace"
-import {
-    buildDecodedJsonOutput,
-    normalizeEscapedLineBreaks,
-    parseStructuredJson,
-} from "@agenta/observability-ui/drillIn"
+import {buildDecodedJsonOutput, normalizeEscapedLineBreaks} from "@agenta/observability-ui/drillIn"
 import {getDefaultJsonViewMode} from "@agenta/observability-ui/drillIn"
-import {sanitizeDataWithBlobUrls} from "@agenta/shared/utils"
+import {parseStructuredJson, sanitizeDataWithBlobUrls} from "@agenta/shared/utils"
 import {
     ArrowDownIcon,
     ArrowUpIcon,

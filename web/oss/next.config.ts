@@ -15,7 +15,9 @@ const COMMON_CONFIG: NextConfig = {
     output: "standalone",
     reactStrictMode: true,
     pageExtensions: ["ts", "tsx", "js", "jsx"],
-    productionBrowserSourceMaps: true,
+    // No browser source maps: with them the client compile does not fit in the memory of
+    // the image build runner.
+    productionBrowserSourceMaps: false,
     outputFileTracingRoot: path.resolve(__dirname, ".."),
     images: {
         remotePatterns: [{hostname: "fps.cdnpk.net"}],
@@ -72,6 +74,9 @@ const COMMON_CONFIG: NextConfig = {
     },
     // Enable package import optimization for workspace packages and icon libraries
     experimental: {
+        // Next.js turns the build worker off when a custom `webpack` function is set. Turn it
+        // on so the server and client compiles run in their own processes and do not add up.
+        webpackBuildWorker: true,
         optimizePackageImports: [
             "@agenta/oss",
             "@agenta/shared",

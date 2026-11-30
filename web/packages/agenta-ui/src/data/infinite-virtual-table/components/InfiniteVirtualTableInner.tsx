@@ -47,6 +47,7 @@ import {
 import {type VisibilityRegistrationHandler} from "./ColumnVisibilityHeader"
 import {VirtualTable} from "./VirtualTable"
 
+const EMPTY_WIDTHS: Record<string, number> = {}
 const scopeUsageCounts = new Map<string, number>()
 
 type InfiniteVirtualTableInnerProps<RecordType extends object> = Omit<
@@ -141,10 +142,27 @@ const InfiniteVirtualTableInnerBase = <RecordType extends object>({
         columns: visibleColumns,
         enabled: resizableEnabled,
         minWidth: resizable?.minWidth,
+        widths: resizable?.widths,
         scopeId: resolvedScopeId,
         containerWidth: scrollX > 0 ? scrollX : 1200, // fallback to 1200 if no width yet
         selectionColumnWidth,
     })
+    // A host that keeps the widths (resizableColumns.widths + onWidthsChange) gets the drags
+    // of the tanstack engine too: that engine sizes columns itself and does not call the
+    // header resize handlers above, so without this a drag was neither saved nor reset.
+    const hostWidths = resizable?.onWidthsChange ? (resizable.widths ?? EMPTY_WIDTHS) : undefined
+    const onHostWidthsChange = resizable?.onWidthsChange
+    const handleColumnSizingChange = useCallback(
+        (
+            updater:
+                | Record<string, number>
+                | ((prev: Record<string, number>) => Record<string, number>),
+        ) => {
+            if (!onHostWidthsChange || !hostWidths) return
+            onHostWidthsChange(typeof updater === "function" ? updater(hostWidths) : updater)
+        },
+        [onHostWidthsChange, hostWidths],
+    )
     const visibilityTrackingEnabled = baseTrackingEnabled && active
 
     const stickyColumnKeys = useMemo(
@@ -789,6 +807,12 @@ const InfiniteVirtualTableInnerBase = <RecordType extends object>({
                             }
                             bordered={finalTableProps.bordered}
                             enableColumnResizing={resizableEnabled}
+                            {...(hostWidths
+                                ? {
+                                      columnSizing: hostWidths,
+                                      onColumnSizingChange: handleColumnSizingChange,
+                                  }
+                                : {})}
                             tableRef={tableRef}
                             // Row clicks (and the interactive-click guard) are composed the
                             // same way for both engines; without this, rows are inert here.

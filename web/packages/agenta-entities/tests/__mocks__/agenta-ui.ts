@@ -10,6 +10,7 @@ export const Avatar = () => null
 export const AvatarFallback = () => null
 export const getAvatarColorStyle = () => ({})
 export const getInitials = (name: string) => name.slice(0, 2).toUpperCase()
+export const BylineText = () => null
 
 // Add additional no-op exports here if other @agenta/ui symbols are imported
 // by entity source files in the future.
