@@ -8,7 +8,7 @@
                 "title": "Redesigned evaluation and tracing views",
                 "body": "We redesigned the pages where you review evaluation results, annotation queues and traces. You see at a glance which test cases passed and which failed, even with many evaluators, and chat conversations are much easier to read.\n\nYou can also give feedback on a result, for example disagree with an LLM judge and add the right answer, and use it to improve your evaluators.",
                 "link": "https://agenta.ai/docs/changelog/v0-132-0-evaluation-views",
-                "streamVideoId": "<id>"
+                "streamVideoId": "f7954fc2e652cf3ef96c493bb41e9185"
             }
         ],
         "improvements": [
