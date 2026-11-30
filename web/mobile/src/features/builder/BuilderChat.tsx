@@ -1,7 +1,8 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
 import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
-import {builderAgentRevisionIdQueryAtom} from "@agenta/entities/workflow"
+import {builderAgentRevisionIdQueryAtom, workflowMolecule} from "@agenta/entities/workflow"
+import {DriveSessionProvider, SessionFilesDrawer} from "@agenta/entity-ui/drive"
 import {useT} from "@agenta/i18n"
 import agentLayoutPhoneCatalog from "@agenta/i18n/catalogs/agentLayout.phone"
 import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
@@ -79,10 +80,14 @@ export const BuilderChat = ({
     const tPhone = useT(agentLayoutPhoneCatalog)
     const agentId = givenSubject.kind === "agent" ? givenSubject.id : ""
     const {row} = useAgentRow(agentId)
+    // The list leaves out an archived agent: its workflow then names it.
+    const artifactName = useAtomValue(workflowMolecule.selectors.artifactName(agentId))
+    const artifactSlug = useAtomValue(workflowMolecule.selectors.artifactSlug(agentId))
     // An agent subject may arrive with no name yet: the agent list names it.
     const name =
         "name" in givenSubject
-            ? givenSubject.name || (agentId ? row?.name || row?.slug || "" : "")
+            ? givenSubject.name ||
+              (agentId ? row?.name || row?.slug || artifactName || artifactSlug || "" : "")
             : ""
     const key = subjectKey(givenSubject)
     // Kept by value: the page rebuilds the subject object on every render.
@@ -208,53 +213,61 @@ export const BuilderChat = ({
         )
     else
         body = (
-            <LiveConversation
-                key={builderSessionId}
-                parentOwnsShell
-                entityId={builderRevisionId}
-                sessionId={builderSessionId}
-                projectId={projectId}
-                workspaceId={workspaceId}
-                running={Boolean(liveStream?.flags?.is_running)}
-                stopStateLoading={liveness.isLoading}
-                sessionTurnId={liveStream?.turn_id}
-                stoppingTurnId={liveStream?.stopping_turn_id}
-                sharedReader={Boolean(liveStream?.capabilities?.shared_reader)}
-                privateSession={isPrivateToViewer(header.data)}
-                beforeSend={beforeSend}
-                inputRef={inputRef}
-                hideSlashCommands
-                composerPlaceholder={t("builder.panel.placeholder")}
-                composerHeaderExtra={
-                    <ContextChip projectId={projectId} subject={subject} phone={phone} />
-                }
-                emptyState={<NewChatIntro subject={subject} phone={phone} />}
-                // New chat group in the middle (S07), at the top on a phone (M04).
-                newChatLayout={phone ? "top" : "middle"}
-                belowComposer={
-                    isUnlinked ? (
-                        // The rows' text sits on the composer's edge; the hover fill hangs out.
-                        <div className="px-1">
-                            <QuickActions subject={subject} onPick={fillComposer} phone={phone} />
-                        </div>
-                    ) : null
-                }
-                newChatFooter={
-                    isUnlinked ? (
-                        <div className={phone ? "px-2 pt-2 pb-5" : "px-2 pt-3 pb-3.5"}>
-                            <RecentChats
-                                rows={recent.rows}
-                                failed={recent.failed}
-                                onRetry={recent.retry}
-                                onOpen={show}
-                                onViewAll={() => setView("history")}
-                                phone={phone}
-                            />
-                        </div>
-                    ) : null
-                }
-                userMessageAccessory={sentContextDivider}
-            />
+            // The builder chat's own drive: its file cards never read the page session's drive.
+            <DriveSessionProvider sessionId={builderSessionId} revisionId={builderRevisionId}>
+                <LiveConversation
+                    key={builderSessionId}
+                    parentOwnsShell
+                    entityId={builderRevisionId}
+                    sessionId={builderSessionId}
+                    projectId={projectId}
+                    workspaceId={workspaceId}
+                    running={Boolean(liveStream?.flags?.is_running)}
+                    stopStateLoading={liveness.isLoading}
+                    sessionTurnId={liveStream?.turn_id}
+                    stoppingTurnId={liveStream?.stopping_turn_id}
+                    sharedReader={Boolean(liveStream?.capabilities?.shared_reader)}
+                    privateSession={isPrivateToViewer(header.data)}
+                    beforeSend={beforeSend}
+                    inputRef={inputRef}
+                    hideSlashCommands
+                    composerPlaceholder={t("builder.panel.placeholder")}
+                    composerHeaderExtra={
+                        <ContextChip projectId={projectId} subject={subject} phone={phone} />
+                    }
+                    emptyState={<NewChatIntro subject={subject} phone={phone} />}
+                    // New chat group in the middle (S07), at the top on a phone (M04).
+                    newChatLayout={phone ? "top" : "middle"}
+                    belowComposer={
+                        isUnlinked ? (
+                            // The rows' text sits on the composer's edge; the hover fill hangs out.
+                            <div className="px-1">
+                                <QuickActions
+                                    subject={subject}
+                                    onPick={fillComposer}
+                                    phone={phone}
+                                />
+                            </div>
+                        ) : null
+                    }
+                    newChatFooter={
+                        isUnlinked ? (
+                            <div className={phone ? "px-2 pt-2 pb-5" : "px-2 pt-3 pb-3.5"}>
+                                <RecentChats
+                                    rows={recent.rows}
+                                    failed={recent.failed}
+                                    onRetry={recent.retry}
+                                    onOpen={show}
+                                    onViewAll={() => setView("history")}
+                                    phone={phone}
+                                />
+                            </div>
+                        ) : null
+                    }
+                    userMessageAccessory={sentContextDivider}
+                />
+                <SessionFilesDrawer sessionId={builderSessionId} />
+            </DriveSessionProvider>
         )
 
     return (

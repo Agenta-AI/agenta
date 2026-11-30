@@ -1,14 +1,17 @@
 import {useContext, type ReactNode} from "react"
 
+import {parseTraceTime} from "@agenta/chat/model"
 import {messageCreatedAtAtomFamily} from "@agenta/chat/state"
+import {workflowMolecule} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import builderContextCatalog from "@agenta/i18n/catalogs/builder.context"
 import type {UIMessage} from "ai"
 import {useAtomValue} from "jotai"
 
+import {UserMessageStartedAtContext} from "../chat/userMessageAccessory"
+
 import {BuilderChatNameContext} from "./builderChatName"
 import {useContextText} from "./chipText"
-import {sentAtLabel} from "./sentAtLabel"
 import {ContextDivider} from "./ContextDivider"
 import {
     sentContextOf,
@@ -17,6 +20,7 @@ import {
     type BuilderSubject,
     type PagePart,
 } from "./pageContext"
+import {sentAtLabel} from "./sentAtLabel"
 
 interface SentContext {
     subject: BuilderSubject
@@ -38,11 +42,15 @@ const isSent = (message: UIMessage) =>
 /** A group is one subject, by id; its page part only names it (several sessions, one agent). */
 const groupKey = (context: SentContext | null) => (context ? subjectKey(context.subject) : null)
 
-/** When the person sent the message: the stored time, else when this browser first saw it. */
+/**
+ * When the person sent the message: the stored time, else the start of the turn it opened, else
+ * when this browser first saw it (a message just sent). The last alone moves on each reload.
+ */
 const useSentAt = (message: UIMessage): number | undefined => {
     const seen = useAtomValue(messageCreatedAtAtomFamily(message.id))
+    const turnStart = parseTraceTime(useContext(UserMessageStartedAtContext))
     const stored = (message.metadata as {createdAt?: unknown} | undefined)?.createdAt
-    return typeof stored === "number" ? stored : seen
+    return typeof stored === "number" ? stored : (turnStart ?? seen)
 }
 
 /**
@@ -60,10 +68,14 @@ export const SentContextDivider = ({
     const t = useT(builderContextCatalog)
     const chatName = useContext(BuilderChatNameContext)
     const sentAt = useSentAt(message)
+    const agentId = context?.subject.kind === "agent" ? context.subject.id : ""
+    // A message sent before the agent had a name: its workflow names it now.
+    const agentName = useAtomValue(workflowMolecule.selectors.artifactName(agentId))
+    const agentSlug = useAtomValue(workflowMolecule.selectors.artifactSlug(agentId))
     const name = !context
         ? chatName || t("builder.context.noAgent")
         : context.subject.kind === "agent"
-          ? context.subject.name
+          ? context.subject.name || agentName || agentSlug || ""
           : text(context.subject, context.page)
     const label = sentAt ? `${name} · ${sentAtLabel(sentAt)}` : name
     return <ContextDivider text={label} empty={!context} />

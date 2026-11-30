@@ -86,6 +86,11 @@ vi.mock("@agenta/entities/workflow", async () => {
             isFetching: false,
             refetch: () => undefined,
         }),
+        // No workflow names an agent here: the agent list does.
+        workflowMolecule: (() => {
+            const none = atom(null)
+            return {selectors: {artifactName: () => none, artifactSlug: () => none}}
+        })(),
     }
 })
 // The chat list: the stored ids it was asked for, answered from `list.rows`.
@@ -525,39 +530,42 @@ describe("BuilderPanel: page context", () => {
             const dividers = await renderDividers([message(onPage(configuration))])
             expect(dividers).toHaveLength(1)
             expect(dividers[0].getAttribute("role")).toBe("separator")
-            expect(dividers[0].getAttribute("aria-label")).toContain(
-                "Support triage · ticket-triage",
-            )
-            expect(dividers[0].textContent).toBe("Support triage · ticket-triage")
+            // An agent is named alone: its page part changes under one divider.
+            expect(dividers[0].getAttribute("aria-label")).toContain("Support triage")
+            expect(dividers[0].textContent).toBe("Support triage")
         })
 
-        it("shows none for the same context, and one where it changes", async () => {
+        it("shows none for the same agent on another page part, and one for another agent", async () => {
             const dividers = await renderDividers([
                 message(onPage(configuration)),
                 message(onPage(configuration)),
                 message(onPage(session("s1"))),
+                message(onPage(configuration, {id: "agent-2", name: "Billing"})),
             ])
-            expect(dividers).toHaveLength(2)
+            expect(dividers.map((divider) => divider.textContent)).toEqual([
+                "Support triage",
+                "Billing",
+            ])
         })
 
-        it("keys on ids: two unnamed sessions get one each, a late name none", async () => {
-            const named = {kind: "session" as const, session: {id: "s1", name: "Charged twice"}}
+        it("keys on ids: two agents of one name get one each, a late name none", async () => {
             const dividers = await renderDividers([
+                message(onPage(session("s1"), {id: "agent-1", name: ""})),
                 message(onPage(session("s1"))),
-                message(onPage(named)),
-                message(onPage(session("s2"))),
+                message(onPage(session("s1"), {id: "agent-2", name: "Support triage"})),
             ])
             expect(dividers).toHaveLength(2)
         })
 
-        it("skips a message with the agent only or no line, and it does not break the run", async () => {
+        it("keeps the run for the agent only, and marks a message sent with no chip", async () => {
             const dividers = await renderDividers([
                 message(onPage(configuration)),
                 message({agent, has_unsaved_draft: false}),
                 message(null),
                 message(onPage(configuration)),
             ])
-            expect(dividers).toHaveLength(1)
+            expect(dividers).toHaveLength(3)
+            expect(dividers[1].textContent).toBe("No agent")
         })
 
         it("shows one on the first shown message whatever came before it", async () => {

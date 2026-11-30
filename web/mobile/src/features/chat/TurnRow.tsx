@@ -59,7 +59,7 @@ import {turnFiles} from "./turnFileList"
 import {TurnFiles} from "./TurnFiles"
 import {mobileTurnRowClass} from "./turnRowClass"
 import {TurnRunFailure} from "./TurnRunFailure"
-import {UserMessageAccessoryContext} from "./userMessageAccessory"
+import {UserMessageAccessoryContext, UserMessageStartedAtContext} from "./userMessageAccessory"
 import {UserQuoteBlock} from "./UserQuoteBlock"
 import {ARRIVED_ANSWER_ATTR, LAST_TURN_ATTR} from "./useTranscriptAutoScroll"
 
@@ -391,7 +391,12 @@ const TurnRowInner = ({
         [turn.items],
     )
     const readAccessory = useContext(UserMessageAccessoryContext)
-    const accessory = turn.isUser && readAccessory ? readAccessory(turn.message.id) : null
+    const accessory =
+        turn.isUser && readAccessory ? (
+            <UserMessageStartedAtContext.Provider value={sessionTurn.startedAt ?? null}>
+                {readAccessory(turn.message.id)}
+            </UserMessageStartedAtContext.Provider>
+        ) : null
     const attachmentStrip = files.length ? (
         <AttachmentStrip files={files} align={turn.isUser ? "end" : "start"} />
     ) : null
