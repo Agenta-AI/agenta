@@ -231,7 +231,7 @@ export const BuilderPage = ({
         if (phone) setPhonePane(false)
         else setLayout({hidden: true, fullScreen: false})
     }
-    // The section the Settings tab opens on, set by "Manage model providers" in the composer.
+    // The section the Settings tab opens on, set by Manage model providers or the model banner's Set up.
     const [settingsRequest, setSettingsRequest] = useState<BuilderSettingsSection | null>(null)
     /** Resolves false when the person keeps the shown tab. */
     const openTab = async (next: BuilderTab) => {
@@ -242,9 +242,9 @@ export const BuilderPage = ({
         tabs.open(next)
         return true
     }
-    const openModelProviders = async () => {
+    const openModelProviders = async (section: BuilderSettingsSection = "modelProviders") => {
         if (!(await openTab(SETTINGS_TAB))) return
-        setSettingsRequest("modelProviders")
+        setSettingsRequest(section)
         if (phone) setPhonePane(true)
         else setLayout({hidden: false})
     }
@@ -264,7 +264,10 @@ export const BuilderPage = ({
         if (fileRequest) void openFilesRef.current()
     }, [fileRequest])
     const paneApi = useMemo(
-        () => ({openModelProviders: () => void openModelProvidersRef.current()}),
+        () => ({
+            openModelProviders: (section?: BuilderSettingsSection) =>
+                void openModelProvidersRef.current(section),
+        }),
         [],
     )
     // Live width while the divider moves; stored when the drag ends.

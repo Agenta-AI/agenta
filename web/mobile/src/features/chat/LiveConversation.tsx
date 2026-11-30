@@ -456,8 +456,7 @@ export const LiveConversation = ({
     // Subscribed here so the check starts with the screen's other requests.
     const modelSetup = useAgentModelSetup(entityId)
     const setupBlocked = modelSetup.blocked && !modelBlocked
-    // Set up on the banner goes where "Manage model providers" goes: the pane's Model view when
-    // this chat's agent has a Configuration pane, else the providers drawer (the builder).
+    // Set up on the banner: the pane's Model view, the builder pane's "Add a provider", else the providers drawer.
     const modelProviders = useManageModelProviders()
     // The strips stay hidden until the vault, the wallet and the needs-setup check answer, but the
     // parked task must NOT go out on that same unknown — see `pendingTaskPolicy`.
@@ -1309,7 +1308,7 @@ export const LiveConversation = ({
                                     {modelBlocked ? null : (
                                         <ModelSetupBanner
                                             revisionId={entityId}
-                                            onSetUp={modelProviders.open}
+                                            onSetUp={modelProviders.setUp}
                                         />
                                     )}
                                     {modelProviders.drawerOpen ? (
