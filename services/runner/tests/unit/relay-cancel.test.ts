@@ -207,6 +207,46 @@ describe("a withdrawn relay call", () => {
   });
 });
 
+describe("a stopped turn and its in-flight relay calls", () => {
+  it("stop({ abortInFlight }) aborts the API call and answers the writer", async () => {
+    const api = await endpoint();
+    const dir = tempDir();
+    const relay = startToolRelay(
+      localRelayHost(),
+      dir,
+      [WAIT_SPEC],
+      fixedToolCallback({ endpoint: api.url, authorization: "ApiKey secret" }),
+    );
+    await relay.ready;
+    writeFileSync(
+      join(dir, "call-9.req.json"),
+      JSON.stringify({
+        toolName: WAIT_SPEC.name,
+        toolCallId: "call-9",
+        args: {},
+      }),
+    );
+    assert.ok(
+      await until(() => api.headers.length === 1, 5000),
+      "the call started",
+    );
+    const stoppedAt = Date.now();
+    await relay.stop({ abortInFlight: true });
+    assert.ok(
+      Date.now() - stoppedAt < 2000,
+      "stop did not drain the long wait",
+    );
+    assert.ok(
+      await until(() => api.closed() === 1, 3000),
+      "the API request closed when the turn stopped",
+    );
+    assert.ok(
+      existsSync(join(dir, "call-9.res.json")),
+      "the writer gets an answer, so it does not wait out its own limit",
+    );
+  });
+});
+
 describe("the loopback MCP server and a cancelled tools/call", () => {
   async function post(
     url: string,

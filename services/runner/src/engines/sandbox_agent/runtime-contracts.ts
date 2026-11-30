@@ -195,7 +195,10 @@ export const RUN_LIMIT_TRIPPED = Symbol("run-limit-tripped");
 export interface CurrentTurn {
   run: ReturnType<typeof createSandboxAgentOtel>;
   pause: PendingApprovalPauseController;
-  toolRelay?: { ready?: Promise<void>; stop: () => Promise<void> };
+  toolRelay?: {
+    ready?: Promise<void>;
+    stop: (opts?: { abortInFlight?: boolean }) => Promise<void>;
+  };
   /** Route a session/update for the active turn (suppress + handleUpdate + pause re-sweep). */
   handleUpdate: (update: unknown) => void;
   /** Route a permission reverse-RPC for the active turn (built by attachPermissionResponder). */

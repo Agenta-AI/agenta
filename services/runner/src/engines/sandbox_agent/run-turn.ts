@@ -1924,7 +1924,13 @@ export async function runTurn(
         record.promptPromise = promptPromise;
       }
     }
-    await turn.toolRelay?.stop();
+    // A stopped turn aborts its in-flight relayed calls instead of draining them; a turn that
+    // parked an approval keeps them, because its harness resumes and still reads their answers.
+    await turn.toolRelay?.stop({
+      abortInFlight:
+        stopReason === "cancelled" &&
+        !(opts.approvalParkMode && env.parkedApprovals.size > 0),
+    });
     if (stopReason === "cancelled") {
       // `agent_settled` publishes Pi's partial native trace. Ask the adapter to finish that lifecycle
       // before draining; the outer environment teardown would otherwise cancel Pi only after the
