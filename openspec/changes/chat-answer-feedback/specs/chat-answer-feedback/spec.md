@@ -121,7 +121,7 @@ The API SHALL offer `POST /sessions/feedback/query` with the body `{session_id}`
 #### Scenario: A person without access
 
 - **WHEN** Omar calls the route for Lea's private chat that is not shared with him
-- **THEN** the route answers 403 or 404, as other session routes do for a session he cannot view
+- **THEN** the route answers `200` with `{count: 0, annotations: []}`, the same answer as for a session that does not exist, as the other session query routes do
 
 ### Requirement: Feedback visibility follows trace visibility
 
