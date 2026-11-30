@@ -115,7 +115,11 @@ import { seedPinnedAgentProcesses } from "./engines/sandbox_agent/adapter-seed.t
 import { flushPendingDaytonaSecretCleanups } from "./engines/sandbox_agent/daytona-secret-provider.ts";
 import { isEntrypoint } from "./entry.ts";
 import { insecureEgressAllowed } from "./tools/ssrf-guard.ts";
-import { admissionRefusal } from "./sessions/admission.ts";
+import {
+  admissionRefusal,
+  SESSION_TURN_IN_USE_CODE,
+} from "./sessions/admission.ts";
+import { claimTurnInFlight } from "./sessions/turn-inflight.ts";
 import {
   ACCESS_DENIED_ABORT_REASON,
   ACCESS_DENIED_CODE,
@@ -638,15 +642,75 @@ async function runAndStream(
   request: AgentRunRequest,
   run: RunAgent,
 ): Promise<void> {
-  // scope the inferred api base to this request (AsyncLocalStorage), not a process
-  // global — a second concurrent request with a different base must not be pinned to the first.
-  const requestApiBase = apiBaseFromRequest(request);
-  if (requestApiBase) {
-    return runWithRequestApiBase(requestApiBase, () =>
-      runAndStreamWithApiBaseResolved(res, request, run),
-    );
+  // A second request for a turn this process is already serving is a duplicate dispatch, not a
+  // new turn. The platform admits it (admission is keyed by turn id), and every side effect it
+  // has afterwards lands on the LIVE turn, which shares its id: a persisted failure, a turn-end
+  // beat that releases the live turn's lock, and a replaced Stop handle. Bounce it here, before
+  // any of that. Durable continuations keep their own exactly-once boundary below.
+  const sessionId = request.sessionId?.trim();
+  const turnId = request.turnId?.trim();
+  let releaseTurn: (() => void) | undefined;
+  if (sessionId && turnId && request.controlCommandId === undefined) {
+    releaseTurn = claimTurnInFlight(sessionId, turnId);
+    if (!releaseTurn) {
+      refuseDuplicateTurn(res, sessionId, turnId);
+      return;
+    }
   }
-  return runAndStreamWithApiBaseResolved(res, request, run);
+  try {
+    // scope the inferred api base to this request (AsyncLocalStorage), not a process
+    // global — a second concurrent request with a different base must not be pinned to the first.
+    const requestApiBase = apiBaseFromRequest(request);
+    if (requestApiBase) {
+      return await runWithRequestApiBase(requestApiBase, () =>
+        runAndStreamWithApiBaseResolved(res, request, run),
+      );
+    }
+    return await runAndStreamWithApiBaseResolved(res, request, run);
+  } finally {
+    releaseTurn?.();
+  }
+}
+
+/**
+ * Answer a duplicate of a running turn: the same refusal a busy session gets at admission
+ * (`session_turn_in_use`), with no heartbeat, no registry change and nothing persisted, so the
+ * live turn is untouched.
+ */
+function refuseDuplicateTurn(
+  res: ServerResponse,
+  sessionId: string,
+  turnId: string,
+): void {
+  const refusal = admissionRefusal({ kind: "in_use" });
+  process.stderr.write(
+    `[sessions] duplicate turn REFUSED session=${sessionId} turn=${turnId}; ` +
+      "this runner is already serving that turn. No heartbeat, no persistence.\n",
+  );
+  res.writeHead(200, {
+    "content-type": "application/x-ndjson",
+    "cache-control": "no-cache",
+    "x-accel-buffering": "no",
+    connection: "keep-alive",
+  });
+  res.write(
+    JSON.stringify({
+      kind: "event",
+      event: { type: "error", message: refusal.message, code: refusal.code },
+    }) + "\n",
+  );
+  res.write(
+    JSON.stringify({
+      kind: "result",
+      result: {
+        ok: false,
+        error: refusal.message,
+        errorDetail: refusal.detail,
+        events: [],
+      },
+    }) + "\n",
+  );
+  res.end();
 }
 
 async function runAndStreamWithApiBaseResolved(
@@ -1266,7 +1330,11 @@ async function runAndStreamWithApiBaseResolved(
         if (!userStopped && !result.ok && persistError) {
           persistError(
             result.error ?? "Agent run failed.",
-            endedByShutdown ? "execution_lost" : undefined,
+            endedByShutdown
+              ? "execution_lost"
+              : result.errorDetail?.code === SESSION_TURN_IN_USE_CODE
+                ? SESSION_TURN_IN_USE_CODE
+                : undefined,
           );
         }
         persistTerminal(userStopped ? "cancelled" : undefined);

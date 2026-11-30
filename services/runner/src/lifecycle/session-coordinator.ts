@@ -43,7 +43,7 @@ import {
 } from "../engines/sandbox_agent.ts";
 import type { MountCredentials } from "../engines/sandbox_agent/mount.ts";
 import { unsignableDrives, type RunDrive } from "../engines/sandbox_agent/run-drives.ts";
-import { SESSION_TURN_IN_USE_MESSAGE } from "../sessions/admission.ts";
+import { admissionRefusal } from "../sessions/admission.ts";
 import type { PlatformCredentialSource } from "../sessions/auth.ts";
 import {
   teardownDisposition,
@@ -1561,7 +1561,9 @@ export async function runWithKeepalive(
     // `checkoutIdle` continuation and a freshly `reserve`d cold turn leave a busy entry;
     // `checkoutApproval` REMOVES its session, so an in-flight approval resume is never found here.
     klog(`refuse (busy) key=${key}; another turn owns this session`);
-    return { ok: false, error: SESSION_TURN_IN_USE_MESSAGE };
+    // Carry the stable code, so the refusal is never recorded as a generic `error`.
+    const refusal = admissionRefusal({ kind: "in_use" });
+    return { ok: false, error: refusal.message, errorDetail: refusal.detail };
   } else if (existing) {
     // `destroyed`: a dead entry left by a drain (`destroyAll`) or a teardown that has already
     // run. Nothing is in flight on it, so clearing the key and cold-starting is correct and

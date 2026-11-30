@@ -38,6 +38,8 @@ vi.mock("@agenta/observability", async (importOriginal) => ({
     useSessions: () => ({refetchSessions: vi.fn()}),
 }))
 vi.mock("@agenta/observability-ui", () => ({
+    useTracesView: () => [{}, () => undefined],
+    TracesDisplayMenu: () => null,
     ObservabilityRangePicker: () => null,
     AddActionsDropdown: () => null,
     DeleteTraceModal: () => null,

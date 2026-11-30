@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11, <3.14"
 resolution-markers = [
     "python_full_version >= '3.13'",
@@ -12,7 +12,7 @@ overrides = [{ name = "certifi", specifier = ">=2026.10.18" }]
 
 [[package]]
 name = "agenta"
-version = "0.131.2"
+version = "0.131.4"
 source = { editable = "../sdks/python" }
 dependencies = [
     { name = "agenta-client" },
@@ -85,13 +85,13 @@ dev = [
     { name = "pytest-xdist", specifier = ">=3,<4" },
     { name = "questionary", specifier = ">=2,<3" },
     { name = "requests", specifier = ">=2,<3" },
-    { name = "setuptools", specifier = ">=83,<84" },
+    { name = "setuptools", specifier = ">=84.1.0,<85" },
     { name = "uvicorn", specifier = ">=0.38,<0.39" },
 ]
 
 [[package]]
 name = "agenta-client"
-version = "0.131.2"
+version = "0.131.4"
 source = { editable = "../clients/python" }
 dependencies = [
     { name = "httpx" },
@@ -305,7 +305,7 @@ wheels = [
 
 [[package]]
 name = "api"
-version = "0.131.2"
+version = "0.131.4"
 source = { virtual = "." }
 dependencies = [
     { name = "agenta", extra = ["server-tracing"] },
