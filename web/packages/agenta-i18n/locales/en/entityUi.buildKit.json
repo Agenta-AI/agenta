@@ -91,7 +91,7 @@
     "startSessionName": "Start a session of an agent",
     "startSessionDescription": "Starts a new session of an agent with a first message. The new session runs on its own.",
     "sendSessionMessageName": "Send a message to a session",
-    "sendSessionMessageDescription": "Sends a message to any session you could message yourself, including one that another session started.",
+    "sendSessionMessageDescription": "Sends a message to a session you could message yourself, including one that another session started, when that session runs this agent or one of its subagents.",
     "waitForSessionsName": "Wait for sessions",
     "waitForSessionsDescription": "Waits until the sessions that this agent started or messaged end their turn.",
     "cancelSessionName": "Cancel the turn of a session",

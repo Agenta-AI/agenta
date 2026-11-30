@@ -91,7 +91,7 @@
     "startSessionName": "エージェントのセッションを開始",
     "startSessionDescription": "最初のメッセージでエージェントの新しいセッションを開始します。新しいセッションは単独で実行されます。",
     "sendSessionMessageName": "セッションにメッセージを送信",
-    "sendSessionMessageDescription": "あなた自身がメッセージを送れるセッションにメッセージを送信します。別のセッションが開始したセッションも含みます。",
+    "sendSessionMessageDescription": "あなた自身がメッセージを送れるセッションにメッセージを送信します。別のセッションが開始したセッションも含みます。対象は、このエージェントまたはそのサブエージェントを実行するセッションです。",
     "waitForSessionsName": "セッションを待機",
     "waitForSessionsDescription": "このエージェントが開始した、またはメッセージを送ったセッションがターンを終えるまで待機します。",
     "cancelSessionName": "セッションのターンをキャンセル",

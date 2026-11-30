@@ -13,7 +13,9 @@ each in one place:
   `cancel_session` uses it now.
 - `message_target` is the check of `send_session_message`: a child, or any other
   session of the project that the run authority may run (`RUN_SESSIONS`), so an agent
-  can message every session that its person could message. `watch_target` is the
+  can message every session that its person could message. A configured agent may
+  message a session that is not its child only when that session runs its own agent
+  or an allowed Subagent, the rule of `start_session`. `watch_target` is the
   check of `wait_for_sessions`: any session that the run authority may see.
 - `running_children` counts the running child sessions of one calling session, for the
   start and for a send that starts a turn.
@@ -157,7 +159,7 @@ CHILD_QUEUE_LIMIT_REACHED = "child_queue_limit_reached"
 SHARING_CHANGED = "sharing_changed"
 SESSION_NOT_CHILD = "session_not_child"
 SESSION_IS_SELF = "session_is_self"
-SESSION_IS_CALLER = "session_is_caller"
+SESSION_IS_TURN_ORIGIN = "session_is_turn_origin"
 SESSION_NOT_WRITABLE = "session_not_writable"
 AGENT_NOT_ALLOWED = "agent_not_allowed"
 # Not in design D29: the server finds no turn row for the calling turn, so it cannot
@@ -242,11 +244,13 @@ def _session_is_self(session_id: str) -> _Refusal:
     )
 
 
-def _session_is_caller(session_id: str) -> _Refusal:
-    """The current turn came from a message of that session: its ending already goes
-    back to it, and a second message would let two sessions wake each other forever."""
+def _session_is_turn_origin(session_id: str) -> _Refusal:
+    """The current turn came from a message of that session, and its ending already
+    goes back to it. The refusal stops a direct reply loop between two sessions. A
+    longer loop (A to B to C to A) is not caught here; `turns_without_person_limit`
+    bounds it."""
     return _refusal(
-        SESSION_IS_CALLER,
+        SESSION_IS_TURN_ORIGIN,
         f"This turn answers a message from the session '{session_id}'. Your last "
         "message goes back to it when this turn ends.",
         "Put your answer or your question in your last message and end the turn.",
@@ -817,7 +821,7 @@ async def message_target(
     )
     context = caller.envelope.context
     if context.origin == RunOrigin.CALLING_SESSION and context.origin_id == session_id:
-        raise _session_is_caller(session_id)
+        raise _session_is_turn_origin(session_id)
     if not await caller_may(
         caller, session_id=session_id, action=Permission.RUN_SESSIONS
     ):

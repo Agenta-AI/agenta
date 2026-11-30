@@ -1318,8 +1318,7 @@ async def test_a_send_to_a_busy_child_waits_and_answers_short_json(world):
 
 
 def _started_by_another_session(world, session_id="s-earlier", **kwargs):
-    """A session of Ana's that another of her sessions started, as the Builder session
-    of the report started e9f1745a in 75b53f72."""
+    """A session of Ana's that another of her sessions started."""
     return world.add_stream(
         session_id,
         AccessPolicy(visibility=Visibility.PRIVATE, owner_user_id=world.ana),
@@ -1529,7 +1528,7 @@ async def test_a_turn_cannot_message_the_session_whose_message_it_answers(world)
         text="Back to you",
         tool_call_id="t",
     )
-    assert _error(result)["code"] == "session_is_caller"
+    assert _error(result)["code"] == "session_is_turn_origin"
     assert world.starts.enqueued == []
 
 

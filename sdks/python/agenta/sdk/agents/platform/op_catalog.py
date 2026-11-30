@@ -2448,7 +2448,8 @@ Past that limit the call is refused: then do the work yourself.
 _SEND_SESSION_MESSAGE_DESCRIPTION = f"""Send a message to another session, to answer its question or give it more work: a child
 session that this session started, or any other session of this project that the person
 you act for could send to themselves, such as a session that another session of theirs
-started.
+started. That other session must run your own agent or an agent you may start with
+`start_session`; otherwise the call answers `agent_not_allowed`.
 
 `session_id` is the `session_id` from `start_session` or `list_sessions`. The message is
 marked as coming from this session, never as a message from the person. When the
@@ -2467,9 +2468,11 @@ last message goes back to it.
 _WAIT_FOR_SESSIONS_DESCRIPTION = f"""Wait until one of the named sessions ends or pauses the turn that you started in it, or
 until `wait_ms` passes (1000 to 600000, default 300000).
 
-`session_ids` lists 1 to 10 sessions that you started or sent a message to. The result
-has one marked block per named session: the session whose turn ended or paused, and the
-current `status` of each other one (`running` while it still works).
+`session_ids` lists 1 to 10 sessions that you started or sent a message to. Any other
+session that you can see is accepted too, but it gives only its current `status`,
+because only a turn that you started reports back to you. The result has one marked
+block per named session: the session whose turn ended or paused, and the current
+`status` of each other one (`running` while it still works).
 
 {_CHILD_RESULT_NOTE}"""
 
@@ -2548,7 +2551,7 @@ _WAIT_FOR_SESSIONS_INPUT_SCHEMA: Dict[str, Any] = {
             "minItems": 1,
             "maxItems": 10,
             "items": _SESSION_ID_SCHEMA,
-            "description": "The sessions to wait for: ones you started or messaged.",
+            "description": "The sessions to wait for, usually ones you started or messaged.",
         },
         "wait_ms": {
             "type": "integer",
