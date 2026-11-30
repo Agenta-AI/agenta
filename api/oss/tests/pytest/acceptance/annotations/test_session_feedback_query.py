@@ -14,12 +14,16 @@ import pytest
 from oss.tests.pytest.acceptance.sharing.support import (
     Caller,
     add_member,
+    agent_references,
     bearer,
     create_header,
     create_person,
     delete_person,
+    exchanged_run_caller,
     first_id,
     grant,
+    heartbeat,
+    new_agent,
     new_session_id,
     poll,
     project_key,
@@ -164,6 +168,16 @@ def test_members_read_only_their_own_chat_feedback(feedback_team):
     turn_id = str(uuid4())
     response = create_header(lea, session_id, visibility="private")
     assert response.status_code == 200, response.text
+    # Only a session that names its agent can be shared: a turn's heartbeat names it.
+    agent = new_agent(lea, visibility="project")
+    beat = heartbeat(
+        exchanged_run_caller(lea),
+        session_id=session_id,
+        turn_id=turn_id,
+        is_running=False,
+        references=agent_references(agent),
+    )
+    assert beat.status_code == 200, beat.text
     grant(lea, session_id, user_id=bob.user_id, role="participant")
 
     run = uuid4().hex
