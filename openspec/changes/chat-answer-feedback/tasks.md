@@ -5,11 +5,11 @@
 
 ## 1. API: read route for one's own feedback
 
-- [ ] 1.1 Add `POST /sessions/feedback/query` (operation id `query_session_feedback`, body `{session_id}`) to the sessions router, next to the other session query routes. Check access with the existing session view check (`api/oss/src/apis/fastapi/sharing/utils.py:167-179`), not with `VIEW_SPANS`.
-- [ ] 1.2 In the service, query spans with `session_id is <id>`, `ag.annotation.scope is turn`, `ag.annotation.author.user_id is <caller>` and `ag.references.evaluator.slug is chat-feedback`, and read every page. Return `{count, traces}`, each item in the annotation shape of `POST /simple/traces/query` plus `turn_id` (design D7).
+- [x] 1.1 Add `POST /sessions/feedback/query` (operation id `query_session_feedback`, body `{session_id}`) to the sessions router, next to the other session query routes. Check access with the existing session view check (`api/oss/src/apis/fastapi/sharing/utils.py:167-179`), not with `VIEW_SPANS`.
+- [x] 1.2 In the service, query spans with `session_id is <id>`, `ag.annotation.scope is turn`, `ag.annotation.author.user_id is <caller>` and `ag.references.evaluator.slug is chat-feedback`, and read every page. Return `{count, traces}`, each item in the annotation shape of `POST /simple/traces/query` plus `turn_id` (design D7).
 - [ ] 1.3 Tests: the owner of a private chat with the role `member` gets their feedback; another member without access gets the same answer as other session routes; feedback of another author is not returned; an annotation of another evaluator by the same author on the same turn is not returned.
 - [ ] 1.4 Regenerate the TypeScript client if the web app uses the generated client for sessions routes; else add a typed helper next to the annotation helpers.
-- [ ] 1.5 Run `ruff format` and `ruff check --fix` in `api`.
+- [x] 1.5 Run `ruff format` and `ruff check --fix` in `api`.
 
 ## 2. Web: the control (can run in parallel with section 1)
 

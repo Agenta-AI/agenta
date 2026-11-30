@@ -88,6 +88,9 @@ from oss.src.core.tracing.dtos import (
     SimpleTraceChannel,
     SimpleTraceLinks,
     SimpleTraceReferences,
+    #
+    AnnotationScope,
+    SessionFeedbackAnnotation,
 )
 from oss.src.core.shared.dtos import Link, Reference
 
@@ -104,6 +107,10 @@ if TYPE_CHECKING:
 
 
 log = get_module_logger(__name__)
+
+
+# The evaluator of the feedback a person gives on an answer in the chat.
+CHAT_FEEDBACK_EVALUATOR_SLUG = "chat-feedback"
 
 
 DEFAULT_ANALYTICS_SPECS: Tuple[Tuple[MetricType, str], ...] = (
@@ -1519,3 +1526,76 @@ class SimpleTracesService:
             result.append(self._build_from_parsed(parsed))
 
         return result
+
+    async def query_session_feedback(
+        self,
+        *,
+        project_id: UUID,
+        user_id: UUID,
+        #
+        session_id: str,
+    ) -> List[SessionFeedbackAnnotation]:
+        """The chat feedback the user wrote on the turns of one session, every page."""
+        feedback: List[SessionFeedbackAnnotation] = []
+        windowing: Optional[Windowing] = TracingService.bound_query_windowing(None)
+
+        while windowing is not None:
+            traces, windowing = await self.tracing_service.query_traces_page(
+                project_id=project_id,
+                query=TracingQuery(
+                    formatting=Formatting(focus=Focus.TRACE, format=Format.AGENTA),
+                    filtering=_session_feedback_filtering(
+                        user_id=user_id,
+                        session_id=session_id,
+                    ),
+                    windowing=windowing,
+                ),
+            )
+
+            for trace in traces or []:
+                parsed = parse_simple_trace(trace)
+                if parsed is None:
+                    continue
+                simple_trace = self._build_from_parsed(parsed)
+                evaluator = simple_trace.references.evaluator
+                # The span query matches the slug on any reference, not only the evaluator.
+                if not evaluator or evaluator.slug != CHAT_FEEDBACK_EVALUATOR_SLUG:
+                    continue
+                feedback.append(
+                    SessionFeedbackAnnotation(
+                        **dict(simple_trace),
+                        turn_id=parsed.span.turn_id,
+                    )
+                )
+
+        return feedback
+
+
+def _session_feedback_filtering(*, user_id: UUID, session_id: str) -> Filtering:
+    return Filtering(
+        operator=LogicalOperator.AND,
+        conditions=[
+            Condition(
+                field="session_id",
+                value=session_id,
+                operator=ComparisonOperator.IS,
+            ),
+            Condition(
+                field="attributes",
+                key="ag.annotation.scope",
+                value=AnnotationScope.TURN.value,
+                operator=ComparisonOperator.IS,
+            ),
+            Condition(
+                field="attributes",
+                key="ag.annotation.author.user_id",
+                value=str(user_id),
+                operator=ComparisonOperator.IS,
+            ),
+            Condition(
+                field="references",
+                value=[{"slug": CHAT_FEEDBACK_EVALUATOR_SLUG}],
+                operator=ListOperator.IN,
+            ),
+        ],
+    )
