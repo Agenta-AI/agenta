@@ -1,6 +1,6 @@
 {
     "name": "agenta-web",
-    "version": "0.131.3",
+    "version": "0.132.0",
     "workspaces": [
         "ee",
         "mobile",
@@ -56,8 +56,7 @@
         "dev-mobile": "turbo run dev --filter=@agenta/mobile",
         "lint": "turbo run lint",
         "lint-fix": "turbo run lint -- --fix",
-        "type-check": "pnpm --filter @agenta/oss exec tsc --noEmit && pnpm --filter @agenta/ee exec tsc --noEmit",
-        "type-check:native": "pnpm --filter @agenta/oss exec tsgo --noEmit && pnpm --filter @agenta/ee exec tsgo --noEmit",
+        "type-check": "pnpm --filter @agenta/oss exec tsgo --noEmit && pnpm --filter @agenta/ee exec tsgo --noEmit",
         "test:revision-centric": "tsx --tsconfig oss/tsconfig.json oss/tests/datalayer/test-revision-centric.ts",
         "test:apps": "tsx --tsconfig oss/tsconfig.json oss/tests/datalayer/test-apps.ts",
         "test:environments": "tsx --tsconfig oss/tsconfig.json oss/tests/datalayer/test-environments.ts",

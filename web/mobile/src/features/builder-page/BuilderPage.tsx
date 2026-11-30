@@ -12,12 +12,12 @@ import {userAtom} from "@agenta/shared/state"
 import {useMediaQuery} from "@agenta/ui/hooks"
 import {Button, SimpleTooltip, SplitPane} from "@agenta/ui/ui"
 import {ArrowsInSimple, ArrowsOutSimple, Plus, SidebarSimple} from "@phosphor-icons/react"
-import {useAtom, useAtomValue} from "jotai"
+import {useAtomValue} from "jotai"
 
 import {PageTitle} from "@/components/PageTitle"
 
 import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
-import {openMainSidebar} from "../agent-sidebar/selectedSidebar"
+import {openMainSidebar, useSelectedSidebar} from "../agent-sidebar/selectedSidebar"
 import {linkedAgentIdOf} from "../builder/builderChatLink"
 import {newBuilderSessionId} from "../builder/newBuilderSession"
 import {SessionWorkspaceDrawers} from "../chat/SessionWorkspaceDrawers"
@@ -38,8 +38,8 @@ import {
     type BuilderPaneLayout,
 } from "./builderLayout"
 import {BuilderPageChat} from "./BuilderPageChat"
+import {BuilderSidebarExpand} from "./BuilderSidebarExpand"
 import {createBuilderSidebarScope} from "./builderSidebarScope"
-import {builderSidebarHiddenAtom} from "./builderSidebarState"
 import {BUILDER_TAB_ID, BUILDER_TAB_PANEL_ID} from "./BuilderTabButton"
 import {BuilderTabContent} from "./BuilderTabContent"
 import {builderTabKey, type BuilderTab} from "./builderTabs"
@@ -161,22 +161,12 @@ export const BuilderPage = ({
             return value
         })
 
-    const [builderSidebarHidden, setBuilderSidebarHidden] = useAtom(builderSidebarHiddenAtom)
-    // Another chat, or the page opening: the builder sidebar shows again. "Builder" in the main
-    // sidebar shows it too, also when the route stays the same. Reset on leaving as well, so the
-    // next visit does not paint the main sidebar for one frame.
-    useEffect(() => {
-        setBuilderSidebarHidden(false)
-        return () => setBuilderSidebarHidden(false)
-    }, [sessionId, setBuilderSidebarHidden])
+    const selectedSidebar = useSelectedSidebar()
     const scope = useMemo(
-        () =>
-            createBuilderSidebarScope(workspaceId, projectId, () => {
-                openMainSidebar()
-                setBuilderSidebarHidden(true)
-            }),
-        [projectId, workspaceId, setBuilderSidebarHidden],
+        () => createBuilderSidebarScope(workspaceId, projectId, openMainSidebar),
+        [projectId, workspaceId],
     )
+    const sidebarScope = selectedSidebar.kind === "builder" ? scope : undefined
 
     // Dialog layer over the page, not the sidebar (B02); `contained` mode is non-modal and blurs.
     const [dialogHost, setDialogHost] = useState<HTMLDivElement | null>(null)
@@ -219,11 +209,8 @@ export const BuilderPage = ({
     const chatColumn = (
         <section aria-label={title} className="flex h-full min-h-0 min-w-0 flex-col">
             <header className="flex h-12 shrink-0 items-center gap-2 px-3 md:pl-4">
-                <NavDrawer
-                    workspaceId={workspaceId}
-                    projectId={projectId}
-                    scope={builderSidebarHidden ? undefined : scope}
-                />
+                <NavDrawer workspaceId={workspaceId} projectId={projectId} scope={sidebarScope} />
+                <BuilderSidebarExpand />
                 {routeChatId && routeChatId === sessionId ? (
                     <BuilderChatTitle
                         title={title}
@@ -359,11 +346,7 @@ export const BuilderPage = ({
     return (
         <>
             <PageTitle title={title} />
-            <AppShell
-                workspaceId={workspaceId}
-                projectId={projectId}
-                scope={builderSidebarHidden ? undefined : scope}
-            >
+            <AppShell workspaceId={workspaceId} projectId={projectId} scope={sidebarScope}>
                 <div className="relative h-full min-h-0" data-testid="builder-page">
                     {/* One tree for every layout: a change of layout never remounts the chat. */}
                     <SplitPane
