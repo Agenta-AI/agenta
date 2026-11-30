@@ -11,7 +11,7 @@
  * Two patches close the gap:
  * - patches/acp-http-client@0.4.2.patch holds the POST copy of a prompt result until the SSE
  *   copy arrives, so the result is read after the notifications before it. It pushes the POST
- *   copy after a 2 s wait if the SSE copy never comes.
+ *   copy after a 5 s wait, with a warning, if the SSE copy never comes.
  * - patches/sandbox-agent@0.4.2.patch makes a prompt wait for the session's observed-envelope
  *   queue, which is what delivers notifications to `onEvent`, before it returns.
  *
@@ -49,6 +49,8 @@ interface FakeDaemonOptions {
   dropSseResult?: boolean;
   /** Answer the prompt with a JSON-RPC error instead of a result. */
   promptError?: boolean;
+  /** Shorten the transport's wait for the SSE copy, so the fallback test runs fast. */
+  sseWaitMs?: number;
 }
 
 /**
@@ -109,6 +111,10 @@ async function promptAndRecord(options: FakeDaemonOptions) {
       },
     },
   });
+  if (options.sseWaitMs !== undefined) {
+    (client as unknown as { transport: { promptResponseSseWaitMs: number } }).transport.promptResponseSseWaitMs =
+      options.sseWaitMs;
+  }
   const startedAt = Date.now();
   let error: unknown;
   try {
@@ -119,7 +125,7 @@ async function promptAndRecord(options: FakeDaemonOptions) {
     order.push("prompt failed");
   }
   const elapsedMs = Date.now() - startedAt;
-  await client.disconnect?.().catch(() => {});
+  await client.disconnect().catch(() => {});
   return { order, elapsedMs, error };
 }
 
@@ -131,9 +137,13 @@ describe("acp-http-client reads a prompt result in SSE order", () => {
   });
 
   it("falls back to the POST copy when the SSE copy never arrives", async () => {
-    const { order, elapsedMs } = await promptAndRecord({ sseLagMs: 50, dropSseResult: true });
+    const { order, elapsedMs } = await promptAndRecord({
+      sseLagMs: 50,
+      dropSseResult: true,
+      sseWaitMs: 300,
+    });
     assert.deepEqual(order, ["chunk: tail", "prompt returned"]);
-    assert.ok(elapsedMs >= 1_900, `the prompt waited for the fallback (${elapsedMs} ms)`);
+    assert.ok(elapsedMs >= 290, `the prompt waited for the fallback (${elapsedMs} ms)`);
   });
 
   it("does not hold a prompt error", async () => {
