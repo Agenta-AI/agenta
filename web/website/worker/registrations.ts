@@ -90,7 +90,8 @@ export interface AnalyticsRecorder {
   record(
     registration: Registration,
     registeredAt: Date,
-    // The two-letter code of the country Cloudflare places the caller in.
+    // The two-letter code of the country Cloudflare places the caller in. The caller is
+    // the instance's API, so this is where the instance runs.
     country?: string,
   ): Promise<void>;
 }
@@ -368,7 +369,7 @@ export function requestCountry(request: Request): string | undefined {
  *
  * The worker sends the batch, so PostHog would place every event at the worker. Each
  * event sets `$geoip_disable`, and the registration carries the caller's `country`
- * instead.
+ * instead. The caller is the instance's API, so the country is where the instance runs.
  */
 export function posthogRecorder(): AnalyticsRecorder {
   return {
