@@ -718,7 +718,9 @@ async def test_a_persons_message_into_an_idle_child_writes_no_row_and_reports_to
 
 
 @pytest.mark.asyncio
-async def test_a_session_that_is_not_a_child_reports_to_nobody():
+async def test_a_message_into_a_session_that_is_not_a_child_reports_to_its_sender():
+    """`send_session_message` to a session that no session started: the turn that the
+    message started reports to the sender named on the input row."""
     harness = _Harness()
     harness.streams.add(CHILD, calling_session=None)
     harness.inputs.add_child_input()
@@ -726,6 +728,43 @@ async def test_a_session_that_is_not_a_child_reports_to_nobody():
 
     await harness.ended()
 
+    [call] = harness.starts.calls
+    assert call["session_id"] == CALLING
+    assert call["kind"] == PendingInputKind.child_update
+
+
+@pytest.mark.asyncio
+async def test_a_message_into_a_session_another_session_started_reports_to_the_sender():
+    """The target's `calling_session` record names the session that started it; the
+    update goes to the session that sent this turn, and the record does not route it."""
+    harness = _Harness()
+    harness.streams.add(
+        CHILD,
+        calling_session=SessionCallingSession(
+            id="earlier-builder",
+            turn_id=str(uuid4()),
+            agent_id=CALLING_WORKFLOW_ID,
+            revision_id=CALLING_REVISION_ID,
+        ),
+    )
+    harness.streams.add("earlier-builder", calling_session=None)
+    harness.inputs.add_child_input()
+    _completed(harness)
+
+    await harness.ended()
+
+    [call] = harness.starts.calls
+    assert call["session_id"] == CALLING
+    assert harness.inputs.items[-1].session_id == CALLING
+
+
+@pytest.mark.asyncio
+async def test_a_turn_with_no_calling_session_reports_to_nobody():
+    harness = _Harness()
+    harness.inputs.add_child_input(envelope=_child_envelope(origin_id=CHILD))
+    _completed(harness)
+
+    assert await harness.ended() is None
     assert harness.starts.calls == []
 
 
@@ -833,7 +872,7 @@ async def test_a_signal_of_another_project_finds_nothing():
 
 
 @pytest.mark.asyncio
-async def test_a_child_input_that_names_another_calling_session_is_refused():
+async def test_a_child_input_that_names_a_session_that_does_not_exist_reports_nothing():
     harness = _Harness()
     harness.inputs.add_child_input(envelope=_child_envelope(origin_id="other-session"))
     _completed(harness)
