@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest"
 
-import {parseEntry} from "../../scripts/parse-entry.mjs"
+import {checkReleases, parseEntry} from "../../scripts/parse-entry.mjs"
 
 const entry = (frontmatter: string, body = "Summary text.") =>
     [
@@ -65,6 +65,89 @@ describe("parseEntry upgrade_notes", () => {
     it("fails on a link that is not https", () => {
         expect(() => parseEntry(entry("upgrade_notes: http://example.com"), "a.mdx")).toThrow(
             /upgrade_notes/,
+        )
+    })
+})
+
+describe("parseEntry patches and since", () => {
+    const withPatches = (lines: string) =>
+        entry(["patches: [v0.131.1, v0.131.2]", "fixes:", lines].join("\n"))
+
+    it("reads patches newest first and keeps since on a line", () => {
+        const parsed = parseEntry(
+            withPatches("  - area: Chat\n    text: A fix\n    since: v0.131.1"),
+            "a.mdx",
+        )
+        expect(parsed?.patches).toEqual(["v0.131.2", "v0.131.1"])
+        expect(parsed?.fixes).toEqual([{area: "Chat", text: "A fix", since: "v0.131.1"}])
+    })
+
+    it("leaves since out of a line that has none", () => {
+        const parsed = parseEntry(withPatches("  - area: Chat\n    text: A fix"), "a.mdx")
+        expect(parsed?.fixes[0]).not.toHaveProperty("since")
+    })
+
+    it("has no patches when the entry lists none", () => {
+        expect(parseEntry(entry(""), "a.mdx")?.patches).toEqual([])
+    })
+
+    it("fails on a patch of another minor", () => {
+        expect(() => parseEntry(entry("patches: [v0.132.1]"), "a.mdx")).toThrow(
+            /a\.mdx: patches must list later patches/,
+        )
+    })
+
+    it("fails on a since of another minor", () => {
+        expect(() =>
+            parseEntry(
+                withPatches("  - area: Chat\n    text: A fix\n    since: v0.132.1"),
+                "a.mdx",
+            ),
+        ).toThrow(/a\.mdx: every since in fixes must be listed in patches/)
+    })
+
+    it("fails on a since that patches does not list", () => {
+        expect(() =>
+            parseEntry(
+                entry("fixes:\n  - area: Chat\n    text: A fix\n    since: v0.131.1"),
+                "a.mdx",
+            ),
+        ).toThrow(/must be listed in patches/)
+    })
+})
+
+describe("checkReleases", () => {
+    const release = (id: string, extra: Record<string, unknown> = {}) => ({
+        id,
+        features: [{}],
+        improvements: [],
+        fixes: [],
+        ...extra,
+    })
+    const files = new Map([["v0.131.0", ["a.mdx"]]])
+
+    it("passes releases that follow the rules", () => {
+        expect(() =>
+            checkReleases([release("v0.131.0", {patches: ["v0.131.1"]})], files),
+        ).not.toThrow()
+    })
+
+    it("fails when a patch is the version tag of another entry", () => {
+        expect(() =>
+            checkReleases(
+                [
+                    release("v0.131.2", {securityFix: true}),
+                    release("v0.131.0", {patches: ["v0.131.2"]}),
+                ],
+                files,
+            ),
+        ).toThrow(/a\.mdx: v0\.131\.2 has its own entry/)
+    })
+
+    it("fails when a merged list has more than 50 items", () => {
+        const improvements = Array.from({length: 51}, () => ({area: "Chat", text: "A line"}))
+        expect(() => checkReleases([release("v0.131.0", {improvements})], files)).toThrow(
+            /more than 50 improvements/,
         )
     })
 })
