@@ -236,16 +236,6 @@ def _session_not_child(session_id: str) -> _Refusal:
     )
 
 
-def _session_not_child_from_session_turn(session_id: str) -> _Refusal:
-    return _refusal(
-        SESSION_NOT_CHILD,
-        f"The session '{session_id}' was not started by this session, and this turn "
-        "answers a message from another session. Such a turn may message only the "
-        "sessions that this session started.",
-        "Put your answer or your question in your last message and end the turn.",
-    )
-
-
 def _session_is_self(session_id: str) -> _Refusal:
     return _refusal(
         SESSION_IS_SELF,
@@ -256,8 +246,7 @@ def _session_is_self(session_id: str) -> _Refusal:
 
 def _session_is_turn_origin(session_id: str) -> _Refusal:
     """The current turn came from a message of that session, and its ending already
-    goes back to it. A longer loop (A to B to C to A) is stopped by the rule in
-    `message_target` that such a turn may message only its own children."""
+    goes back to it."""
     return _refusal(
         SESSION_IS_TURN_ORIGIN,
         f"This turn answers a message from the session '{session_id}'. Your last "
@@ -824,9 +813,7 @@ async def message_target(
     app (`RUN_SESSIONS`), whoever started it. A hidden session reads as unknown; a
     session the person may see but not run answers `session_not_writable`. A turn
     that answers a message of the target may not message it back: its ending already
-    goes there. A turn that another session's message started may message only its
-    own children, so sessions cannot wake each other in a loop (A to B to C to A): a
-    message is never held by `turns_without_person_limit`."""
+    goes there."""
     stream = await _visible_stream(
         services, caller=caller, project_id=project_id, session_id=session_id
     )
@@ -841,8 +828,6 @@ async def message_target(
         stream.calling_session is not None
         and stream.calling_session.id == caller.run_session_id
     )
-    if not is_child and context.origin == RunOrigin.CALLING_SESSION:
-        raise _session_not_child_from_session_turn(session_id)
     return MessageTarget(stream=stream, is_child=is_child)
 
 
