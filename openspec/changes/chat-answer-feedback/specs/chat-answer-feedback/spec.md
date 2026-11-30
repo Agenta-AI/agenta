@@ -106,7 +106,7 @@ When a chat opens, the chat SHALL show each answer's thumb filled as the person 
 
 ### Requirement: A read route for one's own feedback on a session
 
-The API SHALL offer `POST /sessions/feedback/query` with the body `{session_id}`, which returns `{count, traces}` with every `chat-feedback` annotation of scope `turn` on that session whose author is the caller, SHALL allow it to every caller who can view the session, and SHALL NOT require `VIEW_SPANS` (decided on 26 November 2026).
+The API SHALL offer `POST /sessions/feedback/query` with the body `{session_id}`, which returns `{count, annotations}` with every `chat-feedback` annotation of scope `turn` on that session whose author is the caller, SHALL allow it to every caller who can view the session, and SHALL NOT require `VIEW_SPANS` (decided on 26 November 2026).
 
 #### Scenario: The owner of the chat
 

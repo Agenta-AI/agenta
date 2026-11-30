@@ -190,7 +190,7 @@ To show a filled thumb after a reload, the chat must read the person's earlier f
 
 Decided: Option 2. His words: "alright with me but the design being built should show what it looks exactly lilke". Members are the people who use the builder most, and a thumb that forgets the click looks broken and creates duplicate records for the bench.
 
-The route follows the shape of the other session query routes (`POST /sessions/turns/query`, `POST /sessions/mounts/query`): the session id goes in the body, and the answer has a count and a named list.
+The route follows the shape of `POST /sessions/records/query`: the session id goes in a flat body, and the answer has a count and a list named after what it holds, as `POST /annotations/query` does (`{count, annotations}`). The backend response model is `SessionFeedbackResponse`.
 
 ```json
 POST /sessions/feedback/query
@@ -198,13 +198,13 @@ POST /sessions/feedback/query
 
 200
 {"count": 1,
- "traces": [{"trace_id": "7c1d...", "data": {"outputs": {"rating": "bad", "comment": "I asked for one tool, not three."}},
+ "annotations": [{"trace_id": "7c1d...", "span_id": "a1b2c3d4e5f60718", "data": {"outputs": {"rating": "bad", "comment": "I asked for one tool, not three."}},
              "references": {"evaluator": {"slug": "chat-feedback", "id": "..."}}, "links": {"subject": {"trace_id": "...", "span_id": "..."}},
              "origin": "human", "kind": "adhoc", "channel": "web", "created_at": "2026-11-26T17:04:14Z", "turn_id": "9a8e6c2d-..."}]}
 ```
 
 - It selects only annotations with the evaluator `chat-feedback`, scope `turn`, the given session, and the caller as author. A trace drawer annotation by the same person on the same turn is not returned, so the chat never shows it as a thumb and never edits it.
-- Each item has the annotation shape that `POST /simple/traces/query` returns today, so the web app parses it with its existing annotation parser, plus the `turn_id`, which that shape does not carry. The chat keys its state by `turn_id`.
+- Each item has the annotation shape that `POST /simple/traces/query` returns today, with the annotation's own `trace_id` and `span_id`, plus the `turn_id`, which that shape does not carry yet. The web app's shared annotation schema (`web/packages/agenta-entities/src/annotation/core/schema.ts`) gets an optional `turn_id`, so the existing parser `parseAnnotationTraces` keeps it. The chat keys its state by `turn_id`. The `span_id` inside `links.subject` is the judged span, not the annotation's id.
 - The service reads every page of the span query, so the chat gets all of the caller's feedback on the session in one answer. One person's chat feedback on one session is at most one record per turn.
 
 ### D8. Who else sees the feedback (Decided on 26 November 2026: Option 1)
