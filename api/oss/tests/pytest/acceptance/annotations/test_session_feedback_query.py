@@ -240,3 +240,146 @@ def test_members_read_only_their_own_chat_feedback(feedback_team):
     assert hidden.status_code == 200
     assert hidden.json() == {"count": 0, "annotations": []}
     assert same_answer(hidden, unknown, hidden_id=session_id, unknown_id=unknown_id)
+
+
+def _chat_feedback(caller, *, session_id, turn_id, outputs):
+    """The chat's own request: no link; the platform links the turn row's span."""
+    response = caller(
+        "POST",
+        "/simple/traces/",
+        json={
+            "trace": {
+                "origin": "human",
+                "kind": "adhoc",
+                "channel": "web",
+                "data": {"outputs": outputs},
+                "references": {"evaluator": {"slug": "chat-feedback"}},
+                "scope": "turn",
+                "session_id": session_id,
+                "turn_id": turn_id,
+                "links": [],
+            }
+        },
+    )
+    assert response.status_code in (200, 202), response.text
+    return response.json()["trace"]
+
+
+def _spans_of(caller, trace_id):
+    response = caller(
+        "POST",
+        "/tracing/spans/query",
+        json={
+            "focus": "span",
+            "filter": {
+                "conditions": [
+                    {"field": "trace_id", "operator": "is", "value": trace_id}
+                ]
+            },
+        },
+    )
+    assert response.status_code == 200, response.text
+    return response.json().get("spans") or []
+
+
+def test_chat_request_links_the_turn_and_a_planted_child_reads_nothing(feedback_team):
+    lea, bob = feedback_team["lea"], feedback_team["bob"]
+    alice_key = feedback_team["alice_key"]
+
+    session_id = new_session_id()
+    turn_id = str(uuid4())
+    response = create_header(lea, session_id, visibility="private")
+    assert response.status_code == 200, response.text
+    stream_id = response.json()["stream"]["id"]
+    agent = new_agent(lea, visibility="project")
+    lea_run = exchanged_run_caller(lea)
+    beat = heartbeat(
+        lea_run,
+        session_id=session_id,
+        turn_id=turn_id,
+        is_running=False,
+        references=agent_references(agent),
+    )
+    assert beat.status_code == 200, beat.text
+    grant(lea, session_id, user_id=bob.user_id, role="participant")
+
+    run = uuid4().hex
+    _ingest_run(alice_key, trace_id=run, session_id=session_id, turn_id=turn_id)
+    _stored(alice_key, run)
+    # The turn row names the run's span, as the runner writes it.
+    response = lea_run(
+        "POST",
+        "/sessions/turns/",
+        json={
+            "session_id": session_id,
+            "turn_id": turn_id,
+            "stream_id": stream_id,
+            "turn_index": 0,
+            "harness_kind": "pi_core",
+            "trace_id": run,
+            "span_id": _RUN_SPAN,
+        },
+    )
+    assert response.status_code == 200, response.text
+
+    lea_feedback = _chat_feedback(
+        lea,
+        session_id=session_id,
+        turn_id=turn_id,
+        outputs={"rating": "bad", "comment": ""},
+    )
+    # The create answers the subject link as a list, its role in `attributes.key`.
+    assert lea_feedback["links"] == [
+        {"trace_id": run, "span_id": _RUN_SPAN, "attributes": {"key": "subject"}}
+    ]
+    bob_feedback = _chat_feedback(
+        bob,
+        session_id=session_id,
+        turn_id=turn_id,
+        outputs={"rating": "good", "comment": "Bob's."},
+    )
+    for created in (lea_feedback, bob_feedback):
+        _stored(alice_key, created["trace_id"])
+
+    # Lea plants a child that matches her filters in Bob's feedback trace.
+    response = lea(
+        "POST",
+        "/tracing/spans/ingest",
+        json={
+            "spans": [
+                {
+                    "trace_id": bob_feedback["trace_id"],
+                    "span_id": "bbbbbbbbbbbbbbbb",
+                    "parent_id": bob_feedback["span_id"],
+                    "span_name": "planted",
+                    "start_time": 1700000000,
+                    "end_time": 1700000001,
+                    "attributes": {
+                        "ag": {
+                            "type": {"trace": "annotation", "span": "task"},
+                            "references": {"evaluator": {"slug": "chat-feedback"}},
+                            "session": {"id": session_id},
+                            "turn": {"id": turn_id},
+                            "annotation": {
+                                "scope": "turn",
+                                "author": {"type": "person", "user_id": lea.user_id},
+                            },
+                        }
+                    },
+                }
+            ]
+        },
+    )
+    assert response.status_code == 202, response.text
+    assert poll(lambda: len(_spans_of(alice_key, bob_feedback["trace_id"])) == 2)
+
+    response = _feedback(lea, session_id)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert [item["trace_id"] for item in body["annotations"]] == [
+        lea_feedback["trace_id"]
+    ]
+    (item,) = body["annotations"]
+    assert item["turn_id"] == turn_id
+    assert item["links"] == {"subject": {"trace_id": run, "span_id": _RUN_SPAN}}
+    assert item["data"] == {"outputs": {"rating": "bad", "comment": ""}}

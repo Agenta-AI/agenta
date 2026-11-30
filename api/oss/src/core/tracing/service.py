@@ -1554,7 +1554,11 @@ class SimpleTracesService:
 
             for trace in traces or []:
                 parsed = parse_simple_trace(trace)
-                if parsed is None:
+                # The query matches any span of a trace and returns the whole trace, so
+                # the root itself must be the caller's chat feedback on this session.
+                if parsed is None or not _is_own_session_feedback(
+                    parsed.span, user_id=user_id, session_id=session_id
+                ):
                     continue
                 simple_trace = self._build_from_parsed(parsed)
                 evaluator = simple_trace.references.evaluator
@@ -1569,6 +1573,20 @@ class SimpleTracesService:
                 )
 
         return feedback
+
+
+def _is_own_session_feedback(
+    span: OTelFlatSpan, *, user_id: UUID, session_id: str
+) -> bool:
+    ag = (span.attributes or {}).get("ag") or {}
+    annotation = ag.get("annotation") or {}
+    author = annotation.get("author") or {}
+    span_session_id = (ag.get("session") or {}).get("id") or span.session_id
+    return (
+        author.get("user_id") == str(user_id)
+        and annotation.get("scope") == AnnotationScope.TURN.value
+        and span_session_id == session_id
+    )
 
 
 def _session_feedback_filtering(*, user_id: UUID, session_id: str) -> Filtering:
