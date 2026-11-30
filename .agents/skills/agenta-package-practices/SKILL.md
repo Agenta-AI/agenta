@@ -13,7 +13,7 @@ state primitives (molecules, bridges, pickers) or package unit tests.
 ## When to use this skill
 
 - Deciding whether new code belongs in `web/mobile` (the app layer) or a package.
-  `web/oss` and `web/ee` are the abandoned desktop app: never add code there.
+  The old desktop app (`web/oss`, `web/ee`) is deleted.
 - Choosing which of the `@agenta/*` packages owns a piece of code, or importing from one.
 - Building with molecules, the loadable bridge, or the EntityPicker.
 - Writing or fixing unit tests inside a package under `web/packages/*/tests/`.

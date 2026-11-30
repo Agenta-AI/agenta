@@ -9,8 +9,8 @@ bottom.
 ## Repo map
 
 - `web/` — frontend. The app is `web/mobile` (served at `/m`); shared code is the
-  `@agenta/*` packages in `web/packages`. `web/oss` and `web/ee` are the abandoned desktop
-  app. See `web/AGENTS.md` and `web/mobile/AGENTS.md`.
+  `@agenta/*` packages in `web/packages`. The old desktop app (`web/oss`, `web/ee`) is
+  deleted. See `web/AGENTS.md` and `web/mobile/AGENTS.md`.
 - `api/` — FastAPI backend (OSS + EE + entrypoints). See `api/AGENTS.md`.
 - `hosting/` — docker-compose, railway, local dev stack. See `hosting/AGENTS.md`.
 - `clients/`, `sdks/` — SDKs and client codegen.
@@ -83,7 +83,7 @@ basics.
   folder (from the repo root: `ruff format` then `ruff check`). Fix all errors before
   committing. Details: `api/AGENTS.md`.
 - Theme changes: every value comes from `web/packages/agenta-ui/src/design/theme.config.ts`. See
-  `web/DESIGN.md`, "Working with the system". `web/oss/src/styles/theme/palette.ts`
+  `web/DESIGN.md`, "Working with the system". `web/packages/agenta-ui/src/styles/theme/palette.ts`
   feeds only legacy generated files (`pnpm generate:tailwind-tokens` in `web`).
 
 ## Local dev loop (deploy + test)
