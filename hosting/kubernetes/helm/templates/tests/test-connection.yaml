@@ -18,7 +18,7 @@ spec:
       args:
         - |
           echo "Testing API health endpoint..."
-          wget -q --spider http://{{ include "agenta.fullname" . }}-api:{{ include "agenta.api.port" . }}/health
+          wget -q --spider http://{{ include "agenta.fullname" . }}-api:{{ include "agenta.api.port" . }}/health || exit 1
           echo "API is healthy."
     {{- end }}
     - name: test-web-mobile
@@ -27,7 +27,7 @@ spec:
       args:
         - |
           echo "Testing Web endpoint..."
-          wget -q --spider http://{{ include "agenta.fullname" . }}-web-mobile:{{ include "agenta.webMobile.port" . }}/m/__env.js
+          wget -q --spider http://{{ include "agenta.fullname" . }}-web-mobile:{{ include "agenta.webMobile.port" . }}/m/__env.js || exit 1
           echo "Web is reachable."
     {{- if $stEnabled }}
     - name: test-supertokens
@@ -36,6 +36,6 @@ spec:
       args:
         - |
           echo "Testing SuperTokens endpoint..."
-          wget -q --spider http://{{ include "agenta.fullname" . }}-supertokens:{{ include "agenta.supertokens.port" . }}/hello
+          wget -q --spider http://{{ include "agenta.fullname" . }}-supertokens:{{ include "agenta.supertokens.port" . }}/hello || exit 1
           echo "SuperTokens is healthy."
     {{- end }}
