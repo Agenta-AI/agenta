@@ -52,7 +52,9 @@ export const ChatHistoryList = ({
     else if (rows.length === 0)
         body = (
             <p className="m-0 px-2 py-1.5 text-xs text-muted-foreground">
-                {search.trim() ? t("builder.panel.noChatMatches") : (emptyText ?? t("builder.panel.noChatsYet"))}
+                {search.trim()
+                    ? t("builder.panel.noChatMatches")
+                    : (emptyText ?? t("builder.panel.noChatsYet"))}
             </p>
         )
     else

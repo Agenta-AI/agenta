@@ -32,10 +32,10 @@ import {useQuery, useQueryClient} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
 import Link from "next/link"
 
-import {useBindProjectContext} from "../context/useBindProjectContext"
 import {BuilderAskPane} from "../builder/BuilderAskPane"
 import {usePublishPageDraft} from "../builder/pageDraft"
 import {useAskBuilder} from "../builder/useAskBuilder"
+import {useBindProjectContext} from "../context/useBindProjectContext"
 import {PageLayout} from "../page-layout/PageLayout"
 import {ConfirmModalDialog} from "../settings/ConfirmModalDialog"
 import {useConfirmModal} from "../settings/useConfirmModal"
@@ -123,7 +123,11 @@ export const SkillPageScreen = ({
     const {confirmDialog: leaveDialog} = useSkillLeaveGuard(dirty, t("skills.page.discardBody"))
     usePublishPageDraft(dirty)
     const ask = useAskBuilder(
-        {kind: "skill", id: workflowId, name: baseline?.draft.name || (item ? skillTitle(item) : skillSlug)},
+        {
+            kind: "skill",
+            id: workflowId,
+            name: baseline?.draft.name || (item ? skillTitle(item) : skillSlug),
+        },
         workspaceId,
         projectId,
     )

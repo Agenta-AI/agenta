@@ -255,9 +255,9 @@ describe("the subject of a builder chat (Ask Builder)", () => {
         expect(subjectKey({kind: "agent", id: "a1", name: "A"})).toBe("a1")
         expect(subjectKey({kind: "skill", id: "s1", name: "S"})).toBe("skill:s1")
         expect(subjectKey({kind: "automations"})).toBe("automations")
-        expect(
-            pagePartKey({kind: "pick", item: {kind: "session", id: "c1", name: "Refund"}}),
-        ).toBe("pick:session:c1")
+        expect(pagePartKey({kind: "pick", item: {kind: "session", id: "c1", name: "Refund"}})).toBe(
+            "pick:session:c1",
+        )
     })
 
     it("links a chat about a skill or a list without naming an agent for it", () => {

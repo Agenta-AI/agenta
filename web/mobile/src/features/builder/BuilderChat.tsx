@@ -159,16 +159,7 @@ export const BuilderChat = ({
                 bumpLinkVersion((version) => version + 1)
             return withContextLine(context, text)
         },
-        [
-            store,
-            queryClient,
-            subject,
-            key,
-            userId,
-            projectId,
-            builderSessionId,
-            bumpLinkVersion,
-        ],
+        [store, queryClient, subject, key, userId, projectId, builderSessionId, bumpLinkVersion],
     )
 
     const header = useSessionHeader(projectId, isUnlinked ? "" : builderSessionId)
@@ -243,11 +234,7 @@ export const BuilderChat = ({
                     isUnlinked ? (
                         // The rows' text sits on the composer's edge; the hover fill hangs out.
                         <div className="px-1">
-                            <QuickActions
-                                subject={subject}
-                                onPick={fillComposer}
-                                phone={phone}
-                            />
+                            <QuickActions subject={subject} onPick={fillComposer} phone={phone} />
                         </div>
                     ) : null
                 }
@@ -301,7 +288,9 @@ export const BuilderChat = ({
                     userId={userId}
                     projectId={projectId}
                     subjectKey={key}
-                    emptyText={subject.kind === "agent" ? undefined : tAsk("builder.ask.noChatsYet")}
+                    emptyText={
+                        subject.kind === "agent" ? undefined : tAsk("builder.ask.noChatsYet")
+                    }
                     onOpen={show}
                     phone={phone}
                 />

@@ -65,7 +65,9 @@ export const ContextPicker = ({
                         ) : (
                             <>
                                 <CommandEmpty>
-                                    {options.length ? t("builder.ask.noMatches") : t("builder.ask.noItems")}
+                                    {options.length
+                                        ? t("builder.ask.noMatches")
+                                        : t("builder.ask.noItems")}
                                 </CommandEmpty>
                                 <CommandGroup heading={t(pick.heading)}>
                                     {options.map((option) => (

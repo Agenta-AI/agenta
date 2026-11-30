@@ -197,12 +197,15 @@ const isPagePart = (page: unknown): page is PagePart => {
             typeof page.session.id === "string" &&
             (page.session.name === undefined || typeof page.session.name === "string")
         )
-    if (page.kind === "pick")
+    if (page.kind === "pick") {
+        const item = page.item
         return (
-            isNamedRef(page.item) &&
-            typeof page.item.kind === "string" &&
-            ITEM_KINDS.includes(page.item.kind)
+            isRecord(item) &&
+            typeof item.kind === "string" &&
+            ITEM_KINDS.includes(item.kind) &&
+            isNamedRef(item)
         )
+    }
     if (page.kind !== "configuration" || typeof page.tab !== "string") return false
     if (page.item === undefined) return true
     return isRecord(page.item) && typeof page.item.name === "string"

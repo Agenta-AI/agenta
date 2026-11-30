@@ -13,7 +13,10 @@ import {
     type PageContext,
 } from "./pageContext"
 
-type PagedContext = {subject: BuilderSubject; page: NonNullable<PageContext["page"]>}
+interface PagedContext {
+    subject: BuilderSubject
+    page: NonNullable<PageContext["page"]>
+}
 
 /** The context of a message sent with a page part; a message sent with the chip removed has none. */
 const pagedContextOf = (message: UIMessage): PagedContext | null => {

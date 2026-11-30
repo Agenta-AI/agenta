@@ -19,8 +19,7 @@ export const useAskBuilder = (subject: BuilderSubject, workspaceId: string, proj
     const [openKey, setOpenKey] = useAtom(builderAskOpenAtom)
     const open = openKey === key
     const setOpen = useCallback(
-        (next: boolean) =>
-            setOpenKey((current) => (next ? key : current === key ? null : current)),
+        (next: boolean) => setOpenKey((current) => (next ? key : current === key ? null : current)),
         [key, setOpenKey],
     )
     // Only an open from the button or menu row takes the focus (FORM-03).

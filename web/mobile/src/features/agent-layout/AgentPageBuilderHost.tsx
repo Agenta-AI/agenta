@@ -14,7 +14,7 @@ import {
     type PanelContent,
 } from "./agentPanelState"
 
-const NO_WIDEN = () => {}
+const NO_WIDEN = () => undefined
 
 /** Builder only: an agent page has no Files and no Configuration panel. */
 const AVAILABLE: Record<PanelContent, boolean> = {
