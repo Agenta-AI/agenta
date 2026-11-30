@@ -102,24 +102,38 @@ const TAG =
  */
 export function mdxToMarkdown(source, ctx) {
   const parts = splitFences(stripFrontMatter(source));
-  const out = parts.map((part) => (part.code ? part.value : cleanText(part.value, ctx)));
+  // Whitespace is tidied in text parts only: code keeps every space and line.
+  const out = parts.map((part) =>
+    part.code
+      ? part.value
+      : cleanText(part.value, ctx)
+          .replace(/[ \t]+$/gm, "")
+          .replace(/\n{3,}/g, "\n\n")
+          .replace(/^\n+|\n+$/g, ""),
+  );
   return out
-    .join("\n")
-    .replace(/[ \t]+$/gm, "")
-    .replace(/\n{3,}/g, "\n\n")
+    .filter((part) => part !== "")
+    .join("\n\n")
     .trim();
 }
 
 function cleanText(input, ctx) {
   let text = stripModuleStatements(input);
-  text = text.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/<!--[\s\S]*?-->/g, "");
 
-  // Keep inline code as it is: `<key>` in backticks is text, not a tag.
+  // Keep inline code as it is: `<key>` or `<!-- x -->` in backticks is text.
   const spans = [];
   text = text.replace(/`[^`\n]+`/g, (span) => {
     spans.push(span);
     return `\u0000${spans.length - 1}\u0000`;
   });
+
+  // Repeat until nothing changes, so a removal cannot join two halves into a
+  // new comment.
+  let previous;
+  do {
+    previous = text;
+    text = text.replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/<!--[\s\S]*?-->/g, "");
+  } while (text !== previous);
 
   text = text.replace(TAG, (tag, rawName) => {
     const name = rawName.toLowerCase();
@@ -201,6 +215,14 @@ function objectOf(schema) {
   return null;
 }
 
+/** The object schemas of a field that can hold one of several objects. */
+function objectAlternatives(schema) {
+  if (!schema || typeof schema !== "object") return [];
+  const variants = (schema.anyOf || schema.oneOf || []).filter((v) => v?.type !== "null");
+  if (variants.length < 2) return schema.type === "array" ? objectAlternatives(schema.items) : [];
+  return variants.map(objectOf).filter(Boolean);
+}
+
 function oneLine(text) {
   return String(text).replace(/\s+/g, " ").trim();
 }
@@ -227,9 +249,20 @@ export function renderFields(schema, { maxDepth = 3, maxLines = 120 } = {}) {
       if (field?.default !== undefined && field.default !== null) line += ` Default: \`${JSON.stringify(field.default)}\`.`;
       lines.push(line);
       const child = objectOf(field);
+      const alternatives = child ? [] : objectAlternatives(field);
       if (child) {
         if (depth + 1 < maxDepth) walk(child, depth + 1);
         else if (Object.keys(child.properties).length) truncated = true;
+      } else if (alternatives.length) {
+        if (depth + 1 >= maxDepth) {
+          truncated = true;
+          continue;
+        }
+        alternatives.forEach((alternative, index) => {
+          if (lines.length >= maxLines) return;
+          lines.push(`${"  ".repeat(depth + 1)}- One of, option ${index + 1}${alternative.title ? ` (${alternative.title})` : ""}:`);
+          walk(alternative, depth + 2);
+        });
       }
     }
   };

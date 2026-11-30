@@ -108,6 +108,38 @@ test("renders schema fields with types, required and nullable flags", () => {
   );
 });
 
+test("lists the fields of each object alternative in anyOf", () => {
+  const schema = {
+    properties: {
+      data: {
+        anyOf: [
+          { title: "ApiKey", properties: { key: { type: "string" } } },
+          { title: "Oauth", properties: { token: { type: "string" } } },
+        ],
+      },
+    },
+  };
+  assert.equal(
+    renderFields(schema),
+    [
+      "- `data` (object)",
+      "  - One of, option 1 (ApiKey):",
+      "    - `key` (string)",
+      "  - One of, option 2 (Oauth):",
+      "    - `token` (string)",
+    ].join("\n"),
+  );
+});
+
+test("keeps whitespace in code and comment text in inline code", () => {
+  const source = ["Use `<!-- keep -->` here.", "", "```python", 'x = """a', "", "", "", 'b"""  ', "```"].join("\n");
+  assert.equal(mdxToMarkdown(source, ctx), source);
+});
+
+test("removes nested comment fragments completely", () => {
+  assert.equal(mdxToMarkdown("a <!<!-- x -->-- y --> b", ctx), "a  b");
+});
+
 test("builds an API page from the MDX and the schema files", () => {
   const source = [
     "---",
