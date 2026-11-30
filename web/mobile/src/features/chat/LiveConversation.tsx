@@ -1454,9 +1454,10 @@ export const LiveConversation = ({
                                 }
                             />
                         )}
-                        {belowComposer}
+                        {/* On the composer's column, in a pane or across a full page. */}
+                        {belowComposer ? <ContentRail>{belowComposer}</ContentRail> : null}
                         {newChat && newChatFooter ? (
-                            <div className="mt-auto">{newChatFooter}</div>
+                            <ContentRail className="mt-auto">{newChatFooter}</ContentRail>
                         ) : null}
                     </div>
                 }

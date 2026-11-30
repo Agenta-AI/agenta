@@ -13,7 +13,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {ArrowsOutSimple, CaretDown, CaretLeft, Plus, X} from "@phosphor-icons/react"
+import {ArrowsInSimple, ArrowsOutSimple, CaretDown, CaretLeft, Plus, X} from "@phosphor-icons/react"
 import Link from "next/link"
 
 import {cn} from "@/lib/utils"
@@ -42,6 +42,7 @@ export const BuilderHeader = ({
     onOpenHistory,
     onNewChat,
     openInBuilderHref,
+    expand,
     onClose,
     phone = false,
     backTitle,
@@ -56,6 +57,8 @@ export const BuilderHeader = ({
     onNewChat: () => void
     /** Null while the panel picks the chat. */
     openInBuilderHref: string | null
+    /** Fills the page with the pane in place of the link to the builder page. */
+    expand?: {full: boolean; onToggle: () => void}
     onClose: () => void
     /** The builder covers a phone screen: the phone header, with 44 px controls. */
     phone?: boolean
@@ -154,7 +157,33 @@ export const BuilderHeader = ({
                 <div className="flex min-w-0 flex-1">{titleMenu}</div>
             )}
             {iconButton(t("builder.panel.newChat"), <Plus aria-hidden />, onNewChat)}
-            {openInBuilderHref ? (
+            {expand ? (
+                <SimpleTooltip
+                    title={
+                        expand.full ? t("builder.panel.exitFull") : t("builder.panel.expandFull")
+                    }
+                >
+                    <Button
+                        variant="ghost"
+                        size="icon-compact"
+                        className="shrink-0"
+                        aria-label={
+                            expand.full
+                                ? t("builder.panel.exitFull")
+                                : t("builder.panel.expandFull")
+                        }
+                        aria-pressed={expand.full}
+                        onClick={expand.onToggle}
+                        data-testid="builder-expand-full"
+                    >
+                        {expand.full ? (
+                            <ArrowsInSimple aria-hidden />
+                        ) : (
+                            <ArrowsOutSimple aria-hidden />
+                        )}
+                    </Button>
+                </SimpleTooltip>
+            ) : openInBuilderHref ? (
                 <SimpleTooltip title={t("builder.panel.openInBuilder")}>
                     <Button
                         asChild

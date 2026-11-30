@@ -70,6 +70,7 @@ export const BuilderChat = ({
     projectId,
     userId,
     onClose,
+    expand,
     phone = false,
     autoFocus = false,
 }: BuilderPanelProps & {userId: string}) => {
@@ -280,6 +281,7 @@ export const BuilderChat = ({
                         : null
                 }
                 onClose={onClose}
+                expand={expand}
                 phone={phone}
                 backTitle={onSessionPage ? tPhone("agentLayout.phone.session") : undefined}
             />

@@ -64,6 +64,14 @@ export const AgentPanelFrame = ({
     const tControls = useT(uiControlsCatalog)
     // While the pane grows or shrinks its content keeps the settled width, so nothing reflows.
     const [animating, setAnimating] = useState(false)
+    // Leaving the full page settles in place: the open animation would grow the width from zero.
+    const [prevMode, setPrevMode] = useState(mode)
+    const [unfull, setUnfull] = useState(false)
+    if (prevMode !== mode) {
+        setPrevMode(mode)
+        setUnfull(prevMode === "full" && open)
+    }
+    if (!open && unfull) setUnfull(false)
     const clamp = (value: number) =>
         resize ? Math.min(resize.max, Math.max(resize.min, value)) : value
     // Beside the page the panel may draw narrower than `width` (the page keeps its column), and
@@ -180,6 +188,7 @@ export const AgentPanelFrame = ({
                 data-state={open ? "open" : "closed"}
                 data-mode={mode}
                 data-animating={animating || undefined}
+                data-unfull={unfull || undefined}
                 onAnimationStart={(event) => {
                     if (event.target === event.currentTarget) setAnimating(true)
                 }}
