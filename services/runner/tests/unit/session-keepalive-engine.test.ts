@@ -30,6 +30,11 @@ interface FakeOptions {
   stopReasons?: string[];
   /** 1-based prompt numbers that throw, as a provider failure does. */
   failingPrompts?: number[];
+  /**
+   * Deliver one more text chunk this many ms AFTER the prompt resolves, as the SSE stream can
+   * when it lags behind the prompt's POST response.
+   */
+  lateChunkMs?: number;
 }
 
 /** One fake otel run per createOtel call, recording which updates it handled. */
@@ -37,6 +42,8 @@ interface FakeRun {
   id: number;
   handled: unknown[];
   emitted: AgentEvent[];
+  /** How many updates the run had handled when the turn finished it. */
+  handledAtFinish?: number;
 }
 
 function fakeHarness(options: FakeOptions = {}) {
@@ -79,6 +86,18 @@ function fakeHarness(options: FakeOptions = {}) {
       calls.promptCount += 1;
       if (options.failingPrompts?.includes(calls.promptCount))
         throw new Error("provider refused the turn");
+      if (options.lateChunkMs !== undefined) {
+        captured.onEvent?.(
+          updateEvent({ sessionUpdate: "agent_message_chunk", text: "head" }),
+        );
+        setTimeout(
+          () =>
+            captured.onEvent?.(
+              updateEvent({ sessionUpdate: "agent_message_chunk", text: " tail" }),
+            ),
+          options.lateChunkMs,
+        );
+      }
       return {
         stopReason: options.stopReasons?.[calls.promptCount - 1] ?? "complete",
         usage: { inputTokens: 1, outputTokens: 1 },
@@ -119,6 +138,7 @@ function fakeHarness(options: FakeOptions = {}) {
       },
       setUsage() {},
       finish() {
+        run.handledAtFinish ??= run.handled.length;
         return "assistant output";
       },
       recordError() {},
@@ -597,6 +617,32 @@ describe("turn-start write conflict (409)", () => {
     assert.equal(next.ok, true);
     assert.deepEqual(calls.startedTurnIndexes, [0, 1]);
     assert.deepEqual(calls.completedTurnIndexes, [1], "the failed row stays open");
+    await acquired.env.destroy();
+  });
+});
+
+describe("trailing updates after the prompt response", () => {
+  it("a text chunk that lands after the prompt resolves still reaches the turn before it finishes", async () => {
+    const { calls, deps } = fakeHarness({
+      stopReasons: ["end_turn"],
+      lateChunkMs: 50,
+    });
+    const acquired = await acquireEnvironment(request, deps);
+    assert.equal(acquired.ok, true);
+    if (!acquired.ok) return;
+    const result = await runTurn(acquired.env, request, undefined, undefined, {});
+    assert.equal(result.ok, true);
+    const run = calls.runs[0];
+    assert.deepEqual(
+      run.handled.map((u: any) => u.text),
+      ["head", " tail"],
+      "both chunks reached the turn's run",
+    );
+    assert.equal(
+      run.handledAtFinish,
+      2,
+      "the run was finished only after the late chunk arrived",
+    );
     await acquired.env.destroy();
   });
 });
