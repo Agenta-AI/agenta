@@ -146,6 +146,25 @@ describe("legacy desktop URLs at /legacy", () => {
         }
     })
 
+    it("sends a page /m does not have to its nearest parent, never the /m root", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+        try {
+            for (const [path, location] of [
+                ["/w/ws1/p/pr1/evaluations/results/compare?ids=a", "/m/w/ws1/p/pr1/evaluations"],
+                ["/w/ws1/p/pr1/agents/archived", "/m/w/ws1/p/pr1/agents"],
+                // The project root opens its apps list in `/m`.
+                ["/w/ws1/p/pr1/agenta-channel", "/m/w/ws1/p/pr1/apps"],
+                ["/w/ws1/p/pr1/playground", "/m/w/ws1/p/pr1/apps"],
+            ]) {
+                const res = legacy(path)
+                expect(res.status).toBe(307)
+                expect(new URL(res.headers.get("location")!).pathname).toBe(location)
+            }
+        } finally {
+            warn.mockRestore()
+        }
+    })
+
     it("does not log a path it maps", () => {
         const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
         try {

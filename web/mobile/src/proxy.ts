@@ -40,17 +40,35 @@ export function proxy(request: NextRequest) {
     return response
 }
 
+/**
+ * The `/m` page for a desktop path with no exact match: the nearest parent `/m` has, so an
+ * evaluation comparison opens the evaluations list and an unknown project page the project home.
+ * Null when nothing up the path matches.
+ */
+function nearestMobileRoute(desktopPath: string, options: {developerViews: boolean}) {
+    const segments = desktopPath.split("/").filter(Boolean)
+    // `/w/<ws>/p/<project>` is the shortest path worth trying; above it is the `/m` root.
+    while (segments.length > 4) {
+        segments.pop()
+        const route = mobileRouteFor(`/${segments.join("/")}`, "", options)
+        if (route) return route
+    }
+    return null
+}
+
 /** Desktop links open in every browser, so the developer views count as on (`/m` gates them). */
 function legacyRedirect(request: NextRequest, pathname: string) {
     const desktopPath = pathname.slice("/legacy".length) || "/"
     const {search} = request.nextUrl
     const options = {developerViews: true}
-    if (!mobileRouteFor(desktopPath, search, options)) {
+    let target = mobileRouteFor(desktopPath, search, options)
+    if (!target) {
+        target = desktopPath.startsWith("/w/") ? nearestMobileRoute(desktopPath, options) : null
         // The path only: a query can carry tokens and emails.
-        console.warn(`[legacy] no /m page for ${desktopPath}, sent to the /m root`)
+        console.warn(`[legacy] no /m page for ${desktopPath}, sent to ${target ?? "the /m root"}`)
     }
     return NextResponse.redirect(
-        new URL(mapDesktopToMobile(desktopPath, search, options), request.url),
+        new URL(target ?? mapDesktopToMobile(desktopPath, search, options), request.url),
         307,
     )
 }
