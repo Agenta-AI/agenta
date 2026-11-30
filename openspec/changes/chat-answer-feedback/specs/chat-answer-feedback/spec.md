@@ -106,12 +106,17 @@ When a chat opens, the chat SHALL show each answer's thumb filled as the person 
 
 ### Requirement: A read route for one's own feedback on a session
 
-The API SHALL offer `POST /sessions/{session_id}/feedback/query`, which returns the annotations on that session whose author is the caller, SHALL allow it to every caller who can view the session, and SHALL NOT require `VIEW_SPANS` (decided on 26 November 2026).
+The API SHALL offer `POST /sessions/feedback/query` with the body `{session_id}`, which returns `{count, traces}` with every `chat-feedback` annotation of scope `turn` on that session whose author is the caller, SHALL allow it to every caller who can view the session, and SHALL NOT require `VIEW_SPANS` (decided on 26 November 2026).
 
 #### Scenario: The owner of the chat
 
 - **WHEN** Lea, a `member`, calls the route for her own builder chat
-- **THEN** the answer lists her feedback on that session with the trace id, turn id, rating and comment of each
+- **THEN** the answer lists her chat feedback on that session, each in the same annotation shape that `POST /simple/traces/query` returns
+
+#### Scenario: Another annotation by the same person
+
+- **WHEN** Lea also scored turn 3 with the evaluator `quality-rating` in the trace drawer
+- **THEN** the route does not return that annotation, so the chat never shows it as a thumb
 
 #### Scenario: A person without access
 
@@ -138,7 +143,7 @@ The platform SHALL NOT add the feedback to the agent's conversation or context, 
 
 ### Requirement: One query returns all feedback of a session
 
-`POST /tracing/spans/query` with the conditions `session_id is <id>` and `attributes ag.annotation exists` SHALL return every annotation about that session, including chat feedback, and no span of the run itself.
+`POST /tracing/spans/query` with the conditions `session_id is <id>` and `attributes ag.annotation exists` SHALL return every annotation about that session, including chat feedback, and no span of the run itself, page by page through the existing `windowing` cursor.
 
 #### Scenario: The test bench loads a conversation
 

@@ -155,7 +155,8 @@ Choices in this shape:
 
 - `rating` is a word, not a number, so a reader needs no table to know that `0` means bad. The bench can map it to a score.
 - `comment` is always sent, empty when there is none, so the evaluator schema that the platform infers from the first feedback always has both fields.
-- The evaluator slug is `chat-feedback` for every agent, so one filter finds chat feedback in any project. The platform creates it on the first feedback, as it does today for any new slug. It then shows in the project's evaluator list, like evaluators made from the trace drawer.
+- The evaluator slug is `chat-feedback` for every agent, so one filter finds chat feedback in any project. The platform creates it on the first feedback, as it does today for any new slug. It then shows in the project's evaluator list under the name `chat-feedback`, because the platform uses the slug as the name of an evaluator it creates this way.
+- Every project already has the human evaluator `quality-rating` ("Rate the quality of responses with a simple thumbs up or down", `api/oss/src/core/evaluators/defaults.py:73-78`). The chat does not use it, because its output schema allows only `approved` and refuses other fields (`additionalProperties: false`, `sdks/python/agenta/sdk/engines/running/utils.py:141-157`), so it cannot hold the comment. People also edit or delete that evaluator in their project. A separate evaluator keeps chat feedback in one known shape. The bench maps `rating: good` to `approved: true` when it needs one vocabulary.
 - No comment length limit is added. The route has none today.
 
 ### D5. One feedback per person per answer (Proposed)
@@ -185,9 +186,26 @@ To show a filled thumb after a reload, the chat must read the person's earlier f
 | Option | What happens | Trade-off |
 |---|---|---|
 | 1. No new read | Roles that can read spans see their thumbs after a reload, through the existing span query. A member sees empty thumbs after a reload. | No backend work. A member may rate the same answer again and create a second record, and cannot change or remove the first. |
-| **2. One small read route** | `POST /sessions/{session_id}/feedback/query` returns the caller's own annotations on that session (`author.user_id` equals the caller), checked by access to the session, not by `VIEW_SPANS`. Every role sees its own thumbs. | One new route, about 80 lines with tests. It reveals nothing new: only records the caller wrote, on a session the caller can open. |
+| **2. One small read route** | `POST /sessions/feedback/query` returns the caller's own chat feedback on one session, checked by access to the session, not by `VIEW_SPANS`. Every role sees its own thumbs. | One new route, about 80 lines with tests. It reveals nothing new: only records the caller wrote, on a session the caller can open. |
 
 Decided: Option 2. His words: "alright with me but the design being built should show what it looks exactly lilke". Members are the people who use the builder most, and a thumb that forgets the click looks broken and creates duplicate records for the bench.
+
+The route follows the shape of the other session query routes (`POST /sessions/turns/query`, `POST /sessions/mounts/query`): the session id goes in the body, and the answer has a count and a named list.
+
+```json
+POST /sessions/feedback/query
+{"session_id": "4f0c2a1e-7b7d-4c55-9d0e-2b8f3f1a9c10"}
+
+200
+{"count": 1,
+ "traces": [{"trace_id": "7c1d...", "data": {"outputs": {"rating": "bad", "comment": "I asked for one tool, not three."}},
+             "references": {"evaluator": {"slug": "chat-feedback", "id": "..."}}, "links": {"subject": {"trace_id": "...", "span_id": "..."}},
+             "origin": "human", "kind": "adhoc", "channel": "web", "created_at": "2026-11-26T17:04:14Z", "turn_id": "9a8e6c2d-..."}]}
+```
+
+- It selects only annotations with the evaluator `chat-feedback`, scope `turn`, the given session, and the caller as author. A trace drawer annotation by the same person on the same turn is not returned, so the chat never shows it as a thumb and never edits it.
+- Each item has the annotation shape that `POST /simple/traces/query` returns today, so the web app parses it with its existing annotation parser, plus the `turn_id`, which that shape does not carry. The chat keys its state by `turn_id`.
+- The service reads every page of the span query, so the chat gets all of the caller's feedback on the session in one answer. One person's chat feedback on one session is at most one record per turn.
 
 ### D8. Who else sees the feedback (Decided on 26 November 2026: Option 1)
 
@@ -225,6 +243,7 @@ POST /tracing/spans/query
 - For one turn, add `{"field": "turn_id", "operator": "is", "value": "<turn id>"}`.
 - The answer is a list of raw spans, not annotation objects. The bench reads `attributes.ag` for the fields of D4.
 - The bench's credential needs `VIEW_SPANS` in the project, so any role except `member`.
+- The route returns one page at a time (100 spans by default, `api/oss/src/apis/fastapi/tracing/router.py:342`) and a `windowing` cursor while more pages remain. The bench sends the cursor back until no cursor comes back, as `queryAnnotationsByInvocationLink` in the web app does today.
 - A deleted feedback is gone from the result. An edited feedback appears once, with its latest values.
 
 ### D11. Dependency on `annotation-model` (Proposed)

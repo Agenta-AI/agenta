@@ -5,17 +5,17 @@
 
 ## 1. API: read route for one's own feedback
 
-- [ ] 1.1 Add `POST /sessions/{session_id}/feedback/query` to the sessions router. Check access with the existing session view check (`api/oss/src/apis/fastapi/sharing/utils.py:167-179`), not with `VIEW_SPANS`.
-- [ ] 1.2 In the service, query spans with `session_id is <id>`, `ag.annotation exists` and `ag.annotation.author.user_id is <caller>`. Return a list of `{trace_id, turn_id, rating, comment, created_at}` read from `ag.data.outputs` and `ag.turn.id`.
-- [ ] 1.3 Tests: the owner of a private chat with the role `member` gets their feedback; another member without access gets the same answer as other session routes; feedback of another author is not returned.
+- [ ] 1.1 Add `POST /sessions/feedback/query` (operation id `query_session_feedback`, body `{session_id}`) to the sessions router, next to the other session query routes. Check access with the existing session view check (`api/oss/src/apis/fastapi/sharing/utils.py:167-179`), not with `VIEW_SPANS`.
+- [ ] 1.2 In the service, query spans with `session_id is <id>`, `ag.annotation.scope is turn`, `ag.annotation.author.user_id is <caller>` and `ag.references.evaluator.slug is chat-feedback`, and read every page. Return `{count, traces}`, each item in the annotation shape of `POST /simple/traces/query` plus `turn_id` (design D7).
+- [ ] 1.3 Tests: the owner of a private chat with the role `member` gets their feedback; another member without access gets the same answer as other session routes; feedback of another author is not returned; an annotation of another evaluator by the same author on the same turn is not returned.
 - [ ] 1.4 Regenerate the TypeScript client if the web app uses the generated client for sessions routes; else add a typed helper next to the annotation helpers.
 - [ ] 1.5 Run `ruff format` and `ruff check --fix` in `api`.
 
 ## 2. Web: the control (can run in parallel with section 1)
 
 - [ ] 2.1 In `web/packages/agenta-entities/src/annotation/api/api.ts`, add helpers to create, edit and delete chat feedback through `/simple/traces` with the request of design D4, and to read the session's own feedback (route of 1.1).
-- [ ] 2.2 Add one state module in `@agenta/chat` that holds the feedback of the open session by turn id (a Jotai atom family keyed by session id), loaded once when the chat opens and updated on each click. Keep it outside the render path of the transcript, so the chat does not render again on each change.
-- [ ] 2.3 In `web/mobile/src/features/chat/TurnRow.tsx`, compute the turn id of each answer: the `metadata.turnId` of the turn's user message; during a live run, the answer's `metadata.turnId` only when the turn had no approval resume. Check both cases in a running app, including a builder turn with an approval.
+- [ ] 2.2 Add one function `getSessionTurnId(turn)` in `@agenta/chat` that applies the turn id rule of design D2, and one state module in `@agenta/chat` that holds the feedback of the open session by turn id (a Jotai atom family keyed by session id), loaded once when the chat opens and updated on each click. Keep it outside the render path of the transcript, so the chat does not render again on each change.
+- [ ] 2.3 In `web/mobile/src/features/chat/TurnRow.tsx`, get the turn id of each answer from `getSessionTurnId` (task 2.2): the `metadata.turnId` of the turn's user message; during a live run, the answer's `metadata.turnId` only when the turn had no approval resume. Check both cases in a running app, including a builder turn with an approval.
 - [ ] 2.4 In `web/packages/agenta-chat/src/components/TurnFooter.tsx`, add the thumbs (`ThumbsUp`, `ThumbsDown` from Phosphor) and the comment box (`Popover` and `AutosizeTextarea` from `@agenta/ui/ui`), shown when the parent passes a feedback handler. Behavior as in design D5 and D6.
 - [ ] 2.5 Pass the handler from `TurnRow` for every agent chat, with no condition on the agent (decided on 30 November 2026). Check that the read-only chat screen (`web/mobile/src/features/chat/ChatScreen.tsx`) and the builder chat both show it.
 - [ ] 2.6 Add the new text ("Good answer", "Bad answer", "Want to say why? (optional)", "Send", "Skip", "Could not save your feedback. Try again.") to `web/packages/agenta-i18n/locales/en` and the six other languages.
