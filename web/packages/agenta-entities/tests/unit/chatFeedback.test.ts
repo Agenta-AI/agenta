@@ -22,12 +22,15 @@ vi.mock("@agenta/sdk/resources", () => ({
 }))
 
 import {
+    createChatFeedback,
     deleteChatFeedback,
     editChatFeedback,
     querySessionChatFeedback,
 } from "../../src/annotation/api/api"
 import type {Annotation} from "../../src/annotation/core"
 import {
+    refetchSessionChatFeedbackAtom,
+    sessionChatFeedbackLoadFailedAtomFamily,
     sessionChatFeedbackRecordsAtomFamily,
     setSessionChatFeedbackRecordAtom,
     sessionChatFeedbackQueryKey,
@@ -56,7 +59,75 @@ afterEach(() => {
     vi.restoreAllMocks()
 })
 
+// The answer of `POST /simple/traces/` to the chat's request (`links: []`), from the live API.
+const createdResponse = {
+    count: 1,
+    trace: {
+        span_id: "a272073758391b82",
+        trace_id: "7a3668f0574c4cb89e49f9c089d47dc2",
+        origin: "human",
+        kind: "adhoc",
+        channel: "web",
+        data: {outputs: {rating: "bad", comment: ""}},
+        references: {
+            evaluator: {slug: "chat-feedback", id: "01a22cbb-8267-7993-8451-9c03b42b31b9"},
+            evaluator_variant: {slug: "0f96624bf5d5", id: "01a22cbb-826c-78b2-bfbf-12ba70413769"},
+            evaluator_revision: {
+                version: "1",
+                slug: "a9254fcf91a1",
+                id: "01a22cbb-828c-7913-b192-0f31a2f7317a",
+            },
+        },
+        links: [
+            {
+                span_id: "1144a005619f4da5",
+                trace_id: "ef5bebf6ef5e960cc42104245fdce0cf",
+                attributes: {key: "subject"},
+            },
+        ],
+    },
+}
+
+describe("createChatFeedback", () => {
+    it("reads the server's subject link list as the keyed links map", async () => {
+        fern.createSimpleTrace.mockResolvedValue(createdResponse)
+        const created = await createChatFeedback({
+            projectId: "p",
+            sessionId: "s",
+            turnId: "turn-1",
+            value: {rating: "bad", comment: ""},
+        })
+        expect(created.trace_id).toBe("7a3668f0574c4cb89e49f9c089d47dc2")
+        expect(created.links?.subject).toEqual({
+            span_id: "1144a005619f4da5",
+            trace_id: "ef5bebf6ef5e960cc42104245fdce0cf",
+            attributes: {key: "subject"},
+        })
+        expect(fern.createSimpleTrace.mock.calls[0][0].trace.links).toEqual([])
+    })
+})
+
 describe("editChatFeedback", () => {
+    it("sends reference versions back as strings, as the API takes them", async () => {
+        fern.createSimpleTrace.mockResolvedValue(createdResponse)
+        const created = await createChatFeedback({
+            projectId: "p",
+            sessionId: "s",
+            turnId: "turn-1",
+            value: {rating: "bad", comment: ""},
+        })
+        fern.editSimpleTrace.mockResolvedValue({...createdResponse, links: undefined})
+        await editChatFeedback({
+            projectId: "p",
+            annotation: created,
+            value: {rating: "bad", comment: "One tool."},
+        })
+        const sent = fern.editSimpleTrace.mock.calls[0][0].trace
+        expect(sent.references.evaluator_revision.version).toBe("1")
+        expect(sent.references.evaluator).toEqual(createdResponse.trace.references.evaluator)
+        expect(sent.links.subject.span_id).toBe("1144a005619f4da5")
+    })
+
     it("throws when the response does not parse", async () => {
         vi.spyOn(console, "error").mockImplementation(() => {})
         vi.spyOn(console, "warn").mockImplementation(() => {})
@@ -115,14 +186,13 @@ describe("deleteChatFeedback", () => {
         expect(fern.deleteSimpleTrace).toHaveBeenCalledTimes(2)
     })
 
-    it("throws when the record never shows up", async () => {
+    it("treats a record that never shows up as already gone", async () => {
         vi.useFakeTimers()
         fern.deleteSimpleTrace.mockResolvedValue({count: 0, link: null})
-        const failed = expect(deleteChatFeedback({projectId: "p", traceId: "x"})).rejects.toThrow(
-            "not stored",
-        )
+        const deleting = deleteChatFeedback({projectId: "p", traceId: "x"})
         await vi.runAllTimersAsync()
-        await failed
+        await expect(deleting).resolves.toBeUndefined()
+        expect(fern.deleteSimpleTrace).toHaveBeenCalledTimes(5)
     })
 })
 
@@ -141,6 +211,23 @@ describe("querySessionChatFeedback", () => {
         vi.spyOn(console, "error").mockImplementation(() => {})
         vi.spyOn(console, "warn").mockImplementation(() => {})
         fern.querySessionFeedback.mockResolvedValue({annotations: "nope"})
+        await expect(querySessionChatFeedback({projectId: "p", sessionId: "s"})).rejects.toThrow()
+    })
+
+    it("throws on an invalid item instead of dropping it", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {})
+        vi.spyOn(console, "warn").mockImplementation(() => {})
+        fern.querySessionFeedback.mockResolvedValue({
+            count: 2,
+            annotations: [saved, {trace_id: "x", data: {}}],
+        })
+        await expect(querySessionChatFeedback({projectId: "p", sessionId: "s"})).rejects.toThrow()
+    })
+
+    it("throws when the answer has no annotations list", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {})
+        vi.spyOn(console, "warn").mockImplementation(() => {})
+        fern.querySessionFeedback.mockResolvedValue({count: 0})
         await expect(querySessionChatFeedback({projectId: "p", sessionId: "s"})).rejects.toThrow()
     })
 })
@@ -165,6 +252,27 @@ describe("session chat feedback records", () => {
         store.sub(records, () => {})
         await vi.waitFor(() => expect(logged).toHaveBeenCalled())
         expect(store.get(records)).toBeNull()
+    })
+
+    it("reports a failed load and loads again on request", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {})
+        // The query tries once more before it fails; the third read succeeds.
+        let reads = 0
+        fern.querySessionFeedback.mockImplementation(async ({session_id}) => {
+            if (session_id !== "session-reload") throw new Error("500")
+            reads += 1
+            if (reads <= 2) throw new Error("500")
+            return {annotations: [saved]}
+        })
+        const {store} = makeStore()
+        const records = sessionChatFeedbackRecordsAtomFamily("session-reload")
+        const failed = sessionChatFeedbackLoadFailedAtomFamily("session-reload")
+        store.sub(records, () => {})
+        store.sub(failed, () => {})
+        await vi.waitFor(() => expect(store.get(failed)).toBe(true), {timeout: 3000})
+        store.set(refetchSessionChatFeedbackAtom, "session-reload")
+        await vi.waitFor(() => expect(store.get(records)?.["turn-1"]?.trace_id).toBe("fb-trace"))
+        expect(store.get(failed)).toBe(false)
     })
 
     it("keys the records by user, so the next person never sees the last one's", async () => {

@@ -204,7 +204,7 @@ POST /sessions/feedback/query
 ```
 
 - It selects only annotations with the evaluator `chat-feedback`, scope `turn`, the given session, and the caller as author. A trace drawer annotation by the same person on the same turn is not returned, so the chat never shows it as a thumb and never edits it.
-- Each item has the annotation shape that `POST /simple/traces/query` returns today, with the annotation's own `trace_id` and `span_id`, plus the `turn_id`, which that shape does not carry yet. The web app's shared annotation schema (`web/packages/agenta-entities/src/annotation/core/schema.ts`) gets an optional `turn_id`, so the existing parser `parseAnnotationTraces` keeps it. The chat keys its state by `turn_id`. The `span_id` inside `links.subject` is the judged span, not the annotation's id.
+- Each item has the annotation shape that `POST /simple/traces/query` returns today, with the annotation's own `trace_id` and `span_id`, plus the `turn_id`, which that shape does not carry yet. The web app's shared annotation schema (`web/packages/agenta-entities/src/annotation/core/schema.ts`) gets an optional `turn_id`. The chat validates the whole answer with that schema: an invalid item fails the read, so the thumbs stay disabled instead of showing "no feedback". The chat keys its state by `turn_id`. The `span_id` inside `links.subject` is the judged span, not the annotation's id.
 - The service reads every page of the span query, so the chat gets all of the caller's feedback on the session in one answer. One person's chat feedback on one session is at most one record per turn.
 
 ### D8. Who else sees the feedback (Decided on 26 November 2026: Option 1)

@@ -337,12 +337,24 @@ export interface ChatFeedbackValue {
 }
 
 const sessionFeedbackResponseSchema = z.object({
-    annotations: z.array(z.unknown()).optional().default([]),
+    annotations: z.array(annotationSchema),
 })
 
 const simpleTraceLinkResponseSchema = z.object({
     count: z.number().optional().default(0),
 })
+
+/** The references as the API takes them: the schema reads `version` as a number, the API wants a string. */
+const toApiReferences = (references: Annotation["references"]) =>
+    references &&
+    (Object.fromEntries(
+        Object.entries(references).map(([key, reference]) => [
+            key,
+            reference?.version === undefined
+                ? reference
+                : {...reference, version: String(reference.version)},
+        ]),
+    ) as AgentaApi.SimpleTraceEdit["references"])
 
 const chatFeedbackOutputs = ({rating, comment}: ChatFeedbackValue) => ({rating, comment})
 
@@ -353,16 +365,16 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /**
  * A create is queued before it reaches storage, and until then an edit or a delete of that
- * trace finds nothing and answers `count: 0`. Try again for a short while, then fail.
+ * trace finds nothing and answers `count: 0`. Try again for a short while; null when it never shows.
  */
-async function retryUntilStored<T>(label: string, attempt: () => Promise<T | null>): Promise<T> {
+async function retryUntilStored<T>(attempt: () => Promise<T | null>): Promise<T | null> {
     for (const delay of [...CHAT_FEEDBACK_STORE_WAITS_MS, null]) {
         const result = await attempt()
         if (result !== null) return result
         if (delay === null) break
         await wait(delay)
     }
-    throw new Error(`${label}: the feedback is not stored`)
+    return null
 }
 
 /** Save feedback on one session turn (`POST /simple/traces/`, turn scope). Throws on failure. */
@@ -414,11 +426,11 @@ export async function editChatFeedback({
 }): Promise<Annotation> {
     const trace: AgentaApi.SimpleTraceEdit = {
         data: {outputs: chatFeedbackOutputs(value)},
-        references: annotation.references as AgentaApi.SimpleTraceEdit["references"],
+        references: toApiReferences(annotation.references),
         links: (annotation.links ?? []) as AgentaApi.SimpleTraceEdit["links"],
         ...(annotation.meta ? {meta: annotation.meta as AgentaApi.SimpleTraceEdit["meta"]} : {}),
     }
-    const edited = await retryUntilStored("editChatFeedback", async () => {
+    const edited = await retryUntilStored(async () => {
         const response = await getTracesClient().editSimpleTrace(
             {trace_id: annotation.trace_id, trace},
             {queryParams: {project_id: projectId}},
@@ -431,6 +443,7 @@ export async function editChatFeedback({
         if (!parsed) throw new Error("editChatFeedback: the response does not parse")
         return parsed.trace ?? null
     })
+    if (!edited) throw new Error("editChatFeedback: the feedback is not stored")
     return {
         ...annotation,
         ...edited,
@@ -439,7 +452,10 @@ export async function editChatFeedback({
     }
 }
 
-/** Remove a saved chat feedback (`DELETE /simple/traces/{trace_id}`). Throws on failure. */
+/**
+ * Remove a saved chat feedback (`DELETE /simple/traces/{trace_id}`). A record that never shows
+ * is already gone. Throws on failure.
+ */
 export async function deleteChatFeedback({
     projectId,
     traceId,
@@ -447,7 +463,7 @@ export async function deleteChatFeedback({
     projectId: string
     traceId: string
 }): Promise<void> {
-    await retryUntilStored("deleteChatFeedback", async () => {
+    await retryUntilStored(async () => {
         const response = await getTracesClient().deleteSimpleTrace(
             {trace_id: traceId},
             {queryParams: {project_id: projectId}},
@@ -483,5 +499,5 @@ export async function querySessionChatFeedback({
     )
     // An unreadable answer is not "no feedback": a click on it would create a second record.
     if (!validated) throw new Error("querySessionChatFeedback: the response does not parse")
-    return parseAnnotationTraces(validated.annotations)
+    return validated.annotations
 }

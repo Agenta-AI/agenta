@@ -11,20 +11,26 @@ import {
     type ChatFeedbackRating,
     commentTurnAtom,
     rateTurnAtom,
+    refetchSessionChatFeedbackAtom,
     turnChatFeedbackAtom,
 } from "../state/chatFeedback"
 
 /** Thumbs up and down on one answer, with an optional comment box after a rating. */
 export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: string}) => {
     const t = useT(chatTurnFooterCatalog)
-    const {feedback, ready, saving} = useAtomValue(turnChatFeedbackAtom(sessionId, turnId))
+    const {feedback, ready, loadFailed, saving} = useAtomValue(
+        turnChatFeedbackAtom(sessionId, turnId),
+    )
     const rate = useSetAtom(rateTurnAtom)
     const saveComment = useSetAtom(commentTurnAtom)
+    const reload = useSetAtom(refetchSessionChatFeedbackAtom)
     const [open, setOpen] = useState(false)
     const [draft, setDraft] = useState("")
     const [failed, setFailed] = useState(false)
 
     const handleRate = async (rating: ChatFeedbackRating) => {
+        // After a failed load a click loads the feedback again instead of saving.
+        if (loadFailed) return reload(sessionId)
         const removing = feedback?.rating === rating
         setFailed(false)
         setDraft(removing ? "" : (feedback?.comment ?? ""))
@@ -54,7 +60,7 @@ export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: st
                 icon={<Icon size={14} weight={on ? "fill" : "regular"} />}
                 onClick={() => void handleRate(rating)}
                 pressed={on}
-                disabled={!ready || saving}
+                disabled={(!ready && !loadFailed) || saving}
                 // A filled thumb shows the saved comment.
                 tooltipText={on ? feedback?.comment : undefined}
             />

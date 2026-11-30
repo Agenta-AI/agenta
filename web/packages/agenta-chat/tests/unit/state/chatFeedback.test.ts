@@ -15,6 +15,7 @@ vi.mock("@agenta/entities/annotation", async () => {
     const {atomFamily} = await import("jotai-family")
     const userAtom = atom("user-a")
     const recordsAtom = atom<Record<string, Record<string, unknown> | null>>({})
+    const loadFailedAtom = atom(false)
     const keyAtomFamily = atomFamily((sessionId: string) =>
         atom((get) => ["chatFeedback", get(userAtom), sessionId] as const),
     )
@@ -22,6 +23,9 @@ vi.mock("@agenta/entities/annotation", async () => {
         ...api,
         testUserAtom: userAtom,
         testRecordsAtom: recordsAtom,
+        testLoadFailedAtom: loadFailedAtom,
+        sessionChatFeedbackLoadFailedAtomFamily: () => loadFailedAtom,
+        refetchSessionChatFeedbackAtom: atom(null, () => {}),
         sessionChatFeedbackQueryKeyAtomFamily: keyAtomFamily,
         sessionChatFeedbackRecordsAtomFamily: atomFamily((sessionId: string) =>
             atom((get) => get(recordsAtom)[get(keyAtomFamily(sessionId)).join("|")] ?? null),
@@ -53,6 +57,7 @@ import {commentTurnAtom, rateTurnAtom, turnChatFeedbackAtom} from "../../../src/
 const mocked = annotation as unknown as {
     testUserAtom: import("jotai").PrimitiveAtom<string>
     testRecordsAtom: import("jotai").PrimitiveAtom<Record<string, Record<string, unknown> | null>>
+    testLoadFailedAtom: import("jotai").PrimitiveAtom<boolean>
 }
 
 const record = (rating: string, comment = "", turnId = "turn-1") => ({
@@ -104,6 +109,7 @@ describe("chat feedback state", () => {
         expect(state()).toEqual({
             feedback: {rating: "bad", comment: "Too many tools."},
             ready: true,
+            loadFailed: false,
             saving: false,
         })
     })
@@ -114,6 +120,12 @@ describe("chat feedback state", () => {
         expect(await rate("good")).toBe(false)
         expect(api.createChatFeedback).not.toHaveBeenCalled()
         expect(state().feedback).toBeNull()
+    })
+
+    it("reports a failed load, so a click can load the feedback again", () => {
+        const {store, state} = setup({loaded: null})
+        store.set(mocked.testLoadFailedAtom, true)
+        expect(state()).toEqual({feedback: null, ready: false, loadFailed: true, saving: false})
     })
 
     it("creates the feedback at once and saves it", async () => {
@@ -153,6 +165,7 @@ describe("chat feedback state", () => {
         expect(state()).toEqual({
             feedback: {rating: "bad", comment: ""},
             ready: true,
+            loadFailed: false,
             saving: true,
         })
         expect(await rate("good")).toBe(false)
@@ -202,6 +215,7 @@ describe("chat feedback state", () => {
         expect(state()).toEqual({
             feedback: {rating: "bad", comment: "Too many tools."},
             ready: true,
+            loadFailed: false,
             saving: false,
         })
     })
@@ -218,8 +232,8 @@ describe("chat feedback state", () => {
         const {store, state, load} = setup({loaded: {"turn-1": record("bad", "Mine.")}})
         expect(state().feedback?.rating).toBe("bad")
         store.set(mocked.testUserAtom, "user-b")
-        expect(state()).toEqual({feedback: null, ready: false, saving: false})
+        expect(state()).toEqual({feedback: null, ready: false, loadFailed: false, saving: false})
         load("user-b", {})
-        expect(state()).toEqual({feedback: null, ready: true, saving: false})
+        expect(state()).toEqual({feedback: null, ready: true, loadFailed: false, saving: false})
     })
 })

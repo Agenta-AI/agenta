@@ -6,6 +6,8 @@ import {
     createChatFeedback,
     deleteChatFeedback,
     editChatFeedback,
+    refetchSessionChatFeedbackAtom,
+    sessionChatFeedbackLoadFailedAtomFamily,
     sessionChatFeedbackQueryKeyAtomFamily,
     sessionChatFeedbackRecordsAtomFamily,
     setSessionChatFeedbackRecordAtom,
@@ -16,6 +18,7 @@ import {selectAtom} from "jotai/utils"
 import {atomFamily} from "jotai-family"
 
 export type {ChatFeedbackRating}
+export {refetchSessionChatFeedbackAtom}
 
 export interface TurnChatFeedback {
     rating: ChatFeedbackRating
@@ -27,6 +30,8 @@ export interface TurnChatFeedbackState {
     feedback: TurnChatFeedback | null
     /** The session's feedback has loaded, so a click knows which record it changes. */
     ready: boolean
+    /** The session's feedback could not load; a click loads it again. */
+    loadFailed: boolean
     /** A save of this turn is in flight; no other save starts until it ends. */
     saving: boolean
 }
@@ -47,6 +52,7 @@ const pendingAtomFamily = atomFamily((_key: string) =>
 
 const sameState = (a: TurnChatFeedbackState, b: TurnChatFeedbackState) =>
     a.ready === b.ready &&
+    a.loadFailed === b.loadFailed &&
     a.saving === b.saving &&
     a.feedback?.rating === b.feedback?.rating &&
     a.feedback?.comment === b.feedback?.comment
@@ -61,6 +67,7 @@ const turnStateAtomFamily = atomFamily((key: string) => {
         return {
             feedback: pending ? pending.value : toValue(records?.[turnId]),
             ready: records !== null,
+            loadFailed: get(sessionChatFeedbackLoadFailedAtomFamily(sessionId)),
             saving: pending !== null,
         }
     })

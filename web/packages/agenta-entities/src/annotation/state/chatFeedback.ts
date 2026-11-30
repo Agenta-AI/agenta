@@ -67,6 +67,16 @@ export const sessionChatFeedbackRecordsAtomFamily = atomFamily((sessionId: strin
     selectAtom(sessionChatFeedbackQueryAtomFamily(sessionId), (query) => query.data ?? null),
 )
 
+/** The session's feedback could not load; a thumb click then loads it again. */
+export const sessionChatFeedbackLoadFailedAtomFamily = atomFamily((sessionId: string) =>
+    selectAtom(sessionChatFeedbackQueryAtomFamily(sessionId), (query) => query.isError),
+)
+
+/** Load the session's feedback again after a failed load. */
+export const refetchSessionChatFeedbackAtom = atom(null, (get, _set, sessionId: string) => {
+    void get(sessionChatFeedbackQueryAtomFamily(sessionId)).refetch({cancelRefetch: false})
+})
+
 /**
  * Put the record a save confirmed into the cache under the key the save started with. A read
  * still in flight is cancelled first, so it cannot replace the record with an older answer.
