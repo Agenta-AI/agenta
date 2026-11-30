@@ -68,6 +68,8 @@ beforeEach(() => {
     root = createRoot(host)
     store = createStore()
     store.set(activeUserIdAtom, "user-1")
+    // Developer Mode off: it alone would turn every developer view on.
+    store.set(navSimplifiedOverrideAtom, true)
     api.page.mockReset()
     api.canEdit = true
     window.matchMedia = ((query: string) => ({
@@ -87,9 +89,9 @@ afterEach(() => {
 })
 
 describe("archived test sets route", () => {
-    it("Archived testsets route shows not found without beta developer mode", async () => {
+    it("Archived testsets route shows the Developer Mode screen while it is off", async () => {
         await mount()
-        expect(document.querySelector('[data-testid="not-found"]')).not.toBeNull()
+        expect(document.querySelector('[data-testid="developer-mode-required"]')).not.toBeNull()
         expect(host.textContent).not.toContain("Archived test sets")
         expect(api.page).not.toHaveBeenCalled()
     })
@@ -162,7 +164,7 @@ describe("archived test sets route", () => {
             return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
         }
 
-        // The deployment shows the view, but the reader is not in beta developer mode.
+        // The deployment shows the view, but the reader is not in Developer Mode.
         await mount()
         expect((await menuItems()).map((item) => item.textContent)).toEqual([
             "View details",

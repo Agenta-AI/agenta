@@ -2,6 +2,8 @@
     "chrome.closeNavigation": "Fermer la barre latérale",
     "chrome.collapseGroup": "Réduire {{title}}",
     "chrome.collapseSidebar": "Réduire la barre latérale",
+    "chrome.developerModeRequired": "Cette page fait partie du mode développeur",
+    "chrome.developerModeRequiredDescription": "Activez le mode développeur pour l’ouvrir. Vous pouvez le désactiver dans Paramètres > Préférences.",
     "chrome.expandGroup": "Développer {{title}}",
     "chrome.expandSidebar": "Développer la barre latérale",
     "chrome.itemFallback": "Élément",
@@ -110,5 +112,6 @@
     "chrome.backFrom": "Retour depuis {{label}}",
     "items.noSessionsYet": "Aucune session pour le moment",
     "items.noPromptsYet": "Aucun prompt pour le moment. Créez-en un dans Prompts.",
-    "chrome.sidebarError": "La barre latérale n’a pas pu se charger. Rechargez la page."
+    "chrome.sidebarError": "La barre latérale n’a pas pu se charger. Rechargez la page.",
+    "chrome.turnOnDeveloperMode": "Activer le mode développeur"
 }

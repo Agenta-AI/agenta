@@ -1619,7 +1619,7 @@ async def test_accept_sends_the_admin_notice_to_organization_admins(monkeypatch)
         }
         assert {m["to_email"] for m in mailer.sent} == emails
         assert len(mailer.sent) == 3 and len(statements) == 1
-        link = f"/w/{seeded.organization_id}/p/{seeded.project_ids[0]}/settings?tab=workspace"
+        link = f"/m/w/{seeded.organization_id}/p/{seeded.project_ids[0]}/settings?tab=workspace"
         assert all(link in m["call_to_action"] for m in mailer.sent)
     finally:
         await delete_seeded_organization(seeded)

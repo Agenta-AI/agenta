@@ -18,12 +18,6 @@ vi.mock("@/features/developer/developerViews", async () => ({
     DEVELOPER_VIEWS: (await import("./developerViewFixtures")).TEST_DEVELOPER_VIEWS,
 }))
 
-// The real cookie writer and cookie sync: this test checks what the gates will read.
-vi.mock("@agenta/shared/hooks", async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    desktopEscapeHref: () => "/w",
-}))
-
 vi.mock("@agenta/ui/theme", async (importOriginal) => ({
     ...(await importOriginal<object>()),
     useThemeMode: () => ({themeMode: "light", setMode: () => undefined}),
@@ -133,22 +127,15 @@ afterEach(() => {
     assign.mockReset()
 })
 
-describe("with Developer Mode on and the classic app off (the default)", () => {
+describe("Developer Mode stays in /m", () => {
     it("turns on every developer view and lists each page in the nav", () => {
         const {store, switchFor} = renderPreferences({developerMode: true})
-        expect(switchFor(CLASSIC_APP)!.getAttribute("aria-checked")).toBe("false")
+        expect(switchFor(CLASSIC_APP)).toBeNull()
         expect(switchFor(OLD_BETA)).toBeNull()
         expect(store.get(enabledDeveloperViewsAtom)).toEqual(TEST_DEVELOPER_VIEWS)
 
         const [section] = developerNavItems("/p", store.get(enabledDeveloperViewsAtom)!)
         expect(section.submenu?.map((item) => item.link)).toEqual(["/p/lab-one", "/p/lab-two"])
-    })
-
-    it("stays in /m: the gate cookie says 0, so the next load of /m is not sent to /w", () => {
-        renderPreferences({developerMode: true, cookie: "1"})
-        expect(readGateCookie()).toBe("0")
-        expect(nextLoadOfM()).toEqual({kind: "pass"})
-        expect(assign).not.toHaveBeenCalled()
     })
 
     it("ignores the old beta developer mode value", () => {
@@ -159,40 +146,24 @@ describe("with Developer Mode on and the classic app off (the default)", () => {
 
     it("turning Developer Mode on stays in /m", () => {
         const {switchFor} = renderPreferences({developerMode: false})
-        expect(switchFor(CLASSIC_APP)).toBeNull()
         act(() => switchFor("Developer mode")!.click())
         expect(assign).not.toHaveBeenCalled()
         expect(readGateCookie()).toBe("0")
-        expect(switchFor(CLASSIC_APP)).not.toBeNull()
-    })
-
-    it("turning the classic app off again stays in /m", () => {
-        const {switchFor} = renderPreferences({developerMode: true, classicApp: true, cookie: "1"})
-        expect(nextLoadOfM().kind).toBe("redirect")
-
-        act(() => switchFor(CLASSIC_APP)!.click())
-        expect(assign).not.toHaveBeenCalled()
-        expect(readGateCookie()).toBe("0")
-        expect(nextLoadOfM()).toEqual({kind: "pass"})
+        expect(switchFor(CLASSIC_APP)).toBeNull()
     })
 })
 
-describe("with the classic app on", () => {
-    it("turning it on sends the user to /w with Developer Mode on", () => {
-        const {store, switchFor} = renderPreferences({developerMode: true})
-        act(() => switchFor(CLASSIC_APP)!.click())
-        expect(assign).toHaveBeenCalledWith("/w")
-        expect(readGateCookie()).toBe("1")
-        expect(localStorage.getItem("agenta:onboarding:u1:nav-simplified-override")).toBe("false")
-        expect(localStorage.getItem("agenta:settings:u1:classic-app")).toBe("true")
-        expect(store.get(enabledDeveloperViewsAtom)).toEqual([])
-    })
-
-    it("turning Developer Mode on sends the user to /w", () => {
-        const {switchFor} = renderPreferences({developerMode: false, classicApp: true})
-        act(() => switchFor("Developer mode")!.click())
-        expect(assign).toHaveBeenCalledWith("/w")
-        expect(readGateCookie()).toBe("1")
-        expect(nextLoadOfM()).toEqual({kind: "redirect", location: "/w"})
+describe("a browser that had the removed classic app switch on", () => {
+    it("overwrites the stale cookie, so the next load of /m is not sent to /w", () => {
+        const {store, switchFor} = renderPreferences({
+            developerMode: true,
+            classicApp: true,
+            cookie: "1",
+        })
+        expect(switchFor(CLASSIC_APP)).toBeNull()
+        expect(readGateCookie()).toBe("0")
+        expect(nextLoadOfM()).toEqual({kind: "pass"})
+        expect(assign).not.toHaveBeenCalled()
+        expect(store.get(enabledDeveloperViewsAtom)).toEqual(TEST_DEVELOPER_VIEWS)
     })
 })

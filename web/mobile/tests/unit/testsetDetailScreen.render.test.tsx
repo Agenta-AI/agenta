@@ -372,7 +372,7 @@ describe("Test set page", () => {
         const setDeveloperMode = (on: boolean) => {
             localStorage.setItem("agenta:settings:u1:classic-app", JSON.stringify(!on))
             store.set(activeUserIdAtom, "u1")
-            store.set(navSimplifiedOverrideAtom, false)
+            store.set(navSimplifiedOverrideAtom, !on)
         }
 
         beforeEach(() => {

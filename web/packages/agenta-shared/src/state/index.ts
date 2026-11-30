@@ -17,7 +17,6 @@ export {
 export {
     advancedNavHiddenAtom,
     betaDeveloperModeActiveAtom,
-    classicAppFlagAtom,
     classicModeEnabledAtom,
     navSimplifiedDefaultAtom,
     navSimplifiedOverrideAtom,

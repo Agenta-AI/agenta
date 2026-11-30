@@ -150,24 +150,16 @@ describe("Developer Mode routing", () => {
         })
     })
 
-    describe("Developer Mode on, classic app on: as before", () => {
-        it("on by choice: /m sends the user to /w, phone included", () => {
-            const cookie = cookieFor({createdAt: OLD, developerMode: true, classicApp: true})
-            expect(cookie).toBe("1")
-            expect(gate(decideMobileGate, W_PAGE, DESKTOP_UA, cookie)).toEqual({
-                kind: "redirect",
-                location: W_PAGE,
-            })
-            expect(gate(decideDesktopGate, W_PAGE, DESKTOP_UA, cookie)).toEqual(PASS)
-            expect(gate(decideDesktopGate, W_PAGE, PHONE_UA, cookie)).toEqual(PASS)
-        })
-
-        it("on by default: no cookie, the device decides", () => {
-            const cookie = cookieFor({createdAt: OLD, classicApp: true})
-            expect(cookie).toBeNull()
-            expect(gate(decideDesktopGate, W_PAGE, DESKTOP_UA, cookie)).toEqual(PASS)
-            expect(gate(decideDesktopGate, W_PAGE, PHONE_UA, cookie)).toEqual(toM(W_PAGE))
-            expect(gate(decideMobileGate, W_PAGE, DESKTOP_UA, cookie)).toEqual(PASS)
+    describe("Developer Mode on, with a stale classic app choice", () => {
+        it("publishes 0 and stays in /m", () => {
+            for (const state of [
+                {createdAt: OLD, developerMode: true, classicApp: true},
+                {createdAt: OLD, classicApp: true},
+            ]) {
+                const cookie = cookieFor(state)
+                expect(cookie).toBe("0")
+                expect(gate(decideMobileGate, W_PAGE, DESKTOP_UA, cookie)).toEqual(PASS)
+            }
         })
     })
 
@@ -187,10 +179,10 @@ describe("Developer Mode routing", () => {
         })
     })
 
-    it("publishes 0 before the profile lands, unless the classic app is on", () => {
+    it("publishes 0 before the profile lands, stale classic app choice or not", () => {
         localStorage.setItem(ACTIVE_USER_ID_KEY, "u")
         expect(readSettledClassicModeCookie(null)).toBe("0")
         localStorage.setItem("agenta:settings:u:classic-app", "true")
-        expect(readSettledClassicModeCookie(null)).toBeUndefined()
+        expect(readSettledClassicModeCookie(null)).toBe("0")
     })
 })
