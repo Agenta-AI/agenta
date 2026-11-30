@@ -1,54 +1,86 @@
-import type {ReactNode} from "react"
+import {useContext, type ReactNode} from "react"
 
+import {messageCreatedAtAtomFamily} from "@agenta/chat/state"
+import {useT} from "@agenta/i18n"
+import builderContextCatalog from "@agenta/i18n/catalogs/builder.context"
 import type {UIMessage} from "ai"
+import {useAtomValue} from "jotai"
 
+import {BuilderChatNameContext} from "./builderChatName"
 import {useContextText} from "./chipText"
+import {sentAtLabel} from "./sentAtLabel"
 import {ContextDivider} from "./ContextDivider"
 import {
-    pagePartKey,
     sentContextOf,
     subjectKey,
     subjectOf,
     type BuilderSubject,
-    type PageContext,
+    type PagePart,
 } from "./pageContext"
 
-interface PagedContext {
+interface SentContext {
     subject: BuilderSubject
-    page: NonNullable<PageContext["page"]>
+    /** Null when the message named only its subject (the builder page's agent chip). */
+    page: PagePart | null
 }
 
-/** The context of a message sent with a page part; a message sent with the chip removed has none. */
-const pagedContextOf = (message: UIMessage): PagedContext | null => {
-    if (message.role !== "user") return null
+/** The context a message was sent with; null when it was sent with the chip removed. */
+const sentContextOfMessage = (message: UIMessage): SentContext | null => {
     const context = sentContextOf(message)
     const subject = context ? subjectOf(context) : null
-    return subject && context?.page ? {subject, page: context.page} : null
+    return subject ? {subject, page: context?.page ?? null} : null
 }
 
-/** What the builder was looking at, by ids, so names that load late or repeat never count. */
-const contextKey = (context: PagedContext) =>
-    `${subjectKey(context.subject)}\u0000${pagePartKey(context.page)}`
+/** A message the person sent: it opens or continues a group. */
+const isSent = (message: UIMessage) =>
+    message.role === "user" && message.parts.some((part) => part.type === "text" && part.text)
 
-/** The divider text: the subject and the page part's label, as the chip showed them. */
-export const SentContextDivider = ({context}: {context: PagedContext}) => {
-    const text = useContextText()
-    return <ContextDivider text={text(context.subject, context.page)} />
+/** A group is one subject, by id; its page part only names it (several sessions, one agent). */
+const groupKey = (context: SentContext | null) => (context ? subjectKey(context.subject) : null)
+
+/** When the person sent the message: the stored time, else when this browser first saw it. */
+const useSentAt = (message: UIMessage): number | undefined => {
+    const seen = useAtomValue(messageCreatedAtAtomFamily(message.id))
+    const stored = (message.metadata as {createdAt?: unknown} | undefined)?.createdAt
+    return typeof stored === "number" ? stored : seen
 }
 
 /**
- * The `userMessageAccessory` of a builder chat: a divider when the message's context differs from
- * the last earlier shown message sent with one. The first shown one always gets its divider.
+ * The divider text: an agent by its name alone, any other subject as the chip showed it; with no
+ * subject, the builder chat's own name. Then, after a dot, when the group started.
+ */
+export const SentContextDivider = ({
+    context,
+    message,
+}: {
+    context: SentContext | null
+    message: UIMessage
+}) => {
+    const text = useContextText()
+    const t = useT(builderContextCatalog)
+    const chatName = useContext(BuilderChatNameContext)
+    const sentAt = useSentAt(message)
+    const name = !context
+        ? chatName || t("builder.context.noAgent")
+        : context.subject.kind === "agent"
+          ? context.subject.name
+          : text(context.subject, context.page)
+    const label = sentAt ? `${name} · ${sentAtLabel(sentAt)}` : name
+    return <ContextDivider text={label} empty={!context} />
+}
+
+/**
+ * The `userMessageAccessory` of a builder chat: a divider where the subject changes from the
+ * last earlier sent message, including to none (the chip removed), so the sticky divider never
+ * names a subject the messages under it were not sent with. The first message gets one when it
+ * has a subject.
  */
 export const sentContextDivider = (message: UIMessage, earlier: UIMessage[]): ReactNode => {
-    const context = pagedContextOf(message)
-    if (!context) return null
-    for (let at = earlier.length - 1; at >= 0; at--) {
-        const before = pagedContextOf(earlier[at])
-        if (!before) continue
-        return contextKey(before) === contextKey(context) ? null : (
-            <SentContextDivider context={context} />
-        )
-    }
-    return <SentContextDivider context={context} />
+    if (!isSent(message)) return null
+    const context = sentContextOfMessage(message)
+    const before = earlier.findLast(isSent)
+    if (!before) return context ? <SentContextDivider context={context} message={message} /> : null
+    return groupKey(sentContextOfMessage(before)) === groupKey(context) ? null : (
+        <SentContextDivider context={context} message={message} />
+    )
 }

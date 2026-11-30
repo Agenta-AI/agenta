@@ -201,6 +201,7 @@ export const BuilderPage = ({
                 onFirstSend={onFirstSend}
                 onMessagesChanged={tabs.onMessagesChanged}
                 dialogContainer={dialogHost}
+                chatName={title}
             />
         )
 
