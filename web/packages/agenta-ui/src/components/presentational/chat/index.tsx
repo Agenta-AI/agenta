@@ -138,12 +138,16 @@ export const ChatBubbleAvatar = ({icon, className}: {icon: ReactNode; className?
  *     <div className={turnToolbarRevealClass}>…actions…</div>
  * </div>
  * ```
+ *
+ * A control inside the row that needs it to stay (an open popover whose content is portaled out
+ * of the row) sets `data-turn-toolbar-hold` on one of its elements.
  */
 export const turnToolbarRevealClass =
     "opacity-0 transition-opacity duration-150 pointer-events-none " +
     "group-hover:opacity-100 group-hover:pointer-events-auto " +
     "focus-within:opacity-100 focus-within:pointer-events-auto " +
-    "pointer-coarse:opacity-100 pointer-coarse:pointer-events-auto"
+    "pointer-coarse:opacity-100 pointer-coarse:pointer-events-auto " +
+    "has-[[data-turn-toolbar-hold]]:opacity-100 has-[[data-turn-toolbar-hold]]:pointer-events-auto"
 
 /**
  * The toolbar's own position: a bare row in the reserved lane, so a turn's meta reads as one quiet

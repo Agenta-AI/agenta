@@ -30,7 +30,7 @@ export interface TurnChatFeedbackState {
     feedback: TurnChatFeedback | null
     /** The session's feedback has loaded, so a click knows which record it changes. */
     ready: boolean
-    /** The session's feedback could not load; a click loads it again. */
+    /** The session's feedback could not load and nothing is loaded; a click loads it again. */
     loadFailed: boolean
     /** A save of this turn is in flight; no other save starts until it ends. */
     saving: boolean
@@ -67,7 +67,8 @@ const turnStateAtomFamily = atomFamily((key: string) => {
         return {
             feedback: pending ? pending.value : toValue(records?.[turnId]),
             ready: records !== null,
-            loadFailed: get(sessionChatFeedbackLoadFailedAtomFamily(sessionId)),
+            // A failed refetch over loaded records is not a failed load: a click still saves.
+            loadFailed: records === null && get(sessionChatFeedbackLoadFailedAtomFamily(sessionId)),
             saving: pending !== null,
         }
     })

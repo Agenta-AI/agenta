@@ -44,7 +44,10 @@ export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: st
     const handleSend = async () => {
         setOpen(false)
         setFailed(false)
-        if (!(await saveComment({sessionId, turnId, comment: draft.trim()}))) setFailed(true)
+        if (await saveComment({sessionId, turnId, comment: draft.trim()})) return
+        // The draft stays, so the person can send it again.
+        setFailed(true)
+        setOpen(true)
     }
 
     const thumb = (rating: ChatFeedbackRating) => {
@@ -71,7 +74,12 @@ export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: st
         <>
             <Popover open={open} onOpenChange={setOpen}>
                 <PopoverAnchor asChild>
-                    <span className="inline-flex items-center gap-1">
+                    <span
+                        className="inline-flex items-center gap-1"
+                        // The comment box is portaled out of the action row, so the row's hover and
+                        // focus reveal would hide the thumbs while it is open; this keeps them.
+                        data-turn-toolbar-hold={open || saving || failed ? "" : undefined}
+                    >
                         {thumb("good")}
                         {thumb("bad")}
                     </span>

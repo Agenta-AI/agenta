@@ -128,6 +128,19 @@ describe("chat feedback state", () => {
         expect(state()).toEqual({feedback: null, ready: false, loadFailed: true, saving: false})
     })
 
+    it("still saves on a click when a background refetch fails over loaded feedback", async () => {
+        api.editChatFeedback.mockImplementation(async ({annotation: saved, value}) => ({
+            ...saved,
+            data: {outputs: value},
+        }))
+        const {store, state, rate} = setup({loaded: {"turn-1": record("bad")}})
+        // The query keeps the old data and reports an error after a failed refetch.
+        store.set(mocked.testLoadFailedAtom, true)
+        expect(state()).toMatchObject({ready: true, loadFailed: false})
+        expect(await rate("good")).toBe(true)
+        expect(api.editChatFeedback).toHaveBeenCalledTimes(1)
+    })
+
     it("creates the feedback at once and saves it", async () => {
         api.createChatFeedback.mockResolvedValue(record("good"))
         const {sessionId, turn, rate} = setup()
