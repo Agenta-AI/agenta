@@ -1,6 +1,6 @@
 import type {ReactNode} from "react"
 
-import {betaDeveloperModeActiveAtom, classicModeEnabledAtom} from "@agenta/shared/state"
+import {betaDeveloperModeActiveAtom} from "@agenta/shared/state"
 import {useAtomValue} from "jotai"
 
 import {PageNotFound} from "@/components/PageNotFound"
@@ -26,11 +26,10 @@ export const DeveloperViewGate = ({
 }) => {
     const enabled = useDeveloperViewEnabled(viewId)
     const beta = useAtomValue(betaDeveloperModeActiveAtom)
-    const developerMode = useAtomValue(classicModeEnabledAtom)
     if (enabled === null) return null
     if (enabled && (beta || !betaOnly)) return children
     // Developer Mode would open a view that exists; an unknown id stays "not found".
     const ids: readonly string[] = typeof viewId === "string" ? [viewId] : viewId
     const known = DEVELOPER_VIEWS.some((view) => ids.includes(view.id))
-    return !developerMode && known ? <DeveloperModeRequired /> : <PageNotFound />
+    return !beta && known ? <DeveloperModeRequired /> : <PageNotFound />
 }
