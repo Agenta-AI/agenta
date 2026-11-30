@@ -28,7 +28,7 @@ allowed() {
         .agents/skills/add-announcement/SKILL.md) return 0 ;;
         # Test data: a path that must not trigger a journey.
         .agents/skills/agent-release-gate/resources/test_qa_product_concurrency.py) return 0 ;;
-        # Until the package cleanup PR removes the desktop-only package code.
+        # Package comments that cite where code was ported from.
         web/packages/*) return 0 ;;
     esac
     return 1
