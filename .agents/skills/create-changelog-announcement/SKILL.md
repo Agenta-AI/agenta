@@ -39,9 +39,9 @@ version number. Do not pick the version yourself. If you do not know the answer,
   The entry file and the regenerated `changelog.json` merge into the release branch before
   the release is declared ready for production. A minor release without its merged entry is
   not ready for production.
-- **Patch release**: write no entry of its own. Add its user-visible lines to the entry of
-  its minor (see "Add a patch to its minor's entry"). The patch is not hidden; its lines are
-  in its minor's notes.
+- **Patch release**: write no entry of its own. Add its version and its user-visible lines to
+  the entry of its minor (see "Add a patch to its minor's entry"). The patch is not hidden;
+  the app knows its version and its lines are in its minor's notes.
 - **Security fix**: a release with a security fix gets its own entry with the version tag
   and the `security` tag (`tags: [v0.132.2, security]`), also when it is a patch. See
   "Security fixes".
@@ -82,46 +82,53 @@ gh release view <version> --repo Agenta-AI/agenta
 
 ## Add a patch to its minor's entry
 
-Use this for every patch release that has user-visible changes and no security fix.
+Use this for every patch release without a security fix, also when it has no user-visible
+changes.
 
 1. Open the entry of the current minor (the file with the tag `v<major>.<minor>.0`).
-2. Append each line to the `improvements` or `fixes` list in the frontmatter, in the same
-   `area`/`text` shape as the other items.
-3. At the end of the body, add the section `## Since this release` once. Under it, add one
-   subheading per patch version, oldest first, and list the same lines under it:
+2. Add the patch version to the `patches` list in the frontmatter (create the list on the
+   first patch). Do this for every patch release, also one with no user-visible lines: the
+   app reads this list to tell a self-hosted instance that the patch exists.
+3. Append each user-visible line to the `improvements` or `fixes` list in the frontmatter,
+   in the same `area`/`text` shape as the other items, with `since` set to the patch version:
 
-   ```mdx
-   ## Since this release
-
-   ### v0.132.1
-
-   - **Chat**: <the improvement as the user sees it>
-   - **Settings**: <the fix as the user sees it>
+   ```yaml
+   patches: [v0.132.1, v0.132.2]
+   fixes:
+     - area: Chat
+       text: "The stop button works while a file uploads"
+       since: v0.132.1
    ```
 
-4. Do not change the `slug`, `title`, `date`, `tags` or `<Summary>` of the entry. The app
+   The text of a patch line does not name its version. The app and the docs page show the
+   version from `since`.
+4. Do not write the patch lines in the body. The docs page builds the "Since this release"
+   section from the frontmatter, with one group per patch version.
+5. Do not change the `slug`, `title`, `date`, `tags` or `<Summary>` of the entry. The app
    stores the slug as "seen", so a new slug opens the What's new window again for everyone.
    The `date` sorts the docs index and the release list.
-5. Keep each frontmatter list at 50 items or fewer. A self-hosted instance drops a release
-   from the feed when a list is longer. If a list gets close, merge related lines.
-6. Run `generate:releases` and `check:releases` (Step 5) and commit the entry and
+6. Keep each frontmatter list at 50 items or fewer. A self-hosted instance drops a release
+   from the feed when a list is longer, so the generator fails. If a list gets close, merge
+   related lines.
+7. Run `generate:releases` and `check:releases` (Step 5) and commit the entry and
    `changelog.json` together.
 
-The docs page of the entry shows the patch lines twice: under "Since this release" with
-their version, and in the Improvements and Fixes block that the page builds from the
-frontmatter. This is expected. The body section gives the version; the frontmatter is what
-the app shows.
+The generator fails when a `patches` value or a `since` is not a later patch of the entry's
+minor, when a `since` is not listed in `patches`, when a `patches` value is the version tag of
+another entry, and when two entries list the same patch. So list each patch version in exactly
+one entry, put all lines of that patch in the same entry, and write versions in the plain form
+`v0.132.1` (no leading zeros).
 
-Adding lines does not open the What's new window again. The window opens only for a release
-that has an entry slug the browser has not seen, and appended lines add no slug.
+Adding a patch does not open the What's new window again. The window opens by itself only
+for a minor release.
 
 ## Security fixes
 
 1. Write a new entry with `tags: [vX.Y.Z, security]`, also for a patch. Say what was fixed at
    the level a user needs and that self-hosted users should upgrade.
-2. In the minor's entry, add a `### vX.Y.Z` subheading under "Since this release" with one
-   line that links to the security entry. Do not copy its items into the minor's
-   frontmatter; the security entry carries them.
+2. Do not add its version to the minor's `patches` and do not copy its items into the minor's
+   frontmatter; the security entry carries them. The generator fails when a version is both
+   a patch and the tag of its own entry.
 3. A security patch gets no GitHub highlights and no social post unless Mahmoud asks.
 
 ## GitHub release
@@ -160,32 +167,22 @@ Agents never post; Mahmoud posts. Follow the `write-social-announcement` skill.
 
 ## What the app shows
 
-The target behavior:
-
-- The What's new window opens by itself only for a minor release.
-- The update dot in the help menu (shown to self-hosted users, never on cloud) appears only
-  for a new minor or a security fix.
-- A patch shows in the help menu as a newer patch version and opens the notes of its minor.
-
-What holds today, with no app change:
-
-- The window opens by itself when the release list has an entry slug the browser has not
-  stored (`computeUnseenReleases` in `web/packages/agenta-navigation/src/releases/seen.ts`,
-  called from `web/mobile/src/features/home/HomeScreen.tsx`). Under these rules only a minor
-  or a security fix adds a slug, so a minor opens the window and a patch does not.
-- The update dot shows for any newer release in the list (`useMobileHelpItem` in
-  `web/mobile/src/features/nav/useMobileNavItems.tsx`). Only minors and security fixes have
-  entries, so only they raise the dot.
-- An instance shows the copy of a release that its own build bundled
-  (`mergeReleases` in `web/packages/agenta-navigation/src/releases/feed.ts`). A self-hosted
-  instance on `v0.132.0` sees the patch lines of `v0.132.x` after it upgrades.
-
-What waits for an app change:
-
-- A security patch entry opens the What's new window by itself today, because it adds a new
-  slug.
-- A patch without an entry is not in the release list, so the help menu does not show it as a
-  newer patch version yet.
+- The What's new window opens by itself only for an unseen minor release (a version that
+  ends in `.0`), and opens on that release (`computeUnseenReleases` in
+  `web/packages/agenta-navigation/src/releases/seen.ts`, called from
+  `web/mobile/src/features/home/HomeScreen.tsx`). A security entry on a patch does not open it.
+- The update dot on the help icon (shown to self-hosted users, never on cloud) appears only
+  for a newer minor or a security fix (`useMobileHelpItem` in
+  `web/mobile/src/features/nav/useMobileNavItems.tsx`).
+- A self-hosted instance knows every version in `patches`. The help menu shows "New patch
+  version: vX.Y.Z" with a grey arrow and no dot, and the row opens the notes of the minor.
+  "N releases behind" counts versions, patches included. The upgrade box names the newest
+  patch as the latest release.
+- In the What's new window, a line with `since` shows its version in a small chip after the
+  text.
+- An instance shows the copy of a release that its own build bundled, unless the feed copy
+  names a newer patch (`mergeReleases` in `web/packages/agenta-navigation/src/releases/feed.ts`).
+  So an instance on `v0.132.0` learns about `v0.132.1` and its lines from the feed.
 
 ## Your Core Responsibilities
 
@@ -312,6 +309,8 @@ fixes:
 - Quote `text` when it contains a colon.
 - The docs entry page and the What's New dialog show these lists under the content as
   "Improvements" and "Fixes".
+- A line added by a patch also has `since: vX.Y.Z` (see "Add a patch to its minor's entry").
+  Its text does not name the version.
 - Use only these keys and this shape. The generator fails on anything else.
 
 ### 5. **Media Handling**

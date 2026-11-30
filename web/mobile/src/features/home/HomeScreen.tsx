@@ -59,7 +59,7 @@ export const HomeScreen = ({workspaceId, projectId}: {workspaceId: string; proje
     const templates = useAtomValue(agentTemplatesAtom)
     const templatesStatus = useAtomValue(agentTemplatesStatusAtom)
     const refetchTemplates = useSetAtom(refetchAgentTemplatesAtom)
-    // Existing users only (they have an agent), once per new release, unless they opted out.
+    // Existing users only (they have an agent), once per new minor release, unless they opted out.
     const openWhatsNew = useSetAtom(whatsNewAtom)
     const agentsSettled = !agentsQuery.isPending && !agentsQuery.isError
     const hasAgents = agents.length > 0
@@ -69,7 +69,9 @@ export const HomeScreen = ({workspaceId, projectId}: {workspaceId: string; proje
         whatsNewCheckedRef.current = true
         // Called for new users too: the first call seeds what already shipped as seen.
         const unseen = getUnseenReleases()
-        if (hasAgents && unseen.length > 0 && !isWhatsNewOptedOut()) openWhatsNew({})
+        // Unseen minor releases only, newest first: open on the newest one.
+        if (hasAgents && unseen.length > 0 && !isWhatsNewOptedOut())
+            openWhatsNew({releaseId: unseen[0].id})
     }, [agentsSettled, hasAgents, openWhatsNew])
     const router = useRouter()
     const profile = useProfile()

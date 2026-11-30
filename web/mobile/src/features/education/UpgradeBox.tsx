@@ -6,6 +6,7 @@ import whatsNewCatalog from "@agenta/i18n/catalogs/education.whatsNew"
 import {
     ALL_RELEASES_LINK,
     notInstalledReleasesAtom,
+    notInstalledVersionsAtom,
     runningVersionAtom,
     UPGRADE_GUIDE_LINK,
     updateSizeAtom,
@@ -42,11 +43,12 @@ const PROMPT_SETUP = {
 export const UpgradeBox = () => {
     const t = useT(whatsNewCatalog, commonCatalog)
     const notInstalled = useAtomValue(notInstalledReleasesAtom)
+    const notInstalledVersions = useAtomValue(notInstalledVersionsAtom)
     const running = useAtomValue(runningVersionAtom)
     const size = useAtomValue(updateSizeAtom)
     const detectedMethod = useAtomValue(upgradeMethodAtom)
     const projectId = useAtomValue(projectIdAtom)
-    const behind = notInstalled.length > 0
+    const behind = notInstalledVersions.length > 0
     // The same rule as the security bar: the roles that may change roles.
     const permission = useProjectPermissionState(
         behind ? (projectId ?? "") : "",
@@ -54,7 +56,7 @@ export const UpgradeBox = () => {
     )
     const [copied, setCopied] = useState<"commands" | "prompt" | null>(null)
 
-    const latest = notInstalled[0]
+    const latest = notInstalledVersions[0]?.version
     if (!latest || !running || !size) return null
 
     // The commands are for the open source files; Enterprise installs follow the guide.
@@ -62,7 +64,7 @@ export const UpgradeBox = () => {
     const securityCount = notInstalled.filter((release) => release.securityFix).length
     const extraSteps = notInstalled.filter((release) => release.upgradeNotesLink)
     const commands = method
-        ? upgradeCommands(method, latest.id, t("education.whatsNew.commandsCloneFolder"))
+        ? upgradeCommands(method, latest, t("education.whatsNew.commandsCloneFolder"))
         : null
     const copy = async (what: "commands" | "prompt", text: string) => {
         if (await copyToClipboard(text)) setCopied(what)
@@ -70,7 +72,9 @@ export const UpgradeBox = () => {
 
     return (
         <section
-            aria-label={t("education.whatsNew.releasesBehind", {count: notInstalled.length})}
+            aria-label={t("education.whatsNew.releasesBehind", {
+                count: notInstalledVersions.length,
+            })}
             data-testid="upgrade-box"
             className="flex flex-col gap-3 rounded-xl border border-solid border-border-muted bg-muted p-4 sm:mr-8"
         >
@@ -81,14 +85,16 @@ export const UpgradeBox = () => {
                     data-update-size={size}
                     className={cn("size-2 rounded-round", UPDATE_SIZE_COLOR[size].bg)}
                 />
-                {t("education.whatsNew.releasesBehind", {count: notInstalled.length})}
+                {t("education.whatsNew.releasesBehind", {count: notInstalledVersions.length})}
             </span>
             <div className="flex flex-col gap-1">
                 <p className="m-0 text-title font-semibold text-foreground">
-                    {t("education.whatsNew.upgradeVersions", {running, latest: latest.id})}
+                    {t("education.whatsNew.upgradeVersions", {running, latest})}
                 </p>
                 <p className="m-0 text-body-sm leading-5 text-muted-foreground">
-                    {t("education.whatsNew.notInstalledCount", {count: notInstalled.length})}
+                    {t("education.whatsNew.notInstalledCount", {
+                        count: notInstalledVersions.length,
+                    })}
                     {securityCount > 0 ? (
                         <>
                             {" "}
@@ -159,7 +165,7 @@ export const UpgradeBox = () => {
                                     "prompt",
                                     t("education.whatsNew.agentPrompt", {
                                         running,
-                                        latest: latest.id,
+                                        latest,
                                         setup: t(PROMPT_SETUP[method]),
                                         guide: UPGRADE_GUIDE_LINK,
                                         changelog: ALL_RELEASES_LINK,
@@ -174,7 +180,7 @@ export const UpgradeBox = () => {
                         </Button>
                     </div>
                     <p className="m-0 text-meta leading-[1.5] text-muted-foreground">
-                        {t("education.whatsNew.commandsNote", {latest: latest.id})}
+                        {t("education.whatsNew.commandsNote", {latest})}
                     </p>
                 </div>
             ) : null}

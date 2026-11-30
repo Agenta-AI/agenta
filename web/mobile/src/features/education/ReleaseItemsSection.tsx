@@ -45,7 +45,14 @@ export const ReleaseItemsSection = ({
                             />
                             {item.area}
                         </span>
-                        <span className="pt-0.5 text-body text-muted-foreground">{item.text}</span>
+                        <span className="pt-0.5 text-body text-muted-foreground">
+                            {item.text}
+                            {item.since ? (
+                                <span className="ml-1.5 inline-flex rounded-sm bg-secondary px-1.5 whitespace-nowrap text-caption tabular-nums text-muted-foreground">
+                                    {item.since}
+                                </span>
+                            ) : null}
+                        </span>
                     </li>
                 ))}
             </ul>

@@ -4,9 +4,12 @@ import type {Notice, Release} from "../../src/releases"
 import {isSnoozeActive, SECURITY_WARNING_SNOOZE_MS} from "../../src/releases/dismissed"
 import {
     compareVersions,
+    isLaterPatch,
     latestSecurityRelease,
     mergeReleases,
     newerReleases,
+    newerVersions,
+    newestVersion,
     noticeApplies,
     parseNotices,
     updateSize,
@@ -220,35 +223,157 @@ describe("latestSecurityRelease", () => {
 })
 
 describe("updateSize", () => {
+    // The not-installed versions of `releases` above `running`, as the app computes them.
+    const size = (releases: Release[], running: string | null) =>
+        updateSize(newerVersions(releases, running), running)
+
     it("is minor when a newer minor exists", () => {
-        expect(updateSize([release("v0.131.0"), release("v0.130.0")], "v0.129.4")).toBe("minor")
+        expect(size([release("v0.131.0"), release("v0.130.0")], "v0.129.4")).toBe("minor")
     })
 
     it("is minor when only the newest release is a newer minor", () => {
-        expect(updateSize([release("v0.131.0"), release("v0.130.2")], "v0.130.1")).toBe("minor")
+        expect(size([release("v0.131.0"), release("v0.130.2")], "v0.130.1")).toBe("minor")
+    })
+
+    it("is minor when the newest version is a patch of a newer minor", () => {
+        expect(size([release("v0.132.0", {patches: ["v0.132.1"]})], "v0.131.3")).toBe("minor")
     })
 
     it("is minor across a major", () => {
-        expect(updateSize([release("v1.0.0")], "v0.131.2")).toBe("minor")
+        expect(size([release("v1.0.0")], "v0.131.2")).toBe("minor")
     })
 
-    it("is patch when only patch releases are missing", () => {
-        expect(updateSize([release("v0.131.2"), release("v0.131.1")], "v0.131.0")).toBe("patch")
+    it("is patch when only patches are not installed", () => {
+        expect(size([release("v0.131.2"), release("v0.131.1")], "v0.131.0")).toBe("patch")
+        expect(size([release("v0.131.0", {patches: ["v0.131.1"]})], "v0.131.0")).toBe("patch")
     })
 
-    it("is security when any missing release has a security fix, whatever the size", () => {
+    it("is security when any not-installed release has a security fix, whatever the size", () => {
         expect(
-            updateSize([release("v0.131.2"), release("v0.131.1", {securityFix: true})], "v0.131.0"),
+            size([release("v0.131.2"), release("v0.131.1", {securityFix: true})], "v0.131.0"),
         ).toBe("security")
         expect(
-            updateSize([release("v0.131.0"), release("v0.130.1", {securityFix: true})], "v0.129.0"),
+            size([release("v0.131.0"), release("v0.130.1", {securityFix: true})], "v0.129.0"),
         ).toBe("security")
+    })
+
+    it("is not security for a patch folded into a release with a security fix", () => {
+        const versions = newerVersions(
+            [release("v0.131.0", {securityFix: true, patches: ["v0.131.1"]})],
+            "v0.131.0",
+        )
+        expect(updateSize(versions, "v0.131.0")).toBe("patch")
     })
 
     it("is null when not behind or the version is unknown", () => {
         expect(updateSize([], "v0.131.0")).toBeNull()
-        expect(updateSize([release("v0.131.0")], null)).toBeNull()
-        expect(updateSize([release("v0.131.0")], "unknown")).toBeNull()
+        expect(size([release("v0.131.0")], null)).toBeNull()
+        expect(size([release("v0.131.0")], "unknown")).toBeNull()
+    })
+})
+
+describe("newerVersions", () => {
+    const minor = release("v0.132.0", {patches: ["v0.132.2", "v0.132.1"]})
+
+    it("lists the patches of the running minor, each with that minor", () => {
+        const versions = newerVersions([minor], "v0.132.0")
+        expect(versions.map(({version}) => version)).toEqual(["v0.132.2", "v0.132.1"])
+        expect(versions.every(({release}) => release === minor)).toBe(true)
+    })
+
+    it("lists a newer minor and its patches, newest first", () => {
+        const versions = newerVersions([minor, release("v0.131.3")], "v0.131.3")
+        expect(versions.map(({version}) => version)).toEqual(["v0.132.2", "v0.132.1", "v0.132.0"])
+    })
+
+    it("is empty when up to date or the version is unknown", () => {
+        expect(newerVersions([minor], "v0.132.2")).toEqual([])
+        expect(newerVersions([minor], null)).toEqual([])
+        expect(newerVersions([minor], "unknown")).toEqual([])
+    })
+})
+
+describe("newerVersions with a version listed twice", () => {
+    it("pairs a version that has its own entry with that entry", () => {
+        const security = release("v0.132.2", {securityFix: true})
+        const minor = release("v0.132.0", {patches: ["v0.132.2", "v0.132.1"]})
+        const versions = newerVersions([security, minor], "v0.132.0")
+        expect(versions.map(({version}) => version)).toEqual(["v0.132.2", "v0.132.1"])
+        expect(versions[0]?.release).toBe(security)
+    })
+
+    it("counts a patch listed twice once", () => {
+        const versions = newerVersions(
+            [release("v0.132.0", {patches: ["v0.132.1", "v0.132.1"]})],
+            "v0.132.0",
+        )
+        expect(versions.map(({version}) => version)).toEqual(["v0.132.1"])
+        expect(versions[0]?.release.id).toBe("v0.132.0")
+    })
+})
+
+describe("newestVersion and isLaterPatch", () => {
+    it("takes the highest of the id and the patches", () => {
+        expect(newestVersion(release("v0.132.0"))).toBe("v0.132.0")
+        expect(newestVersion(release("v0.132.0", {patches: ["v0.132.9", "v0.132.10"]}))).toBe(
+            "v0.132.10",
+        )
+    })
+
+    it("accepts only a higher patch of the same minor", () => {
+        const minor = release("v0.132.0")
+        expect(isLaterPatch("v0.132.1", minor)).toBe(true)
+        expect(isLaterPatch("v0.132.0", minor)).toBe(false)
+        expect(isLaterPatch("v0.133.1", minor)).toBe(false)
+        expect(isLaterPatch("v1.132.1", minor)).toBe(false)
+        expect(isLaterPatch("0.132.1", minor)).toBe(false)
+        expect(isLaterPatch(1, minor)).toBe(false)
+    })
+})
+
+describe("mergeReleases patches", () => {
+    const fix = {area: "Chat", text: "A fix", since: "v0.132.1"}
+
+    it("uses the feed copy when it names a newer patch", () => {
+        const bundled = [release("v0.132.0")]
+        const feedCopy = release("v0.132.0", {patches: ["v0.132.1"], fixes: [fix]})
+        const merged = mergeReleases(bundled, [feedCopy])
+        expect(merged).toHaveLength(1)
+        expect(merged[0].patches).toEqual(["v0.132.1"])
+        expect(merged[0].fixes).toEqual([fix])
+    })
+
+    it("keeps the bundled copy when the feed lags behind the image", () => {
+        const bundled = [release("v0.132.0", {patches: ["v0.132.2", "v0.132.1"]})]
+        const merged = mergeReleases(bundled, [release("v0.132.0", {patches: ["v0.132.1"]})])
+        expect(merged).toBe(bundled)
+    })
+
+    it("keeps the bundled security flag when the feed copy names a newer patch", () => {
+        const bundled = [release("v0.131.0", {securityFix: true})]
+        const merged = mergeReleases(bundled, [release("v0.131.0", {patches: ["v0.131.1"]})])
+        expect(merged[0].patches).toEqual(["v0.131.1"])
+        expect(latestSecurityRelease(merged, "v0.130.5")?.id).toBe("v0.131.0")
+    })
+
+    it("drops patches of another minor and keeps the release", () => {
+        const merged = mergeReleases([], [release("v0.132.0", {patches: ["v0.133.1"]})])
+        expect(merged.map((r) => r.id)).toEqual(["v0.132.0"])
+        expect(merged[0]).not.toHaveProperty("patches")
+    })
+
+    it("drops a patches list over 50 and keeps the release", () => {
+        const patches = Array.from({length: 51}, (_, i) => `v0.132.${i + 1}`)
+        const merged = mergeReleases([], [release("v0.132.0", {patches})])
+        expect(merged[0]).not.toHaveProperty("patches")
+    })
+
+    it("drops a since that is not a version and keeps the line", () => {
+        const merged = mergeReleases(
+            [],
+            [release("v0.132.0", {fixes: [{area: "Chat", text: "A fix", since: "soon"}]})],
+        )
+        expect(merged[0].fixes).toEqual([{area: "Chat", text: "A fix"}])
     })
 })
 
