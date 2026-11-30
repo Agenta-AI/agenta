@@ -20,6 +20,7 @@ export type { ResumeSessionContinuationRequest } from "./ResumeSessionContinuati
 export type { SendPendingSessionInputNowRequest } from "./SendPendingSessionInputNowRequest.js";
 export type { SessionAttachmentReferenceRequest } from "./SessionAttachmentReferenceRequest.js";
 export type { SessionDetachRequest } from "./SessionDetachRequest.js";
+export type { SessionFeedbackQueryRequest } from "./SessionFeedbackQueryRequest.js";
 export type { SessionHeartbeatRequest } from "./SessionHeartbeatRequest.js";
 export type { SessionInteractionCancelStaleRequest } from "./SessionInteractionCancelStaleRequest.js";
 export type { SessionInteractionCreateRequest } from "./SessionInteractionCreateRequest.js";

@@ -1800,6 +1800,7 @@ sessions = SessionsRouter(
     sessions_service=sessions_service,
     commands_service=session_commands_service,
     run_admission=run_admission,
+    simple_traces_service=simple_traces_service,
     inputs_service=session_inputs_service,
 )
 
@@ -2400,6 +2401,12 @@ app.include_router(
 app.include_router(
     router=sessions.turns.router,
     prefix="/sessions/turns",
+    tags=["Sessions"],
+)
+
+app.include_router(
+    router=sessions.feedback.router,
+    prefix="/sessions",
     tags=["Sessions"],
 )
 
