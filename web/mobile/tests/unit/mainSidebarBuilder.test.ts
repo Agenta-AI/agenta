@@ -75,6 +75,27 @@ describe("the builder in the main sidebar", () => {
         )
     })
 
+    it("lets only the latest Builder open restore the sidebar", async () => {
+        let refuseFirst = (_moved: boolean) => undefined as void
+        routerPush.mockImplementationOnce(
+            () => new Promise<boolean>((resolve) => (refuseFirst = resolve)),
+        )
+        let refuseSecond = (_moved: boolean) => undefined as void
+        routerPush.mockImplementationOnce(
+            () => new Promise<boolean>((resolve) => (refuseSecond = resolve)),
+        )
+        const enter = mobileSessionsEntity.groupEnter?.(builderGroup, P)
+        enter?.onClick()
+        enter?.onClick()
+        refuseFirst(false)
+        await Promise.resolve()
+        expect(getDefaultStore().get(selectedSidebarAtom)).toEqual({kind: "builder"})
+        refuseSecond(false)
+        await vi.waitFor(() =>
+            expect(getDefaultStore().get(selectedSidebarAtom)).toEqual({kind: "main"}),
+        )
+    })
+
     it("expands the builder sidebar without leaving the current builder chat", () => {
         route.pathname = "/w/[workspace_id]/p/[project_id]/builder/[[...chat]]"
         mobileSessionsEntity.groupEnter?.(builderGroup, P)?.onClick()

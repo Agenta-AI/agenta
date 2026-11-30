@@ -14,6 +14,7 @@ import {
     type Visibility,
 } from "@agenta/entities/sharing"
 import {
+    builderAgentWorkflowIdAtom,
     retrievedWorkflowRevisionFamilyKey,
     retrievedWorkflowRevisionQueryAtomFamily,
 } from "@agenta/entities/workflow"
@@ -34,7 +35,6 @@ import {useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
 
 import {builderChatPath} from "../builder/builderChatHref"
-import {isBuilderAgent} from "../builder/isBuilderAgent"
 import {useCurrentProject} from "../context/useCurrentProject"
 
 import type {ShareDialogRequest} from "./shareDialogState"
@@ -102,17 +102,21 @@ export const SessionShareDialogBound = ({
         return [...byId.values()]
     }, [rosterQuery.data, membersQuery.data, me])
 
+    // Subscribed, so the Builder id loads while the dialog is open, even on a page that did not
+    // load it yet.
+    const builderWorkflowId = useAtomValue(builderAgentWorkflowIdAtom)
     const copyLink = useCallback(async () => {
         const projectURL = `/w/${workspaceId}/p/${projectId}`
         // A Builder chat links to its Builder page, as the chat's own header menu does.
-        const path = isBuilderAgent(agentId)
-            ? `${projectURL}${builderChatPath(sessionId)}`
-            : sessionRoutePath(projectURL, sessionId)
+        const path =
+            agentId && agentId === builderWorkflowId
+                ? `${projectURL}${builderChatPath(sessionId)}`
+                : sessionRoutePath(projectURL, sessionId)
         const link = shareUrl(`${router.basePath}${path}`)
         if (link && (await copyToClipboard(link))) return true
         message.error(tNow("chat.sessionShareDialog.copyLinkFailed"))
         return false
-    }, [agentId, projectId, router.basePath, sessionId, workspaceId])
+    }, [agentId, builderWorkflowId, projectId, router.basePath, sessionId, workspaceId])
 
     return (
         <SessionShareDialog
