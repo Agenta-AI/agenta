@@ -31,4 +31,4 @@
 
 ## 4. Docs
 
-- [ ] 4.1 Add a short section to the annotation docs: chat feedback, its fields (design D4) and the query for one session (design D10).
+- [x] 4.1 Add a short section to the annotation docs: chat feedback, its fields (design D4) and the query for one session (design D10).
