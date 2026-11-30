@@ -2,7 +2,7 @@
 
 ### Requirement: A person can rate one answer in the chat
 
-The `/m` chat SHALL show a thumbs up ("Good answer") and a thumbs down ("Bad answer") button in the action row of every finished answer of a builder chat, and SHALL NOT show them while the answer streams.
+The `/m` chat SHALL show a thumbs up ("Good answer") and a thumbs down ("Bad answer") button in the action row of every finished answer of every agent chat, the builder chat included, and SHALL NOT show them while the answer streams.
 
 #### Scenario: A finished builder answer
 
@@ -21,8 +21,8 @@ The `/m` chat SHALL show a thumbs up ("Good answer") and a thumbs down ("Bad ans
 
 #### Scenario: A chat with another agent
 
-- **WHEN** a person chats with an agent that is not the builder
-- **THEN** the action row shows no thumbs (decided on 26 November 2026)
+- **WHEN** Omar chats with his project's support agent, which is not the builder, and the agent has finished its answer
+- **THEN** the action row of that answer shows the thumbs, and a click saves a `chat-feedback` annotation on that turn, with the support agent in the `application` references (decided on 30 November 2026)
 
 ### Requirement: A click saves the feedback at once
 

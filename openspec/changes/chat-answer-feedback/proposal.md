@@ -8,7 +8,7 @@ The data side is ready. The change `annotation-model` (approved 16 November 2026
 
 ## What Changes
 
-- Under each finished answer of the builder chat in `/m`, the action row gets two buttons: thumbs up ("Good answer") and thumbs down ("Bad answer"). A click saves the feedback at once. A small box then lets the person add an optional comment.
+- Under each finished answer of every agent chat in `/m`, the builder chat included, the action row gets two buttons: thumbs up ("Good answer") and thumbs down ("Bad answer"). A click saves the feedback at once. A small box then lets the person add an optional comment.
 - The chat saves the feedback through the existing route `POST /simple/traces` as an annotation with `scope: turn`, the session id and the turn id, and no link. The platform finds the turn's span, copies the agent, and sets the author, as `annotation-model` already does.
 - The evaluator is `chat-feedback`, with the outputs `rating` (`good` or `bad`) and `comment` (text, can be empty). The platform creates it in the project on the first feedback, as it does today for any new evaluator slug.
 - One person gives one feedback per answer. A second click changes the same annotation through `PATCH /simple/traces/{trace_id}`. A click on the active thumb removes it through `DELETE /simple/traces/{trace_id}`.
@@ -20,7 +20,7 @@ The data side is ready. The change `annotation-model` (approved 16 November 2026
 
 ### New Capabilities
 
-- `chat-answer-feedback`: a person marks one answer of an agent in the `/m` chat as good or bad, with an optional comment. The feedback is stored as a turn annotation in the `annotation-model` schema and can be read back by the person and by the test bench.
+- `chat-answer-feedback`: a person marks one answer of any agent in the `/m` chat as good or bad, with an optional comment. The feedback is stored as a turn annotation in the `annotation-model` schema and can be read back by the person and by the test bench.
 
 ### Modified Capabilities
 

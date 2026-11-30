@@ -66,7 +66,7 @@ The builder has a learning drive, `__ag__builder__learning`, one per project (`a
 - The feedback is an annotation in the `annotation-model` schema, about one turn of one session, with no second data shape.
 - The person sees their own feedback when they open the conversation again, and can change or remove it.
 - The test bench gets all feedback of a session with one query and copies every field.
-- The control is the same for every agent chat, so a later change only widens where it shows.
+- The control shows in every agent chat in `/m`, with the same data and the same query for every agent.
 
 **Non-Goals**
 
@@ -104,14 +104,14 @@ The feedback points to one turn: `scope: turn`, with the session id and the turn
 
 The turn id the chat sends is the turn id defined above. The chat takes it from the user message that opened the turn. During a live run, before the records reload, it takes the answer's `metadata.turnId`, which equals the turn id on a fresh turn. After an approval resume the live id is the second execution's id; the control waits until the records of that turn reload (task 2.3 checks this in a running app).
 
-### D3. Which chats show the control (Decided on 26 November 2026: Option 1)
+### D3. Which chats show the control (Decided on 30 November 2026: Option 2)
 
 | Option | Trade-off |
 |---|---|
-| **1. Only builder chats at first** | The only reader of the feedback today is our improvement cycle for the builder. Customers who rate their own agents would see nothing happen with it. One condition (`useIsBuilderChat()` in `TurnRow`) turns it on; nothing else is builder-specific. |
-| 2. Every agent chat in `/m` | Customers can rate their own agents, and the feedback shows in the trace drawer. It also creates the evaluator `chat-feedback` in every project where someone rates, and it promises a use that does not exist yet. |
+| 1. Only builder chats at first | The only reader of the feedback today is our improvement cycle for the builder. Customers who rate their own agents would see nothing happen with it. One condition (`useIsBuilderChat()` in `TurnRow`) turns it on; nothing else is builder-specific. |
+| **2. Every agent chat in `/m`** | Customers can rate their own agents, and the feedback shows in the trace drawer. It also creates the evaluator `chat-feedback` in every project where someone rates, and it promises a use that does not exist yet. |
 
-Decided: Option 1 (his word: "agree"). Widening later is a one-line change, because the control, the data and the query are the same for every agent.
+Decided: Option 2. On 26 November Mahmoud first chose Option 1; on 30 November he changed it. His words: "I think we should add this button to all the conversations, not only the builder, it seems it's easier, more consistent and there is very little marginal work to make it so". The control has no condition on the agent: every chat in `/m` that shows the action row under an answer shows the thumbs. The builder chat is one of them. Side effects that follow from this choice: the platform creates the evaluator `chat-feedback` in each project the first time someone in it gives feedback, and customers' feedback on their own agents shows in their trace drawer.
 
 ### D4. The data shape (Proposed)
 
