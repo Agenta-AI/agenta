@@ -87,6 +87,7 @@ const EditorPlugins = ({
     disableLongText,
     loadingFallback = "skeleton",
     useNativeCodeNodes = false,
+    exactText = false,
     isDiffView = false,
     ariaLabel,
 }: EditorPluginsProps) => {
@@ -146,7 +147,7 @@ const EditorPlugins = ({
                     />
                 }
                 placeholder={
-                    <div className="editor-placeholder absolute pointer-events-none text-[var(--ag-c-BDC7D1)]">
+                    <div className="editor-placeholder absolute pointer-events-none text-muted-foreground">
                         {placeholder}
                     </div>
                 }
@@ -170,6 +171,7 @@ const EditorPlugins = ({
                             language={language ?? "json"}
                             onPropertyClick={onPropertyClick}
                             disableLongText={disableLongText}
+                            exactText={exactText}
                         />
                     )}
                     <TabIndentationPlugin />

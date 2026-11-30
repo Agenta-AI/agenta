@@ -1,6 +1,6 @@
 {
     "name": "@agenta/oss",
-    "version": "0.131.1",
+    "version": "0.131.4",
     "private": true,
     "engines": {
         "node": "24.x"
@@ -15,8 +15,8 @@
         "lint-fix": "next lint --fix",
         "format": "prettier --check .",
         "format-fix": "prettier --write .",
-        "types:check": "tsc",
-        "types:watch": "tsc -w",
+        "types:check": "tsgo --noEmit",
+        "types:watch": "tsgo -w",
         "test": "pnpm run test:unit",
         "test:unit": "vitest run",
         "test:watch": "vitest",

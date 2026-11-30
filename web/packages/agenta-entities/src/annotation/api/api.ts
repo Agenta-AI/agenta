@@ -233,20 +233,26 @@ export async function queryAnnotations({
     }
 }
 
+/**
+ * The annotations that link one of `traceIds`, by trace id alone (any span of the trace).
+ *
+ * The links filter of `/simple/traces/query` needs a span id in each link, so this reads the
+ * linking annotation spans with `/spans/query` (which takes partial links) first.
+ */
 export async function queryAnnotationsByInvocationLink({
     projectId,
-    traceId,
-    spanId,
+    traceIds,
+    windowing: annotationWindowing,
 }: {
     projectId: string
-    traceId: string
-    spanId?: string
+    traceIds: readonly string[]
+    windowing?: AnnotationQueryParams["windowing"]
 }): Promise<AnnotationsResponse> {
-    if (!projectId || !traceId) {
+    if (!projectId || traceIds.length === 0) {
         return {count: 0, annotations: []}
     }
 
-    // Step 1: Find annotation spans that link to the invocation trace_id.
+    // Step 1: Find annotation spans that link to one of the invocation trace ids.
     // The links column stores marshalled OTelLink objects like:
     //   {"trace_id": "uuid", "span_id": "hex16", "attributes.key": "invocation"}
     // PostgreSQL @> containment matches partial objects, so matching on trace_id alone works.
@@ -261,11 +267,11 @@ export async function queryAnnotationsByInvocationLink({
                     value: "annotation",
                     operator: "is",
                 },
-                // Links contain the invocation trace_id
+                // Links contain one of the invocation trace ids
                 {
                     field: "links",
                     operator: "in",
-                    value: [{trace_id: traceId}],
+                    value: traceIds.map((traceId) => ({trace_id: traceId})),
                 },
             ],
         },
@@ -309,5 +315,6 @@ export async function queryAnnotationsByInvocationLink({
     return queryAnnotations({
         projectId,
         annotationLinks: annotationTraceIds,
+        windowing: annotationWindowing,
     })
 }

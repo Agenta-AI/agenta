@@ -9,6 +9,7 @@ export {
     fetchAllPreviewTraces,
     fetchAllPreviewTracesWithMeta,
     fetchPreviewTrace,
+    resolveTraceLinkSpanId,
     deletePreviewTrace,
     fetchSessions,
     fetchSpansAnalytics,
