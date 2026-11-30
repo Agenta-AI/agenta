@@ -151,6 +151,7 @@ import {
   runCredential,
   mcpPermissionsFromRequest,
   shouldSuppressPausedToolCallUpdate,
+  harnessToolCallBudgetMs,
 } from "./runtime-policy.ts";
 import {
   appendSessionTurn,
@@ -1556,6 +1557,8 @@ export async function runTurn(
           signal,
           gatewayPolicy: request.gatewayPolicy,
           gatewayGate,
+          // The API ends a wait inside the harness's own tool-call limit.
+          toolCallBudgetMs: harnessToolCallBudgetMs(plan.acpAgent, plan.isPi),
         },
       );
       // Ordering invariant: the relay's stale-file sweep must complete before the

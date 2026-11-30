@@ -2563,10 +2563,11 @@ STEP_MESSAGE_MAX_CHARS = 8_000
 STEP_INPUT_MAX_CHARS = 4_096
 STEP_OUTPUT_MAX_CHARS = 16_384
 # The runner cuts a tool result at 100 KB for the model (`services/runner/src/tools/
-# callback.ts`). A rendered read, its header and every field included, stays below this, so
-# the cursor it returns points at the first step or span left out and nothing is lost to
-# the runner's cut.
-SESSION_READ_BUDGET_BYTES = 80_000
+# callback.ts`), and the harnesses cut lower: Claude Code moves an MCP result above about
+# 25,000 tokens out of the conversation. A rendered read, its header and every field
+# included, stays below this, so one page fits in one tool result, and the cursor it returns
+# points at the first step or span left out and nothing is lost to a cut.
+SESSION_READ_BUDGET_BYTES = 40_000
 # Room for the lines that are set after the page is cut (`cursor`, `has_more_steps`).
 _PAGE_LINES_RESERVE_BYTES = 1_024
 
@@ -3815,6 +3816,11 @@ WAIT_FOR_SESSIONS_TIMEOUT_MS = 660_000
 CANCEL_SESSION_TIMEOUT_MS = 15_000
 
 
+_WAITING_SESSION_WRITES = frozenset(
+    {"start_session", "send_session_message", "wait_for_sessions"}
+)
+
+
 def _session_write_handler(name: str) -> PlatformToolHandler:
     async def handler(
         *,
@@ -3827,17 +3833,29 @@ def _session_write_handler(name: str) -> PlatformToolHandler:
         timeout_ms: int = SESSION_READ_DEFAULT_TIMEOUT_MS,
         session_caller: SessionCaller,
         session_writes: Optional[SessionWriteServices] = None,
+        is_disconnected: Optional[Callable[[], Awaitable[bool]]] = None,
     ) -> PlatformHandlerResult:
         from oss.src.core.tools import session_writes as writes  # noqa: PLC0415
 
         if session_writes is None:
             raise PlatformToolHandlerRefused(f"{name} is unavailable.")
+        # The ops that wait answer inside the calling harness's tool call limit and stop
+        # when the caller closes the request (see `wait_for_updates`).
+        waits = (
+            {
+                "call_budget_ms": writes.caller_budget_ms(headers),
+                "is_disconnected": is_disconnected,
+            }
+            if name in _WAITING_SESSION_WRITES
+            else {}
+        )
         return await getattr(writes, name)(
             session_writes,
             caller=session_caller,
             project_id=project_id,
             user_id=user_id,
             arguments=arguments,
+            **waits,
         )
 
     handler.__name__ = f"handle_{name}"
@@ -4132,6 +4150,7 @@ async def dispatch_platform_tool_handler(
     sessions_service: Optional[SessionsService] = None,
     gate_reader: Optional[GateReader] = None,
     session_writes: Optional[SessionWriteServices] = None,
+    is_disconnected: Optional[Callable[[], Awaitable[bool]]] = None,
 ) -> PlatformHandlerResult:
     registration = PLATFORM_TOOL_HANDLERS.get(call_ref)
     if registration is None:
@@ -4167,6 +4186,7 @@ async def dispatch_platform_tool_handler(
         extra["gate_reader"] = gate_reader
     if registration.needs_session_writes:
         extra["session_writes"] = session_writes
+        extra["is_disconnected"] = is_disconnected
     return await registration.handler(
         arguments=arguments,
         headers=headers,

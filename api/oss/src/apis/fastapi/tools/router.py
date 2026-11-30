@@ -1719,6 +1719,9 @@ class ToolsRouter:
                 sessions_service=self.sessions_service,
                 gate_reader=self.gate_reader,
                 session_writes=self.session_writes,
+                # A wait ends when the runner closes the request, so an abandoned wait
+                # never consumes a child update that it cannot return.
+                is_disconnected=getattr(request, "is_disconnected", None),
             )
         except AdmissionDenied as refusal:
             return _admission_error_result(body=body, child=envelope, refusal=refusal)

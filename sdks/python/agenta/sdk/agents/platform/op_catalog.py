@@ -2426,7 +2426,8 @@ start it again.
 same form and the same rule."""
 
 _CHILD_TIMING_NOTE = """`wait_ms` is how long this call waits for the child's turn to end or pause (0 to 60000,
-default 20000). If the turn is still running then, the result says `status: running`;
+default 20000). The call always answers inside your tool call limit, so it can stop
+waiting sooner. If the turn is still running then, the result says `status: running`;
 call `wait_for_sessions`, do other work, or end your turn. When the child's turn ends or
 pauses later, a child update starts your next turn. `update_after_minutes` (1 to 360,
 default 30) sends you one update that says the child still runs, if it still runs then."""
@@ -2458,7 +2459,10 @@ approvals; only the person does.
 {_CHILD_RESULT_NOTE}"""
 
 _WAIT_FOR_SESSIONS_DESCRIPTION = f"""Wait until one of the named child sessions ends or pauses its turn, or until `wait_ms`
-passes (1000 to 600000, default 300000).
+passes (1000 to 600000, default 300000). The call always answers inside your tool call
+limit, so it can return sooner than `wait_ms`, with `status: running` for a child that
+still works. Then call `wait_for_sessions` again, or end your turn: when the child's
+turn ends or pauses, a child update starts your next turn. Nothing is lost either way.
 
 `session_ids` lists 1 to 10 child sessions that this session started. The result has
 one marked block per named session: the session whose turn ended or paused, and the
