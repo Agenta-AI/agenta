@@ -15,12 +15,10 @@ instances_dao = InstancesDAO()
 _instance_id: Optional[UUID] = None
 
 # Wildcard DNS services resolve a name such as agenta.10.0.2.15.sslip.io or
-# agenta-10-0-2-15.nip.io to the IP address written in the name.
+# agenta-10-0-2-15.nip.io to the IP address written just before the suffix.
 _WILDCARD_DNS_SUFFIXES = (".sslip.io", ".nip.io", ".xip.io", ".traefik.me")
 _OCTET = r"(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
-_EMBEDDED_IPV4 = re.compile(
-    rf"(?<!\d){_OCTET}[.-]{_OCTET}[.-]{_OCTET}[.-]{_OCTET}(?!\d)"
-)
+_EMBEDDED_IPV4 = re.compile(rf"(?<!\d){_OCTET}[.-]{_OCTET}[.-]{_OCTET}[.-]{_OCTET}$")
 
 
 async def get_instance_id() -> UUID:

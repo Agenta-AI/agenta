@@ -29,6 +29,7 @@ from oss.src.utils.env import env
         ("http://app.192.168.1.20.traefik.me", False, "development"),
         ("http://build-999.10.0.2.15.sslip.io", False, "development"),
         ("http://agenta.10.0.2.15.sslip.io.", False, "development"),
+        ("http://app-1.10.0.2.15.sslip.io", False, "development"),
         ("http://localhost.:8080", False, "development"),
         ("http://agenta.8.8.8.8.sslip.io", False, "production"),
         ("http://agenta-8-8-8-8.nip.io", False, "production"),
