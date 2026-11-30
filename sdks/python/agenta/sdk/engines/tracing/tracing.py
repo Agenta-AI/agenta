@@ -396,9 +396,7 @@ class Tracing(metaclass=Singleton):
                 "Could not determine workspace/project context. Please call ag.init() first."
             )
 
-        return (
-            f"{web_url}/m/w/{workspace_id}/p/{project_id}/observability?trace={trace_id}"
-        )
+        return f"{web_url}/m/w/{workspace_id}/p/{project_id}/observability?trace={trace_id}"
 
 
 def get_tracer(

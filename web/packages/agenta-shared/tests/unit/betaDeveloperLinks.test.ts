@@ -249,10 +249,7 @@ describe("readSettledBetaDeveloperModeCookie", () => {
     })
 
     it("clears it in every other settled state", () => {
-        for (const state of [
-            {developerMode: false},
-            {developerMode: false, classicApp: true},
-        ]) {
+        for (const state of [{developerMode: false}, {developerMode: false, classicApp: true}]) {
             store(state)
             expect(readSettledBetaDeveloperModeCookie(user(OLD))).toBeNull()
         }

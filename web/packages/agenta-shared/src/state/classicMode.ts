@@ -14,10 +14,7 @@ import {atomFamily} from "jotai-family"
 
 import type {User} from "../types/user"
 
-import {
-    ACTIVE_USER_ID_KEY,
-    activeUserIdAtom,
-} from "./featureFlags"
+import {ACTIVE_USER_ID_KEY, activeUserIdAtom} from "./featureFlags"
 import {userAtom} from "./user"
 
 /**
