@@ -1,7 +1,7 @@
 import {agentWorkflowsListQueryStateAtom} from "@agenta/entities/workflow"
 import {formatNumber, useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
-import {Folder, Robot} from "@phosphor-icons/react"
+import {Folder, Gear, Robot} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {AgentPicker} from "./AgentPicker"
@@ -14,9 +14,11 @@ const ROW =
 export const BuilderPaneHome = ({
     onOpenAgent,
     onOpenFiles,
+    onOpenSettings,
 }: {
     onOpenAgent: (agent: AgentRef) => void
     onOpenFiles: () => void
+    onOpenSettings: () => void
 }) => {
     const t = useT(builderPageCatalog)
     const agents = useAtomValue(agentWorkflowsListQueryStateAtom)
@@ -48,6 +50,12 @@ export const BuilderPaneHome = ({
                 <button type="button" className={ROW} onClick={onOpenFiles}>
                     <Folder aria-hidden size={16} className="shrink-0 text-muted-foreground" />
                     <span className="min-w-0 flex-1 truncate">{t("builder.page.kindFiles")}</span>
+                </button>
+                <button type="button" className={ROW} onClick={onOpenSettings}>
+                    <Gear aria-hidden size={16} className="shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 flex-1 truncate">
+                        {t("builder.page.kindSettings")}
+                    </span>
                 </button>
             </div>
         </div>

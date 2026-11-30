@@ -89,6 +89,7 @@
     "kindTool": "Tool",
     "kindApp": "App",
     "kindFiles": "Dateien",
+    "kindSettings": "Einstellungen",
     "itemNotShown": "Dieses Element kann hier noch nicht angezeigt werden.",
     "changedByBuilder": "Vom Builder geändert",
     "noChatsYet": "Noch keine Sitzungen. Starte eine mit „Neue Sitzung“."

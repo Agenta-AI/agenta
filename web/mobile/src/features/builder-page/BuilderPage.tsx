@@ -43,9 +43,11 @@ import {BuilderSidebarExpand} from "./BuilderSidebarExpand"
 import {createBuilderSidebarScope} from "./builderSidebarScope"
 import {BUILDER_TAB_ID, BUILDER_TAB_PANEL_ID} from "./BuilderTabButton"
 import {BuilderTabContent} from "./BuilderTabContent"
-import {builderTabKey, FILES_TAB, type BuilderTab} from "./builderTabs"
+import {BuilderPaneContext} from "./builderPaneContext"
+import {builderTabKey, FILES_TAB, SETTINGS_TAB, type BuilderTab} from "./builderTabs"
 import {BuilderTabStrip} from "./BuilderTabStrip"
 import type {AgentRef} from "./paneAgent"
+import type {BuilderSettingsSection} from "./SettingsTabRoot"
 import {useBuilderTabs} from "./useBuilderTabs"
 
 /** The chat keeps at least this width beside the pane, in px. */
@@ -145,6 +147,7 @@ export const BuilderPage = ({
         tool: t("builder.page.kindTool"),
         app: t("builder.page.kindApp"),
         files: t("builder.page.kindFiles"),
+        settings: t("builder.page.kindSettings"),
     }
     const label = (held: BuilderTab) =>
         (held.kind === "agent" ? agentNames.get(held.id) : "") || held.name || kindLabels[held.kind]
@@ -229,13 +232,30 @@ export const BuilderPage = ({
         if (!showHome && !(await leaveActiveTab())) return
         setPaneHome(true)
     }
+    // The section the Settings tab opens on, set by "Manage model providers" in the composer.
+    const [settingsRequest, setSettingsRequest] = useState<BuilderSettingsSection | null>(null)
+    /** Resolves false when the person keeps the shown tab. */
     const openTab = async (next: BuilderTab) => {
         // Only a real change of the shown tab asks and passes the next navigation.
         const leaves = !showHome && builderTabKey(next) !== tabs.state.active
-        if (leaves && !(await leaveActiveTab())) return
+        if (leaves && !(await leaveActiveTab())) return false
         setPaneHome(false)
         tabs.open(next)
+        return true
     }
+    const openModelProviders = async () => {
+        if (!(await openTab(SETTINGS_TAB))) return
+        setSettingsRequest("modelProviders")
+        if (phone) setPhonePane(true)
+        else setLayout({hidden: false})
+    }
+    // One stable value, so the composer does not render again with each page render.
+    const openModelProvidersRef = useRef(openModelProviders)
+    openModelProvidersRef.current = openModelProviders
+    const paneApi = useMemo(
+        () => ({openModelProviders: () => void openModelProvidersRef.current()}),
+        [],
+    )
     // Live width while the divider moves; stored when the drag ends.
     const [dragWidth, setDragWidth] = useState<number | null>(null)
     const chatColumn = (
@@ -335,6 +355,7 @@ export const BuilderPage = ({
                             void openTab({kind: "agent", id: agent.id, name: agent.name})
                         }
                         onOpenFiles={() => void openTab(FILES_TAB)}
+                        onOpenSettings={() => void openTab(SETTINGS_TAB)}
                     />
                 </div>
             ) : (
@@ -355,6 +376,8 @@ export const BuilderPage = ({
                         builderSessionId={sessionId}
                         workspaceId={workspaceId}
                         projectId={projectId}
+                        settingsRequest={settingsRequest}
+                        onSettingsRequestDone={() => setSettingsRequest(null)}
                     />
                 </div>
             )}
@@ -362,7 +385,7 @@ export const BuilderPage = ({
     )
 
     return (
-        <>
+        <BuilderPaneContext.Provider value={paneApi}>
             <PageTitle title={title} />
             <AppShell workspaceId={workspaceId} projectId={projectId} scope={sidebarScope}>
                 <div className="relative h-full min-h-0" data-testid="builder-page">
@@ -397,6 +420,6 @@ export const BuilderPage = ({
             </AppShell>
             {/* The automation and catalog drawers the pane's views open. */}
             <SessionWorkspaceDrawers />
-        </>
+        </BuilderPaneContext.Provider>
     )
 }

@@ -1,6 +1,15 @@
 import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
-import {AppWindow, Folder, Lightning, Robot, Wrench, X, type Icon} from "@phosphor-icons/react"
+import {
+    AppWindow,
+    Folder,
+    Gear,
+    Lightning,
+    Robot,
+    Wrench,
+    X,
+    type Icon,
+} from "@phosphor-icons/react"
 
 import {cn} from "@/lib/utils"
 
@@ -17,6 +26,7 @@ export const BUILDER_TAB_ICONS: Record<BuilderTabKind, Icon> = {
     tool: Wrench,
     app: AppWindow,
     files: Folder,
+    settings: Gear,
 }
 
 /** One tab of the strip: icon, name (cut with an ellipsis, full on hover), lock, dot, close. */

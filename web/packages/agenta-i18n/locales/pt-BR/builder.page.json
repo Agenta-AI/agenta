@@ -89,6 +89,7 @@
     "kindTool": "Ferramenta",
     "kindApp": "App",
     "kindFiles": "Arquivos",
+    "kindSettings": "Configurações",
     "itemNotShown": "Este item ainda não pode ser exibido aqui.",
     "changedByBuilder": "Alterado pelo Builder",
     "noChatsYet": "Ainda não há sessões. Inicie uma com Nova sessão."

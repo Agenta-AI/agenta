@@ -90,6 +90,7 @@
     "kindTool": "Tool",
     "kindApp": "App",
     "kindFiles": "Files",
+    "kindSettings": "Settings",
     "itemNotShown": "This item cannot be shown here yet.",
     "changedByBuilder": "Changed by the builder"
 }
