@@ -51,12 +51,10 @@ describe("the builder in the main sidebar", () => {
         expect(mobileSessionsEntity.childLink(ref("s2", "support"), P)).toBe(`${P}/sessions/s2`)
     })
 
-    it("starts a new builder chat without changing the main sidebar", () => {
+    it("starts a new builder chat by its link alone, without changing the sidebar", () => {
         const add = mobileSessionsEntity.groupAddLink?.(builderGroup, P)
         expect(add).toMatchObject({link: `${P}/builder`, label: "New session"})
-        getDefaultStore().set(selectedSidebarAtom, {kind: "main"})
-        add?.onClick?.({} as never)
-        expect(getDefaultStore().get(selectedSidebarAtom)).toEqual({kind: "main"})
+        expect(add?.onClick).toBeUndefined()
     })
 
     it("opens the builder page with the builder sidebar from the builder heading", () => {
@@ -65,13 +63,22 @@ describe("the builder in the main sidebar", () => {
         expect(enter?.label).toBe("Open Builder")
         enter?.onClick()
         expect(routerPush).toHaveBeenCalledWith(`${P}/builder`)
-        expect(getDefaultStore().get(selectedSidebarAtom)).toEqual({kind: "builder", from: "main"})
+        expect(getDefaultStore().get(selectedSidebarAtom)).toEqual({kind: "builder"})
+    })
+
+    it("keeps the main sidebar when the page refuses to leave for Builder", async () => {
+        routerPush.mockRejectedValueOnce(new Error("Abort route change"))
+        mobileSessionsEntity.groupEnter?.(builderGroup, P)?.onClick()
+        expect(getDefaultStore().get(selectedSidebarAtom)).toEqual({kind: "builder"})
+        await vi.waitFor(() =>
+            expect(getDefaultStore().get(selectedSidebarAtom)).toEqual({kind: "main"}),
+        )
     })
 
     it("expands the builder sidebar without leaving the current builder chat", () => {
         route.pathname = "/w/[workspace_id]/p/[project_id]/builder/[[...chat]]"
         mobileSessionsEntity.groupEnter?.(builderGroup, P)?.onClick()
-        expect(getDefaultStore().get(selectedSidebarAtom)).toEqual({kind: "builder", from: "main"})
+        expect(getDefaultStore().get(selectedSidebarAtom)).toEqual({kind: "builder"})
         expect(routerPush).not.toHaveBeenCalled()
     })
 

@@ -33,6 +33,8 @@ import {copyToClipboard} from "@agenta/ui/utils"
 import {useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
 
+import {builderChatPath} from "../builder/builderChatHref"
+import {isBuilderAgent} from "../builder/isBuilderAgent"
 import {useCurrentProject} from "../context/useCurrentProject"
 
 import type {ShareDialogRequest} from "./shareDialogState"
@@ -101,13 +103,16 @@ export const SessionShareDialogBound = ({
     }, [rosterQuery.data, membersQuery.data, me])
 
     const copyLink = useCallback(async () => {
-        const link = shareUrl(
-            `${router.basePath}${sessionRoutePath(`/w/${workspaceId}/p/${projectId}`, sessionId)}`,
-        )
+        const projectURL = `/w/${workspaceId}/p/${projectId}`
+        // A Builder chat links to its Builder page, as the chat's own header menu does.
+        const path = isBuilderAgent(agentId)
+            ? `${projectURL}${builderChatPath(sessionId)}`
+            : sessionRoutePath(projectURL, sessionId)
+        const link = shareUrl(`${router.basePath}${path}`)
         if (link && (await copyToClipboard(link))) return true
         message.error(tNow("chat.sessionShareDialog.copyLinkFailed"))
         return false
-    }, [projectId, router.basePath, sessionId, workspaceId])
+    }, [agentId, projectId, router.basePath, sessionId, workspaceId])
 
     return (
         <SessionShareDialog

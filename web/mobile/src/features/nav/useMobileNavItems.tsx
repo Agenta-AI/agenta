@@ -197,11 +197,14 @@ export const useRailSessionRowWrapper = (projectURL: string) => {
         [openShare, projectURL],
     )
     // "Copy share link" in the rail too (approved session row menu, QA D7): the session's own
-    // page, with the app's `/m` prefix.
+    // page, with the app's `/m` prefix. A Builder chat links to its Builder page, as the chat's
+    // own header menu does.
     const router = useRouter()
     const sharePathFor = useCallback(
-        ({sessionId}: SessionActionTarget) =>
-            `${router.basePath}${sessionRoutePath(projectURL, sessionId)}`,
+        ({sessionId, appId}: SessionActionTarget) =>
+            isBuilderAgent(appId)
+                ? `${router.basePath}${projectURL}${builderChatPath(sessionId)}`
+                : `${router.basePath}${sessionRoutePath(projectURL, sessionId)}`,
         [projectURL, router.basePath],
     )
     const chrome = useSessionRowChrome(
@@ -285,8 +288,7 @@ export const useMobileNavItems = (projectURL: string): MobileNavItems => {
                 title: tBuilder("builder.page.builder"),
                 icon: createElement(SparkleIcon, {size: 16}),
                 link: `${projectURL}/builder`,
-                // After "Back" on a new chat the link goes nowhere new, so the click itself
-                // brings the builder sidebar back.
+                // Builder opens with its own sidebar, also when the link goes nowhere new.
                 onClick: showBuilderSidebar,
             },
             {

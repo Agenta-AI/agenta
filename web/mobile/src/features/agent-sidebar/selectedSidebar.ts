@@ -11,7 +11,7 @@ import {atomWithStorage} from "jotai/utils"
  */
 export type SelectedSidebar =
     | {kind: "main"}
-    | {kind: "builder"; from: "main"}
+    | {kind: "builder"}
     | {kind: "agent"; agentId: string; from: AgentSidebarOrigin}
 
 export type AgentSidebarOrigin = "main" | "agents"
@@ -26,7 +26,7 @@ export const parseSelectedSidebar = (raw: string | null): SelectedSidebar => {
     if (!raw) return MAIN_SIDEBAR
     try {
         const value = JSON.parse(raw) as {kind?: unknown; agentId?: unknown; from?: unknown}
-        if (value?.kind === "builder") return {kind: "builder", from: "main"}
+        if (value?.kind === "builder") return {kind: "builder"}
         if (value?.kind === "agent" && typeof value.agentId === "string" && value.agentId) {
             return {
                 kind: "agent",

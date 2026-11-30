@@ -82,7 +82,7 @@ describe("the sidebar after a page change", () => {
 })
 
 describe("the builder sidebar choice", () => {
-    const builder = {kind: "builder", from: "main"} as const
+    const builder = {kind: "builder"} as const
     const route = "/w/[workspace_id]/p/[project_id]/builder/[[...chat]]"
 
     it("keeps the builder sidebar across reload and clears it on Back", () => {

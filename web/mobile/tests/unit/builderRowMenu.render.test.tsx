@@ -18,6 +18,8 @@ const server = vi.hoisted(() => ({
     fail: false,
     path: "/w/w1/p/p1/builder/s1",
     query: {chat: ["s1"]} as Record<string, unknown>,
+    /** Holds archive open until the test resolves it. */
+    archiveGate: null as Promise<void> | null,
 }))
 vi.mock("next/router", () => {
     const router = {
@@ -59,6 +61,7 @@ const installSessionClient = () => {
             return {}
         },
         archiveSession: async (body: {session_id: string}) => {
+            await server.archiveGate
             if (server.fail) throw new Error("write failed")
             server.rows = server.rows.filter((row) => row.session_id !== body.session_id)
             return {}
@@ -151,6 +154,7 @@ beforeEach(() => {
     ]
     server.writes = []
     server.fail = false
+    server.archiveGate = null
     server.path = "/w/w1/p/p1/builder/s1"
     server.query = {chat: ["s1"]}
     // Keep the real Builder query and header cache live while the row verbs mutate them.
@@ -225,6 +229,8 @@ it("updates Pin to Unpin in the Builder row menu", async () => {
     await menu()
     expect(screen.getByRole("menuitem", {name: "Unpin"})).toBeTruthy()
     fireEvent.click(screen.getByRole("menuitem", {name: "Unpin"}))
+    await menu()
+    expect(screen.getByRole("menuitem", {name: "Pin"})).toBeTruthy()
 })
 
 it("archives the open Builder chat and leaves its page", async () => {
@@ -236,11 +242,16 @@ it("archives the open Builder chat and leaves its page", async () => {
 })
 
 it("keeps the page when the user navigates to another chat before archive finishes", async () => {
+    let finishArchive = () => undefined as void
+    server.archiveGate = new Promise<void>((resolve) => {
+        finishArchive = resolve
+    })
     mount(<BuilderRows />)
     await menu()
+    fireEvent.click(screen.getByRole("menuitem", {name: "Archive"}))
     server.query = {chat: ["s2"]}
     server.path = "/w/w1/p/p1/builder/s2"
-    fireEvent.click(screen.getByRole("menuitem", {name: "Archive"}))
+    finishArchive()
     await waitFor(() => expect(screen.queryByRole("link", {name: "Chat"})).toBeNull())
     expect(server.path).toBe("/w/w1/p/p1/builder/s2")
 })
@@ -265,7 +276,7 @@ it("keeps the row and page when archive fails", async () => {
 })
 
 it.each(["Builder", "main"])(
-    "copies the same session share URL from the %s sidebar",
+    "copies the Builder chat link from the %s sidebar",
     async (sidebar) => {
         let copied = ""
         Object.defineProperty(navigator, "clipboard", {
@@ -279,9 +290,7 @@ it.each(["Builder", "main"])(
         mount(sidebar === "Builder" ? <BuilderRows /> : <MainRows />)
         await menu()
         fireEvent.click(screen.getByRole("menuitem", {name: "Copy share link"}))
-        await waitFor(() =>
-            expect(copied).toBe(`${window.location.origin}/m/w/w1/p/p1/sessions/s1`),
-        )
+        await waitFor(() => expect(copied).toBe(`${window.location.origin}/m/w/w1/p/p1/builder/s1`))
     },
 )
 

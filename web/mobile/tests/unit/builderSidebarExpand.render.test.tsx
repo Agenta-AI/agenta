@@ -19,7 +19,7 @@ it("opens the builder sidebar from the chat header and hides the expand control"
     openMainSidebar()
     render(<BuilderSidebarExpand />)
     fireEvent.click(screen.getByRole("button", {name: "Open Builder"}))
-    expect(getDefaultStore().get(selectedSidebarAtom)).toEqual({kind: "builder", from: "main"})
+    expect(getDefaultStore().get(selectedSidebarAtom)).toEqual({kind: "builder"})
     expect(screen.queryByRole("button", {name: "Open Builder"})).toBeNull()
 })
 

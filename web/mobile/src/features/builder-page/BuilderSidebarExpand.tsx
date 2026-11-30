@@ -20,6 +20,9 @@ export const BuilderSidebarExpand = () => {
             <Button
                 variant="ghost"
                 size="icon-compact"
+                // Below lg the sidebar lives in the closed drawer, so a tap here would show
+                // nothing. There the drawer's Builder heading opens the Builder sidebar.
+                className="max-lg:hidden"
                 aria-label={label}
                 onClick={showBuilderSidebar}
             >

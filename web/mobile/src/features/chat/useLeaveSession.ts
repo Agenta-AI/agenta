@@ -10,6 +10,8 @@ import {
 import {useStore} from "jotai"
 import Router, {useRouter} from "next/router"
 
+import {isBuilderRoute} from "../agent-sidebar/agentSidebarRoute"
+
 import {startBlankSession} from "./useStartBlankSession"
 
 /** The session a verb removed, and the agent whose rail it sat in. */
@@ -78,7 +80,7 @@ export const useLeaveSession = (base: string) => {
         async ({sessionId, appId}: LeaveSessionTarget) => {
             // Builder chats have their own route and do not use session tabs.
             const chat = Router.query.chat
-            if (Array.isArray(chat) && chat[0] === sessionId) {
+            if (isBuilderRoute(Router.pathname) && Array.isArray(chat) && chat[0] === sessionId) {
                 await settle(router.push(`${base}/builder`))
                 return
             }
