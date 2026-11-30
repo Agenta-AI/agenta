@@ -183,7 +183,7 @@ def test_null_chat_template_kwargs_is_omitted_from_provider_kwargs():
 def test_fallback_config_uses_model_config_defaults():
     prompt = PromptTemplate(fallback_configs=[{"temperature": 0.2}])
 
-    assert prompt.fallback_configs[0].model == "gpt-4o-mini"
+    assert prompt.fallback_configs[0].model == "gpt-6-luna"
     assert prompt.fallback_configs[0].temperature == 0.2
 
 

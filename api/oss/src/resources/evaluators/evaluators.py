@@ -260,6 +260,7 @@ evaluators = [
                     "gpt-5",
                     "gpt-5-mini",
                     "gpt-5-nano",
+                    "gpt-6-luna",
                     "claude-3-7-sonnet-20250219",
                     "claude-opus-4-20250514",
                     "claude-sonnet-4-20250514",
