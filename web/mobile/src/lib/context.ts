@@ -311,7 +311,8 @@ export async function fetchProjects(): Promise<ProjectsResult> {
     // letting the unauthenticated verdict stand.
     const outcome = await refreshSessionOutcome()
     // An unreachable refresh is not a sign-out: a backend that is up but not yet serving answers
-    // 401 to both calls. Report a transient error; the query layer retries.
+    // 401 to both calls. Report a transient error: AuthGate reads it as "unknown", does not
+    // redirect, and checks again on window focus.
     if (outcome === "unreachable") return {kind: "error"}
     if (outcome === "signed-out") return first
     return fetchProjectsOnce()
