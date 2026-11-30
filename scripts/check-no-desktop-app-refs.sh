@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fails when a tracked file outside the allowlist names the removed desktop web app.
-# Allowlist and rules: openspec/changes/remove-desktop-web-app/design.md (D11).
+# Dated design notes (docs/design, openspec changes) keep their paths as history.
 set -euo pipefail
 
 root=$(git rev-parse --show-toplevel)
@@ -14,7 +14,7 @@ allowed() {
     case "$1" in
         docs/design/testing/*) return 1 ;;
         docs/design/*) return 0 ;;
-        openspec/changes/archive/* | openspec/changes/remove-desktop-web-app/*) return 0 ;;
+        openspec/changes/*) return 0 ;;
         docs/versioned_docs/*) return 0 ;;
         .gitleaksignore | web/website/src/components/workspace-demo/fixtures.js) return 0 ;;
         scripts/check-no-desktop-app-refs.sh) return 0 ;;
@@ -22,7 +22,13 @@ allowed() {
         docs/docs/self-host/upgrade-and-migrate/01-upgrading.mdx) return 0 ;;
         # Asserts the chart still accepts and ignores the old `web` values key (design.md D8).
         hosting/kubernetes/helm/tests/test_web_mobile.py) return 0 ;;
-        # Until PR 5 removes the desktop-only package code.
+        # Instructions that say the desktop app is deleted, and its import bans.
+        AGENTS.md | web/AGENTS.md | web/mobile/AGENTS.md) return 0 ;;
+        .agents/skills/agenta-package-practices/SKILL.md | .agents/skills/mobile-app-structure/SKILL.md) return 0 ;;
+        .agents/skills/add-announcement/SKILL.md) return 0 ;;
+        # Test data: a path that must not trigger a journey.
+        .agents/skills/agent-release-gate/resources/test_qa_product_concurrency.py) return 0 ;;
+        # Until the package cleanup PR removes the desktop-only package code.
         web/packages/*) return 0 ;;
     esac
     return 1

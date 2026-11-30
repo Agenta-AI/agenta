@@ -112,25 +112,6 @@ helm install agenta hosting/kubernetes/helm \
   -f hosting/kubernetes/ee/.values.ee.yaml
 ```
 
-The classic web app (the `web` component) only forwards to the main app. To run the private Enterprise build of it instead, set `web.image.repository` to `ghcr.io/agenta-ai/internal-ee-agenta-web`. Kubernetes then needs credentials to pull it. Create a `docker-registry` Secret with your EE GHCR username and personal access token (PAT with `read:packages`), and reference it in `global.imagePullSecrets`:
-
-```bash
-kubectl create secret docker-registry ghcr-pull-secret \
-  --docker-server=ghcr.io \
-  --docker-username=<your-github-username> \
-  --docker-password=<your-ee-pat> \
-  --namespace agenta
-```
-
-```yaml
-global:
-  imagePullSecrets:
-    - name: ghcr-pull-secret
-web:
-  image:
-    repository: ghcr.io/agenta-ai/internal-ee-agenta-web
-```
-
 :::info
 The chart automatically wires `postgres.password` to both the application pods and the Bitnami PostgreSQL subchart (via a shared Kubernetes Secret). You only need to set it once.
 :::
