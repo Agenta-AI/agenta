@@ -420,7 +420,7 @@ class ModelConfig(BaseModel):
     """Configuration for model parameters"""
 
     model: str = Field(
-        default="gpt-6-luna",
+        default="gpt-5.6-luna",
         description="Model identifier to use for execution.",
         json_schema_extra={"x-ag-type-ref": "model"},
     )
@@ -581,7 +581,7 @@ class AgLLM(AgSchemaMixin):
     __ag_type__ = "llm"
 
     model: str = Field(
-        default="gpt-6-luna",
+        default="gpt-5.6-luna",
         description="Model identifier to use for execution.",
         json_schema_extra={"x-ag-type-ref": "model"},
     )
@@ -1074,7 +1074,7 @@ def _model_catalog_type() -> dict:
         "type": "string",
         "title": "Model",
         "description": "Model identifier to use for execution.",
-        "default": "gpt-6-luna",
+        "default": "gpt-5.6-luna",
         "choices": deepcopy(supported_llm_models),
         "x-ag-type": "grouped_choice",
         "x-ag-metadata": deepcopy(model_metadata),

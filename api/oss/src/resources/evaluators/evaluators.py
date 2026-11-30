@@ -61,7 +61,7 @@ evaluators = [
                             "content": "## Model inputs\n{{inputs}}\n## Model outputs\n{{outputs}}",
                         },
                     ],
-                    "model": "gpt-6-luna",
+                    "model": "gpt-5.6-luna",
                     "response_type": "json_schema",
                     "json_schema": {
                         "name": "schema",
@@ -100,7 +100,7 @@ evaluators = [
                             "content": "## Model inputs\n{{inputs}}\n## Model outputs\n{{outputs}}",
                         },
                     ],
-                    "model": "gpt-6-luna",
+                    "model": "gpt-5.6-luna",
                     "response_type": "json_schema",
                     "json_schema": {
                         "name": "schema",
@@ -146,7 +146,7 @@ evaluators = [
                             "content": "## Model outputs\n{{outputs}}",
                         },
                     ],
-                    "model": "gpt-6-luna",
+                    "model": "gpt-5.6-luna",
                     "response_type": "json_schema",
                     "json_schema": {
                         "name": "schema",
@@ -191,7 +191,7 @@ evaluators = [
                             "content": "## Model inputs\n{{inputs}}\n## Model outputs\n{{outputs}}",
                         },
                     ],
-                    "model": "gpt-6-luna",
+                    "model": "gpt-5.6-luna",
                     "response_type": "json_schema",
                     "json_schema": {
                         "name": "schema",
@@ -260,7 +260,7 @@ evaluators = [
                     "gpt-5",
                     "gpt-5-mini",
                     "gpt-5-nano",
-                    "gpt-6-luna",
+                    "gpt-5.6-luna",
                     "claude-3-7-sonnet-20250219",
                     "claude-opus-4-20250514",
                     "claude-sonnet-4-20250514",

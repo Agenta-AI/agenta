@@ -204,7 +204,7 @@ def auto_ai_critique(
     prompt_template: list[dict[str, str]],
     #
     correct_answer_key: Optional[str] = "correct_answer",
-    model: Optional[str] = "gpt-6-luna",
+    model: Optional[str] = "gpt-5.6-luna",
 ) -> Workflow:
     parameters = dict(
         prompt_template=prompt_template,
