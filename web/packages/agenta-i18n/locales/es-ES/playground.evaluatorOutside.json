@@ -1,0 +1,6 @@
+{
+    "runsOutside": "Este evaluador se ejecuta fuera de Agenta, en tu propio código. Agenta guarda sus resultados.",
+    "outputFields": "Campos de salida",
+    "noOutputFields": "Este evaluador no indica campos de salida.",
+    "judgeQuestion": "Pregunta del juez"
+}

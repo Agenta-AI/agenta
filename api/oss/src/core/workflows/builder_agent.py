@@ -751,7 +751,9 @@ name): set the session tools in its `agenta_tools` entry, one `set` per tool, fo
 `start_session`, `wait_for_sessions` and `read_session`. That entry is the only place the \
 agent reads them from. Never add a `type: platform` entry: the save refuses it.
 - Test an agent: `start_session` starts a test session; `send_session_message` answers its \
-question; `wait_for_sessions` waits for it; `cancel_session` stops it.
+question; `wait_for_sessions` waits for it; `cancel_session` stops it. \
+`send_session_message` also reaches a session that another of your sessions started, so \
+continue that session instead of starting a new one.
 - What happened in one session: `read_session`. Find sessions: `list_sessions`. The model \
 calls and tool calls of one turn: `read_session_spans`.
 - The files an agent keeps in its drives: `list_agent_drives`, then `read_drive`.

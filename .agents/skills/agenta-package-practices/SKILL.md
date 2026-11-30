@@ -363,7 +363,7 @@ web/packages/<pkg>/
         └── <feature>.test.ts
 ```
 
-Why tests live in `tests/unit/`, not `src/`: the package build runs `tsc --noEmit` over
+Why tests live in `tests/unit/`, not `src/`: the package build runs `tsgo --noEmit` over
 `src/`. Test files in `src/**/__tests__/**` pull in deps not declared in the package's
 `dependencies`, which CI's stricter resolution fails on even though they resolve locally
 via hoisting. Test runners transpile independently of the package `tsconfig`, so moving

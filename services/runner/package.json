@@ -22,7 +22,7 @@
     "test:acceptance": "vitest run --project acceptance --reporter=default --reporter=junit --outputFile.junit=./tests/results/junit-acceptance.xml",
     "test:watch": "vitest",
     "test:coverage": "vitest run --project unit --coverage",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsgo --noEmit"
   },
   "dependencies": {
     "@agentclientprotocol/claude-agent-acp": "0.109.0",
@@ -51,6 +51,7 @@
   "devDependencies": {
     "@types/node": "^24.0.0",
     "@types/proper-lockfile": "4.1.4",
+    "@typescript/native-preview": "7.0.0-dev.20260707.2",
     "@vitest/coverage-v8": "^4.1.12",
     "esbuild": "0.28.1",
     "tsx": "4.23.15",
@@ -76,12 +77,13 @@
     },
     "overrides": {
       "@grpc/grpc-js": "1.14.5",
-      "@hono/node-server": "1.19.18",
+      "@hono/node-server": "2.1.6",
       "@modelcontextprotocol/sdk@<1.32.0": "~1.32.0",
+      "@opentelemetry/instrumentation-http": "0.222.0",
       "@opentelemetry/propagator-jaeger": "2.9.0",
       "axios": "1.20.0",
-      "brace-expansion": "5.0.12",
       "body-parser@<2.4.0": "2.4.0",
+      "brace-expansion": "5.0.12",
       "fast-uri": "3.1.9",
       "fast-xml-parser@>=5 <5.12.0": "5.12.0",
       "follow-redirects": "1.16.2",
@@ -96,7 +98,7 @@
       "source-map-js@<1.2.2": "^1.2.2",
       "tar": "7.5.21",
       "undici": "8.12.2",
-      "zod@>=4.0.0 <4.6.6": "4.6.6"
+      "zod@<4.6.6": "4.6.6"
     }
   }
 }

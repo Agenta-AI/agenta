@@ -21,5 +21,16 @@
     "endTime": "終了時刻",
     "totalLatency": "合計レイテンシ",
     "totalUsage": "合計使用量",
-    "totalCost": "合計コスト"
+    "totalCost": "合計コスト",
+    "evaluatorsSummary": "評価器（概要）",
+    "evaluatorsSummaryHint": "合格数 / 総数",
+    "ownColumn": "専用の列",
+    "sectionTrace": "トレース",
+    "nameAlwaysShown": "名前は常に表示されます",
+    "evaluatorsOnRows_other": "読み込んだ行に {{count}} 件",
+    "failedNames": "不合格: {{names}}",
+    "evaluatorResults": "評価器の結果",
+    "resultsFailedFirst": "不合格を先に表示します。ドロワーで行をクリックすると理由を確認できます。",
+    "resultsCount_other": "{{count}} 件の結果",
+    "findColumn": "列を検索"
 }

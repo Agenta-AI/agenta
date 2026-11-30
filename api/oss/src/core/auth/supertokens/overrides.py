@@ -292,14 +292,10 @@ async def _fetch_checked_oidc_endpoints(issuer_url: str) -> Optional[Dict[str, s
 
 async def _get_dynamic_oidc_provider(third_party_id: str) -> Optional[ProviderInput]:
     """
-    Fetch dynamic OIDC provider configuration from database (EE only).
+    Fetch dynamic OIDC provider configuration from database.
 
     third_party_id format: "sso:{organization_slug}:{provider_slug}"
     """
-    if providers_dao is None:
-        log.error(f"SSO provider {third_party_id} requested but EE not enabled")
-        return None
-
     try:
         # Parse third_party_id: "sso:{organization_slug}:{provider_slug}"
         if not third_party_id.startswith("sso:"):

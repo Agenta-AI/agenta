@@ -63,11 +63,6 @@ vi.mock("@agenta/entity-ui/variant/config", () => ({
     RevisionConfigView: ({revisionId}: {revisionId: string}) =>
         createElement("div", {"data-testid": "prompt-template"}, revisionId),
 }))
-// The editor is a separate chunk; the test reads the value it would show.
-vi.mock("@/features/evaluation-run/configuration/ConfigJsonViewer", () => ({
-    ConfigJsonViewer: ({value}: {value: unknown}) =>
-        createElement("pre", {"data-testid": "json"}, JSON.stringify(value)),
-}))
 
 import {ApplicationConfigSection} from "@/features/evaluation-run/configuration/ApplicationConfigSection"
 import {TestsetConfigSection} from "@/features/evaluation-run/configuration/TestsetConfigSection"
@@ -205,23 +200,34 @@ describe("test set section", () => {
 })
 
 describe("application section", () => {
-    it("Shows the app, the variant with its version and the type", async () => {
+    it("Shows one application chip with the app, the variant and the version, and the type", async () => {
         await render(createElement(ApplicationConfigSection, {application: APPLICATION}))
-        const text = host.textContent ?? ""
-        expect(text).toContain("Capital finder")
-        expect(text).toContain("default")
-        expect(text).toContain("v3")
-        expect(text).toContain("Workflow")
+        const rows = [...host.querySelectorAll("dt")].map((term) => term.textContent)
+        expect(rows).toContain("Application")
+        expect(rows).not.toContain("Variant")
+        const chips = [...host.querySelectorAll("dd a")]
+        expect(chips).toHaveLength(1)
+        expect(chips[0].textContent).toContain("Capital finder / default")
+        expect(chips[0].textContent).toContain("v3")
+        expect(host.textContent).toContain("Workflow")
     })
 
-    it("The variant links to the variants page with the run's revision open", async () => {
+    it("The application chip links to the variants page with the run's revision open", async () => {
         await render(createElement(ApplicationConfigSection, {application: APPLICATION}))
-        const variant = [...host.querySelectorAll("a")].find((link) =>
-            link.textContent?.includes("default"),
+        const chip = [...host.querySelectorAll("a")].find((link) =>
+            link.textContent?.includes("Capital finder / default"),
         )
-        expect(variant?.getAttribute("href")).toBe(
-            "/w/ws/p/pr/variants?app=app-1&revisionId=rev-app",
+        expect(chip?.getAttribute("href")).toBe("/w/ws/p/pr/variants?app=app-1&revisionId=rev-app")
+    })
+
+    it("A compared run marks the application row when only the variant differs", async () => {
+        await render(
+            createElement(ApplicationConfigSection, {
+                application: APPLICATION,
+                diff: {app: false, variant: true},
+            }),
         )
+        expect(host.textContent).toContain("Differs")
     })
 
     it("Shows the prompt template of the revision the run used", async () => {
@@ -240,7 +246,7 @@ describe("application section", () => {
         await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
         expect(host.textContent).toContain("Custom workflow")
         expect(host.textContent).toContain("No playground schema")
-        expect(host.querySelector('[data-testid="json"]')).not.toBeNull()
+        expect(host.querySelector('[data-testid="config-json"]')).not.toBeNull()
         expect(host.querySelector('[data-testid="prompt-template"]')).toBeNull()
     })
 
@@ -250,14 +256,14 @@ describe("application section", () => {
                 application: {...APPLICATION, snapshot: null, customWithoutSchema: false},
             }),
         )
-        expect(host.querySelector('[data-testid="json"]')).toBeNull()
+        expect(host.querySelector('[data-testid="config-json"]')).toBeNull()
         await render(
             createElement(ApplicationConfigSection, {
                 application: {...APPLICATION, customWithoutSchema: true},
             }),
         )
         await act(async () => new Promise((resolve) => setTimeout(resolve, 50)))
-        expect(host.querySelector('[data-testid="json"]')).not.toBeNull()
+        expect(host.querySelector('[data-testid="config-json"]')).not.toBeNull()
     })
 
     it("A missing app says the metadata is unavailable", async () => {

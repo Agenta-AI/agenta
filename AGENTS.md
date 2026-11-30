@@ -53,9 +53,10 @@ If so, use the `but` CLI instead of raw `git branch`/`git commit`:
 - `but status` shows lanes and unassigned changes; `but branch new <name>` creates a
   parallel lane; add `--anchor <parent-branch>` to stack on a parent.
 - `but commit <branch> -m "..."` commits the uncommitted changes to that branch.
-  Pre-commit hooks (ruff, prettier, gitleaks) run; if a hook reformats files the
-  commit aborts — just rerun it. Changes belonging to another lane's commits stay
-  unassigned rather than being folded in.
+  On commit only gitleaks runs. On push, ruff, prettier, ESLint, types, i18n and
+  gitleaks check the changed files as they are on disk, so uncommitted edits count;
+  they do not reformat. Changes belonging to another lane's commits stay unassigned
+  rather than being folded in.
 - `but pr new` needs interactive forge auth; use `but push <branch>` then
   `gh pr create --head <branch> --base <parent-or-main>` instead. For stacked PRs,
   set `--base` to the parent branch so each PR shows only its own diff.
@@ -82,13 +83,9 @@ basics.
 - API or SDK changes: run `ruff format` then `ruff check --fix` within the SDK or API
   folder (from the repo root: `ruff format` then `ruff check`). Fix all errors before
   committing. Details: `api/AGENTS.md`.
-- Theme color changes: edit the source of truth `web/oss/src/styles/theme/palette.ts`
-  (`web/oss/src/styles/theme/` is the one part of `web/oss` still in use), then run
-  `pnpm generate:tailwind-tokens` in the `web` folder and commit the regenerated files
-  (`web/packages/agenta-ui/src/styles/theme-variables.css`,
-  `web/mobile/src/styles/theme.generated.css`,
-  `web/oss/src/styles/theme/antd-overrides.generated.ts`). Do not hand-edit the generated
-  files.
+- Theme changes: every value comes from `web/packages/agenta-ui/src/design/theme.config.ts`. See
+  `web/DESIGN.md`, "Working with the system". `web/oss/src/styles/theme/palette.ts`
+  feeds only legacy generated files (`pnpm generate:tailwind-tokens` in `web`).
 
 ## Local dev loop (deploy + test)
 

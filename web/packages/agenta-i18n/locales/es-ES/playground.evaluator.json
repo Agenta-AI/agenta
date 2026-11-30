@@ -26,5 +26,6 @@
     "error": "Error",
     "skipped": "Omitido",
     "true": "true",
-    "false": "false"
+    "false": "false",
+    "disconnectApp": "Desconectar aplicación"
 }
