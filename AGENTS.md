@@ -53,9 +53,10 @@ If so, use the `but` CLI instead of raw `git branch`/`git commit`:
 - `but status` shows lanes and unassigned changes; `but branch new <name>` creates a
   parallel lane; add `--anchor <parent-branch>` to stack on a parent.
 - `but commit <branch> -m "..."` commits the uncommitted changes to that branch.
-  Pre-commit hooks (ruff, prettier, gitleaks) run; if a hook reformats files the
-  commit aborts — just rerun it. Changes belonging to another lane's commits stay
-  unassigned rather than being folded in.
+  On commit only gitleaks runs. On push, ruff, prettier, ESLint, types, i18n and
+  gitleaks check the changed files as they are on disk, so uncommitted edits count;
+  they do not reformat. Changes belonging to another lane's commits stay unassigned
+  rather than being folded in.
 - `but pr new` needs interactive forge auth; use `but push <branch>` then
   `gh pr create --head <branch> --base <parent-or-main>` instead. For stacked PRs,
   set `--base` to the parent branch so each PR shows only its own diff.
