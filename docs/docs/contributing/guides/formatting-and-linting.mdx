@@ -30,15 +30,15 @@ Run both from the `web/` directory. `format-fix` runs Prettier, which rewrites f
 
 ## Git hooks
 
-The repository defines git hooks in `.pre-commit-config.yaml` at the root. No hook runs on commit. On push, each check runs only when the pushed commits change files of its kind, and only on those files:
+The repository defines git hooks in `.pre-commit-config.yaml` at the root. On commit, only gitleaks runs. It scans the staged changes for secrets such as API keys and blocks the commit if it finds one, so a secret never lands in a commit. On push, each check runs only when the pushed commits change files of its kind, and only on those files:
 
 - Ruff format check and Ruff lint for changed `.py` files.
 - Prettier check and ESLint for changed files in `web/`.
 - `types:check` for each `web/` package with changed TypeScript files.
 - The translation catalog check when files in `web/packages/agenta-i18n/locales/` change.
-- gitleaks, a scanner that blocks pushes whose commits contain secrets such as API keys.
+- gitleaks on the pushed commits, which catches commits made without hooks.
 
-CI runs the full checks on every pull request. The hooks need the `pre-commit` and `gitleaks` binaries installed. Enable them with `pre-commit install --hook-type pre-push`, or run `hooks/setup.sh`.
+CI runs the full checks on every pull request. The hooks need the `pre-commit` and `gitleaks` binaries installed. Enable them with `pre-commit install --hook-type pre-commit --hook-type pre-push`, or run `hooks/setup.sh`.
 
 If the Prettier check fails, run `pnpm exec prettier --write <files>` from `web/`, amend the commit, and push again.
 

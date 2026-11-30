@@ -48,8 +48,8 @@ fi
 echo "📦 Installing web workspace dependencies..."
 (cd web && pnpm install)
 
-# --- install the pre-push hook into .git/hooks/ (all checks run on push) ---
-echo "⚙️  Installing pre-push hook..."
-pre-commit install --install-hooks --hook-type pre-push
+# --- install the hooks into .git/hooks/ (gitleaks on commit, all checks on push) ---
+echo "⚙️  Installing pre-commit and pre-push hooks..."
+pre-commit install --install-hooks --hook-type pre-commit --hook-type pre-push
 
-echo "✅ Setup complete! Checks run on push, only on the files you changed."
+echo "✅ Setup complete! Commits scan staged changes for secrets. Other checks run on push, only on the files you changed."
