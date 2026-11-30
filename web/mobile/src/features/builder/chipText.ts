@@ -7,7 +7,7 @@ import {isListSubject, LIST_COPY} from "./subjectCopy"
 
 /** Classes of the composer's context chip (S07): 24 px, radius 6, 12 / 20 text, a fill and no border. */
 export const chipClass =
-    "inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 rounded-[6px] bg-secondary px-2 text-meta leading-5 text-muted-foreground"
+    "inline-flex h-control-xs min-w-0 max-w-full items-center gap-1 rounded-sm bg-secondary px-2 text-meta text-muted-foreground"
 
 /** What follows the agent name on the chip, or null when the page part names nothing more. */
 const usePageLabel = () => {

@@ -76,6 +76,7 @@ export const BuilderTabContent = ({
         return (
             <SettingsTabContent
                 guardRef={guardRef}
+                projectId={projectId}
                 request={settingsRequest}
                 onRequestDone={onSettingsRequestDone}
             />

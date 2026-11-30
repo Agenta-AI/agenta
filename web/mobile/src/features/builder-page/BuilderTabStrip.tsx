@@ -2,12 +2,13 @@ import {Fragment, useLayoutEffect, useMemo, useRef, useState} from "react"
 
 import {formatNumber, useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {Button, MENU_ITEM, Popover, PopoverContent, PopoverTrigger} from "@agenta/ui/ui"
 import {CaretDown, Plus} from "@phosphor-icons/react"
 
 import {cn} from "@/lib/utils"
 
-import {BUILDER_TAB_ICONS, BuilderTabButton} from "./BuilderTabButton"
+import {BuilderTabButton} from "./BuilderTabButton"
 import {builderTabKey, type BuilderTab} from "./builderTabs"
 import {fitTabs} from "./fitTabs"
 
@@ -158,19 +159,18 @@ export const BuilderTabStrip = ({
             {hiddenTabs.length > 0 ? (
                 <Popover open={moreOpen} onOpenChange={setMoreOpen}>
                     <PopoverTrigger asChild>
-                        <button
-                            type="button"
+                        <Button
+                            variant="ghost"
+                            size="compact"
                             aria-haspopup="menu"
-                            title={hiddenTabs.map(label).join(", ")}
-                            className="focus-ring flex h-control-sm shrink-0 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-transparent px-2 text-label text-muted-foreground hover:bg-accent hover:text-foreground"
+                            className="shrink-0 gap-1 text-muted-foreground"
                         >
                             {t("builder.page.moreTabs", {count: formatNumber(hiddenTabs.length)})}
-                            <CaretDown aria-hidden size={12} className="text-muted-foreground" />
-                        </button>
+                            <CaretDown aria-hidden className="ag-caret" />
+                        </Button>
                     </PopoverTrigger>
-                    <PopoverContent align="start" className="flex w-60 flex-col p-1">
+                    <PopoverContent align="start" className="flex w-popover-sm flex-col p-1">
                         {hiddenTabs.map((tab) => {
-                            const KindIcon = BUILDER_TAB_ICONS[tab.kind]
                             return (
                                 <button
                                     key={builderTabKey(tab)}
@@ -184,14 +184,13 @@ export const BuilderTabStrip = ({
                                         "border-0 bg-transparent text-left text-foreground hover:bg-accent focus-visible:bg-accent",
                                     )}
                                 >
-                                    <KindIcon
-                                        aria-hidden
-                                        size={14}
-                                        className="shrink-0 text-muted-foreground"
-                                    />
                                     <span className="min-w-0 flex-1 truncate">{label(tab)}</span>
                                     {tab.dot ? (
-                                        <span className="size-1.5 shrink-0 rounded-round bg-primary" />
+                                        <span
+                                            role="img"
+                                            aria-label={t("builder.page.changedByBuilder")}
+                                            className="size-1.5 shrink-0 rounded-round bg-info"
+                                        />
                                     ) : null}
                                 </button>
                             )
@@ -199,16 +198,17 @@ export const BuilderTabStrip = ({
                     </PopoverContent>
                 </Popover>
             ) : null}
-            <Button
-                variant="ghost"
-                size="icon-compact"
-                aria-label={t("builder.page.openItem")}
-                title={t("builder.page.openItem")}
-                className="shrink-0"
-                onClick={onAdd}
-            >
-                <Plus aria-hidden />
-            </Button>
+            <SimpleTooltip title={t("builder.page.openItem")}>
+                <Button
+                    variant="ghost"
+                    size="icon-compact"
+                    aria-label={t("builder.page.openItem")}
+                    className="shrink-0"
+                    onClick={onAdd}
+                >
+                    <Plus aria-hidden />
+                </Button>
+            </SimpleTooltip>
         </div>
     )
 }

@@ -273,7 +273,7 @@ export const BuilderPage = ({
                         userId={userId}
                     />
                 ) : (
-                    <span className="min-w-0 flex-1 truncate text-btn-sm font-medium text-foreground">
+                    <span className="min-w-0 flex-1 truncate text-label text-foreground">
                         {title}
                     </span>
                 )}
@@ -299,7 +299,7 @@ export const BuilderPage = ({
     const pane = (
         <section
             aria-label={t("builder.page.openItems")}
-            className="flex h-full min-h-0 min-w-0 flex-col border-0 border-l border-solid border-border-muted bg-background"
+            className="flex h-full min-h-0 min-w-0 flex-col bg-background"
         >
             <div className="flex h-12 shrink-0 items-center gap-2 border-0 border-b border-solid border-border-muted px-3">
                 <BuilderTabStrip
@@ -348,8 +348,9 @@ export const BuilderPage = ({
                     </Button>
                 </SimpleTooltip>
             </div>
+            {/* MOTION-01: the kit's view-swap fade and slide when the pane shows another view. */}
             {showHome || !activeTab ? (
-                <div className="min-h-0 flex-1">
+                <div className="ag-view-enter min-h-0 flex-1">
                     <BuilderPaneHome
                         onOpenAgent={(agent) =>
                             void openTab({kind: "agent", id: agent.id, name: agent.name})
@@ -360,10 +361,11 @@ export const BuilderPage = ({
                 </div>
             ) : (
                 <div
+                    key={builderTabKey(activeTab)}
                     role="tabpanel"
                     id={BUILDER_TAB_PANEL_ID}
                     aria-labelledby={BUILDER_TAB_ID}
-                    className="min-h-0 flex-1"
+                    className="ag-view-enter min-h-0 flex-1"
                 >
                     {/* Only the active tab is mounted. */}
                     <BuilderTabContent
@@ -414,7 +416,7 @@ export const BuilderPage = ({
                     />
                     <div
                         ref={setDialogHost}
-                        className="pointer-events-none absolute inset-0 z-50 [contain:layout]"
+                        className="pointer-events-none absolute inset-0 z-modal [contain:layout]"
                     />
                 </div>
             </AppShell>

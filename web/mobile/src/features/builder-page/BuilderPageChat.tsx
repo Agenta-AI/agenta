@@ -4,7 +4,8 @@ import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {useT} from "@agenta/i18n"
 import builderContextCatalog from "@agenta/i18n/catalogs/builder.context"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
-import {CaretDown, Robot, X} from "@phosphor-icons/react"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {X} from "@phosphor-icons/react"
 import type {UIMessage} from "ai"
 import {useSetAtom, useStore} from "jotai"
 import {useRouter} from "next/router"
@@ -154,30 +155,30 @@ export const BuilderPageChat = ({
         >
             <AgentPicker
                 onPick={pickAgent}
+                selectedId={chipAgent.id}
                 trigger={
                     <button
                         type="button"
                         aria-label={t("builder.page.changeAgent")}
                         className="focus-ring flex min-w-0 cursor-pointer items-center gap-1 rounded-sm border-0 bg-transparent p-0 text-inherit hover:text-foreground"
                     >
-                        <Robot aria-hidden size={12} className="shrink-0" />
                         <span className="truncate">{chipAgent.name}</span>
-                        <CaretDown aria-hidden size={10} className="shrink-0" />
                     </button>
                 }
             />
-            <button
-                type="button"
-                aria-label={t("builder.context.remove")}
-                title={t("builder.context.remove")}
-                onClick={() => {
-                    setPickedAgent(null)
-                    setChipRemoved(true)
-                }}
-                className="focus-ring flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground hover:bg-accent hover:text-foreground"
-            >
-                <X aria-hidden size={12} />
-            </button>
+            <SimpleTooltip title={t("builder.context.remove")}>
+                <button
+                    type="button"
+                    aria-label={t("builder.context.remove")}
+                    onClick={() => {
+                        setPickedAgent(null)
+                        setChipRemoved(true)
+                    }}
+                    className="focus-ring flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground hover:bg-accent hover:text-foreground"
+                >
+                    <X aria-hidden size={12} />
+                </button>
+            </SimpleTooltip>
         </span>
     ) : null
 
@@ -212,7 +213,7 @@ export const BuilderPageChat = ({
                         // Above the composer (B01), only in a new chat once it has loaded.
                         aboveComposer={
                             isNew ? (
-                                <div className="px-3 pb-2.5">
+                                <div className="px-3 pb-2">
                                     <PageQuickActions
                                         onFill={fillComposer}
                                         onPickAgent={pickAgent}

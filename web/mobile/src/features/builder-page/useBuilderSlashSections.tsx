@@ -6,7 +6,7 @@ import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import chatSlashCommandsCatalog from "@agenta/i18n/catalogs/chat.slashCommands"
 import type {SlashCommandSection} from "@agenta/ui/rich-chat-input"
-import {ChatCircleDots} from "@phosphor-icons/react"
+import {Plus} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import type {AgentRef} from "./paneAgent"
@@ -37,7 +37,7 @@ export const useBuilderSlashSections = ({
                             key: "new",
                             label: "/new",
                             description: newDescription,
-                            icon: <ChatCircleDots size={14} />,
+                            icon: <Plus />,
                             kind: "action" as const,
                             onSelect: onNewChat,
                         },
@@ -51,7 +51,7 @@ export const useBuilderSlashSections = ({
                         return {
                             key: `agent:${agent.id}`,
                             label: name,
-                            icon: <AgentChip workflowId={agent.id} box="size-4" glyph={12} />,
+                            icon: <AgentChip workflowId={agent.id} size={16} />,
                             kind: "action" as const,
                             onSelect: () => onPickAgent({id: agent.id, name}),
                         }

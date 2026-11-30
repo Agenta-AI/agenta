@@ -4,7 +4,7 @@ import {providerListView} from "@agenta/entity-ui/secretProvider"
 import {useT} from "@agenta/i18n"
 import providerDrawerCatalog from "@agenta/i18n/catalogs/entityUi.providerDrawer"
 import {useViewStack} from "@agenta/ui/view-stack"
-import {CaretRight, Plugs} from "@phosphor-icons/react"
+import {CaretRight, FadersHorizontal} from "@phosphor-icons/react"
 
 /** A section the Settings tab can be asked to open. */
 export type BuilderSettingsSection = "modelProviders"
@@ -30,17 +30,19 @@ export const SettingsTabRoot = ({
     }, [request])
 
     return (
-        <div className="flex flex-col p-2">
+        // One-line list rows (ROW-01): row-single, 8px icon to text, the same icon as "Manage
+        // model providers" in the model menu (CONS-02).
+        <div className="flex flex-col gap-1 p-2">
             <button
                 type="button"
                 onClick={openModelProviders}
-                className="focus-ring flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-md border-0 bg-transparent px-2.5 text-left text-body text-foreground hover:bg-accent"
+                className="focus-ring flex h-row-single w-full cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2 text-left text-label text-foreground hover:bg-accent"
             >
-                <Plugs aria-hidden size={16} className="shrink-0 text-muted-foreground" />
+                <FadersHorizontal aria-hidden size={16} className="shrink-0" />
                 <span className="min-w-0 flex-1 truncate">
                     {t("entityUi.providerDrawer.modelProviders")}
                 </span>
-                <CaretRight aria-hidden size={14} className="shrink-0 text-muted-foreground" />
+                <CaretRight aria-hidden size={16} className="shrink-0 text-muted-foreground" />
             </button>
         </div>
     )

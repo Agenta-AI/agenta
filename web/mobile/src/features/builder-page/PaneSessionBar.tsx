@@ -6,23 +6,21 @@ import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {sessionRowVm} from "@agenta/sessions/row"
 import {Button, MENU_ITEM, Popover, PopoverContent, PopoverTrigger, Spinner} from "@agenta/ui/ui"
-import {CaretUpDown, Circle, Plus} from "@phosphor-icons/react"
+import {CaretDown, Plus} from "@phosphor-icons/react"
 
 import {cn} from "@/lib/utils"
 
 import type {PaneSessionPick} from "./PaneSessions"
 
-/** A session's status mark and title, as the session rows show them. */
-const sessionLabel = (session: SessionStream) => {
+/** A session's title, with a spinner while it runs (ICON-02: one mark at most). */
+const sessionLabel = (session: SessionStream, withStatus: boolean) => {
     const vm = sessionRowVm(session, {pinned: false, pending: undefined})
     return (
         <>
-            {vm.status.status === "running" ? (
+            <span className="min-w-0 flex-1 truncate text-left">{vm.title}</span>
+            {withStatus && vm.status.status === "running" ? (
                 <Spinner className="size-3 shrink-0" />
-            ) : (
-                <Circle aria-hidden size={12} className="shrink-0 text-muted-foreground" />
-            )}
-            <span className="min-w-0 flex-1 truncate">{vm.title}</span>
+            ) : null}
         </>
     )
 }
@@ -38,28 +36,25 @@ export const PaneSessionBar = ({pick}: {pick: PaneSessionPick}) => {
     return (
         <div
             data-testid="pane-session-bar"
-            className="flex h-11 shrink-0 items-center gap-2 border-0 border-b border-solid border-border-muted bg-muted px-3"
+            className="flex h-12 shrink-0 items-center gap-2 bg-muted px-3"
         >
             {current ? (
                 <Popover open={open} onOpenChange={setOpen}>
                     <PopoverTrigger asChild>
-                        <button
-                            type="button"
+                        <Button
+                            variant="outline"
+                            size="compact"
                             data-testid="pane-session-switcher"
-                            className="focus-ring box-border flex h-control-sm min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md border border-solid border-border bg-background px-2 text-left text-label text-foreground hover:bg-[image:linear-gradient(var(--accent),var(--accent))]"
+                            className="min-w-0 flex-1 justify-start"
                         >
-                            {sessionLabel(current)}
-                            <CaretUpDown
-                                aria-hidden
-                                size={14}
-                                className="shrink-0 text-muted-foreground"
-                            />
-                        </button>
+                            {sessionLabel(current, false)}
+                            <CaretDown aria-hidden className="ag-caret" />
+                        </Button>
                     </PopoverTrigger>
                     <PopoverContent
                         align="start"
                         aria-label={t("builder.page.sessions")}
-                        className="flex max-h-90 w-[var(--radix-popover-trigger-width)] min-w-70 flex-col overflow-y-auto p-1"
+                        className="flex max-h-90 w-[var(--radix-popover-trigger-width)] min-w-popover-sm flex-col overflow-y-auto p-1"
                     >
                         {pick.sessions.map((row) => (
                             <button
@@ -76,7 +71,7 @@ export const PaneSessionBar = ({pick}: {pick: PaneSessionPick}) => {
                                     row.session_id === current.session_id && "bg-selected",
                                 )}
                             >
-                                {sessionLabel(row)}
+                                {sessionLabel(row, true)}
                             </button>
                         ))}
                     </PopoverContent>
@@ -90,9 +85,9 @@ export const PaneSessionBar = ({pick}: {pick: PaneSessionPick}) => {
                 onClick={pick.startNew}
                 className="ml-auto"
             >
-                <Plus aria-hidden data-icon="inline-start" size={14} />
-                <span className="max-md:hidden">{t("agentSidebar.newSession")}</span>
-                <span className="md:hidden">{t("builder.page.newSessionShort")}</span>
+                <Plus aria-hidden data-icon="inline-start" />
+                <span className="max-sm:hidden">{t("agentSidebar.newSession")}</span>
+                <span className="sm:hidden">{t("builder.page.newSessionShort")}</span>
             </Button>
         </div>
     )
