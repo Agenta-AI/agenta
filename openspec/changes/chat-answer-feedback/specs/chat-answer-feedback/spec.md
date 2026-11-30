@@ -143,7 +143,7 @@ The platform SHALL NOT add the feedback to the agent's conversation or context, 
 
 ### Requirement: One query returns all feedback of a session
 
-`POST /tracing/spans/query` with the conditions `session_id is <id>` and `attributes ag.annotation exists` SHALL return every annotation about that session, including chat feedback, and no span of the run itself, page by page through the existing `windowing` cursor.
+`POST /spans/query` with the conditions `session_id is <id>` and `attributes ag.annotation exists` SHALL return every annotation about that session, including chat feedback, and no span of the run itself, page by page through the existing `windowing` cursor.
 
 #### Scenario: The test bench loads a conversation
 

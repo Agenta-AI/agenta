@@ -40,7 +40,7 @@ So the chat can always name the session and the turn, and it cannot always name 
 - `POST /simple/traces` runs that builder first, then finds or creates the evaluator by slug when the request names one and a link exists (`api/oss/src/core/tracing/service.py:1180-1199`, `:1085-1170`). A new evaluator gets the URI `agenta:custom:feedback:v0` and an outputs schema inferred from the first data. This route does not check `data` against the schema.
 - Ingest copies `ag.session.id` and `ag.turn.id` into the indexed columns `session_id` and `turn_id` (`api/oss/src/core/tracing/utils/trees.py:225-259`).
 - The paid edition's trace flush skips every record with `ag.annotation` (`api/ee/src/dbs/postgres/tracing/dao.py:146-151`), so feedback stays after the conversation's traces are deleted (`api/ee/tests/pytest/integration/tracing/test_retention_keeps_annotations_postgres.py`).
-- One query returns all annotations of a session. The acceptance test `api/oss/tests/pytest/acceptance/annotations/test_annotations_general_fields.py:330-383` proves it on `POST /tracing/spans/query`.
+- One query returns all annotations of a session. The acceptance test `api/oss/tests/pytest/acceptance/annotations/test_annotations_general_fields.py:330-383` proves it on `POST /spans/query`.
 
 ### Who may write and read annotations today
 
@@ -181,7 +181,7 @@ His words on this behavior: "the ux is fine with me". A design page drawn from t
 
 ### D7. The person's own feedback when the chat opens again (Decided on 26 November 2026: Option 2)
 
-To show a filled thumb after a reload, the chat must read the person's earlier feedback on the session. Today a member cannot: `GET /simple/traces/{id}` and `POST /tracing/spans/query` need `VIEW_SPANS`, which a member lacks.
+To show a filled thumb after a reload, the chat must read the person's earlier feedback on the session. Today a member cannot: `GET /simple/traces/{id}` and `POST /spans/query` need `VIEW_SPANS`, which a member lacks.
 
 | Option | What happens | Trade-off |
 |---|---|---|
@@ -230,9 +230,9 @@ Decided: Option 1 (his word: "agree"). Learning from feedback belongs to the imp
 All annotations about one session, at every scope, with every field:
 
 ```json
-POST /tracing/spans/query
+POST /spans/query
 {"focus": "span",
- "filter": {"operator": "and", "conditions": [
+ "filtering": {"operator": "and", "conditions": [
    {"field": "session_id", "operator": "is", "value": "4f0c2a1e-7b7d-4c55-9d0e-2b8f3f1a9c10"},
    {"field": "attributes", "key": "ag.annotation", "operator": "exists"}
  ]}}
