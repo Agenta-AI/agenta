@@ -85,7 +85,7 @@ dev = [
     { name = "pytest-xdist", specifier = ">=3,<4" },
     { name = "questionary", specifier = ">=2,<3" },
     { name = "requests", specifier = ">=2,<3" },
-    { name = "setuptools", specifier = ">=83,<84" },
+    { name = "setuptools", specifier = ">=84.1.0,<85" },
     { name = "uvicorn", specifier = ">=0.38,<0.39" },
 ]
 
