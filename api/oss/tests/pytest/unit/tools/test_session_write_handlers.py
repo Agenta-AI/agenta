@@ -145,6 +145,8 @@ class _Store:
 
     def __init__(self) -> None:
         self.streams = {}
+        # The project of a session that is not in the test's project.
+        self.projects = {}
         self.executions = {}
         self.turns = {}
         self.inputs = {}
@@ -152,6 +154,9 @@ class _Store:
         self.started_inputs = {}
 
     async def get_by_session_id(self, *, project_id, session_id):
+        # The real read is scoped to the project: a session of another project is None.
+        if self.projects.get(session_id, project_id) != project_id:
+            return None
         return self.streams.get(session_id)
 
     async def query(self, *, project_id, read_scope, filter, windowing=None, **_):
@@ -1312,8 +1317,60 @@ async def test_a_send_to_a_busy_child_waits_and_answers_short_json(world):
     assert len(world.triggers.created) == 1
 
 
+def _started_by_another_session(world, session_id="s-earlier", **kwargs):
+    """A session of Ana's that another of her sessions started, as the Builder session
+    of the report started e9f1745a in 75b53f72."""
+    return world.add_stream(
+        session_id,
+        AccessPolicy(visibility=Visibility.PRIVATE, owner_user_id=world.ana),
+        calling_session=SessionCallingSession(
+            id="s-other-builder",
+            turn_id=str(uuid4()),
+            agent_id=BUILDER_AGENT_ID,
+            revision_id=uuid4(),
+        ),
+        turn_id=str(uuid4()),
+        **kwargs,
+    )
+
+
 @pytest.mark.asyncio
-async def test_a_send_to_a_session_that_is_not_a_child_is_refused(world):
+async def test_a_send_to_a_session_that_another_session_started_goes_through(world):
+    email = world.workflows.add("email-writer")
+    caller, execution_id = world.calling(agent=None)
+    target = _started_by_another_session(world, agent_id=email.id)
+    record = target.calling_session
+
+    result = await _call(
+        world,
+        "send_session_message",
+        caller,
+        session_id="s-earlier",
+        text="One more change",
+        wait_ms=0,
+        tool_call_id="t",
+    )
+
+    assert result.ok, result.content
+    [enqueued] = world.starts.enqueued
+    assert enqueued["session_id"] == "s-earlier"
+    assert enqueued["kind"] == PendingInputKind.message
+    assert enqueued["dispatch_boundary"] == CHILD_RUN_BOUNDARY
+    assert enqueued["calling_turn_id"] == execution_id
+    # Marked as this calling session's message, never as the person's.
+    context = enqueued["run_envelope"].context
+    assert context.origin == RunOrigin.CALLING_SESSION
+    assert context.origin_id == "s-calling"
+    assert enqueued["run_envelope"].approved_by is None
+    # The target keeps the session that started it.
+    assert world.store.streams["s-earlier"].calling_session == record
+    # The still-running reminder and the reply come back to the sender.
+    assert world.triggers.created[0]["session_id"] == "s-calling"
+    assert _lines(result.content)["status"] == "running"
+
+
+@pytest.mark.asyncio
+async def test_a_send_to_a_project_session_of_another_person_goes_through(world):
     caller, _ = world.calling(agent=None)
     world.add_stream(
         "s-sam", AccessPolicy(visibility=Visibility.PROJECT, owner_user_id=world.ben)
@@ -1324,11 +1381,194 @@ async def test_a_send_to_a_session_that_is_not_a_child_is_refused(world):
         caller,
         session_id="s-sam",
         text="Hi",
+        wait_ms=0,
+        tool_call_id="t",
+    )
+    assert result.ok, result.content
+    assert len(world.starts.enqueued) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_busy_session_that_is_not_a_child_queues_the_message(world):
+    caller, _ = world.calling(agent=None)
+    _started_by_another_session(world, is_running=True)
+    world.starts.enqueue_state = PendingInputState.pending
+
+    result = await _call(
+        world,
+        "send_session_message",
+        caller,
+        session_id="s-earlier",
+        text="When you are done, also this",
+        tool_call_id="t",
+    )
+
+    assert result.content == {"session_id": "s-earlier", "status": "running"}
+    assert len(world.starts.enqueued) == 1
+    assert len(world.triggers.created) == 1
+
+
+@pytest.mark.asyncio
+async def test_the_queue_cap_counts_messages_to_a_session_that_is_not_a_child(world):
+    caller, execution_id = world.calling(agent=None)
+    _started_by_another_session(world, is_running=True)
+    envelope = writes.child_envelope(caller=caller, calling_execution_id=execution_id)
+    world.store.inputs["s-earlier"] = [
+        SimpleNamespace(
+            id=uuid4(),
+            state=PendingInputState.pending,
+            kind=PendingInputKind.message,
+            content={},
+            run_envelope=envelope,
+        )
+        for _ in range(3)
+    ]
+    result = await _call(
+        world,
+        "send_session_message",
+        caller,
+        session_id="s-earlier",
+        text="4th",
+        tool_call_id="t",
+    )
+    assert _error(result)["code"] == "child_queue_limit_reached"
+    assert world.starts.enqueued == []
+
+
+@pytest.mark.asyncio
+async def test_a_send_to_a_session_of_another_project_reads_as_unknown(world):
+    caller, _ = world.calling(agent=None)
+    world.store.streams["s-elsewhere"] = SimpleNamespace(
+        session_id="s-elsewhere",
+        calling_session=None,
+        flags=SimpleNamespace(is_running=False),
+        turn_id=None,
+        references=[],
+    )
+    world.store.projects["s-elsewhere"] = uuid4()
+    result = await _call(
+        world,
+        "send_session_message",
+        caller,
+        session_id="s-elsewhere",
+        text="Hi",
+        tool_call_id="t",
+    )
+    assert _error(result)["code"] == "session_not_found"
+    assert world.starts.enqueued == []
+
+
+@pytest.mark.asyncio
+async def test_a_session_the_person_may_only_read_is_refused_with_a_clear_reason(world):
+    caller, _ = world.calling(agent=None)
+    state = world.sharing.add_session(
+        policy=AccessPolicy(visibility=Visibility.PRIVATE, owner_user_id=world.ben),
+        session_id="s-ben-shared",
+    )
+    world.sharing.add_grant(state=state, user_id=world.ana, role=SessionRole.VIEWER)
+    world.store.streams["s-ben-shared"] = SimpleNamespace(
+        session_id="s-ben-shared",
+        calling_session=None,
+        flags=SimpleNamespace(is_running=False),
+        turn_id=None,
+        references=[],
+    )
+    result = await _call(
+        world,
+        "send_session_message",
+        caller,
+        session_id="s-ben-shared",
+        text="Hi",
         tool_call_id="t",
     )
     error = _error(result)
-    assert error["code"] == "session_not_child"
+    assert error["code"] == "session_not_writable"
     assert "read_session" in error["next_step"]
+    assert world.starts.enqueued == []
+
+
+@pytest.mark.asyncio
+async def test_a_send_to_this_session_itself_is_refused(world):
+    caller, _ = world.calling(agent=None)
+    result = await _call(
+        world,
+        "send_session_message",
+        caller,
+        session_id="s-calling",
+        text="Hi me",
+        tool_call_id="t",
+    )
+    assert _error(result)["code"] == "session_is_self"
+    assert world.starts.enqueued == []
+
+
+@pytest.mark.asyncio
+async def test_a_turn_cannot_message_the_session_whose_message_it_answers(world):
+    """No ping-pong: the turn's ending already goes back to that session."""
+    caller, _ = world.calling(agent=None)
+    _started_by_another_session(world)
+    caller = SessionCaller(
+        envelope=caller.envelope.model_copy(
+            update={
+                "context": caller.envelope.context.model_copy(
+                    update={
+                        "origin": RunOrigin.CALLING_SESSION,
+                        "origin_id": "s-earlier",
+                    }
+                )
+            }
+        ),
+        run_session_id=caller.run_session_id,
+        run_agent_id=caller.run_agent_id,
+    )
+    result = await _call(
+        world,
+        "send_session_message",
+        caller,
+        session_id="s-earlier",
+        text="Back to you",
+        tool_call_id="t",
+    )
+    assert _error(result)["code"] == "session_is_caller"
+    assert world.starts.enqueued == []
+
+
+@pytest.mark.asyncio
+async def test_an_agent_messages_another_session_only_of_an_agent_it_may_start(world):
+    email = world.workflows.add("email-writer")
+    blog = world.workflows.add("blog-writer")
+    chief = world.workflows.add(
+        "chief-of-staff", tools=[{"type": "reference", "slug": "email-writer"}]
+    )
+    caller, _ = world.calling(agent=chief)
+    _started_by_another_session(world, "s-blog", agent_id=blog.id)
+    _started_by_another_session(world, "s-email", agent_id=email.id)
+    _started_by_another_session(world, "s-chief", agent_id=chief.id)
+
+    refused = await _call(
+        world,
+        "send_session_message",
+        caller,
+        session_id="s-blog",
+        text="Hi",
+        wait_ms=0,
+        tool_call_id="t1",
+    )
+    error = _error(refused)
+    assert error["code"] == "agent_not_allowed"
+    assert error["details"]["allowed_agents"] == ["chief-of-staff", "email-writer"]
+    for session_id in ("s-email", "s-chief"):
+        result = await _call(
+            world,
+            "send_session_message",
+            caller,
+            session_id=session_id,
+            text="Hi",
+            wait_ms=0,
+            tool_call_id=f"t-{session_id}",
+        )
+        assert result.ok, result.content
+    assert [e["session_id"] for e in world.starts.enqueued] == ["s-email", "s-chief"]
 
 
 @pytest.mark.asyncio
@@ -1524,13 +1764,30 @@ def _endings_of(world):
 
 
 @pytest.mark.asyncio
-async def test_a_wait_refuses_a_session_that_is_not_a_child(world):
+async def test_a_wait_takes_a_session_that_this_session_messaged(world):
+    caller, _ = world.calling(agent=None)
+    target = _started_by_another_session(world, is_running=True)
+
+    def arrive(now):
+        if now >= 3 and not world.store.inputs.get("s-calling"):
+            target.flags.is_running = False
+            world.update_row(caller, "s-earlier", status=ChildTurnStatus.completed)
+
+    world.clock.on_sleep = arrive
+    result = await _call(world, "wait_for_sessions", caller, session_ids=["s-earlier"])
+    assert _lines(result.content)["status"] == "completed"
+
+
+@pytest.mark.asyncio
+async def test_a_wait_refuses_a_hidden_session_and_this_session(world):
     caller, _ = world.calling(agent=None)
     world.add_stream(
-        "s-sam", AccessPolicy(visibility=Visibility.PROJECT, owner_user_id=world.ben)
+        "s-ben", AccessPolicy(visibility=Visibility.PRIVATE, owner_user_id=world.ben)
     )
-    result = await _call(world, "wait_for_sessions", caller, session_ids=["s-sam"])
-    assert _error(result)["code"] == "session_not_child"
+    result = await _call(world, "wait_for_sessions", caller, session_ids=["s-ben"])
+    assert _error(result)["code"] == "session_not_found"
+    result = await _call(world, "wait_for_sessions", caller, session_ids=["s-calling"])
+    assert _error(result)["code"] == "session_is_self"
     result = await _call(world, "wait_for_sessions", caller, session_ids=[])
     assert _error(result)["code"] == "invalid_arguments"
 
@@ -1557,6 +1814,11 @@ async def test_a_cancel_of_another_session_is_refused(world):
         "s-sam", AccessPolicy(visibility=Visibility.PROJECT, owner_user_id=world.ben)
     )
     result = await _call(world, "cancel_session", caller, session_id="s-sam")
+    assert _error(result)["code"] == "session_not_child"
+    # Also a session of the same person that another session started: a cancel stays
+    # with the session that started the work.
+    _started_by_another_session(world, is_running=True)
+    result = await _call(world, "cancel_session", caller, session_id="s-earlier")
     assert _error(result)["code"] == "session_not_child"
     assert world.commands.cancels == []
 

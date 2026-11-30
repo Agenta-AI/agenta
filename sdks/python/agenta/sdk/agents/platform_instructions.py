@@ -524,7 +524,9 @@ def session_tools_guidance(tool_names: Sequence[str]) -> Optional[str]:
     if "send_session_message" in present:
         lines.append(
             "- To answer a child's question or give it more work, use "
-            "`send_session_message` with its `session_id`."
+            "`send_session_message` with its `session_id`. It also reaches any other "
+            "session the person could send to, such as one that another of your "
+            "sessions started; the reply of that turn comes back to you."
         )
     if "wait_for_sessions" in present:
         lines.append(

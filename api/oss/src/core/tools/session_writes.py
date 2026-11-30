@@ -9,15 +9,23 @@ each in one place:
   which revision of it runs.
 - `child_target` is the one "child of this calling session" check, in the order of
   design D23: a session that the run authority cannot see answers `session_not_found`,
-  and only a visible session that is not a child answers `session_not_child`.
+  and only a visible session that is not a child answers `session_not_child`. Only
+  `cancel_session` uses it now.
+- `message_target` is the check of `send_session_message`: a child, or any other
+  session of the project that the run authority may run (`RUN_SESSIONS`), so an agent
+  can message every session that its person could message. `watch_target` is the
+  check of `wait_for_sessions`: any session that the run authority may see.
 - `running_children` counts the running child sessions of one calling session, for the
   start and for a send that starts a turn.
 - `wait_for_updates` is the one reader of child updates for the short wait and for
   `wait_for_sessions`: it takes the calling session's pending `child_update` rows by
   their structured part, returns their text, and sets them to `removed`.
 
-A child turn runs with the calling turn's authority and sender, with the run origin
-`calling_session`. Every message between sessions goes through `start_once` or
+A turn that a calling session sends runs with the calling turn's authority and sender,
+with the run origin `calling_session` and the calling session as its origin id, in a
+child or in any other session. The producer reports its ending to that origin id, so a
+message to a session that another session started never takes over its
+`calling_session` record. Every message between sessions goes through `start_once` or
 `enqueue_session_input` as plain text, so no approval answer can travel with it.
 """
 
@@ -148,6 +156,9 @@ CHILD_SESSION_LIMIT_REACHED = "child_session_limit_reached"
 CHILD_QUEUE_LIMIT_REACHED = "child_queue_limit_reached"
 SHARING_CHANGED = "sharing_changed"
 SESSION_NOT_CHILD = "session_not_child"
+SESSION_IS_SELF = "session_is_self"
+SESSION_IS_CALLER = "session_is_caller"
+SESSION_NOT_WRITABLE = "session_not_writable"
 AGENT_NOT_ALLOWED = "agent_not_allowed"
 # Not in design D29: the server finds no turn row for the calling turn, so it cannot
 # name the child update's turn or the calling record.
@@ -220,6 +231,35 @@ def _session_not_child(session_id: str) -> _Refusal:
         SESSION_NOT_CHILD,
         f"The session '{session_id}' was not started by this session.",
         "Read it with `read_session`, or start a new session.",
+    )
+
+
+def _session_is_self(session_id: str) -> _Refusal:
+    return _refusal(
+        SESSION_IS_SELF,
+        f"The session '{session_id}' is this session.",
+        "Name another session, or do the work in this turn.",
+    )
+
+
+def _session_is_caller(session_id: str) -> _Refusal:
+    """The current turn came from a message of that session: its ending already goes
+    back to it, and a second message would let two sessions wake each other forever."""
+    return _refusal(
+        SESSION_IS_CALLER,
+        f"This turn answers a message from the session '{session_id}'. Your last "
+        "message goes back to it when this turn ends.",
+        "Put your answer or your question in your last message and end the turn.",
+    )
+
+
+def _session_not_writable(session_id: str) -> _Refusal:
+    return _refusal(
+        SESSION_NOT_WRITABLE,
+        f"The person this agent acts for may read the session '{session_id}' but may "
+        "not send messages to it.",
+        "Read it with `read_session`, or start a new session.",
+        details={"reason": DecisionReason.RESOURCE_DENIED.value},
     )
 
 
@@ -395,8 +435,11 @@ def _tool_call_id(arguments: Dict[str, Any]) -> str:
 def _session_id_value(raw: Any, *, field: str = "session_id") -> str:
     if not isinstance(raw, str) or not raw.strip():
         raise _ArgumentsRefused(
-            f"`{field}` is required: the `session_id` of a child session.",
-            next_step="Take the `session_id` from the result of `start_session`.",
+            f"`{field}` is required: the `session_id` of a session.",
+            next_step=(
+                "Take the `session_id` from the result of `start_session` or "
+                "`list_sessions`."
+            ),
         )
     return raw.strip()
 
@@ -721,6 +764,84 @@ async def child_target(
     ):
         raise _session_not_found(session_id)
     return stream
+
+
+@dataclass(frozen=True)
+class MessageTarget:
+    stream: SessionStream
+    # Whether this calling session started the target (its `calling_session` record).
+    is_child: bool
+
+
+async def _visible_stream(
+    services: SessionWriteServices,
+    *,
+    caller: SessionCaller,
+    project_id: UUID,
+    session_id: str,
+) -> SessionStream:
+    """A session of this project that the run authority may see and that is not the
+    calling session itself. A hidden session, and a session of another project (the
+    row read is scoped to the project), answer `session_not_found`."""
+    if not validate_session_id(session_id):
+        raise _session_not_found(session_id)
+    if session_id == caller.run_session_id:
+        raise _session_is_self(session_id)
+    if not await caller_may(
+        caller, session_id=session_id, action=Permission.VIEW_SESSIONS
+    ):
+        raise _session_not_found(session_id)
+    stream = await services.streams_dao.get_by_session_id(
+        project_id=project_id, session_id=session_id
+    )
+    if stream is None:
+        raise _session_not_found(session_id)
+    return stream
+
+
+async def message_target(
+    *,
+    services: SessionWriteServices,
+    caller: SessionCaller,
+    project_id: UUID,
+    session_id: str,
+) -> MessageTarget:
+    """The one check of `send_session_message`: the run authority, that is the person
+    behind the calling turn, may send to the session as that person could send in the
+    app (`RUN_SESSIONS`), whoever started it. A hidden session reads as unknown; a
+    session the person may see but not run answers `session_not_writable`. A turn
+    that answers a message of the target may not message it back: its ending already
+    goes there."""
+    stream = await _visible_stream(
+        services, caller=caller, project_id=project_id, session_id=session_id
+    )
+    context = caller.envelope.context
+    if context.origin == RunOrigin.CALLING_SESSION and context.origin_id == session_id:
+        raise _session_is_caller(session_id)
+    if not await caller_may(
+        caller, session_id=session_id, action=Permission.RUN_SESSIONS
+    ):
+        raise _session_not_writable(session_id)
+    is_child = (
+        stream.calling_session is not None
+        and stream.calling_session.id == caller.run_session_id
+    )
+    return MessageTarget(stream=stream, is_child=is_child)
+
+
+async def watch_target(
+    *,
+    services: SessionWriteServices,
+    caller: SessionCaller,
+    project_id: UUID,
+    session_id: str,
+) -> SessionStream:
+    """The check of `wait_for_sessions`: any session the run authority may see. A wait
+    only reads this calling session's own queue and the target's status, which
+    `read_session` shows too, so it needs no more than `VIEW_SESSIONS`."""
+    return await _visible_stream(
+        services, caller=caller, project_id=project_id, session_id=session_id
+    )
 
 
 async def running_children(
@@ -1505,9 +1626,9 @@ async def _check_send_caps(
     if _queued_from_caller(pending, caller) >= cap:
         raise _refusal(
             CHILD_QUEUE_LIMIT_REACHED,
-            f"That child session already holds {cap} queued messages from "
+            f"That session already holds {cap} queued messages from "
             "this session, the most it may hold.",
-            "Wait until the child ends its turn, then send again.",
+            "Wait until that session ends its turn, then send again.",
             retryable=True,
             details={"limit": cap, "session_id": child.session_id},
         )
@@ -1532,13 +1653,13 @@ async def send_session_message(
         wait_ms = _short_wait_ms(parsed)
         minutes = _update_after_minutes(parsed)
 
-        child = await child_target(
+        target = await message_target(
             services=services,
             caller=caller,
             project_id=project_id,
             session_id=session_id,
-            action=Permission.RUN_SESSIONS,
         )
+        child = target.stream
         calling = await calling_turn(
             services=services, caller=caller, project_id=project_id
         )
@@ -1547,7 +1668,15 @@ async def send_session_message(
             entries = await subagent_entries(
                 services=services, project_id=project_id, turn=calling.turn
             )
-            if _denied(_entry_for(entries, agent.slug if agent else None)):
+            entry = _entry_for(entries, agent.slug if agent else None)
+            # A child: only a `deny` entry stops a message. Another session: the same
+            # agents as `start_session`, its own agent and its allowed Subagents.
+            is_own = (
+                agent is not None
+                and caller.run_agent_id is not None
+                and agent.id == caller.run_agent_id
+            )
+            if _denied(entry) or (not target.is_child and not is_own and entry is None):
                 raise _agent_not_allowed(
                     (agent.slug if agent else None) or session_id,
                     await _allowed_agents(services, caller, project_id, entries),
@@ -1667,8 +1796,11 @@ async def wait_for_sessions(
         raw_ids = parsed.get("session_ids")
         if not isinstance(raw_ids, list) or not 1 <= len(raw_ids) <= WAIT_SESSIONS_MAX:
             raise _ArgumentsRefused(
-                f"`session_ids` must list 1 to {WAIT_SESSIONS_MAX} child sessions.",
-                next_step="Send the `session_id` values that `start_session` returned.",
+                f"`session_ids` must list 1 to {WAIT_SESSIONS_MAX} sessions.",
+                next_step=(
+                    "Send the `session_id` values of the sessions that you started or "
+                    "messaged."
+                ),
             )
         session_ids = list(
             dict.fromkeys(
@@ -1683,12 +1815,11 @@ async def wait_for_sessions(
             maximum=WAIT_MAX_MS,
         )
         for session_id in session_ids:
-            await child_target(
+            await watch_target(
                 services=services,
                 caller=caller,
                 project_id=project_id,
                 session_id=session_id,
-                action=Permission.VIEW_SESSIONS,
             )
     except _Refusal as e:
         return PlatformHandlerResult.failure(e.error)
