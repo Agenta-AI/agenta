@@ -145,6 +145,18 @@ test("lists the fields of each object option when the schema root is anyOf", () 
   );
 });
 
+test("lists the options of an array whose items are a union of objects", () => {
+  const schema = {
+    type: "array",
+    items: { anyOf: [{ title: "A", properties: { a: { type: "string" } } }, { title: "B", properties: { b: { type: "integer" } } }] },
+  };
+  assert.equal(
+    renderFields(schema),
+    ["- One of, option 1 (A):", "  - `a` (string)", "- One of, option 2 (B):", "  - `b` (integer)"].join("\n"),
+  );
+  assert.equal(renderFields({ type: "array" }), "- array of any");
+});
+
 test("keeps Link targets and does not indent the text of wrapper tags", () => {
   const source = [
     '<div className="cards">',

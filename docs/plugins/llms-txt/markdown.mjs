@@ -274,18 +274,18 @@ export function renderFields(schema, { maxDepth = 3, maxLines = 120 } = {}) {
     }
   };
   const root = objectOf(schema);
-  const options = root ? [] : objectAlternatives(schema);
+  // A root that is a union of objects, or an array of one, lists each option.
+  const union = schema?.anyOf || schema?.oneOf ? schema : schema?.type === "array" ? schema.items : undefined;
+  const options = root ? [] : (union?.anyOf || union?.oneOf || []).filter((v) => v?.type !== "null" && objectOf(v));
   if (root) walk(root, 0);
-  else if (options.length) {
-    const variants = (schema.anyOf || schema.oneOf).filter((v) => v?.type !== "null" && objectOf(v));
-    options.forEach((option, index) => {
+  else if (options.length > 1) {
+    options.forEach((variant, index) => {
       if (lines.length >= maxLines) {
         truncated = true;
         return;
       }
-      const variant = variants[index];
-      lines.push(`- One of, option ${index + 1} (${variant.type === "array" ? typeLabel(variant) : option.title || "object"}):`);
-      walk(option, 1);
+      lines.push(`- One of, option ${index + 1} (${variant.type === "array" ? typeLabel(variant) : variant.title || "object"}):`);
+      walk(objectOf(variant), 1);
     });
   } else lines.push(`- ${typeLabel(schema)}`);
   if (truncated) lines.push("- … more fields: see the OpenAPI specification.");
