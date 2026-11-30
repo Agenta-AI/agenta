@@ -131,12 +131,10 @@ describe("developer views", () => {
             expect(host.querySelector("[data-testid=view]")).not.toBeNull()
         })
 
-        it("renders not found for a view that is off, and for an unknown id", () => {
+        it("asks to turn on Developer Mode for a view that is off, and 404s an unknown id", () => {
             render(<DeveloperViewGate viewId="lab-one">{view}</DeveloperViewGate>)
             expect(host.querySelector("[data-testid=view]")).toBeNull()
-            expect(host.querySelector("[data-testid=not-found]")?.textContent).toBe(
-                `${PROJECT}/lab-one`,
-            )
+            expect(host.querySelector("[data-testid=developer-mode-required]")).not.toBeNull()
             render(<DeveloperViewGate viewId="nope">{view}</DeveloperViewGate>)
             expect(host.querySelector("[data-testid=not-found]")).not.toBeNull()
         })
@@ -151,7 +149,7 @@ describe("developer views", () => {
             store.set(activeUserIdAtom, "u1")
             render(<DeveloperViewGate viewId={ids}>{view}</DeveloperViewGate>)
             expect(host.querySelector("[data-testid=view]")).toBeNull()
-            expect(host.querySelector("[data-testid=not-found]")).not.toBeNull()
+            expect(host.querySelector("[data-testid=developer-mode-required]")).not.toBeNull()
         })
     })
 

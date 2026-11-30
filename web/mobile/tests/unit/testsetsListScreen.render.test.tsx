@@ -99,9 +99,9 @@ describe("Testsets list screen", () => {
         vi.useRealTimers()
     })
 
-    it("Testsets route shows not found without beta developer mode", async () => {
+    it("Testsets route shows the Developer Mode screen while it is off", async () => {
         await mount(<TestsetsPage />)
-        expect(host.querySelector('[data-testid="not-found"]')).not.toBeNull()
+        expect(host.querySelector('[data-testid="developer-mode-required"]')).not.toBeNull()
         expect(host.textContent).not.toContain("Test sets")
     })
 

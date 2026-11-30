@@ -388,7 +388,7 @@ describe("run details page", () => {
         expect(host.textContent).toContain("Could not load this evaluation")
     })
 
-    it("Run details route shows not found without beta developer mode", async () => {
+    it("Run details route shows the Developer Mode screen while it is off", async () => {
         vi.unstubAllEnvs()
         expect(DEVELOPER_VIEWS.find((view) => view.id === "evaluations")).toMatchObject({
             routes: ["/evaluations", "/evaluations/results/[evaluation_id]"],
@@ -399,7 +399,7 @@ describe("run details page", () => {
         fresh.set(activeUserIdAtom, "user-1")
         fresh.set(navSimplifiedOverrideAtom, true)
         await mount(fresh)
-        expect(host.querySelector('[data-testid="not-found"]')).not.toBeNull()
+        expect(host.querySelector('[data-testid="developer-mode-required"]')).not.toBeNull()
         expect(http.post).not.toHaveBeenCalled()
     })
 })

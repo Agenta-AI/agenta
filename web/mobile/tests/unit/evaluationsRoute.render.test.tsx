@@ -99,11 +99,11 @@ afterEach(() => {
 })
 
 describe("evaluations route", () => {
-    it("Evaluations route shows not found without beta developer mode", async () => {
+    it("Evaluations route shows the Developer Mode screen while it is off", async () => {
         const view = DEVELOPER_VIEWS.find((entry) => entry.id === "evaluations")
         expect(view?.routes).toEqual(["/evaluations", "/evaluations/results/[evaluation_id]"])
         await mount()
-        expect(host.querySelector("[data-testid=not-found]")).not.toBeNull()
+        expect(host.querySelector("[data-testid=developer-mode-required]")).not.toBeNull()
         expect(screen).not.toHaveBeenCalled()
     })
 

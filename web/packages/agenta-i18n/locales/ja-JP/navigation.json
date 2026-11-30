@@ -2,6 +2,8 @@
     "chrome.closeNavigation": "サイドバーを閉じる",
     "chrome.collapseGroup": "{{title}}を折りたたむ",
     "chrome.collapseSidebar": "サイドバーを折りたたむ",
+    "chrome.developerModeRequired": "このページは開発者モードの一部です",
+    "chrome.developerModeRequiredDescription": "開くには開発者モードをオンにしてください。設定 > 環境設定でいつでもオフに戻せます。",
     "chrome.expandGroup": "{{title}}を展開",
     "chrome.expandSidebar": "サイドバーを展開",
     "chrome.itemFallback": "項目",
@@ -108,5 +110,6 @@
     "chrome.backFrom": "{{label}} から戻る",
     "items.noSessionsYet": "まだセッションはありません",
     "items.noPromptsYet": "まだプロンプトはありません。「プロンプト」で作成してください。",
-    "chrome.sidebarError": "サイドバーを読み込めませんでした。ページを再読み込みしてください。"
+    "chrome.sidebarError": "サイドバーを読み込めませんでした。ページを再読み込みしてください。",
+    "chrome.turnOnDeveloperMode": "開発者モードをオンにする"
 }

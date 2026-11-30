@@ -2,6 +2,8 @@
     "chrome.closeNavigation": "Close sidebar",
     "chrome.collapseGroup": "Collapse {{title}}",
     "chrome.collapseSidebar": "Collapse the sidebar",
+    "chrome.developerModeRequired": "This page is part of Developer Mode",
+    "chrome.developerModeRequiredDescription": "Turn on Developer Mode to open it. You can turn it off again in Settings > Preferences.",
     "chrome.expandGroup": "Expand {{title}}",
     "chrome.expandSidebar": "Expand the sidebar",
     "chrome.itemFallback": "Item",
@@ -109,5 +111,6 @@
     "chrome.backFrom": "Back from {{label}}",
     "items.noSessionsYet": "No sessions yet",
     "items.noPromptsYet": "No prompts yet. Create one in Prompts.",
-    "chrome.sidebarError": "The sidebar could not load. Reload the page."
+    "chrome.sidebarError": "The sidebar could not load. Reload the page.",
+    "chrome.turnOnDeveloperMode": "Turn on Developer Mode"
 }

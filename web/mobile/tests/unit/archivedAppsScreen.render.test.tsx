@@ -85,9 +85,9 @@ afterEach(() => {
 })
 
 describe("archived apps route", () => {
-    it("Archived apps route shows not found without beta developer mode", async () => {
+    it("Archived apps route shows the Developer Mode screen while it is off", async () => {
         await mount()
-        expect(document.querySelector('[data-testid="not-found"]')).not.toBeNull()
+        expect(document.querySelector('[data-testid="developer-mode-required"]')).not.toBeNull()
         expect(host.textContent).not.toContain("Archived prompts")
         expect(api.queryWorkflows).not.toHaveBeenCalled()
     })

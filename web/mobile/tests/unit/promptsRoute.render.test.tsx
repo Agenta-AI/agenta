@@ -43,7 +43,7 @@ describe("prompts route", () => {
         localStorage.clear()
     })
 
-    it("Prompts route shows not found without beta developer mode", () => {
+    it("Prompts route shows the Developer Mode screen while it is off", () => {
         act(() =>
             root.render(
                 <Provider store={store}>
@@ -51,7 +51,7 @@ describe("prompts route", () => {
                 </Provider>,
             ),
         )
-        expect(host.querySelector("[data-testid=not-found]")).not.toBeNull()
+        expect(host.querySelector("[data-testid=developer-mode-required]")).not.toBeNull()
         expect(host.querySelector("[data-testid=prompts-screen]")).toBeNull()
     })
 })
