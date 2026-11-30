@@ -142,6 +142,9 @@ export const annotationSchema = z.object({
     // Metadata
     meta: annotationMetaSchema.optional(),
 
+    // The judged session turn; only `POST /sessions/feedback/query` returns it.
+    turn_id: z.string().optional(),
+
     // Timestamps & audit
     created_at: z.string().optional(),
     updated_at: z.string().optional(),

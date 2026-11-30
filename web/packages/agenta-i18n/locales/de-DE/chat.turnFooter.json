@@ -1,8 +1,14 @@
 {
+    "badAnswer": "Schlechte Antwort",
     "copied": "Kopiert",
     "copy": "Kopieren",
     "editAndRerun": "Bearbeiten und erneut ausführen",
+    "goodAnswer": "Gute Antwort",
     "rerunTurn": "Diesen Durchgang erneut ausführen",
+    "saveFailed": "Ihr Feedback konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+    "send": "Senden",
+    "skip": "Überspringen",
     "tryAgain": "Erneut versuchen",
-    "viewTrace": "Trace ansehen"
+    "viewTrace": "Trace ansehen",
+    "whyPrompt": "Möchten Sie sagen, warum? (optional)"
 }

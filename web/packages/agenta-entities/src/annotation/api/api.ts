@@ -9,7 +9,9 @@
  * @packageDocumentation
  */
 
+import {getTracesClient} from "@agenta/sdk/resources"
 import {getAgentaApiUrl, axios} from "@agenta/shared/api"
+import type {AgentaApi} from "@agentaai/api-client"
 import {z} from "zod"
 
 // See testcase/api/api.ts for rationale — the shared barrel pulls in CSS deps.
@@ -317,4 +319,134 @@ export async function queryAnnotationsByInvocationLink({
         annotationLinks: annotationTraceIds,
         windowing: annotationWindowing,
     })
+}
+
+// ============================================================================
+// CHAT FEEDBACK
+// ============================================================================
+
+/** The evaluator every chat feedback names, in every project. */
+export const CHAT_FEEDBACK_EVALUATOR_SLUG = "chat-feedback"
+
+export type ChatFeedbackRating = "good" | "bad"
+
+/** A rating and a comment ("" when none). */
+export interface ChatFeedbackValue {
+    rating: ChatFeedbackRating
+    comment: string
+}
+
+const sessionFeedbackResponseSchema = z.object({
+    count: z.number().optional().default(0),
+    annotations: z.array(z.unknown()).optional().default([]),
+})
+
+const chatFeedbackOutputs = ({rating, comment}: ChatFeedbackValue) => ({rating, comment})
+
+/** Save feedback on one session turn (`POST /simple/traces/`, turn scope). Throws on failure. */
+export async function createChatFeedback({
+    projectId,
+    sessionId,
+    turnId,
+    value,
+}: {
+    projectId: string
+    sessionId: string
+    turnId: string
+    value: ChatFeedbackValue
+}): Promise<Annotation> {
+    const response = await getTracesClient().createSimpleTrace(
+        {
+            trace: {
+                origin: "human",
+                kind: "adhoc",
+                channel: "web",
+                data: {outputs: chatFeedbackOutputs(value)},
+                references: {evaluator: {slug: CHAT_FEEDBACK_EVALUATOR_SLUG}},
+                scope: "turn",
+                session_id: sessionId,
+                turn_id: turnId,
+                links: [],
+            },
+        },
+        {queryParams: {project_id: projectId}},
+    )
+    const annotation = safeParseWithLogging(
+        simpleTraceResponseSchema,
+        response,
+        "[createChatFeedback]",
+    )?.trace
+    if (!annotation) throw new Error("createChatFeedback: the response has no annotation")
+    return annotation
+}
+
+/** Change a saved feedback (`PATCH /simple/traces/{trace_id}`); resends what the edit replaces. */
+export async function editChatFeedback({
+    projectId,
+    annotation,
+    value,
+}: {
+    projectId: string
+    annotation: Annotation
+    value: ChatFeedbackValue
+}): Promise<Annotation> {
+    const trace: AgentaApi.SimpleTraceEdit = {
+        data: {outputs: chatFeedbackOutputs(value)},
+        references: annotation.references as AgentaApi.SimpleTraceEdit["references"],
+        links: (annotation.links ?? []) as AgentaApi.SimpleTraceEdit["links"],
+        ...(annotation.meta ? {meta: annotation.meta as AgentaApi.SimpleTraceEdit["meta"]} : {}),
+    }
+    const response = await getTracesClient().editSimpleTrace(
+        {trace_id: annotation.trace_id, trace},
+        {queryParams: {project_id: projectId}},
+    )
+    const edited = safeParseWithLogging(
+        simpleTraceResponseSchema,
+        response,
+        "[editChatFeedback]",
+    )?.trace
+    return {
+        ...annotation,
+        ...edited,
+        turn_id: annotation.turn_id,
+        data: {outputs: chatFeedbackOutputs(value)},
+    }
+}
+
+/** Remove a saved chat feedback. Endpoint: `DELETE /simple/traces/{trace_id}`. Throws on failure. */
+export async function deleteChatFeedback({
+    projectId,
+    traceId,
+}: {
+    projectId: string
+    traceId: string
+}): Promise<void> {
+    await getTracesClient().deleteSimpleTrace(
+        {trace_id: traceId},
+        {queryParams: {project_id: projectId}},
+    )
+}
+
+/** The caller's own feedback on one session (`POST /sessions/feedback/query`); not in Fern yet. */
+export async function querySessionChatFeedback({
+    projectId,
+    sessionId,
+}: {
+    projectId: string
+    sessionId: string
+}): Promise<Annotation[]> {
+    if (!projectId || !sessionId) return []
+    const response = await axios.post(
+        `${getAgentaApiUrl()}/sessions/feedback/query`,
+        {session_id: sessionId},
+        {params: {project_id: projectId}},
+    )
+    const validated = safeParseWithLogging(
+        sessionFeedbackResponseSchema,
+        response.data,
+        "[querySessionChatFeedback]",
+    )
+    return parseAnnotationTraces(validated?.annotations).filter(
+        (annotation) => !!annotation.turn_id,
+    )
 }
