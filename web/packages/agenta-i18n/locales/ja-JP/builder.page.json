@@ -88,6 +88,7 @@
     "kindAutomation": "自動化",
     "kindTool": "ツール",
     "kindApp": "アプリ",
+    "kindFiles": "ファイル",
     "itemNotShown": "この項目はまだここに表示できません。",
     "changedByBuilder": "ビルダーが変更",
     "noChatsYet": "まだセッションはありません。「新しいセッション」で開始してください。"

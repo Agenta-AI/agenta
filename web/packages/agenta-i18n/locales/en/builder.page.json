@@ -89,6 +89,7 @@
     "kindAutomation": "Automation",
     "kindTool": "Tool",
     "kindApp": "App",
+    "kindFiles": "Files",
     "itemNotShown": "This item cannot be shown here yet.",
     "changedByBuilder": "Changed by the builder"
 }

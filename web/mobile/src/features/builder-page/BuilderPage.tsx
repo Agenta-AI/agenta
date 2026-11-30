@@ -43,7 +43,7 @@ import {BuilderSidebarExpand} from "./BuilderSidebarExpand"
 import {createBuilderSidebarScope} from "./builderSidebarScope"
 import {BUILDER_TAB_ID, BUILDER_TAB_PANEL_ID} from "./BuilderTabButton"
 import {BuilderTabContent} from "./BuilderTabContent"
-import {builderTabKey, type BuilderTab} from "./builderTabs"
+import {builderTabKey, FILES_TAB, type BuilderTab} from "./builderTabs"
 import {BuilderTabStrip} from "./BuilderTabStrip"
 import type {AgentRef} from "./paneAgent"
 import {useBuilderTabs} from "./useBuilderTabs"
@@ -144,6 +144,7 @@ export const BuilderPage = ({
         automation: t("builder.page.kindAutomation"),
         tool: t("builder.page.kindTool"),
         app: t("builder.page.kindApp"),
+        files: t("builder.page.kindFiles"),
     }
     const label = (held: BuilderTab) =>
         (held.kind === "agent" ? agentNames.get(held.id) : "") || held.name || kindLabels[held.kind]
@@ -228,8 +229,7 @@ export const BuilderPage = ({
         if (!showHome && !(await leaveActiveTab())) return
         setPaneHome(true)
     }
-    const openAgentTab = async (agent: AgentRef) => {
-        const next: BuilderTab = {kind: "agent", id: agent.id, name: agent.name}
+    const openTab = async (next: BuilderTab) => {
         // Only a real change of the shown tab asks and passes the next navigation.
         const leaves = !showHome && builderTabKey(next) !== tabs.state.active
         if (leaves && !(await leaveActiveTab())) return
@@ -330,7 +330,12 @@ export const BuilderPage = ({
             </div>
             {showHome || !activeTab ? (
                 <div className="min-h-0 flex-1">
-                    <BuilderPaneHome onOpenAgent={(agent) => void openAgentTab(agent)} />
+                    <BuilderPaneHome
+                        onOpenAgent={(agent) =>
+                            void openTab({kind: "agent", id: agent.id, name: agent.name})
+                        }
+                        onOpenFiles={() => void openTab(FILES_TAB)}
+                    />
                 </div>
             ) : (
                 <div

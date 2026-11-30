@@ -88,6 +88,7 @@
     "kindAutomation": "Automatisation",
     "kindTool": "Outil",
     "kindApp": "App",
+    "kindFiles": "Fichiers",
     "itemNotShown": "Cet élément ne peut pas encore s’afficher ici.",
     "changedByBuilder": "Modifié par le Builder",
     "noChatsYet": "Aucune session pour le moment. Démarrez-en une avec Nouvelle session."

@@ -5,13 +5,16 @@ import {atomFamily} from "jotai-family"
 import type {AgentRef, AgentResult} from "./paneAgent"
 
 /** A builder tab key in the address: `?tab=<kind>:<id>`. */
-export type BuilderTabKind = "agent" | "automation" | "tool" | "app"
-interface BuilderTabRef {
+export type BuilderTabKind = "agent" | "automation" | "tool" | "app" | "files"
+export interface BuilderTabRef {
     kind: BuilderTabKind
     id: string
 }
 
-const TAB_KINDS: readonly BuilderTabKind[] = ["agent", "automation", "tool", "app"]
+const TAB_KINDS: readonly BuilderTabKind[] = ["agent", "automation", "tool", "app", "files"]
+
+/** The one Files tab of a chat: the files the builder made in it. */
+export const FILES_TAB: BuilderTab = {kind: "files", id: "chat", name: ""}
 
 /** `agent:<id>` and the other kinds, or null for anything else. */
 export const parseTabParam = (value: unknown): BuilderTabRef | null => {
