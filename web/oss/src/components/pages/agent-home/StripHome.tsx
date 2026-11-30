@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
+import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {isConnectionActive, useToolConnectionsQuery} from "@agenta/entities/gatewayTool"
 import {appTemplatesQueryAtom} from "@agenta/entities/workflow"
 import {
@@ -16,9 +17,8 @@ import {AgentSetupCard, useAgentSetupStep} from "@agenta/entity-ui/onboarding"
 import {HomeOverview, UsageCard} from "@agenta/home-ui"
 import type {SessionRowVm} from "@agenta/sessions/row"
 import {PageLayout} from "@agenta/ui"
-import {pageContentWidthClass} from "@agenta/ui/components/page-width"
-import {HeightCollapse} from "@agenta/ui/height-collapse"
-import type {RichChatInputHandle} from "@agenta/ui/rich-chat-input"
+import {pageContentWidthClass} from "@agenta/ui/layout"
+import {HeightCollapse} from "@agenta/ui/layout"
 import {ArrowLeftIcon} from "@phosphor-icons/react"
 import {App, Typography} from "antd"
 import clsx from "clsx"
