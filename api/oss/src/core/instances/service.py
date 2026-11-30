@@ -1,3 +1,4 @@
+import re
 from ipaddress import ip_address
 from typing import Literal, Optional
 from urllib.parse import urlparse
@@ -12,6 +13,13 @@ instances_dao = InstancesDAO()
 
 # The migration inserts the one row and nothing changes it, so one read per process.
 _instance_id: Optional[UUID] = None
+
+# Wildcard DNS services resolve a name such as agenta.10.0.2.15.sslip.io or
+# agenta-10-0-2-15.nip.io to the IP address written in the name.
+_WILDCARD_DNS_SUFFIXES = (".sslip.io", ".nip.io", ".xip.io", ".traefik.me")
+_EMBEDDED_IPV4 = re.compile(
+    r"(?<!\d)(\d{1,3})[.-](\d{1,3})[.-](\d{1,3})[.-](\d{1,3})(?!\d)"
+)
 
 
 async def get_instance_id() -> UUID:
@@ -29,6 +37,9 @@ async def get_instance_id() -> UUID:
 def _is_development_host(host: str) -> bool:
     if host == "localhost":
         return True
+    if host.endswith(_WILDCARD_DNS_SUFFIXES):
+        match = _EMBEDDED_IPV4.search(host.rsplit(".", 2)[0])
+        return bool(match) and _is_development_host(".".join(match.groups()))
     try:
         address = ip_address(host)
     except ValueError:
