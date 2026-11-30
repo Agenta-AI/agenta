@@ -21,7 +21,7 @@ Each `improvements` or `fixes` line of a changelog entry SHALL be able to name t
 
 ### Requirement: The generator rejects bad patch data
 
-The generator SHALL fail with the entry file name when a patch version (in `patches` or in a `since`) is not a later patch of the entry's minor, when a patch version is the version tag of another entry, when a patch version is listed in the `patches` of more than one entry, or when a merged release has more than 50 items in `features`, `improvements`, `fixes` or `patches`.
+The generator SHALL fail with the entry file name when a patch version (in `patches` or in a `since`) is not a later patch of the entry's minor or is not written plainly (for example `v00.132.1`), when a patch version is the version tag of another entry, when a patch version is listed in the `patches` of more than one entry, or when a merged release has more than 50 items in `features`, `improvements`, `fixes` or `patches`.
 
 #### Scenario: A patch of another minor
 

@@ -119,7 +119,7 @@ Generated release (newest patch first):
 
 Generator checks (the build fails, as it does today for a bad cover or link):
 
-- each `patches` value is a version with the entry's major and minor and a higher patch number;
+- each `patches` value is a version with the entry's major and minor and a higher patch number, written plainly (`v0.132.1`, no leading zeros, because the app compares the parts as text);
 - each `since` is listed in the entry's `patches` (so it is a later patch of the entry's minor);
 - no `patches` value is the version tag of another entry (a security fix has its own entry and is not listed);
 - no patch is listed in the `patches` of more than one entry;

@@ -114,8 +114,10 @@ changes.
    `changelog.json` together.
 
 The generator fails when a `patches` value or a `since` is not a later patch of the entry's
-minor, when a `since` is not listed in `patches`, and when a `patches` value is the version
-tag of another entry.
+minor, when a `since` is not listed in `patches`, when a `patches` value is the version tag of
+another entry, and when two entries list the same patch. So list each patch version in exactly
+one entry, put all lines of that patch in the same entry, and write versions in the plain form
+`v0.132.1` (no leading zeros).
 
 Adding a patch does not open the What's new window again. The window opens by itself only
 for a minor release.

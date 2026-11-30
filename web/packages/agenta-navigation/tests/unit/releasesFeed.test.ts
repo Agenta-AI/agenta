@@ -302,12 +302,9 @@ describe("newerVersions with a version listed twice", () => {
         expect(versions[0]?.release).toBe(security)
     })
 
-    it("counts a patch listed by two releases once", () => {
+    it("counts a patch listed twice once", () => {
         const versions = newerVersions(
-            [
-                release("v0.132.0", {patches: ["v0.132.1"]}),
-                release("v0.131.0", {patches: ["v0.132.1"]}),
-            ],
+            [release("v0.132.0", {patches: ["v0.132.1", "v0.132.1"]})],
             "v0.132.0",
         )
         expect(versions.map(({version}) => version)).toEqual(["v0.132.1"])

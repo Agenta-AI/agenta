@@ -16,6 +16,8 @@ version to the `patches` list of its minor's entry (also when it has no user-vis
 and adds its user-visible lines to that entry's `improvements` or `fixes` with
 `since: <patch version>`; a security fix gets its own entry with the `security` tag. The text
 of a patch line does not name its version: the app and the docs page show it from `since`.
+List each patch version in exactly one entry, keep all lines of that patch in that entry, and
+write versions in the plain form `v0.132.1`.
 Do not write patch lines in the body; the docs page builds "Since this release" itself.
 Mahmoud approves the text before it merges. Do not pick
 the version or the release type yourself.

@@ -97,6 +97,18 @@ describe("parseEntry patches and since", () => {
         )
     })
 
+    it("fails on a patch version that is not written plainly", () => {
+        expect(() => parseEntry(entry("patches: [v00.131.1]"), "a.mdx")).toThrow(
+            /a\.mdx: patches must list later patches of v0\.131\.0, written like/,
+        )
+        expect(() =>
+            parseEntry(
+                withPatches("  - area: Chat\n    text: A fix\n    since: v0.131.01"),
+                "a.mdx",
+            ),
+        ).toThrow(/a\.mdx: every since in fixes must be listed in patches/)
+    })
+
     it("fails on a since of another minor", () => {
         expect(() =>
             parseEntry(

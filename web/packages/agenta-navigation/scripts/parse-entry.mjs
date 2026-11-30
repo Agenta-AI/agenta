@@ -3,6 +3,8 @@
 
 const DOCS_ORIGIN = "https://agenta.ai/docs"
 const VERSION_TAG = /^v\d+\.\d+\.\d+$/
+// The app compares the parts of a patch version as text, so a patch must be written plainly.
+const PLAIN_VERSION = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 const SECURITY_TAG = "security"
 /** The covers the What's new dialog can draw. A demo video wins over a cover. */
 export const RELEASE_COVERS = ["builder", "models", "channels"]
@@ -53,7 +55,7 @@ export const parseFrontmatter = (source, file) => {
 
 // The same rule as `isLaterPatch` in src/releases/feed.ts: same major and minor, higher patch.
 const isLaterPatch = (value, version) => {
-    if (typeof value !== "string" || !VERSION_TAG.test(value)) return false
+    if (typeof value !== "string" || !PLAIN_VERSION.test(value)) return false
     const [x, y] = [value, version].map((tag) => tag.slice(1).split(".").map(Number))
     return x[0] === y[0] && x[1] === y[1] && x[2] > y[2]
 }
@@ -62,7 +64,9 @@ const isLaterPatch = (value, version) => {
 const parsePatches = (value, version, file) => {
     if (value === undefined) return []
     if (!Array.isArray(value) || !value.every((patch) => isLaterPatch(patch, version)))
-        throw new Error(`${file}: patches must list later patches of ${version}`)
+        throw new Error(
+            `${file}: patches must list later patches of ${version}, written like v0.132.1`,
+        )
     return sortPatches(value)
 }
 
