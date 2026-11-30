@@ -354,6 +354,10 @@ class SimpleTrace(Link, Lifecycle):
     links: SimpleTraceLinks
 
 
+class SessionFeedbackAnnotation(SimpleTrace):
+    turn_id: Optional[str] = None
+
+
 class SimpleTraceCreateBase(BaseModel):
     origin: SimpleTraceOrigin = SimpleTraceOrigin.CUSTOM
     kind: SimpleTraceKind = SimpleTraceKind.ADHOC

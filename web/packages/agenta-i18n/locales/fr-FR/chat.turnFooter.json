@@ -1,8 +1,14 @@
 {
+    "badAnswer": "Mauvaise réponse",
     "copied": "Copié",
     "copy": "Copier",
     "editAndRerun": "Modifier et relancer",
+    "goodAnswer": "Bonne réponse",
     "rerunTurn": "Relancer ce tour",
+    "saveFailed": "Impossible d’enregistrer votre retour. Réessayez.",
+    "send": "Envoyer",
+    "skip": "Ignorer",
     "tryAgain": "Réessayer",
-    "viewTrace": "Voir la trace"
+    "viewTrace": "Voir la trace",
+    "whyPrompt": "Voulez-vous dire pourquoi ? (facultatif)"
 }
