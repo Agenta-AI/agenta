@@ -63,8 +63,6 @@ import { buildExecutableToolGate } from "./executable-tools.ts";
 import { buildAgentChangePreviewFetcher } from "../../tools/agent-change-preview.ts";
 import { invalidateContinuity } from "./environment.ts";
 import { createHarnessTracePort } from "./harness-trace-port.ts";
-import { awaitTrailingUpdates } from "./trailing-updates.ts";
-import { envTimerMs } from "../../env.ts";
 import {
   attachmentCapabilityGate,
   buildPromptBlocks,
@@ -183,19 +181,6 @@ import {
   resolveRunUsage,
   turnCostFromRunningTotal,
 } from "./usage.ts";
-
-/**
- * How long the turn waits, after its prompt response, for the update stream to go quiet, and
- * the cap on that wait. See `awaitTrailingUpdates`.
- */
-const TRAILING_UPDATES_QUIET_MS = envTimerMs(
-  "AGENTA_TRAILING_UPDATES_QUIET_MS",
-  200,
-);
-const TRAILING_UPDATES_MAX_MS = envTimerMs(
-  "AGENTA_TRAILING_UPDATES_MAX_MS",
-  2_000,
-);
 
 /**
  * Codex is the one harness that says anything at all when an MCP server fails to start: a
@@ -1000,14 +985,11 @@ export async function runTurn(
 
     // Publish this turn's sink so the session-lifetime listeners route into it. handleUpdate
     // reproduces the old per-event routing (suppress paused frames, handleUpdate, pause re-sweep).
-    // Time of the newest session update this turn received; see `awaitTrailingUpdates`.
-    let lastUpdateAt: number | undefined;
     const turn: CurrentTurn = {
       run,
       pause,
       toolRelay: undefined,
       handleUpdate: (update) => {
-        lastUpdateAt = Date.now();
         // One admission before any tool index, timer, argument seed or paused-frame retention.
         // The tracer later consumes this admitted update without counting it a second time.
         if (run.admitUpdate?.(update) === false) return;
@@ -1775,19 +1757,6 @@ export async function runTurn(
     // because that window is precisely what lies between the two.
     if (stopReason !== "paused" && request.sessionId && request.turnId) {
       noteExecutionSettled(request.sessionId, request.turnId);
-    }
-    // The prompt response can arrive before the harness's last text chunks: they come on a
-    // separate SSE stream. Let them land before the tracer closes the message and drops anything
-    // later, or the stored and displayed answer ends mid-sentence.
-    if (stopReason !== "paused" && stopReason !== "cancelled") {
-      const waitedMs = await awaitTrailingUpdates({
-        lastUpdateAt: () => lastUpdateAt,
-        quietMs: TRAILING_UPDATES_QUIET_MS,
-        maxMs: TRAILING_UPDATES_MAX_MS,
-      });
-      if (waitedMs >= TRAILING_UPDATES_MAX_MS) {
-        logger(`[turn-end] trailing updates still arriving after ${waitedMs}ms`);
-      }
     }
     // Terminalization drains queued gates, classifies pause-time completions, and gives allowed
     // executions their original per-call bound before the orphan sweep closes the turn.
