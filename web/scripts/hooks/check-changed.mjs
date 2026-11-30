@@ -10,7 +10,7 @@ import {fileURLToPath} from "node:url"
 const WEB = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 const REPO = resolve(WEB, "..")
 const BIN = join(WEB, "node_modules/.bin")
-const TOP_LEVEL_PACKAGES = new Set(["oss", "ee", "mobile", "tests", "storybook", "website"])
+const TOP_LEVEL_PACKAGES = new Set(["mobile", "tests", "storybook", "website"])
 
 const [mode, ...files] = process.argv.slice(2)
 if (mode !== "lint" && mode !== "types") {

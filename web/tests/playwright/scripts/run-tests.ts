@@ -22,7 +22,7 @@ const WEB_ROOT = resolve(TESTS_ROOT, "..")
 // On Node 22.15+/24, Playwright prefers `module.registerHooks`, whose synchronous `load()`
 // hardcodes format="commonjs" for anything reached via require() — ignoring the "type":
 // "module" package.json of this tests/ package — which breaks requiring its ESM fixtures
-// from the CJS oss/ee spec files. Forcing the older async loader restores per-file
+// from CJS spec files. Forcing the older async loader restores per-file
 // package.json detection.
 process.env.PLAYWRIGHT_FORCE_ASYNC_LOADER ??= "1"
 
@@ -197,8 +197,6 @@ function runVitestLayer(targetLayer: TestLayer, grepPatterns: string[]): number 
     const script = LAYER_PACKAGE_SCRIPT[targetLayer]
     // Exclude this package from the recursive vitest run — its tests are playwright,
     // not vitest, and are already executed in Phase 2 of the caller.
-    // Exclude the old /w app (web/oss, web/ee) too: workflow 12 does not unit test it
-    // either, and its stale unit tests would fail every preview run.
     // Run one package at a time. Each vitest already starts one worker per CPU, so the
     // pnpm default of four packages at once starves the render tests of CPU on a small
     // CI runner, and their waits and the 5s test timeout then fail at random.
@@ -206,8 +204,6 @@ function runVitestLayer(targetLayer: TestLayer, grepPatterns: string[]): number 
         "-r",
         "--workspace-concurrency=1",
         "--filter=!agenta-web-tests",
-        "--filter=!@agenta/oss",
-        "--filter=!@agenta/ee",
         "--if-present",
         "run",
         script,
@@ -252,7 +248,7 @@ if (envFile) {
 
 // A layer runs every test source for that layer, regardless of runner:
 //   1. package vitest suites (any package with a `test:<layer>` script), then
-//   2. playwright specs in the license's `<license>/tests/playwright/<layer>`.
+//   2. playwright specs in `web/tests/specs/<layer>`.
 // Both phases share license/env/marker handling. We run both even if the first
 // fails, then exit nonzero if either failed, so all failures surface in one run.
 // Without --layer (raw playwright passthrough), only the playwright phase runs.
@@ -267,8 +263,8 @@ if (layer) {
         failed = true
     }
 
-    // Phase 2 — playwright specs for this layer/license.
-    const layerDir = join(TESTS_ROOT, "..", getLicense(), "tests", "playwright", layer)
+    // Phase 2 — playwright specs in web/tests/specs/<layer>.
+    const layerDir = join(TESTS_ROOT, "specs", layer)
     if (!hasSpecFiles(layerDir)) {
         console.log(
             `No ${layer} playwright specs for AGENTA_LICENSE=${getLicense()}; skipping playwright.`,
