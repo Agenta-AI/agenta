@@ -10,6 +10,7 @@ import {
     sessionChatFeedbackLoadFailedAtomFamily,
     sessionChatFeedbackQueryKeyAtomFamily,
     sessionChatFeedbackRecordsAtomFamily,
+    type SessionChatFeedbackQueryKey,
     setSessionChatFeedbackRecordAtom,
 } from "@agenta/entities/annotation"
 import {projectIdAtom} from "@agenta/shared/state"
@@ -45,10 +46,16 @@ const toValue = (annotation: Annotation | undefined): TurnChatFeedback | null =>
 
 const turnKey = (sessionId: string, turnId: string) => `${sessionId}\u0000${turnId}`
 
-/** The value a save in flight shows; absent when no save runs. */
+/**
+ * The value a save in flight shows; absent when no save runs. Keyed by the session query key
+ * (project, user and session) and the turn, so another person in the same tab never sees it.
+ */
 const pendingAtomFamily = atomFamily((_key: string) =>
     atom<{value: TurnChatFeedback | null} | null>(null),
 )
+
+const pendingKey = (queryKey: SessionChatFeedbackQueryKey, turnId: string) =>
+    [...queryKey, turnId].join("\u0000")
 
 const sameState = (a: TurnChatFeedbackState, b: TurnChatFeedbackState) =>
     a.ready === b.ready &&
@@ -63,7 +70,8 @@ const turnStateAtomFamily = atomFamily((key: string) => {
     const turnId = key.slice(at + 1)
     const state = atom((get): TurnChatFeedbackState => {
         const records = get(sessionChatFeedbackRecordsAtomFamily(sessionId))
-        const pending = get(pendingAtomFamily(key))
+        const queryKey = get(sessionChatFeedbackQueryKeyAtomFamily(sessionId))
+        const pending = queryKey ? get(pendingAtomFamily(pendingKey(queryKey, turnId))) : null
         return {
             feedback: pending ? pending.value : toValue(records?.[turnId]),
             ready: records !== null,
@@ -90,12 +98,14 @@ const save = async (
         desired,
     }: {sessionId: string; turnId: string; desired: TurnChatFeedback | null},
 ): Promise<boolean> => {
-    const pending = pendingAtomFamily(turnKey(sessionId, turnId))
     const records = get(sessionChatFeedbackRecordsAtomFamily(sessionId))
     const queryKey = get(sessionChatFeedbackQueryKeyAtomFamily(sessionId))
     const projectId = get(projectIdAtom)
-    // Before the load a click cannot know the saved record; one save per turn at a time.
-    if (!records || !queryKey || !projectId || get(pending)) return false
+    // Before the load a click cannot know the saved record.
+    if (!records || !queryKey || !projectId) return false
+    const pending = pendingAtomFamily(pendingKey(queryKey, turnId))
+    // One save per turn at a time.
+    if (get(pending)) return false
     const saved = records[turnId]
     set(pending, {value: desired})
     try {

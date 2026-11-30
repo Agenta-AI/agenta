@@ -249,4 +249,28 @@ describe("chat feedback state", () => {
         load("user-b", {})
         expect(state()).toEqual({feedback: null, ready: true, loadFailed: false, saving: false})
     })
+
+    it("does not show one person's save in flight to the next person in the tab", async () => {
+        const created = deferred<ReturnType<typeof record>>()
+        api.createChatFeedback.mockReturnValue(created.promise)
+        api.editChatFeedback.mockImplementation(async ({annotation: saved, value}) => ({
+            ...saved,
+            data: {outputs: value},
+        }))
+        const {store, state, rate, load} = setup()
+        const saving = rate("good")
+        expect(state()).toMatchObject({feedback: {rating: "good"}, saving: true})
+        store.set(mocked.testUserAtom, "user-b")
+        load("user-b", {"turn-1": record("bad")})
+        expect(state()).toEqual({
+            feedback: {rating: "bad", comment: ""},
+            ready: true,
+            loadFailed: false,
+            saving: false,
+        })
+        // The first person's save does not lock the turn for the next person.
+        expect(await rate("good")).toBe(true)
+        created.resolve(record("good"))
+        expect(await saving).toBe(true)
+    })
 })
