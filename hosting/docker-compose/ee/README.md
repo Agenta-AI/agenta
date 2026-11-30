@@ -204,7 +204,7 @@ The compose stack runs these services:
 | Service | Image | Role |
 |---------|-------|------|
 | `api` | `agenta-api` | FastAPI backend (gunicorn + uvicorn) |
-| `web` | `agenta-web-mobile` | Next.js frontend |
+| `web-mobile` | `agenta-web-mobile` | Next.js frontend |
 | `services` | `agenta-services` | LLM proxy and evaluator execution |
 | `worker-streams` | `agenta-api` | Stream consumers: tracing, events, records |
 | `worker-queues` | `agenta-api` | Queue consumers: webhooks, triggers, interactions, evaluations |

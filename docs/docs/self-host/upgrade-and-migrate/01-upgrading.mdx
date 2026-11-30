@@ -63,7 +63,7 @@ The gateway now sends `/` to `web-mobile`. The scripts do not delete the `web` s
 ### Roll back
 
 - **Docker Compose:** restore the compose file and image tags of the previous release, then start the stack with them. If you use your own compose file, restore its `web` service and its route to `/`.
-- **Helm:** run `helm rollback agenta` to the previous revision. It recreates the `web` Deployment and Service and the `/` route to them.
+- **Helm:** run `helm rollback agenta --namespace agenta` to the previous revision (use the namespace of your install). It recreates the `web` Deployment and Service and the `/` route to them.
 - **Railway:** check out the previous release of this repository and run its `deploy-from-images.sh` with the previous image tags, including `AGENTA_WEB_IMAGE`. Its gateway routes `/` to `web` again.
 
 ## Upgrading to 0.131.1: one image for every install {#upgrading-to-0131-1}
