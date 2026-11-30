@@ -346,7 +346,11 @@ export const BuilderPage = ({
                 />
                 {phone || showHome ? null : (
                     <>
-                        <span aria-hidden className="h-4 w-px shrink-0 bg-border-muted" />
+                        {/* Only when the tabs overflow: it keeps the scrolled tabs off the buttons. */}
+                        <span
+                            aria-hidden
+                            className="hidden h-4 w-px shrink-0 bg-border-muted [[data-tab-strip]:has([data-fade-left=true],[data-fade-right=true])+&]:block"
+                        />
                         <SimpleTooltip title={t("builder.page.fullScreen")}>
                             <Button
                                 variant="ghost"

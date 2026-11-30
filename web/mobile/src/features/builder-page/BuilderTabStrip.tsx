@@ -54,7 +54,7 @@ export const BuilderTabStrip = ({
     }
 
     return (
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div data-tab-strip="" className="flex min-w-0 flex-1 items-center gap-2">
             <div
                 ref={tablistRef}
                 role="tablist"
