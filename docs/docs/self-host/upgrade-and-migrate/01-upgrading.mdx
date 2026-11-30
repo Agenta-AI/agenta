@@ -36,7 +36,11 @@ Without `--remove-orphans`, the old `web` container keeps running, because the n
 docker rm -f agenta-oss-gh-web-1
 ```
 
-`docker compose ... ps --all` lists the container names of your stack.
+To list the container names of your stack, run `ps --all` with the same compose file and env file:
+
+```bash
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh ps --all
+```
 
 If you keep your own compose file or reverse proxy, update the compose file and the `agenta-web-mobile` tag in the same change:
 
@@ -64,7 +68,7 @@ export AGENTA_RUNNER_IMAGE="ghcr.io/agenta-ai/agenta-runner:<new-tag>"
 ./hosting/railway/oss/scripts/deploy-from-images.sh
 ```
 
-`upgrade.sh` redeploys `web-mobile` from the `latest` image. Use `deploy-from-images.sh` to pin every service to the same tag.
+`upgrade.sh` redeploys `web-mobile` from `hosting/railway/oss/web-mobile/Dockerfile`, which starts from the `latest` image. Use `deploy-from-images.sh` to pin every service to the same tag.
 
 The gateway now sends `/` to `web-mobile`. The scripts do not delete the `web` service. It keeps running with no route to it. Delete it in the Railway project when you no longer need to roll back.
 
@@ -333,7 +337,7 @@ export AGENTA_WEB_MOBILE_IMAGE="ghcr.io/agenta-ai/agenta-web-mobile:v0.121.0"
 ./hosting/railway/oss/scripts/bootstrap.sh
 ```
 
-Then deploy with `deploy-from-images.sh`, with every image at the same tag. It requires `AGENTA_WEB_MOBILE_IMAGE`. `upgrade.sh` redeploys `web-mobile` from the `latest` image.
+Then deploy with `deploy-from-images.sh`, with every image at the same tag. It requires `AGENTA_WEB_MOBILE_IMAGE`. `upgrade.sh` redeploys `web-mobile` from `hosting/railway/oss/web-mobile/Dockerfile`, which starts from the `latest` image.
 
 ```bash
 export AGENTA_API_IMAGE="ghcr.io/agenta-ai/agenta-api:v0.121.0"
