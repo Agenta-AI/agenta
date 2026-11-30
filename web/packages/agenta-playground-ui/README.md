@@ -141,14 +141,6 @@ const { nodes, connections } = usePlaygroundState() // Object ref changes on any
 
 **Rule:** Keep fine-grained atom subscriptions. Never consolidate subscriptions into a single hook that returns an object.
 
-### Injectable UI Context
-
-App-layer components are injected via context:
-
-```typescript
-const { EntityDrillInView, CommitVariantChangesButton } = usePlaygroundUI()
-```
-
 ## Dependencies
 
 - `@agenta/playground` - State management (controllers, hooks)
@@ -156,7 +148,6 @@ const { EntityDrillInView, CommitVariantChangesButton } = usePlaygroundUI()
 - `@agenta/entity-ui` - Entity-specific UI components
 - `@agenta/ui` - Shared UI components and styling tokens
 - `@agenta/shared` - Shared utilities (formatters, API)
-- `antd` - UI component library
 - `jotai` - State management
 
 ## Related Packages
