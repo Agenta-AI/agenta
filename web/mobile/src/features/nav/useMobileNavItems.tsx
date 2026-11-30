@@ -18,6 +18,7 @@ import {
     sidebarSessionGroupsAtomFamily,
     loadMoreSidebarSessionsAtomFamily,
     notInstalledReleasesAtom,
+    notInstalledVersionsAtom,
     releaseListAtom,
     sidebarSessionPageCountAtomFamily,
     sidebarSessionsNeedNextPageAtomFamily,
@@ -437,15 +438,18 @@ export const useMobileHelpItem = ({
     const openWhatsNew = useSetAtom(whatsNewAtom)
     const releases = useAtomValue(releaseListAtom)
     const notInstalled = useAtomValue(notInstalledReleasesAtom)
+    const notInstalledVersions = useAtomValue(notInstalledVersionsAtom)
     const size = useAtomValue(updateSizeAtom)
     const {notices, dismiss: dismissReleaseNotice} = useReleaseNotices()
 
     return useMemo(() => {
-        const newest = notInstalled[0]
+        const newest = notInstalledVersions[0]
+        // A newer patch alone shows the update row but no dot.
+        const dot = size === "minor" || size === "security" ? size : null
         const help = buildHelpDocsNavItem({
             icons: {
                 help:
-                    newest && size
+                    newest && dot
                         ? createElement(
                               "span",
                               {
@@ -454,8 +458,8 @@ export const useMobileHelpItem = ({
                               },
                               createElement(QuestionIcon, {size: 16}),
                               createElement("span", {
-                                  "data-update-size": size,
-                                  className: `absolute -right-0.5 -top-0.5 size-1.5 rounded-round ${UPDATE_SIZE_COLOR[size].bg}`,
+                                  "data-update-size": dot,
+                                  className: `absolute -right-0.5 -top-0.5 size-1.5 rounded-round ${UPDATE_SIZE_COLOR[dot].bg}`,
                               }),
                           )
                         : createElement(QuestionIcon, {size: 16}),
@@ -480,9 +484,10 @@ export const useMobileHelpItem = ({
                     {
                         whatsNew: t("navigation.items.whatsNew"),
                         viewAll: t("navigation.items.viewAllReleases"),
-                        update: newest && size ? t(UPDATE_LABEL[size], {version: newest.id}) : "",
+                        update:
+                            newest && size ? t(UPDATE_LABEL[size], {version: newest.version}) : "",
                         releasesBehind: t("navigation.items.releasesBehind", {
-                            count: notInstalled.length,
+                            count: notInstalledVersions.length,
                         }),
                         notInstalled: t("navigation.items.notInstalled"),
                         securityFix: t("navigation.items.securityFix"),
@@ -490,6 +495,7 @@ export const useMobileHelpItem = ({
                     {
                         releases,
                         notInstalled,
+                        notInstalledVersions,
                         notices,
                         updateSize: size,
                         // The dialog shows what the update brings, then how to install it.
@@ -526,6 +532,7 @@ export const useMobileHelpItem = ({
     }, [
         dismissReleaseNotice,
         notInstalled,
+        notInstalledVersions,
         notices,
         onOpenShortcuts,
         openWhatsNew,
