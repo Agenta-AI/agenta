@@ -438,7 +438,7 @@ export const ApprovalCard = ({
                             {items.map((item, index) => {
                                 const rowOpen = expandedRows.has(index)
                                 const rowClass =
-                                    "box-border flex min-h-row-double min-w-0 flex-col justify-center border-0 border-b border-solid border-border-muted px-3 py-1.5 text-left last:border-b-0"
+                                    "box-border flex min-h-row-double min-w-0 shrink-0 flex-col justify-center border-0 border-b border-solid border-border-muted px-3 py-1.5 text-left last:border-b-0"
                                 const title = (
                                     <span className="text-label text-foreground">{item.title}</span>
                                 )
