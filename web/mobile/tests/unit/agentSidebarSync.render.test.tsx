@@ -80,6 +80,35 @@ afterEach(() => {
 
 // The first test loads the modules fresh, which is slow on a busy machine.
 describe("the sidebar sync", {timeout: 30_000}, () => {
+    it("restores the Builder sidebar on reload, keeps it across chats, and leaves it on Home", () => {
+        const builderRoute = "/w/[workspace_id]/p/[project_id]/builder/[[...chat]]"
+        window.sessionStorage.setItem(
+            store.SELECTED_SIDEBAR_KEY,
+            '{"kind":"builder","from":"main"}',
+        )
+        go(builderRoute, "/w/w1/p/p1/builder/b1")
+        mountScreen()
+        expect(selected()).toEqual({kind: "builder", from: "main"})
+        go(builderRoute, "/w/w1/p/p1/builder/b2")
+        mountScreen()
+        expect(selected()).toEqual({kind: "builder", from: "main"})
+        go(HOME, "/w/w1/p/p1/apps")
+        mountScreen()
+        expect(selected()).toEqual({kind: "main"})
+    })
+
+    it("keeps main for direct Builder links and chat changes after Back", () => {
+        const builderRoute = "/w/[workspace_id]/p/[project_id]/builder/[[...chat]]"
+        go(builderRoute, "/w/w1/p/p1/builder/b1")
+        mountScreen()
+        expect(selected()).toEqual({kind: "main"})
+        act(() => store.setSelectedSidebar({kind: "builder", from: "main"}))
+        act(() => store.openMainSidebar())
+        go(builderRoute, "/w/w1/p/p1/builder/b2")
+        mountScreen()
+        expect(selected()).toEqual({kind: "main"})
+    })
+
     it("keeps the agent sidebar on a reload, on any page", () => {
         go(HOME, "/w/w1/p/p1/apps")
         store.openAgentSidebar("a1")

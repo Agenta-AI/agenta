@@ -18,13 +18,19 @@ vi.mock("@agenta/entities/workflow", async (importOriginal) => {
 })
 
 const routerPush = vi.hoisted(() => vi.fn(async () => true))
+const route = vi.hoisted(() => ({pathname: "/", asPath: "/"}))
 vi.mock("next/router", () => ({
-    default: {push: routerPush},
+    default: {
+        push: routerPush,
+        ...route,
+        get pathname() {
+            return route.pathname
+        },
+    },
     useRouter: () => ({push: routerPush, query: {}, pathname: "/", asPath: "/", basePath: "/m"}),
 }))
 
 const {mobileSessionsEntity} = await import("@/features/nav/useMobileNavItems")
-const {builderSidebarHiddenAtom} = await import("@/features/builder-page/builderSidebarState")
 const {selectedSidebarAtom} = await import("@/features/agent-sidebar/selectedSidebar")
 
 const P = "/w/ws-1/p/proj-1"
@@ -35,7 +41,8 @@ const ref = (sessionId: string, agentId: string) =>
 
 afterEach(() => {
     routerPush.mockClear()
-    getDefaultStore().set(builderSidebarHiddenAtom, false)
+    getDefaultStore().set(selectedSidebarAtom, {kind: "main"})
+    route.pathname = "/"
 })
 
 describe("the builder in the main sidebar", () => {
@@ -44,21 +51,28 @@ describe("the builder in the main sidebar", () => {
         expect(mobileSessionsEntity.childLink(ref("s2", "support"), P)).toBe(`${P}/sessions/s2`)
     })
 
-    it("gives the builder heading a New chat link that brings the builder sidebar back", () => {
+    it("starts a new builder chat without changing the main sidebar", () => {
         const add = mobileSessionsEntity.groupAddLink?.(builderGroup, P)
         expect(add).toMatchObject({link: `${P}/builder`, label: "New session"})
-        getDefaultStore().set(builderSidebarHiddenAtom, true)
+        getDefaultStore().set(selectedSidebarAtom, {kind: "main"})
         add?.onClick?.({} as never)
-        expect(getDefaultStore().get(builderSidebarHiddenAtom)).toBe(false)
+        expect(getDefaultStore().get(selectedSidebarAtom)).toEqual({kind: "main"})
     })
 
     it("opens the builder page with the builder sidebar from the builder heading", () => {
-        getDefaultStore().set(builderSidebarHiddenAtom, true)
+        getDefaultStore().set(selectedSidebarAtom, {kind: "main"})
         const enter = mobileSessionsEntity.groupEnter?.(builderGroup, P)
         expect(enter?.label).toBe("Open Builder")
         enter?.onClick()
         expect(routerPush).toHaveBeenCalledWith(`${P}/builder`)
-        expect(getDefaultStore().get(builderSidebarHiddenAtom)).toBe(false)
+        expect(getDefaultStore().get(selectedSidebarAtom)).toEqual({kind: "builder", from: "main"})
+    })
+
+    it("expands the builder sidebar without leaving the current builder chat", () => {
+        route.pathname = "/w/[workspace_id]/p/[project_id]/builder/[[...chat]]"
+        mobileSessionsEntity.groupEnter?.(builderGroup, P)?.onClick()
+        expect(getDefaultStore().get(selectedSidebarAtom)).toEqual({kind: "builder", from: "main"})
+        expect(routerPush).not.toHaveBeenCalled()
     })
 
     it("opens an agent's sidebar in place from its heading, with the same unfold glyph", () => {

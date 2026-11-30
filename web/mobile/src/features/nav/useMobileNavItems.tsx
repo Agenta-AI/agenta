@@ -140,9 +140,6 @@ export const mobileSessionsEntity = defineSidebarEntity<SessionSidebarRef>(
                 ? {
                       link: `${projectURL}/builder`,
                       label: tBuilderPage("builder.page.newChat"),
-                      // After "Back" on a new chat the link goes nowhere new, so the click itself
-                      // brings the builder sidebar back, as "Builder" does.
-                      onClick: showBuilderSidebar,
                   }
                 : group.agentId
                   ? {
@@ -154,9 +151,7 @@ export const mobileSessionsEntity = defineSidebarEntity<SessionSidebarRef>(
                         },
                     }
                   : undefined,
-        // The open button shows that agent's sidebar in place of this one; the page stays. The
-        // builder sidebar lives on the builder page, so the builder's button opens that page, as
-        // "Builder" above does. The glyph mirrors the agent sidebar's fold button, which comes back.
+        // Expand in place, or open Builder first when its page is not showing.
         groupEnter: (group, projectURL) => {
             const agentId = group.agentId
             if (!agentId) return undefined

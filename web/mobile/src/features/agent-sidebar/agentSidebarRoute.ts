@@ -3,6 +3,9 @@ import type {SelectedSidebar} from "./selectedSidebar"
 
 type Query = Record<string, string | string[] | undefined>
 
+export const isBuilderRoute = (pathname: string): boolean =>
+    pathname.endsWith("/builder/[[...chat]]")
+
 const SESSION_ROUTE = /\/sessions\/\[session_id\]$/
 
 /** The routes that belong to one agent: a session, and the agent route with its pages. */
@@ -27,7 +30,8 @@ export const routeAgentId = (pathname: string, query: Query): string | null => {
 /**
  * The sidebar after a route change, or null to keep the current one.
  *
- * - A page that is not an agent page (Home, Settings, the Agents list) shows the main sidebar.
+ * - Builder keeps the choice; leaving a Builder sidebar returns to main.
+ * - Other pages outside an agent (Home, Settings, the Agents list) show main.
  * - A page of another agent, opened while an agent sidebar shows, switches it to that agent.
  * - The main sidebar stays the main sidebar: a click on a session there keeps it.
  */
@@ -37,6 +41,8 @@ export const sidebarAfterRoute = (
     pageAgentId: string | null,
 ): SelectedSidebar | null => {
     if (current.kind === "main") return null
+    if (isBuilderRoute(pathname)) return null
+    if (current.kind === "builder") return {kind: "main"}
     if (!isAgentScopedRoute(pathname)) return {kind: "main"}
     if (pageAgentId && pageAgentId !== current.agentId)
         return {kind: "agent", agentId: pageAgentId, from: current.from}
