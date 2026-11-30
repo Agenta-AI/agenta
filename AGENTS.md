@@ -27,6 +27,7 @@ bottom.
 - Package vs app placement, `@agenta/*` packages, package unit tests: the
   `agenta-package-practices` skill.
 - Testing: [docs/design/testing/README.md](docs/design/testing/README.md).
+- Release notes and announcements: the `create-changelog-announcement` skill.
 - Docs writing: the Diátaxis framework digest at `.agents/docs/diataxis/`, and the
   `write-docs` skill for Agenta style, voice, and structure.
 

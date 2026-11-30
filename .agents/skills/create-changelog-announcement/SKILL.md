@@ -1,18 +1,191 @@
 ---
 name: create-changelog-announcement
-description: Use this skill to create and publish changelog announcements for new features, improvements, or bug fixes. This skill handles the complete workflow - creating detailed changelog documentation pages, regenerating the in-app What's New data, and ensuring everything follows project standards. Use when the user mentions adding changelog entries, documenting new features, creating release notes, or announcing product updates.
+description: Use this skill to write the release notes and the announcement of an Agenta release. It holds the rules for which release gets a changelog entry (a minor release is an announcement; a patch adds its lines to its minor's entry; a security fix gets its own entry), the approval step, and the procedure - the docs changelog entry, the regenerated in-app What's New data, the GitHub release highlights and the social kit. Use when the user mentions adding changelog entries, documenting new features, creating release notes, or announcing a release.
 model: sonnet
 user-invocable: true
 ---
 
 # Create Changelog Announcement
 
-This skill guides you through creating complete changelog announcements that include:
+This skill writes the release notes of an Agenta release. For a minor release it produces:
 1. Changelog entry page in `/docs/blog/entries/` (the changelog index at `/changelog` is generated from these automatically, with pagination)
 2. In-app What's New data, regenerated from the entries with `pnpm --filter @agenta/navigation generate:releases`
-3. Roadmap update in `/docs/src/data/roadmap.ts`
-4. GitHub discussion closure (if applicable)
-5. Social media announcements (LinkedIn, Twitter, Slack)
+3. GitHub release highlights (3 to 5 lines and the link to the entry)
+4. A social kit (a company post and an outline for the CEO's own post)
+5. Roadmap update in `/docs/src/data/roadmap.ts`
+6. GitHub discussion closure (if applicable)
+
+For a patch release it adds lines to the entry of its minor. Read "When an entry is written" first.
+
+## Terms
+
+- **Release**: a deploy to production. Agenta releases almost every day.
+- **Announcement**: what we tell people about a release. Releases and announcements are separate.
+- **Minor release**: a release where the middle number of the version changes, for example
+  `v0.131.4` to `v0.132.0`. A minor release is an announcement.
+- **Patch release**: every other release, for example `v0.132.0` to `v0.132.1`.
+- **Entry**: one `.mdx` file in `docs/blog/entries/`. It becomes a page under
+  `https://agenta.ai/docs/changelog/<slug>` and, when it has a version tag, a release in the
+  in-app "What's new" window.
+- **Closed release**: a release whose list of pull requests is final.
+
+## When an entry is written
+
+When the release is closed, Mahmoud (the CEO) answers one question: "Do we announce this
+release?" Yes means a minor release. No means a patch release. Nothing else decides the
+version number. Do not pick the version yourself. If you do not know the answer, ask.
+
+- **Minor release**: write a new entry, tagged with the minor version (`tags: [v0.132.0]`).
+  The entry file and the regenerated `changelog.json` merge into the release branch before
+  the release is declared ready for production. A minor release without its merged entry is
+  not ready for production.
+- **Patch release**: write no entry of its own. Add its user-visible lines to the entry of
+  its minor (see "Add a patch to its minor's entry"). The patch is not hidden; its lines are
+  in its minor's notes.
+- **Security fix**: a release with a security fix gets its own entry with the version tag
+  and the `security` tag (`tags: [v0.132.2, security]`), also when it is a patch. See
+  "Security fixes".
+
+Leave out of every entry: CI, tests, dependency bumps, refactors and other changes that a
+user does not see.
+
+## The approval step
+
+1. For a minor, start the draft as soon as the release is closed: the entry, the GitHub
+   highlights and the social kit.
+2. Show all three to Mahmoud on one review page. He reads them and must say ok before the
+   entry merges. Change only what he asks for.
+3. After his ok, commit the entry and the regenerated `changelog.json` to the release branch.
+4. For a patch, the new lines for the minor's entry are short user-facing text. Mahmoud
+   approves them in the same step where he approves the other new user-facing text of the
+   release. Then commit the edited entry and the regenerated `changelog.json` to the patch's
+   release branch.
+
+## What the entry of a minor contains
+
+1. **The big feature or features first**: the title, the `<Summary>` and the full write-up.
+   For two big features, write two entries with the same version tag. The generator groups
+   them into one release.
+2. **Improvements and fixes** in the `improvements` and `fixes` frontmatter: the
+   user-visible items from every patch since the last minor, and from the minor itself.
+3. **Features that shipped in an earlier patch**: when a feature in the entry first shipped
+   in a patch, add one short sentence that says since which version it is available, for
+   example "Available since v<patch version>."
+
+To collect the items, read the pull request list of each patch release since the last minor
+and of the minor itself:
+
+```bash
+gh release list --repo Agenta-AI/agenta --limit 40
+gh release view <version> --repo Agenta-AI/agenta
+```
+
+## Add a patch to its minor's entry
+
+Use this for every patch release that has user-visible changes and no security fix.
+
+1. Open the entry of the current minor (the file with the tag `v<major>.<minor>.0`).
+2. Append each line to the `improvements` or `fixes` list in the frontmatter, in the same
+   `area`/`text` shape as the other items.
+3. At the end of the body, add the section `## Since this release` once. Under it, add one
+   subheading per patch version, oldest first, and list the same lines under it:
+
+   ```mdx
+   ## Since this release
+
+   ### v0.132.1
+
+   - **Chat**: <the improvement as the user sees it>
+   - **Settings**: <the fix as the user sees it>
+   ```
+
+4. Do not change the `slug`, `title`, `date`, `tags` or `<Summary>` of the entry. The app
+   stores the slug as "seen", so a new slug opens the What's new window again for everyone.
+   The `date` sorts the docs index and the release list.
+5. Keep each frontmatter list at 50 items or fewer. A self-hosted instance drops a release
+   from the feed when a list is longer. If a list gets close, merge related lines.
+6. Run `generate:releases` and `check:releases` (Step 5) and commit the entry and
+   `changelog.json` together.
+
+The docs page of the entry shows the patch lines twice: under "Since this release" with
+their version, and in the Improvements and Fixes block that the page builds from the
+frontmatter. This is expected. The body section gives the version; the frontmatter is what
+the app shows.
+
+Adding lines does not open the What's new window again. The window opens only for a release
+that has an entry slug the browser has not seen, and appended lines add no slug.
+
+## Security fixes
+
+1. Write a new entry with `tags: [vX.Y.Z, security]`, also for a patch. Say what was fixed at
+   the level a user needs and that self-hosted users should upgrade.
+2. In the minor's entry, add a `### vX.Y.Z` subheading under "Since this release" with one
+   line that links to the security entry. Do not copy its items into the minor's
+   frontmatter; the security entry carries them.
+3. A security patch gets no GitHub highlights and no social post unless Mahmoud asks.
+
+## GitHub release
+
+- **Minor**: the release body starts with 3 to 5 lines of highlights and the link to the
+  entry, above the generated pull request list. Draft the highlights with the entry; they go
+  through the same approval.
+
+  ```markdown
+  <highlight 1>
+  <highlight 2>
+  <highlight 3>
+
+  Release notes: https://agenta.ai/docs/changelog/<slug>
+  ```
+
+  With the approved text in a file, `--notes-file` and `--generate-notes` together put the
+  text above the generated list:
+
+  ```bash
+  gh release create v0.132.0 --repo Agenta-AI/agenta --title v0.132.0 \
+    --notes-file highlights.md --generate-notes
+  ```
+
+- **Patch**: the generated list only (`--generate-notes`).
+
+## Social kit
+
+Each minor gets one social kit, drafted with the entry and shown on the same review page:
+
+- One company post for LinkedIn and X.
+- An outline for the CEO's own post, with one practical example of the feature.
+
+Every item links to `https://agenta.ai/docs/changelog/<slug>`. Patches get no social post.
+Agents never post; Mahmoud posts. Follow the `write-social-announcement` skill.
+
+## What the app shows
+
+The target behavior:
+
+- The What's new window opens by itself only for a minor release.
+- The update dot in the help menu (shown to self-hosted users, never on cloud) appears only
+  for a new minor or a security fix.
+- A patch shows in the help menu as a newer patch version and opens the notes of its minor.
+
+What holds today, with no app change:
+
+- The window opens by itself when the release list has an entry slug the browser has not
+  stored (`computeUnseenReleases` in `web/packages/agenta-navigation/src/releases/seen.ts`,
+  called from `web/mobile/src/features/home/HomeScreen.tsx`). Under these rules only a minor
+  or a security fix adds a slug, so a minor opens the window and a patch does not.
+- The update dot shows for any newer release in the list (`useMobileHelpItem` in
+  `web/mobile/src/features/nav/useMobileNavItems.tsx`). Only minors and security fixes have
+  entries, so only they raise the dot.
+- An instance shows the copy of a release that its own build bundled
+  (`mergeReleases` in `web/packages/agenta-navigation/src/releases/feed.ts`). A self-hosted
+  instance on `v0.132.0` sees the patch lines of `v0.132.x` after it upgrades.
+
+What waits for an app change:
+
+- A security patch entry opens the What's new window by itself today, because it adds a new
+  slug.
+- A patch without an entry is not in the release list, so the help menu does not show it as a
+  newer patch version yet.
 
 ## Your Core Responsibilities
 
@@ -79,7 +252,8 @@ For every changelog announcement, you write one entry and regenerate the in-app 
 
 **Before creating any entry, collect:**
 - Feature name and description
-- Version number (if unclear, ask: "Which version is this changelog entry for?")
+- Version number and release type (minor, patch or security fix). They come from the answer
+  to "Do we announce this release?". If unclear, ask: "Which version is this changelog entry for?"
 - Release date (default to today if not specified)
 - Whether user has screenshots/videos (ask if mentioned but not provided)
 - Links to related documentation
@@ -346,20 +520,14 @@ If the roadmap item had a `githubUrl` pointing to a GitHub discussion:
 3. If using `gh` CLI: `gh issue close <number> --repo Agenta-AI/agenta --comment "Shipped in v0.73.0"`
 4. If CLI not available, note the discussion URL for manual closure
 
-### Step 8: Create Social Media Announcements
+### Step 8: Draft the GitHub Highlights and the Social Kit (minor only)
 
-**Follow the guidelines in:** `.claude/skills/write-social-announcement/SKILL.md`
+Draft both with the entry and put them on the same review page (see "The approval step"):
 
-That skill contains comprehensive guidelines for writing authentic announcements that avoid common AI writing patterns. Key points:
+- The GitHub highlights: 3 to 5 lines and the entry link (see "GitHub release").
+- The social kit: follow `.agents/skills/write-social-announcement/SKILL.md`.
 
-- Vary your openings (don't always start with "We just shipped")
-- Avoid AI vocabulary: "crucial", "pivotal", "showcases", "underscores", "landscape", "tapestry"
-- No superficial "-ing" analyses at end of sentences
-- No rhetorical questions ("Working with large test sets?")
-- No cliché closings ("Small changes, but they add up")
-- Be specific and direct
-
-Create `SOCIAL_ANNOUNCEMENTS.md` with sections for LinkedIn, Twitter, and Slack
+Do not post anything. Mahmoud posts.
 
 ### Step 9: Build and Verify
 
@@ -393,7 +561,7 @@ cd docs && npm run build
 - [ ] Ensure version numbers match across files
 - [ ] Confirm writing style follows guidelines
 - [ ] Roadmap updated correctly
-- [ ] Social announcements created
+- [ ] For a minor: GitHub highlights and social kit drafted and approved with the entry
 
 ## Common Patterns and Examples
 
@@ -410,6 +578,14 @@ description: "Track and analyze multi-turn conversations with session grouping, 
 ---
 
 {/* NOTE: Do NOT add an H1 heading here. The frontmatter title is automatically rendered as H1 by Docusaurus. */}
+
+<Summary>
+
+You can now group related traces into chat sessions and see the cost and latency of a whole conversation.
+
+</Summary>
+
+{/* truncate */}
 
 ## Overview
 
@@ -497,8 +673,9 @@ When creating a changelog announcement, provide:
 
 1. **Entry content** for `docs/blog/entries/[slug].mdx` (curated summary in `<Summary>`, then `{/* truncate */}`, then the full write-up)
 2. **Generator output** (the version list `generate:releases` printed)
-3. **Confirmation** that you checked for related documentation
-4. **Any questions** or clarifications needed
+3. **For a minor**: the GitHub highlights and the social kit
+4. **Confirmation** that you checked for related documentation
+5. **Any questions** or clarifications needed
 
 **Be proactive** in identifying unclear requirements. Ask specific questions rather than making assumptions. Your goal is to produce changelog entries that are immediately publishable without requiring revision.
 

@@ -7,6 +7,10 @@ user-invocable: true
 
 # Add Announcement Card
 
+> **This skill is out of date.** The file `web/oss/src/components/SidebarBanners/data/changelog.json`
+> no longer exists. The in-app release list is now generated from the docs changelog entries
+> in `docs/blog/entries/`. To announce a release, use the `create-changelog-announcement` skill.
+
 This skill helps you add announcement cards to the Agenta sidebar banner system. Announcement cards appear at the bottom of the sidebar and can be dismissed by users.
 
 ## System Overview
