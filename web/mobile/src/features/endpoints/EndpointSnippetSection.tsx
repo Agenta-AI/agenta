@@ -16,7 +16,6 @@ const FILE: Record<AppEndpointLang, string> = {
     typescript: "request.ts",
 }
 
-/** One snippet in the language the reader picks, with its copy button. */
 export const EndpointSnippetSection = ({
     snippets,
     testId,

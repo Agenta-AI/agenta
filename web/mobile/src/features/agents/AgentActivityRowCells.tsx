@@ -55,10 +55,6 @@ const RunTile = ({vm}: {vm: SessionRowVm}) => {
     )
 }
 
-/**
- * One activity row's cells, in column order: the mark, the title (or its rename editor), the
- * time, the kebab. The sessions page's narrow row, with a run tile where the tab is runs.
- */
 export const AgentActivityRowCells = ({
     vm,
     entries,

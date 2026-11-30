@@ -63,7 +63,7 @@ export const AgentConfigurationScreen = ({
     usePublishPageContext({kind: "configuration", tab, ...(item ? {item} : {})})
     // The open views: a form with edits asks before a navigation.
     const guard = useRef<PageViewStackGuardApi | null>(null)
-    // On a phone a section row opens the section as its own page (M07).
+    // On a phone a section row opens the section as its own page.
     const sectionScreen = usePhoneSectionScreen(phone)
     const shownSection = sectionScreen.shown
 
@@ -101,7 +101,7 @@ export const AgentConfigurationScreen = ({
         )
 
     const configuration = t("agentSidebar.configuration")
-    // An open view hides the page head; on a phone it covers the page as its own screen (M07).
+    // An open view hides the page head; on a phone it covers the page as its own screen.
     const [viewsOpen, setViewsOpen] = useState(false)
     const phoneSection = phone && shownSection && revisionId ? shownSection : null
     const screen =

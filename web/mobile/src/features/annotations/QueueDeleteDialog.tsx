@@ -15,7 +15,6 @@ import {
 
 import type {useQueueDelete} from "./useQueueDelete"
 
-/** The confirm dialog that a `useQueueDelete()` state opens. */
 export const QueueDeleteDialog = ({remove}: {remove: ReturnType<typeof useQueueDelete>}) => {
     const t = useT(commonCatalog, queueDeleteCatalog)
     return (

@@ -23,10 +23,6 @@ import {
     type HumanEvaluatorErrors,
 } from "./humanEvaluatorDraft"
 
-/**
- * One feedback field: its name and type, then what the type needs (a range for numbers, options
- * for choices), and whether a reviewer may skip it.
- */
 export const FeedbackFieldCard = ({
     field,
     index,

@@ -8,7 +8,6 @@ import Router from "next/router"
  */
 export const builderSidebarHiddenAtom = atom(false)
 
-/** Show the builder sidebar on the builder page again. */
 export const showBuilderSidebar = () => getDefaultStore().set(builderSidebarHiddenAtom, false)
 
 /** Open the builder page on a new chat with the builder sidebar, as "Builder" in the main sidebar does. */

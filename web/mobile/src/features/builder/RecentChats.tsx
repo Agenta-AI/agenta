@@ -7,7 +7,6 @@ import {ChatListFailed} from "./ChatListFailed"
 import {ChatRow} from "./ChatRow"
 import type {BuilderChatRow} from "./useBuilderChatList"
 
-/** Rows under "Recent chats". */
 const RECENT_CHATS = 3
 
 /**

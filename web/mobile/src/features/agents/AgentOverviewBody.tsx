@@ -24,11 +24,6 @@ import {AgentComposer} from "./AgentComposer"
 import {AgentConfigCard} from "./AgentConfigCard"
 import {AgentDriveCard} from "./AgentDriveCard"
 
-/**
- * The overview's body, on the shared two-column arrangement: the composer over the activity
- * tabs on the left, the agent's own state as three soft cards on the right — Configuration,
- * Files, Automations — and the two stacked below `lg`.
- */
 export const AgentOverviewBody = ({
     agentId,
     base,

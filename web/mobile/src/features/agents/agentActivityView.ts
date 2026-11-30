@@ -2,7 +2,6 @@ import type {SessionListRequestPolicy} from "@agenta/sessions/state"
 
 import type {SessionActivityWindow, SessionGrouping} from "../sessions/sessionListView"
 
-/** The two lists the overview's tabs switch between. */
 export type AgentActivityTab = "sessions" | "runs"
 
 /** How the overview's rows are cut. No "agent": every row here is this agent's. */

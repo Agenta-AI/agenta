@@ -14,7 +14,6 @@ import {useStore} from "jotai"
 import {AutomationRunConversation} from "../automations/AutomationRunConversation"
 import {mintBlankSession} from "../chat/useStartBlankSession"
 
-/** How many latest sessions the pane lists. */
 const PANE_SESSION_LIMIT = 50
 
 /** One agent's latest sessions and the count of all of them, in one request. */

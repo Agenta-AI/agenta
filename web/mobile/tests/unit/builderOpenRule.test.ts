@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Which builder chat the panel opens (task 24.1, the 2-day rule) and the age labels of the lists.
+ * Which builder chat the panel opens (the 2-day rule) and the age labels of the lists.
  */
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 import {describe, expect, it} from "vitest"

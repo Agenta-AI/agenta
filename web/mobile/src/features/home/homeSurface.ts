@@ -1,9 +1,7 @@
 /**
  * Whether Home can be drawn yet, or we are still waiting to know what is in the project.
  *
- * Home is the surface for EVERY project now, empty or not: with no agents it opens on the
- * templates tab with the composer ready to describe one, which is the same job the first-run hero
- * did with one fewer page to learn. Two rules from the desktop original still matter:
+ * Home is the surface for every project, empty or not. Two rules:
  *
  * - **An error is not evidence of emptiness.** A failed fetch must never be read as "no agents",
  *   so it falls through to Home, which is the retryable surface.
@@ -16,11 +14,8 @@
 type HomeSurface = "loading" | "home"
 
 export interface HomeSurfaceInput {
-    /** Agents in the resolved project. */
     agentCount: number
-    /** The list query has produced nothing yet. */
     isPending: boolean
-    /** The list query failed. */
     isError: boolean
 }
 

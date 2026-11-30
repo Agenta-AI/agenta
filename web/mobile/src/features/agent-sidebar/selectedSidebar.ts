@@ -82,7 +82,6 @@ export const setSelectedSidebar = (sidebar: SelectedSidebar) => {
 /** Whether the next sidebar the rail shows comes from `setSelectedSidebar`. */
 export const sidebarChangePending = (): boolean => sidebarChangeToShow
 
-/** The rail showed the change. */
 export const clearSidebarChange = () => {
     sidebarChangeToShow = false
 }

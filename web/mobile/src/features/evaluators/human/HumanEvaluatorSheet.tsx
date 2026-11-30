@@ -14,7 +14,7 @@ import {useSaveHumanEvaluator, type SaveHumanEvaluatorResult} from "./useSaveHum
 
 const SHEET_WIDTH = {"--ag-sheet-responsive-width": "560px"} as CSSProperties
 
-/** Create or edit a human evaluator; it cannot be closed while a save runs. */
+/** It cannot be closed while a save runs. */
 export const HumanEvaluatorSheet = ({
     open,
     editing,

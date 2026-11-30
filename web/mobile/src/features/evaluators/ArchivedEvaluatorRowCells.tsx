@@ -9,7 +9,6 @@ import {EvaluatorRowMenu} from "./EvaluatorRowMenu"
 import type {EvaluatorArchivedRow} from "./evaluatorsView"
 import {EvaluatorTemplateTags} from "./EvaluatorTemplateTags"
 
-/** One archived evaluator's cells, in column order. */
 export const ArchivedEvaluatorRowCells = ({
     row,
     category,

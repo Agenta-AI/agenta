@@ -1,7 +1,6 @@
 import {atom} from "jotai"
 import {atomFamily, atomWithStorage} from "jotai/utils"
 
-/** What the right panel shows. Only these three. */
 export type PanelContent = "files" | "configuration" | "builder"
 export type ConfigTab = "agent" | "automations" | "channels" | "access"
 
@@ -14,7 +13,7 @@ interface AgentPanelState {
     configTab: ConfigTab
 }
 
-/** The right pane is the `panel-side` slot, 320 px (LAYOUT-04); a drag may widen it. */
+/** The right pane is the `panel-side` slot, 320 px; a drag may widen it. */
 export const PANEL_MIN = 320
 export const PANEL_MAX = 640
 const PANEL_DEFAULT = 320

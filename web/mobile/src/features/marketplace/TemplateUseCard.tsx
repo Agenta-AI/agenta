@@ -6,7 +6,6 @@ import {LoadingButton} from "@agenta/ui/ui"
 import {TemplateConnectList} from "./TemplateConnectList"
 import {TemplateUseCardGroup} from "./TemplateUseCardGroup"
 
-/** The template page's decision card: use it, what it connects, and how it starts. */
 export const TemplateUseCard = ({
     template,
     busy,

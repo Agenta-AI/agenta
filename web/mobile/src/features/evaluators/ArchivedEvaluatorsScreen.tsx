@@ -26,8 +26,6 @@ import {useArchivedEvaluators} from "./useArchivedEvaluators"
 import {useEvaluatorCategory} from "./useEvaluatorCategory"
 import {useRestoreEvaluator} from "./useRestoreEvaluator"
 
-/** The page column, shared with the other list pages, so the pages line up. */
-/** The archived evaluators, with Restore. A row opens the evaluator in the read-only drawer. */
 export const ArchivedEvaluatorsScreen = ({
     workspaceId,
     projectId,

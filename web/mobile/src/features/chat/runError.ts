@@ -273,9 +273,7 @@ interface FormattedRunError {
     paragraphs: string[]
     /** The provider's own words under our sentence, when we reworded a failure we recognised. */
     quote: string | null
-    /** Which recognised failure this is. */
     kind?: RunErrorKind
-    /** The model provider the error names, when it names one. */
     provider: RunErrorProvider | null
     /** The server's text as it came, for the fold. Null when the message already is all of it. */
     raw: string | null
@@ -315,7 +313,7 @@ export const formatRunError = (
         }
     }
     // A system message ("No user message to send (prompt/messages empty).") names internals:
-    // the reader gets a plain sentence, and the text stays in the fold (COPY-03).
+    // the reader gets a plain sentence, and the text stays in the fold.
     if (!whole && SYSTEM_TEXT.test(told)) {
         return {
             paragraphs: [tNow("chat.mobileTurn.somethingWentWrong")],

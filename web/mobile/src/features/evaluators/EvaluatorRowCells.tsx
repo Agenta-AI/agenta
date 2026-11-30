@@ -17,7 +17,6 @@ const Muted = ({children}: {children: React.ReactNode}) => (
     <span className="block min-w-0 truncate text-label text-muted-foreground">{children}</span>
 )
 
-/** One row's cells, in column order: an evaluator, or an older revision under it. */
 export const EvaluatorRowCells = ({
     row,
     category,

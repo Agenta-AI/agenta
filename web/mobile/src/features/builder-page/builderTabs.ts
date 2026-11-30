@@ -59,7 +59,6 @@ export const EMPTY_BUILDER_TABS: BuilderTabsState = {
     followedToolCallIds: [],
 }
 
-/** Records tool calls as followed. */
 const markFollowed = (state: BuilderTabsState, ids: string[]): BuilderTabsState => {
     const fresh = ids.filter((id) => !state.followedToolCallIds.includes(id))
     return fresh.length

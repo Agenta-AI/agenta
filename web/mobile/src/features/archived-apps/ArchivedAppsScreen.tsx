@@ -38,7 +38,6 @@ const CSV_COLUMNS: ListTableCsvColumn<ArchivedAppRow>[] = [
 ]
 const CSV_FILE_NAME = "archived-apps.csv"
 
-/** The page column, shared with the agents roster, so the pages line up. */
 /**
  * The archived apps (prompt apps and custom workflows) with Restore. Archived agents live on the
  * Agents page, under "Only archived".

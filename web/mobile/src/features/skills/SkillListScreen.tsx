@@ -174,7 +174,6 @@ export const SkillListScreen = ({
         [setView, view],
     )
 
-    // A row opens the skill's page; New skill opens the create page on the way picked.
     const router = useRouter()
     const setPendingUpload = useSetAtom(pendingSkillUploadAtom)
     const openRow = useCallback(

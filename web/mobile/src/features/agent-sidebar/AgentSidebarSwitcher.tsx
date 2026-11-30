@@ -41,10 +41,10 @@ const BuilderTile = ({size}: {size: SwitcherTileSize}) => (
     </IconTile>
 )
 
-/** Written durations come from the theme (MOTION-01). */
+/** Written durations come from the theme. */
 const COLOR_MOTION = "transition-colors duration-[var(--duration-fast)] ease-[var(--ease-out)]"
 
-/** One row of the panel: a menu row (ROW-02), the current one selected and checked. */
+/** One row of the panel: a menu row, the current one selected and checked. */
 const PanelRow = ({
     current = false,
     item = false,
@@ -214,7 +214,7 @@ export const AgentSidebarSwitcher = ({
         </div>
     )
 
-    // One rail row (ALIGN-02): a 16px Mark on the icon line, one label line, a turning caret.
+    // One rail row: a 16px Mark on the icon line, one label line, a turning caret.
     const trigger = (
         <button
             type="button"

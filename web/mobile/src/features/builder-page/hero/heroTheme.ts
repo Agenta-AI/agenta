@@ -48,7 +48,6 @@ function over(fg: Rgba, bg: Rgba): Rgb {
     return [0, 1, 2].map((i) => Math.round(fg[i] * a + bg[i] * (1 - a))) as Rgb
 }
 
-/** Reads the inks from the element's computed tokens. */
 export function readHeroInks(el: Element): HeroInks {
     const style = getComputedStyle(el)
     const read = (name: string) => parseCssColor(style.getPropertyValue(name))

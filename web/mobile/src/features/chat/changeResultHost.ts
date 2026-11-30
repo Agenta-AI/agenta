@@ -1,6 +1,5 @@
 import {createContext} from "react"
 
-/** What the conversation lets a change result row do (task 26.1). */
 interface ChangeResultHost {
     /** The reader cannot send here: no Revert and no Try again. */
     readOnly: boolean

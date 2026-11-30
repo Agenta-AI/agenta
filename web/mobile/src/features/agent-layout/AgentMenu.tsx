@@ -145,7 +145,7 @@ export const AgentMenu = ({
                 {leave}
                 {/* The trigger is a div with the button role: the identity renders block
                     elements, which a <button> may not hold. It starts 4 px after the menu
-                    button; the header row's gap is 2 px (M01). */}
+                    button; the header row's gap is 2 px. */}
                 <BottomSheetMenu
                     open={sheetOpen}
                     onOpenChange={setSheetOpen}

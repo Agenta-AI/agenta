@@ -13,11 +13,7 @@ import {useAtomValue, useStore} from "jotai"
 import {PlaygroundRunPane} from "../../playground/PlaygroundRunPane"
 import {SelectAppEmpty} from "../../playground/states/SelectAppEmpty"
 
-/**
- * The evaluator's test pane in the editable drawer: what it runs on (an app's output or test cases
- * directly), the app it runs on, then the test cases and their runs. A connected app stays
- * connected when the evaluator is created or committed.
- */
+/** A connected app stays connected when the evaluator is created or committed. */
 export const EvaluatorTestPane = ({revisionId}: {revisionId: string}) => {
     const t = useT(evaluatorCatalog)
     const store = useStore()

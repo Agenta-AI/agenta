@@ -62,8 +62,7 @@ export const useTranscriptAutoScroll = (
     // Answers the reader took over from; never anchored again.
     const releasedRef = useRef(new Set<string>())
     // The jump pill is a SEPARATE, much further threshold (`shouldRevealJump`, shared with the
-    // desktop): leaving the follow band means "stop auto-scrolling", not "offer a way back" — at
-    // 80px the pill used to appear on barely a nudge.
+    // desktop): leaving the follow band means "stop auto-scrolling", not "offer a way back".
     const [showJump, setShowJump] = useState(false)
     // The scroller's edge fades, from the same measurements: they are its scroll state, not a
     // decoration, so the first message is never dimmed while the transcript sits at its top.

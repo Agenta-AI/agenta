@@ -5,9 +5,8 @@ import {PageBackControl, type PageBack} from "../page-layout/PageBackControl"
 const AUTOMATION_COLUMN = "mx-auto box-border w-full max-w-content-md px-4 sm:px-8"
 
 /**
- * The top of an automation's page. Below `lg` it is the inside page's bar: Back to the parent,
- * no menu and no title (the editable name below is the heading). From `lg` the sidebar is docked,
- * so the bar goes and the back link sits over the heading.
+ * Below `lg` the bar has no title because the editable name below is the heading. From `lg` the
+ * sidebar is docked, so the bar goes and the back link sits over the heading.
  */
 export const AutomationScreenHeader = ({
     back,

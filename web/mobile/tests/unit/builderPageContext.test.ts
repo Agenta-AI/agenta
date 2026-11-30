@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The page context of a builder message (task 8.1, SC5) and the chat link in browser storage (SC8).
+ * The page context of a builder message (SC5) and the chat link in browser storage (SC8).
  * The model reads one context line before the person's words; the words stay `display_content`.
  */
 import {outboundUserParts} from "@agenta/chat/assets"

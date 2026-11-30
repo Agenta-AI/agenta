@@ -37,7 +37,6 @@ export interface RunErrorRecoveryAction {
 
 type Surface = "providers" | "buy-credits" | "plans"
 
-/** The ways out of a failed run, as small cards under the message; each opens in place. */
 export const RunErrorRecovery = ({actions}: {actions: RunErrorRecoveryAction[]}) => {
     const router = useRouter()
     const projectId = typeof router.query.project_id === "string" ? router.query.project_id : null

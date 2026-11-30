@@ -12,7 +12,7 @@ import {
     type HumanEvaluatorDraft,
 } from "./humanEvaluatorDraft"
 
-/** The human evaluator create and edit form; in edit mode the name and slug stay fixed. */
+/** In edit mode the name and slug stay fixed. */
 export const HumanEvaluatorForm = ({
     initial,
     mode,

@@ -7,7 +7,7 @@ export const GATE_PATH = "/__gate"
  * Sends a document load to {@link GATE_PATH} when the gate may act on it: `?view=mobile`, or
  * Classic mode on with no opt-in. The proxy matches only entry routes (see its `matcher`), so
  * client navigations to every other route skip the `_next/data` round trip middleware costs; this
- * runs before paint and covers those routes instead. Framed loads (embeds) are not gated, as before.
+ * runs before paint and covers those routes instead. Framed loads (embeds) are not gated.
  * A second trip within 3 s for the same URL is a loop (the gate let it through) and stays put; the
  * hash rides on the gate URL, since a redirect keeps the fragment of the URL it answers.
  */

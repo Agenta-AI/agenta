@@ -17,9 +17,8 @@ import {ConfirmModalDialog} from "../../settings/ConfirmModalDialog"
 import {EvaluatorTestPane} from "./EvaluatorTestPane"
 
 /**
- * An automatic evaluator in the shared editable drawer: its config, the test pane, and Commit, or
- * Create for a new evaluator made from a template (a `local-*` revision), which opens the naming
- * step. A page loads this file with `next/dynamic` and renders it only while a revision is open.
+ * A new evaluator made from a template is a `local-*` revision: Create opens the naming step. A
+ * page loads this file with `next/dynamic` and renders it only while a revision is open.
  */
 export const EvaluatorEditorDrawer = ({
     projectId,

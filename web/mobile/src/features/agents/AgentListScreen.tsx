@@ -41,14 +41,8 @@ import {useArchivedAgents} from "./useArchivedAgents"
 import {useNewAgentAction} from "./useNewAgentAction"
 
 /**
- * The full agent roster — where the nav's Agents entry lands.
- *
- * The roster is the shared `ListTable` — the frame the sessions and automations lists use — with
- * this app's columns and the shared agent kebab, so a row and an agent's own header offer the
- * same verbs. It offers the frame's card view too, switched from the toolbar as on skills.
- *
- * Search and the filter menu sit in one toolbar above the results, the same row the automations
- * list opens with.
+ * The full agent roster — where the nav's Agents entry lands. It uses the shared agent kebab, so
+ * a row and an agent's own header offer the same verbs.
  */
 export const AgentListScreen = ({
     workspaceId,
@@ -116,8 +110,8 @@ export const AgentListScreen = ({
     const projectHasAgents = (query.data ?? []).length > 0
     const openRow = useCallback(
         (row: AgentListRow) => {
-            // An archived agent has no agent sidebar (the sidebar shows only listed agents): it
-            // opens a new session, as before.
+            // An archived agent has no agent sidebar (the sidebar shows only listed agents), so
+            // it opens a new session.
             if (row.archived) startBlankSession(base, row.id)
             else void openAgentFromList({queryClient, base, projectId, agentId: row.id})
         },

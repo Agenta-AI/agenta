@@ -14,7 +14,6 @@ import {
 
 import type {ConfirmDialogState} from "./useConfirmModal"
 
-/** The dialog that a `useConfirmModal()` state opens. */
 export const ConfirmModalDialog = ({dialog}: {dialog: ConfirmDialogState}) => {
     const t = useT(commonCatalog)
     return (
