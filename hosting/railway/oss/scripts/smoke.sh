@@ -142,6 +142,13 @@ legacy_landing() {
             printf 'status %s at %s' "$code" "$url"
             return 1
         fi
+        case "${out#* }" in
+            "https://${DOMAIN}"/* | "http://${DOMAIN}"/* | /*) ;;
+            *)
+                printf 'redirect to another origin at %s: %s' "$url" "${out#* }"
+                return 1
+                ;;
+        esac
         case "$location" in
             /m/legacy/* | /m/legacy) ;;
             /m/)
