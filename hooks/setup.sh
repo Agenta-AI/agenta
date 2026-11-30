@@ -53,6 +53,7 @@ echo "📦 Installing web workspace dependencies..."
 case "$(git config --local --get core.hooksPath || true)" in
   .husky | */.husky)
     echo "ℹ️  Unsetting core.hooksPath (.husky) so pre-commit can install the hooks."
+    echo "   Other hooks kept in .husky/ (for example from GitButler or Entire) stop running. Reinstall them with their own tools."
     git config --local --unset core.hooksPath
     ;;
 esac

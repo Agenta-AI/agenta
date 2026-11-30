@@ -26,6 +26,7 @@ repos:
         language: system
         files: ^web/.*\.(js|jsx|cjs|mjs|ts|tsx|cts|mts)$
         require_serial: true
+        verbose: true
       - id: web-types
         name: types:check (changed web packages)
         entry: node web/scripts/hooks/check-changed.mjs types
