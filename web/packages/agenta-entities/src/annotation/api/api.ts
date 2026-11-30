@@ -9,7 +9,7 @@
  * @packageDocumentation
  */
 
-import {getTracesClient} from "@agenta/sdk/resources"
+import {getSessionsClient, getTracesClient} from "@agenta/sdk/resources"
 import {getAgentaApiUrl, axios} from "@agenta/shared/api"
 import type {AgentaApi} from "@agentaai/api-client"
 import {z} from "zod"
@@ -337,11 +337,33 @@ export interface ChatFeedbackValue {
 }
 
 const sessionFeedbackResponseSchema = z.object({
-    count: z.number().optional().default(0),
     annotations: z.array(z.unknown()).optional().default([]),
 })
 
+const simpleTraceLinkResponseSchema = z.object({
+    count: z.number().optional().default(0),
+})
+
 const chatFeedbackOutputs = ({rating, comment}: ChatFeedbackValue) => ({rating, comment})
+
+/** The waits between tries while a just-created feedback is not stored yet (about 3 s in all). */
+export const CHAT_FEEDBACK_STORE_WAITS_MS = [400, 600, 900, 1100]
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * A create is queued before it reaches storage, and until then an edit or a delete of that
+ * trace finds nothing and answers `count: 0`. Try again for a short while, then fail.
+ */
+async function retryUntilStored<T>(label: string, attempt: () => Promise<T | null>): Promise<T> {
+    for (const delay of [...CHAT_FEEDBACK_STORE_WAITS_MS, null]) {
+        const result = await attempt()
+        if (result !== null) return result
+        if (delay === null) break
+        await wait(delay)
+    }
+    throw new Error(`${label}: the feedback is not stored`)
+}
 
 /** Save feedback on one session turn (`POST /simple/traces/`, turn scope). Throws on failure. */
 export async function createChatFeedback({
@@ -396,15 +418,19 @@ export async function editChatFeedback({
         links: (annotation.links ?? []) as AgentaApi.SimpleTraceEdit["links"],
         ...(annotation.meta ? {meta: annotation.meta as AgentaApi.SimpleTraceEdit["meta"]} : {}),
     }
-    const response = await getTracesClient().editSimpleTrace(
-        {trace_id: annotation.trace_id, trace},
-        {queryParams: {project_id: projectId}},
-    )
-    const edited = safeParseWithLogging(
-        simpleTraceResponseSchema,
-        response,
-        "[editChatFeedback]",
-    )?.trace
+    const edited = await retryUntilStored("editChatFeedback", async () => {
+        const response = await getTracesClient().editSimpleTrace(
+            {trace_id: annotation.trace_id, trace},
+            {queryParams: {project_id: projectId}},
+        )
+        const parsed = safeParseWithLogging(
+            simpleTraceResponseSchema,
+            response,
+            "[editChatFeedback]",
+        )
+        if (!parsed) throw new Error("editChatFeedback: the response does not parse")
+        return parsed.trace ?? null
+    })
     return {
         ...annotation,
         ...edited,
@@ -413,7 +439,7 @@ export async function editChatFeedback({
     }
 }
 
-/** Remove a saved chat feedback. Endpoint: `DELETE /simple/traces/{trace_id}`. Throws on failure. */
+/** Remove a saved chat feedback (`DELETE /simple/traces/{trace_id}`). Throws on failure. */
 export async function deleteChatFeedback({
     projectId,
     traceId,
@@ -421,32 +447,41 @@ export async function deleteChatFeedback({
     projectId: string
     traceId: string
 }): Promise<void> {
-    await getTracesClient().deleteSimpleTrace(
-        {trace_id: traceId},
-        {queryParams: {project_id: projectId}},
-    )
+    await retryUntilStored("deleteChatFeedback", async () => {
+        const response = await getTracesClient().deleteSimpleTrace(
+            {trace_id: traceId},
+            {queryParams: {project_id: projectId}},
+        )
+        const parsed = safeParseWithLogging(
+            simpleTraceLinkResponseSchema,
+            response,
+            "[deleteChatFeedback]",
+        )
+        if (!parsed) throw new Error("deleteChatFeedback: the response does not parse")
+        return parsed.count > 0 ? true : null
+    })
 }
 
-/** The caller's own feedback on one session (`POST /sessions/feedback/query`); not in Fern yet. */
+/** The caller's own feedback on one session (`POST /sessions/feedback/query`). Throws on failure. */
 export async function querySessionChatFeedback({
     projectId,
     sessionId,
+    abortSignal,
 }: {
     projectId: string
     sessionId: string
+    abortSignal?: AbortSignal
 }): Promise<Annotation[]> {
-    if (!projectId || !sessionId) return []
-    const response = await axios.post(
-        `${getAgentaApiUrl()}/sessions/feedback/query`,
+    const response = await getSessionsClient().querySessionFeedback(
         {session_id: sessionId},
-        {params: {project_id: projectId}},
+        {queryParams: {project_id: projectId}, abortSignal},
     )
     const validated = safeParseWithLogging(
         sessionFeedbackResponseSchema,
-        response.data,
+        response,
         "[querySessionChatFeedback]",
     )
-    return parseAnnotationTraces(validated?.annotations).filter(
-        (annotation) => !!annotation.turn_id,
-    )
+    // An unreadable answer is not "no feedback": a click on it would create a second record.
+    if (!validated) throw new Error("querySessionChatFeedback: the response does not parse")
+    return parseAnnotationTraces(validated.annotations)
 }

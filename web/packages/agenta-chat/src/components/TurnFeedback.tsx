@@ -17,7 +17,7 @@ import {
 /** Thumbs up and down on one answer, with an optional comment box after a rating. */
 export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: string}) => {
     const t = useT(chatTurnFooterCatalog)
-    const feedback = useAtomValue(turnChatFeedbackAtom(sessionId, turnId))
+    const {feedback, ready, saving} = useAtomValue(turnChatFeedbackAtom(sessionId, turnId))
     const rate = useSetAtom(rateTurnAtom)
     const saveComment = useSetAtom(commentTurnAtom)
     const [open, setOpen] = useState(false)
@@ -54,6 +54,7 @@ export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: st
                 icon={<Icon size={14} weight={on ? "fill" : "regular"} />}
                 onClick={() => void handleRate(rating)}
                 pressed={on}
+                disabled={!ready || saving}
                 // A filled thumb shows the saved comment.
                 tooltipText={on ? feedback?.comment : undefined}
             />
@@ -90,7 +91,7 @@ export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: st
                         </Button>
                         <Button
                             size="sm"
-                            disabled={!draft.trim()}
+                            disabled={!draft.trim() || saving}
                             onClick={() => void handleSend()}
                         >
                             {t("chat.turnFooter.send")}

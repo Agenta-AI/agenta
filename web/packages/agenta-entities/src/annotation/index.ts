@@ -104,4 +104,11 @@ export {
     // Cache invalidation
     invalidateAnnotationCache,
     invalidateAnnotationCacheByLink,
+    // Chat feedback
+    sessionChatFeedbackQueryKey,
+    sessionChatFeedbackQueryKeyAtomFamily,
+    sessionChatFeedbackRecordsAtomFamily,
+    setSessionChatFeedbackRecordAtom,
+    type ChatFeedbackRecords,
+    type SessionChatFeedbackQueryKey,
 } from "./state"

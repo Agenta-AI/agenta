@@ -172,6 +172,7 @@ export const ChatActionIconButton = ({
     tooltip = true,
     pressed,
     tooltipText,
+    disabled,
 }: {
     label: string
     icon: ReactNode
@@ -182,6 +183,7 @@ export const ChatActionIconButton = ({
     pressed?: boolean
     /** What the tooltip shows instead of `label`. */
     tooltipText?: string
+    disabled?: boolean
 }) => {
     const button = (
         <button
@@ -189,6 +191,7 @@ export const ChatActionIconButton = ({
             aria-label={label}
             aria-pressed={pressed}
             onClick={onClick}
+            disabled={disabled}
             className={cn(
                 // control-xs (24px) on every screen (SIZE-01). `p-0` is load-bearing: the UA sheet
                 // gives a button side padding that squashes the glyph.
@@ -196,6 +199,7 @@ export const ChatActionIconButton = ({
                 "bg-transparent text-muted-foreground transition-colors",
                 "hover:bg-accent hover:text-foreground",
                 pressed && "text-foreground",
+                "disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground",
             )}
         >
             {icon}
