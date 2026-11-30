@@ -78,7 +78,7 @@ Event name: `instance_started`. The API sends it each time it starts, when telem
 | Property | Value |
 |---|---|
 | `instance_id` | The instance id |
-| `instance_kind` | `production`, `development` (the web address is `localhost` or a private address), `ci`, or the value of `AGENTA_TELEMETRY_INSTANCE_KIND` when it is set |
+| `instance_kind` | `production`, `development` (the web address is `localhost` or a private address, or an sslip.io, nip.io, xip.io or traefik.me name that contains a private address, such as `agenta.10.0.2.15.sslip.io`), `ci`, or the value of `AGENTA_TELEMETRY_INSTANCE_KIND` when it is set |
 | `agenta_version` | The running version, such as `v0.129.0` |
 | `edition` | `oss` or `ee` |
 | `deployment_method` | `compose`, `helm`, `railway`, `kubernetes`, `docker`, or empty |

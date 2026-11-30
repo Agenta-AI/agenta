@@ -1,6 +1,6 @@
 {
   "name": "@agentaai/api-client",
-  "version": "0.131.4",
+  "version": "0.132.0",
   "private": true,
   "type": "module",
   "main": "./dist/index.js",
@@ -29,8 +29,8 @@
   ],
   "scripts": {
     "generate": "bash ../../../clients/scripts/generate.sh --language typescript",
-    "build": "tsc -p tsconfig.json",
-    "prepare": "tsc -p tsconfig.json"
+    "build": "tsgo -p tsconfig.json",
+    "prepare": "tsgo -p tsconfig.json"
   },
   "devDependencies": {
     "@types/node": "^20.19.20",
