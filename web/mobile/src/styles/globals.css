@@ -49,7 +49,6 @@
 @source "../../node_modules/@agenta/auth-ui/src/**/*.{ts,tsx}";
 @source "../../node_modules/@agenta/skills-ui/src/**/*.{ts,tsx}";
 
-
 /* Class-based dark mode: .dark is set on <html> pre-paint by _document.tsx. */
 @custom-variant dark (&:is(.dark *));
 
@@ -492,7 +491,8 @@
 .ag-panel-motion[data-mode="push"]:is([data-animating], [data-state="closed"]) {
     overflow-x: clip;
 }
-.ag-panel-motion[data-mode="push"]:is([data-animating], [data-state="closed"]) > [data-testid="agent-panel"] {
+.ag-panel-motion[data-mode="push"]:is([data-animating], [data-state="closed"])
+    > [data-testid="agent-panel"] {
     min-width: var(--ag-panel-w);
 }
 .ag-panel-motion[data-mode="push"][data-state="open"] {
