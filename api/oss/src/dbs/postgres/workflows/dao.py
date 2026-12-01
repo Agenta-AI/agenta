@@ -133,7 +133,7 @@ SELECT EXISTS (
 # of their variants lists it (by its slug, or by the reserved slug of its agent, which
 # `fetch_mount_by_slug` resolves by agent id), or it is their own drive and the latest
 # revision of one of their variants states no `drives` (the read fill lists it).
-# `:excluded_id` (nullable) leaves one agent out. `query_artifacts` applies the read scope.
+# `:excluded_agent_id` (nullable) leaves one agent out. `query_artifacts` applies the read scope.
 _DRIVES_USED_BY_SQL = """
 WITH latest AS (
     SELECT DISTINCT ON (r.variant_id)
@@ -143,7 +143,7 @@ WITH latest AS (
     JOIN workflow_variants v
       ON v.project_id = r.project_id AND v.id = r.variant_id
     WHERE r.project_id = :project_id
-      AND r.artifact_id IS DISTINCT FROM CAST(:excluded_id AS uuid)
+      AND r.artifact_id IS DISTINCT FROM CAST(:excluded_agent_id AS uuid)
       AND r.deleted_at IS NULL
       AND v.deleted_at IS NULL
       AND r.flags @> '{"is_agent": true}'::jsonb
@@ -160,7 +160,7 @@ SELECT u.slug, a.id
 FROM workflow_artifacts a
 CROSS JOIN used u
 WHERE a.project_id = :project_id
-  AND a.id IS DISTINCT FROM CAST(:excluded_id AS uuid)
+  AND a.id IS DISTINCT FROM CAST(:excluded_agent_id AS uuid)
   AND a.deleted_at IS NULL
   AND (
     EXISTS (
@@ -499,7 +499,7 @@ class WorkflowsDAO(GitDAO, WorkflowsDAOInterface):
         *,
         project_id: UUID,
         slugs: List[str],
-        excluded_id: Optional[UUID],
+        excluded_agent_id: Optional[UUID],
         read_scope: AgentReadScope,
     ) -> Tuple[List[Tuple[str, UUID]], Dict[UUID, WorkflowArtifact]]:
         """The (slug, agent id) pairs of `_DRIVES_USED_BY_SQL`, and the agents of those
@@ -515,7 +515,7 @@ class WorkflowsDAO(GitDAO, WorkflowsDAOInterface):
                         text(_DRIVES_USED_BY_SQL),
                         {
                             "project_id": project_id,
-                            "excluded_id": excluded_id,
+                            "excluded_agent_id": excluded_agent_id,
                             "slugs": list(slugs),
                             "reserved_prefix": RESERVED_AGENT_SLUG_PREFIX,
                         },
@@ -543,7 +543,7 @@ class WorkflowsDAO(GitDAO, WorkflowsDAOInterface):
         pairs, visible = await self._drive_users(
             project_id=project_id,
             slugs=slugs,
-            excluded_id=None,
+            excluded_agent_id=None,
             read_scope=read_scope,
         )
         used_by: Dict[str, List[UUID]] = {}
@@ -563,7 +563,7 @@ class WorkflowsDAO(GitDAO, WorkflowsDAOInterface):
         _, visible = await self._drive_users(
             project_id=project_id,
             slugs=slugs,
-            excluded_id=artifact_id,
+            excluded_agent_id=artifact_id,
             read_scope=read_scope,
         )
         return sorted(agent.name or agent.slug for agent in visible.values())
