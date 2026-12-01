@@ -46,45 +46,24 @@ export type AgentTemplateSource =
     | SessionFileAgentTemplateSource
     | GitHubAgentTemplateSource
 
-/** The builder's first message that a create-only load composes. */
-export interface AgentTemplateFirstMessage {
-    /** What the builder reads: the person's message, then the setup the template needs. */
-    content: string
-    /** What the person sees: the load's `initial_message`. */
-    display_content: string
-}
-
-// Hand-written until the Fern client is regenerated with the new source union and the
-// create-only load (`create_only`, `first_message`, no session ids).
+// Hand-written until the Fern client is regenerated with the new source union.
 export type AgentTemplateLoadRequest = Omit<AgentaApi.TemplateLoadRequest, "source"> & {
     source: AgentTemplateSource
-    /** Create the agent only: no session starts, and the answer carries `first_message`. */
-    create_only?: boolean
 }
-export type AgentTemplateLoadResult = Omit<
-    AgentaApi.TemplateLoadResult,
-    "session_id" | "execution_id" | "input_id"
-> & {
-    session_id: string | null
-    execution_id: string | null
-    input_id: string | null
-    first_message?: AgentTemplateFirstMessage | null
-}
+export type AgentTemplateLoadResult = AgentaApi.TemplateLoadResult
 
 export async function loadAgentTemplate(
     request: Omit<AgentTemplateLoadRequest, "project_id">,
     idempotencyKey: string,
     projectId: string,
 ): Promise<AgentTemplateLoadResult> {
-    const result = await getWorkflowsClient().loadAgentTemplate(
+    return getWorkflowsClient().loadAgentTemplate(
         // The generated type still declares the internal source only.
         {...request, project_id: projectId} as unknown as AgentaApi.TemplateLoadRequest,
         {
             headers: {"Idempotency-Key": idempotencyKey},
         },
     )
-    // The generated type does not declare the create-only answer yet.
-    return result as unknown as AgentTemplateLoadResult
 }
 
 export type AgentTemplateEntry = AgentaApi.AgentTemplateEntry

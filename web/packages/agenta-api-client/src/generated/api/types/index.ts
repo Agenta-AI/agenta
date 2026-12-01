@@ -820,6 +820,7 @@ export * from "./SubscriptionProviderKind.js";
 export * from "./TelegramHostedBinding.js";
 export * from "./TelegramHostedBindingsResponse.js";
 export * from "./TelegramHostedBindLinkResponse.js";
+export * from "./TemplateFirstMessage.js";
 export * from "./TemplateLoadResult.js";
 export * from "./TemplateRepositoryEntry.js";
 export * from "./TemplateRepositoryScan.js";
