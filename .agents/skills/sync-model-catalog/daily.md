@@ -232,19 +232,23 @@ the local branch. Deploy, run the cases, then put the stack back:
 ```bash
 cd "$AGENTA_MODEL_CHECK_STACK_DIR"
 test -z "$(git status --porcelain --untracked-files=no)"   # not clean: every case not_run, owner item stack_not_clean
-STACK_BEFORE=$(git rev-parse HEAD); echo "$STACK_BEFORE" > "$AGENTA_MODEL_SYNC_HOME/stack-before"
+STACK_BEFORE=$(git rev-parse HEAD)
 git merge --no-ff --no-edit <branch>     # conflict: git merge --abort, every case not_run, owner item stack_merge_conflict
+echo "$STACK_BEFORE" > "$AGENTA_MODEL_SYNC_HOME/stack-before"   # only after the merge made a commit
 bash ./hosting/docker-compose/run.sh $AGENTA_MODEL_CHECK_RUNSH_ARGS --recreate api --recreate services --recreate runner
 curl -fsS "$AGENTA_BASE/api/health"
 # ... run the cases (below) from $AGENTA_MODEL_SYNC_WORKTREE ...
-# restore: only when HEAD is still the job's merge and no tracked file changed
-test "$(git rev-parse HEAD^1)" = "$STACK_BEFORE" && test -z "$(git status --porcelain --untracked-files=no)" \
-  && git reset -q --hard "$STACK_BEFORE" && rm "$AGENTA_MODEL_SYNC_HOME/stack-before"
-bash ./hosting/docker-compose/run.sh $AGENTA_MODEL_CHECK_RUNSH_ARGS --recreate api --recreate services --recreate runner
+# restore: already back -> forget the file; HEAD is still the job's merge and no tracked file
+# changed -> reset and redeploy
+if [ "$(git rev-parse HEAD)" = "$STACK_BEFORE" ]; then rm -f "$AGENTA_MODEL_SYNC_HOME/stack-before"
+elif [ "$(git rev-parse HEAD^1)" = "$STACK_BEFORE" ] && [ -z "$(git status --porcelain --untracked-files=no)" ]; then
+  git reset -q --hard "$STACK_BEFORE" && rm "$AGENTA_MODEL_SYNC_HOME/stack-before" \
+    && bash ./hosting/docker-compose/run.sh $AGENTA_MODEL_CHECK_RUNSH_ARGS --recreate api --recreate services --recreate runner
+fi
 ```
 
 Always run the restore (the last block), also when a case, `run.sh` or the health check
-failed. When its test fails, another session changed the stack: do not reset; owner item
+failed. When neither test holds, another session changed the stack: do not reset; owner item
 `stack_not_restored`. A harness update or a new dependency needs
 `--rebuild runner` (or `--rebuild api`) in place of `--recreate`, both times. Never push from the
 stack's worktree.
