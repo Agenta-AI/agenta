@@ -515,6 +515,23 @@ class LLMGatewayProxy:
             methods=["POST"],
             operation_id="llm_gateway_messages_organization",
         )
+        # An Anthropic-style client appends `/v1/messages` to its base URL. Pi gives every
+        # model of a provider one base, and for OpenRouter (Claude models) and MiniMax that is
+        # the `/v1` base its OpenAI-style models need, so the Messages call arrives here.
+        self.router.add_api_route(
+            "/standard/{provider}/v1/v1/messages",
+            self.messages_standard,
+            methods=["POST"],
+            operation_id="llm_gateway_messages_standard_on_v1_base",
+            include_in_schema=False,
+        )
+        self.router.add_api_route(
+            "/organization/{slug}/v1/v1/messages",
+            self.messages_organization,
+            methods=["POST"],
+            operation_id="llm_gateway_messages_organization_on_v1_base",
+            include_in_schema=False,
+        )
         self.router.add_api_route(
             "/builtin/{provider}/v1/models",
             self.list_models_builtin,

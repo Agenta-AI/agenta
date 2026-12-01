@@ -731,7 +731,62 @@ def test_route_table_matches_the_design_exactly():
             "/organization/{slug}/v1/models",
             "GET",
         ): "llm_gateway_list_models_organization",
+        # Messages from an Anthropic-style client on a `/v1` base (Pi on OpenRouter, MiniMax).
+        (
+            "/standard/{provider}/v1/v1/messages",
+            "POST",
+        ): "llm_gateway_messages_standard_on_v1_base",
+        (
+            "/organization/{slug}/v1/v1/messages",
+            "POST",
+        ): "llm_gateway_messages_organization_on_v1_base",
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "path,namespace,name",
+    [
+        (
+            "/standard/openrouter/v1/v1/messages",
+            GatewayEndpointNamespace.STANDARD,
+            "openrouter",
+        ),
+        (
+            "/standard/minimax/v1/v1/messages",
+            GatewayEndpointNamespace.STANDARD,
+            "minimax",
+        ),
+        (
+            "/organization/my-slug/v1/v1/messages",
+            GatewayEndpointNamespace.ORGANIZATION,
+            "my-slug",
+        ),
+    ],
+)
+async def test_messages_on_a_v1_base_relay_as_messages_with_the_body_unchanged(
+    path, namespace, name
+):
+    service = _MockLlmGatewayService(
+        relay_result=_relay_result(status_code=200, chunks=[b"{}"])
+    )
+    proxy = LLMGatewayProxy(llm_gateway_service=service)
+    raw_body = _messages_body(stream=False)
+    route = next(
+        route
+        for route in proxy.router.routes
+        if route.matches({"type": "http", "path": path, "method": "POST"})[0].name
+        == "FULL"
+    )
+
+    with _auth_scope():
+        await route.endpoint(_request(body=raw_body), name)
+
+    call = service.relay_calls[0]
+    assert call["namespace"] == namespace
+    assert call["name"] == name
+    assert call["protocol"] == LLMProtocol.MESSAGES
+    assert call["body"] == raw_body
 
 
 # ---------------------------------------------------------------------------
