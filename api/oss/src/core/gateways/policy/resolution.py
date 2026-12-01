@@ -47,8 +47,8 @@ def _provider_family(secret: SecretResponseDTO) -> Optional[str]:
 def provider_candidates(
     *, secrets: List[SecretResponseDTO], provider_key: str
 ) -> List[SecretResponseDTO]:
-    """Today's tie rule: `provider_key` rows of the provider first, then `custom_provider`
-    rows of that provider kind, each in stored order."""
+    """The tie rule: `provider_key` rows of the provider first, the key with no slug of its
+    own leading, then `custom_provider` rows of that provider kind, each in stored order."""
 
     def _kind(secret) -> Optional[str]:
         kind = getattr(secret.data, "kind", None)

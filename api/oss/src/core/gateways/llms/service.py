@@ -967,6 +967,9 @@ class LLMGatewayService:
             return ("model_key", "turned_off"), None
         except LLMAgentModelNotAvailableError:
             return ("model", "not_available"), None
+        except LLMAmbiguousConnectionError:
+            # Several keys serve the provider and none is chosen: the agent must name one.
+            return ("model_key", "not_chosen"), None
         except GatewaysError:
             # A refusal that is not a missing item (a malformed or unserved connection):
             # the run reports it on its own.

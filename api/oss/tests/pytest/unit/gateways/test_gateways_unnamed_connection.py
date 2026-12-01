@@ -380,3 +380,15 @@ async def test_the_ambiguous_refusal_carries_the_code_the_sdk_reads():
         "provider": "openai",
         "candidates": ["a-1", "b-1"],
     }
+
+
+@pytest.mark.asyncio
+async def test_needs_setup_reports_an_ambiguous_choice_as_no_account_chosen():
+    service, _ = _gateway([_key("a", slug="a-1"), _key("b", slug="b-1")])
+
+    outcome, resolution = await service.agent_connection_requirement(
+        scope=_scope(), model=MODEL, provider_key="openai", connection_slug=None
+    )
+
+    assert outcome == ("model_key", "not_chosen")
+    assert resolution is None
