@@ -14,7 +14,7 @@
 
 ### Requirement: Each case asserts six checks
 
-For each case the command SHALL check that the run finishes and answers (`answered`), that a real tool call runs (`tool_call`), that the selected and answered model is the model asked for (`model_matches`), that the run's span cost is above zero (`run_cost_set`), and that the catalog entry has a price above zero (`catalog_price_set`) and a context window (`catalog_context_window_set`).
+For each case the command SHALL check that the run finishes and answers (`answered`), that a real tool call runs (`tool_call`), that the selected and answered model is the model asked for (`model_matches`), that the run's span cost is above zero when the harness reports a cost (`run_cost_set`), and that the catalog entry has a price above zero (`catalog_price_set`) and a context window (`catalog_context_window_set`).
 
 #### Scenario: All checks pass
 - **WHEN** a Pi run of `gemini/gemini-4-neon` on route `gateway` answers PONG, runs the bash call, selects `google/gemini-4-neon`, has `gen_ai.response.model` `gemini-4-neon` and a cost above zero, and its catalog entry has a price and a context window
@@ -33,8 +33,12 @@ For each case the command SHALL check that the run finishes and answers (`answer
 - **THEN** `model_matches` is true and the table says "answered model not reported"
 
 #### Scenario: A price of zero
-- **WHEN** the run's span cost is zero or absent
+- **WHEN** the harness reports a cost and the run's span cost is zero or absent
 - **THEN** `run_cost_set` is false and the case status is `fail`
+
+#### Scenario: A harness that reports no cost
+- **WHEN** a Codex run answers and the harness reports no cost, so the span has no `gen_ai.usage.cost`
+- **THEN** `run_cost_set` is `not_reported`, the table says "harness reports no cost", and the case status does not fail on this check
 
 ### Requirement: Runs record the model that was selected
 

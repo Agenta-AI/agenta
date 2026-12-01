@@ -57,8 +57,12 @@ The daily run SHALL deploy its branch to a local dev stack and run `check_model_
 The daily run SHALL keep at most one open catalog pull request against the newest `release/v*` branch, SHALL add to it while it is open, SHALL open a separate rate card pull request only when the cost check reports a finding, and SHALL never merge.
 
 #### Scenario: Yesterday's pull request is still open
-- **WHEN** the state file names an open catalog pull request
-- **THEN** the run merges the release branch into that branch, pushes new commits, and opens no second catalog pull request
+- **WHEN** the state file names an open catalog pull request, and the run has new commits for it
+- **THEN** the run merges the release branch into that branch, pushes the new commits, and opens no second catalog pull request
+
+#### Scenario: Yesterday's pull request is open and nothing changed
+- **WHEN** the state file names an open catalog pull request and nothing changed
+- **THEN** the run pushes nothing to that branch, even when the release branch has new commits, and reports outcome `no_change`
 
 #### Scenario: A billing gap
 - **WHEN** the cost check reports `below_cost_soon` dated 2027-01-01

@@ -57,6 +57,7 @@ Prompt check: as above; lists equal.
 - [ ] 2.6 Comparing test in the runner: SDK file and runner file agree both ways. (The runner and SDK files agree)
 - [ ] 2.7 Update `PROVIDER_DEFAULT_MODELS` comments that mention `additions`; check `test_curated_default_models_exist_in_the_pinned_pi_catalog` still passes; remove `test_a_curated_addition_never_shadows_a_generated_entry`.
 - [ ] 2.8 `.agents/skills/sync-model-catalog/SKILL.md` job 1: the new generator command; remove the `additions` and `PI_MODELS_AHEAD_OF_CATALOG` instructions.
+- [ ] 2.9 `capabilities.py` `_pi_models`: list every Pi catalog id, so a new model in the generated files shows in the Pi picker without a `supported_llm_models` change; the prompt playground keeps `supported_llm_models`. (The catalog follows Pi's newest npm release)
 
 Files: `.agents/skills/sync-model-catalog/{generate_pi_catalog.py,generate_pi_models.mjs,SKILL.md}`, `sdks/python/agenta/sdk/agents/{model_catalog.py,capabilities.py,data/pi_models.generated.json,data/pi_models.curated.json}`, `sdks/python/oss/tests/pytest/unit/agents/connections/test_model_catalog.py`, `services/runner/config/pi-models.generated.json`, `services/runner/src/engines/sandbox_agent/pi-model-config.ts`, `services/runner/tests/unit/{sandbox-agent-pi-model-registration.test.ts,sandbox-agent-pi-model-config.test.ts,pi-model-config-gemini-native.test.ts}`.
 
