@@ -1396,6 +1396,8 @@ async def verify_apikey_token(
 ):
     """A personal key acts as its user: principal `(human, created_by_id)`. A service
     key acts as its account: principal `(service_account, S)`, `user_id = S`, no email.
+    A legacy key (neither) acts as before: principal `(api_key, K)`, `user_id` its
+    creator.
 
     The state is cached under the key's stored hash (`core.access.api_keys`), so a key
     delete clears it: neither principal record goes away with the key."""
@@ -1444,8 +1446,10 @@ async def verify_apikey_token(
 
         principal = api_key_service.principal_of_api_key(api_key_obj)
         if principal.kind == PrincipalKind.SERVICE_ACCOUNT:
+            user_id = str(principal.id)
             user_email = None
         else:
+            user_id = str(api_key_obj.created_by_id)
             # A personal key whose creator is not a user keeps failing here, with
             # nothing cached, as before.
             user_email = api_key_obj.user.email
@@ -1455,7 +1459,7 @@ async def verify_apikey_token(
         expires_at = getattr(api_key_obj, "expiration_date", None)
 
         state = {
-            "user_id": str(principal.id),
+            "user_id": user_id,
             "user_email": user_email,
             "project_id": project_id,
             # Kept for step-1 pods, which build their auth scope from it.
@@ -1484,6 +1488,14 @@ async def verify_apikey_token(
                 project_id=None,
                 acting_user_id=principal.id,
                 is_active=True,
+            )
+        elif principal.kind == PrincipalKind.API_KEY:
+            request.state.principal_record = PrincipalRecord(
+                principal=principal,
+                project_id=api_key_obj.project_id,
+                acting_user_id=api_key_obj.created_by_id,
+                is_active=api_key_obj.created_by_id is not None,
+                expires_at=expires_at,
             )
 
     except Exception as exc:

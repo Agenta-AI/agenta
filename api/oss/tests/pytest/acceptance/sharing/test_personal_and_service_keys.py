@@ -13,6 +13,7 @@ import pytest
 from oss.tests.pytest.acceptance.sharing.support import (
     NOT_FOUND_BODY,
     Caller,
+    core_rows,
     create_header,
     fetch_sharing,
     listed_agents,
@@ -333,3 +334,47 @@ def test_service_keys_are_not_personal_keys(sharing_cast):
 
     assert service_prefix not in prefixes
     assert dana("DELETE", f"/keys/{service_prefix}").status_code == 404
+
+
+# -- legacy keys -------------------------------------------------------------------------
+
+
+def test_a_key_made_by_an_old_pod_acts_as_its_creator(sharing_cast):
+    """During the rolling deploy an old pod inserts a key without `is_personal`. On a
+    new pod it is a legacy key: it acts as its creator, as keys did before, and never
+    gets a personal key's private reads or ownership."""
+
+    from oss.src.core.access.api_keys import new_api_key, new_api_key_prefix
+
+    alice = sharing_cast["alice"]
+    prefix = new_api_key_prefix()
+    hashed_key, value = new_api_key(prefix=prefix)
+    [row] = core_rows(
+        "INSERT INTO api_keys (id, prefix, hashed_key, project_id, created_by_id, "
+        "rate_limit, hidden, created_at, updated_at) "
+        "VALUES (gen_random_uuid(), $1, $2, $3::uuid, $4::uuid, 0, false, now(), now()) "
+        "RETURNING id, is_personal",
+        prefix,
+        hashed_key,
+        sharing_cast.project_id,
+        alice.user_id,
+    )
+    assert row["is_personal"] is False
+    legacy = Caller(
+        api_url=alice.api_url,
+        credentials=f"ApiKey {value}",
+        project_id=alice.project_id,
+        user_id=alice.user_id,
+    )
+    try:
+        private = new_agent(alice)
+        assert private["id"] not in listed_agents(legacy)
+
+        agent = new_agent(legacy, visibility="private")
+        assert agent["access"]["visibility"] == "project"
+        assert agent["access"].get("owner_user_id") is None
+
+        assert legacy("POST", "/keys/").status_code == 403
+        assert prefix not in {key["prefix"] for key in alice("GET", "/keys/").json()}
+    finally:
+        core_rows("DELETE FROM api_keys WHERE id = $1", row["id"])

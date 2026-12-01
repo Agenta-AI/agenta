@@ -85,13 +85,17 @@ class _DAO:
 
 @pytest.fixture
 def world(monkeypatch):
+    access, dao = _Access(), _DAO()
     states = []
 
-    async def _states(*, hashed_keys):
-        states.extend(hashed_keys)
+    async def _deleted_keys(*, keys, source):
+        keys = list(keys)
+        states.extend(hashed for _, hashed in keys)
+        access.invalidated.extend(
+            PrincipalRef(kind=PrincipalKind.API_KEY, id=key_id) for key_id, _ in keys
+        )
 
-    monkeypatch.setattr(service_module, "invalidate_api_key_states", _states)
-    access, dao = _Access(), _DAO()
+    monkeypatch.setattr(service_module, "invalidate_deleted_api_keys", _deleted_keys)
     return SimpleNamespace(
         access=access,
         dao=dao,
@@ -141,13 +145,19 @@ async def test_role_change_clears_the_account_and_its_key_references(world):
     ]
 
 
-async def test_rename_clears_nothing(world):
+async def test_every_edit_clears_the_cache(world):
+    """A stale form can send the old role with a new name: the write still sets the
+    role, so the cache is cleared on every edit, not only on a role change."""
+
     account = await world.service.create(
         organization_id=uuid4(),
         user_id=uuid4(),
         service_account_create=ServiceAccountCreate(name="ci", role="admin"),
         **world.scope,
     )
+    # Another admin changed the role meanwhile; this form still says `admin`.
+    world.dao.accounts[account.id] = account.model_copy(update={"role": "member"})
+
     await world.service.edit(
         organization_id=uuid4(),
         user_id=uuid4(),
@@ -155,7 +165,10 @@ async def test_rename_clears_nothing(world):
         service_account_edit=ServiceAccountEdit(name="deploys", role="admin"),
         **world.scope,
     )
-    assert world.access.invalidated == []
+
+    assert world.access.invalidated == [
+        PrincipalRef(kind=PrincipalKind.SERVICE_ACCOUNT, id=account.id)
+    ]
 
 
 async def test_delete_clears_the_account_its_keys_and_their_states(world):
@@ -173,10 +186,10 @@ async def test_delete_clears_the_account_its_keys_and_their_states(world):
     )
 
     assert world.states == [f"{key.prefix}.hash" for key in keys]
-    assert world.access.invalidated == [
+    assert set(world.access.invalidated) == {
         PrincipalRef(kind=PrincipalKind.SERVICE_ACCOUNT, id=account.id),
         *(PrincipalRef(kind=PrincipalKind.API_KEY, id=key.id) for key in keys),
-    ]
+    }
     with pytest.raises(ServiceAccountNotFound):
         await world.service.delete(
             user_id=uuid4(), service_account_id=account.id, **world.scope

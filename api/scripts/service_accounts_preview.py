@@ -5,7 +5,7 @@
 # ///
 """Preview the API key conversion of `service-identity`, read only.
 
-Prints the report that revision `oss000000072` prints before it writes: per project,
+Prints the report that revision `oss000000073` prints before it writes: per project,
 the service accounts it will create (name, role, number of keys) and the keys it will
 delete (prefix, creator, last use). It runs the revision's own `plan()`, so it reads
 with the same query, in a transaction that is rolled back.
@@ -16,7 +16,9 @@ Run it on a copy of production before the release and have the owner review it:
         postgresql+asyncpg://user:password@host:5432/agenta_ee_core
 
 `--postgres-uri` defaults to `POSTGRES_URI_CORE`. The database must be at revision
-`oss000000071` (the table and the column exist) and not yet at `oss000000072`.
+`oss000000071` or later (the table and the columns exist). Before `oss000000073` it
+shows the whole conversion; after it, the legacy keys that old pods made during the
+rollout, which the next release converts.
 """
 
 import argparse
@@ -32,7 +34,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 _REVISION = (
     Path(__file__).resolve().parents[1]
     / "oss/databases/postgres/migrations/core_oss/versions"
-    / "oss000000072_convert_api_keys_to_service_accounts.py"
+    / "oss000000073_convert_api_keys_to_service_accounts.py"
 )
 
 
@@ -59,13 +61,14 @@ async def _preview(uri: str) -> int:
         print(report.line())
         for account in report.accounts:
             print(
-                f"  create {account.name!r} role={account.role} "
+                f"  {'reuse' if account.existing_id else 'create'} "
+                f"{account.name!r} role={account.role} "
                 f"creator={account.created_by_id} keys={account.key_count}"
             )
     print(
         "[service_accounts] total "
         f"projects={len(reports)} "
-        f"accounts_created={sum(len(r.accounts) for r in reports)} "
+        f"accounts_created={sum(r.accounts_created for r in reports)} "
         f"keys_moved={sum(r.keys_moved for r in reports)} "
         f"keys_deleted={sum(len(r.deleted_keys) for r in reports)}"
     )

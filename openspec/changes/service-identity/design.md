@@ -120,7 +120,7 @@ Decided by Mahmoud (2026-12-01): option A.
 | **A. By route: `/keys/` makes personal keys only; `/service-accounts/{service_account_id}/keys/` makes service keys only** | No new field on the old route; the generated client keeps its shape. A service key cannot call `/keys/` (it is no person), and gets 403. |
 | B. A `kind` field on `POST /keys/` | One route, but it mixes two permissions and two owners in one request. |
 
-The `/keys/` list and delete add `service_account_id IS NULL`, so a user cannot see or delete a service key through them (today delete matches only `created_by_id` and prefix, `services/api_key_service.py:242-248`).
+The `/keys/` list and delete add `is_personal`, so a user cannot see or delete a service key through them (today delete matches only `created_by_id` and prefix, `services/api_key_service.py:242-248`).
 
 ### 9. Who manages service accounts
 
@@ -163,7 +163,7 @@ Giving connections a service account stays a possible later step, if a later cha
 
 | Option | Trade-off |
 | --- | --- |
-| **A. Table `service_accounts`; nullable `api_keys.service_account_id`** | A key with no account is personal. One column, no second source of the kind. Accounts stay out of `users`, member lists and seat counts. |
+| **A. Table `service_accounts`; nullable `api_keys.service_account_id`; `api_keys.is_personal`** | A key with an account is a service key; a key that new code marked `is_personal` is a personal key; a key with neither is a legacy key, which acts as its creator as before. The flag is needed because old pods keep creating keys during the rolling deploy: without it such a key would read as personal (review round 1, decided 2026-12-01: fail closed). Accounts stay out of `users`, member lists and seat counts. |
 | B. `api_keys.principal_kind` and `principal_id` | Two columns that can disagree with each other. |
 | C. A service account as a `users` row | It would show in member lists and count as a seat. |
 
@@ -200,8 +200,9 @@ Fields this change adds, by role (the `design-interfaces` skill):
 | `service_account.key_count` | number of live keys of the account | platform | per key write | metadata (display only) |
 | `created_at`, `created_by_id`, `updated_*`, `deleted_*` | lifecycle | platform | per write | metadata |
 | `api_key.service_account_id` | the account a key acts as; null for a personal key | platform at create | never | identity (owner of the credential) |
+| `api_key.is_personal` | the key is a personal key (made by `POST /keys/` in this release) | platform at create | never | identity (internal, not in any response) |
 | key create response `value` | the raw key, returned once | platform | once | credentials, named as in the admin accounts API (`core/accounts/dtos.py:271-273`) |
-| key items `id`, `prefix`, `created_at`, `last_used_at`, `expires_at` | key address and display | platform | per use | metadata; `expires_at` as in `PrincipalRecord` and the admin accounts API. The `/m` key table maps the legacy `expiration_date` of `GET /keys/` in one adapter in `@agenta/settings`. |
+| key items `id`, `prefix`, `created_at`, `expires_at` | key address and display | platform | per use | metadata; `expires_at` as in `PrincipalRecord` and the admin accounts API. The `/m` key table maps the legacy `expiration_date` of `GET /keys/` in one adapter in `@agenta/settings`. |
 | `PrincipalKind.SERVICE_ACCOUNT` | principal kind | platform | never | protocol context (stored in envelopes and claims) |
 | `PrincipalRecord.role` | the account's role, cached | platform | on edit | policy (cache only) |
 
@@ -246,15 +247,17 @@ The design was written against main `29b9e6f994`. The build on `release/v0.132.1
 
 - A leaked personal key exposes the user's private agents and chats and can use the user's personal accounts (M7). This is the cost of owner decision 1. Mitigation: the tab says so, and deleting the key stops it at once.
 - During the rolling deploy, an old pod reads a `service_account` principal as no principal. A schedule saved through a new pod with a service key and dispatched by an old pod pauses with `missing_principal`. A run credential minted by a new pod for a service account is refused by an old pod, and the run fails once. CONTRACT section 12 accepts this. The deploy checklist lists schedules paused with `missing_principal` since the deploy started, so they can be resumed.
+- Old pods keep serving `POST /keys/` during the rolling deploy and do not know `is_personal`. A key they create is a legacy key: it acts as its creator, with no private reads and no ownership, exactly as keys did before this release. It never becomes personal. The next release runs the conversion again for these keys (task 5.4); until then they are listed by the preview script, not by `GET /keys/`.
 - `created_by_id` holds service account ids from now on. It cannot be undone without a data rewrite.
 - `api_key` stays in `PrincipalKind` as a read-only kind until a cleanup removes it.
 
 ## Migration
 
-All schema in `core_oss`, two revisions in one release, both in the pre-upgrade hook:
+All schema in `core_oss`, three revisions in one release, all in the pre-upgrade hook:
 
-1. Expansion. Create `service_accounts` (`project_id`, `id`, `name`, `description`, `role`, lifecycle columns; primary key `(project_id, id)`, unique `id`). Add nullable `api_keys.service_account_id` with a foreign key `(project_id, service_account_id)` to `service_accounts (project_id, id)`, and an index. Not flagged by the migration gate.
-2. Conversion, batched. For each (project, creator) that has a key: read the creator's role in the project with the membership rule that both editions use today (`MembershipPolicy.PROJECT_ROWS`: an organization row and a project row are both needed, and the project role counts). The preview script and the revision use the same query. With a role, create one account named "API keys of {email}" (the creator's email, which is unique; the user id when the email is NULL. Decided 2026-12-01: usernames default to "agenta" on many installs, so a username would give many accounts the same name) with that role (`owner` becomes `admin`) and set `service_account_id` on every key of that pair, hidden keys included. With no role (not a member, no `users` row, or no creator), delete the keys. The revision logs one report line per project before it deletes anything: accounts created, keys moved, keys deleted (prefix, creator, last use).
+1. Expansion (`oss000000071`, one transaction, safe to retry). Create `service_accounts` (`project_id`, `id`, `name`, `description`, `role`, lifecycle columns; primary key `(project_id, id)`, unique `id`). Add nullable `api_keys.service_account_id` with a foreign key `(project_id, service_account_id)` to `service_accounts (project_id, id)`, and `api_keys.is_personal` (NOT NULL, server default false). Every existing key becomes a legacy key.
+2. Index (`oss000000072`): `ix_api_keys_service_account_id`, built concurrently in its own revision, so an interrupted build never leaves revision 1 half done.
+3. Conversion (`oss000000073`), batched and idempotent. For each (project, creator) that has a legacy key: read the creator's role in the project with the membership rule that both editions use today (`MembershipPolicy.PROJECT_ROWS`: an organization row and a project row are both needed, and the project role counts). The preview script and the revision use the same query. With a role, move its keys to the pair's account "API keys of {email}" (an account of that name made for the creator by an earlier run is reused; else one is created) (the creator's email, which is unique; the user id when the email is NULL. Decided 2026-12-01: usernames default to "agenta" on many installs, so a username would give many accounts the same name) with that role (`owner` becomes `admin`) and set `service_account_id` on every key of that pair, hidden keys included. With no role (not a member, no `users` row, or no creator), delete the keys. The revision logs one report line per project before it deletes anything: accounts created and reused, keys moved, keys deleted (prefix, creator, `updated_at`; nothing records a key's last use).
 
 Before the release, run the same report read-only on a copy of production (`api/scripts/service_accounts_preview.py`) and let the owner review it.
 
@@ -262,7 +265,7 @@ Mixed versions:
 
 | Pods | Behavior |
 | --- | --- |
-| Old pods, new schema | Ignore the new column. A converted key still acts as its creator, as before, until new pods serve it. Deleted keys are refused by both. |
+| Old pods, new schema | Ignore the new columns. A converted key still acts as its creator, as before, until new pods serve it. A key an old pod creates is a legacy key on new pods: it acts as its creator, as before. Deleted keys are refused by both. |
 | Old pods, rows written by new pods | `(human, user)` reads fine. `(service_account, S)` reads as no principal: the work is refused or paused once (Risks). |
 | New pods, rows written by old pods | `(api_key, K)` resolves through the key (decision 6). |
 | Rollback to the previous release | Keys act as their creators again; service accounts are ignored; work stored with `(service_account, S)` pauses. Personal-key items stay owned and private. |

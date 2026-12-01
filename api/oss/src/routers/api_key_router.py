@@ -9,7 +9,7 @@ from oss.src.models.api.api_models import ListAPIKeysResponse
 
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.permissions.service import check_action_access
-from oss.src.apis.fastapi.shared.personal import refuse_service_account
+from oss.src.apis.fastapi.shared.personal import require_person_principal
 
 
 router = APIRouter()
@@ -33,7 +33,7 @@ async def list_api_keys(
         List[ListAPIKeysResponse]: A list of API Keys associated with the user.
     """
 
-    refuse_service_account(request)
+    require_person_principal(request)
     has_permission = await check_action_access(
         user_uid=request.state.user_id,
         project_id=request.state.project_id,
@@ -81,7 +81,7 @@ async def create_api_key(
         str: The created API key.
     """
 
-    refuse_service_account(request)
+    require_person_principal(request)
     has_permission = await check_action_access(
         user_uid=request.state.user_id,
         project_id=request.state.project_id,
@@ -135,7 +135,7 @@ async def delete_api_key(
         HTTPException: If the API key is not found or does not belong to the user.
     """
 
-    refuse_service_account(request)
+    require_person_principal(request)
     has_permission = await check_action_access(
         user_uid=request.state.user_id,
         project_id=request.state.project_id,

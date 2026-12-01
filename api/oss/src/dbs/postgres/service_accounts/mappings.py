@@ -19,12 +19,12 @@ def map_service_account_dbe_to_dto(
 
 
 def map_api_key_row_to_dto(row) -> ServiceAccountKey:
-    # `api_keys.updated_at` is the last use, as `GET /keys/` reads it.
+    """An `api_keys` row (ORM or SQL row) without its secret."""
+
     return ServiceAccountKey(
         id=row.id,
         prefix=row.prefix,
         created_at=row.created_at,
-        last_used_at=row.updated_at,
         expires_at=row.expiration_date,
         created_by_id=row.created_by_id,
     )

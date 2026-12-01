@@ -1,4 +1,4 @@
-"""The API key conversion revision (`oss000000072`) and its preview, against Postgres.
+"""The API key conversion revision (`oss000000073`) and its preview, against Postgres.
 
 The revision is global (every key with no service account), as it runs in the upgrade
 hook. The test seeds its own organization, runs the revision's `convert()` on a
@@ -27,7 +27,7 @@ pytestmark = [
     pytest.mark.xdist_group("service_accounts_conversion"),
 ]
 
-_REVISION = "oss000000072_convert_api_keys_to_service_accounts.py"
+_REVISION = "oss000000073_convert_api_keys_to_service_accounts.py"
 
 
 async def _insert_key(*, project_id: UUID, created_by_id, hidden=False) -> dict:
@@ -180,7 +180,7 @@ async def test_conversion_on_the_fixture(fixture_project):
     # The report is logged before any write: every seeded key still exists then.
     [(line, remaining)] = [e for e in events if str(project_id) in e[0]]
     assert remaining == len(keys)
-    assert "accounts_created=3 keys_moved=4 keys_deleted=4" in line
+    assert "accounts_created=3 accounts_reused=0 keys_moved=4 keys_deleted=4" in line
     for label in ("orgmember", "removed", "deleted", "no_creator"):
         assert keys[label]["prefix"] in line
 
@@ -231,3 +231,74 @@ async def test_preview_plans_what_the_revision_writes(fixture_project):
     # `plan` writes nothing.
     assert len(unchanged) == len(fixture_project["keys"])
     assert all(row.service_account_id is None for row in unchanged.values())
+
+
+def _insert_key_sync(connection, *, project_id, created_by_id, is_personal) -> UUID:
+    key_id = uuid4()
+    connection.execute(
+        text(
+            "INSERT INTO api_keys (id, prefix, hashed_key, project_id, created_by_id, "
+            "rate_limit, hidden, is_personal, created_at, updated_at) "
+            "VALUES (:id, :prefix, :hashed, :project_id, :created_by_id, 0, false, "
+            ":is_personal, now(), now())"
+        ),
+        {
+            "id": key_id,
+            "prefix": key_id.hex[:8],
+            "hashed": f"{key_id.hex[:8]}.{key_id.hex}",
+            "project_id": project_id,
+            "created_by_id": created_by_id,
+            "is_personal": is_personal,
+        },
+    )
+    return key_id
+
+
+async def test_a_key_made_in_the_rollout_window_stays_legacy_and_converts_on_rerun(
+    fixture_project,
+):
+    """An old pod inserts a key after the conversion ran: it has no `is_personal`, so it
+    is a legacy key (it acts as its creator, never as a personal key). Running the
+    conversion again moves it to the pair's existing account and leaves personal keys
+    alone."""
+
+    module = load_revision_module(_REVISION)
+    project_id = fixture_project["project_id"]
+    users = fixture_project["users"]
+    keys = fixture_project["keys"]
+
+    async with rolled_back_connection() as connection:
+
+        def _run(sync_connection):
+            module.convert(sync_connection, log=lambda line: None)
+            window_key = _insert_key_sync(
+                sync_connection,
+                project_id=project_id,
+                created_by_id=users["owner"],
+                is_personal=False,
+            )
+            personal_key = _insert_key_sync(
+                sync_connection,
+                project_id=project_id,
+                created_by_id=users["editor"],
+                is_personal=True,
+            )
+            rerun = module.convert(sync_connection, log=lambda line: None)
+            return window_key, personal_key, rerun
+
+        window_key, personal_key, rerun = await connection.run_sync(_run)
+        after = await _key_accounts(connection, project_id)
+        accounts = (
+            await connection.execute(
+                text("SELECT count(*) FROM service_accounts WHERE project_id = :p"),
+                {"p": project_id},
+            )
+        ).scalar_one()
+
+    [report] = [r for r in rerun if r.project_id == project_id]
+    assert (report.accounts_created, report.keys_moved) == (0, 1)
+    assert after[window_key].service_account_id == (
+        after[keys["owner"]["id"]].service_account_id
+    )
+    assert after[personal_key].service_account_id is None
+    assert accounts == 3

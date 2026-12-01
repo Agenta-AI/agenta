@@ -169,7 +169,9 @@ async def test_cached_bearer_state_without_principal_is_a_miss(bearer_world, cac
 # -- ApiKey -------------------------------------------------------------------------
 
 
-def _api_key_world(monkeypatch, *, user, service_account_id=None, expires_at=None):
+def _api_key_world(
+    monkeypatch, *, user, service_account_id=None, expires_at=None, is_personal=True
+):
     key_id, project_id, organization_id = uuid4(), uuid4(), uuid4()
     calls = []
 
@@ -180,6 +182,7 @@ def _api_key_world(monkeypatch, *, user, service_account_id=None, expires_at=Non
             project_id=project_id,
             created_by_id=uuid4() if user is None else user,
             service_account_id=service_account_id,
+            is_personal=is_personal and service_account_id is None,
             expiration_date=expires_at,
             user=None if user is None else SimpleNamespace(email="k@test.agenta.ai"),
         )
@@ -236,6 +239,26 @@ async def test_service_key_acts_as_its_account(monkeypatch, cache):
     assert request.state.api_key_id == str(world.key_id)
     # No record in the memo: the decision reads the account's record.
     assert getattr(request.state, "principal_record", None) is None
+
+
+async def test_legacy_key_acts_as_before(monkeypatch, cache):
+    """A key with no service account that new code did not mark personal (made before
+    this release, or by an old pod during the rollout): principal `(api_key, K)`, its
+    creator as `user_id`, no sender."""
+
+    creator = uuid4()
+    world = _api_key_world(monkeypatch, user=creator, is_personal=False)
+    request = _request()
+    await auth.verify_apikey_token(request=request, apikey_token="k.secret")
+
+    assert request.state.principal == PrincipalRef(
+        kind=PrincipalKind.API_KEY, id=world.key_id
+    )
+    assert request.state.user_id == str(creator)
+    assert request.state.principal_record.acting_user_id == creator
+    envelope = auth.request_run_envelope(request)
+    assert envelope.sender is None
+    assert envelope.context.origin_id == str(world.key_id)
 
 
 async def test_service_key_works_when_its_creator_is_gone(monkeypatch, cache):

@@ -490,7 +490,7 @@ class AccessService:
         if record.project_id is not None and record.project_id != project_id:
             return None, DecisionReason.NOT_MEMBER, record.acting_user_id
 
-        if record.role is not None:
+        if record.is_service_account:
             return self._service_account_membership(
                 authority=authority, record=record, project_id=project_id
             )
@@ -530,8 +530,6 @@ class AccessService:
         """A service account (or a stored key reference to one) is a member of its own
         project with its stored role. It is never the organization owner."""
 
-        if record.project_id != project_id or record.organization_id is None:
-            return None, DecisionReason.NOT_MEMBER, record.acting_user_id
         if (
             authority is not None
             and authority.organization_id != record.organization_id

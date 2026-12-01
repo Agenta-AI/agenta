@@ -22,7 +22,7 @@ from oss.src.apis.fastapi.service_accounts.models import (
     ServiceAccountsResponse,
 )
 from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
-from oss.src.core.access.dtos import PrincipalKind, RequestCredentialKind
+from oss.src.apis.fastapi.shared.personal import require_person_principal
 from oss.src.core.access.permissions.service import check_action_access
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.types import RbacEntitlementUnavailable, RoleNotOffered
@@ -53,14 +53,7 @@ def handle_service_account_exceptions():
 
 
 async def _require(request: Request, permission: Permission) -> None:
-    principal = getattr(request.state, "principal", None)
-    credential_kind = getattr(request.state, "credential_kind", None)
-    if (
-        principal is None
-        or principal.kind != PrincipalKind.HUMAN
-        or credential_kind == RequestCredentialKind.RUN_CREDENTIAL
-    ):
-        raise FORBIDDEN_EXCEPTION
+    require_person_principal(request)
     if not await check_action_access(
         user_uid=request.state.user_id,
         project_id=request.state.project_id,

@@ -16,7 +16,7 @@ from oss.src.dbs.postgres.shared.dbas import (
 
 class ServiceAccountDBE(Base, ProjectScopeDBA, IdentifierDBA, LifecycleDBA):
     """A service account. `api_keys.service_account_id` points here with the composite
-    key `(project_id, service_account_id)`; a NULL there is a personal key."""
+    key `(project_id, service_account_id)`."""
 
     __tablename__ = "service_accounts"
 

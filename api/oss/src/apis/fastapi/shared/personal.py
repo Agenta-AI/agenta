@@ -2,9 +2,9 @@
 
 Two checks, in this order:
 
-- Person: the caller is a human signed in with a browser session (no API key, also a
-  personal one, and no run credential), and the request has an organization. No role, admin, API key or run credential reaches a
-  person's accounts. Otherwise `403`, code `user_required`.
+- Person: the caller is a human with a browser session (an API key, personal or
+  service, and a run credential are refused), and the request has an organization.
+  Otherwise `403`, code `user_required`.
 - Switch: the deployment switch `AGENTA_ACCESS_PERSONAL_ACCOUNTS_ENABLED` is on.
   Otherwise `403`, code `personal_accounts_disabled`, for reads too, so the screens can
   read the switch from one answer.
@@ -63,10 +63,17 @@ def require_person(request: Request) -> Tuple[UUID, UUID]:
     return person
 
 
-def refuse_service_account(request: Request) -> None:
-    """Routes for a person (their profile, their personal keys, service account
-    management) refuse a service key with 403."""
+def require_person_principal(request: Request) -> None:
+    """Routes that manage a person's own identity (their profile, their personal keys)
+    and service accounts: the caller must be a person, with a browser session or a
+    personal key. A service key, a legacy key and a run credential (an agent run) get
+    403, so no run mints a key that outlives it."""
 
     principal = getattr(request.state, "principal", None)
-    if principal is not None and principal.kind == PrincipalKind.SERVICE_ACCOUNT:
+    credential_kind = getattr(request.state, "credential_kind", None)
+    if (
+        principal is None
+        or principal.kind != PrincipalKind.HUMAN
+        or credential_kind == RequestCredentialKind.RUN_CREDENTIAL
+    ):
         raise FORBIDDEN_EXCEPTION

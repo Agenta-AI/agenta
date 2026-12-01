@@ -403,6 +403,7 @@ async def test_apikey_project_without_workspace_answers_the_organization_id(
             project_id=world.no_workspace.project_id,
             created_by_id=world.user,
             service_account_id=None,
+            is_personal=True,
             expiration_date=None,
             user=SimpleNamespace(email="member@test.agenta.ai"),
         )

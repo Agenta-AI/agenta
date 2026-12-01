@@ -7,7 +7,6 @@ export interface ServiceAccountKey {
     id: string;
     prefix: string;
     created_at?: (string | null) | undefined;
-    last_used_at?: (string | null) | undefined;
     expires_at?: (string | null) | undefined;
     created_by_id?: (string | null) | undefined;
 }

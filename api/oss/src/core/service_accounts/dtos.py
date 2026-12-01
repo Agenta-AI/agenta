@@ -42,7 +42,6 @@ class ServiceAccountKey(BaseModel):
     id: UUID
     prefix: str
     created_at: Optional[datetime] = None
-    last_used_at: Optional[datetime] = None
     expires_at: Optional[datetime] = None
     created_by_id: Optional[UUID] = None
 
@@ -57,5 +56,6 @@ class DeletedServiceAccount(BaseModel):
     """What a delete removed, for the cache invalidation after the commit."""
 
     id: UUID
+    # Aligned lists: the id and the stored hash of each deleted key.
     api_key_ids: list[UUID] = []
-    hashed_keys: list[str] = []
+    hashed_keys: list[Optional[str]] = []

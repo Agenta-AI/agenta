@@ -9,7 +9,7 @@ applies at the account's next request.
 from typing import List
 from uuid import UUID
 
-from oss.src.core.access.api_keys import invalidate_api_key_states
+from oss.src.core.access.api_keys import invalidate_deleted_api_keys
 from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
 from oss.src.core.access.service import AccessService
 from oss.src.core.service_accounts.dtos import (
@@ -80,13 +80,13 @@ class ServiceAccountsService:
         #
         service_account_edit: ServiceAccountEdit,
     ) -> ServiceAccount:
-        current = await self.fetch(
-            project_id=project_id, service_account_id=service_account_id
+        """A full replace. The role is checked and the cached records are cleared on
+        every edit: PUT always writes the role, and a role read before the write can
+        be stale by then."""
+
+        await self.access_service.require_offered_role(
+            organization_id=organization_id, role=service_account_edit.role
         )
-        if service_account_edit.role != current.role:
-            await self.access_service.require_offered_role(
-                organization_id=organization_id, role=service_account_edit.role
-            )
         service_account = await self.service_accounts_dao.edit(
             project_id=project_id,
             user_id=user_id,
@@ -95,14 +95,13 @@ class ServiceAccountsService:
         )
         if service_account is None:
             raise ServiceAccountNotFound()
-        if service_account_edit.role != current.role:
-            keys = await self.service_accounts_dao.list_keys(
-                project_id=project_id, service_account_id=service_account_id
-            )
-            await self._invalidate(
-                service_account_id=service_account_id,
-                api_key_ids=[key.id for key in keys],
-            )
+        keys = await self.service_accounts_dao.list_keys(
+            project_id=project_id, service_account_id=service_account_id
+        )
+        await self._invalidate(
+            service_account_id=service_account_id,
+            api_key_ids=[key.id for key in keys],
+        )
         return service_account
 
     async def delete(
@@ -119,10 +118,11 @@ class ServiceAccountsService:
         )
         if deleted is None:
             raise ServiceAccountNotFound()
-        await invalidate_api_key_states(hashed_keys=deleted.hashed_keys)
-        await self._invalidate(
-            service_account_id=service_account_id, api_key_ids=deleted.api_key_ids
+        await invalidate_deleted_api_keys(
+            keys=zip(deleted.api_key_ids, deleted.hashed_keys),
+            source="service_accounts.delete",
         )
+        await self._invalidate(service_account_id=service_account_id, api_key_ids=[])
         return deleted.id
 
     async def create_key(
@@ -166,9 +166,8 @@ class ServiceAccountsService:
         )
         if hashed_key is None:
             raise ServiceAccountKeyNotFound()
-        await invalidate_api_key_states(hashed_keys=[hashed_key])
-        await self.access_service.invalidate_principals(
-            principals=[PrincipalRef(kind=PrincipalKind.API_KEY, id=key_id)]
+        await invalidate_deleted_api_keys(
+            keys=[(key_id, hashed_key)], source="service_accounts.delete_key"
         )
         return key_id
 

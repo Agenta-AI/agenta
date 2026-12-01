@@ -2,7 +2,10 @@
 
 The schema of service accounts (`service-identity`). A service account is a non-human
 member of one project, with a name and one role. `api_keys.service_account_id` names
-the account a key acts as; NULL is a personal key.
+the account a key acts as. `api_keys.is_personal` marks a personal key; only this
+release's code sets it. A key with neither is a legacy key: it acts as its creator, as
+before. So a key that an old pod creates during the rollout stays a legacy key, never a
+personal one.
 
 1. Table `service_accounts`: primary key `(project_id, id)`, unique `id`, foreign key to
    `projects` with cascade. New, so nothing else is locked.
@@ -11,9 +14,12 @@ the account a key acts as; NULL is a personal key.
    The constraint is added `NOT VALID` and validated in a second statement, so the
    short lock of the add does not wait on a scan. Every row is NULL, so the validation
    reads the table once and checks nothing.
-3. Index `ix_api_keys_service_account_id`, built concurrently.
+3. `api_keys.is_personal`, NOT NULL with server default false: every existing key is a
+   legacy key until `oss000000073` converts it. A constant default changes no row.
 
-Old code ignores the column and the table. `oss000000072` converts the existing keys.
+One transaction, so an interrupted run leaves nothing behind and a retry starts over.
+Old code ignores the columns and the table. `oss000000072` builds the index
+concurrently; `oss000000073` converts the existing keys.
 
 Revision ID: oss000000071
 Revises: oss000000070
@@ -71,19 +77,14 @@ def upgrade() -> None:
         "REFERENCES service_accounts (project_id, id) ON DELETE CASCADE NOT VALID"
     )
     op.execute("ALTER TABLE api_keys VALIDATE CONSTRAINT fk_api_keys_service_account")
-
-    # An interrupted concurrent build leaves an invalid index: drop a leftover first.
-    with op.get_context().autocommit_block():
-        op.execute("DROP INDEX CONCURRENTLY IF EXISTS ix_api_keys_service_account_id")
-        op.execute(
-            "CREATE INDEX CONCURRENTLY ix_api_keys_service_account_id "
-            "ON api_keys (service_account_id)"
-        )
+    op.execute(
+        "ALTER TABLE api_keys "
+        "ADD COLUMN IF NOT EXISTS is_personal BOOLEAN NOT NULL DEFAULT false"
+    )
 
 
 def downgrade() -> None:
-    with op.get_context().autocommit_block():
-        op.execute("DROP INDEX CONCURRENTLY IF EXISTS ix_api_keys_service_account_id")
+    op.execute("ALTER TABLE api_keys DROP COLUMN IF EXISTS is_personal")
     op.execute(
         "ALTER TABLE api_keys DROP CONSTRAINT IF EXISTS fk_api_keys_service_account"
     )

@@ -185,6 +185,7 @@ async def _apikey(world, monkeypatch, *, cached=None):
             project_id=world.project.project_id,
             created_by_id=world.user,
             service_account_id=None,
+            is_personal=True,
             expiration_date=None,
             user=SimpleNamespace(email="member@test.agenta.ai"),
         )

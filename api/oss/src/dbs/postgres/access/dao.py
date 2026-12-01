@@ -33,6 +33,7 @@ from oss.src.utils.caching import get_cache, invalidate_cache, set_cache
 # Records carry fields (`role`, `organization_id`) that pods before service accounts
 # refuse, so this release caches them under a new name. Invalidation clears the old
 # name too, for the pods of the previous release during the rollout.
+# Remove `_PREVIOUS_NAMESPACE` in the next release (service-identity tasks.md 5.5).
 _NAMESPACE = "principal_record"
 _PREVIOUS_NAMESPACE = "fetch_principal"
 

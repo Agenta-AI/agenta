@@ -55,10 +55,16 @@ class _FakeApiKey:
     project_id = _PROJECT_ID
     created_by_id = _USER_ID
     service_account_id = None
+    is_personal = True
 
 
 class _FakeServiceKey(_FakeApiKey):
     service_account_id = _ACCOUNT_ID
+    is_personal = False
+
+
+class _FakeLegacyKey(_FakeApiKey):
+    is_personal = False
 
 
 class _RecordingDecide:
@@ -116,6 +122,18 @@ async def test_agenta_service_key_channel_decides_as_the_account():
 
     assert access.calls[0]["principal"] == PrincipalRef(
         kind=PrincipalKind.SERVICE_ACCOUNT, id=UUID(_ACCOUNT_ID)
+    )
+
+
+async def test_agenta_legacy_key_channel_decides_as_the_key():
+    key_patch, access_patch, access = _resolve_with(
+        api_key=_FakeLegacyKey(), may_run=True
+    )
+    with key_patch, access_patch:
+        assert await _resolve_agenta_api_key_project("old.key") == _PROJECT_ID
+
+    assert access.calls[0]["principal"] == PrincipalRef(
+        kind=PrincipalKind.API_KEY, id=UUID(_KEY_ID)
     )
 
 

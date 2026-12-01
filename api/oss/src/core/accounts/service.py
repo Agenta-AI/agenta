@@ -15,10 +15,8 @@ from uuid import UUID
 
 from oss.src.utils.logging import get_module_logger
 from oss.src.core.memberships.service import invalidate_access_caches
-from oss.src.core.access.api_keys import invalidate_api_key_states
-from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
+from oss.src.core.access.api_keys import invalidate_deleted_api_keys
 from oss.src.core.access.service import (
-    invalidate_principals_after_write,
     invalidate_scope_after_delete,
     invalidate_user_after_delete,
     read_scope_principals_before_delete,
@@ -1932,10 +1930,8 @@ class PlatformAdminAccountsService:
             raise AdminApiKeyNotFoundError(api_key_id)
 
         await _db_delete_api_key(kid)
-        await invalidate_api_key_states(hashed_keys=[getattr(key, "hashed_key", None)])
-        await invalidate_principals_after_write(
-            principals=[PrincipalRef(kind=PrincipalKind.API_KEY, id=kid)],
-            source="accounts.delete_api_key",
+        await invalidate_deleted_api_keys(
+            keys=[(kid, key.hashed_key)], source="accounts.delete_api_key"
         )
         deleted = AdminDeletedEntities(api_keys=[AdminDeletedEntity(id=api_key_id)])
         return AdminDeleteResponse(dry_run=False, deleted=deleted)

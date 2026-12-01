@@ -12,65 +12,40 @@ from oss.src.utils.logging import get_module_logger
 from oss.src.models.db_models import APIKeyDB, UserDB
 from oss.src.core.access.api_keys import (
     hashed_key_of_token,
-    invalidate_api_key_states,
-    new_api_key,
-    new_api_key_prefix,
+    insert_api_key,
+    invalidate_deleted_api_keys,
 )
 from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
-from oss.src.core.access.service import invalidate_principals_after_write
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 
 log = get_module_logger(__name__)
-
-
-async def _generate_unique_prefix():
-    """A random 8-character prefix that no stored key uses."""
-
-    engine = get_transactions_engine()
-
-    async with engine.session() as session:
-        while True:
-            prefix = new_api_key_prefix()
-            result = await session.execute(select(APIKeyDB).filter_by(prefix=prefix))
-            existing_key = result.scalars().first()
-            if not existing_key:
-                return prefix
 
 
 async def create_api_key(
     user_id: str, project_id: str, expiration_date=None, hidden=False
 ):
     """
-    Creates a personal API key of a user in a project.
+    Creates a personal API key of a user in a project. It acts as the user.
 
     Args:
         user_id (str): The ID of the user for whom the API key is being created.
         project_Id (str): The ID of the project.
         expiration_date (datetime, optional): The date and time when the API key will expire. Defaults to None.
-        hidden: hidden api keys are not shown in the UI. No caller sets it.
+        hidden: no caller sets it; kept for the signature.
 
     Returns:
         str: The raw API key with the prefix for user display.
     """
 
-    prefix = await _generate_unique_prefix()
-    prefix_hashed_api_key, raw_api_key_with_prefix = new_api_key(prefix=prefix)
-
     engine = get_transactions_engine()
 
     async with engine.session() as session:
-        api_key = APIKeyDB(
-            prefix=prefix,
-            hashed_key=prefix_hashed_api_key,
-            created_by_id=uuid.UUID(user_id),
+        _, raw_api_key_with_prefix = await insert_api_key(
+            session,
             project_id=uuid.UUID(project_id),
-            rate_limit=0,
-            expiration_date=expiration_date if expiration_date else None,
-            hidden=bool(hidden),
-            created_at=datetime.now(timezone.utc),
+            created_by_id=uuid.UUID(user_id),
+            expiration_date=expiration_date,
         )
-
-        session.add(api_key)
         await session.commit()
 
     # Return the raw API key (only once) for user display
@@ -173,7 +148,7 @@ async def list_api_keys(user_id: str, project_id: str) -> List[APIKeyDB]:
                 created_by_id=uuid.UUID(user_id),
                 project_id=uuid.UUID(project_id),
                 hidden=False,
-                service_account_id=None,
+                is_personal=True,
             )
             .order_by(APIKeyDB.created_at.desc())
         )
@@ -200,33 +175,31 @@ async def delete_api_key(user_id: str, key_prefix: str):
             select(APIKeyDB).filter_by(
                 created_by_id=uuid.UUID(user_id),
                 prefix=key_prefix,
-                service_account_id=None,
+                is_personal=True,
             )
         )
         existing_key = result.scalars().first()
         if not existing_key:
             raise NoResultFound("API key not found or does not belong to the user.")
 
-        key_id = existing_key.id
-        hashed_key = existing_key.hashed_key
+        deleted = (existing_key.id, existing_key.hashed_key)
         await session.delete(existing_key)
         await session.commit()
 
-    await invalidate_api_key_states(hashed_keys=[hashed_key])
-
-    # The key's cached principal record would let `decide` allow it for up to
-    # AGENTA_CACHE_TTL; clear it after the commit.
-    await invalidate_principals_after_write(
-        principals=[PrincipalRef(kind=PrincipalKind.API_KEY, id=key_id)],
-        source="api_key_service.delete_api_key",
+    await invalidate_deleted_api_keys(
+        keys=[deleted], source="api_key_service.delete_api_key"
     )
 
 
 def principal_of_api_key(api_key: APIKeyDB) -> PrincipalRef:
-    """The principal a key acts as: its service account, else its creator."""
+    """The principal a key acts as: its service account, its user (a personal key), or
+    the key itself (a legacy key, made before this release or by an old pod during the
+    rollout: it acts as its creator, with no private reads and no ownership)."""
 
     if api_key.service_account_id is not None:
         return PrincipalRef(
             kind=PrincipalKind.SERVICE_ACCOUNT, id=api_key.service_account_id
         )
-    return PrincipalRef(kind=PrincipalKind.HUMAN, id=api_key.created_by_id)
+    if api_key.is_personal:
+        return PrincipalRef(kind=PrincipalKind.HUMAN, id=api_key.created_by_id)
+    return PrincipalRef(kind=PrincipalKind.API_KEY, id=api_key.id)

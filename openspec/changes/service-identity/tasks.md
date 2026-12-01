@@ -4,7 +4,7 @@ Prerequisites (CONTRACT.md section 14): M2 is live. Nothing else. One release. P
 
 ## 1. Schema and types
 
-- [x] 1.1 Revision 1 in `core_oss`: table `service_accounts`, nullable `api_keys.service_account_id` with the composite foreign key and an index. Run `api/scripts/migration_gate.py`. (Service account principal)
+- [x] 1.1 Revisions in `core_oss`: table `service_accounts`, nullable `api_keys.service_account_id` with the composite foreign key, `api_keys.is_personal` (server default false) in one transaction; the index in its own revision. Run `api/scripts/migration_gate.py`. (Service account principal)
 - [x] 1.2 `PrincipalKind.SERVICE_ACCOUNT`; `PrincipalRecord.role` (service accounts only); comments that `api_key` is a read-only kind. Add `service_account_id` to the legacy `APIKeyDB` model. (Service account principal; Stored key references resolve through the key)
 - [x] 1.3 Permissions `VIEW_SERVICE_ACCOUNTS` and `EDIT_SERVICE_ACCOUNTS` in the catalog: `VIEW_SERVICE_ACCOUNTS` in every default role, `EDIT_SERVICE_ACCOUNTS` in owner and admin defaults. Move `VIEW_API_KEYS` and `EDIT_API_KEYS` from the developer defaults to the viewer defaults, so every default role can create personal keys and a custom role can still leave them out. Change the Developer role description to "Can deploy, export, and manage environments." (personal API keys are in every role). (Service account management)
 
@@ -25,7 +25,7 @@ Prerequisites (CONTRACT.md section 14): M2 is live. Nothing else. One release. P
 
 ## 4. Routes
 
-- [x] 4.1 `/keys/` list and delete add `service_account_id IS NULL`; all three routes refuse a service-account principal. (Key kind is chosen by route)
+- [x] 4.1 `/keys/` create sets `is_personal`; list and delete add `is_personal`; all three routes refuse every caller but a person (a service key, a legacy key and a run credential get 403). (Key kind is chosen by route)
 - [x] 4.2 New domain `service_accounts` (`apis/fastapi`, `core`, `dbs/postgres`): `POST /service-accounts/`, `POST /service-accounts/query`, `GET`, `PUT`, `DELETE /service-accounts/{service_account_id}`, and `POST`, `GET`, `DELETE` on `/service-accounts/{service_account_id}/keys/`. `VIEW_SERVICE_ACCOUNTS` for reads and `EDIT_SERVICE_ACCOUNTS` for writes, human principals only, path parameters `{service_account_id}` and `{key_id}`, key items with `expires_at`, role from the offered roles and never `owner`, delete removes keys in one transaction and clears the cached records. Key creation reuses the prefix and hash code of `api_key_service`. (Service account management; Service account roles; Deleting a service account deletes its keys)
 - [x] 4.3 Route tests: permission per role, service key refused, owner role refused, delete revokes keys, schedule of a deleted account pauses. (Service account management; Deleting a service account deletes its keys)
 - [x] 4.4 Regenerate the Fern client. (Service account management)
@@ -35,6 +35,8 @@ Prerequisites (CONTRACT.md section 14): M2 is live. Nothing else. One release. P
 - [x] 5.1 `api/scripts/service_accounts_preview.py`: read-only report per project (accounts to create, keys to move, keys to delete with prefix, creator and last use). It uses the same query as revision 2. Run it on a copy of production; the owner reviews it before the release (the run on a production copy is a deploy checklist step, not done in the pull request). (One-time conversion of existing keys; Role of a converted service account)
 - [x] 5.2 Revision 2 in `core_oss`: batched conversion with the same report logged before any delete. Account name "API keys of {email}" (the creator's email; the user id when the email is NULL). Test on a fixture with an owner, an editor, an organization admin who is `editor` in the project, an organization member with no project membership, a removed member, a deleted user, a key with no creator and a hidden key. (One-time conversion of existing keys; Role of a converted service account)
 - [x] 5.3 Deploy checklist line: list schedules and subscriptions paused with `missing_principal` since the deploy started, and resume them. (Service keys act as their account)
+- [ ] 5.4 Next release: a revision that runs the same conversion (`convert()` of `oss000000073`, idempotent) for the legacy keys that old pods created during this release's rollout. Check the count first with `api/scripts/service_accounts_preview.py`. (One-time conversion of existing keys)
+- [ ] 5.5 Next release: remove `_PREVIOUS_NAMESPACE` (the second principal-record cache namespace) from `dbs/postgres/access/dao.py`, once no pod of the previous release runs.
 
 ## 6. `/m`
 

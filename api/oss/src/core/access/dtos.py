@@ -204,6 +204,17 @@ class PrincipalRecord(BaseModel):
     role: Optional[str] = None
     organization_id: Optional[UUID] = None
 
+    @property
+    def is_service_account(self) -> bool:
+        """A service account, or a stored key reference to one: a member of its own
+        project with the role it holds, never through a membership read."""
+
+        return (
+            self.role is not None
+            and self.organization_id is not None
+            and self.project_id is not None
+        )
+
 
 class RequestAccess(BaseModel):
     """The principal of the current request, set by the auth middleware."""

@@ -2,10 +2,9 @@ from datetime import datetime, timezone
 from typing import List, Optional
 from uuid import UUID
 
-import uuid_utils.compat as uuid
 from sqlalchemy import select, text
 
-from oss.src.core.access.api_keys import new_api_key, new_api_key_prefix
+from oss.src.core.access.api_keys import insert_api_key
 from oss.src.core.service_accounts.dtos import (
     DeletedServiceAccount,
     ServiceAccount,
@@ -21,7 +20,7 @@ from oss.src.dbs.postgres.service_accounts.mappings import (
     map_service_account_dbe_to_dto,
 )
 
-_KEY_COLUMNS = "id, prefix, created_at, updated_at, expiration_date, created_by_id"
+_KEY_COLUMNS = "id, prefix, created_at, expiration_date, created_by_id"
 
 _KEY_COUNTS_SQL = """
 SELECT service_account_id, count(*) AS key_count
@@ -50,18 +49,6 @@ WHERE project_id = :project_id
   AND service_account_id = :service_account_id
   AND id = :key_id
 RETURNING hashed_key
-"""
-
-_PREFIX_TAKEN_SQL = "SELECT 1 FROM api_keys WHERE prefix = :prefix LIMIT 1"
-
-_INSERT_KEY_SQL = f"""
-INSERT INTO api_keys
-  (id, prefix, hashed_key, project_id, created_by_id, service_account_id,
-   rate_limit, hidden, created_at, updated_at)
-VALUES
-  (:id, :prefix, :hashed_key, :project_id, :created_by_id,
-   :service_account_id, 0, false, :now, :now)
-RETURNING {_KEY_COLUMNS}
 """
 
 
@@ -208,7 +195,7 @@ class ServiceAccountsDAO(ServiceAccountsDAOInterface):
             return DeletedServiceAccount(
                 id=service_account_id,
                 api_key_ids=[row.id for row in keys],
-                hashed_keys=[row.hashed_key for row in keys if row.hashed_key],
+                hashed_keys=[row.hashed_key for row in keys],
             )
 
     async def create_key(
@@ -228,28 +215,12 @@ class ServiceAccountsDAO(ServiceAccountsDAOInterface):
             ).scalar_one_or_none()
             if dbe is None:
                 return None
-            while True:
-                prefix = new_api_key_prefix()
-                taken = (
-                    await session.execute(text(_PREFIX_TAKEN_SQL), {"prefix": prefix})
-                ).first()
-                if taken is None:
-                    break
-            hashed_key, value = new_api_key(prefix=prefix)
-            row = (
-                await session.execute(
-                    text(_INSERT_KEY_SQL),
-                    {
-                        "id": uuid.uuid7(),
-                        "prefix": prefix,
-                        "hashed_key": hashed_key,
-                        "project_id": project_id,
-                        "created_by_id": user_id,
-                        "service_account_id": dbe.id,
-                        "now": _now(),
-                    },
-                )
-            ).first()
+            row, value = await insert_api_key(
+                session,
+                project_id=project_id,
+                created_by_id=user_id,
+                service_account_id=dbe.id,
+            )
             await session.commit()
             return ServiceAccountKeyCreated(
                 api_key=map_api_key_row_to_dto(row), value=value
