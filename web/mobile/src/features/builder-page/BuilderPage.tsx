@@ -260,6 +260,9 @@ export const BuilderPage = ({
     const [settingsRequest, setSettingsRequest] = useState<BuilderSettingsSection | null>(null)
     // A session the agent tab shows in its Sessions tab ("View", following, "Test it").
     const [sessionRequest, setSessionRequest] = useState<PaneSessionRequest | null>(null)
+    // A request belongs to its agent's tab: another active tab drops it, so it never shows late.
+    if (sessionRequest && (activeTab?.kind !== "agent" || activeTab.id !== sessionRequest.agentId))
+        setSessionRequest(null)
     /** Resolves false when the person keeps the shown tab. */
     const openTab = async (next: BuilderTab) => {
         // Only a real change of the shown tab asks and passes the next navigation.
@@ -353,22 +356,21 @@ export const BuilderPage = ({
     )
     // A new test session of the active tab's agent: the pane follows it (design D9). The calls in
     // the chat's first messages are history; each call is followed once.
-    const followedTests = useRef(new Set<string>())
     const followTarget = useRef({agentId: null as string | null, shown: false})
     followTarget.current = {
         agentId: activeTab?.kind === "agent" ? activeTab.id : null,
         shown: !showHome,
     }
-    const {byCallId, isHistory} = testSessions
+    const {byCallId, claimNew} = testSessions
     useEffect(() => {
         for (const [callId, test] of byCallId) {
-            if (isHistory(callId) || followedTests.current.has(callId)) continue
-            followedTests.current.add(callId)
+            // A session whose agent the list does not name yet waits for the list.
+            if (!test.agent || !claimNew(callId)) continue
             const {agentId, shown} = followTarget.current
-            if (!shown || !test.agent || test.agent.id !== agentId) continue
+            if (!shown || test.agent.id !== agentId) continue
             setSessionRequest({agentId, session: test.session, focus: false, follow: true})
         }
-    }, [byCallId, isHistory])
+    }, [byCallId, claimNew])
     const fileRequest = useAtomValue(driveQuickLookAtomFamily(sessionId))
     useEffect(() => {
         if (fileRequest) void openFilesRef.current()

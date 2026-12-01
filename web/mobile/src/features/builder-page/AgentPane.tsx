@@ -160,7 +160,8 @@ export const AgentPane = ({
     // A session to show: "View" and "Test it" show it; a new test session follows the rule above
     // (target Sessions), else Sessions gets a dot.
     useEffect(() => {
-        if (!sessionRequest || sessionRequest.agentId !== agentId) return
+        // The page passes only a request of this agent.
+        if (!sessionRequest) return
         onSessionRequestDone?.()
         const {session, focus, follow} = sessionRequest
         const showing =
@@ -340,7 +341,7 @@ export const AgentPane = ({
                                                 <span
                                                     data-testid="pane-tab-sessions-dot"
                                                     role="img"
-                                                    aria-label={t("builder.page.testRunning")}
+                                                    aria-label={t("builder.page.changedByBuilder")}
                                                     className="size-1.5 shrink-0 rounded-round bg-info"
                                                 />
                                             ) : null}

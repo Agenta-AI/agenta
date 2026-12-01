@@ -16,8 +16,6 @@ import {
 } from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
-import {cn} from "@/lib/utils"
-
 import {AgentPicker} from "./AgentPicker"
 import {builderTabKey, type BuilderTab} from "./builderTabs"
 import type {AgentRef} from "./paneAgent"
@@ -133,7 +131,7 @@ export const BuilderPaneHome = ({
                         <AgentPicker
                             onPick={onOpenAgent}
                             trigger={
-                                <Button variant="ghost" type="button" className={cn(ROW)}>
+                                <Button variant="ghost" type="button" className={ROW}>
                                     <IconTile size={32} aria-hidden>
                                         <MagnifyingGlass />
                                     </IconTile>
