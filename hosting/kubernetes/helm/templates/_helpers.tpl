@@ -950,6 +950,55 @@ failureThreshold: 3
 {{- end }}
 
 {{/* ================================================================
+   SMTP email delivery. Emitted only when smtp.host is set. The web pod
+   gets only agenta.smtpWebEnv: its entrypoint needs host, port and sender
+   to pick the sign-in form, never the login. The password comes from the
+   Secret (optional, so an existingSecret may omit it).
+   ================================================================ */}}
+{{- define "agenta.smtpWebEnv" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $smtp := default dict $values.smtp -}}
+{{- if $smtp.host }}
+- name: SMTP_HOST
+  value: {{ $smtp.host | quote }}
+- name: SMTP_PORT
+  value: {{ $smtp.port | default 587 | quote }}
+- name: SMTP_FROM_EMAIL
+  value: {{ $smtp.fromEmail | default "" | quote }}
+{{- end }}
+{{- end }}
+
+{{- define "agenta.smtpEnv" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $smtp := default dict $values.smtp -}}
+{{- if $smtp.host }}
+{{- include "agenta.smtpWebEnv" . }}
+{{- if $smtp.username }}
+- name: SMTP_USERNAME
+  value: {{ $smtp.username | quote }}
+{{- end }}
+- name: SMTP_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: SMTP_PASSWORD
+      optional: true
+{{- if hasKey $smtp "useTls" }}
+- name: SMTP_USE_TLS
+  value: {{ $smtp.useTls | quote }}
+{{- end }}
+{{- if hasKey $smtp "useSsl" }}
+- name: SMTP_USE_SSL
+  value: {{ $smtp.useSsl | quote }}
+{{- end }}
+{{- if $smtp.timeout }}
+- name: SMTP_TIMEOUT
+  value: {{ $smtp.timeout | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/* ================================================================
    Shared web env vars (public-facing / derived flags)
    ================================================================ */}}
 {{- define "agenta.webOptionalEnv" -}}
@@ -958,6 +1007,7 @@ failureThreshold: 3
 {{- $sendgrid := default dict $values.sendgrid -}}
 {{- $composio := default dict $values.composio -}}
 {{- $cf := default dict (default dict $values.cloudflare).turnstile -}}
+{{- $access := default dict (default dict $values.agenta).access -}}
 {{- $secrets := default dict .Values.secrets -}}
 {{- /* The web entrypoint turns AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS into the browser's
        NEXT_PUBLIC_AGENTA_ENABLED_SANDBOX_PROVIDERS. Without it the web falls back to "local",
@@ -968,6 +1018,10 @@ failureThreshold: 3
   value: {{ join "," (default (list "local") $runnerProviders.enabled) | quote }}
 - name: AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER
   value: {{ default "local" $runnerProviders.default | quote }}
+{{- if hasKey $access "emailDisabled" }}
+- name: AGENTA_ACCESS_EMAIL_DISABLED
+  value: {{ $access.emailDisabled | quote }}
+{{- end }}
 - name: POSTHOG_API_KEY
   value: {{ $posthog.apiKey | default "" | quote }}
 {{- /* The web entrypoint turns CRISP_WEBSITE_ID into the browser's NEXT_PUBLIC_CRISP_WEBSITE_ID.
@@ -997,6 +1051,7 @@ failureThreshold: 3
 {{- end }}
 - name: SENDGRID_FROM_ADDRESS
   value: {{ $sendgrid.fromEmail | default $sendgrid.fromAddress | default "" | quote }}
+{{- include "agenta.smtpWebEnv" . }}
 {{- if $composio.apiKey }}
 - name: COMPOSIO_API_KEY
   valueFrom:
@@ -1211,6 +1266,7 @@ failureThreshold: 3
   value: {{ ternary "true" "false" (ne $releases.updateCheckEnabled false) | quote }}
 - name: SENDGRID_FROM_ADDRESS
   value: {{ $sendgrid.fromEmail | default $sendgrid.fromAddress | default "" | quote }}
+{{- include "agenta.smtpEnv" . }}
 - name: COMPOSIO_API_URL
   value: {{ $composio.apiUrl | default "" | quote }}
 - name: CLOUDFLARE_TURNSTILE_SITE_KEY

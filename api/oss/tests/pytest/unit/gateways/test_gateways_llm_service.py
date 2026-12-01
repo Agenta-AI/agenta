@@ -175,6 +175,9 @@ class _MockResolver(SecretsResolverInterface):
     async def has_connection(self, *, scope, slug):
         return slug in self.connections
 
+    async def unnamed_connection(self, *, scope, provider_key, model):
+        return None
+
 
 class _MockPolicy:
     def __init__(self, *, allowed: bool = True, admitted: bool = True):

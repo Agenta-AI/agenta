@@ -87,7 +87,7 @@
     "settings.watchWalkthrough": "ウォークスルーを見る",
     "settings.webhooks": "Webhook",
     "settings.workspace": "メンバー",
-    "items.newMinorVersion": "新しいマイナーバージョン: {{version}}",
+    "items.newMinorVersion": "新しいバージョン: {{version}}",
     "items.newPatchVersion": "新しいパッチバージョン: {{version}}",
     "items.securityUpdate": "セキュリティ更新: {{version}}",
     "items.releasesBehind_other": "{{count}} リリース遅れ",

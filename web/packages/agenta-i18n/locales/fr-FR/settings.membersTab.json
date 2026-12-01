@@ -9,6 +9,10 @@
     "removeError": "Impossible de retirer le membre",
     "removeTitle": "Retirer le membre",
     "removing": "Retrait…",
+    "resendAction": "Renvoyer",
+    "resendConfirm": "Envoyer une nouvelle invitation à {{name}} ?",
+    "resendError": "Impossible de renvoyer l’invitation",
+    "resendTitle": "Renvoyer l’invitation",
     "roleError": "Impossible de changer le rôle",
     "sendInvitation": "Envoyer l’invitation",
     "sending": "Envoi…"

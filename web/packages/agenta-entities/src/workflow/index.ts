@@ -507,6 +507,8 @@ export {
     applyAgentCreationPrefs,
     ensureEnabledSandbox,
     type AgentCreationPrefs,
+    DEFAULT_AGENT_TOOLS,
+    isDefaultAgentTool,
 } from "./state"
 
 // ============================================================================

@@ -25,14 +25,51 @@ export const AGENT_ICON_CONIC =
     "conic-gradient(#d61010,#faad14,#389e0d,#0e7490,#1668dc,#7c3aed,#d61010)"
 
 /**
- * What the picker PREVIEWS for an agent that has no choice yet — the light agent-chip pair, so the
- * preview reads as "this is your agent" rather than as an arbitrary colour.
- *
- * It is not a stored default and no swatch renders as selected until a record exists: the sidebar's
- * dark agent chip is olive, not this navy, so treating it as "already chosen" would let a click on
- * the seemingly-selected swatch change the row in dark mode while looking like a no-op.
+ * What the picker previews when it has no value (an icon still loading). An agent's own default
+ * look comes from {@link agentIconForId}, not from here.
  */
 export const DEFAULT_AGENT_ICON = {icon: "robot", color: "#113955"} as const
+
+/** The glyphs an agent can start with (catalog names). */
+export const AGENT_ICON_GLYPHS = [
+    "robot",
+    "sparkle",
+    "lightning",
+    "brain",
+    "code",
+    "bug",
+    "git-pull-request",
+    "terminal-window",
+    "lifebuoy",
+    "chats-circle",
+    "envelope-open",
+    "calendar-blank",
+    "books",
+    "clipboard-text",
+    "chart-line-up",
+    "presentation-chart",
+    "magnifying-glass",
+    "globe",
+    "handshake",
+    "megaphone",
+    "rocket",
+    "shield",
+    "database",
+    "microphone",
+] as const
+
+/** The look of an agent nobody styled: a glyph and a swatch, the same for the same id everywhere. */
+export const agentIconForId = (id: string): {icon: string; color: string} => {
+    // FNV-1a: stable across devices and sessions, so an agent keeps its look until someone picks one.
+    let hash = 0x811c9dc5
+    for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 0x01000193)
+    hash >>>= 0
+    const colors = AGENT_ICON_COLORS.length
+    return {
+        icon: AGENT_ICON_GLYPHS[Math.floor(hash / colors) % AGENT_ICON_GLYPHS.length],
+        color: AGENT_ICON_COLORS[hash % colors][0],
+    }
+}
 
 export const clamp = (n: number, min: number, max: number): number =>
     Math.min(max, Math.max(min, n))

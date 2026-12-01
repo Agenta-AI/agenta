@@ -304,9 +304,9 @@ async def test_an_unpriced_measurement_is_retried_dead_lettered_and_charged_on_r
 
     # The worker is upgraded to a card that prices the model; the operator replays.
     monkeypatch.setitem(
-        rate_card.TOKEN_RATES,
+        rate_card.VENDOR_TOKEN_RATES,
         ("mock", "next-model"),
-        rate_card.TOKEN_RATES[("mock", "gpt-5.5")],
+        rate_card.VENDOR_TOKEN_RATES[("mock", "gpt-5.5")],
     )
     assert await replay_dead_letters(redis_client, stream=STREAM_MEASUREMENTS) == 1
     _, acked_ids = await worker.process_batch(await worker.read_batch())

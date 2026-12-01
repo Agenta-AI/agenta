@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 from uuid import UUID
 
+from agenta.sdk.agents.connections import AmbiguousConnectionError
+
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.gateways.cleanup import run_shielded
 from oss.src.core.gateways.dtos import GatewayEndpointNamespace
@@ -49,6 +51,8 @@ from oss.src.core.gateways.llms.types import (
     LLMCapabilityNotAllowedError,
     LLMAgentModelNotAvailableError,
     LLMCustomProviderNotRegisteredError,
+    LLMAmbiguousConnectionError,
+    LLMConnectionNotRoutableError,
     LLMConnectionProviderRequiredError,
     LLMEndpointNotFoundError,
     LLMEndpointProviderMissingError,
@@ -73,6 +77,7 @@ from oss.src.core.gateways.policy.dtos import (
 from oss.src.core.gateways.policy.interfaces import SecretsResolverInterface
 from oss.src.core.gateways.policy.service import GatewayPolicyService
 from oss.src.core.gateways.policy.types import (
+    SecretNotFoundError,
     CeilingExceededError,
     EntitlementDeniedError,
     PolicyDeniedError,
@@ -855,8 +860,9 @@ class LLMGatewayService:
             namespace = None
             name = connection_slug
         elif provider_key:
-            namespace = GatewayEndpointNamespace.STANDARD
-            name = provider_key
+            namespace, name = await self._unnamed_connection_route(
+                scope=scope, provider_key=provider_key, model=model
+            )
         else:
             raise LLMConnectionProviderRequiredError()
 
@@ -897,6 +903,41 @@ class LLMGatewayService:
             )
             model = builtin_model
         return target, model
+
+    async def _unnamed_connection_route(
+        self, *, scope: AuthScope, provider_key: str, model: str
+    ) -> Tuple[GatewayEndpointNamespace, str]:
+        """The route to the connection the direct route would choose for an agent that
+        names none (`unnamed_connection`), so the same account pays on both routes.
+
+        A chosen row with its own slug is pinned by it: a provider key as `standard/<slug>`,
+        a custom provider as its endpoint `custom/<slug>`. Any other row is reached through
+        `standard/<provider>` only when that route's scan reads the same row; otherwise no
+        route reaches it, and the resolve refuses rather than bill another account."""
+        try:
+            chosen = await self.resolver.unnamed_connection(
+                scope=scope, provider_key=provider_key, model=model
+            )
+        except AmbiguousConnectionError as error:
+            raise LLMAmbiguousConnectionError(
+                provider=error.provider, candidates=error.candidates
+            ) from None
+        if chosen is None:
+            return GatewayEndpointNamespace.STANDARD, provider_key
+        if chosen.slug and chosen.kind == SecretKind.CUSTOM_PROVIDER:
+            return GatewayEndpointNamespace.CUSTOM, chosen.slug
+        # A slug that is itself a provider name addresses that provider's scan instead.
+        if chosen.slug and standard_llm_endpoint(provider_key=chosen.slug) is None:
+            return GatewayEndpointNamespace.STANDARD, chosen.slug
+        try:
+            scanned = await self.resolver.resolve(
+                scope=scope, ref=ProviderKeyRef(provider_key=provider_key)
+            )
+        except SecretNotFoundError:
+            scanned = None
+        if scanned is not None and scanned.secret.id == chosen.id:
+            return GatewayEndpointNamespace.STANDARD, provider_key
+        raise LLMConnectionNotRoutableError(provider=provider_key, slug=chosen.slug)
 
     @staticmethod
     def _check_agent_model(*, target: _ResolvedLlmTarget, model: str) -> None:
@@ -943,6 +984,10 @@ class LLMGatewayService:
             return ("model_key", "turned_off"), None
         except LLMAgentModelNotAvailableError:
             return ("model", "not_available"), None
+        except (LLMAmbiguousConnectionError, LLMConnectionNotRoutableError):
+            # The agent must name a connection: none is chosen, or the chosen one has no
+            # route of its own.
+            return ("model_key", "not_chosen"), None
         except GatewaysError:
             # A refusal that is not a missing item (a malformed or unserved connection):
             # the run reports it on its own.

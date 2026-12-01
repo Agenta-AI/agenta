@@ -9,6 +9,10 @@
     "removeError": "Não foi possível remover o membro",
     "removeTitle": "Remover membro",
     "removing": "Removendo…",
+    "resendAction": "Reenviar",
+    "resendConfirm": "Enviar um novo convite para {{name}}?",
+    "resendError": "Não foi possível reenviar o convite",
+    "resendTitle": "Reenviar convite",
     "roleError": "Não foi possível alterar a função",
     "sendInvitation": "Enviar convite",
     "sending": "Enviando…"

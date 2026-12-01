@@ -44,6 +44,7 @@ import {
   isPiModelConfigApplicable,
   isPiModelRegistrationPlan,
   PI_MODELS_JSON_FILENAME,
+  piProviderBaseUrl,
   piProviderId,
   serializePiModelsJson,
   type PiModelsJsonPlan,
@@ -645,9 +646,10 @@ export function buildPiExtensionEnv(
   if (modelBaseUrl !== undefined && !isPiModelConfigApplicable(request)) {
     const gatewayHeaders = materializeGatewayHeaders(request);
     const isGatewayRoute = Object.keys(gatewayHeaders).length > 0;
+    const provider = piProviderId(request.modelConnection?.provider);
     env[PI_MODEL_PROVIDER_OVERRIDE_ENV] = encodePiModelProviderOverride({
-      provider: piProviderId(request.modelConnection?.provider),
-      baseUrl: modelBaseUrl,
+      provider,
+      baseUrl: piProviderBaseUrl(provider, modelBaseUrl),
       ...(isGatewayRoute ? { headers: gatewayHeaders } : {}),
       // credentialMode "none" leaves no real key anywhere; without SOME apiKey Pi may treat the
       // model as unavailable for selection (see PiModelProviderOverride.apiKey).
