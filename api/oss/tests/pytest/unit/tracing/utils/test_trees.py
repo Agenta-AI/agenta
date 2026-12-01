@@ -1781,6 +1781,21 @@ def test_bedrock_agent_span_is_priced_at_the_inference_profile_rate():
     assert "pricing" not in span.attributes["ag"]["meta"]
 
 
+def test_bedrock_profile_without_a_price_falls_back_to_its_base_model():
+    # litellm has no `apac.` price for this model, only the base id's.
+    span = _llm_span(
+        tokens={"prompt": 1000, "completion": 100},
+        meta={
+            "request": {"model": "apac.anthropic.claude-sonnet-4-5-20250929-v1:0"},
+            "response": {"model": "anthropic.claude-sonnet-4-5-20250929-v1:0"},
+        },
+    )
+
+    calculate_costs({span.span_id: span})
+
+    assert _incremental_costs(span)["total"] == pytest.approx(0.0045)
+
+
 def test_bedrock_agent_span_from_an_older_sdk_stays_unpriced():
     span = _bedrock_span("pi_agent_chat")
 
