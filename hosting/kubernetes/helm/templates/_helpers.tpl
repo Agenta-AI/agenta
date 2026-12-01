@@ -950,10 +950,12 @@ failureThreshold: 3
 {{- end }}
 
 {{/* ================================================================
-   SMTP email delivery. Emitted only when smtp.host is set; the password
-   comes from the Secret (optional, so an existingSecret may omit it).
+   SMTP email delivery. Emitted only when smtp.host is set. The web pod
+   gets only agenta.smtpWebEnv: its entrypoint needs host, port and sender
+   to pick the sign-in form, never the login. The password comes from the
+   Secret (optional, so an existingSecret may omit it).
    ================================================================ */}}
-{{- define "agenta.smtpEnv" -}}
+{{- define "agenta.smtpWebEnv" -}}
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $smtp := default dict $values.smtp -}}
 {{- if $smtp.host }}
@@ -963,6 +965,14 @@ failureThreshold: 3
   value: {{ $smtp.port | default 587 | quote }}
 - name: SMTP_FROM_EMAIL
   value: {{ $smtp.fromEmail | default "" | quote }}
+{{- end }}
+{{- end }}
+
+{{- define "agenta.smtpEnv" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $smtp := default dict $values.smtp -}}
+{{- if $smtp.host }}
+{{- include "agenta.smtpWebEnv" . }}
 {{- if $smtp.username }}
 - name: SMTP_USERNAME
   value: {{ $smtp.username | quote }}
@@ -1041,7 +1051,7 @@ failureThreshold: 3
 {{- end }}
 - name: SENDGRID_FROM_ADDRESS
   value: {{ $sendgrid.fromEmail | default $sendgrid.fromAddress | default "" | quote }}
-{{- include "agenta.smtpEnv" . }}
+{{- include "agenta.smtpWebEnv" . }}
 {{- if $composio.apiKey }}
 - name: COMPOSIO_API_KEY
   valueFrom:

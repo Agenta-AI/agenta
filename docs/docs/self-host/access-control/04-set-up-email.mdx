@@ -64,12 +64,12 @@ The sender address must be a verified sender in your SendGrid account.
 
 ### Apply the change
 
-The API sends the email, and the web containers read the same variables to decide which sign-in form to show. Recreate all three:
+The API sends the email, and the web container reads the same variables to decide which sign-in form to show. Recreate both:
 
 ```bash
 docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
   --env-file hosting/docker-compose/oss/.env.oss.gh \
-  --profile with-web --profile with-traefik up -d --force-recreate api web web-mobile
+  --profile with-traefik up -d --force-recreate api web-mobile
 ```
 
 Use the same `-f`, `--env-file`, and `--profile` flags you used to start the stack.
@@ -106,7 +106,7 @@ If you use `secrets.existingSecret`, add a `SENDGRID_API_KEY` key to your Secret
 
 Run `helm upgrade` with your values file. Adding the `smtp` or `sendgrid` block changes the pod environment, so the upgrade rolls out new pods.
 
-The chart does not restart pods when only a Secret value changes. If you later change only the password or the API key, restart the API and web deployments with `kubectl rollout restart`.
+The chart does not restart pods when only a Secret value changes. If you later change only the password or the API key, restart the API deployment with `kubectl rollout restart`.
 
 ## Check that email works
 

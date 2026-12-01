@@ -88,12 +88,20 @@ def test_smtp_env_reaches_api_and_web() -> None:
         assert env["SMTP_HOST"]["value"] == "smtp.example.com", suffix
         assert env["SMTP_PORT"]["value"] == "587", suffix
         assert env["SMTP_FROM_EMAIL"]["value"] == "agenta@example.com", suffix
-        assert env["SMTP_USE_TLS"]["value"] == "false", suffix
-        assert "value" not in env["SMTP_PASSWORD"], suffix
-        assert (
-            env["SMTP_PASSWORD"]["valueFrom"]["secretKeyRef"]["key"] == "SMTP_PASSWORD"
-        )
+    api_env = container_env(docs, "-api")
+    assert api_env["SMTP_USE_TLS"]["value"] == "false"
+    assert "value" not in api_env["SMTP_PASSWORD"]
+    assert (
+        api_env["SMTP_PASSWORD"]["valueFrom"]["secretKeyRef"]["key"] == "SMTP_PASSWORD"
+    )
     assert secret_data(docs)["SMTP_PASSWORD"] == "test-smtp-password"
+    # The web entrypoint reads only host, port and sender; the SMTP login stays off it.
+    web_env = container_env(docs, "-web-mobile")
+    assert sorted(name for name in web_env if name.startswith("SMTP_")) == [
+        "SMTP_FROM_EMAIL",
+        "SMTP_HOST",
+        "SMTP_PORT",
+    ]
 
 
 def test_no_smtp_env_without_host() -> None:
