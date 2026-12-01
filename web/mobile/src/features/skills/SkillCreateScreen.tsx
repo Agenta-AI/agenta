@@ -14,7 +14,8 @@ import {
     type CreatedSkill,
     type ImportedSkill,
 } from "@agenta/skills-ui"
-import {Alert, Button, IconTile, LoadingButton} from "@agenta/ui/ui"
+import {IconTile, LoadingButton} from "@agenta/ui/composed"
+import {Alert, Button} from "@agenta/ui/ui"
 import {GithubLogo} from "@phosphor-icons/react"
 import {useAtom} from "jotai"
 import Link from "next/link"

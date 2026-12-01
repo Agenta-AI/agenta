@@ -11,8 +11,8 @@
 import {useT} from "@agenta/i18n"
 import skillsGalleryCatalog from "@agenta/i18n/catalogs/skills.gallery"
 import {FilterRailLayout} from "@agenta/ui/components/presentational"
+import {SearchInput} from "@agenta/ui/composed"
 import {cn} from "@agenta/ui/styles"
-import {SearchInput} from "@agenta/ui/ui"
 import {Checkbox} from "@agenta/ui/ui"
 
 import {NewSkillMenuButton, type NewSkillMenuButtonProps} from "./NewSkillMenuButton"
@@ -66,9 +66,7 @@ function SourceNavRow({
             className={cn(
                 "flex cursor-pointer items-center justify-between gap-2 rounded-md border-0 px-2.5 py-1.5 text-left text-label font-normal",
                 chip ? "shrink-0" : "w-full",
-                active
-                    ? "bg-selected font-medium"
-                    : "bg-transparent text-muted-foreground hover:bg-accent",
+                active ? "bg-selected" : "bg-transparent text-muted-foreground hover:bg-accent",
             )}
         >
             <span className="min-w-0 truncate">{entry.label}</span>

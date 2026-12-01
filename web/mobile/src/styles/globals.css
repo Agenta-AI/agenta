@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 
 /* The design system: theme variables on :root and .dark, and their Tailwind mapping. Both are
-   GENERATED from @agenta/ui/src/design/theme.config.ts (`pnpm generate:theme`). See web/DESIGN.md. */
+   GENERATED from @agenta/ui/src/foundation/design/theme.config.ts (`pnpm generate:theme`). See web/DESIGN.md. */
 @import "@agenta/ui/design/theme.css";
 @import "@agenta/ui/design/theme.tailwind.css";
 @import "@agenta/auth-ui/auth.css";
@@ -20,8 +20,8 @@
 /* The Lexical editor's own theme + Prism code tokens. Mobile renders the SAME editor (the chat
    composer and the config panel's JSON/YAML views), so it needs the same stylesheets — without
    them code blocks and editor chrome render untokenised. */
-@import "@agenta/ui/editor-theme.css";
-@import "@agenta/ui/code-editor-styles.css";
+@import "@agenta/editor/editor-theme.css";
+@import "@agenta/editor/code-editor-styles.css";
 /* Streamdown token-animation keyframes — the streaming "typing" effect. */
 @import "streamdown/styles.css";
 
@@ -33,6 +33,7 @@
    Scan each package's WHOLE src, never cherry-picked subdirectories: a class in a file outside
    the listed paths silently never generates, and the component renders unstyled with no error. */
 @source "../../node_modules/@agenta/ui/src/**/*.{ts,tsx}";
+@source "../../node_modules/@agenta/editor/src/**/*.{ts,tsx}";
 @source "../../node_modules/@agenta/entity-ui/src/**/*.{ts,tsx}";
 @source "../../node_modules/@agenta/automation-ui/src/**/*.{ts,tsx}";
 @source "../../node_modules/@agenta/playground-ui/src/**/*.{ts,tsx}";

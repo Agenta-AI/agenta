@@ -5,17 +5,9 @@ import {ValueViewProvider} from "@agenta/chat/value-view"
 import {useT} from "@agenta/i18n"
 import queueScreensCatalog from "@agenta/i18n/catalogs/annotation.queueScreens"
 import {projectIdAtom} from "@agenta/shared/state"
+import {LoadingButton, SplitPane} from "@agenta/ui/composed"
 import {useMediaQuery} from "@agenta/ui/hooks"
-import {
-    Button,
-    cn,
-    LoadingButton,
-    Sheet,
-    SheetContent,
-    SheetTitle,
-    SkeletonBlock,
-    SplitPane,
-} from "@agenta/ui/ui"
+import {Button, cn, Sheet, SheetContent, SheetTitle, SkeletonBlock} from "@agenta/ui/ui"
 import {CheckCircle, LockSimple, Plus} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 

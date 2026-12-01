@@ -2,7 +2,7 @@
 import {cleanup, render, screen} from "@testing-library/react"
 import {afterEach, describe, expect, it} from "vitest"
 
-import {ShareBar} from "../../src/components/presentational/charts"
+import {ShareBar} from "../../src/patterns/presentational/charts"
 
 afterEach(cleanup)
 
