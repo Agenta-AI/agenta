@@ -13,6 +13,7 @@
     "someFilesFailed": "一部のファイルを読み込めませんでした",
     "someFilesFailedRetry": "一部のファイルを読み込めませんでした。開いて再試行してください",
     "copyLink": "リンクをコピー",
+    "openInNewTab": "新しいタブで開く",
     "preparingDownload": "ダウンロードを準備中…",
     "copied": "コピーしました",
     "couldNotCopy": "コピーできませんでした",

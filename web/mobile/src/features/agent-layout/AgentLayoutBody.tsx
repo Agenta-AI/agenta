@@ -359,7 +359,7 @@ export const AgentLayoutBody = ({
                         />
                     ) : null}
                     <div className="min-h-0 flex-1">
-                        <DriveLinkContext.Provider value={driveLink.copyLink}>
+                        <DriveLinkContext.Provider value={driveLink.links}>
                             <SessionFilesPane
                                 scope={filesScope}
                                 sessionId={sessionId}

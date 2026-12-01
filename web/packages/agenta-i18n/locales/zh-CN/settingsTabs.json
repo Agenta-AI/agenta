@@ -7,6 +7,7 @@
     "billingDescription": "跟踪你的套餐已使用了多少。",
     "billingPlanDescription": "你的套餐、套餐限制和付款信息。",
     "channelsDescription": "让大家在 Slack、WhatsApp 等应用中与你的智能体聊天。",
+    "drivesDescription": "存放 Agent 保存和共享的文件的文件夹。",
     "creditsDescription": "你的组织还剩多少额度、用在了哪里，以及如何充值。",
     "integrationsDescription": "连接你的智能体可以使用的应用。",
     "integrationsDocs": "了解集成",

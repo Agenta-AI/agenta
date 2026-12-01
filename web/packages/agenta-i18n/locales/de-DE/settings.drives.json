@@ -1,0 +1,15 @@
+{
+    "createDrive": "Laufwerk erstellen",
+    "searchDrives": "Laufwerke durchsuchen",
+    "visibility": "Sichtbarkeit",
+    "all": "Alle",
+    "private": "Privat",
+    "shared": "Geteilt",
+    "usedBy": "Verwendet von",
+    "createdBy": "Erstellt von",
+    "moreAgents": "+{{count}}",
+    "driveActions": "Laufwerksaktionen",
+    "emptyTitle": "Noch keine Laufwerke",
+    "emptyBody": "Erstelle ein Laufwerk für Dateien, die mehrere Agenten verwenden.",
+    "loadFailed": "Laufwerke konnten nicht geladen werden"
+}

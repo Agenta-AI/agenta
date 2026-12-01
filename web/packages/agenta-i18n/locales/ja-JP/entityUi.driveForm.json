@@ -1,0 +1,11 @@
+{
+    "createTitle": "ドライブを作成",
+    "editTitle": "ドライブを編集",
+    "name": "名前",
+    "nameHelp": "エージェントはこのドライブを drives/{{slug}}/ で開きます。",
+    "slug": "スラッグ",
+    "slugTaken": "このスラッグは別のドライブが使用しています。",
+    "description": "説明",
+    "descriptionPlaceholder": "任意",
+    "saveFailed": "ドライブを保存できませんでした。"
+}

@@ -13,6 +13,7 @@
     "someFilesFailed": "部分文件无法加载",
     "someFilesFailedRetry": "部分文件无法加载，打开以重试",
     "copyLink": "复制链接",
+    "openInNewTab": "在新标签页中打开",
     "preparingDownload": "正在准备下载…",
     "copied": "已复制",
     "couldNotCopy": "无法复制",

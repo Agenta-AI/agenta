@@ -8,6 +8,7 @@ export const DEFAULT_SETTINGS_TAB = "workspace"
 
 export type SettingsTabKey =
     | "apiKeys"
+    | "drives"
     | "secrets"
     | "llms"
     | "analytics"
@@ -116,6 +117,11 @@ export const SETTINGS_TABS: SettingsTabDefinition[] = [
         key: "channels",
         scope: "connections",
         descriptionKey: "settingsTabs.channelsDescription",
+    },
+    {
+        key: "drives",
+        scope: "project",
+        descriptionKey: "settingsTabs.drivesDescription",
     },
     {
         key: "apiKeys",
@@ -230,6 +236,7 @@ const SETTINGS_LABELS: Record<
     CatalogKey<typeof navigationCatalog>
 > = {
     apiKeys: "navigation.settings.apiKeys",
+    drives: "navigation.settings.drives",
     secrets: "navigation.settings.secrets",
     // The tab key stays `llms` so existing `?tab=llms` links keep working.
     llms: "navigation.settings.llms",

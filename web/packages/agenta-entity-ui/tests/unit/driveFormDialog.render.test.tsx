@@ -1,0 +1,104 @@
+// @vitest-environment jsdom
+/**
+ * Create drive: the slug follows the name and the create sends it; a taken slug opens the slug
+ * field. Edit drive: the slug shows but does not change, and the save sends name and description.
+ */
+import {act, createElement} from "react"
+
+import {createRoot} from "react-dom/client"
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
+
+import {byText, change, click} from "./domHelpers"
+
+const writes = vi.hoisted(() => ({createMount: vi.fn(), editMount: vi.fn()}))
+
+vi.mock("@agenta/entities/drive", () => writes)
+
+vi.mock("jotai", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("jotai")>()),
+    useAtomValue: () => "p1",
+}))
+
+import {DriveFormDialog, type DriveFormDialogProps} from "../../src/drive/DriveFormDialog"
+
+class StubResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+globalThis.ResizeObserver ??= StubResizeObserver as unknown as typeof ResizeObserver
+
+let host: HTMLDivElement
+let root: ReturnType<typeof createRoot>
+
+const show = async (props: Partial<DriveFormDialogProps> = {}) => {
+    await act(async () => {
+        root.render(createElement(DriveFormDialog, {onClosed: () => undefined, ...props}))
+    })
+}
+
+const nameInput = () => document.querySelector("input") as HTMLInputElement
+const heading = () => document.querySelector("h2")?.textContent
+
+beforeEach(() => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+    writes.createMount.mockReset()
+    writes.editMount.mockReset()
+    host = document.createElement("div")
+    document.body.appendChild(host)
+    root = createRoot(host)
+})
+
+afterEach(async () => {
+    await act(async () => root.unmount())
+    host.remove()
+    vi.unstubAllGlobals()
+})
+
+describe("DriveFormDialog", () => {
+    it("creates a drive with the slug derived from the name", async () => {
+        writes.createMount.mockResolvedValue({id: "m1", slug: "price-lists"})
+        await show()
+        expect(heading()).toBe("Create drive")
+        await change(nameInput(), "Price lists")
+        expect(byText("price-lists")).toBeTruthy()
+        expect(document.querySelector("textarea")?.placeholder).toBe("Optional")
+        await click(byText("Create drive", "button"))
+        expect(writes.createMount).toHaveBeenCalledWith({
+            projectId: "p1",
+            slug: "price-lists",
+            name: "Price lists",
+            description: null,
+        })
+    })
+
+    it("opens the slug field with an error when the slug is taken", async () => {
+        writes.createMount.mockRejectedValue(Object.assign(new Error("taken"), {statusCode: 409}))
+        await show()
+        await change(nameInput(), "Price lists")
+        await click(byText("Create drive", "button"))
+        expect(document.body.textContent).toContain("Another drive uses this slug.")
+        const inputs = [...document.querySelectorAll("input")].map((input) => input.value)
+        expect(inputs).toContain("price-lists")
+    })
+
+    it("edits the name and the description and keeps the slug", async () => {
+        writes.editMount.mockResolvedValue({id: "m1", slug: "price-lists", name: "Prices"})
+        await show({
+            mount: {id: "m1", slug: "price-lists", name: "Price lists", description: "2026"},
+        })
+        expect(heading()).toBe("Edit drive")
+        // The slug is locked: it shows, with no Edit link next to it.
+        expect(byText("price-lists")).toBeTruthy()
+        expect(byText("Edit", "button")).toBeUndefined()
+        await change(nameInput(), "Prices")
+        expect(byText("price-lists")).toBeTruthy()
+        await click(byText("Save", "button"))
+        expect(writes.editMount).toHaveBeenCalledWith({
+            projectId: "p1",
+            mountId: "m1",
+            name: "Prices",
+            description: "2026",
+        })
+    })
+})

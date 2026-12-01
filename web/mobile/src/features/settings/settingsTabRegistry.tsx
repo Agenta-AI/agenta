@@ -14,6 +14,7 @@ const LOADERS: Partial<Record<SettingsTabKey, Loader>> = {
     secrets: () => import("./SecretsTab").then((m) => m.SecretsTab),
     mcpEndpoints: () => import("./McpServersTab").then((m) => m.McpServersTab),
     channels: () => import("./ChannelsTab").then((m) => m.ChannelsTab),
+    drives: () => import("./DrivesTab").then((m) => m.DrivesTab),
     apiKeys: () => import("./ApiKeysTab").then((m) => m.ApiKeysTab),
     webhooks: () => import("./WebhooksTab").then((m) => m.WebhooksTab),
     analytics: () => import("./AnalyticsTab").then((m) => m.AnalyticsTab),
@@ -35,6 +36,7 @@ const SKELETONS: Partial<Record<SettingsTabKey, SettingsTabSkeletonKind>> = {
     secrets: "connections",
     mcpEndpoints: "connections",
     channels: "connections",
+    drives: "connections",
 }
 
 /** Each tab's code loads on first open; `preloadSettingsTab` warms it ahead of a click. */

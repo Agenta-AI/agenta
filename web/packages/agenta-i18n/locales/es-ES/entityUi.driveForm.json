@@ -1,0 +1,11 @@
+{
+    "createTitle": "Crear unidad",
+    "editTitle": "Editar unidad",
+    "name": "Nombre",
+    "nameHelp": "Los agentes abren esta unidad en drives/{{slug}}/.",
+    "slug": "Slug",
+    "slugTaken": "Otra unidad usa este slug.",
+    "description": "Descripción",
+    "descriptionPlaceholder": "Opcional",
+    "saveFailed": "No se pudo guardar la unidad."
+}

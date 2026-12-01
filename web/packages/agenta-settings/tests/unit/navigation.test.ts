@@ -144,7 +144,7 @@ describe("settings sidebar scopes", () => {
             "mcpEndpoints",
             "channels",
         ])
-        expect(keysForScope("project")).toEqual(["apiKeys", "webhooks", "analytics"])
+        expect(keysForScope("project")).toEqual(["drives", "apiKeys", "webhooks", "analytics"])
         expect(keysForScope("organization")).toEqual([
             "credits",
             "billing",

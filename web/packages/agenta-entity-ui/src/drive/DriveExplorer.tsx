@@ -54,7 +54,7 @@ import {MagnifyingGlass} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 import dynamic from "next/dynamic"
 
-import {DriveBreadcrumb, driveRootLabel} from "./DriveBreadcrumb"
+import {DriveBreadcrumb, type DriveCrumbs, driveRootLabel} from "./DriveBreadcrumb"
 import {DriveEditorSkeleton} from "./DriveEditorFrame"
 import {DriveExplorerSkeleton} from "./DriveExplorerSkeleton"
 import {DriveEmptyState, DriveErrorState} from "./DriveExplorerStates"
@@ -135,6 +135,8 @@ export function DriveExplorer({
     closeVariant = "close",
     readOnly = false,
     touch = false,
+    crumbs,
+    browseEmpty = false,
 }: {
     drive: SessionDriveData
     /** Render this flat list instead of the mount's lazy-loaded tree — the local-file mode used to
@@ -174,6 +176,10 @@ export function DriveExplorer({
     readOnly?: boolean
     /** A touch screen (a phone): the header and the toolbar share one row. */
     touch?: boolean
+    /** A drive page's own crumbs: its parent page, then the drive as the root. */
+    crumbs?: DriveCrumbs
+    /** An empty drive opens as an empty folder, so the first files can be added. */
+    browseEmpty?: boolean
 }) {
     const t = useT(driveExplorerCatalog, driveBrowserCatalog)
     const chrome = chromeProp ?? onClose != null
@@ -595,10 +601,23 @@ export function DriveExplorer({
     const onCopyCurrentPath = selectedPath
         ? () => copyText(selectedPath, t("entityUi.driveExplorer.pathCopied"))
         : undefined
-    const copyLink = useContext(DriveLinkContext)
+    const links = useContext(DriveLinkContext)
     const onCopyCurrentLink =
-        copyLink && selectedPath != null
-            ? () => copyLink({path: selectedPath, isFolder: selectedIsFolder})
+        links && selectedPath != null
+            ? () => links.copyLink({path: selectedPath, isFolder: selectedIsFolder})
+            : undefined
+    const openInNewTab = links?.openInNewTab
+    const currentResolved =
+        openInNewTab && selectedPath != null ? drive.resolveMount(selectedPath) : null
+    const onOpenCurrentInNewTab =
+        openInNewTab && currentResolved && selectedPath != null
+            ? () =>
+                  openInNewTab({
+                      path: selectedPath,
+                      isFolder: selectedIsFolder,
+                      mount: currentResolved.mount,
+                      mountPath: currentResolved.path,
+                  })
             : undefined
     const onDownloadCurrent =
         selectedPath === "" || selectedPath == null
@@ -616,6 +635,7 @@ export function DriveExplorer({
         selectedPath,
         isFolder: selectedIsFolder,
         rootLabel,
+        crumbs,
         onNavigate: select,
         canGoBack,
         canGoForward,
@@ -666,7 +686,7 @@ export function DriveExplorer({
                 phone={headerInToolbar}
             />
         )
-    } else if (drive.fileCount === 0 && !drive.otherDrives?.length) {
+    } else if (drive.fileCount === 0 && !drive.otherDrives?.length && !browseEmpty) {
         body = <DriveEmptyState scope={scope} />
     } else {
         // The folder's verbs — row 2's ⋯ and the blank-space right-click menu share them.
@@ -683,6 +703,7 @@ export function DriveExplorer({
                           : undefined,
                       onCopyPath: onCopyCurrentPath,
                       onCopyLink: onCopyCurrentLink,
+                      onOpenInNewTab: onOpenCurrentInNewTab,
                       onDownloadAll: onDownloadCurrent,
                       downloadingAll,
                       readOnly,
@@ -704,6 +725,7 @@ export function DriveExplorer({
                               rootLabel={rootLabel}
                               isFile={!selectedIsFolder}
                               onNavigate={select}
+                              crumbs={crumbs}
                           />
                           <DrivePartialError {...headerProps} />
                       </>
@@ -734,6 +756,7 @@ export function DriveExplorer({
                 actions={fileActions}
                 onCopyPath={onCopyCurrentPath}
                 onCopyLink={onCopyCurrentLink}
+                onOpenInNewTab={onOpenCurrentInNewTab}
                 onDownload={onDownloadCurrent}
             />
         ) : (
@@ -756,6 +779,7 @@ export function DriveExplorer({
                 previewKind={selectedKind === "html" && !htmlRunning ? undefined : selectedKind}
                 onCopyPath={onCopyCurrentPath}
                 onCopyLink={onCopyCurrentLink}
+                onOpenInNewTab={onOpenCurrentInNewTab}
                 onDownload={onDownloadCurrent}
                 readOnly={readOnly}
                 phone={phoneRowParts}
