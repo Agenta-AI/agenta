@@ -5,7 +5,8 @@ first denial wins:
 
 1. Eligibility: the principal record is active and not expired, it belongs to the
    requested project, and its role user is a member there (`principal_inactive`,
-   `not_member`).
+   `not_member`). A service account is a member of its own project only, with the role
+   its record holds: no membership read and no shortcut.
 2. Restrictions, when an authority is given: the authority names the same principal and
    project, and carries no agent restriction (unsupported in M2)
    (`restricted_by_authority`).
@@ -59,7 +60,7 @@ from oss.src.core.access.types import (
     InvalidRoleRequirement,
     RoleNotOffered,
 )
-from oss.src.core.memberships.dtos import ProjectMembership
+from oss.src.core.memberships.dtos import MembershipSource, ProjectMembership
 from oss.src.core.memberships.service import MembershipsService
 from oss.src.utils.env import env
 from oss.src.utils.logging import get_module_logger
@@ -407,6 +408,10 @@ class AccessService:
                     PrincipalRef(kind=PrincipalKind.INSTALLATION, id=binding_id)
                     for binding_id in snapshot.binding_ids
                 ),
+                *(
+                    PrincipalRef(kind=PrincipalKind.SERVICE_ACCOUNT, id=account_id)
+                    for account_id in snapshot.service_account_ids
+                ),
             ]
         )
         if snapshot.project_ids:
@@ -419,8 +424,9 @@ class AccessService:
             )
 
     async def acting_user_id(self, *, authority: RunAuthority) -> Optional[UUID]:
-        """The user a run acts as: its human, its API key's creator, or its
-        installation's linked user (else the binding creator). Read from the cached
+        """The user a run acts as: its human, its API key's creator, its
+        installation's linked user (else the binding creator), or the service account
+        itself (an actor id, not a user). Read from the cached
         principal record, never from a request or command field. `None` when the
         principal is not active."""
 
@@ -484,6 +490,11 @@ class AccessService:
         if record.project_id is not None and record.project_id != project_id:
             return None, DecisionReason.NOT_MEMBER, record.acting_user_id
 
+        if record.role is not None:
+            return self._service_account_membership(
+                authority=authority, record=record, project_id=project_id
+            )
+
         role_user_id = record.acting_user_id
         if (
             authority is not None
@@ -509,6 +520,33 @@ class AccessService:
             return None, DecisionReason.NOT_MEMBER, role_user_id
         return membership, None, role_user_id
 
+    @staticmethod
+    def _service_account_membership(
+        *,
+        authority: Optional[RunAuthority],
+        record,
+        project_id: UUID,
+    ) -> tuple[Optional[ProjectMembership], Optional[DecisionReason], Optional[UUID]]:
+        """A service account (or a stored key reference to one) is a member of its own
+        project with its stored role. It is never the organization owner."""
+
+        if record.project_id != project_id or record.organization_id is None:
+            return None, DecisionReason.NOT_MEMBER, record.acting_user_id
+        if (
+            authority is not None
+            and authority.organization_id != record.organization_id
+        ):
+            return None, DecisionReason.NOT_MEMBER, record.acting_user_id
+        membership = ProjectMembership(
+            project_id=project_id,
+            user_id=record.acting_user_id,
+            organization_id=record.organization_id,
+            role=record.role,
+            source=MembershipSource.PROJECT,
+            is_organization_owner=False,
+        )
+        return membership, None, record.acting_user_id
+
     # -- reads: one Redis round trip per request on warm caches -------------------------
 
     @staticmethod
@@ -522,6 +560,8 @@ class AccessService:
 
         if principal.kind == PrincipalKind.HUMAN:
             return principal.id
+        if principal.kind == PrincipalKind.SERVICE_ACCOUNT:
+            return None
         if (
             authority is not None
             and principal.kind == PrincipalKind.INSTALLATION

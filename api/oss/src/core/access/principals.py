@@ -158,7 +158,9 @@ def child_envelope(*, parent: RunEnvelope) -> RunEnvelope:
     )
 
 
-_PERSON_CREDENTIAL_KINDS = (
+# The request credentials whose answer may approve: a browser session and every API key
+# (personal or service). A service key is not a person, hence the name.
+_ANSWERING_CREDENTIAL_KINDS = (
     RequestCredentialKind.BEARER_SESSION,
     RequestCredentialKind.API_KEY,
 )
@@ -187,7 +189,7 @@ def approval_from_request(
         user_id=user_id,
         external_key=external_key,
         is_run_credential=(
-            not is_channel_answer and credential_kind not in _PERSON_CREDENTIAL_KINDS
+            not is_channel_answer and credential_kind not in _ANSWERING_CREDENTIAL_KINDS
         ),
     )
 

@@ -24,12 +24,36 @@ def map_user_dbe_to_principal_record(row) -> PrincipalRecord:
 
 
 def map_api_key_dbe_to_principal_record(row) -> PrincipalRecord:
+    """A stored `(api_key, K)` reference. A service key acts as its service account; a
+    key with no account (a personal key) acts as its creator."""
+
+    if row.service_account_id is not None:
+        return PrincipalRecord(
+            principal=PrincipalRef(kind=PrincipalKind.API_KEY, id=row.id),
+            project_id=row.project_id,
+            acting_user_id=row.service_account_id,
+            is_active=bool(row.account_live),
+            expires_at=row.expiration_date,
+            role=row.account_role,
+            organization_id=row.organization_id,
+        )
     return PrincipalRecord(
         principal=PrincipalRef(kind=PrincipalKind.API_KEY, id=row.id),
         project_id=row.project_id,
         acting_user_id=row.created_by_id,
         is_active=bool(row.created_by_id is not None and row.creator_exists),
         expires_at=row.expiration_date,
+    )
+
+
+def map_service_account_dbe_to_principal_record(row) -> PrincipalRecord:
+    return PrincipalRecord(
+        principal=PrincipalRef(kind=PrincipalKind.SERVICE_ACCOUNT, id=row.id),
+        project_id=row.project_id,
+        acting_user_id=row.id,
+        is_active=bool(row.account_live),
+        role=row.role,
+        organization_id=row.organization_id,
     )
 
 

@@ -2,8 +2,8 @@
 
 Two checks, in this order:
 
-- Person: the caller's principal is a human, the request carries no run envelope, and
-  the request has an organization. No role, admin, API key or run credential reaches a
+- Person: the caller is a human signed in with a browser session (no API key, also a
+  personal one, and no run credential), and the request has an organization. No role, admin, API key or run credential reaches a
   person's accounts. Otherwise `403`, code `user_required`.
 - Switch: the deployment switch `AGENTA_ACCESS_PERSONAL_ACCOUNTS_ENABLED` is on.
   Otherwise `403`, code `personal_accounts_disabled`, for reads too, so the screens can
@@ -15,8 +15,10 @@ from uuid import UUID
 
 from fastapi import HTTPException, Request, status
 
+from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
+
 from oss.src.core.access.context import get_request_access
-from oss.src.core.access.dtos import PrincipalKind
+from oss.src.core.access.dtos import PrincipalKind, RequestCredentialKind
 from oss.src.core.account_choices.policy import (
     PersonalAccountsDisabled,
     personal_accounts_enabled,
@@ -32,6 +34,7 @@ def signed_in_person(request: Request) -> Optional[Tuple[UUID, UUID]]:
     organization_id = getattr(request.state, "organization_id", None)
     if (
         access is None
+        or access.credential_kind != RequestCredentialKind.BEARER_SESSION
         or access.principal.kind != PrincipalKind.HUMAN
         or access.envelope is not None
         or not organization_id
@@ -58,3 +61,12 @@ def require_person(request: Request) -> Tuple[UUID, UUID]:
             detail={"code": error.code, "message": error.message},
         )
     return person
+
+
+def refuse_service_account(request: Request) -> None:
+    """Routes for a person (their profile, their personal keys, service account
+    management) refuse a service key with 403."""
+
+    principal = getattr(request.state, "principal", None)
+    if principal is None or principal.kind == PrincipalKind.SERVICE_ACCOUNT:
+        raise FORBIDDEN_EXCEPTION

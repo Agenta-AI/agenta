@@ -10,6 +10,7 @@ from jwt import encode
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+import oss.src.core.access.api_keys as api_keys_module
 import oss.src.core.memberships.service as memberships_module
 from oss.src.core.access.context import get_request_access
 from oss.src.core.access.dtos import (
@@ -49,7 +50,7 @@ def _request(path="/projects/", headers=None) -> Request:
 
 @pytest.fixture
 def cache(monkeypatch):
-    fake = FakeCache().install(monkeypatch, auth, memberships_module)
+    fake = FakeCache().install(monkeypatch, auth, memberships_module, api_keys_module)
     monkeypatch.setattr(auth, "_SECRET_KEY", SECRET_KEY)
     return fake
 
@@ -168,7 +169,7 @@ async def test_cached_bearer_state_without_principal_is_a_miss(bearer_world, cac
 # -- ApiKey -------------------------------------------------------------------------
 
 
-def _api_key_world(monkeypatch, *, user):
+def _api_key_world(monkeypatch, *, user, service_account_id=None, expires_at=None):
     key_id, project_id, organization_id = uuid4(), uuid4(), uuid4()
     calls = []
 
@@ -178,6 +179,8 @@ def _api_key_world(monkeypatch, *, user):
             id=key_id,
             project_id=project_id,
             created_by_id=uuid4() if user is None else user,
+            service_account_id=service_account_id,
+            expiration_date=expires_at,
             user=None if user is None else SimpleNamespace(email="k@test.agenta.ai"),
         )
 
@@ -198,16 +201,15 @@ def _api_key_world(monkeypatch, *, user):
     )
 
 
-async def test_api_key_sets_principal_and_creator_user_id(monkeypatch, cache):
+async def test_personal_key_acts_as_its_user(monkeypatch, cache):
     creator = uuid4()
     world = _api_key_world(monkeypatch, user=creator)
     request = _request()
     await auth.verify_apikey_token(request=request, apikey_token="k.secret")
 
     assert request.state.user_id == str(creator)
-    assert request.state.principal == PrincipalRef(
-        kind=PrincipalKind.API_KEY, id=world.key_id
-    )
+    assert request.state.user_email == "k@test.agenta.ai"
+    assert request.state.principal == PrincipalRef(kind=PrincipalKind.HUMAN, id=creator)
     assert request.state.api_key_id == str(world.key_id)
     assert request.state.credential_kind == RequestCredentialKind.API_KEY
     assert request.state.authority.project_id == world.project_id
@@ -216,40 +218,110 @@ async def test_api_key_sets_principal_and_creator_user_id(monkeypatch, cache):
     again = _request()
     await auth.verify_apikey_token(request=again, apikey_token="k.secret")
     assert again.state.principal == request.state.principal
+    assert again.state.api_key_id == str(world.key_id)
     assert world.calls == ["k.secret"]
 
 
-async def test_cached_api_key_state_without_principal_is_a_miss(monkeypatch, cache):
+async def test_service_key_acts_as_its_account(monkeypatch, cache):
+    creator, account = uuid4(), uuid4()
+    world = _api_key_world(monkeypatch, user=creator, service_account_id=account)
+    request = _request()
+    await auth.verify_apikey_token(request=request, apikey_token="k.secret")
+
+    assert request.state.user_id == str(account)
+    assert request.state.user_email is None
+    assert request.state.principal == PrincipalRef(
+        kind=PrincipalKind.SERVICE_ACCOUNT, id=account
+    )
+    assert request.state.api_key_id == str(world.key_id)
+    # No record in the memo: the decision reads the account's record.
+    assert getattr(request.state, "principal_record", None) is None
+
+
+async def test_service_key_works_when_its_creator_is_gone(monkeypatch, cache):
+    account = uuid4()
+    _api_key_world(monkeypatch, user=None, service_account_id=account)
+    request = _request()
+    await auth.verify_apikey_token(request=request, apikey_token="k.secret")
+    assert request.state.principal.id == account
+
+
+async def test_key_state_is_cached_under_the_stored_hash(monkeypatch, cache):
+    from oss.src.core.access.api_keys import (
+        API_KEY_STATE_NAMESPACE,
+        api_key_state_cache_key,
+        hashed_key_of_token,
+        invalidate_api_key_states,
+    )
+    from oss.src.utils import caching
+
     world = _api_key_world(monkeypatch, user=uuid4())
     await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
-    [name] = cache.names("verify_apikey_token")
+    hashed = hashed_key_of_token("k.secret")
+    name = caching._pack(
+        namespace=API_KEY_STATE_NAMESPACE, key=api_key_state_cache_key(hashed)
+    )
+    assert name in cache.store
+    # The old namespace keyed by the raw token is not written any more.
+    assert cache.names("verify_apikey_token") == []
+
+    # A key delete clears it: the next request reads the key again.
+    await invalidate_api_key_states(hashed_keys=[hashed])
+    assert name not in cache.store
+    await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
+    assert len(world.calls) == 2
+
+
+async def test_cached_state_of_an_expired_key_is_refused(monkeypatch, cache):
+    from oss.src.utils.exceptions import UnauthorizedException
+
+    soon = datetime.now(timezone.utc) + timedelta(seconds=1)
+    _api_key_world(monkeypatch, user=uuid4(), expires_at=soon)
+    await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
+
+    monkeypatch.setattr(
+        auth,
+        "_api_key_expired",
+        lambda expires_at: expires_at is not None,
+    )
+    with pytest.raises(UnauthorizedException):
+        await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
+
+
+async def test_cached_api_key_state_without_principal_is_a_miss(monkeypatch, cache):
+    from oss.src.core.access.api_keys import (
+        API_KEY_STATE_NAMESPACE,
+    )
+
+    creator = uuid4()
+    world = _api_key_world(monkeypatch, user=creator)
+    await auth.verify_apikey_token(request=_request(), apikey_token="k.secret")
+    [name] = cache.names(API_KEY_STATE_NAMESPACE)
     from oss.src.utils import caching
 
     old = caching._deserialize(cache.store[name])
     old.pop("principal")
-    old.pop("api_key_id")
     cache.store[name] = caching._serialize(old)
 
     again = _request()
     await auth.verify_apikey_token(request=again, apikey_token="k.secret")
-    assert again.state.principal.id == world.key_id
+    assert again.state.principal.id == creator
     assert len(world.calls) == 2
 
 
-async def test_a_cold_api_key_request_reuses_the_key_row_for_its_decision(
+async def test_a_cold_personal_key_request_reuses_the_user_row_for_its_decision(
     monkeypatch, cache
 ):
-    """DB load M2-2: the key row authentication just read becomes the principal
-    record of this request, so a cold decision does not read `api_keys` again."""
+    """DB load M2-2: the creator row authentication just read becomes the principal
+    record of this request, so a cold decision does not read `users` again."""
 
     creator = uuid4()
-    world = _api_key_world(monkeypatch, user=creator)
+    _api_key_world(monkeypatch, user=creator)
     request = _request()
     await auth.verify_apikey_token(request=request, apikey_token="k.secret")
 
     record = request.state.principal_record
-    assert record.principal == PrincipalRef(kind=PrincipalKind.API_KEY, id=world.key_id)
-    assert record.project_id == world.project_id
+    assert record.principal == PrincipalRef(kind=PrincipalKind.HUMAN, id=creator)
     assert record.acting_user_id == creator
     assert record.is_active is True
 
@@ -257,6 +329,8 @@ async def test_a_cold_api_key_request_reuses_the_key_row_for_its_decision(
 async def test_api_key_whose_creator_is_missing_fails_as_today(monkeypatch, cache):
     """Today (measured on an M1 stack): 401
     {"detail": {"message": "Unauthorized"}} on every request, nothing cached."""
+
+    from oss.src.core.access.api_keys import API_KEY_STATE_NAMESPACE
 
     _api_key_world(monkeypatch, user=None)
 
@@ -269,7 +343,7 @@ async def test_api_key_whose_creator_is_missing_fails_as_today(monkeypatch, cach
         )
         assert response.status_code == 401
         assert response.body == b'{"detail":{"message":"Unauthorized"}}'
-    assert cache.names("verify_apikey_token") == []
+    assert cache.names(API_KEY_STATE_NAMESPACE) == []
 
 
 # -- Secret -------------------------------------------------------------------------
@@ -336,7 +410,7 @@ async def test_secret_with_bad_claims_is_invalid_token(case, cache):
     envelope = make_envelope(project_id=project_id, organization_id=organization_id)
     claims = envelope_to_claims(envelope=envelope)
     if case == "unknown_kind":
-        claims["principal"]["kind"] = "service_account"
+        claims["principal"]["kind"] = "robot"
         token = _secret(
             project_id=project_id, organization_id=organization_id, extra=claims
         )
@@ -395,13 +469,24 @@ async def test_request_run_envelope_for_each_credential(
     assert web.context.origin == RunOrigin.WEB
     assert web.sender.user_id == bearer_world.user
 
-    world = _api_key_world(monkeypatch, user=uuid4())
+    creator = uuid4()
+    world = _api_key_world(monkeypatch, user=creator)
     request = _request()
     await auth.verify_apikey_token(request=request, apikey_token="k.secret")
     api = auth.request_run_envelope(request)
     assert api.context.origin == RunOrigin.API
     assert api.context.origin_id == str(world.key_id)
-    assert api.sender is None
+    # A personal key: the user is the sender, so the user owns what it creates.
+    assert api.sender.user_id == creator
+
+    account = uuid4()
+    world = _api_key_world(monkeypatch, user=uuid4(), service_account_id=account)
+    request = _request()
+    await auth.verify_apikey_token(request=request, apikey_token="k2.secret")
+    service = auth.request_run_envelope(request)
+    assert service.authority.principal.kind == PrincipalKind.SERVICE_ACCOUNT
+    assert service.context.origin_id == str(world.key_id)
+    assert service.sender is None
 
     project_id, organization_id = uuid4(), uuid4()
     envelope = make_envelope(project_id=project_id, organization_id=organization_id)

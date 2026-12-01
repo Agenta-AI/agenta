@@ -15,6 +15,7 @@ from uuid import UUID
 
 from oss.src.utils.logging import get_module_logger
 from oss.src.core.memberships.service import invalidate_access_caches
+from oss.src.core.access.api_keys import invalidate_api_key_states
 from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
 from oss.src.core.access.service import (
     invalidate_principals_after_write,
@@ -1931,6 +1932,7 @@ class PlatformAdminAccountsService:
             raise AdminApiKeyNotFoundError(api_key_id)
 
         await _db_delete_api_key(kid)
+        await invalidate_api_key_states(hashed_keys=[getattr(key, "hashed_key", None)])
         await invalidate_principals_after_write(
             principals=[PrincipalRef(kind=PrincipalKind.API_KEY, id=kid)],
             source="accounts.delete_api_key",

@@ -23,6 +23,7 @@ from oss.src.core.accounts.errors import (
 
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.permissions.service import check_action_access
+from oss.src.apis.fastapi.shared.personal import refuse_service_account
 
 
 router = APIRouter()
@@ -32,6 +33,7 @@ _accounts_service = PlatformAdminAccountsService()
 
 @router.get("/", operation_id="fetch_user_profile")
 async def user_profile(request: Request):
+    refuse_service_account(request)
     cache_key = {}
 
     user = await get_cache(
@@ -78,6 +80,7 @@ async def user_profile(request: Request):
 
 @router.put("/username", operation_id="update_user_username")
 async def update_user_username(request: Request, payload: UserUpdate):
+    refuse_service_account(request)
     username = (payload.username or "").strip()
     if not username:
         raise HTTPException(status_code=400, detail="Username is required.")
@@ -114,6 +117,7 @@ async def delete_user_account(request: Request):
     rejected: this is an irreversible destructive action, so a leaked or embedded
     integration key must not be enough to delete the owning account.
     """
+    refuse_service_account(request)
     if not await is_interactive_session(request):
         raise HTTPException(
             status_code=403,
@@ -151,6 +155,7 @@ async def delete_user_account(request: Request):
 
 @router.post("/reset-password", operation_id="reset_user_password")
 async def reset_user_password(request: Request, user_id: str):
+    refuse_service_account(request)
     has_permission = await check_action_access(
         user_uid=request.state.user_id,
         project_id=request.state.project_id,

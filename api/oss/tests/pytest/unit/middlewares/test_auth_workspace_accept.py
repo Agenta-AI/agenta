@@ -402,6 +402,8 @@ async def test_apikey_project_without_workspace_answers_the_organization_id(
             id=key_id,
             project_id=world.no_workspace.project_id,
             created_by_id=world.user,
+            service_account_id=None,
+            expiration_date=None,
             user=SimpleNamespace(email="member@test.agenta.ai"),
         )
 
@@ -411,7 +413,7 @@ async def test_apikey_project_without_workspace_answers_the_organization_id(
     monkeypatch.setattr(auth.api_key_service, "use_api_key", _use_api_key)
     monkeypatch.setattr(auth, "get_cache", _no_cache)
     request = _request()
-    await auth.verify_apikey_token(request=request, apikey_token="key")
+    await auth.verify_apikey_token(request=request, apikey_token="k.key")
     assert request.state.workspace_id == str(world.organization_id)
     assert request.state.organization_id == str(world.organization_id)
 

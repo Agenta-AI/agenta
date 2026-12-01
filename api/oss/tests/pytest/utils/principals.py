@@ -123,6 +123,43 @@ class InMemoryPrincipalsDAO(PrincipalsDAOInterface):
         )
         return ref
 
+    def service_account(
+        self,
+        *,
+        project_id: UUID,
+        organization_id: UUID,
+        role: str,
+        is_active: bool = True,
+        service_account_id: Optional[UUID] = None,
+    ) -> PrincipalRef:
+        ref = PrincipalRef(
+            kind=PrincipalKind.SERVICE_ACCOUNT, id=service_account_id or uuid4()
+        )
+        self.add(
+            PrincipalRecord(
+                principal=ref,
+                project_id=project_id,
+                acting_user_id=ref.id,
+                is_active=is_active,
+                role=role,
+                organization_id=organization_id,
+            )
+        )
+        return ref
+
+    def service_key_reference(
+        self,
+        *,
+        account: PrincipalRecord,
+        key_id: Optional[UUID] = None,
+    ) -> PrincipalRef:
+        """A stored `(api_key, K)` reference to a key of a service account, as
+        `PrincipalsDAO` maps it."""
+
+        ref = PrincipalRef(kind=PrincipalKind.API_KEY, id=key_id or uuid4())
+        self.add(account.model_copy(update={"principal": ref}))
+        return ref
+
     def installation(
         self,
         *,

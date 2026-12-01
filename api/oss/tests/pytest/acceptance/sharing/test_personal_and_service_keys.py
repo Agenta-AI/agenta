@@ -1,0 +1,335 @@
+"""Personal API keys and service accounts (`service-identity`), against a running API.
+
+A personal key acts as its user: the user's role, private reads, and ownership of what
+it creates. A service key acts as its service account: the account's role, no private
+reads, nothing owned. Only a person manages service accounts. In EE the module runs in
+an organization with the RBAC entitlement and in one without.
+"""
+
+from uuid import uuid4
+
+import pytest
+
+from oss.tests.pytest.acceptance.sharing.support import (
+    NOT_FOUND_BODY,
+    Caller,
+    create_header,
+    fetch_sharing,
+    listed_agents,
+    listed_sessions,
+    new_agent,
+    new_session_id,
+    readd_member,
+    remove_member,
+    service_key,
+)
+from oss.tests.pytest.acceptance.triggers.test_triggers_schedules import (
+    _schedule_payload,
+)
+
+pytestmark = [
+    pytest.mark.acceptance,
+    pytest.mark.integration,
+    pytest.mark.xdist_group("sharing_service_identity"),
+]
+
+
+def _edit_call(caller):
+    """A call that needs an edit permission (`EDIT_WORKFLOWS`)."""
+
+    return caller(
+        "POST",
+        "/workflows/",
+        json={
+            "workflow": {
+                "slug": f"si-{uuid4().hex[:10]}",
+                "name": "service identity",
+                "visibility": "project",
+            }
+        },
+    )
+
+
+def _read_call(caller):
+    return caller("POST", "/workflows/query", json={})
+
+
+def _account_role(cast):
+    # The role every plan offers below admin: `member` without the RBAC entitlement.
+    return "editor" if cast.rbac else "member"
+
+
+def _service_account(cast, *, role, manager="dana"):
+    caller = service_key(cast.people[manager].bearer, role=role)
+    return caller, caller.user_id
+
+
+# -- personal keys -----------------------------------------------------------------------
+
+
+def test_personal_key_acts_with_its_users_role(sharing_cast):
+    assert _edit_call(sharing_cast.people["alice"].key).status_code == 200
+    # Carol is a viewer: her personal key is one too.
+    carol_key = sharing_cast.people["carol"].key
+    assert _read_call(carol_key).status_code == 200
+    assert _edit_call(carol_key).status_code == 403
+
+
+def test_viewer_creates_a_personal_key(sharing_cast):
+    carol = sharing_cast["carol"]
+
+    created = carol("POST", "/keys/")
+    assert created.status_code == 200, created.text
+    carol_new_key = Caller(
+        api_url=carol.api_url,
+        credentials=f"ApiKey {created.json()}",
+        project_id=carol.project_id,
+        user_id=carol.user_id,
+    )
+    assert _read_call(carol_new_key).status_code == 200
+    assert _edit_call(carol_new_key).status_code == 403
+
+    prefix = created.json().split(".", 1)[0]
+    assert prefix in {key["prefix"] for key in carol("GET", "/keys/").json()}
+    assert carol("DELETE", f"/keys/{prefix}").status_code == 200
+    assert _read_call(carol_new_key).status_code in (401, 403)
+
+
+def test_removed_user_is_refused(sharing_cast):
+    bob_key = sharing_cast.people["bob"].key
+    assert _read_call(bob_key).status_code == 200
+    remove_member(sharing_cast, "bob")
+    try:
+        assert _read_call(bob_key).status_code == 403
+    finally:
+        readd_member(sharing_cast, "bob")
+    assert _read_call(bob_key).status_code == 200
+
+
+def test_personal_key_lists_its_users_private_agent(sharing_cast):
+    alice = sharing_cast["alice"]
+    agent = new_agent(alice)
+    assert agent["access"]["visibility"] == "private"
+
+    assert agent["id"] in listed_agents(sharing_cast.alice_key)
+    assert agent["id"] not in listed_agents(sharing_cast.people["bob"].key)
+
+
+def test_personal_key_lists_its_users_private_session(sharing_cast):
+    alice = sharing_cast["alice"]
+    session_id = new_session_id()
+    assert create_header(alice, session_id).status_code == 200
+
+    assert session_id in listed_sessions(sharing_cast.alice_key)
+
+
+def test_personal_key_does_not_read_someone_elses_private_session(sharing_cast):
+    bob = sharing_cast["bob"]
+    session_id = new_session_id()
+    assert create_header(bob, session_id).status_code == 200
+
+    assert session_id not in listed_sessions(sharing_cast.alice_key)
+    assert fetch_sharing(sharing_cast.alice_key, session_id).json() == NOT_FOUND_BODY
+
+
+def test_schedule_made_with_a_personal_key_runs_as_the_user(sharing_cast):
+    alice_key = sharing_cast.alice_key
+
+    response = alice_key("POST", "/triggers/schedules/", json=_schedule_payload())
+    assert response.status_code == 200, response.text
+    schedule = response.json()["schedule"]
+    assert schedule["principal"] == {"kind": "human", "id": alice_key.user_id}
+    alice_key("DELETE", f"/triggers/schedules/{schedule['id']}")
+
+
+def test_organization_route_refuses_every_key(sharing_cast):
+    service, _ = _service_account(sharing_cast, role="admin")
+    for caller in (sharing_cast.people["owner"].key, service):
+        response = caller("GET", "/secrets/", params={"scope": "organization"})
+        assert response.status_code == 403, response.text
+
+
+# -- service keys ------------------------------------------------------------------------
+
+
+def test_service_key_creates_ownerless_project_items(sharing_cast):
+    service, _ = _service_account(sharing_cast, role="admin")
+
+    agent = new_agent(service)
+
+    assert agent["access"]["visibility"] == "project"
+    assert agent["access"].get("owner_user_id") is None
+    assert agent["id"] in listed_agents(sharing_cast["bob"])
+    # It does not read the private agents of the person who made it.
+    private = new_agent(sharing_cast["dana"])
+    assert private["id"] not in listed_agents(service)
+
+
+def test_service_key_acts_with_its_accounts_role(sharing_cast):
+    dana = sharing_cast["dana"]
+    service, account_id = _service_account(
+        sharing_cast, role=_account_role(sharing_cast)
+    )
+    assert _edit_call(service).status_code == 200
+
+    if sharing_cast.rbac:
+        response = dana(
+            "PUT",
+            f"/service-accounts/{account_id}",
+            json={"service_account": {"name": "ci", "role": "viewer"}},
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["service_account"]["role"] == "viewer"
+        assert _read_call(service).status_code == 200
+        assert _edit_call(service).status_code == 403
+
+
+def test_service_key_cannot_manage_keys_or_accounts(sharing_cast):
+    service, account_id = _service_account(sharing_cast, role="admin")
+
+    assert service("POST", "/keys/").status_code == 403
+    assert service("GET", "/keys/").status_code == 403
+    assert service("POST", f"/service-accounts/{account_id}/keys/").status_code == 403
+    assert service("POST", "/service-accounts/query").status_code == 403
+    assert service("GET", "/profile").status_code == 403
+
+
+def test_service_key_survives_its_creator_leaving(sharing_cast):
+    # Dana makes the account and its key, then leaves the organization.
+    service = service_key(sharing_cast["dana"], role="admin")
+    assert _read_call(service).status_code == 200
+
+    remove_member(sharing_cast, "dana")
+    try:
+        assert _read_call(service).status_code == 200
+        assert _edit_call(service).status_code == 200
+    finally:
+        readd_member(sharing_cast, "dana")
+
+
+def test_key_rotation_keeps_the_schedule(sharing_cast):
+    dana = sharing_cast["dana"]
+    first = service_key(dana, role="admin")
+    account_id = first.user_id
+
+    response = first("POST", "/triggers/schedules/", json=_schedule_payload())
+    assert response.status_code == 200, response.text
+    schedule = response.json()["schedule"]
+    assert schedule["principal"] == {"kind": "service_account", "id": account_id}
+
+    second = dana("POST", f"/service-accounts/{account_id}/keys/")
+    assert second.status_code == 200, second.text
+    assert (
+        dana(
+            "DELETE", f"/service-accounts/{account_id}/keys/{first.key_id}"
+        ).status_code
+        == 200
+    )
+    assert _read_call(first).status_code in (401, 403)
+
+    rotated = Caller(
+        api_url=dana.api_url,
+        credentials="ApiKey " + second.json()["value"],
+        project_id=dana.project_id,
+        user_id=account_id,
+    )
+    fetched = rotated("GET", f"/triggers/schedules/{schedule['id']}")
+    assert fetched.status_code == 200, fetched.text
+    assert fetched.json()["schedule"]["principal"] == schedule["principal"]
+    assert fetched.json()["schedule"]["flags"].get("is_active", True) is not False
+    rotated("DELETE", f"/triggers/schedules/{schedule['id']}")
+
+
+# -- management --------------------------------------------------------------------------
+
+
+def test_viewer_reads_and_cannot_manage(sharing_cast):
+    _, account_id = _service_account(sharing_cast, role="admin")
+    carol = sharing_cast["carol"]
+
+    listed = carol("POST", "/service-accounts/query")
+    assert listed.status_code == 200, listed.text
+    [item] = [a for a in listed.json()["service_accounts"] if a["id"] == account_id]
+    assert item["key_count"] == 1
+    keys = carol("GET", f"/service-accounts/{account_id}/keys/")
+    assert keys.status_code == 200, keys.text
+    assert [set(k) & {"value", "hashed_key"} for k in keys.json()["api_keys"]] == [
+        set()
+    ]
+    assert "value" not in listed.text
+
+    assert (
+        carol(
+            "POST",
+            "/service-accounts/",
+            json={"service_account": {"name": "x", "role": "admin"}},
+        ).status_code
+        == 403
+    )
+    assert carol("POST", f"/service-accounts/{account_id}/keys/").status_code == 403
+    assert carol("DELETE", f"/service-accounts/{account_id}").status_code == 403
+
+
+def test_editor_cannot_create(sharing_cast):
+    response = sharing_cast["bob"](
+        "POST",
+        "/service-accounts/",
+        json={"service_account": {"name": "x", "role": "admin"}},
+    )
+    assert response.status_code == 403
+
+
+def test_owner_role_is_refused(sharing_cast):
+    response = sharing_cast["dana"](
+        "POST",
+        "/service-accounts/",
+        json={"service_account": {"name": "x", "role": "owner"}},
+    )
+    assert response.status_code == 400, response.text
+
+
+def test_delete_revokes_every_key(sharing_cast):
+    dana = sharing_cast["dana"]
+    first = service_key(dana, role="admin")
+    account_id = first.user_id
+    second = dana("POST", f"/service-accounts/{account_id}/keys/")
+    assert second.status_code == 200
+    second_caller = Caller(
+        api_url=dana.api_url,
+        credentials="ApiKey " + second.json()["value"],
+        project_id=dana.project_id,
+        user_id=account_id,
+    )
+    assert _read_call(first).status_code == 200
+    assert _read_call(second_caller).status_code == 200
+
+    response = dana("DELETE", f"/service-accounts/{account_id}")
+    assert response.status_code == 200, response.text
+
+    assert _read_call(first).status_code in (401, 403)
+    assert _read_call(second_caller).status_code in (401, 403)
+    assert dana("GET", f"/service-accounts/{account_id}").status_code == 404
+    assert account_id not in {
+        a["id"]
+        for a in dana("POST", "/service-accounts/query").json()["service_accounts"]
+    }
+
+
+def test_personal_key_manages_service_accounts(sharing_cast):
+    dana_key = sharing_cast.people["dana"].key
+    response = dana_key(
+        "POST",
+        "/service-accounts/",
+        json={"service_account": {"name": "by key", "role": "admin"}},
+    )
+    assert response.status_code == 200, response.text
+
+
+def test_service_keys_are_not_personal_keys(sharing_cast):
+    dana = sharing_cast["dana"]
+    service = service_key(dana, role="admin")
+    prefixes = {key["prefix"] for key in dana("GET", "/keys/").json()}
+    service_prefix = service.credentials.split(" ", 1)[1].split(".", 1)[0]
+
+    assert service_prefix not in prefixes
+    assert dana("DELETE", f"/keys/{service_prefix}").status_code == 404

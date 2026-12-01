@@ -177,6 +177,29 @@ def project_key(admin_api, *, project_id, user_id):
     )
 
 
+def service_key(manager: "Caller", *, role="admin", name="ci") -> "Caller":
+    """A service account of the manager's project with one key: a caller that acts as
+    the account. `user_id` is the account id (the request's actor id)."""
+
+    response = manager(
+        "POST",
+        "/service-accounts/",
+        json={"service_account": {"name": name, "role": role}},
+    )
+    assert response.status_code == 200, response.text
+    account_id = response.json()["service_account"]["id"]
+    response = manager("POST", f"/service-accounts/{account_id}/keys/")
+    assert response.status_code == 200, response.text
+    caller = Caller(
+        api_url=manager.api_url,
+        credentials="ApiKey " + response.json()["value"],
+        project_id=manager.project_id,
+        user_id=account_id,
+    )
+    caller.key_id = response.json()["api_key"]["id"]
+    return caller
+
+
 def bearer(api_url, *, email, password):
     response = requests.post(
         f"{api_url}/auth/signin",

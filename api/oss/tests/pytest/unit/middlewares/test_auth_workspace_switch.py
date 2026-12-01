@@ -184,6 +184,8 @@ async def _apikey(world, monkeypatch, *, cached=None):
             id=key_id,
             project_id=world.project.project_id,
             created_by_id=world.user,
+            service_account_id=None,
+            expiration_date=None,
             user=SimpleNamespace(email="member@test.agenta.ai"),
         )
 
@@ -199,7 +201,7 @@ async def _apikey(world, monkeypatch, *, cached=None):
     monkeypatch.setattr(auth, "get_cache", _get)
     monkeypatch.setattr(auth, "set_cache", _set)
     request = _request()
-    await auth.verify_apikey_token(request=request, apikey_token="key")
+    await auth.verify_apikey_token(request=request, apikey_token="k.key")
     return request.state, stored.get("value")
 
 

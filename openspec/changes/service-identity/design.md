@@ -215,6 +215,18 @@ Routes, under the standard shapes (`api/AGENTS.md`): `POST /service-accounts/` (
 - **"Owner".** In this change, "owner" is the role `owner` or the sharing owner of an item. The principal that a key acts as is "the key's principal", never its owner.
 - **"Account".** A service account is not a `core/accounts` account (the platform accounts of users) and not an M7 personal account. Its domain folder is `service_accounts`. In docs, the Vertex AI credential is always written "Google Cloud service account".
 
+### Implementation notes (code on `release/v0.132.1`)
+
+The design was written against main `29b9e6f994`. The build on `release/v0.132.1` found these differences and added these details:
+
+- `apis/fastapi/shared/personal.py` `signed_in_person` (the person's own accounts and approval choices) tested only for a human principal with no envelope. A personal key has a human principal, so the check now also needs `credential_kind = bearer_session`, as its docstring already said ("No role, admin, API key or run credential reaches a person's accounts").
+- The middleware cached a key's state by the raw token. The principal of a personal key (the user) and of a service key (the account) stays active after a key delete, so the cached state was the only thing left to revoke. It is now cached under the key's stored hash (`core/access/api_keys.py`, namespace `verify_api_key`), and every key delete (the `/keys/` route, the admin accounts route, the service-account routes) clears it. The cached state also carries `expires_at`, checked on a cache hit.
+- `PrincipalRecord` gains `organization_id` next to `role` (service accounts only), so a service account's decision reads no project row. Records are cached under a new namespace (`principal_record`), because old pods refuse the new fields; invalidation also clears the previous namespace.
+- `DELETE /keys/{key_prefix}` answered 500 for an unknown prefix (the route caught `KeyError`, the service raised `NoResultFound`). It now answers 404.
+- Readers that test `kind == human` and were not in the table: `core/tools/gate.py` (builder approval choices), `core/tools/session_writes.py` (private copies), `core/sharing/admission.py`. They need no change: a personal key is its user there, as a browser session is.
+- `ee/src/apis/fastapi/billing/router.py` reads the organization owner's `users` row, not the caller's, on this base (task 3.4).
+- The service-account routes refuse a run credential too, not only a service key: an agent run never manages keys.
+
 ## Edge cases
 
 | Case | Behavior |

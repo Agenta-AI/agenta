@@ -64,7 +64,7 @@ def test_turn_attribution_maps_every_column():
 
 
 def test_unknown_principal_kind_reads_as_none():
-    assert map_principal_columns(kind="service_account", id=uuid4()) is None
+    assert map_principal_columns(kind="robot", id=uuid4()) is None
     assert map_principal_columns(kind=None, id=None) is None
 
 
