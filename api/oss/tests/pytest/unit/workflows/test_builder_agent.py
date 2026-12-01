@@ -661,6 +661,36 @@ async def test_the_four_agent_tools_resolve_for_a_run(mode):
         assert specs[op].permission == "allow", op
 
 
+@pytest.mark.asyncio
+async def test_a_builder_turn_with_the_build_kit_has_one_tool_per_name():
+    """The playground appends the build kit's client tools after the builder's own. The
+    builder's `request_secret` (with `agent`) differs from the kit's, and a turn must still
+    resolve: one tool per name, the builder's form kept."""
+    template = await _resolved_template()
+    kit = [
+        ClientToolConfig.model_validate(tool)
+        for tool in (
+            request_input_tool(),
+            request_connection_tool(),
+            request_secret_tool(with_agent=False),
+        )
+    ]
+    resolver = ToolResolver(
+        platform_resolver=AgentaPlatformToolResolver(
+            connection=PlatformConnection(
+                base_url="https://api.example/api", authorization="Access tok"
+            )
+        )
+    )
+
+    resolved = await resolver.resolve([*template.tools, *kit], session_id="s-1")
+
+    names = [spec.name for spec in resolved.tool_specs]
+    assert len(names) == len(set(names))
+    secret = next(spec for spec in resolved.tool_specs if spec.name == "request_secret")
+    assert "agent" in secret.input_schema["properties"]
+
+
 def test_learning_skill_keeps_private_content_out_of_the_shared_drive():
     skills = {skill["name"]: skill for skill in _agent()["skills"]}
     body = skills["builder-learning"]["body"]
