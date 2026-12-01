@@ -27,6 +27,7 @@ export interface TemplateLoadRequest {
     initial_message: string;
     connection_choices?: AgentaApi.TemplateLoadRequestConnectionChoicesItem[];
     visibility?: AgentaApi.Visibility | null;
+    create_only?: boolean;
 }
 
 export namespace TemplateLoadRequest {

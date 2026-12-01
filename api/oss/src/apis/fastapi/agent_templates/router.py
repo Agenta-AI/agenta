@@ -438,6 +438,7 @@ class AgentTemplatesRouter:
             revision_id=str(result.revision_id),
             session_id=result.session_id,
             replayed=result.replayed,
+            create_only=payload.create_only,
             **_source_log(payload.source),
         )
         return JSONResponse(
