@@ -1,8 +1,8 @@
 """The curated model-catalog schema, data files, and loader (design: model-catalog-schema).
 
 Locks: the three JSON data files load and validate (including the 1-5 rating range), the Pi
-overlay merges onto the generated facts without overwriting them, the Claude catalog covers exactly
-the accepted alias set, and ``capabilities.py`` publishes ``model_catalog`` ADDITIVELY next to the
+overlay merges onto the generated facts without overwriting them, each Claude tier alias records the
+model it runs, and ``capabilities.py`` publishes ``model_catalog`` ADDITIVELY next to the
 unchanged ``models`` map.
 """
 
@@ -199,12 +199,8 @@ def test_a_curated_addition_never_shadows_a_generated_entry(monkeypatch):
     assert names["gemini/only-curated"] == "Only curated"
 
 
-def test_claude_catalog_covers_exactly_the_accepted_alias_set():
-    entries = claude_model_catalog().models
-    ids = {e.id for e in entries}
-    # The catalog tracks the accepted set: every accepted alias has an entry, and nothing extra.
-    assert ids == set(CLAUDE_MODEL_ALIASES)
-    for entry in entries:
+def test_claude_catalog_entries_are_bare_anthropic_aliases():
+    for entry in claude_model_catalog().models:
         assert entry.provider == "anthropic"
         assert entry.source == "curated"
         assert "/" not in entry.id  # bare aliases, not provider-prefixed
@@ -218,6 +214,29 @@ def test_claude_catalog_uses_stable_harness_request_values():
         "opus",
         "fable",
     ]
+
+
+def test_every_claude_tier_alias_records_the_model_it_runs():
+    resolved = {e.id: e.resolved_id for e in claude_model_catalog().models}
+    assert resolved == {
+        "default": None,
+        "sonnet": "claude-sonnet-5-5",
+        "haiku": "claude-haiku-5-5",
+        "opus": "claude-opus-5-5",
+        "fable": "claude-fable-5-2",
+    }
+
+
+def test_claude_tier_alias_facts_equal_the_pi_catalog_entry_of_its_resolved_model():
+    pi_entries = {e.id: e for e in pi_model_catalog().models}
+    for entry in claude_model_catalog().models:
+        if entry.resolved_id is None:
+            continue
+        pi_entry = pi_entries[f"anthropic/{entry.resolved_id}"]
+        assert entry.name == pi_entry.name, entry.id
+        assert entry.pricing == pi_entry.pricing, entry.id
+        assert entry.context_window == pi_entry.context_window, entry.id
+        assert entry.modalities == pi_entry.modalities, entry.id
 
 
 def test_claude_catalog_labels_fable_5_2_as_the_frontier():
