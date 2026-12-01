@@ -248,14 +248,15 @@ RATE_CARD_VERSION = _version()
 
 def token_rates_for(*, provider: str, model: str, at: datetime) -> Optional[TokenRates]:
     """The billed rates for one model at the time `at`: those of the latest row that
-    starts on or before `at`'s UTC day. None when the card does not price the model then."""
+    starts on or before `at`'s UTC day. The first row also covers every earlier day, so a
+    late or clock-skewed measurement of a known model is still charged. None when the card
+    does not price the model."""
+    rows = VENDOR_TOKEN_RATES.get((provider, model))
+    if not rows:
+        return None
     day = at.astimezone(timezone.utc).date()
-    rows = [
-        row
-        for row in VENDOR_TOKEN_RATES.get((provider, model), [])
-        if row.effective_from <= day
-    ]
-    return billed_rates(rows[-1].vendor_rates) if rows else None
+    in_effect = [row for row in rows if row.effective_from <= day] or rows[:1]
+    return billed_rates(in_effect[-1].vendor_rates)
 
 
 def request_rates_for(*, server: str) -> Optional[RequestRates]:

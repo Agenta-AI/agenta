@@ -234,11 +234,34 @@ def test_a_row_starts_at_midnight_utc_of_its_day_in_any_time_zone():
     )
 
 
-def test_a_measurement_before_the_models_first_row_is_unpriced():
+@pytest.mark.parametrize(
+    "model, created_at, amount",
+    [
+        # Argon's first row starts 2026-12-01: 14322, worked out in the Argon test below.
+        (
+            "google/gemini-4-argon",
+            datetime(2026, 11, 30, 23, 59, 59, tzinfo=timezone.utc),
+            14322,
+        ),
+        # Flash's first row starts 2026-10-02: 3168, worked out in the Flash test above.
+        (
+            "google/gemini-3.8-flash",
+            datetime(2026, 9, 1, 12, 0, 0, tzinfo=timezone.utc),
+            3168,
+        ),
+    ],
+)
+def test_a_measurement_before_the_models_first_row_is_charged_at_that_row(
+    model, created_at, amount
+):
+    assert _gemini_charge(model, created_at=created_at) == (amount, RATE_CARD_VERSION)
+
+
+def test_an_unknown_model_is_unpriced_at_any_time():
     with pytest.raises(UnpricedMeasurementError):
         _gemini_charge(
-            "google/gemini-4-argon",
-            created_at=datetime(2026, 11, 30, 23, 59, 59, tzinfo=timezone.utc),
+            "google/gemini-9-unknown",
+            created_at=datetime(2027, 1, 1, 0, 0, 0, tzinfo=timezone.utc),
         )
 
 

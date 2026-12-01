@@ -179,26 +179,20 @@ def check(catalog: Dict[str, Any], today: date) -> List[Dict[str, Any]]:
         previous: Dict[str, Any] = {"below": {}, "changed": {}}
         for offset in range(WINDOW_DAYS + 1):
             day = today + timedelta(days=offset)
-            in_effect = [row for row in rows if row.effective_from <= day]
-            row = in_effect[-1] if in_effect else None
+            # As the rate card: the first row also covers every earlier day.
+            row = ([r for r in rows if r.effective_from <= day] or rows[:1])[-1]
             vendor = vendor_rates_on(entry, day).model_dump()
-            billed = billed_rates(row.vendor_rates).model_dump() if row else None
-            row_vendor = row.vendor_rates.model_dump() if row else None
+            billed = billed_rates(row.vendor_rates).model_dump()
+            row_vendor = row.vendor_rates.model_dump()
             below = {
-                field: {
-                    "vendor": vendor[field],
-                    "billed": billed[field] if billed else None,
-                }
+                field: {"vendor": vendor[field], "billed": billed[field]}
                 for field in vendor
-                if billed is None or billed[field] < vendor[field] * VENDOR_MARKUP
+                if billed[field] < vendor[field] * VENDOR_MARKUP
             }
             changed = {
-                field: {
-                    "vendor": vendor[field],
-                    "rate_card": row_vendor[field] if row_vendor else None,
-                }
+                field: {"vendor": vendor[field], "rate_card": row_vendor[field]}
                 for field in vendor
-                if row_vendor is None or row_vendor[field] != vendor[field]
+                if row_vendor[field] != vendor[field]
             }
             for key, kind, fields in (
                 ("below", "below_cost" if offset == 0 else "below_cost_soon", below),

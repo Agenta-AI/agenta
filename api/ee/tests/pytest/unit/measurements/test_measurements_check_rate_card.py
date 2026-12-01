@@ -242,3 +242,16 @@ def test_a_prompt_size_override_stops_the_check():
 
     with pytest.raises(ValueError, match="context"):
         check_rate_card.vendor_rates_on(flash, date(2026, 12, 5))
+
+
+def test_days_before_a_models_first_row_use_that_row(monkeypatch):
+    # Flash's rows moved to start 2026-12-10 and 2027-01-01; the days 2026-12-05 to
+    # 2026-12-09 use the first row, which equals the vendor price, so nothing is reported.
+    first, second = rate_card.VENDOR_TOKEN_RATES[_FLASH]
+    monkeypatch.setitem(
+        rate_card.VENDOR_TOKEN_RATES,
+        _FLASH,
+        [first.model_copy(update={"effective_from": date(2026, 12, 10)}), second],
+    )
+
+    assert check_rate_card.check(_SAMPLE, date(2026, 12, 5)) == []
