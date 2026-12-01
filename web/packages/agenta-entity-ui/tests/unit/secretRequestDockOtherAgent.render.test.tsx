@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
     choose: vi.fn(async () => true),
     modal: {props: null as null | {open: boolean; request?: {envVar?: string}}},
     target: {data: {id: "rev-9", workflowId: "agent-9", parameters: null}, isSuccess: true, isError: false} as unknown,
+    refetchTarget: vi.fn(),
     revisionKey: "",
     configurationOf: [] as string[],
 }))
@@ -56,7 +57,7 @@ vi.mock("@agenta/entities/workflow", () => ({
     retrievedWorkflowRevisionFamilyKey: (refs: unknown) => JSON.stringify(refs),
     retrievedWorkflowRevisionQueryAtomFamily: (key: string) => {
         state.revisionKey = key
-        return {read: () => state.target}
+        return {read: () => ({...(state.target as object), refetch: state.refetchTarget})}
     },
     workflowMolecule: {
         selectors: {
@@ -165,6 +166,7 @@ beforeEach(() => {
         isError: false,
     }
     state.revisionKey = ""
+    state.refetchTarget.mockReset()
     state.configurationOf = []
     state.refetch.mockReset().mockResolvedValue({isError: false})
     state.commit.mockReset().mockResolvedValue({revisionId: "rev-2"})
@@ -197,8 +199,9 @@ describe("a secret for another agent", () => {
                 {secret: {slug: "tavily-api-key"}, binding: {type: "env", name: "TAVILY_API_KEY"}},
             ],
         })
-        // The chat's own agent does not move to the other agent's version.
+        // The chat's own agent does not move to the other agent's version; the target is read again.
         expect(onAdopt).not.toHaveBeenCalled()
+        expect(state.refetchTarget).toHaveBeenCalledTimes(1)
         expect(onOutput).toHaveBeenCalledExactlyOnceWith({
             toolName: "request_secret",
             toolCallId: "call-1",
@@ -239,6 +242,20 @@ describe("a secret for another agent", () => {
                 agent: "job-hunt",
             }),
         })
+    })
+
+    it("leaves the call open when the read fails", async () => {
+        state.target = {data: undefined, isSuccess: false, isError: true, error: new Error("offline")}
+        await mount()
+        expect(valueField()).toBeNull()
+        expect(host.textContent).toContain("Secret setup unavailable")
+        expect(onOutput).not.toHaveBeenCalled()
+    })
+
+    it("answers with an error for a 404", async () => {
+        state.target = {data: undefined, isSuccess: false, isError: true, error: {statusCode: 404}}
+        await mount()
+        expect(onOutput.mock.calls[0][0].output.error).toBe("agent_not_found")
     })
 
     it("waits while the agent loads", async () => {

@@ -17,6 +17,7 @@ import {
 import {richText, useT} from "@agenta/i18n"
 import clientToolsCatalog from "@agenta/i18n/catalogs/entityUi.clientTools"
 import type {ClientToolMeta} from "@agenta/shared/clientTools"
+import {isValidUUID} from "@agenta/shared/utils"
 import {LoadingButton} from "@agenta/ui/composed"
 import {
     Button,
@@ -86,8 +87,6 @@ const typingElsewhere = () => {
         : false
 }
 
-const UUID_SHAPED = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
 /** The card's frame, for the states before the request has an agent to bind to. */
 const DockFrame = ({
     title,
@@ -127,11 +126,14 @@ const OtherAgentSecretDock = ({
     const t = useT(clientToolsCatalog)
     const {meta, onOutput} = props
     const key = retrievedWorkflowRevisionFamilyKey({
-        workflow: UUID_SHAPED.test(agentRef) ? {id: agentRef} : {slug: agentRef},
+        workflow: isValidUUID(agentRef) ? {id: agentRef} : {slug: agentRef},
     })
     const revision = useAtomValue(retrievedWorkflowRevisionQueryAtomFamily(key))
     const revisionId = revision.data?.workflowId ? revision.data.id : undefined
-    const missing = revision.isError || (revision.isSuccess && !revisionId)
+    // Only an answer that names no agent, or a 404, says the agent does not exist; a failed read
+    // leaves the call open, so the builder is not told a false fact.
+    const status = (revision.error as {statusCode?: number} | null | undefined)?.statusCode
+    const missing = (revision.isSuccess && !revisionId) || status === 404
     const answered = useRef(false)
     useEffect(() => {
         if (!missing || meta.settled || answered.current) return
@@ -159,6 +161,9 @@ const OtherAgentSecretDock = ({
             />
         )
     }
+    if (revision.isError) {
+        return <DockFrame title={t("entityUi.clientTools.secretSetupUnavailable")} detail={name} />
+    }
     if (!revisionId) {
         return <DockFrame title={name} detail={t("entityUi.clientTools.checking")} />
     }
@@ -166,7 +171,9 @@ const OtherAgentSecretDock = ({
         <SecretRequestCard
             {...props}
             revisionId={revisionId}
-            onAdoptRevision={undefined}
+            // The agent's latest version moved: read it again, or the next request binds on
+            // the version before and its commit conflicts.
+            onAdoptRevision={() => void revision.refetch()}
             forOtherAgent
         />
     )

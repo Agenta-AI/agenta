@@ -168,6 +168,8 @@ export interface ChangeCall {
     baseRevisionId?: string
     /** The person's "always approve" ran the call with no card (`data-auto-approved`). */
     autoApproved?: true
+    /** The tool result, once it arrived: an agent write tool's done row names what it made. */
+    output?: unknown
 }
 
 /**
@@ -268,6 +270,7 @@ export const answeredChangeCalls = (
             toolName,
             input: part.input,
             state,
+            ...(part.output !== undefined ? {output: part.output} : {}),
             ...(baseRevisionId ? {baseRevisionId} : {}),
             ...(auto ? {autoApproved: true as const} : {}),
         })
