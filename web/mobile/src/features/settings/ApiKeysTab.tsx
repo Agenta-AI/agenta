@@ -1,7 +1,7 @@
 import {useCallback, useState} from "react"
 
 import {useProfile} from "@agenta/entities/profile"
-import {useT} from "@agenta/i18n"
+import {richText, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import settingsApiKeysTabCatalog from "@agenta/i18n/catalogs/settings.apiKeysTab"
 import settingsMemberRolesCatalog from "@agenta/i18n/catalogs/settings.memberRoles"
@@ -91,7 +91,12 @@ export const ApiKeysTab = ({workspaceId, projectId}: SettingsTabProps) => {
             <RevokeKeyDialog
                 body={
                     pendingRevoke
-                        ? t("settings.apiKeysTab.revokeBody", {prefix: pendingRevoke.row.prefix})
+                        ? richText(
+                              t("settings.apiKeysTab.revokeBody", {
+                                  prefix: pendingRevoke.row.prefix,
+                              }),
+                              {code: (text) => <code className="text-code-sm">{text}</code>},
+                          )
                         : null
                 }
                 busy={keys.deleting}

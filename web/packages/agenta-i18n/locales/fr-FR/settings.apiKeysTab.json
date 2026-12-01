@@ -10,7 +10,7 @@
     "movedTitle": "Vos anciennes clés API sont maintenant des clés de comptes de service",
     "revealActsAsYou": "Cette clé agit en votre nom, avec votre rôle dans {{project}} ({{role}}).",
     "revealStopsIfYouLeave": "Elle cesse de fonctionner si vous quittez le projet.",
-    "revokeBody": "Révoquer {{prefix}} ? Les requêtes signées avec cette clé cessent de fonctionner immédiatement.",
+    "revokeBody": "Révoquer <code>{{prefix}}</code> ? Les requêtes signées avec cette clé cessent de fonctionner immédiatement.",
     "revokeTitle": "Révoquer la clé API",
     "stillWorkBody": "Elles appartiennent maintenant au compte de service {{name}}. Les propriétaires et les admins le gèrent. Pour appeler l'API en votre nom, créez une clé personnelle.",
     "stillWorkTitle": "Vos anciennes clés API fonctionnent toujours"

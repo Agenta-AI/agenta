@@ -10,7 +10,7 @@
     "movedTitle": "你的旧 API 密钥现在是服务账号的密钥",
     "revealActsAsYou": "此密钥以你的身份操作，使用你在 {{project}} 中的角色（{{role}}）。",
     "revealStopsIfYouLeave": "如果你离开此项目，它将失效。",
-    "revokeBody": "要吊销 {{prefix}} 吗？使用此密钥签名的请求将立即失效。",
+    "revokeBody": "要吊销 <code>{{prefix}}</code> 吗？使用此密钥签名的请求将立即失效。",
     "revokeTitle": "吊销 API 密钥",
     "stillWorkBody": "它们现在属于服务账号 {{name}}，由所有者和管理员管理。要以你的身份调用 API，请创建一个个人密钥。",
     "stillWorkTitle": "你的旧 API 密钥仍然可用"

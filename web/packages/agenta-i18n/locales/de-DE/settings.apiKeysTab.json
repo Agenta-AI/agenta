@@ -10,7 +10,7 @@
     "movedTitle": "Ihre alten API-Schlüssel sind jetzt Schlüssel von Dienstkonten",
     "revealActsAsYou": "Dieser Schlüssel handelt als Sie, mit Ihrer Rolle in {{project}} ({{role}}).",
     "revealStopsIfYouLeave": "Er funktioniert nicht mehr, wenn Sie das Projekt verlassen.",
-    "revokeBody": "{{prefix}} widerrufen? Anfragen, die mit diesem Schlüssel signiert sind, funktionieren sofort nicht mehr.",
+    "revokeBody": "<code>{{prefix}}</code> widerrufen? Anfragen, die mit diesem Schlüssel signiert sind, funktionieren sofort nicht mehr.",
     "revokeTitle": "API-Schlüssel widerrufen",
     "stillWorkBody": "Sie gehören jetzt zum Dienstkonto {{name}}. Inhaber und Admins verwalten es. Um die API als Sie selbst aufzurufen, erstellen Sie einen persönlichen Schlüssel.",
     "stillWorkTitle": "Ihre alten API-Schlüssel funktionieren weiter"

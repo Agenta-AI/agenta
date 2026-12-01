@@ -10,7 +10,7 @@
     "movedTitle": "Tus claves de API antiguas ahora son claves de cuentas de servicio",
     "revealActsAsYou": "Esta clave actúa como tú, con tu rol en {{project}} ({{role}}).",
     "revealStopsIfYouLeave": "Deja de funcionar si sales del proyecto.",
-    "revokeBody": "¿Revocar {{prefix}}? Las solicitudes firmadas con esta clave dejan de funcionar de inmediato.",
+    "revokeBody": "¿Revocar <code>{{prefix}}</code>? Las solicitudes firmadas con esta clave dejan de funcionar de inmediato.",
     "revokeTitle": "Revocar clave de API",
     "stillWorkBody": "Ahora pertenecen a la cuenta de servicio {{name}}. La gestionan los propietarios y administradores. Para llamar a la API como tú, crea una clave personal.",
     "stillWorkTitle": "Tus claves de API antiguas siguen funcionando"

@@ -10,7 +10,7 @@
     "movedTitle": "Your old API keys are now service account keys",
     "revealActsAsYou": "This key acts as you, with your role in {{project}} ({{role}}).",
     "revealStopsIfYouLeave": "It stops working if you leave the project.",
-    "revokeBody": "Revoke {{prefix}}? Requests signed with this key stop working immediately.",
+    "revokeBody": "Revoke <code>{{prefix}}</code>? Requests signed with this key stop working immediately.",
     "revokeTitle": "Revoke API key",
     "stillWorkBody": "They now belong to the service account {{name}}. Owners and admins manage it. To call the API as yourself, create a personal key.",
     "stillWorkTitle": "Your old API keys still work"

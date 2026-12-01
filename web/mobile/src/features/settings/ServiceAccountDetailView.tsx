@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useState} from "react"
 
-import {useT} from "@agenta/i18n"
+import {richText, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import settingsApiKeysTabCatalog from "@agenta/i18n/catalogs/settings.apiKeysTab"
 import settingsMemberRolesCatalog from "@agenta/i18n/catalogs/settings.memberRoles"
@@ -153,10 +153,13 @@ export const ServiceAccountDetailView = ({
             <RevokeKeyDialog
                 body={
                     pendingRevoke
-                        ? t("settings.serviceAccounts.revokeBody", {
-                              prefix: pendingRevoke.row.prefix,
-                              name: account.name,
-                          })
+                        ? richText(
+                              t("settings.serviceAccounts.revokeBody", {
+                                  prefix: pendingRevoke.row.prefix,
+                                  name: account.name,
+                              }),
+                              {code: (text) => <code className="text-code-sm">{text}</code>},
+                          )
                         : null
                 }
                 busy={keys.deleting}

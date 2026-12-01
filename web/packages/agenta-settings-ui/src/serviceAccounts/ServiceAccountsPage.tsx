@@ -141,25 +141,29 @@ export const ServiceAccountsPage = ({
                                     {formatDay(record.created_at)}
                                 </span>
                             ) : null}
-                            <SettingsRowMenu
-                                label={t("settings.serviceAccounts.accountActions")}
-                                items={[
-                                    {
-                                        key: "open",
-                                        label: t("common.open"),
-                                        icon: <ArrowRight size={14} />,
-                                        onClick: () => onOpen(record),
-                                    },
-                                    {
-                                        key: "delete",
-                                        label: t("settings.serviceAccounts.deleteAccount"),
-                                        icon: <Trash size={14} />,
-                                        danger: true,
-                                        hidden: !canEdit,
-                                        onClick: () => onDelete(record),
-                                    },
-                                ]}
-                            />
+                            {/* Read only, the row itself opens the account; the menu adds only edits. */}
+                            {canEdit ? (
+                                <SettingsRowMenu
+                                    label={t("settings.serviceAccounts.accountActions")}
+                                    items={[
+                                        {
+                                            key: "open",
+                                            label: t("common.open"),
+                                            icon: <ArrowRight size={14} />,
+                                            onClick: () => onOpen(record),
+                                        },
+                                        {
+                                            key: "delete",
+                                            label: t("settings.serviceAccounts.deleteAccount"),
+                                            icon: <Trash size={14} />,
+                                            danger: true,
+                                            onClick: () => onDelete(record),
+                                        },
+                                    ]}
+                                />
+                            ) : (
+                                <span />
+                            )}
                         </>
                     )}
                 />
