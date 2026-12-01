@@ -4,6 +4,7 @@ The sample (read 2026-12-01) holds the `google-vertex` cost blocks of the rate c
 models. Gemini 3.7 and 3.8 Flash carry a x2 multiplier from 2027-01-01.
 """
 
+import copy
 import importlib.util
 import json
 from datetime import date
@@ -139,3 +140,75 @@ def test_a_rate_card_model_without_a_vendor_source_stops_the_check(monkeypatch):
 
     with pytest.raises(ValueError, match="no vendor source"):
         check_rate_card.check(_SAMPLE, date(2026, 12, 5))
+
+
+def _with_flash_rule(rule):
+    catalog = copy.deepcopy(_SAMPLE)
+    catalog["google-vertex"]["models"]["gemini-3.8-flash"]["cost"][
+        "multipliers"
+    ].append(rule)
+    return catalog
+
+
+def test_a_second_change_inside_the_window_is_reported_too():
+    # A further x1.5 from 2027-01-20 on top of the x2 from 2027-01-01: $2.25 input,
+    # $0.225 cached input, $11.25 output. The 2027-01-01 row covers the first change.
+    catalog = _with_flash_rule(
+        {"when": {"date": {"gte": "2027-01-20"}}, "factor": {"text": 1.5}}
+    )
+
+    findings = check_rate_card.check(catalog, date(2026, 12, 25))
+
+    assert findings == [
+        {
+            "kind": "below_cost_soon",
+            "provider": "agenta",
+            "model": "google/gemini-3.8-flash",
+            "date": "2027-01-20",
+            "fields": {
+                "input_musd_per_million": {"vendor": 2_250_000, "billed": 1_575_000},
+                "cache_read_musd_per_million": {"vendor": 225_000, "billed": 157_500},
+                "cache_write_musd_per_million": {
+                    "vendor": 2_250_000,
+                    "billed": 1_575_000,
+                },
+                "output_musd_per_million": {
+                    "vendor": 11_250_000,
+                    "billed": 7_875_000,
+                },
+            },
+        },
+        {
+            "kind": "vendor_changed",
+            "provider": "agenta",
+            "model": "google/gemini-3.8-flash",
+            "date": "2027-01-20",
+            "fields": {
+                "input_musd_per_million": {
+                    "vendor": 2_250_000,
+                    "rate_card": 1_500_000,
+                },
+                "cache_read_musd_per_million": {
+                    "vendor": 225_000,
+                    "rate_card": 150_000,
+                },
+                "cache_write_musd_per_million": {
+                    "vendor": 2_250_000,
+                    "rate_card": 1_500_000,
+                },
+                "output_musd_per_million": {
+                    "vendor": 11_250_000,
+                    "rate_card": 7_500_000,
+                },
+            },
+        },
+    ]
+
+
+def test_a_date_rule_with_a_time_stops_the_check():
+    catalog = _with_flash_rule(
+        {"when": {"date": {"gte": "2027-01-20T08:00:00Z"}}, "factor": 2}
+    )
+
+    with pytest.raises(ValueError):
+        check_rate_card.check(catalog, date(2026, 12, 25))

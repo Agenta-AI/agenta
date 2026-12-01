@@ -6,7 +6,7 @@ Run from the `api` folder, so the rate card imports with the API's own environme
 
 For each rate card model and each day from today to today + 30, the vendor price comes from
 models.dev v2, with its date rules applied for that day on the global region, standard tier,
-no batch. Findings, one per model, kind and first day:
+no batch. A finding is reported on the first day of each gap, and again when the gap changes:
 
 - `below_cost`: today, a billed field is below vendor price x VENDOR_MARKUP.
 - `below_cost_soon`: the same, from a later day in the window.
@@ -67,6 +67,9 @@ def _holds(when: Dict[str, Any], context: Dict[str, Any]) -> bool:
         elif key in context:
             value = context[key]
             for op, expected in test.items():
+                if key == "date":
+                    # A date with a time part raises here instead of comparing as text.
+                    expected = date.fromisoformat(expected)
                 if op == "equals":
                     ok = value == expected
                 elif op == "in":
@@ -125,7 +128,7 @@ def vendor_rates_on(entry: Dict[str, Any], day: date) -> TokenRates:
     rate card does."""
     cost = entry["cost"]
     context = {
-        "date": day.isoformat(),
+        "date": day,
         "region": "global",
         "service_tier": None,
         "batch": False,
@@ -151,7 +154,7 @@ def check(catalog: Dict[str, Any], today: date) -> List[Dict[str, Any]]:
         if source is None:
             raise ValueError(f"no vendor source for {provider}:{model}")
         entry = catalog[source[0]]["models"][source[1]]
-        seen = set()
+        previous: Dict[str, Any] = {"below": {}, "changed": {}}
         for offset in range(WINDOW_DAYS + 1):
             day = today + timedelta(days=offset)
             in_effect = [row for row in rows if row.effective_from <= day]
@@ -175,11 +178,13 @@ def check(catalog: Dict[str, Any], today: date) -> List[Dict[str, Any]]:
                 for field in vendor
                 if row_vendor is None or row_vendor[field] != vendor[field]
             }
-            below_kind = "below_cost" if offset == 0 else "below_cost_soon"
-            for kind, fields in ((below_kind, below), ("vendor_changed", changed)):
-                kind_key = "below" if kind.startswith("below") else kind
-                if fields and kind_key not in seen:
-                    seen.add(kind_key)
+            for key, kind, fields in (
+                ("below", "below_cost" if offset == 0 else "below_cost_soon", below),
+                ("changed", "vendor_changed", changed),
+            ):
+                # One finding where a gap starts or changes, so a second vendor change
+                # inside the window is reported too.
+                if fields and fields != previous[key]:
                     findings.append(
                         {
                             "kind": kind,
@@ -189,6 +194,7 @@ def check(catalog: Dict[str, Any], today: date) -> List[Dict[str, Any]]:
                             "fields": fields,
                         }
                     )
+                previous[key] = fields
     return findings
 
 

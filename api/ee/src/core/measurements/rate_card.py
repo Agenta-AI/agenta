@@ -86,11 +86,11 @@ VENDOR_MARKUP = Decimal("1.05")
 # priced here.
 
 # Gemini 3.7 Flash and 3.8 Flash, per million tokens: $0.75 input, $0.075 cached input,
-# $3.75 output (response and reasoning) "through December 31, 2026" (read 2026-10-14), and
+# $3.75 output (response and reasoning) "through December 31, 2026" (read 2026-10-02), and
 # $1.50 / $0.15 / $7.50 "starting January 1, 2027" (read 2026-12-01).
 _GEMINI_FLASH_ROWS = [
     DatedVendorRates(
-        effective_from=date(2026, 10, 14),
+        effective_from=date(2026, 10, 2),
         vendor_rates=TokenRates(
             input_musd_per_million=750_000,
             cache_read_musd_per_million=75_000,

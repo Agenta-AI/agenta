@@ -191,7 +191,7 @@ _FLASH_MODELS = ["google/gemini-3.7-flash", "google/gemini-3.8-flash"]
 @pytest.mark.parametrize(
     "created_at",
     [
-        datetime(2026, 10, 14, 0, 0, 0, tzinfo=timezone.utc),
+        datetime(2026, 10, 2, 0, 0, 0, tzinfo=timezone.utc),
         _LAST_SECOND_OF_2026,
     ],
 )
@@ -401,7 +401,7 @@ def test_the_docs_credit_table_by_hand():
     = 157.5 / 15.75 / 787.5. Hydrogen: 157.5 / 7.875 / 787.5. Argon and Carbon:
     4_200_000 / 210_000 / 21_000_000 = 420 / 21 / 2,100. Neon: 3_150_000 / 157_500 /
     15_750_000 = 315 / 15.75 / 1,575. Halves round up."""
-    flash_2026 = ["October 14, 2026", "About 79", "About 8", "About 394"]
+    flash_2026 = ["October 2, 2026", "About 79", "About 8", "About 394"]
     flash_2027 = ["January 1, 2027", "About 158", "About 16", "About 788"]
     assert _docs_rows_from_the_rate_card() == [
         ["Gemini 3.7 Flash", *flash_2026],
