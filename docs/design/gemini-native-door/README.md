@@ -191,10 +191,15 @@ AI Studio  POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3
   The gateway sends that header on this call only; the OpenAI-compatible call keeps
   `Authorization: Bearer`. The echo scanner covers `x-goog-api-key`.
 - Body: relayed as Pi wrote it. The thinking normalization stays on the built-in route only:
-  its rules fit the three built-in models, and AI Studio models differ (on 1 December 2026,
-  `gemini-3.5-flash` accepted `thinkingLevel: MINIMAL` and `thinkingBudget: 1024`, and
-  `gemini-3.8-flash` refused `MINIMAL`). Pi sends what each model accepts, as it does with the
-  gateway off.
+  its rules fit the three built-in models, and the thinking settings AI Studio models accept
+  differ from model to model. Pi sends what each model accepts, as it does with the gateway
+  off.
+- Stalls: the generated Gemini endpoint sets no `response_headers_timeout_seconds`, so the
+  gateway does not cut or retry a stalled call on this route, as with the gateway off.
+- Version skew: an agent service older than this change builds the `/v1` base for a Gemini key
+  while a newer API resolves it as `gemini` + `direct`. Pi then calls
+  `.../standard/gemini/v1/models/...`, which no route serves, and the run fails until the
+  services image matches the API. Compose and Helm pin all images to one tag.
 - The OpenAI-compatible route for a Gemini key (`/standard/gemini/v1/chat/completions`) stays
   for other callers.
 - Stall check: `api/oss/tests/manual/gateways/gemini_native_stall_check.py` runs follow-ups
@@ -203,7 +208,8 @@ AI Studio  POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3
 ## Version skew
 
 API, agent service (SDK) and runner deploy apart. Each new field is optional and ignored by
-older readers, so every order is safe:
+older readers, so every order is safe for the built-in route (a Gemini provider key is not:
+see the section above):
 
 | API | SDK | Runner | Result |
 |---|---|---|---|

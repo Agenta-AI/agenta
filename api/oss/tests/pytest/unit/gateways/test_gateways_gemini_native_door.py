@@ -1086,3 +1086,34 @@ def test_only_a_direct_gemini_route_has_an_ai_studio_url():
 
     with pytest.raises(LLMUpstreamError):
         ai_studio_gemini_native_url(route)
+
+
+@pytest.mark.asyncio
+async def test_a_vertex_endpoint_other_than_the_built_in_one_has_no_native_route():
+    from oss.src.core.gateways.llms.dtos import LLMDeploymentKind, LLMResolvedRoute
+    from oss.src.core.gateways.llms.types import LLMUpstreamError
+
+    transport = _Scripted(_HI)
+    route = LLMResolvedRoute(
+        provider_key="openai",
+        deployment_kind=LLMDeploymentKind.VERTEX,
+        model="google/gemini-3.5-flash",
+        region="global",
+        extras={"vertex_project": "tenant-project"},
+    )
+
+    with pytest.raises(LLMUpstreamError):
+        await RelayLLMAdapter(
+            client=httpx.AsyncClient(transport=transport)
+        ).relay_chat_completion(
+            route=route,
+            secret=None,
+            context=LLMCallContext(
+                model="google/gemini-3.5-flash",
+                stream=True,
+                protocol=LLMProtocol.GEMINI,
+            ),
+            body=json.dumps(_REQUEST).encode(),
+            headers={},
+        )
+    assert transport.requests == []

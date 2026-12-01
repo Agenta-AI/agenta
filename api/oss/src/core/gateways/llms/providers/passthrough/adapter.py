@@ -426,8 +426,12 @@ class RelayLLMAdapter(LLMUpstreamInterface):
             # The native Gemini door (`docs/design/gemini-native-door`). The built-in
             # endpoint's request goes to Vertex with a thinking level its models accept. A
             # Gemini provider key's goes to AI Studio as Pi wrote it: Pi knows that model's
-            # thinking settings, as it does with the gateway off. Both vary after a stall.
-            if route.deployment_kind == LLMDeploymentKind.VERTEX:
+            # thinking settings, as it does with the gateway off. Any other endpoint has no
+            # native route. A request sent again after a stall is varied.
+            if (
+                route.provider_key == AGENTA_PROVIDER
+                and route.deployment_kind == LLMDeploymentKind.VERTEX
+            ):
                 url = vertex_gemini_native_url(route)
                 body = normalize_gemini_thinking(body)
             else:
