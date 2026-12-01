@@ -20,15 +20,19 @@ Design and rationale:
 Four JSON data files under `sdks/python/agenta/sdk/agents/data/`, loaded by
 `sdks/python/agenta/sdk/agents/model_catalog.py`:
 
-- `pi_models.generated.json` — machine-generated from pi-ai. Objective facts only (name / pricing /
-  context_window / modalities), `source: "pi_generated"`. **Never hand-edit.**
+- `pi_models.generated.json` — machine-generated from the newest pi-ai on npm. Objective facts
+  only (name / pricing / context_window / modalities / reasoning), `source: "pi_generated"`.
+  **Never hand-edit.**
 - `pi_models.curated.json` — human overlay for the generated file (id -> `{label?, description?,
-  ratings?}`), merged onto the generated facts at load. Survives regeneration. Its `additions`
-  list holds whole entries for models the pinned pi-ai release predates (see below).
+  ratings?}`), merged onto the generated facts at load. Survives regeneration.
 - `claude_models.curated.json` — hand-curated Claude alias entries (facts + judgments),
   `source: "curated"`.
 - `codex_models.curated.json` — hand-curated Codex entries (facts + judgments),
   `source: "curated"`.
+
+The same generator writes `services/runner/config/pi-models.generated.json`, Pi's own
+`models.json` entries for the same models. The runner registers an entry from it when the
+installed Pi lacks the model.
 
 It also updates the accepted subscription model ids and recommended provider defaults in
 `capabilities.py`, plus the canonical API-key provider list in `sdk/utils/assets.py`.
@@ -50,8 +54,8 @@ for p in @earendil-works/pi-coding-agent @agentclientprotocol/claude-agent-acp \
 
 Then see which models each build offers, pinned and latest:
 
-- Pi: run the generator (job 1) against the latest pi-ai into a scratch file, and diff the ids
-  with the committed `pi_models.generated.json`.
+- Pi: the catalog already follows the newest pi-ai (job 1). The installed Pi only decides which
+  models the runner registers from its file, so a Pi bump is not needed for a new model.
 - Claude: `node probe_claude_models.mjs <claude-agent-sdk>/sdk.mjs` lists the models a Claude Agent
   SDK build offers, with the local Claude login. The pinned copy is the one claude-agent-acp
   bundles (`services/runner/node_modules/.pnpm/@anthropic-ai+claude-agent-sdk@*`). For the latest
@@ -68,53 +72,39 @@ harness in the same branch. Earlier examples: `git show 9e20fc4c5c` (Pi), `git s
 Also check open PRs that touch the catalog files (`gh pr list --search "model"`), and leave the
 lines they change alone.
 
-### 1. Regenerate the Pi file (on a pi-ai version bump)
-
-The generator reads the pinned pi-ai `models.generated` for the providers Agenta reaches (the
-vault-mapped providers plus `openai-codex`) and emits one entry per model. pi-ai provider names are
-mapped to Agenta's vocabulary (`google`->`gemini`, `together`->`together_ai`); ids are
-`<agenta-provider>/<pi-model-id>`.
-
-**Two copies of pi-ai are installed, and only one of them is the harness.** The runner declares
-`@earendil-works/pi-ai` directly at an older version, while `@earendil-works/pi-coding-agent` — the
-package that actually runs the agent — carries its own newer copy. Resolve the models file THROUGH
-pi-coding-agent, so the catalog describes the models the harness really accepts:
+### 1. Regenerate the Pi files from the newest pi-ai
 
 ```bash
-# From repo root. `realpath` must do the resolving: the path crosses a pnpm symlink, and a `..`
-# left in it would be normalized lexically by node's loader back onto the runner's older direct
-# copy — silently regenerating against the wrong pi-ai.
-MODELS=$(realpath services/runner/node_modules/@earendil-works/pi-coding-agent/../pi-ai/dist/models.generated.js)
-node .agents/skills/sync-model-catalog/generate_pi_models.mjs "$MODELS" \
-  sdks/python/agenta/sdk/agents/data/pi_models.generated.json
+# From the repo root. Default version: npm `latest`.
+uv run .agents/skills/sync-model-catalog/generate_pi_catalog.py \
+  [--pi-ai-version 1.7.0] [--changes-out <file.json>]
 ```
 
-The generator prints the version it read, and records it in the output's `_generator.source`. Check
-that line: a regeneration that reports an OLDER version than the file already carried has read the
-wrong copy — discard it rather than committing a downgrade.
+The generator downloads the `@earendil-works/pi-ai` tarball from npm, checks its `integrity`
+hash, and reads only the data files `dist/providers/data/*.json` and `.manifest.json`. It runs no
+package code. It keeps the `chat` entries of the providers Agenta reaches (the vault-mapped
+providers plus `openai-codex`), maps Pi's provider names to Agenta's (`google`->`gemini`,
+`together`->`together_ai`), and writes both files. Each file records the package, version,
+integrity hash and manifest date in `_generator.sources.pi_ai`. When the models of both files
+equal the committed files, nothing is written.
 
-Detect the bump from a lockfile diff on `@earendil-works+pi-coding-agent@<version>`. The curated
-overlay is untouched — only the `.generated.json` is rewritten, so the merge on load re-applies the
-human judgments.
+`--changes-out` writes the added, removed and changed ids, the price changes, the overlay keys
+whose model left the catalog, and `installed_pi_price_differences`: each model the installed Pi
+(the `pi-coding-agent-pi-ai` version in `services/runner/package.json`) carries at another base
+price than the catalog. The installed Pi keeps its own definition of a model it has, so such a run
+is priced at the installed Pi's price until a Pi bump.
 
-#### Adding a model pi-ai does not carry yet
+After a run:
 
-A model released after the pinned pi-ai snapshot has no generated entry, so it has no catalog entry
-at all: the picker can only show its bare id, and `PROVIDER_DEFAULT_MODELS` drops it (a curated
-default must exist in the catalog or the accepted set). The overlay cannot fix this, because an
-overlay key only decorates an id the generated file already has.
+- Remove the overlay keys the summary lists under `overlay_ids_not_in_catalog`, and name them in
+  the pull request.
+- Check that every `PROVIDER_DEFAULT_MODELS` id is still in the catalog
+  (`test_curated_default_models_exist_in_the_pinned_pi_catalog`).
+- Run the runner unit tests. One test compares the runner file with the SDK file; another loads
+  each entry the runner would register into the installed Pi's own `models.json` reader.
 
-Put the whole entry in the `additions` list of `pi_models.curated.json` instead, with
-`source: "curated"` and every fact sourced from the vendor's own pages. Do not hand-edit the
-generated file. A generated entry of the same id always wins at load, so the addition retires
-itself the moment a regeneration carries the model. Prune superseded additions after job 1.
-
-An addition also needs a runner entry. The pinned Pi refuses a model id it does not know, so the
-runner registers it at run time from `PI_MODELS_AHEAD_OF_CATALOG` in
-`services/runner/src/engines/sandbox_agent/pi-model-config.ts`. Without that entry the model runs
-with no price, no reasoning and Pi's default context window. Its prices must match the SDK
-addition; a runner unit test holds the two together. Remove both entries when a Pi bump carries
-the model.
+There is no hand path for a model that is not in Pi's npm release. Wait for the Pi release that
+lists it.
 
 ### 2. Sync Claude to the live accepted set (needs a running runner)
 
@@ -171,8 +161,9 @@ publish the `list` ones in priority order. Their `context_window` is a Codex def
 model's limit, so take the catalog's context window from OpenAI's model page. Check the
 `@openai/codex` range that codex-acp declares: on a 0.x version, `^0.170.0` stops below 0.171.0.
 Add it to `codex_models.curated.json`; `CODEX_MODELS` reads that file. For Pi's
-ChatGPT subscription path, update the Pi package first; regenerate the catalog, then make
-`PI_SUBSCRIPTION_MODELS["openai-codex"]` exactly match the pinned package's catalog.
+ChatGPT subscription path, make `PI_SUBSCRIPTION_MODELS["openai-codex"]` match the catalog's
+`openai-codex` ids after one turn per new id on a ChatGPT login. A local subscription run writes
+no `models.json`, so there a model the installed Pi lacks needs the Pi update.
 
 ### 5. Refresh Anthropic API models
 
@@ -237,7 +228,7 @@ the first and regenerates the fingerprint instead of bumping the version again.
 ## When to run
 
 - Job 0 every time, before any other job.
-- Job 1 on a pi-ai bump (automatable from a lockfile diff).
+- Job 1 when npm has a newer `@earendil-works/pi-ai` than the files record.
 - Jobs 2 and 3 before a release or on demand (need a live session and a web lookup).
 - Jobs 4 and 5 when OpenAI or Anthropic announce a model or deprecation.
 - Job 6 weekly or before a release; it is safe to run without a credential.

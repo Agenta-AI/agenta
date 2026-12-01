@@ -238,17 +238,19 @@ def test_pi_publishes_current_models_for_both_openai_providers():
     for harness in ("pi_core",):
         models = HARNESS_CONNECTION_CAPABILITIES[harness].models
         assert models["openai"][:10] == gpt_6 + gpt_5_6
-        # The ChatGPT subscription set mirrors the pinned Pi catalog (pi-ai 1.5.2 adds
-        # GPT-6.1 Terra to `openai-codex`; GPT-6.1 Sol stays the Codex default).
+        # The ChatGPT subscription set follows the Pi catalog (pi-ai 1.7.0 adds GPT-6.2 Sol
+        # and Astra to `openai-codex`; GPT-6.1 Sol stays the Codex default).
         codex = models["openai-codex"]
-        assert codex[:5] == [
+        assert codex[:7] == [
             "gpt-6.1-sol",
+            "gpt-6.2-sol",
+            "gpt-6.2-astra",
             "gpt-6.1-terra",
             "gpt-6-sol",
             "gpt-6-astra",
             "gpt-6-luna",
         ]
-        assert codex[5:8] == gpt_5_6
+        assert codex[7:10] == gpt_5_6
         assert "openrouter/openai/gpt-6-luna" in models["openrouter"]
         assert "gpt-5.4" not in codex and "gpt-5.4-mini" not in codex
         for provider in ("openai", "openai-codex"):

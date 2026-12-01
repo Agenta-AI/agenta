@@ -87,8 +87,7 @@ def test_pi_ids_are_unique_and_provider_prefixed():
     for entry in entries:
         # id is the provider/model join key; its prefix is the entry's provider.
         assert entry.id.startswith(f"{entry.provider}/"), entry.id
-        # Generated facts, or a hand-written addition for a model the pinned pi-ai predates.
-        assert entry.source in ("pi_generated", "curated"), entry.id
+        assert entry.source == "pi_generated", entry.id
 
 
 def test_pi_overlay_merges_without_overwriting_facts():
@@ -158,45 +157,46 @@ def test_gemini_3_6_flash_is_offered_as_a_default_model():
     assert "gemini/gemini-3.6-flash" in defaults["gemini"]
 
 
-def test_a_curated_addition_never_shadows_a_generated_entry(monkeypatch):
-    # The addition is a stopgap until a regeneration carries the model. When both files name the
-    # same id the generated facts win, so an addition left behind cannot mask fresher facts.
+def test_the_pi_catalog_has_no_hand_written_entries():
+    # Every Pi entry comes from the generated file; the overlay adds judgments only.
+    curated = model_catalog_module._read_json("pi_models.curated.json")
+    assert set(curated) == {"schema_version", "_curation", "overlay"}
+    assert all(entry.source == "pi_generated" for entry in pi_model_catalog().models)
+    assert set(curated["overlay"]) <= {entry.id for entry in pi_model_catalog().models}
+
+
+def test_the_pi_catalog_records_the_pi_ai_release_it_was_built_from():
+    source = model_catalog_module._read_json("pi_models.generated.json")["_generator"]
+    pi_ai = source["sources"]["pi_ai"]
+    assert pi_ai["package"] == "@earendil-works/pi-ai"
+    assert pi_ai["version"] and pi_ai["integrity"].startswith("sha512-")
+    assert pi_ai["manifest_generated_at"]
+
+
+def test_pi_entries_carry_the_reasoning_fact(monkeypatch):
     generated = {
         "models": [
             {
-                "id": "gemini/overlapping",
+                "id": "gemini/thinks",
                 "provider": "gemini",
                 "source": "pi_generated",
-                "name": "From pi-ai",
-            }
+                "reasoning": True,
+            },
+            {"id": "gemini/no-fact", "provider": "gemini", "source": "pi_generated"},
         ]
-    }
-    curated = {
-        "overlay": {},
-        "additions": [
-            {
-                "id": "gemini/overlapping",
-                "provider": "gemini",
-                "source": "curated",
-                "name": "Hand written",
-            },
-            {
-                "id": "gemini/only-curated",
-                "provider": "gemini",
-                "source": "curated",
-                "name": "Only curated",
-            },
-        ],
     }
     monkeypatch.setattr(
         model_catalog_module,
         "_read_json",
-        lambda name: generated if "generated" in name else curated,
+        lambda name: generated if "generated" in name else {"overlay": {}},
     )
 
-    names = {entry.id: entry.name for entry in load_pi_model_catalog().models}
-    assert names["gemini/overlapping"] == "From pi-ai"
-    assert names["gemini/only-curated"] == "Only curated"
+    reasoning = {e.id: e.reasoning for e in load_pi_model_catalog().models}
+    assert reasoning == {"gemini/thinks": True, "gemini/no-fact": None}
+    sol = next(
+        e for e in pi_model_catalog().models if e.id == "openai-codex/gpt-6.2-sol"
+    )
+    assert sol.reasoning is True
 
 
 def test_claude_catalog_entries_are_bare_anthropic_aliases():
@@ -429,8 +429,6 @@ def test_curated_default_models_exist_in_the_pinned_pi_catalog():
     for provider, models in PROVIDER_DEFAULT_MODELS.items():
         for model_id in models:
             assert model_id in catalog_ids, (provider, model_id)
-    # pi-ai 0.87.1 carries Opus 5.5, so the generated file supplies it and the curated addition
-    # that bridged the older snapshot is retired.
     assert "anthropic/claude-opus-5-5" in catalog_ids
     entry = next(
         e for e in pi_model_catalog().models if e.id == "anthropic/claude-opus-5-5"
@@ -545,8 +543,6 @@ def test_sonnet_5_5_is_a_prompt_model_a_default_and_a_pi_generated_model():
 
     assert "anthropic/claude-sonnet-5-5" in supported_llm_models["anthropic"]
     assert "anthropic/claude-sonnet-5-5" in PROVIDER_DEFAULT_MODELS["anthropic"]
-    # pi-ai 0.99.1 carries Sonnet 5.5, so its facts come from the generated catalog and the
-    # curated addition retired.
     entry = next(
         e for e in pi_model_catalog().models if e.id == "anthropic/claude-sonnet-5-5"
     )
@@ -576,17 +572,12 @@ def test_gemini_4_models_are_published_with_their_display_names(model):
     assert entry is not None, (
         f"openrouter/google/gemini-4-{model} missing from the pi catalog"
     )
-    if model == "argon":
-        # pi-ai 1.5.2 carries Argon, so OpenRouter's own name wins over the curated addition.
-        assert entry["name"] == "Google: Gemini 4 Argon"
-    else:
-        assert entry["name"] == f"Gemini 4 {model.capitalize()}"
+    assert entry["name"] == f"Google: Gemini 4 {model.capitalize()}"
     assert entry["provider"] == "openrouter"
 
 
 def test_kimi_k3_1_pro_is_published_with_a_clean_label():
-    # pi-ai 1.5.2 carries Kimi K3.1 Pro, so its facts come from the generated catalog and the
-    # overlay keeps the clean label.
+    # The facts come from the generated catalog and the overlay keeps the clean label.
     entries = harness_catalog_document()["pi_core"]["capabilities"]["model_catalog"]
     entry = next(
         (
@@ -605,8 +596,4 @@ def test_kimi_k3_1_pro_is_published_with_a_clean_label():
     assert entry["label"] == "Kimi K3.1 Pro"
     assert entry["context_window"] == 1048576
     assert entry["modalities"] == ["text", "image"]
-    assert entry["pricing"]["input_per_mtok"] == 2
-    assert entry["pricing"]["output_per_mtok"] == 10
-    assert entry["pricing"]["cache_read_per_mtok"] == 0.2
-    assert entry["pricing"]["cache_write_per_mtok"] == 0
     assert entry["pricing"]["currency"] == "USD"

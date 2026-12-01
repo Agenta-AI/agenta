@@ -287,7 +287,11 @@ export async function prepareEnvironmentSetup(
   ) {
     const registry = await loadPiBuiltinRegistry(logger);
     if (registry) {
-      piModelConfig = buildPiModelRegistrationPlan(request, registry);
+      try {
+        piModelConfig = buildPiModelRegistrationPlan(request, registry);
+      } catch (err) {
+        piModelConfigError = err as Error;
+      }
     }
   }
   if (piModelConfig) {

@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import type { AgentRunRequest } from "../../src/protocol.ts";
 import {
   buildPiModelConfigPlan,
+  generatedPiModel,
   isPiModelConfigApplicable,
   PI_GATEWAY_DEFAULT_PROVIDER_ID,
   PiModelConfigError,
@@ -298,5 +299,110 @@ describe("serializePiModelsJson (exact shape, no key leak)", () => {
     assert.equal(text.includes(RAW_KEY), false);
     // Trailing newline for a well-formed file.
     assert.equal(text.endsWith("\n"), true);
+  });
+});
+
+describe("buildPiModelConfigPlan (the runner file's facts on custom-provider and gateway routes)", () => {
+  /** A builtin gateway route on its OpenAI-compatible surface, as the API resolves it. */
+  const builtinRoute = (model: string, protocol?: string): AgentRunRequest => ({
+    harness: "pi_core",
+    connection: { mode: "agenta", slug: "agenta", namespace: "builtin" } as AgentRunRequest["connection"],
+    model,
+    modelConnection: {
+      provider: "openai",
+      deployment: "custom",
+      endpoint: { baseUrl: "https://gateway.example.test/api/gateways/llms/builtin/agenta/v1" },
+      credentialMode: "none",
+      credentials: [],
+      gatewayCredentials: { header: "X-AG-Credentials", value: RAW_KEY },
+      ...(protocol ? { protocol } : {}),
+    },
+  });
+
+  const modelOf = (request: AgentRunRequest, secrets: Record<string, string> = {}) => {
+    const plan = buildPiModelConfigPlan(request, secrets);
+    assert.ok(plan);
+    return plan.models[0];
+  };
+
+  it("keeps a custom endpoint model the catalog does not know as { id }", () => {
+    assert.deepEqual(
+      modelOf(completeRequest({ model: "my-llama" }), completeSecrets),
+      { id: "my-llama" },
+    );
+  });
+
+  it("gives a custom endpoint model of another API its facts without that API's request shape", () => {
+    const entry = modelOf(
+      completeRequest({ model: "anthropic/claude-sonnet-5-5" }),
+      completeSecrets,
+    );
+    const generated = generatedPiModel("anthropic", "claude-sonnet-5-5")!;
+    assert.equal(generated.api, "anthropic-messages");
+    assert.equal(entry.id, "anthropic/claude-sonnet-5-5");
+    assert.deepEqual(entry.cost, generated.cost);
+    assert.equal(entry.contextWindow, generated.contextWindow);
+    assert.equal(entry.maxTokens, generated.maxTokens);
+    assert.deepEqual(entry.input, generated.input);
+    for (const key of ["api", "compat", "reasoning", "thinkingLevelMap"]) {
+      assert.equal(key in entry, false, key);
+    }
+  });
+
+  it("keeps the request shape of a custom endpoint model on the same API", () => {
+    const entry = modelOf(
+      completeRequest({ model: "openrouter/deepseek/deepseek-v4-flash" }),
+      completeSecrets,
+    );
+    const generated = generatedPiModel("openrouter", "deepseek/deepseek-v4-flash")!;
+    assert.equal(generated.api, "openai-completions");
+    const { api: _api, ...facts } = generated;
+    assert.deepEqual(entry, { ...facts, id: "openrouter/deepseek/deepseek-v4-flash" });
+  });
+
+  it("gives a builtin OpenAI model its facts on the gateway route", () => {
+    const entry = modelOf(builtinRoute("openai/openai/gpt-6.2-sol"));
+    const generated = generatedPiModel("openai", "gpt-6.2-sol")!;
+    assert.equal(entry.id, "openai/gpt-6.2-sol");
+    assert.deepEqual(entry.cost, generated.cost);
+    assert.ok((entry.cost as { tiers?: unknown[] }).tiers?.length);
+    assert.equal(entry.contextWindow, generated.contextWindow);
+    assert.equal(entry.maxTokens, generated.maxTokens);
+    assert.equal("reasoning" in entry, false);
+  });
+
+  it("gives a builtin model the installed Pi already has the same facts: a custom provider has no built-in entry", () => {
+    const entry = modelOf(builtinRoute("openai/anthropic/claude-opus-5-5"));
+    assert.deepEqual(entry.cost, generatedPiModel("anthropic", "claude-opus-5-5")!.cost);
+  });
+
+  it("gives a Gemini key on the native route its facts under Pi's google name", () => {
+    const request = builtinRoute("openai/gemini-4-argon", "gemini");
+    request.connection = undefined;
+    request.modelConnection!.endpoint = {
+      baseUrl: "https://gateway.example.test/api/gateways/llms/standard/gemini/v1",
+    };
+    const entry = modelOf(request);
+    const generated = generatedPiModel("google", "gemini-4-argon")!;
+    assert.equal(entry.id, "gemini-4-argon");
+    assert.deepEqual(entry.cost, generated.cost);
+    assert.equal(entry.contextWindow, generated.contextWindow);
+    assert.equal("reasoning" in entry, false);
+    assert.equal("thinkingLevelMap" in entry, false);
+  });
+
+  it("keeps the bare Gemini key model on the OpenAI-compatible route as { id }", () => {
+    // The API strips `gemini/` on this route, so the id names no provider to look the model up by.
+    const request = builtinRoute("openai/gemini-4-argon");
+    request.connection = undefined;
+    assert.deepEqual(modelOf(request), { id: "gemini-4-argon" });
+  });
+
+  it("serializes the whole model entry, never the gateway credential", () => {
+    const plan = buildPiModelConfigPlan(builtinRoute("openai/openai/gpt-6.2-sol"), {});
+    assert.ok(plan);
+    const text = serializePiModelsJson(plan);
+    assert.deepEqual(JSON.parse(text).providers.agenta.models, plan.models);
+    assert.equal(text.includes(RAW_KEY), false);
   });
 });
