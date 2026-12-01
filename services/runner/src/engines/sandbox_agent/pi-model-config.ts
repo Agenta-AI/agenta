@@ -313,6 +313,15 @@ export function piProviderId(provider: string | undefined): string | undefined {
 }
 
 /**
+ * The base URL to give Pi's provider `piProvider`. Pi's Mistral client appends
+ * `v1/chat/completions` itself (its own default base is `https://api.mistral.ai`), while the
+ * resolved direct route carries the versioned API base that OpenAI-style clients use.
+ */
+export function piProviderBaseUrl(piProvider: string | undefined, baseUrl: string): string {
+  return piProvider === "mistral" ? baseUrl.replace(/\/v1\/?$/, "") : baseUrl;
+}
+
+/**
  * Plan the registration of a requested model that Pi's built-in registry does not carry.
  *
  * Returns `undefined` — register nothing — for every case that does not need it:
