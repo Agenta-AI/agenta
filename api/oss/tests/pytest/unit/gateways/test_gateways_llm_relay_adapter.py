@@ -412,6 +412,42 @@ async def test_a_provider_host_that_does_not_resolve_names_the_host(monkeypatch)
 
 
 @pytest.mark.asyncio
+async def test_a_tls_failure_keeps_the_generic_text():
+    """The network works; naming it would send the operator the wrong way."""
+    import ssl
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        try:
+            raise ssl.SSLCertVerificationError("self-signed certificate")
+        except ssl.SSLError as tls:
+            raise httpx.ConnectError("tls failed", request=request) from tls
+
+    with pytest.raises(LLMUpstreamError) as excinfo:
+        await _adapter(handler).relay_chat_completion(
+            route=_route(), secret=None, context=_context(), body=_body(), headers={}
+        )
+
+    assert not isinstance(excinfo.value, LLMUpstreamUnreachableError)
+    assert excinfo.value.detail == "The upstream could not be reached."
+
+
+@pytest.mark.asyncio
+async def test_a_built_in_model_keeps_the_generic_text():
+    """A person on the platform's own models cannot change the API's network."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection refused", request=request)
+
+    route = _route().model_copy(update={"provider_key": "agenta"})
+    with pytest.raises(LLMUpstreamError) as excinfo:
+        await _adapter(handler).relay_chat_completion(
+            route=route, secret=None, context=_context(), body=_body(), headers={}
+        )
+
+    assert not isinstance(excinfo.value, LLMUpstreamUnreachableError)
+
+
+@pytest.mark.asyncio
 async def test_a_blocked_address_and_a_proxy_refusal_keep_their_own_texts(
     resolves_to,
 ):

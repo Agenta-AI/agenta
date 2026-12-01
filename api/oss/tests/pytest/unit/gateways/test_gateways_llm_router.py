@@ -476,7 +476,7 @@ def test_resolve_of_a_provider_less_endpoint_refuses_with_a_code(
 
 def test_resolve_of_a_missing_endpoint_refuses_with_a_code(client, service, allow):
     service.resolve_raises = LLMEndpointNotFoundError(
-        namespace=GatewayEndpointNamespace.CUSTOM, name="absent-gw"
+        namespace=GatewayEndpointNamespace.STANDARD, name="absent-gw"
     )
 
     response = client.post(
@@ -486,8 +486,8 @@ def test_resolve_of_a_missing_endpoint_refuses_with_a_code(client, service, allo
     assert response.status_code == 404
     envelope = _envelope_of(response)
     assert envelope["code"] == "endpoint_not_found"
-    assert envelope["message"] == "LLM endpoint not found: custom/absent-gw"
-    assert envelope["details"]["target"] == "custom/absent-gw"
+    assert envelope["message"] == "LLM endpoint not found: standard/absent-gw"
+    assert envelope["details"]["target"] == "standard/absent-gw"
     assert "fix" not in envelope["details"]
     assert envelope["next_step"]
 
