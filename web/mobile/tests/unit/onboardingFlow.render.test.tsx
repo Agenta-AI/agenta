@@ -528,13 +528,12 @@ describe("first agent onboarding", () => {
         expect(message("Describe the agent")).toBe("Review my open pull requests")
         render(props)
         expect(message("Describe the agent")).toBe("Review my open pull requests")
-        vi.spyOn(Math, "random").mockReturnValue(0)
         await send()
         expect(props.onCreate).toHaveBeenCalledWith({
             name: "",
             firstMessage: "Review my open pull requests",
             templateKey: null,
-            icon: {icon: "robot", color: "#111111"},
+            icon: null,
             apps: [],
         })
     })
