@@ -12,7 +12,7 @@ Three PRs in one stack, in this order: PR A, then PR B on PR A, then PR C on PR 
 - [x] 1.6 Acceptance test in `api/oss/tests/pytest/acceptance/mounts/test_mounts_basics.py`: create a drive and a session drive, then `POST /mounts/query` with `{}` returns the drive with `access` and `used_by: []` and not the session drive. Check: `cd api && py-run-tests` passes against the local EE stack.
 - [x] 1.7 Run `ruff format` and `ruff check --fix` in `api/`.
 - [x] 1.8 Regenerate the Fern client from an EE spec served over HTTP (the working tree bind-mounted in the EE image), per the Fern regeneration note: only `Mount` (two fields), `PublicMountCreate` (slug required) and the query request change. Check: `git diff` on `web/packages/agenta-api-client/src/generated/environments.ts` is empty and no resource is deleted; `pnpm --filter @agentaai/api-client build` passes.
-- [ ] 1.9 Note in `docs/docs/reference/agents/10-files-and-attachments.mdx` (or the API reference page for `query-mounts`) that the query without `session_id` lists project drives only (no session drives), with `access` and `used_by`. Use the same sentence as the `MountQuery.session_id` comment.
+- [x] 1.9 Note in `docs/docs/reference/agents/10-files-and-attachments.mdx` (or the API reference page for `query-mounts`) that the query without `session_id` lists project drives only (no session drives), with `access` and `used_by`. Use the same sentence as the `MountQuery.session_id` comment.
 
 ## 2. PR B (web): Settings > Drives and the drive page (stacked on PR A)
 
