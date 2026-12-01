@@ -192,6 +192,10 @@ def _deepinfra_models(payload: Any) -> List[str]:
     return _ids(payload, key="model_name")
 
 
+def _bedrock_models(payload: Any) -> List[str]:
+    return _ids(payload["modelSummaries"], key="modelId")
+
+
 def _bedrock_claude_profiles(payload: Any) -> List[str]:
     """The inference profile ids of Claude models, the ids `bedrock-runtime` accepts on
     demand. Agents run only Claude on Bedrock."""
@@ -408,10 +412,14 @@ _AWS_REGION = r"[a-z0-9-]{1,32}"
 
 @dataclass(frozen=True)
 class BedrockAdapter:
-    """`ListInferenceProfiles` with the Bedrock API key: free and read-only.
+    """`ListFoundationModels`, then `ListInferenceProfiles`, with the Bedrock API key: both
+    free and read-only.
 
-    One page of 1000 holds every profile of a region; a page of 100 leaves Claude profiles
-    out in `us-east-1`.
+    The foundation models are what a classic prompt calls through LiteLLM. The Claude
+    inference profiles are the ids `bedrock-runtime` accepts on demand, which agents run
+    through the LLM gateway. One page of 1000 holds every profile of a region; a page of
+    100 leaves Claude profiles out in `us-east-1`. A key that may list foundation models
+    but not profiles keeps the foundation list.
     """
 
     label: str = "AWS Bedrock"
@@ -433,7 +441,16 @@ class BedrockAdapter:
                 DiscoveryStatus.UNSUPPORTED,
             )
 
-        return await _probe_catalog(
+        foundation = await _probe_catalog(
+            client=client,
+            label=self.label,
+            url=f"https://bedrock.{region}.amazonaws.com/foundation-models",
+            extract=_bedrock_models,
+            headers=_bearer(token),
+        )
+        if foundation.discovery.status != DiscoveryStatus.FETCHED:
+            return foundation
+        profiles = await _probe_catalog(
             client=client,
             label=self.label,
             url=f"https://bedrock.{region}.amazonaws.com/inference-profiles",
@@ -441,6 +458,13 @@ class BedrockAdapter:
             headers=_bearer(token),
             params={"maxResults": "1000"},
         )
+        if profiles.discovery.status != DiscoveryStatus.FETCHED:
+            return foundation
+        models = foundation.discovery.models
+        foundation.discovery.models = models + [
+            profile for profile in profiles.discovery.models if profile not in models
+        ]
+        return foundation
 
 
 @dataclass(frozen=True)

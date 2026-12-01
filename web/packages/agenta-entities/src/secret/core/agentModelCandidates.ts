@@ -281,6 +281,14 @@ const DEPLOYMENT_KINDS = new Set(["direct", "custom", "azure", "bedrock", "verte
 export const isAgentDeploymentProviderKind = (kind: string | null | undefined): boolean =>
     !!kind && DEPLOYMENT_KINDS.has(kind.toLowerCase())
 
+/**
+ * A Claude inference profile id on Bedrock (`us.anthropic.claude-…`, `global.anthropic.claude-…`),
+ * also inside a connection's model key. These are the Bedrock ids the LLM gateway serves agents;
+ * a bare foundation id is refused on demand for most Claude models.
+ */
+export const isBedrockClaudeProfile = (modelId: string): boolean =>
+    /(^|\/)[a-z]+\.anthropic\.claude/.test(modelId)
+
 export const agentFamilyFromModelId = (
     modelId: string | null | undefined,
     capabilities: HarnessCapabilityMap | null | undefined,
@@ -406,6 +414,7 @@ const connectionCandidates = ({
         if (owner.scope && !slug) continue
         const standard = connection.secretKind === SecretKind.ProviderKey
         const customKind = (connection.kind ?? "").toLowerCase() === CUSTOM_KIND
+        const bedrock = (connection.kind ?? "").toLowerCase() === "bedrock"
         const savedPolicy = Array.isArray(connection.harnesses)
         const savedModels = Boolean(connection.models)
         const managed = connection.managementPolicy === SecretManagementPolicy.ManagerOnly
@@ -435,6 +444,9 @@ const connectionCandidates = ({
             }
 
             for (const id of ids) {
+                // The LLM gateway serves agents only Claude inference profiles on Bedrock; the
+                // list also holds the models a classic prompt calls.
+                if (bedrock && !isBedrockClaudeProfile(id)) continue
                 // With no saved policy, the declared protocol decides; an undeclared (legacy)
                 // record falls back to admitting each model on the family its own id names
                 // (#6692). A policy is the user's own statement and skips the check: the vendor a

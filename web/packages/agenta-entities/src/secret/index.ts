@@ -87,6 +87,7 @@ export {
     effectiveHarnesses,
     firstAgentModelForConnection,
     isAgentDeploymentProviderKind,
+    isBedrockClaudeProfile,
     resolveAgentModelSelection,
     connectionNamespaceFrom,
     savedConnectionNamespace,
