@@ -40,7 +40,7 @@ import {SettingsEmpty} from "../shared/SettingsEmpty"
 import {SettingsRowMenu} from "../shared/SettingsRowMenu"
 import {usePhoneColumns} from "../shared/usePhoneColumns"
 
-export type DriveVisibilityFilter = "all" | "private" | "shared"
+type DriveVisibilityFilter = "all" | "private" | "shared"
 
 export interface DriveTableProps {
     /** Open the drive's page; a row click does the same. */
@@ -122,7 +122,9 @@ const UsedBy = ({mount}: {mount: Mount}) => {
                 <UsedByAgent key={id} agentId={id} />
             ))}
             {rest > 0 ? (
-                <span className="tabular-nums">{t("settings.drives.moreAgents", {count: rest})}</span>
+                <span className="tabular-nums">
+                    {t("settings.drives.moreAgents", {count: rest})}
+                </span>
             ) : null}
         </span>
     )

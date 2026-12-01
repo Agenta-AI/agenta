@@ -15,9 +15,9 @@ import {safeParseWithLogging} from "../shared/utils/zodSchema"
 import type {Visibility} from "../sharing/core/schema"
 
 /** The query key of the project's drive list. */
-export const projectMountsQueryKey = (projectId: string) => ["mounts", "project", projectId]
+const projectMountsQueryKey = (projectId: string) => ["mounts", "project", projectId]
 
-export const queryProjectMounts = async ({
+const queryProjectMounts = async ({
     projectId,
     abortSignal,
 }: {

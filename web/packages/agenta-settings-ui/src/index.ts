@@ -25,11 +25,7 @@ export {
 export {AccountPage, type AccountPageProps} from "./AccountPage"
 export {ApiKeysPage, type ApiKeysPageProps} from "./ApiKeysPage"
 export {NamedSecretTable, type NamedSecretTableProps} from "./secrets/NamedSecretTable"
-export {
-    DriveTable,
-    type DriveTableProps,
-    type DriveVisibilityFilter,
-} from "./drives/DriveTable"
+export {DriveTable, type DriveTableProps} from "./drives/DriveTable"
 export {
     addAccountOwners,
     ownersWithDefault,
