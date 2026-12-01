@@ -533,13 +533,15 @@ def _bedrock_row(
             header={"name": "my-bedrock"},
         )
     )
-    return _custom_row(
+    row = _custom_row(
         slug="my-bedrock",
         provider_key=endpoint.provider_key,
         deployment_kind=endpoint.deployment_kind,
         models=endpoint.data.models,
         secret_id=endpoint.secret_id,
     )
+    row.data.route = endpoint.data.route
+    return row
 
 
 BEDROCK_CLAUDE = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
@@ -584,6 +586,25 @@ async def test_a_claude_model_on_a_bedrock_connection_resolves_to_anthropic(mode
     assert resolved.provider_key == "anthropic"
     assert resolved.deployment_kind == LLMDeploymentKind.BEDROCK
     assert resolved.model == BEDROCK_CLAUDE
+
+
+@pytest.mark.asyncio
+async def test_a_bedrock_connection_with_no_region_is_sent_to_the_vault_path():
+    """The relay could not name a bedrock-runtime host, so the run keeps the vault path."""
+    dao = _MockLlmEndpointsDAO()
+    dao.rows_by_slug["my-bedrock"] = _bedrock_row([BEDROCK_CLAUDE])
+    dao.rows_by_slug["my-bedrock"].data.route.region = None
+    resolver = _MockResolver(
+        secret=_bedrock_secret({"aws_bearer_token_bedrock": "bedrock-api-key-test"})
+    )
+
+    with pytest.raises(LLMGatewayConnectionNotServedError):
+        await _service(dao=dao, resolver=resolver).resolve_agent_connection(
+            scope=_scope(),
+            model=BEDROCK_CLAUDE,
+            provider_key=None,
+            connection_slug="my-bedrock",
+        )
 
 
 @pytest.mark.asyncio

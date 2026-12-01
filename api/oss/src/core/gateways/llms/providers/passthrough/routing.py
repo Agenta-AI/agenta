@@ -1,7 +1,7 @@
 """Compose provider URLs from resolved routes without inspecting request bodies."""
 
 import re
-from typing import Callable, Dict
+from typing import Callable, Dict, Optional
 
 from oss.src.core.gateways.llms.dtos import (
     LLMDeploymentKind,
@@ -107,10 +107,15 @@ _BEDROCK_PROTOCOL_PATHS: Dict[LLMProtocol, str] = {
 _AWS_REGION = re.compile(r"[a-z0-9-]{1,32}")
 
 
+def bedrock_route_known(*, base_url: Optional[str], region: Optional[str]) -> bool:
+    """Whether a Bedrock endpoint names a host the gateway can call."""
+    return bool(base_url or (region and _AWS_REGION.fullmatch(region)))
+
+
 def _bedrock_url(route: LLMResolvedRoute, protocol: LLMProtocol) -> str:
     base_url = route.base_url or (
         f"https://bedrock-runtime.{route.region}.amazonaws.com"
-        if route.region and _AWS_REGION.fullmatch(route.region)
+        if bedrock_route_known(base_url=None, region=route.region)
         else None
     )
     if not base_url:

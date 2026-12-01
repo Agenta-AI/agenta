@@ -42,6 +42,9 @@ from oss.src.core.gateways.llms.interfaces import (
     LLMUpstreamInterface,
 )
 from oss.src.core.gateways.llms.providers.passthrough.auth import bedrock_api_key
+from oss.src.core.gateways.llms.providers.passthrough.routing import (
+    bedrock_route_known,
+)
 from oss.src.core.gateways.llms.registrar import map_custom_provider_secret_to_endpoint
 from oss.src.core.gateways.llms.registry import LLMUpstreamRegistry, select_upstream
 from oss.src.core.secrets.enums import ORGANIZATION_GATEWAY_KINDS, SecretKind
@@ -765,6 +768,9 @@ class LLMGatewayService:
         )
         if target.deployment_kind == LLMDeploymentKind.BEDROCK and (
             "anthropic.claude" not in model
+            or not bedrock_route_known(
+                base_url=target.route_data.base_url, region=target.route_data.region
+            )
             or not bedrock_api_key(await self._agent_target_secret(scope, target))
         ):
             raise LLMGatewayConnectionNotServedError()
