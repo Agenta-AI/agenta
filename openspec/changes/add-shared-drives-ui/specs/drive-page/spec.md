@@ -43,7 +43,7 @@ When no active drive with the slug exists, or the member may not open it, the pa
 
 ### Requirement: The Files pane opens a folder in a new tab
 
-The session Files pane's folder menu and "More actions" menu SHALL show "Open in new tab" after "Copy link". It SHALL open the drive page of the drive that holds the current folder, at that folder. When the current folder is in the session's own folder, it SHALL open the same session Files view at that folder.
+The session Files pane's folder menu and "More actions" menu SHALL show "Open in new tab" after "Copy link". It SHALL open the drive page of the drive that holds the current folder, at that folder. When the current folder is in the session drive, it SHALL open the same session Files view at that folder.
 
 #### Scenario: A folder in an attached drive
 

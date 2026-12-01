@@ -38,19 +38,19 @@
 - **WHEN** the only agent that listed a drive is archived
 - **THEN** the drive's `used_by` is empty
 
-### Requirement: The drive query leaves out session folders unless asked
+### Requirement: The drive query leaves out session drives unless asked
 
 `POST /mounts/query` without a `session_id` SHALL return only drives that belong to no session. With a `session_id` it SHALL keep today's answer.
 
 #### Scenario: The project list
 
-- **WHEN** a session has a working folder and a member queries drives with no filter
-- **THEN** the working folder is not in the answer
+- **WHEN** a session has a session drive and a member queries drives with no filter
+- **THEN** the session drive is not in the answer
 
 #### Scenario: A session filter
 
 - **WHEN** the query names that session's `session_id`
-- **THEN** the working folder is in the answer
+- **THEN** the session drive is in the answer
 
 ### Requirement: Create without a slug is a validation error
 

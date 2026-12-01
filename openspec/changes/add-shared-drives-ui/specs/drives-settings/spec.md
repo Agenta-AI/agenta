@@ -28,14 +28,14 @@ The list SHALL show the project's active drives that the member may open, from `
 - **WHEN** the member created the drive
 - **THEN** "Created by" shows "You"
 
-#### Scenario: Session folders
+#### Scenario: Session drives
 
-- **WHEN** the project has sessions with working folders
-- **THEN** none of them is in the list
+- **WHEN** the project has sessions, each with its session drive
+- **THEN** no session drive is in the list
 
 ### Requirement: The member can search and filter drives
 
-The toolbar SHALL have a search field with the placeholder "Search drives", which matches name and slug, and an "Access" segment with All, Private and Shared.
+The toolbar SHALL have a search field with the placeholder "Search drives", which matches name and slug, and a "Visibility" segment with All, Private and Shared.
 
 #### Scenario: Filter to Private
 

@@ -9,8 +9,8 @@ All paths are in the clone on `release/v0.132.1` (`bc92552de7`). A drive is a `M
 - **The drive record.** `Mount` (`api/oss/src/core/mounts/dtos.py:25-37`) has id, slug, name, description, the lifecycle fields (`created_at`, `created_by_id`, `deleted_at`, ...), `session_id`, `agent_id`, `purpose`, `flags`, `tags`, `meta`. It has no visibility and no "used by".
 - **Create.** `POST /mounts/` (`api/oss/src/apis/fastapi/mounts/router.py:417-438`) takes `{"mount": PublicMountCreate}` (`models.py:22-28`, `extra="forbid"`) and needs `EDIT_MOUNTS`. `slug` comes from the shared `Slug` model, where it is optional (`sdks/python/agenta/sdk/models/shared.py:110-118`). The service calls `reject_reserved_slug(mount_create.slug)` (`api/oss/src/core/mounts/service.py:481`), which runs `slug.startswith(...)` (`service.py:146-149`). With no slug this raises `AttributeError`, which `intercept_exceptions` turns into a 500 (`api/oss/src/utils/exceptions.py:132`). Confirmed by reading the code. A created drive gets an ownerless shared visibility row (`service.py:508-512`).
 - **Edit and archive.** `PUT /mounts/{id}` (`router.py:630-655`) overwrites name and description. `POST /mounts/{id}/archive` and `/unarchive` (`router.py:659-707`) need `EDIT_MOUNTS`. There is no delete route.
-- **Query.** `POST /mounts/query` (`router.py:443-477`) needs `VIEW_MOUNTS`, then drops each drive the caller may not open with `allow_mount` (`router.py:466-475`), one cached check per drive. The DAO (`api/oss/src/dbs/postgres/mounts/dao.py:421-477`) excludes archived drives by default and attachment drives always. It filters by `session_id` only when one is given (`dao.py:448-449`), so an unfiltered query also returns every session's working folder. The response is `{count, mounts}` (`models.py:74-76`).
-- **Who calls the query.** The web app calls it only with `slugs` (`web/packages/agenta-entities/src/session/api/api.ts:1052-1078`). Session folders are read through `/sessions/mounts/query`, which requires a `session_id` (`api/oss/src/apis/fastapi/sessions/router.py:2616-2651`). Every service-level caller passes a `session_id` (`api/oss/src/core/mounts/service.py:1018-1044`, `api/oss/src/core/agent_templates/sources.py:380-383`).
+- **Query.** `POST /mounts/query` (`router.py:443-477`) needs `VIEW_MOUNTS`, then drops each drive the caller may not open with `allow_mount` (`router.py:466-475`), one cached check per drive. The DAO (`api/oss/src/dbs/postgres/mounts/dao.py:421-477`) excludes archived drives by default and attachment drives always. It filters by `session_id` only when one is given (`dao.py:448-449`), so an unfiltered query also returns every session drive. The response is `{count, mounts}` (`models.py:74-76`).
+- **Who calls the query.** The web app calls it only with `slugs` (`web/packages/agenta-entities/src/session/api/api.ts:1052-1078`). Session drives are read through `/sessions/mounts/query`, which requires a `session_id` (`api/oss/src/apis/fastapi/sessions/router.py:2616-2651`). Every service-level caller passes a `session_id` (`api/oss/src/core/mounts/service.py:1018-1044`, `api/oss/src/core/agent_templates/sources.py:380-383`).
 - **Visibility.** `mount_visibility` holds `private` or `project` and an owner (`api/oss/src/dbs/postgres/mounts/dbes.py:59-97`). `SharingService.mount_policy` reads the drive's own row, else its agent's policy, else shared with no owner (`api/oss/src/core/sharing/service.py:281-300`); `fetch_mount_policy` (`service.py:302-312`) reads the same cache that `allow_mount` fills (`fetch_mount_visibility_cached`, `service.py:651-680`).
 - **Who uses a drive.** `_AGENTS_USING_DRIVES_SQL` (`api/oss/src/dbs/postgres/workflows/dao.py:137-190`) finds the agents whose latest revision lists one of the given slugs, or whose own drive it is when they state no `drives`. `fetch_agents_using_drives` (`dao.py:496-527`) returns their names, filtered by the caller's agent read scope. Only the share disclosure calls it (`api/oss/src/apis/fastapi/sharing/router.py:482-516`). It answers "which agents use any of these slugs", not "which agents use each slug".
 - **A precedent for the visibility field.** Agent list queries return `access: AccessPolicy` on each item, and direct reads leave it unset (`api/oss/src/core/workflows/dtos.py:214-226`).
@@ -44,6 +44,21 @@ All paths are in the clone on `release/v0.132.1` (`bc92552de7`). A drive is a `M
 
 ## Decisions
 
+### D0. Names
+
+A drive is a `Mount` row. The code keeps the two words apart by layer, and new code follows the same rule.
+
+| Layer | Word | Examples |
+|---|---|---|
+| Database, DTO, routes, permissions | mount | `mounts` table, `Mount`, `/mounts/...`, `view_mounts`, `edit_mounts` |
+| Web record and request layer (`@agenta/entities`) | mount | `sessionMountsQueryFamily`, `driveMountsQueryFamily`, new `projectMountsQueryAtom`, `createMount`, `editMount`, `archiveMount` |
+| Web view hooks and components | drive | `useSessionDrive`, new `useMountDrive`, `DriveExplorer`, `DriveFormDialog`, `DriveTable` |
+| Agent configuration | drive | `drives`, `home_drive` |
+| App route, i18n, UI text | drive | `drives/[drive_slug]`, `entityUi.driveForm`, "Drive" |
+| A session's own working folder | session drive | everywhere in this change |
+
+Two fields named `access` meet in the drive domain. `Mount.access` (new) is the sharing policy, `{visibility: "private" \| "project", owner_user_id}`, the same field as `Workflow.access`. A `drives[]` entry's `access` (shipped) is what the agent may do, `"read" \| "read-write"`. In the web, only `driveVisibility(mount)` reads `mount.access.visibility`, so no component reads `mount.access` next to `entry.access`. In the UI, "Access" is the Read only / Read and write choice; the list filter is labelled "Visibility".
+
 ### D1. How the list learns visibility and users
 
 | Option | Trade-off |
@@ -58,14 +73,14 @@ All paths are in the clone on `release/v0.132.1` (`bc92552de7`). A drive is a `M
 
 | Option | Trade-off |
 |---|---|
-| **Make `_AGENTS_USING_DRIVES_SQL` return `(slug, agent id)` pairs with an optional excluded agent; the share disclosure keeps its names on top** | One query for both callers. |
+| **Make `_AGENTS_USING_DRIVES_SQL` return `(slug, agent id)` pairs with an optional excluded agent, behind a new `fetch_drives_used_by(project_id, slugs, read_scope) -> Dict[str, List[UUID]]`; `fetch_agents_using_drives` (the share disclosure) keeps its names on top of it** | One query for both callers. The new method takes its name from the `used_by` field it fills. |
 | A second SQL statement for the list | Two copies of the same rule. |
 
 ### D3. Session drives in the list
 
 | Option | Trade-off |
 |---|---|
-| **Without a `session_id`, the DAO returns only drives with no session** | No new field. No caller depends on the old answer (see Context). A public API reader who listed every session folder now gets project drives only; session folders stay at `/sessions/mounts/query`. |
+| **Without a `session_id`, the DAO returns only drives with no session** | No new field. No caller depends on the old answer (see Context). A public API reader who listed every session drive now gets project drives only; session drives stay at `/sessions/mounts/query`. Absent `session_id` now means "no session", while absent `agent_id` and `slugs` still mean "any", so a comment on `MountQuery.session_id` and the API reference state it. |
 | A new `include_session_drives` flag | Keeps the old answer, but adds a field whose default must stay `true`. |
 
 ### D4. Create without a slug
@@ -80,7 +95,7 @@ All paths are in the clone on `release/v0.132.1` (`bc92552de7`). A drive is a `M
 | Option | Trade-off |
 |---|---|
 | **A route `w/[workspace_id]/p/[project_id]/drives/[drive_slug]` in the Settings layout, with `?drive=<path>` for the selection** | The URL names the drive by its stable slug, like skills. Reuses `DRIVE_QUERY_PARAM`. |
-| `settings?tab=drives&drive=<slug>` | No new route, but mixes two meanings of `drive` in one URL. |
+| `settings?tab=drives&drive=<slug>` | No new route, but the list page would also carry the drive view. |
 
 The page builds a `SessionDriveData` for one mount at the root with a new hook `useMountDrive(mount)`, the same shape `homeOnly` produces. `DriveExplorer` renders it with no close or widen buttons, `readOnly` without `edit_mounts`, and a breadcrumb whose first item is "Drives" and whose root is the drive name with the `HardDrive` icon.
 
@@ -112,7 +127,7 @@ The row menu's Archive asks first. Archive is hidden for an agent's own drive (`
 ## Risks / Trade-offs
 
 - **The `used_by` statement scans the latest revision of every agent in the project on each query.** Projects hold tens to hundreds of agents, and the share disclosure already runs it. If it shows in traces, gate it behind the list's request later.
-- **D3 changes a public answer.** Session folders disappear from an unfiltered `POST /mounts/query`. The change is noted in the API reference.
+- **D3 changes a public answer.** Session drives disappear from an unfiltered `POST /mounts/query`. The change is noted in the API reference.
 - **Archive has no undo in the app.** The API keeps `unarchive`; support can restore a drive.
 - **The new route needs a speed budget entry**, which needs approval.
 

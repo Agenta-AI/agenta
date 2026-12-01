@@ -8,7 +8,7 @@ This change adds the UI from the approved canvas (boards 1 to 9, approved 2026-1
 
 ## What Changes
 
-- **API: `POST /mounts/query` tells the list what it needs.** Each returned drive carries `access` (its visibility and owner, the same field and type that agent list queries return) and `used_by` (the agents the caller can see that list the drive). Without a `session_id` filter, the route returns only drives that belong to no session, so the list never shows session working folders.
+- **API: `POST /mounts/query` tells the list what it needs.** Each returned drive carries `access` (its visibility and owner, the same field and type that agent list queries return) and `used_by` (the agents the caller can see that list the drive). Without a `session_id` filter, the route returns only drives that belong to no session, so the list never shows session drives.
 - **API: a create without a slug answers 422.** Today it answers 500.
 - **New: Settings > Drives.** A page in the Project group, above API keys. Each row shows the name, a Private or Shared chip, the agents that use the drive, who created it, and when. A filter narrows to Private or Shared. The row menu has Open, Edit and Archive.
 - **New: Create drive and Edit drive.** One dialog with a name, an editable slug and a description. A created drive is always shared. Edit changes the name and the description; the slug is locked.
