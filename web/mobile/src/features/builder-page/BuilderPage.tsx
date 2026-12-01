@@ -13,7 +13,7 @@ import {userAtom} from "@agenta/shared/state"
 import {SimpleTooltip, SplitPane, usePaneSlide} from "@agenta/ui/composed"
 import {useMediaQuery} from "@agenta/ui/hooks"
 import {Button} from "@agenta/ui/ui"
-import {ArrowsInSimple, ArrowsOutSimple, SidebarSimple} from "@phosphor-icons/react"
+import {ArrowsIn, ArrowsOut, SidebarSimple} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {PageTitle} from "@/components/PageTitle"
@@ -362,7 +362,7 @@ export const BuilderPage = ({
                                 aria-pressed={layout.fullScreen}
                                 onClick={() => setLayout({fullScreen: !layout.fullScreen})}
                             >
-                                {layout.fullScreen ? <ArrowsInSimple /> : <ArrowsOutSimple />}
+                                {layout.fullScreen ? <ArrowsIn /> : <ArrowsOut />}
                             </Button>
                         </SimpleTooltip>
                     </>

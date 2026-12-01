@@ -14,7 +14,7 @@ import {
     ArrowsLeftRight,
     CheckCircle,
     Copy,
-    PencilSimpleLine,
+    PencilSimple,
     Plus,
     Trash,
 } from "@phosphor-icons/react"
@@ -345,7 +345,7 @@ export const ProjectsPage = ({
                                 {
                                     key: "rename",
                                     label: t("common.rename"),
-                                    icon: <PencilSimpleLine size={14} />,
+                                    icon: <PencilSimple size={14} />,
                                     hidden: !canEdit,
                                     deferred: true,
                                     onClick: () => setRenamingId(record.project_id),

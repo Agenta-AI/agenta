@@ -23,7 +23,7 @@ import driveAppCatalog from "@agenta/i18n/catalogs/entityUi.driveApp"
 import type {PickerRect} from "@agenta/shared/previewPicker"
 import {SimpleTooltip as Tooltip} from "@agenta/ui/composed"
 import {Button, Skeleton, cn} from "@agenta/ui/ui"
-import {ArrowsClockwise, CaretLeft, Copy, LockSimple, Warning} from "@phosphor-icons/react"
+import {ArrowClockwise, CaretLeft, Copy, LockSimple, Warning} from "@phosphor-icons/react"
 import {createPortal} from "react-dom"
 
 import {ROW_ICON_BTN} from "../DriveHeader"
@@ -425,7 +425,7 @@ export function RunView({
                     aria-label={t("entityUi.driveApp.refresh")}
                     className={ROW_ICON_BTN}
                 >
-                    <ArrowsClockwise size={14} />
+                    <ArrowClockwise size={14} />
                 </Button>
             </Tooltip>
         </>

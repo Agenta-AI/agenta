@@ -2,7 +2,7 @@ import {createContext, useContext, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import viewStackCatalog from "@agenta/i18n/catalogs/ui.viewStack"
-import {ArrowsOutSimple, X} from "@phosphor-icons/react"
+import {ArrowsOut, X} from "@phosphor-icons/react"
 import {createPortal} from "react-dom"
 
 import {BackLink} from "../../composed/controls/back-link"
@@ -103,7 +103,7 @@ export const PaneHeader = ({
                         aria-pressed={onWiden.wide}
                         onClick={onWiden.onToggle}
                     >
-                        <ArrowsOutSimple size={16} />
+                        <ArrowsOut size={16} />
                     </Button>
                 </SimpleTooltip>
             ) : null}

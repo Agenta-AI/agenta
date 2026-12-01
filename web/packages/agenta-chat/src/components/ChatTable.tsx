@@ -14,7 +14,7 @@ import chatChatTableCatalog from "@agenta/i18n/catalogs/chat.chatTable"
 import {downloadCsv} from "@agenta/shared/utils"
 import {SimpleTooltip as Tooltip} from "@agenta/ui/composed"
 import {Button, cn, Dialog, DialogContent, DialogTitle} from "@agenta/ui/ui"
-import {ArrowsOutSimple, Check, Copy, DownloadSimple} from "@phosphor-icons/react"
+import {ArrowsOut, Check, Copy, DownloadSimple} from "@phosphor-icons/react"
 
 import {
     cellKey,
@@ -148,7 +148,7 @@ export const ChatTable = ({node, children}: {node?: HastNode; children?: ReactNo
                             label={t("chat.chatTable.expand")}
                             onClick={() => setExpanded(true)}
                         >
-                            <ArrowsOutSimple size={14} />
+                            <ArrowsOut size={14} />
                         </ToolbarButton>
                     </div>
                 </div>

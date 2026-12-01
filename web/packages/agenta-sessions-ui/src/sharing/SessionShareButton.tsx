@@ -1,7 +1,7 @@
 import type {SessionSharingState} from "@agenta/entities/sharing"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {Button} from "@agenta/ui/ui"
-import {LockSimpleIcon, UsersIcon} from "@phosphor-icons/react"
+import {LockSimpleIcon, UsersThreeIcon} from "@phosphor-icons/react"
 
 import {sessionSharingCopy as copy} from "./copy"
 
@@ -29,7 +29,7 @@ export const SessionShareButton = ({sharing, onClick}: SessionShareButtonProps) 
                     {nobodyAdded ? (
                         <LockSimpleIcon size={14} aria-hidden />
                     ) : (
-                        <UsersIcon size={14} aria-hidden />
+                        <UsersThreeIcon size={14} aria-hidden />
                     )}
                     {copy.shareButton}
                 </Button>

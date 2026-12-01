@@ -41,8 +41,8 @@ import {
     Switch,
 } from "@agenta/ui/ui"
 import {
-    ArrowsInSimple,
-    ArrowsOutSimple,
+    ArrowsIn,
+    ArrowsOut,
     CaretUpDown,
     File as FileIcon,
     SlidersHorizontal,
@@ -381,7 +381,7 @@ export function SkillFormView({
                 onClick={() => setExpanded((prev) => !prev)}
                 className="shrink-0 text-muted-foreground hover:text-foreground"
             >
-                {expanded ? <ArrowsInSimple aria-hidden /> : <ArrowsOutSimple aria-hidden />}
+                {expanded ? <ArrowsIn aria-hidden /> : <ArrowsOut aria-hidden />}
             </Button>
         </SimpleTooltip>
     )

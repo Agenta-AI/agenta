@@ -8,7 +8,7 @@ import providerKeyFormCatalog from "@agenta/i18n/catalogs/entityUi.providerKeyFo
 import {Tag} from "@agenta/ui/components/presentational"
 import {InputAffix} from "@agenta/ui/composed"
 import {Button, Checkbox} from "@agenta/ui/ui"
-import {ArrowClockwise, ClockCounterClockwise, MagnifyingGlass, Plus} from "@phosphor-icons/react"
+import {CircleNotch, Clock, MagnifyingGlass, Plus} from "@phosphor-icons/react"
 
 import {activeModelsCount, relativeFetchTime} from "./providerCardText"
 import ScrollScrim from "./ScrollScrim"
@@ -88,7 +88,7 @@ const ActiveModelsSection = ({
     ) : null
     const listLine = refreshing ? (
         <span className="flex items-center gap-1 text-muted-foreground" role="status">
-            <ArrowClockwise size={13} className="animate-spin" />
+            <CircleNotch size={13} className="animate-spin" />
             {t("entityUi.providerKeyForm.updatingList")}
         </span>
     ) : unreachableNote ? (
@@ -98,7 +98,7 @@ const ActiveModelsSection = ({
         </span>
     ) : fetchedAt ? (
         <span className="flex items-center gap-1 text-muted-foreground">
-            <ClockCounterClockwise size={12} aria-hidden className="shrink-0" />
+            <Clock size={12} aria-hidden className="shrink-0" />
             {t("entityUi.providerKeyForm.listUpdated", {time: relativeFetchTime(fetchedAt)})}
             {updateButton}
         </span>

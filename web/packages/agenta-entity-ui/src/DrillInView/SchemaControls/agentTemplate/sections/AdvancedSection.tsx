@@ -1,7 +1,7 @@
 import type {ReactNode} from "react"
 
 import type {ViewDef} from "@agenta/ui/view-stack"
-import {GearSix} from "@phosphor-icons/react"
+import {SlidersHorizontal} from "@phosphor-icons/react"
 
 import {advancedView, type AdvancedViewParams} from "../views/advancedViews"
 
@@ -27,7 +27,7 @@ export const advancedSection = ({
 }: AdvancedSectionParams): SectionResult =>
     mh.hasAdvanced && {
         key: "advanced",
-        icon: <GearSix size={14} />,
+        icon: <SlidersHorizontal size={14} />,
         title: t("entityUi.agentTemplate.advanced"),
         indicator: sectionIndicator("advanced"),
         // Never self-opening: nothing in Advanced blocks a run (see `needsProviderKeyInline`).

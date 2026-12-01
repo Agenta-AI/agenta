@@ -18,7 +18,7 @@ import {isEE} from "@agenta/shared/api"
 import {projectIdAtom} from "@agenta/shared/state"
 import {Button} from "@agenta/ui/ui"
 import {copyToClipboard} from "@agenta/ui/utils"
-import {ArrowUpRight, Check, Copy, Robot} from "@phosphor-icons/react"
+import {ArrowSquareOut, Check, Copy, Robot} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {cn} from "@/lib/utils"
@@ -110,7 +110,7 @@ export const UpgradeBox = () => {
                 <Button asChild size="sm">
                     <a href={UPGRADE_GUIDE_LINK} target="_blank" rel="noreferrer">
                         {t("education.whatsNew.howToUpgrade")}
-                        <ArrowUpRight aria-hidden />
+                        <ArrowSquareOut aria-hidden />
                     </a>
                 </Button>
             </div>

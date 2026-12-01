@@ -15,7 +15,7 @@ import type {
 } from "@agenta/navigation"
 import {SidebarBackButton, SidebarToggleButton} from "@agenta/navigation-ui"
 import {SkeletonBlock} from "@agenta/ui/ui"
-import {TreeViewIcon, DesktopIcon, FlaskIcon, RocketIcon, StackIcon} from "@phosphor-icons/react"
+import {TreeViewIcon, DesktopIcon, FlaskIcon, RocketIcon, GitBranchIcon} from "@phosphor-icons/react"
 import {atom, useAtomValue} from "jotai"
 import dynamic from "next/dynamic"
 import {useRouter} from "next/router"
@@ -94,7 +94,7 @@ export const appNavItems = (
             {
                 key: "app-registry",
                 title: t("navigation.items.registry"),
-                icon: <StackIcon size={16} />,
+                icon: <GitBranchIcon size={16} />,
                 link: `${appURL}/variants`,
             },
         ],

@@ -12,7 +12,7 @@ import React, {useCallback, useMemo} from "react"
 
 import {useT} from "@agenta/i18n"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
-import {CaretDownIcon, CheckCircleIcon, XCircleIcon} from "@phosphor-icons/react"
+import {CaretDownIcon, CheckCircleIcon, WarningCircleIcon} from "@phosphor-icons/react"
 import {useAtom} from "jotai"
 import {atomWithStorage} from "jotai/utils"
 import {atomFamily} from "jotai-family"
@@ -301,7 +301,7 @@ function OptionStatusIndicator({status}: {status: DropdownButtonOptionStatus}) {
         case "success":
             return <CheckCircleIcon size={14} className="text-success" />
         case "error":
-            return <XCircleIcon size={14} className="text-destructive" />
+            return <WarningCircleIcon size={14} className="text-destructive" />
         default:
             return null
     }

@@ -1,6 +1,6 @@
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {Button} from "@agenta/ui/ui"
-import {ChatsCircle, NotePencil, X} from "@phosphor-icons/react"
+import {Chats, Plus, X} from "@phosphor-icons/react"
 
 import {EmbedAvatar} from "./EmbedAvatar"
 import type {EmbedAppearance} from "./embedConfig"
@@ -33,7 +33,7 @@ export const EmbedHeader = ({
                     aria-expanded={listOpen}
                     onClick={onToggleList}
                 >
-                    {listOpen ? <X /> : <ChatsCircle />}
+                    {listOpen ? <X /> : <Chats />}
                 </Button>
             </SimpleTooltip>
         ) : null}
@@ -47,7 +47,7 @@ export const EmbedHeader = ({
                     disabled={!canStartNew}
                     onClick={onNewChat}
                 >
-                    <NotePencil />
+                    <Plus />
                 </Button>
             </span>
         </SimpleTooltip>

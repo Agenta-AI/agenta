@@ -37,14 +37,14 @@ import {
     Copy,
     DotsThree,
     DownloadSimple,
+    GridFour,
     HardDrive,
-    Key,
     LinkSimple,
     ListBullets,
+    LockSimple,
     MarkdownLogo,
     PencilSimple,
     Play,
-    SquaresFour,
     TextAa,
     TextAlignLeft,
     Trash,
@@ -312,7 +312,7 @@ const FileActionsMenu = ({
                                 : t("entityUi.driveBrowser.viewCode")}
                         </DropdownMenuItem>
                         <DropdownMenuItem onSelect={appView.access.onOpen}>
-                            <Key />
+                            <LockSimple />
                             {t("entityUi.driveBrowser.fileAccess")}
                             <span className="ml-auto pl-3 text-meta text-muted-foreground">
                                 {appView.access.label}
@@ -478,7 +478,7 @@ export function DriveToolbar(props: DriveToolbarProps) {
                         {
                             value: "grid",
                             label: t("entityUi.driveBrowser.grid"),
-                            icon: <SquaresFour className="size-3.5" />,
+                            icon: <GridFour className="size-3.5" />,
                         },
                         {
                             value: "list",

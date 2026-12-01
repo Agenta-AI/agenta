@@ -13,7 +13,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@agenta/ui/ui"
-import {ChatDotsIcon, NoteIcon} from "@phosphor-icons/react"
+import {ChatDotsIcon, TextboxIcon} from "@phosphor-icons/react"
 
 import {toDraftApp, useEvaluableApps} from "./appList"
 import {APP_TYPE_FILTERS, filterApps, type AppTypeFilter} from "./appTypeFilter"
@@ -119,7 +119,7 @@ export const AppSection = ({
                     renderRow={(app) => {
                         const name = app.name || app.slug || app.id
                         const type = types.get(app.id) ?? null
-                        const Icon = type === "chat" ? ChatDotsIcon : NoteIcon
+                        const Icon = type === "chat" ? ChatDotsIcon : TextboxIcon
                         return (
                             <>
                                 <PickCell

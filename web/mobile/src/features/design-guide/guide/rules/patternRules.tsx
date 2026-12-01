@@ -4,6 +4,7 @@ import {
     ArrowClockwiseIcon,
     CopyIcon,
     FunnelIcon,
+    GridFourIcon,
     MagnifyingGlassIcon,
     PlusIcon,
     SquaresFourIcon,
@@ -112,7 +113,7 @@ export const touchRules: RuleExample[] = [
                         <FunnelIcon />
                     </Button>
                     <Button variant="ghost" size="icon-sm" aria-label="Grid view">
-                        <SquaresFourIcon />
+                        <GridFourIcon />
                     </Button>
                     <Button size="icon-sm" aria-label="New agent">
                         <PlusIcon />

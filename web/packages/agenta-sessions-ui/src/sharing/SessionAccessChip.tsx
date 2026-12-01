@@ -2,7 +2,7 @@ import type {ReactNode} from "react"
 
 import type {SessionSharingState} from "@agenta/entities/sharing"
 import {Alert, Popover, PopoverContent, PopoverTrigger} from "@agenta/ui/ui"
-import {EyeIcon, PaperPlaneTiltIcon} from "@phosphor-icons/react"
+import {ArrowUpIcon, EyeIcon} from "@phosphor-icons/react"
 
 import {sessionSharingCopy as copy} from "./copy"
 import {PersonAvatar, personName, type SharingPerson} from "./people"
@@ -50,7 +50,7 @@ export const SessionAccessChip = ({
                         className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border-0 bg-secondary px-2 text-label text-foreground [font-family:inherit] hover:bg-accent"
                     >
                         {canSend ? (
-                            <PaperPlaneTiltIcon size={12} aria-hidden />
+                            <ArrowUpIcon size={12} aria-hidden />
                         ) : (
                             <EyeIcon size={12} aria-hidden />
                         )}
