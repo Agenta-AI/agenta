@@ -993,6 +993,9 @@ export interface RunConfig {
   redactor?: Redactor;
   /** True when a custom model connection serves this turn (see CUSTOM_CONNECTION). */
   customConnection?: boolean;
+  /** The model the runner set on Pi, and whether it substituted (see MODEL_SELECTED). */
+  selectedModel?: string;
+  modelSubstituted?: boolean;
   /** Filled by the extension on agent_start so the runner can flush/return it. */
   traceId?: string;
 }
@@ -1202,6 +1205,24 @@ const INPUT_TOKENS_INCLUDES_CACHE = "agenta.usage.input_tokens_includes_cache";
  */
 export const CUSTOM_CONNECTION = "agenta.model.custom_connection";
 
+/**
+ * The model id the runner set on the harness, in the harness's own spelling, and whether it is
+ * another model than the run asked for (`modelSubstituted` in engines/sandbox_agent/model.ts).
+ * `gen_ai.request.model` cannot say this: a Claude run that asked for a concrete id and ran its
+ * tier alias reports only the alias.
+ */
+export const MODEL_SELECTED = "agenta.model.selected";
+export const MODEL_SUBSTITUTED = "agenta.model.substituted";
+
+function setModelSelection(
+  span: Span,
+  selected: string | undefined,
+  substituted: boolean | undefined,
+): void {
+  if (selected) span.setAttribute(MODEL_SELECTED, selected);
+  span.setAttribute(MODEL_SUBSTITUTED, substituted === true);
+}
+
 /** Fill an LLM span from a finished assistant message (model, tokens, finish, output). */
 /** Returns the error message when the assistant turn failed (stopReason/errorMessage), else
  * undefined — so the caller can emit a matching `error` event, not just stamp the span. */
@@ -1351,6 +1372,8 @@ export function createAgentaOtel(
     skillsDropped: init.skillsDropped,
     redactor: init.redactor,
     customConnection: init.customConnection,
+    selectedModel: init.selectedModel,
+    modelSubstituted: init.modelSubstituted,
   };
 
   const tracer = trace.getTracer(PI_TRACER, "0.1.0");
@@ -1435,6 +1458,8 @@ export function createAgentaOtel(
     config.skillsDropped = next.skillsDropped;
     config.redactor = next.redactor;
     config.customConnection = next.customConnection;
+    config.selectedModel = next.selectedModel;
+    config.modelSubstituted = next.modelSubstituted;
     config.traceId = undefined;
     lastAgentMessages = undefined;
     runUsage.input = 0;
@@ -1541,6 +1566,8 @@ export function createAgentaOtel(
       if (modelId) llmSpan.setAttribute("gen_ai.request.model", modelId);
       if (config.customConnection)
         llmSpan.setAttribute(CUSTOM_CONNECTION, true);
+      if (config.selectedModel)
+        setModelSelection(llmSpan, config.selectedModel, config.modelSubstituted);
       if (lastContextMessages)
         emitInputMessages(llmSpan, lastContextMessages, config.captureContent);
     });
@@ -1908,6 +1935,8 @@ export interface SandboxAgentOtelInit extends Omit<
   harness?: string;
   /** Resolved model id ("openai-codex/gpt-5.5"); set on the LLM span. */
   model?: string;
+  /** True when `model` is another model than the run asked for (see MODEL_SUBSTITUTED). */
+  modelSubstituted?: boolean;
   /**
    * True when the user's own model connection serves the run (`servedByCustomConnection`), so
    * the model spans say so (see CUSTOM_CONNECTION).
@@ -2326,6 +2355,7 @@ export function createSandboxAgentOtel(
     if (provider) llmSpan.setAttribute("gen_ai.system", provider);
     if (modelId) llmSpan.setAttribute("gen_ai.request.model", modelId);
     if (customConnection) llmSpan.setAttribute(CUSTOM_CONNECTION, true);
+    setModelSelection(llmSpan, init.model, init.modelSubstituted);
     if (init.harness === "codex" && modelId) {
       // Codex-only: codex-acp reports no response model and its ACP usage carries no cost, so stamp the
       // resolved model as the response model too; the platform cost calculator reads ag.meta.response.model.

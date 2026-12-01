@@ -13,6 +13,8 @@ import { trace, type Span } from "@opentelemetry/api";
 
 import {
   CUSTOM_CONNECTION,
+  MODEL_SELECTED,
+  MODEL_SUBSTITUTED,
   createAgentaOtel,
   createSandboxAgentOtel,
 } from "../../src/tracing/otel.ts";
@@ -220,5 +222,55 @@ describe("custom model connection marker on Pi native spans", () => {
 
     await piTurn(pi, true, { total: 0.02 });
     expect(pi.otel.usage()).toEqual({ input: 10, output: 5, total: 15 });
+  });
+});
+
+describe("selected model on model spans", () => {
+  it("stamps the selected model and the substitution on the runner's model span", () => {
+    const spans = spyTracer();
+    const otel = createSandboxAgentOtel({
+      harness: "claude",
+      model: "fable",
+      modelSubstituted: true,
+      emitSpans: true,
+    });
+    otel.start({ prompt: "hi" });
+    otel.finish();
+    const [chat] = modelSpans(spans);
+    expect(chat.attributes[MODEL_SELECTED]).toBe("fable");
+    expect(chat.attributes[MODEL_SUBSTITUTED]).toBe(true);
+    for (const span of spans.filter((s) => !s.name.startsWith("chat"))) {
+      expect(span.attributes[MODEL_SELECTED]).toBeUndefined();
+    }
+  });
+
+  it("says not substituted when the runner reports no substitution", () => {
+    const spans = spyTracer();
+    const otel = createSandboxAgentOtel({
+      harness: "codex",
+      model: "gpt-5.5",
+      emitSpans: true,
+    });
+    otel.start({ prompt: "hi" });
+    otel.finish();
+    expect(modelSpans(spans)[0].attributes[MODEL_SUBSTITUTED]).toBe(false);
+  });
+
+  it("stamps the model the runner selected on Pi's own chat span", async () => {
+    const spans = spyTracer();
+    const pi = registerPi();
+    pi.otel.beginTurn({
+      enabled: true,
+      captureContent: false,
+      selectedModel: "google/gemini-4-neon",
+    });
+    await pi.handlers["turn_start"]?.({ turnIndex: 0 });
+    await pi.handlers["before_provider_request"]?.(
+      {},
+      { model: { id: "gemini-4-neon", provider: "google" } },
+    );
+    const [chat] = modelSpans(spans);
+    expect(chat.attributes[MODEL_SELECTED]).toBe("google/gemini-4-neon");
+    expect(chat.attributes[MODEL_SUBSTITUTED]).toBe(false);
   });
 });

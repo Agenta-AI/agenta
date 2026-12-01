@@ -91,7 +91,7 @@ import { errorEventWithDetail } from "../../gateway-error.ts";
 import { codexConfigPinnedModel } from "./codex-assets.ts";
 import { probeMcpServerHandshakes } from "./mcp-handshake.ts";
 import { buildSessionMcpServers, validateUserMcpServers } from "./mcp.ts";
-import { applyModel } from "./model.ts";
+import { applyModel, modelSubstituted } from "./model.ts";
 import {
   discoverTunnelEndpoint,
   harnessSessionMounts,
@@ -1792,6 +1792,10 @@ async function acquireEnvironmentOnce(
         wantedModel,
         logger,
         { strict: strictModel },
+      );
+      environment.modelSubstituted = modelSubstituted(
+        wantedModel,
+        environment.model,
       );
     }
     if (plan.acpAgent === "codex") {
