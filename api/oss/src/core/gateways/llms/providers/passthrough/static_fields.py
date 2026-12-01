@@ -16,11 +16,14 @@ class LLMStaticFieldRewrite(BaseModel):
 
 
 # Vertex Anthropic Messages uses `anthropic_version` in the body and the model in the URL.
+# Bedrock refuses a `metadata.user_id` outside its own pattern with HTTP 400, and Claude
+# Code sends a JSON object there.
 STATIC_FIELD_REWRITES: Dict[LLMDeploymentKind, LLMStaticFieldRewrite] = {
     LLMDeploymentKind.VERTEX: LLMStaticFieldRewrite(
         fields_added={"anthropic_version": "vertex-2023-10-16"},
         fields_removed=["model"],
     ),
+    LLMDeploymentKind.BEDROCK: LLMStaticFieldRewrite(fields_removed=["metadata"]),
 }
 
 

@@ -762,7 +762,10 @@ class LLMGatewayService:
             connection_namespace=connection_namespace,
             connection_scope=connection_scope,
         )
-        if target.deployment_kind == LLMDeploymentKind.BEDROCK:
+        if (
+            target.deployment_kind == LLMDeploymentKind.BEDROCK
+            and "anthropic.claude" not in model
+        ):
             raise LLMGatewayConnectionNotServedError()
         self._check_active(target=target)
         self._check_agent_model(target=target, model=model)
@@ -793,6 +796,12 @@ class LLMGatewayService:
             resolved_provider = "openai"
             deployment_kind = LLMDeploymentKind.CUSTOM
             model = model.removeprefix("gemini/")
+        elif deployment_kind == LLMDeploymentKind.BEDROCK:
+            # The gateway relays Claude to Bedrock's Anthropic Messages route. The endpoint
+            # row's provider is the OpenAI default the registrar gives a connection that
+            # states no protocol, which Claude Code refuses and which Pi would drive with the
+            # wrong client.
+            resolved_provider = "anthropic"
         elif (
             deployment_kind == LLMDeploymentKind.VERTEX
             and resolved_provider == "openai"

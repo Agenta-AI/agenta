@@ -177,15 +177,15 @@ class LLMEndpointProviderMissingError(GatewaysError):
 
 # The deployment kinds the LLM gateway serves, written out rather than derived, so adding
 # or removing one is a deliberate edit (a test pins this set against the passthrough auth
-# table, `providers/passthrough/auth.py::_AUTH`). Bedrock is relayed to an endpoint whose
-# model ids differ from the ones people save, so agents on it take the vault path; SageMaker
-# has no fixed request protocol. An organization credential of an unserved deployment could
-# reach a run only in plaintext, so organizations cannot share one (M5).
+# table, `providers/passthrough/auth.py::_AUTH`). SageMaker has no fixed request protocol.
+# An organization credential of an unserved deployment could reach a run only in plaintext,
+# so organizations cannot share one (M5).
 LLM_GATEWAY_SERVED_DEPLOYMENT_KINDS = frozenset(
     {
         LLMDeploymentKind.DIRECT,
         LLMDeploymentKind.CUSTOM,
         LLMDeploymentKind.AZURE,
+        LLMDeploymentKind.BEDROCK,
         LLMDeploymentKind.VERTEX,
         LLMDeploymentKind.MOCK,
     }

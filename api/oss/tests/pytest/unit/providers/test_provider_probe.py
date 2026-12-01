@@ -346,17 +346,11 @@ async def test_providers_without_a_free_test_answer_unknown_and_send_nothing(kin
     assert recorder.requests == []
 
 
-async def test_bedrock_without_a_bearer_token_is_unknown_not_a_failed_test():
+async def test_bedrock_without_a_bedrock_api_key_is_unknown_not_a_failed_test():
     result, recorder = await run_probe(
         json_response({}),
         kind="bedrock",
-        credentials=ProviderCredentials(
-            extras={
-                "aws_region_name": "us-east-1",
-                "aws_access_key_id": "AKIA",
-                "aws_secret_access_key": CANARY,
-            }
-        ),
+        credentials=ProviderCredentials(extras={"aws_region_name": "us-east-1"}),
     )
 
     assert result.credential.status.value == "unknown"
@@ -364,9 +358,25 @@ async def test_bedrock_without_a_bearer_token_is_unknown_not_a_failed_test():
     assert recorder.requests == []
 
 
-async def test_bedrock_bearer_token_lists_foundation_models():
+async def test_bedrock_api_key_lists_the_claude_inference_profiles():
+    """The ids bedrock-runtime accepts on demand are inference profile ids, and agents
+    run only Claude on Bedrock."""
     result, recorder = await run_probe(
-        json_response({"modelSummaries": [{"modelId": "anthropic.claude-sonnet-5"}]}),
+        json_response(
+            {
+                "inferenceProfileSummaries": [
+                    {
+                        "inferenceProfileId": "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
+                    },
+                    {"inferenceProfileId": "eu.amazon.nova-lite-v1:0"},
+                    {
+                        "inferenceProfileId": (
+                            "global.anthropic.claude-haiku-4-5-20251001-v1:0"
+                        )
+                    },
+                ]
+            }
+        ),
         kind="bedrock",
         credentials=ProviderCredentials(
             extras={
@@ -377,8 +387,15 @@ async def test_bedrock_bearer_token_lists_foundation_models():
     )
 
     assert result.credential.status.value == "valid"
-    assert result.discovery.models == ["anthropic.claude-sonnet-5"]
-    assert recorder.requests[0].url.host == "bedrock.eu-central-1.amazonaws.com"
+    assert result.discovery.models == [
+        "eu.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "global.anthropic.claude-haiku-4-5-20251001-v1:0",
+    ]
+    request = recorder.requests[0]
+    assert request.url.host == "bedrock.eu-central-1.amazonaws.com"
+    assert request.url.path == "/inference-profiles"
+    assert request.url.params["maxResults"] == "1000"
+    assert request.headers["authorization"] == f"Bearer {CANARY}"
 
 
 async def test_bedrock_rejects_a_region_that_could_forge_a_host():
@@ -1047,7 +1064,7 @@ def test_typing_one_extra_keeps_the_stored_credential(monkeypatch, public_dns):
     vault = _StubVault()
     secret_id = uuid4()
     vault.store(secret_id, PROJECT_ID, _stored_bedrock())
-    recorder = Recorder(json_response({"modelSummaries": []}))
+    recorder = Recorder(json_response({"inferenceProfileSummaries": []}))
     client = build_client(monkeypatch, recorder, vault=vault)
 
     response = client.post(
@@ -1072,7 +1089,7 @@ def test_a_typed_extra_overrides_the_stored_one_of_the_same_name(
     vault = _StubVault()
     secret_id = uuid4()
     vault.store(secret_id, PROJECT_ID, _stored_bedrock())
-    recorder = Recorder(json_response({"modelSummaries": []}))
+    recorder = Recorder(json_response({"inferenceProfileSummaries": []}))
     client = build_client(monkeypatch, recorder, vault=vault)
 
     client.post(
@@ -1154,7 +1171,7 @@ def test_a_bedrock_connection_probes_with_its_stored_extras_credential(
     vault = _StubVault()
     secret_id = uuid4()
     vault.store(secret_id, PROJECT_ID, _stored_bedrock())
-    recorder = Recorder(json_response({"modelSummaries": []}))
+    recorder = Recorder(json_response({"inferenceProfileSummaries": []}))
     client = build_client(monkeypatch, recorder, vault=vault)
 
     response = client.post("/providers/probe", json={"secret_id": str(secret_id)})

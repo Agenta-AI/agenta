@@ -88,10 +88,10 @@ def test_azure_with_no_base_url_raises():
         build_url(route, LLMProtocol.CHAT_COMPLETIONS)
 
 
-def test_bedrock_composes_mantle_host_from_region():
+def test_bedrock_composes_runtime_host_from_region():
     route = _route(deployment_kind=LLMDeploymentKind.BEDROCK, region="eu-central-1")
     assert build_url(route, LLMProtocol.CHAT_COMPLETIONS) == (
-        "https://bedrock-mantle.eu-central-1.api.aws/v1/chat/completions"
+        "https://bedrock-runtime.eu-central-1.amazonaws.com/openai/v1/chat/completions"
     )
 
 
@@ -121,9 +121,8 @@ def test_vertex_with_no_project_raises():
         build_url(route, LLMProtocol.CHAT_COMPLETIONS)
 
 
-def test_bedrock_messages_door_composes_mantle_anthropic_path():
-    """OD19: Bedrock's Messages door moved to bedrock-mantle. No model in the URL — it
-    stays in the body untouched (static_fields.py has no BEDROCK entry any more)."""
+def test_bedrock_messages_door_composes_the_anthropic_path():
+    """No model in the URL: bedrock-runtime's Messages route reads it from the body."""
     route = _route(
         deployment_kind=LLMDeploymentKind.BEDROCK,
         base_url="https://bedrock.example",
@@ -134,20 +133,20 @@ def test_bedrock_messages_door_composes_mantle_anthropic_path():
     )
 
 
-def test_bedrock_messages_door_derives_mantle_host_from_region():
+def test_bedrock_messages_door_derives_runtime_host_from_region():
     route = _route(
         deployment_kind=LLMDeploymentKind.BEDROCK,
         region="eu-central-1",
-        model="anthropic.claude-3-5-sonnet",
+        model="eu.anthropic.claude-haiku-4-5-20251001-v1:0",
     )
     assert build_url(route, LLMProtocol.MESSAGES) == (
-        "https://bedrock-mantle.eu-central-1.api.aws/anthropic/v1/messages"
+        "https://bedrock-runtime.eu-central-1.amazonaws.com/anthropic/v1/messages"
     )
 
 
 def test_bedrock_messages_door_stream_flag_does_not_change_the_url():
-    """Mantle's Anthropic surface streams via the body's own `stream` flag, not a
-    separate operation the way legacy InvokeModel named it."""
+    """Bedrock's Messages route streams on the body's own `stream` flag, not on a
+    separate operation the way InvokeModel names it."""
     route = _route(
         deployment_kind=LLMDeploymentKind.BEDROCK,
         base_url="https://bedrock.example",
@@ -165,26 +164,26 @@ def test_bedrock_messages_door_with_no_region_or_base_url_raises():
 
 
 def test_bedrock_base_url_is_a_host_override_shared_by_every_door():
-    """OD19: base_url on a BEDROCK row is a pure host override; each door appends its own
+    """base_url on a BEDROCK row is a pure host override; each door appends its own
     tail on top of it, and one stored value composes correctly on all three."""
     route = _route(
         deployment_kind=LLMDeploymentKind.BEDROCK, base_url="https://vpce.example"
     )
     assert build_url(route, LLMProtocol.CHAT_COMPLETIONS) == (
-        "https://vpce.example/v1/chat/completions"
+        "https://vpce.example/openai/v1/chat/completions"
     )
-    assert (
-        build_url(route, LLMProtocol.RESPONSES) == "https://vpce.example/v1/responses"
+    assert build_url(route, LLMProtocol.RESPONSES) == (
+        "https://vpce.example/openai/v1/responses"
     )
     assert build_url(route, LLMProtocol.MESSAGES) == (
         "https://vpce.example/anthropic/v1/messages"
     )
 
 
-def test_bedrock_chat_completions_door_is_unaffected_by_the_messages_door():
+def test_bedrock_responses_door_derives_runtime_host_from_region():
     route = _route(deployment_kind=LLMDeploymentKind.BEDROCK, region="eu-central-1")
-    assert build_url(route, LLMProtocol.CHAT_COMPLETIONS) == (
-        "https://bedrock-mantle.eu-central-1.api.aws/v1/chat/completions"
+    assert build_url(route, LLMProtocol.RESPONSES) == (
+        "https://bedrock-runtime.eu-central-1.amazonaws.com/openai/v1/responses"
     )
 
 

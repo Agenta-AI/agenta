@@ -244,6 +244,44 @@ async def test_a_builtin_gemini_pick_routes_as_an_openai_compatible_custom_route
     assert not resolved.custom_connection
 
 
+async def test_a_claude_model_on_a_bedrock_connection_routes_as_anthropic_through_the_gateway(
+    fake_http, connection
+):
+    # The gateway relays Claude to Bedrock's Anthropic Messages route and holds the Bedrock
+    # API key, so Pi drives the route with its Anthropic client and no AWS key reaches it.
+    model = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+    fake_http(
+        connections,
+        payload={
+            "connection": {
+                "namespace": "custom",
+                "name": "my-bedrock",
+                "provider_key": "anthropic",
+                "deployment_kind": "bedrock",
+                "model": model,
+            }
+        },
+    )
+
+    resolved = await VaultConnectionResolver(connection).resolve(
+        model=ModelRef(
+            provider="anthropic",
+            model=f"my-bedrock/bedrock/{model}",
+            connection={"mode": "agenta", "slug": "my-bedrock"},
+        ),
+        context=_context(),
+    )
+
+    _assert_routed_through_gateway(resolved, namespace="custom", name="my-bedrock")
+    assert resolved.endpoint.base_url.endswith("/gateways/llms/custom/my-bedrock")
+    assert (resolved.provider, resolved.deployment, resolved.model) == (
+        "anthropic",
+        "bedrock",
+        model,
+    )
+    assert not any(name.startswith("AWS_") for name in resolved.environment)
+
+
 @pytest.mark.parametrize(
     "connection",
     [

@@ -96,15 +96,17 @@ def _azure_url(route: LLMResolvedRoute, protocol: LLMProtocol) -> str:
 
 # Bedrock has protocol-specific paths beneath a common host.
 _BEDROCK_PROTOCOL_PATHS: Dict[LLMProtocol, str] = {
-    LLMProtocol.CHAT_COMPLETIONS: "/v1/chat/completions",
-    LLMProtocol.RESPONSES: "/v1/responses",
+    LLMProtocol.CHAT_COMPLETIONS: "/openai/v1/chat/completions",
+    LLMProtocol.RESPONSES: "/openai/v1/responses",
     LLMProtocol.MESSAGES: "/anthropic/v1/messages",
 }
 
 
 def _bedrock_url(route: LLMResolvedRoute, protocol: LLMProtocol) -> str:
     base_url = route.base_url or (
-        f"https://bedrock-mantle.{route.region}.api.aws" if route.region else None
+        f"https://bedrock-runtime.{route.region}.amazonaws.com"
+        if route.region
+        else None
     )
     if not base_url:
         raise _no_route(

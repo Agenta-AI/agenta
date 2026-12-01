@@ -19,7 +19,6 @@ import {
     probeRequestFor,
     providerModelCatalog,
     storedCredentialFields,
-    storesAwsAccessKeys,
     toProviderConnections,
     type HarnessCapabilityMap,
     type ProviderConnection,
@@ -99,8 +98,6 @@ describe("provider catalog", () => {
         expect(credentialFieldsForKind("bedrock").map((field) => field.key)).toEqual([
             "region",
             "bearerToken",
-            "accessKeyId",
-            "accessKey",
         ])
         expect(credentialFieldsForKind("vertex_ai").map((field) => field.key)).toContain(
             "vertexCredentials",
@@ -142,10 +139,6 @@ describe("provider catalog", () => {
         ].map((field) => field.note)
 
         expect(notes).not.toContain("This secret will be encrypted in transit and at rest.")
-        // Bedrock's either/or hint is not a disclaimer and survives.
-        expect(
-            credentialFieldsForKind("bedrock").find((field) => field.key === "bearerToken")?.note,
-        ).toContain("access key ID")
     })
 })
 
@@ -167,13 +160,18 @@ describe("hasRequiredCredential", () => {
         ).toBe(true)
     })
 
-    it("accepts either of Bedrock's two auth sets and neither half alone", () => {
+    it("needs Bedrock's API key and region together", () => {
         expect(hasRequiredCredential("bedrock", {region: "us-east-1"})).toBe(false)
-        expect(hasRequiredCredential("bedrock", {accessKeyId: "AKIA"})).toBe(false)
-        expect(hasRequiredCredential("bedrock", {bearerToken: "token"})).toBe(true)
+        expect(hasRequiredCredential("bedrock", {bearerToken: "token"})).toBe(false)
         expect(hasRequiredCredential("bedrock", {accessKeyId: "AKIA", accessKey: "secret"})).toBe(
+            false,
+        )
+        expect(hasRequiredCredential("bedrock", {bearerToken: "token", region: "us-east-1"})).toBe(
             true,
         )
+        expect(
+            hasRequiredCredential("bedrock", {region: "us-east-1"}, ["bearerToken"]),
+        ).toBe(true)
     })
 
     it("treats Vertex's service-account JSON as the credential", () => {
@@ -270,7 +268,7 @@ describe("credentialValuesFor", () => {
     it("carries a stored AWS session token even though no field renders it", () => {
         const values = credentialValuesFor(
             connection({
-                kind: "bedrock",
+                kind: "sagemaker",
                 secretKind: SecretKind.CustomProvider,
                 source: {region: "us-east-1", accessKeyId: "AKIA", sessionToken: "sts-token"},
             }),
@@ -898,11 +896,11 @@ describe("buildConnectionPayload", () => {
         expect(payload.secret.data).not.toHaveProperty("harnesses")
     })
 
-    it("round-trips Bedrock's session token, which no field renders", () => {
+    it("round-trips SageMaker's session token, which no field renders", () => {
         const payload = buildConnectionPayload(
             {
-                kind: "bedrock",
-                name: "Bedrock prod",
+                kind: "sagemaker",
+                name: "SageMaker prod",
                 credential: {
                     region: "us-east-1",
                     accessKeyId: "AKIA",
@@ -911,11 +909,11 @@ describe("buildConnectionPayload", () => {
                 },
                 models: ["claude-sonnet"],
             },
-            "AWS Bedrock",
+            "AWS SageMaker",
         )
 
         expect(payload.secret.data).toMatchObject({
-            kind: "bedrock",
+            kind: "sagemaker",
             provider: {
                 extras: {
                     aws_region_name: "us-east-1",
@@ -1315,47 +1313,6 @@ describe("Test on a write-only connection: the enable rule and the request shape
                 secret_id: "sec-1",
             })
         })
-    })
-})
-
-describe("storesAwsAccessKeys", () => {
-    const bedrock = (source: ProviderConnection["source"]) =>
-        connection({kind: "bedrock", secretKind: SecretKind.CustomProvider, source})
-
-    it("reads the key names a write-only row reports", () => {
-        expect(
-            storesAwsAccessKeys(
-                bedrock({storedCredentialKeys: ["aws_access_key_id", "aws_secret_access_key"]}),
-            ),
-        ).toBe(true)
-        expect(storesAwsAccessKeys(bedrock({storedCredentialKeys: ["AWS_ACCESS_KEY_ID"]}))).toBe(
-            true,
-        )
-    })
-
-    it("reads the value of a readable row", () => {
-        expect(storesAwsAccessKeys(bedrock({accessKeyId: "AKIA123"}))).toBe(true)
-    })
-
-    it("opens a row that holds both ways on the API key, which the gateway uses", () => {
-        expect(
-            storesAwsAccessKeys(
-                bedrock({
-                    storedCredentialKeys: [
-                        "aws_access_key_id",
-                        "aws_bearer_token_bedrock",
-                        "aws_secret_access_key",
-                    ],
-                }),
-            ),
-        ).toBe(false)
-    })
-
-    it("is false for an API key row and for a new connection", () => {
-        expect(
-            storesAwsAccessKeys(bedrock({storedCredentialKeys: ["aws_bearer_token_bedrock"]})),
-        ).toBe(false)
-        expect(storesAwsAccessKeys(null)).toBe(false)
     })
 })
 

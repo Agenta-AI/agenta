@@ -1,6 +1,6 @@
 /**
  * The provider key form: the automatic key check (paste, blur, no duplicate, Stop), the answers
- * it shows, the Name field, Bedrock's two ways to sign in, and the save state the form publishes.
+ * it shows, the Name field, Bedrock's API key and region, and the save state the form publishes.
  */
 import {act, createElement, StrictMode} from "react"
 
@@ -351,37 +351,28 @@ describe("a saved connection", () => {
 })
 
 describe("AWS Bedrock", () => {
-    it("keeps the values of each way to sign in, and saves only the chosen way", async () => {
+    it("asks for a Bedrock API key and a region, and no access keys", async () => {
         probeMutation.mutateAsync.mockResolvedValue(answer("unknown"))
         await render("bedrock")
-        await type(field("Enter AWS region"), "us-east-1")
+
+        expect(host.querySelectorAll('[role="radio"]')).toHaveLength(0)
+        expect(inputs().some((input) => input.placeholder === "Enter access key ID")).toBe(false)
+        expect(inputs().some((input) => input.placeholder === "Enter secret access key")).toBe(
+            false,
+        )
+
         await type(field("Enter Bedrock API key"), "bedrock-key")
+        await blur(field("Enter Bedrock API key"))
+        expect(saveState?.canSave).toBe(false)
 
-        const way = (label: string) =>
-            [...host.querySelectorAll('[role="radio"]')].find((radio) =>
-                radio.textContent?.startsWith(label),
-            )
-        await click(way("Access keys"))
-        expect(inputs().some((input) => input.placeholder === "Enter Bedrock API key")).toBe(false)
-        await type(field("Enter access key ID"), "AKIA123")
-        await paste(field("Enter secret access key"), "secret-123")
-
-        await click(way("API key"))
-        expect(field("Enter Bedrock API key").value).toBe("bedrock-key")
-        await click(way("Access keys"))
-        await blur(field("Enter secret access key"))
-
+        await type(field("Enter AWS region"), "us-east-1")
+        await blur(field("Enter AWS region"))
         expect(saveState?.canSave).toBe(true)
         await act(async () => {
             await saveState?.submit()
         })
         const {draft} = saveConnection.mock.calls[0]?.[0] ?? {}
-        expect(draft.credential).toMatchObject({
-            region: "us-east-1",
-            accessKeyId: "AKIA123",
-            accessKey: "secret-123",
-            bearerToken: "",
-        })
+        expect(draft.credential).toMatchObject({region: "us-east-1", bearerToken: "bedrock-key"})
     })
 })
 

@@ -23,11 +23,6 @@
     "update": "Update",
     "updatingList": "Updating the list…",
     "unreachable": "Agenta could not reach {{provider}}. The saved list stays.",
-    "signInWith": "Sign in with",
-    "bedrockApiKey": "API key",
-    "bedrockApiKeyHint": "One Bedrock API key.",
-    "bedrockAccessKeys": "Access keys",
-    "bedrockAccessKeysHint": "An access key ID and a secret access key.",
     "secretAccessKey": "Secret access key",
     "apiKeyOptional": "API key (optional)",
     "theCustomEndpoint": "the OpenAI-compatible endpoint"

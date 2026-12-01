@@ -115,7 +115,6 @@ export const PROVIDER_FIELDS: ProviderFieldConfig[] = [
         key: "bearerToken",
         label: "Bedrock API key",
         placeholder: "Enter Bedrock API key",
-        note: "Use a Bedrock API key, or an access key ID + secret access key below.",
         model: ["bedrock"],
         required: false,
         attributes: {kind: "text", type: "password"},
@@ -125,7 +124,7 @@ export const PROVIDER_FIELDS: ProviderFieldConfig[] = [
         label: "Access key ID",
         placeholder: "Enter access key ID",
         note: "This secret will be encrypted in transit and at rest.",
-        model: ["bedrock", "sagemaker"],
+        model: ["sagemaker"],
         required: false,
         attributes: {kind: "text", type: "password"},
     },
@@ -134,7 +133,7 @@ export const PROVIDER_FIELDS: ProviderFieldConfig[] = [
         label: "Secret Access Key",
         placeholder: "Enter secret access key",
         note: "This secret will be encrypted in transit and at rest.",
-        model: ["bedrock", "sagemaker"],
+        model: ["sagemaker"],
         required: false,
         attributes: {kind: "text", type: "password"},
     },
@@ -187,17 +186,16 @@ export const ENDPOINT_PROTOCOL_FIELD: ProviderChoiceFieldConfig = {
 
 /**
  * Per-provider credential requirement, declared as alternative sets: a config is valid when at
- * least one set has all its fields filled. Keeps "either/or" auth (e.g. Bedrock: a bearer token
- * OR an access-key pair) in data, not branched in the submit handler. Providers absent here have
- * no cross-field requirement (their individually-required fields still apply).
+ * least one set has all its fields filled. Keeps the requirement in data, not branched in the
+ * submit handler. Providers absent here have no cross-field requirement (their
+ * individually-required fields still apply).
  */
 export const PROVIDER_AUTH_REQUIREMENTS: Record<
     string,
     {alternatives: (keyof LlmProvider)[][]; message: string}
 > = {
     bedrock: {
-        alternatives: [["bearerToken"], ["accessKeyId", "accessKey"]],
-        message:
-            "Bedrock needs either a Bedrock API key, or both an access key ID and secret access key.",
+        alternatives: [["bearerToken", "region"]],
+        message: "Bedrock needs a Bedrock API key and an AWS region.",
     },
 }

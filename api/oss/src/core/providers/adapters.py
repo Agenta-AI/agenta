@@ -192,8 +192,16 @@ def _deepinfra_models(payload: Any) -> List[str]:
     return _ids(payload, key="model_name")
 
 
-def _bedrock_models(payload: Any) -> List[str]:
-    return _ids(payload["modelSummaries"], key="modelId")
+def _bedrock_claude_profiles(payload: Any) -> List[str]:
+    """The inference profile ids of Claude models, the ids `bedrock-runtime` accepts on
+    demand. Agents run only Claude on Bedrock."""
+    return [
+        profile_id
+        for profile_id in _ids(
+            payload["inferenceProfileSummaries"], key="inferenceProfileId"
+        )
+        if "anthropic.claude" in profile_id
+    ]
 
 
 def _gemini_models(payload: Any) -> List[str]:
@@ -400,12 +408,10 @@ _AWS_REGION = r"[a-z0-9-]{1,32}"
 
 @dataclass(frozen=True)
 class BedrockAdapter:
-    """`ListFoundationModels` is free and read-only, but only the bearer token is reachable.
+    """`ListInferenceProfiles` with the Bedrock API key: free and read-only.
 
-    Access-key credentials need SigV4, which needs boto3 or botocore; neither is an API
-    dependency and this slice does not add one.
-    TODO(provider-connections): sign ListFoundationModels with SigV4 once the API gains
-    botocore, so access-key-and-secret Bedrock connections can be tested too.
+    One page of 1000 holds every profile of a region; a page of 100 leaves Claude profiles
+    out in `us-east-1`.
     """
 
     label: str = "AWS Bedrock"
@@ -423,16 +429,17 @@ class BedrockAdapter:
 
         if not token:
             return _unknown(
-                f"{self.label} can only be tested with a bearer token; access-key credentials are saved untested.",
+                f"{self.label} needs a Bedrock API key to test.",
                 DiscoveryStatus.UNSUPPORTED,
             )
 
         return await _probe_catalog(
             client=client,
             label=self.label,
-            url=f"https://bedrock.{region}.amazonaws.com/foundation-models",
-            extract=_bedrock_models,
+            url=f"https://bedrock.{region}.amazonaws.com/inference-profiles",
+            extract=_bedrock_claude_profiles,
             headers=_bearer(token),
+            params={"maxResults": "1000"},
         )
 
 

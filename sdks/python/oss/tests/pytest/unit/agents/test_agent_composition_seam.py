@@ -24,7 +24,11 @@ from agenta.sdk.agents import (
 )
 from agenta.sdk.agents.connections import (
     ConnectionResolutionError,
+    Endpoint,
+    GatewayCredentials,
+    ModelRef,
     ResolvedConnection,
+    RuntimeAuthContext,
     UnsupportedDeploymentError,
     UnsupportedProviderError,
 )
@@ -34,7 +38,11 @@ from agenta.sdk.agents.dtos import (
     RunContextWorkflow,
     SessionContext,
 )
-from agenta.sdk.agents.handler import AgentComposition, make_agent_handler
+from agenta.sdk.agents.handler import (
+    AgentComposition,
+    _default_resolve_session_connection,
+    make_agent_handler,
+)
 from agenta.sdk.agents.interfaces import Backend, Sandbox, Session
 from agenta.sdk.agents.streaming import AgentStream
 from agenta.sdk.agents.tools import (
@@ -417,6 +425,36 @@ async def test_default_composition_rejects_unconsumable_deployment_post_resolve(
             ),
         )
     assert isinstance(raised.value.__cause__, UnsupportedDeploymentError)
+
+
+async def test_pi_runs_claude_on_bedrock_through_the_gateway():
+    """Through the gateway, Pi drives a Bedrock connection with its Anthropic client."""
+
+    async def _resolve(*, model, context):
+        return ResolvedConnection(
+            provider="anthropic",
+            model="us.anthropic.claude-haiku-4-5-20251001-v1:0",
+            deployment="bedrock",
+            credential_mode="none",
+            endpoint=Endpoint(
+                base_url="https://gw.example.com/gateways/llms/custom/my-bedrock"
+            ),
+            gateway_credentials=GatewayCredentials(
+                header="X-AG-Credentials", value="ApiKey mock-gateway-credentials"
+            ),
+        )
+
+    resolved = await _default_resolve_session_connection(
+        ModelRef(
+            provider="anthropic",
+            model="us.anthropic.claude-haiku-4-5-20251001-v1:0",
+            connection={"mode": "agenta", "slug": "my-bedrock"},
+        ),
+        RuntimeAuthContext(harness="pi_core", backend="local"),
+        resolve_connection=_resolve,
+    )
+
+    assert resolved.deployment == "bedrock"
 
 
 async def test_named_connection_defers_provider_reject_to_post_resolve():

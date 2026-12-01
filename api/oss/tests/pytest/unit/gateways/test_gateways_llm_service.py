@@ -509,7 +509,9 @@ async def test_an_anthropic_shaped_vertex_endpoint_keeps_its_deployment():
     assert resolved.deployment_kind == LLMDeploymentKind.VERTEX
 
 
-def _bedrock_row(models: List[str]) -> LLMEndpoint:
+def _bedrock_row(
+    models: List[str], model_keys: Optional[List[str]] = None
+) -> LLMEndpoint:
     """The endpoint row the vault registrar writes for a Bedrock card saved from the UI."""
     endpoint = map_custom_provider_secret_to_endpoint(
         SecretResponseDTO(
@@ -525,6 +527,7 @@ def _bedrock_row(models: List[str]) -> LLMEndpoint:
                     }
                 },
                 "models": [{"slug": slug} for slug in models],
+                "model_keys": model_keys or [],
                 "provider_slug": "my-bedrock",
             },
             header={"name": "my-bedrock"},
@@ -538,37 +541,48 @@ def _bedrock_row(models: List[str]) -> LLMEndpoint:
     )
 
 
+BEDROCK_CLAUDE = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+
+
 @pytest.mark.asyncio
-@pytest.mark.parametrize("is_active", [True, False])
 @pytest.mark.parametrize(
-    "model",
-    [
-        "anthropic.claude-haiku-4-5",
-        "my-bedrock/bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0",
-        "openai.gpt-oss-20b",
-    ],
+    "model", [BEDROCK_CLAUDE, f"my-bedrock/bedrock/{BEDROCK_CLAUDE}"]
 )
-async def test_an_agent_on_a_bedrock_connection_is_sent_to_the_vault_path(
-    model, is_active
-):
-    """The gateway relays Bedrock to `bedrock-mantle`, whose model ids are not the runtime ids
-    people save, and which has no Claude in some regions. Resolve answers with the code the
-    agent SDK reads as "resolve from the vault", for an organization the gateway serves."""
+async def test_a_claude_model_on_a_bedrock_connection_resolves_to_anthropic(model):
+    """The gateway relays Claude to Bedrock's Anthropic Messages route, so Claude Code and
+    Pi drive it as Anthropic, and the deployment tells the runner the upstream is Bedrock."""
     dao = _MockLlmEndpointsDAO()
     dao.rows_by_slug["my-bedrock"] = _bedrock_row(
-        [
-            "anthropic.claude-haiku-4-5",
-            "us.anthropic.claude-haiku-4-5-20251001-v1:0",
-            "openai.gpt-oss-20b",
-        ]
+        [BEDROCK_CLAUDE], model_keys=[f"my-bedrock/bedrock/{BEDROCK_CLAUDE}"]
     )
-    # A deactivated gateway endpoint does not stop the run: the gateway takes no part in it.
+
+    resolved = await _service(dao=dao).resolve_agent_connection(
+        scope=_scope(), model=model, provider_key=None, connection_slug="my-bedrock"
+    )
+
+    assert resolved.provider_key == "anthropic"
+    assert resolved.deployment_kind == LLMDeploymentKind.BEDROCK
+    assert resolved.model == BEDROCK_CLAUDE
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("is_active", [True, False])
+async def test_a_model_other_than_claude_on_a_bedrock_connection_is_sent_to_the_vault_path(
+    is_active,
+):
+    """The gateway serves only Claude on Bedrock. Resolve answers with the code the agent
+    SDK reads as "resolve from the vault", before any endpoint check."""
+    dao = _MockLlmEndpointsDAO()
+    dao.rows_by_slug["my-bedrock"] = _bedrock_row(["openai.gpt-oss-20b"])
     dao.rows_by_slug["my-bedrock"].flags.is_active = is_active
     resolver = _MockResolver()
 
     with pytest.raises(LLMGatewayConnectionNotServedError) as refused:
         await _service(dao=dao, resolver=resolver).resolve_agent_connection(
-            scope=_scope(), model=model, provider_key=None, connection_slug="my-bedrock"
+            scope=_scope(),
+            model="openai.gpt-oss-20b",
+            provider_key=None,
+            connection_slug="my-bedrock",
         )
 
     assert refused.value.code == "llm_gateway_disabled"
