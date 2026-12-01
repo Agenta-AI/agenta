@@ -55,7 +55,7 @@ If you keep your own compose file or reverse proxy, update the compose file and 
       - "traefik.http.routers.store.priority=3000"
   ```
 
-  Without an explicit priority, Traefik ranks the store router by the length of its rule, which is below `1000`, so the store host answers with the web app. Agent sessions then start without their session folder and drive, and the API logs `xml.etree.ElementTree.ParseError` with a `500` on `/sessions/mounts/sign`.
+  Without an explicit priority, Traefik ranks the store router by the length of its rule, which is below `1000`, so the store host answers with the web app. The `api` and `services` routers match their paths on every host, so a store request under `/api/` or `/services/` also needs the store router above `2000`. Agent sessions then start without their session folder and drive, and the API logs `xml.etree.ElementTree.ParseError` with a `500` on `/sessions/mounts/sign`.
 
 ### Helm
 
