@@ -11,10 +11,10 @@ vi.mock("@agenta/shared/api", () => ({
 }))
 
 import type {ToolConnection} from "../../src/gatewayTool/core"
-import {
-    ensureDefaultToolConnections,
-    withDefaultAgentTools,
-} from "../../src/workflow/state/defaultAgentTools"
+import {withDefaultAgentTools} from "../../src/workflow/state/defaultAgentTools"
+
+type Module = typeof import("../../src/workflow/state/defaultAgentTools")
+let ensureDefaultToolConnections: Module["ensureDefaultToolConnections"]
 
 const connection = (integration: string, slug: string, usable = true) =>
     ({
@@ -32,9 +32,13 @@ const entry = (integration: string, slug: string) => ({
 })
 
 describe("ensureDefaultToolConnections", () => {
-    beforeEach(() => {
+    // A fresh module per test: what a page already tried lives in module state.
+    beforeEach(async () => {
         queryMock.mockReset()
         createMock.mockReset()
+        vi.resetModules()
+        ;({ensureDefaultToolConnections} =
+            await import("../../src/workflow/state/defaultAgentTools"))
     })
 
     it("connects the default tools a project does not have yet", async () => {
@@ -118,6 +122,37 @@ describe("ensureDefaultToolConnections", () => {
         vi.useRealTimers()
 
         // One create per tool, though two mints ran.
+        expect(createMock).toHaveBeenCalledTimes(2)
+    })
+
+    it("never creates from an old query result after a later mint connected the tools", async () => {
+        vi.useFakeTimers()
+        let answerLate: (value: {connections: ToolConnection[]}) => void = () => undefined
+        queryMock.mockReturnValueOnce(new Promise((resolve) => (answerLate = resolve)))
+        const first = ensureDefaultToolConnections()
+        await vi.advanceTimersByTimeAsync(3000)
+        expect(await first).toEqual([])
+        vi.useRealTimers()
+
+        queryMock.mockResolvedValue({connections: []})
+        createMock.mockImplementation(async ({connection: c}) => ({
+            connection: connection(c.integration_key, c.slug),
+        }))
+        expect(await ensureDefaultToolConnections()).toHaveLength(2)
+
+        // The first query answers late with the empty list it read before the creates.
+        answerLate({connections: []})
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        expect(createMock).toHaveBeenCalledTimes(2)
+    })
+
+    it("does not retry a failed connect on the next mint", async () => {
+        queryMock.mockResolvedValue({connections: []})
+        createMock.mockRejectedValue(new Error("no permission"))
+
+        await ensureDefaultToolConnections()
+        await ensureDefaultToolConnections()
+
         expect(createMock).toHaveBeenCalledTimes(2)
     })
 })
