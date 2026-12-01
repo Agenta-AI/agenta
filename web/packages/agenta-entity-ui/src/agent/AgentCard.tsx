@@ -12,7 +12,13 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {Archive, DotsThreeIcon, PencilSimple, Rocket, SlidersHorizontal} from "@phosphor-icons/react"
+import {
+    Archive,
+    DotsThreeIcon,
+    PencilSimple,
+    Rocket,
+    SlidersHorizontal,
+} from "@phosphor-icons/react"
 
 import {useAgentIconChrome} from "./agentIcon"
 import {Tip} from "./Tip"

@@ -34,7 +34,13 @@ import {IconTile} from "@agenta/ui/composed"
 import {cn} from "@agenta/ui/styles"
 import {Button, Checkbox, Input, SkeletonBlock, Spinner} from "@agenta/ui/ui"
 import {useViewTitle} from "@agenta/ui/view-stack"
-import {CaretRight, GithubLogo, PencilSimple, UploadSimple, WarningCircle} from "@phosphor-icons/react"
+import {
+    CaretRight,
+    GithubLogo,
+    PencilSimple,
+    UploadSimple,
+    WarningCircle,
+} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 type Skill = Record<string, unknown>

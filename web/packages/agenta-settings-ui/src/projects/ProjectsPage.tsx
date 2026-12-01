@@ -10,14 +10,7 @@ import {message} from "@agenta/ui/app-message"
 import {StatusIndicator, Tag} from "@agenta/ui/components/presentational"
 import {ListTable, type ListTableColumn} from "@agenta/ui/list-table"
 import {Button} from "@agenta/ui/ui"
-import {
-    ArrowsLeftRight,
-    CheckCircle,
-    Copy,
-    PencilSimple,
-    Plus,
-    Trash,
-} from "@phosphor-icons/react"
+import {ArrowsLeftRight, CheckCircle, Copy, PencilSimple, Plus, Trash} from "@phosphor-icons/react"
 import {useMutation, useQueryClient} from "@tanstack/react-query"
 
 import {SettingsPageActions} from "../SettingsPageShell"

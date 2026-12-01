@@ -18,12 +18,7 @@ import {
 import {timeAgo} from "@agenta/shared/utils"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {SkeletonBlock, Spinner} from "@agenta/ui/ui"
-import {
-    ArrowRightIcon,
-    ChatCircleIcon,
-    ChatsIcon,
-    LightningIcon,
-} from "@phosphor-icons/react"
+import {ArrowRightIcon, ChatCircleIcon, ChatsIcon, LightningIcon} from "@phosphor-icons/react"
 import clsx from "clsx"
 import {AnimatePresence, MotionConfig, motion} from "motion/react"
 

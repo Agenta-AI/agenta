@@ -5,7 +5,13 @@ import {
     DropdownMenuSubContent,
     DropdownMenuSubTrigger,
 } from "@agenta/ui/ui"
-import {ChatDotsIcon, RobotIcon, SquaresFourIcon, TextboxIcon, type Icon} from "@phosphor-icons/react"
+import {
+    ChatDotsIcon,
+    RobotIcon,
+    SquaresFourIcon,
+    TextboxIcon,
+    type Icon,
+} from "@phosphor-icons/react"
 
 import {promptsCopy} from "./promptsCopy"
 

@@ -15,7 +15,13 @@ import type {
 } from "@agenta/navigation"
 import {SidebarBackButton, SidebarToggleButton} from "@agenta/navigation-ui"
 import {SkeletonBlock} from "@agenta/ui/ui"
-import {TreeViewIcon, DesktopIcon, FlaskIcon, RocketIcon, GitBranchIcon} from "@phosphor-icons/react"
+import {
+    TreeViewIcon,
+    DesktopIcon,
+    FlaskIcon,
+    RocketIcon,
+    GitBranchIcon,
+} from "@phosphor-icons/react"
 import {atom, useAtomValue} from "jotai"
 import dynamic from "next/dynamic"
 import {useRouter} from "next/router"

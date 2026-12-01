@@ -138,9 +138,7 @@ export const TurnFooter = ({
                     label={
                         isUser ? t("chat.turnFooter.editAndRerun") : t("chat.turnFooter.rerunTurn")
                     }
-                    icon={
-                        isUser ? <PencilSimple size={14} /> : <ArrowClockwise size={14} />
-                    }
+                    icon={isUser ? <PencilSimple size={14} /> : <ArrowClockwise size={14} />}
                     onClick={onRewind}
                 />
             ) : null}

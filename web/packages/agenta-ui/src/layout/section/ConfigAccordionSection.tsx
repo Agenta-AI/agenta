@@ -457,7 +457,10 @@ export function ConfigAccordionSection({
                                 <TooltipProvider>
                                     <Tooltip>
                                         <TooltipTrigger asChild>
-                                            <LockSimple size={14} className="text-[var(--ag-zinc-5)]" />
+                                            <LockSimple
+                                                size={14}
+                                                className="text-[var(--ag-zinc-5)]"
+                                            />
                                         </TooltipTrigger>
                                         <TooltipContent>{lockedReason}</TooltipContent>
                                     </Tooltip>
