@@ -268,9 +268,10 @@ BEFORE = {
 # with organization rows. Their cost is pinned exactly; there is no main request to compare.
 NEW_PATHS = {"C", "E", "I", "I2", "K"}
 
-# Rows that cost one entry read more than before, on purpose: an agent that names no
-# connection gets the key the direct route would choose, so the resolve reads the
-# project's rows (`SecretsResolver.unnamed_connection`). Pinned exactly in `AFTER`.
+# Rows that cost one entry read more than before, on purpose (PR #8770, pending the
+# owner's OK): an agent that names no connection gets the key the direct route would
+# choose, so the resolve reads the project's rows (`SecretsResolver.unnamed_connection`).
+# Pinned exactly in `AFTER`.
 CHOSEN_KEY_PATHS = {"F"}
 
 ORG_SCOPE = SecretOwnerKind.ORGANIZATION
