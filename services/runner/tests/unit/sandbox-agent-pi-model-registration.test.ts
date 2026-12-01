@@ -552,21 +552,28 @@ describe("models newer than the pinned Pi catalog", () => {
     );
   });
 
-  // Pi 1.7.0 carries GPT-6.2 Sol, GPT-6.2 Astra and Hy4 Flash, so a run uses Pi's own definition
-  // and the runner writes no models.json entry for them.
+  // Pi 1.7.0 carries GPT-6.2 Sol, GPT-6.2 Astra and Hy4 Flash at the prices the dropped entries
+  // supplied, so a run uses Pi's own definition and the runner writes no models.json entry.
   it("registers nothing for GPT-6.2 Sol, GPT-6.2 Astra and Hy4 Flash", async () => {
     const registry = await loadPiBuiltinRegistry();
     assert.ok(registry);
-    for (const model of [
-      "openai/gpt-6.2-sol",
-      "openai/gpt-6.2-astra",
-      "openrouter/tencent/hy4-flash",
-    ]) {
+    const cases: Array<[string, string, Record<string, unknown>]> = [
+      ["openai", "gpt-6.2-sol", { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }],
+      ["openai-codex", "gpt-6.2-sol", { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }],
+      ["openai", "gpt-6.2-astra", { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 }],
+      ["openai-codex", "gpt-6.2-astra", { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 }],
+      ["openrouter", "tencent/hy4-flash", { input: 0.035, output: 0.1405, cacheRead: 0.0015, cacheWrite: 0 }],
+    ];
+    for (const [provider, id, rates] of cases) {
+      const model = `${provider}/${id}`;
       assert.equal(buildPiModelRegistrationPlan(piRequest(model), registry), undefined, model);
+      const builtin: { cost?: Record<string, unknown> } | undefined = registry
+        .models(provider)
+        .find((entry) => entry.id === id);
+      assert.deepEqual(pickRates(builtin?.cost), rates, model);
     }
-    const codex = registry.models("openai-codex").map((model) => model.id);
-    assert.ok(codex.includes("gpt-6.2-sol"));
-    assert.ok(codex.includes("gpt-6.2-astra"));
+    const hy4Flash = registry.models("openrouter").find((entry) => entry.id === "tencent/hy4-flash");
+    assert.ok(hy4Flash?.input?.includes("image"));
   });
 
   it("gives an unknown anthropic model no fallback list against the real table", async () => {
