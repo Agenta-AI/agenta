@@ -47,7 +47,10 @@ const userRecord = (attributes: Record<string, unknown>): SessionRecord => ({
     created_at: null,
 })
 
-const renderUserRow = (record: SessionRecord, cards: TestSessionCards | null = null): HTMLElement => {
+const renderUserRow = (
+    record: SessionRecord,
+    cards: TestSessionCards | null = null,
+): HTMLElement => {
     const messages = transcriptToMessages([record]) ?? []
     const [turn] = buildTurnViewModels(messages, {
         busy: false,
