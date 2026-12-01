@@ -25,7 +25,7 @@ export const agentRequirementSchema = z.object({
             ask: z.object({role: z.string()}).passthrough().nullish(),
         })
         .nullish(),
-    detail: z.object({code: z.string()}).passthrough().nullish(),
+    detail: z.object({code: z.string(), message: z.string().nullish()}).passthrough().nullish(),
 })
 
 export const agentRequirementsSchema = z.object({
@@ -96,6 +96,10 @@ export const requirementForItem = (
 export const modelRequirement = (
     requirements: readonly AgentRequirementItem[],
 ): AgentRequirementItem | undefined => requirements.find((req) => req.blocks_run)
+
+/** The server's exact fix for a requirement, when it wrote one for the person. */
+export const requirementFixMessage = (req: AgentRequirementItem | undefined): string | undefined =>
+    req?.detail?.message?.trim() || undefined
 
 /** Whether the viewer can act on a requirement: edit the agent, or sign in again. */
 export const canFixRequirement = (req: AgentRequirementItem | undefined): boolean =>

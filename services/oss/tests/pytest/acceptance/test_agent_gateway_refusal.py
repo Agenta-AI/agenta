@@ -153,9 +153,8 @@ def test_a_control_plane_refusal_reaches_the_caller_with_its_code(
     """
     require_llm_gateway(llm_gateway_plane)
     model = _HARNESS_CONNECTIONS[harness][1]
-    resp = _invoke(
-        mod_services_api, harness, f"never-registered-{uuid4().hex[:8]}", model
-    )
+    slug = f"never-registered-{uuid4().hex[:8]}"
+    resp = _invoke(mod_services_api, harness, slug, model)
 
     body = resp.json()
     status = body.get("status") or {}
@@ -164,4 +163,7 @@ def test_a_control_plane_refusal_reaches_the_caller_with_its_code(
     [requirement] = (status.get("details") or {}).get("requirements") or [None]
     assert requirement is not None, body
     assert requirement["reason"] == "not_found", body
-    assert requirement["detail"] == {"code": "endpoint_not_found"}, body
+    # The gateway wrote this fix for the person, so it is the run's message too.
+    fix = f"Open the provider {slug} in Settings and save it once."
+    assert requirement["detail"] == {"code": "endpoint_not_found", "message": fix}, body
+    assert status.get("message") == fix, body

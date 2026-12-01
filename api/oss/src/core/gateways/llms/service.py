@@ -642,6 +642,12 @@ def _requested_max_output_tokens(value: Any) -> Optional[float]:
     return number if number > 0 else None
 
 
+def _person_fix(exc: Exception, code: str) -> Optional[Dict[str, str]]:
+    """`{code, message}` for a refusal that wrote its fix for the person, else None."""
+    fix = getattr(exc, "person_fix", None)
+    return {"code": code, "message": fix} if fix else None
+
+
 class LLMGatewayService:
     def __init__(
         self,
@@ -961,9 +967,13 @@ class LLMGatewayService:
         connection_slug: Optional[str],
         connection_namespace: Optional[GatewayEndpointNamespace] = None,
         connection_scope: SecretOwnerKind = SecretOwnerKind.PROJECT,
-    ) -> Tuple[Optional[Tuple[str, str]], Optional[LLMGatewayConnectionResolution]]:
-        """What an agent's model connection needs, as `(kind, reason)`, and the
-        resolution when it needs nothing.
+    ) -> Tuple[
+        Optional[Tuple[str, str, Optional[Dict[str, str]]]],
+        Optional[LLMGatewayConnectionResolution],
+    ]:
+        """What an agent's model connection needs, as `(kind, reason, detail)`, and the
+        resolution when it needs nothing. `detail` is `{code, message}` when the refusal
+        wrote its fix for the person, else None.
 
         The run's own resolve, so the check reads the connection exactly as the run does:
         the same target, the same active flag, the same model allowlist. One more rule the
@@ -978,16 +988,24 @@ class LLMGatewayService:
                 connection_namespace=connection_namespace,
                 connection_scope=connection_scope,
             )
-        except (LLMEndpointNotFoundError, LLMNamedConnectionNotFoundError):
-            return ("model_key", "not_found"), None
+        except (LLMEndpointNotFoundError, LLMNamedConnectionNotFoundError) as exc:
+            return (
+                "model_key",
+                "not_found",
+                _person_fix(exc, "endpoint_not_found"),
+            ), None
         except GatewayEndpointInactiveError:
-            return ("model_key", "turned_off"), None
-        except LLMAgentModelNotAvailableError:
-            return ("model", "not_available"), None
+            return ("model_key", "turned_off", None), None
+        except LLMAgentModelNotAvailableError as exc:
+            return (
+                "model",
+                "not_available",
+                _person_fix(exc, "model_not_available"),
+            ), None
         except (LLMAmbiguousConnectionError, LLMConnectionNotRoutableError):
             # The agent must name a connection: none is chosen, or the chosen one has no
             # route of its own.
-            return ("model_key", "not_chosen"), None
+            return ("model_key", "not_chosen", None), None
         except GatewaysError:
             # A refusal that is not a missing item (a malformed or unserved connection):
             # the run reports it on its own.
@@ -999,7 +1017,7 @@ class LLMGatewayService:
             and provider_key
             not in await self.resolver.available_provider_keys(scope=scope)
         ):
-            return ("model_key", "not_chosen"), None
+            return ("model_key", "not_chosen", None), None
         return None, resolution
 
     # Data plane

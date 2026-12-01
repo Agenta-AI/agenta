@@ -34,6 +34,7 @@ class LLMCustomProviderNotRegisteredError(LLMEndpointNotFoundError):
             name=name,
             message=f"Open the provider {name} in Settings and save it once.",
         )
+        self.person_fix: Optional[str] = self.message
 
 
 class LLMModelNotAllowedError(GatewaysError):
@@ -64,10 +65,13 @@ class LLMAgentModelNotAvailableError(GatewaysError):
                 f"The model {model} is not in the model list of the provider {name}. "
                 "Open the provider in Settings and add the model."
             )
+            # Written for the person: the run and the setup check show it.
+            self.person_fix: Optional[str] = self.message
         else:
             super().__init__(
                 f"Model {model} is not offered by {namespace.value}/{name}"
             )
+            self.person_fix = None
 
 
 class LLMRoutingFieldNotAllowedError(GatewaysError):

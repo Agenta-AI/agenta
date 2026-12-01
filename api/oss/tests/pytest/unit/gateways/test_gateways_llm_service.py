@@ -1842,7 +1842,14 @@ async def test_requirement_of_a_named_key_that_is_gone_is_not_found():
         provider_key="openai",
         connection_slug="gone-key",
     )
-    assert outcome == ("model_key", "not_found")
+    assert outcome == (
+        "model_key",
+        "not_found",
+        {
+            "code": "endpoint_not_found",
+            "message": "Open the provider gone-key in Settings and save it once.",
+        },
+    )
 
 
 @pytest.mark.asyncio
@@ -1854,7 +1861,7 @@ async def test_requirement_of_a_turned_off_endpoint_is_turned_off():
     outcome, _ = await _service(dao=dao).agent_connection_requirement(
         scope=_scope(), model="gpt-4o", provider_key=None, connection_slug="acme"
     )
-    assert outcome == ("model_key", "turned_off")
+    assert outcome == ("model_key", "turned_off", None)
 
 
 @pytest.mark.asyncio
@@ -1864,7 +1871,7 @@ async def test_requirement_of_an_unnamed_key_without_a_project_key_is_not_chosen
     ).agent_connection_requirement(
         scope=_scope(), model="gpt-4o", provider_key="openai", connection_slug=None
     )
-    assert outcome == ("model_key", "not_chosen")
+    assert outcome == ("model_key", "not_chosen", None)
 
 
 @pytest.mark.asyncio
@@ -1887,7 +1894,15 @@ async def test_requirement_of_a_model_the_endpoint_does_not_offer_is_not_availab
         provider_key=None,
         connection_slug=_FIREWORKS_SLUG,
     )
-    assert outcome == ("model", "not_available")
+    assert outcome == (
+        "model",
+        "not_available",
+        {
+            "code": "model_not_available",
+            "message": "The model other-model is not in the model list of the provider "
+            f"{_FIREWORKS_SLUG}. Open the provider in Settings and add the model.",
+        },
+    )
 
 
 @pytest.mark.asyncio
