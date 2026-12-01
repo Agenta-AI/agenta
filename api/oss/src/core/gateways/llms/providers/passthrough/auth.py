@@ -5,7 +5,11 @@ import json
 from typing import Any, Callable, Coroutine, Dict, List, Optional, Tuple
 
 from oss.src.core.gateways.egress import EgressRefusedError, open_egress
-from oss.src.core.gateways.llms.dtos import LLMDeploymentKind, LLMResolvedRoute
+from oss.src.core.gateways.llms.dtos import (
+    LLMDeploymentKind,
+    LLMProtocol,
+    LLMResolvedRoute,
+)
 from oss.src.core.gateways.llms.types import LLMUpstreamError
 from oss.src.core.gateways.policy.dtos import ResolvedSecret
 from oss.src.core.gateways.policy.types import SecretInvalidError
@@ -292,8 +296,18 @@ _AUTH: Dict[
 
 
 async def build_auth_headers(
-    route: LLMResolvedRoute, secret: Optional[ResolvedSecret]
+    route: LLMResolvedRoute,
+    secret: Optional[ResolvedSecret],
+    *,
+    protocol: LLMProtocol = LLMProtocol.CHAT_COMPLETIONS,
 ) -> Dict[str, str]:
+    if (
+        protocol == LLMProtocol.GEMINI
+        and route.deployment_kind == LLMDeploymentKind.DIRECT
+    ):
+        # AI Studio's native API refuses a bearer key; its OpenAI-compatible one takes it.
+        key = secret and _secret_key(secret)
+        return {"x-goog-api-key": key} if key else {}
     strategy = _AUTH.get(route.deployment_kind)
     if strategy is None:
         raise LLMUpstreamError(
