@@ -15,11 +15,13 @@ import {
   existsSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import type { AgentRunRequest } from "../../src/protocol.ts";
 import {
@@ -37,6 +39,7 @@ import {
   type PiBuiltinModel,
   type PiBuiltinRegistry,
 } from "../../src/engines/sandbox_agent/pi-builtin-registry.ts";
+import { PKG_ROOT } from "../../src/engines/sandbox_agent/daemon.ts";
 import { prepareLocalPiAssets } from "../../src/engines/sandbox_agent/pi-assets.ts";
 import { pickModel } from "../../src/engines/sandbox_agent/model.ts";
 
@@ -574,6 +577,37 @@ describe("models newer than the pinned Pi catalog", () => {
     }
     const hy4Flash = registry.models("openrouter").find((entry) => entry.id === "tencent/hy4-flash");
     assert.ok(hy4Flash?.input?.includes("image"));
+  });
+
+  // Pi 1.5.2 listed these models and Pi 1.7.0 does not. An agent saved with one of them must still
+  // run: the runner registers the id, and Pi 1.7.0's own models.json reader accepts the entry.
+  it("registers a model Pi 1.7.0 dropped, so a saved agent still selects it", async () => {
+    const harness = realpathSync(join(PKG_ROOT, "node_modules", "@earendil-works", "pi-coding-agent"));
+    const { ModelConfig } = (await import(
+      pathToFileURL(join(harness, "dist", "core", "model-config.js")).href
+    )) as {
+      ModelConfig: { load(path: string): Promise<{ getError(): string | undefined }> };
+    };
+    const registry = await loadPiBuiltinRegistry();
+    assert.ok(registry);
+    const dir = tempDir("pi-dropped-model-");
+    for (const [model, piProvider] of [
+      ["gemini/gemini-3.1-flash-lite-preview", "google"],
+      ["groq/llama-3.3-70b-versatile", "groq"],
+      ["mistral/devstral-medium-latest", "mistral"],
+      ["openai/o4-mini", "openai"],
+      ["openrouter/moonshotai/kimi-k2-thinking", "openrouter"],
+      ["together_ai/openai/gpt-oss-120b", "together"],
+    ]) {
+      const modelId = model.slice(model.indexOf("/") + 1);
+      assert.equal(registry.models(piProvider).some((builtin) => builtin.id === modelId), false, model);
+      const plan = buildPiModelRegistrationPlan(piRequest(model), registry);
+      assert.equal(plan?.builtinProvider, piProvider, model);
+      assert.equal(plan?.models[0].id, modelId, model);
+      const path = join(dir, `${piProvider}.json`);
+      writeFileSync(path, serializePiModelsJson(plan as PiModelRegistrationPlan));
+      assert.equal((await ModelConfig.load(path)).getError(), undefined, model);
+    }
   });
 
   it("gives an unknown anthropic model no fallback list against the real table", async () => {
