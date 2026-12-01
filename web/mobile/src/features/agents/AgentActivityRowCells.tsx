@@ -7,13 +7,23 @@ import {
     type SessionRowStatusMeta,
     type SessionRowVm,
 } from "@agenta/sessions/row"
-import {InlineRenameInput, useInlineRename, type SessionMenuEntry} from "@agenta/sessions-ui"
+import {
+    InlineRenameInput,
+    SESSION_TREE_GEOMETRY,
+    SessionTreeRowFrame,
+    useInlineRename,
+    type SessionMenuEntry,
+    type SessionTreeFrameRow,
+    type SessionTreeGeometry,
+} from "@agenta/sessions-ui"
 import {timeAgo} from "@agenta/shared/utils"
 import {CalendarBlank, Lightning} from "@phosphor-icons/react"
 
 import {cn} from "@/lib/utils"
 
 import {SessionRowMenu} from "../sessions/SessionRowMenu"
+
+const noop = () => {}
 
 /** Archived is a state the reader chose. The kebab keeps full weight; unarchiving lives there. */
 const FADED = "opacity-60"
@@ -60,11 +70,19 @@ export const AgentActivityRowCells = ({
     entries,
     onMenuSelect,
     onRenameRow,
+    treeRow,
+    treeGeometry = SESSION_TREE_GEOMETRY.dotTable,
+    onToggleTree = noop,
 }: {
     vm: SessionRowVm
     entries: SessionMenuEntry[]
     onMenuSelect: (vm: SessionRowVm, key: string) => void
     onRenameRow: (vm: SessionRowVm, name: string) => Promise<boolean>
+    /** The row's place in the session tree. */
+    treeRow?: SessionTreeFrameRow
+    /** One per table, so a tree's lines meet: the runs tab leads with a tile, sessions with a dot. */
+    treeGeometry?: SessionTreeGeometry
+    onToggleTree?: (sessionId: string) => void
 }) => {
     const t = useT(agentsActivity)
     const onCommit = useCallback((name: string) => onRenameRow(vm, name), [onRenameRow, vm])
@@ -90,20 +108,34 @@ export const AgentActivityRowCells = ({
 
     return (
         <>
-            <span className={cn("flex min-w-0 items-center gap-2.5", archived && FADED)}>
-                {vm.isAutomation ? <RunTile vm={vm} /> : <StatusDot status={vm.status} />}
-                {rename.renaming ? (
-                    <span className="min-w-0 flex-1" onClick={swallow}>
-                        <InlineRenameInput
-                            rename={rename}
-                            className="h-6 w-full min-w-0 rounded-md border border-solid border-border bg-background px-2 text-body leading-none text-foreground outline-none transition-colors [font-family:inherit] selection:bg-primary selection:text-primary-foreground focus-ring-field"
-                        />
-                    </span>
-                ) : (
-                    <span className="min-w-0 truncate text-body text-foreground" title={vm.title}>
-                        {vm.title}
-                    </span>
+            <span
+                className={cn(
+                    "relative flex min-w-0 items-center self-stretch",
+                    archived && FADED,
                 )}
+            >
+                <SessionTreeRowFrame
+                    row={treeRow}
+                    geometry={treeGeometry}
+                    onToggle={onToggleTree}
+                >
+                    <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                        {vm.isAutomation ? <RunTile vm={vm} /> : <StatusDot status={vm.status} />}
+                        {rename.renaming ? (
+                            <span className="min-w-0 flex-1" onClick={swallow}>
+                                <InlineRenameInput
+                                    rename={rename}
+                                    className="h-6 w-full min-w-0 rounded-md border border-solid border-border bg-background px-2 text-body leading-none text-foreground outline-none transition-colors [font-family:inherit] selection:bg-primary selection:text-primary-foreground focus-ring-field"
+                                />
+                            </span>
+                        ) : (
+                            <span className="min-w-0 truncate text-body text-foreground" title={vm.title}>
+                                {vm.title}
+                            </span>
+                        )}
+
+                    </span>
+                </SessionTreeRowFrame>
             </span>
 
             <span

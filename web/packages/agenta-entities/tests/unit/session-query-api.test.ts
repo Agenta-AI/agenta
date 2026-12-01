@@ -94,7 +94,7 @@ describe("querySessionsPage", () => {
             flags: {is_running: true},
             origin: "manual",
             excludeSessionIds: ["session-2"],
-            excludeOrigin: "trigger",
+            excludeOrigins: ["trigger"],
             references: [{slug: "agent"}],
             limit: 10,
             newest: "2026-08-10T12:00:00Z",

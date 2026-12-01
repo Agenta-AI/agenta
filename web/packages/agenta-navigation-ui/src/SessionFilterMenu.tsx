@@ -26,6 +26,7 @@ import {
     HourglassIcon,
     ListBulletsIcon,
     PulseIcon,
+    ArrowBendDownRightIcon,
     RobotIcon,
     ShapesIcon,
 } from "@phosphor-icons/react"
@@ -80,7 +81,13 @@ const ACTIVITY_OPTIONS: {value: string; labelKey: FilterTextKey}[] = [
  * meaning lives here.
  */
 /** The rows the menu can show, in its order. */
-export type SessionFilterFacet = "groupBy" | "type" | "agentIds" | "status" | "activity"
+export type SessionFilterFacet =
+    | "groupBy"
+    | "type"
+    | "agentIds"
+    | "status"
+    | "activity"
+    | "childSessions"
 
 const ALL_FACETS: readonly SessionFilterFacet[] = [
     "groupBy",
@@ -88,6 +95,7 @@ const ALL_FACETS: readonly SessionFilterFacet[] = [
     "agentIds",
     "status",
     "activity",
+    "childSessions",
 ]
 
 export const SessionFilterMenu = ({
@@ -215,6 +223,16 @@ export const SessionFilterMenu = ({
                         onChange: (value) =>
                             setFilters({activity: value as SidebarSessionActivityFilter}),
                     },
+                    {
+                        kind: "toggle",
+                        key: "childSessions",
+                        label: t("shell.sessionFilter.showChildSessions"),
+                        icon: <ArrowBendDownRightIcon size={ICON} />,
+                        checked: filters.childSessions,
+                        // On by default, so only off dots the trigger.
+                        defaultChecked: sidebarSessionFilterDefaults(scopeId).childSessions,
+                        onChange: (checked: boolean) => setFilters({childSessions: checked}),
+                    },
                 ] satisfies FilterMenuSection[]
             ).filter((section) => facets.includes(section.key as SessionFilterFacet)),
         [
@@ -224,9 +242,11 @@ export const SessionFilterMenu = ({
             agentOptionsPending,
             filters.activity,
             filters.agentIds,
+            filters.childSessions,
             filters.groupBy,
             filters.status,
             filters.type,
+            scopeId,
             setFilters,
             t,
             toggleAgent,

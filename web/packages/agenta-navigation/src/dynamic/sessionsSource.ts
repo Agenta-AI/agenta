@@ -42,8 +42,16 @@ import {
     sidebarSessionFiltersAtomFamily,
     type SidebarSessionGroupBy,
     sidebarSessionFiltersDirtyAtomFamily,
+    sidebarSessionAgentHeadingLimit,
     type SidebarSessionFilters,
 } from "./sessionFilters"
+import {
+    sidebarSessionTreeCollapsedAtomFamily,
+    sidebarSessionTreeFocusAtomFamily,
+    sidebarSessionTreeReportedAtomFamily,
+    withSidebarSessionTree,
+    type SidebarSessionTreeRow,
+} from "./sessionTree"
 import type {SidebarEntityGroup, SidebarEntityRef, SidebarEntityReorder} from "./types"
 
 /** A session row as the sidebar needs it: enough to label it, dot it, and open it. */
@@ -74,6 +82,10 @@ export interface SessionSidebarRef extends SidebarEntityRef {
     groupLabel?: string
     /** Where that heading sorts, ascending. Resolved with the bucket — see `sidebarSessionGroup`. */
     groupRank?: number
+    /** The session that started this one, when an agent did. */
+    parentId?: string | null
+    /** The row's place in its heading's session tree. Set only while the tree shows. */
+    tree?: SidebarSessionTreeRow
 }
 
 /** Deliberately small — the sidebar shows the top of the list, and the sessions page owns
@@ -119,7 +131,11 @@ export const sidebarSessionRequestFilters = (filters: SidebarSessionFilters) => 
         // Chat and automation SWAP the list; `all` mixes them. Every direction is the server's
         // own `origin` predicate, so none of them narrows a page after fetching it.
         origin: filters.type === "automation" ? ("trigger" as const) : undefined,
-        excludeOrigin: filters.type === "chat" ? ("trigger" as const) : undefined,
+        // Child sessions sit under their parent only when the filter shows them.
+        excludeOrigins: [
+            ...(filters.type === "chat" ? (["trigger"] as const) : []),
+            ...(filters.childSessions ? [] : (["calling_session"] as const)),
+        ],
         oldest: hours ? new Date(Date.now() - hours * 3_600_000).toISOString() : undefined,
     }
 }
@@ -195,7 +211,7 @@ interface SessionPageWalkParams {
     flags: {is_alive?: boolean; is_running?: boolean; is_attached?: boolean} | undefined
     includeArchived: boolean | undefined
     origin: Parameters<typeof querySessionsFlatPage>[0]["origin"]
-    excludeOrigin: Parameters<typeof querySessionsFlatPage>[0]["excludeOrigin"]
+    excludeOrigins: Parameters<typeof querySessionsFlatPage>[0]["excludeOrigins"]
     oldest: string | undefined
     newest: string | undefined
     sessionIds: string[] | undefined
@@ -318,7 +334,7 @@ const sidebarSessionsQueryAtomFamily = atomFamily((scopeId: string) =>
     atomWithQuery<SessionStream[] | null>((get) => {
         const projectId = get(projectIdAtom)
         const filters = get(sidebarSessionFiltersAtomFamily(scopeId))
-        const {agentIds, flags, includeArchived, origin, excludeOrigin, oldest} =
+        const {agentIds, flags, includeArchived, origin, excludeOrigins, oldest} =
             sidebarSessionRequestFilters(filters)
         const waiting = filters.status === "waiting"
         const waitingQuery = get(sidebarWaitingIdsQueryAtomFamily(scopeId))
@@ -331,6 +347,7 @@ const sidebarSessionsQueryAtomFamily = atomFamily((scopeId: string) =>
                 filters.status,
                 filters.activity,
                 filters.type,
+                filters.childSessions,
                 waiting ? waitingIds : null,
             ],
             // No abort signal: a session switch remounts the rail, and a read aborted with its
@@ -344,7 +361,7 @@ const sidebarSessionsQueryAtomFamily = atomFamily((scopeId: string) =>
                         flags,
                         includeArchived,
                         origin,
-                        excludeOrigin,
+                        excludeOrigins,
                         oldest,
                         // No server predicate for "awaiting input" — ids are pushed down instead.
                         sessionIds: waiting ? (waitingIds ?? []) : undefined,
@@ -458,7 +475,7 @@ const sidebarSessionsOlderQueryAtomFamily = atomFamily((scopeId: string) =>
         const projectId = get(projectIdAtom)
         const filters = get(sidebarSessionFiltersAtomFamily(scopeId))
         const pages = get(sidebarSessionPageCountAtomFamily(scopeId))
-        const {agentIds, flags, includeArchived, origin, excludeOrigin, oldest} =
+        const {agentIds, flags, includeArchived, origin, excludeOrigins, oldest} =
             sidebarSessionRequestFilters(filters)
         const boundary = get(sidebarSessionBoundaryAtomFamily(scopeId))
         const waiting = filters.status === "waiting"
@@ -475,6 +492,7 @@ const sidebarSessionsOlderQueryAtomFamily = atomFamily((scopeId: string) =>
                 filters.status,
                 filters.activity,
                 filters.type,
+                filters.childSessions,
                 boundary ?? null,
                 pages,
                 waiting ? waitingIds : null,
@@ -487,7 +505,7 @@ const sidebarSessionsOlderQueryAtomFamily = atomFamily((scopeId: string) =>
                         flags,
                         includeArchived,
                         origin,
-                        excludeOrigin,
+                        excludeOrigins,
                         // The activity floor still applies; the boundary only narrows it further.
                         oldest,
                         newest: boundary,
@@ -557,7 +575,7 @@ const sidebarPinnedSessionsQueryAtomFamily = atomFamily((scopeId: string) =>
         const projectId = get(projectIdAtom)
         const allPinnedIds = get(pinnedSessionIdsAtom)
         const filters = get(sidebarSessionFiltersAtomFamily(scopeId))
-        const {agentIds, flags, includeArchived, origin, excludeOrigin} =
+        const {agentIds, flags, includeArchived, origin, excludeOrigins} =
             sidebarSessionRequestFilters(filters)
         const waiting = filters.status === "waiting"
         const waitingIds = get(sidebarWaitingIdsQueryAtomFamily(scopeId)).data ?? null
@@ -576,6 +594,7 @@ const sidebarPinnedSessionsQueryAtomFamily = atomFamily((scopeId: string) =>
                 filters.agentIds,
                 filters.status,
                 filters.type,
+                filters.childSessions,
             ],
             // A pin is not exempt from the filters: filtering to one agent must not leave another
             // agent's pinned rows on top of the result.
@@ -589,7 +608,7 @@ const sidebarPinnedSessionsQueryAtomFamily = atomFamily((scopeId: string) =>
                         flags,
                         includeArchived,
                         origin,
-                        excludeOrigin,
+                        excludeOrigins,
                         sessionIds: pinnedIds,
                         lowPriority: true,
                     }),
@@ -619,6 +638,7 @@ const toSidebarRef = (row: SessionStream, pinned: Set<string>): SessionSidebarRe
         name: row.name?.trim() || null,
         appId: target.appId,
         agentId: target.appId,
+        parentId: row.calling_session?.id ?? null,
         pinned: pinned.has(row.session_id),
         alive: Boolean(row.flags?.is_alive),
         archived: Boolean(row.archived_at),
@@ -861,6 +881,47 @@ const sidebarSessionRefsAtomFamily = atomFamily((scopeId: string) =>
 
         const orderFor = get(sidebarManualOrdersAtom)
         return applyManualSessionOrder(grouped, orderFor)
+    }),
+)
+
+/** The running sessions of a scope, before the tree hides any: what the talk pulses compare. */
+export const sidebarSessionRunningIdsAtomFamily = atomFamily((scopeId: string) =>
+    atom((get) =>
+        get(sidebarSessionRefsAtomFamily(scopeId))
+            .filter((ref) => ref.running)
+            .map((ref) => ref.sessionId),
+    ),
+)
+
+/** The rail's rows: in tree order under each heading while child sessions show. */
+const sidebarSessionTreeRefsAtomFamily = atomFamily((scopeId: string) =>
+    atom((get) => {
+        const refs = get(sidebarSessionRefsAtomFamily(scopeId))
+        const filters = get(sidebarSessionFiltersAtomFamily(scopeId))
+        if (!filters.childSessions) return refs
+        const limit = sidebarSessionAgentHeadingLimit(scopeId)
+        const orderFor = get(sidebarManualOrdersAtom)
+        // A row in its heading's saved order stays where it was dragged, with its tree under it.
+        const placed = new Set(
+            refs
+                .filter((ref) =>
+                    orderFor(sidebarSessionZone(sidebarSessionGroupKey(ref))).includes(ref.sessionId),
+                )
+                .map((ref) => ref.sessionId),
+        )
+        return withSidebarSessionTree(refs, {
+            collapsed: get(sidebarSessionTreeCollapsedAtomFamily(scopeId)),
+            reported: get(sidebarSessionTreeReportedAtomFamily(scopeId)),
+            focusId: get(sidebarSessionTreeFocusAtomFamily(scopeId)),
+            placed,
+            limitOf:
+                limit === undefined
+                    ? undefined
+                    : (ref) =>
+                          sidebarSessionGroupAgentId(sidebarSessionGroupKey(ref), filters.groupBy)
+                              ? limit
+                              : undefined,
+        })
     }),
 )
 
@@ -1112,7 +1173,7 @@ export const sidebarSessionsListAtomFamily = atomFamily((scopeId: string) =>
         // A failed pin fetch must surface: the recent window excludes pinned ids, so silence here
         // would just make the pinned sessions vanish.
         const pinnedFailed = hasPins && pinnedQuery.isError
-        const data = get(sidebarSessionRefsAtomFamily(scopeId))
+        const data = get(sidebarSessionTreeRefsAtomFamily(scopeId))
         return {
             data,
             // Only pending with nothing to show. Pinning a session mints a NEW pinned-query key,
@@ -1179,7 +1240,7 @@ const sidebarAgentActivityQueryAtomFamily = atomFamily((scopeId: string) =>
                     // CHATS only, not trigger runs: an agent that fires on a schedule would
                     // otherwise rank on runs you never created, mismatching the handful of
                     // conversations you actually had with it.
-                    excludeOrigin: "trigger",
+                    excludeOrigins: ["trigger"],
                     limit: AGENT_RANK_WINDOW,
                     order: "descending",
                     abortSignal: signal,

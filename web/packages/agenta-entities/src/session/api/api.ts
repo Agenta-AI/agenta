@@ -627,7 +627,7 @@ export interface QuerySessionsParams {
     sessionIds?: string[]
     excludeSessionIds?: string[]
     origin?: SessionOrigin
-    excludeOrigin?: SessionOrigin
+    excludeOrigins?: SessionOrigin[]
     appId?: string
     abortSignal?: AbortSignal
     lowPriority?: boolean
@@ -737,7 +737,7 @@ export async function querySessionsFlatPage({
     sessionIds,
     excludeSessionIds,
     origin,
-    excludeOrigin,
+    excludeOrigins,
     appId,
     abortSignal,
     lowPriority,
@@ -755,10 +755,10 @@ export async function querySessionsFlatPage({
                 : undefined,
         sessionIds,
         exclude:
-            excludeSessionIds !== undefined || excludeOrigin !== undefined
+            excludeSessionIds !== undefined || excludeOrigins?.length
                 ? {
                       sessionIds: excludeSessionIds,
-                      origins: excludeOrigin ? [excludeOrigin] : undefined,
+                      origins: excludeOrigins?.length ? excludeOrigins : undefined,
                   }
                 : undefined,
         turnReferences: references,

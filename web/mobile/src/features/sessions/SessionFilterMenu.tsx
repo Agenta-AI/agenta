@@ -231,8 +231,8 @@ export const SessionFilterMenu = ({
                 checked: archivedOnly,
                 onChange: setArchivedOnly,
             },
-            // Sessions that an agent in another session created. Hidden by default and added to
-            // the chat list when on; the automations list is a different set, so it has no switch.
+            // Sessions that an agent in another session created, on by default: off dots the menu.
+            // The automations list is a different set, so it has no switch.
             ...(mode
                 ? []
                 : [
@@ -242,6 +242,7 @@ export const SessionFilterMenu = ({
                           label: t("sessions.mobileList.showChildSessions"),
                           icon: <ArrowBendDownRight size={ICON} />,
                           checked: showChildSessions,
+                          defaultChecked: true,
                           onChange: setShowChildSessions,
                       },
                   ]),
@@ -308,7 +309,8 @@ export const SessionFilterMenu = ({
         status !== "all" ||
         Boolean(mode) ||
         archivedOnly ||
-        (showChildSessions && !mode) ||
+        // On is the default: hiding them is what narrows the list.
+        (!showChildSessions && !mode) ||
         !isDefaultSessionListView(view, defaultView)
 
     return (

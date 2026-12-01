@@ -6,11 +6,25 @@ import {
     useSessionCardList,
     type UseSessionCardListArgs,
 } from "@agenta/sessions/state"
+import {sidebarSessionFiltersAtomFamily} from "@agenta/navigation"
 import {useQueryClient, type Query} from "@tanstack/react-query"
+import {useAtomValue} from "jotai"
+
+import {MOBILE_NAV_SCOPE_ID} from "@/features/nav/useMobileNavItems"
+
+/** The rail's "Show sessions created…" switch: the session menu follows it. */
+export const useSessionMenuChildSessions = (): boolean =>
+    useAtomValue(sidebarSessionFiltersAtomFamily(MOBILE_NAV_SCOPE_ID)).childSessions
 
 /** The session menu's list. The header reads the same list, so both share one set of requests. */
-export const sessionMenuListArgs = (agentId: string | null): UseSessionCardListArgs => ({
-    policy: {origin: "exclude-trigger", expansions: []},
+export const sessionMenuListArgs = (
+    agentId: string | null,
+    childSessions: boolean,
+): UseSessionCardListArgs => ({
+    policy: {
+        origin: childSessions ? "exclude-trigger" : "exclude-trigger-and-calling-session",
+        expansions: [],
+    },
     agentId: agentId ?? undefined,
     limit: 20,
     withPinned: true,
@@ -32,7 +46,8 @@ export const useAgentSessionOrder = (agentId: string | null) => {
     const queryClient = useQueryClient()
     // Every loaded row, also those the menu revealed with "Show more": the requests are shared,
     // so a high limit here only lifts the cut, it loads nothing more.
-    const list = useSessionCardList({...sessionMenuListArgs(agentId), limit: 1000})
+    const childSessions = useSessionMenuChildSessions()
+    const list = useSessionCardList({...sessionMenuListArgs(agentId, childSessions), limit: 1000})
     const ids = useMemo(
         () => list.groups.flatMap((group) => group.rows.map((row) => row.id)),
         [list.groups],
