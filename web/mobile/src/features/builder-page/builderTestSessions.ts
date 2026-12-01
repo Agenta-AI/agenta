@@ -39,8 +39,11 @@ export interface TestSession {
  * marked header names the child session, its first line names the status. The activity rows read
  * the same header for the agent name.
  */
-const CHILD_TURN_RESULT =
-    /^\[(?:Update from child session|Read of session) ([\w-]+)[^\n]*\]\nstatus: (\w+)/gm
+const CHILD_TURN_RESULT = /^\[Update from child session ([\w-]+)[^\n]*\]\nstatus: (\w+)/gm
+/** The child's own text sits in these fields; a header quoted there is data, not a result. */
+const CHILD_TEXT_FIELDS = /<(last_message|error\.message)>[\s\S]*?<\/\1>/g
+/** The session tools whose result reports the child turn they waited for. */
+const CHILD_TURN_TOOLS = new Set(["start_session", "send_session_message", "wait_for_sessions"])
 
 const outputText = (output: unknown): string => {
     if (typeof output === "string") return output
@@ -52,10 +55,11 @@ const outputText = (output: unknown): string => {
 
 /** The child turns a tool result reports, by session id. */
 const reportedChildTurns = (output: unknown): [string, ChildUpdateStatus][] =>
-    [...outputText(output).matchAll(CHILD_TURN_RESULT)].flatMap(([, sessionId, status]) =>
-        CHILD_UPDATE_STATUSES.includes(status as ChildUpdateStatus)
-            ? [[sessionId, status as ChildUpdateStatus] as [string, ChildUpdateStatus]]
-            : [],
+    [...outputText(output).replace(CHILD_TEXT_FIELDS, "").matchAll(CHILD_TURN_RESULT)].flatMap(
+        ([, sessionId, status]) =>
+            CHILD_UPDATE_STATUSES.includes(status as ChildUpdateStatus)
+                ? [[sessionId, status as ChildUpdateStatus] as [string, ChildUpdateStatus]]
+                : [],
     )
 
 /**
@@ -73,9 +77,11 @@ export const testSessionFacts = (messages: readonly UIMessage[]): TestSessionFac
             if (!isToolPart(part.type)) continue
             const tool = part as ToolUIPart
             if (tool.state !== "output-available" || !tool.toolCallId) continue
-            for (const [sessionId, status] of reportedChildTurns(tool.output))
-                updates[sessionId] = status
-            if (canonicalClientToolName(partToolName(tool)) !== "start_session") continue
+            const name = canonicalClientToolName(partToolName(tool))
+            if (CHILD_TURN_TOOLS.has(name))
+                for (const [sessionId, status] of reportedChildTurns(tool.output))
+                    updates[sessionId] = status
+            if (name !== "start_session") continue
             const agent = (tool.input as {agent?: unknown} | undefined)?.agent
             calls.push({
                 toolCallId: tool.toolCallId,
