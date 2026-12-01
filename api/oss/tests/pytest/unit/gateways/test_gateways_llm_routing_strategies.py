@@ -95,6 +95,14 @@ def test_bedrock_composes_runtime_host_from_region():
     )
 
 
+def test_bedrock_refuses_a_region_that_could_change_the_host():
+    route = _route(
+        deployment_kind=LLMDeploymentKind.BEDROCK, region="x.attacker.example/"
+    )
+    with pytest.raises(LLMUpstreamError):
+        build_url(route, LLMProtocol.MESSAGES)
+
+
 def test_bedrock_with_no_region_or_base_url_raises():
     route = _route(deployment_kind=LLMDeploymentKind.BEDROCK, region=None)
     with pytest.raises(LLMUpstreamError):

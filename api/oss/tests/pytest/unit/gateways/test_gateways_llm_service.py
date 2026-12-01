@@ -538,10 +538,27 @@ def _bedrock_row(
         provider_key=endpoint.provider_key,
         deployment_kind=endpoint.deployment_kind,
         models=endpoint.data.models,
+        secret_id=endpoint.secret_id,
     )
 
 
 BEDROCK_CLAUDE = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+
+
+def _bedrock_secret(extras: Dict[str, str]) -> ResolvedSecret:
+    return ResolvedSecret(
+        secret=SecretResponseDTO(
+            kind=SecretKind.CUSTOM_PROVIDER,
+            data={
+                "kind": "bedrock",
+                "provider": {"extras": {"aws_region_name": "us-east-1", **extras}},
+                "models": [{"slug": BEDROCK_CLAUDE}],
+            },
+            header={"name": "my-bedrock"},
+        ),
+        owner=SecretOwner(kind=SecretOwnerKind.PROJECT, id=uuid4()),
+        origin=SecretOrigin.VAULT,
+    )
 
 
 @pytest.mark.asyncio
@@ -556,13 +573,38 @@ async def test_a_claude_model_on_a_bedrock_connection_resolves_to_anthropic(mode
         [BEDROCK_CLAUDE], model_keys=[f"my-bedrock/bedrock/{BEDROCK_CLAUDE}"]
     )
 
-    resolved = await _service(dao=dao).resolve_agent_connection(
+    resolver = _MockResolver(
+        secret=_bedrock_secret({"aws_bearer_token_bedrock": "bedrock-api-key-test"})
+    )
+
+    resolved = await _service(dao=dao, resolver=resolver).resolve_agent_connection(
         scope=_scope(), model=model, provider_key=None, connection_slug="my-bedrock"
     )
 
     assert resolved.provider_key == "anthropic"
     assert resolved.deployment_kind == LLMDeploymentKind.BEDROCK
     assert resolved.model == BEDROCK_CLAUDE
+
+
+@pytest.mark.asyncio
+async def test_a_bedrock_connection_with_only_access_keys_is_sent_to_the_vault_path():
+    """The gateway sends Bedrock only a Bedrock API key. A connection saved with an AWS
+    access key pair keeps the vault path, where Claude Code signs with the pair itself."""
+    dao = _MockLlmEndpointsDAO()
+    dao.rows_by_slug["my-bedrock"] = _bedrock_row([BEDROCK_CLAUDE])
+    resolver = _MockResolver(
+        secret=_bedrock_secret(
+            {"aws_access_key_id": "access-key-id", "aws_secret_access_key": "secret"}
+        )
+    )
+
+    with pytest.raises(LLMGatewayConnectionNotServedError):
+        await _service(dao=dao, resolver=resolver).resolve_agent_connection(
+            scope=_scope(),
+            model=BEDROCK_CLAUDE,
+            provider_key=None,
+            connection_slug="my-bedrock",
+        )
 
 
 @pytest.mark.asyncio

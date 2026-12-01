@@ -373,6 +373,8 @@ describe("AWS Bedrock", () => {
         })
         const {draft} = saveConnection.mock.calls[0]?.[0] ?? {}
         expect(draft.credential).toMatchObject({region: "us-east-1", bearerToken: "bedrock-key"})
+        // Every harness that reaches Bedrock keeps it: no default narrows it to Pi.
+        expect(draft).not.toHaveProperty("harnesses")
     })
 })
 

@@ -427,6 +427,41 @@ async def test_default_composition_rejects_unconsumable_deployment_post_resolve(
     assert isinstance(raised.value.__cause__, UnsupportedDeploymentError)
 
 
+async def test_pi_on_bedrock_from_the_vault_fails_loud():
+    """An API that declines Bedrock at resolve (older, gateway off, or a model other than
+    Claude) sends the run to the vault. Pi has no client for Bedrock's own API, so the run
+    stops before a sandbox starts instead of failing at the provider."""
+
+    async def _resolve(*, model, context):
+        return ResolvedConnection(
+            provider="anthropic",
+            model="us.anthropic.claude-haiku-4-5-20251001-v1:0",
+            deployment="bedrock",
+            credential_mode="env",
+            credentials=[
+                {
+                    "binding": {
+                        "kind": "environment",
+                        "name": "AWS_BEARER_TOKEN_BEDROCK",
+                    },
+                    "value": "bedrock-api-key-test",
+                    "usage": "local_use",
+                }
+            ],
+        )
+
+    with pytest.raises(UnsupportedDeploymentError):
+        await _default_resolve_session_connection(
+            ModelRef(
+                provider="anthropic",
+                model="us.anthropic.claude-haiku-4-5-20251001-v1:0",
+                connection={"mode": "agenta", "slug": "my-bedrock"},
+            ),
+            RuntimeAuthContext(harness="pi_core", backend="local"),
+            resolve_connection=_resolve,
+        )
+
+
 async def test_pi_runs_claude_on_bedrock_through_the_gateway():
     """Through the gateway, Pi drives a Bedrock connection with its Anthropic client."""
 

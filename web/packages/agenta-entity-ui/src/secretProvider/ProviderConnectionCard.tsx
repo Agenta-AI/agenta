@@ -425,13 +425,15 @@ const ProviderConnectionCard = ({
     )
 
     // Null when no harness declares this deployment: the card checks nothing, and the save leaves
-    // the policy out rather than storing "no harness may use this".
+    // the policy out rather than storing "no harness may use this". Bedrock has no default either:
+    // Claude Code is its main harness, and Pi reaches it only through the LLM gateway.
     const defaultHarness = useMemo(
         () =>
+            kind !== "bedrock" &&
             harnessChoices.find((choice) => choice.id === DEFAULT_HARNESS)?.supported
                 ? DEFAULT_HARNESS
                 : null,
-        [harnessChoices],
+        [harnessChoices, kind],
     )
 
     const effectiveHarnesses = useMemo(

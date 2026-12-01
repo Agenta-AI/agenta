@@ -1,5 +1,6 @@
 """Compose provider URLs from resolved routes without inspecting request bodies."""
 
+import re
 from typing import Callable, Dict
 
 from oss.src.core.gateways.llms.dtos import (
@@ -102,10 +103,14 @@ _BEDROCK_PROTOCOL_PATHS: Dict[LLMProtocol, str] = {
 }
 
 
+# A region becomes part of the host, so it may hold nothing that ends the host name.
+_AWS_REGION = re.compile(r"[a-z0-9-]{1,32}")
+
+
 def _bedrock_url(route: LLMResolvedRoute, protocol: LLMProtocol) -> str:
     base_url = route.base_url or (
         f"https://bedrock-runtime.{route.region}.amazonaws.com"
-        if route.region
+        if route.region and _AWS_REGION.fullmatch(route.region)
         else None
     )
     if not base_url:
