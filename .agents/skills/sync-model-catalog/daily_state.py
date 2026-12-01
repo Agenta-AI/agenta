@@ -130,6 +130,9 @@ def check_draft(report: Dict[str, Any]) -> List[str]:
     return problems
 
 
+STEP_OUTPUTS = ("catalog-changes.json", "harness.json", "model-runs/results.json")
+
+
 def run_outputs(run_dir: Path) -> Dict[str, Any]:
     """The report fields that come from the step outputs in the run folder."""
     out: Dict[str, Any] = {
@@ -137,7 +140,7 @@ def run_outputs(run_dir: Path) -> Dict[str, Any]:
         "installed_pi_price_differences": [],
         "versions_seen": None,
     }
-    results = run_dir / "model-runs" / "results.json"
+    results = run_dir / "model-runs/results.json"
     if results.exists():
         for case in json.loads(results.read_text())["cases"]:
             out["run_check"][case["status"]] += 1
@@ -273,6 +276,8 @@ def start() -> Dict[str, Any]:
     today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
     run_dir = root / "runs" / today
     run_dir.mkdir(parents=True, exist_ok=True)
+    for name in STEP_OUTPUTS:
+        (run_dir / name).unlink(missing_ok=True)
     return {
         "home": str(root),
         "date": today,
@@ -292,7 +297,12 @@ def finish(draft_path: Path) -> str:
     if problems:
         raise SystemExit("The draft report is not valid:\n- " + "\n- ".join(problems))
     run_dir = root / "runs" / draft["date"]
+    if not run_dir.is_dir():
+        raise SystemExit(
+            f"{run_dir} does not exist: the draft date must be the date of `start`"
+        )
     outputs = run_outputs(run_dir)
+    outputs["run_check"]["not_run"] += draft.get("cases_over_limit", 0)
     versions = outputs.pop("versions_seen")
     report = {
         "schema_version": 1,

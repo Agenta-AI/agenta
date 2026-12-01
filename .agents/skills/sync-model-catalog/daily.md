@@ -88,15 +88,17 @@ to day:
 | `unplaced_family` | `<model id> has no tier` |
 | `merge_conflict` | `<branch> conflicts with <release_branch>` |
 | `stack_not_clean` | `the test stack worktree has uncommitted changes` |
-| `probe_failed` | `<harness>: <error>` (from `check_harness_versions.py` `errors`) |
+| `stack_merge_conflict` | `<branch> conflicts with the test stack branch` |
+| `stack_not_restored` | `the test stack still runs <branch>` |
+| `probe_failed` | `<harness>: the model probe failed` (the error text goes in the report's `errors`) |
 
 ## Steps
 
 `$SKILL` is `.agents/skills/sync-model-catalog`. `$RUN` is the `run_dir` that step 1 prints.
 Step 1 runs from the repository checkout the session starts in. Every later command runs from
 the root of `$AGENTA_MODEL_SYNC_WORKTREE`. A shell does not keep variables from one command to
-the next: start each command with the env line of step 1, and write `$RUN`, `$START` and
-`$STACK_BEFORE` as the literal values you got.
+the next: start each command with the env line of step 1, and write `$RUN`, `$START`,
+`$RATE_CARD_START` and `$STACK_BEFORE` as the literal values you got.
 
 ### 1. Start
 
@@ -108,7 +110,11 @@ uv run $SKILL/daily_state.py start
 
 Output: JSON with `date`, `run_dir`, `release_branch` (the newest `release/v*` on origin),
 `closed_pull_requests` (pull requests of the state that merged or closed since the last run; the
-command cleared them) and `state`. No release branch: stop with outcome `error`.
+command cleared them) and `state`. It removes the step outputs an earlier run of the same day
+left in `run_dir`. No release branch: stop with outcome `error`.
+
+When `$AGENTA_MODEL_SYNC_HOME/stack-before` exists, an earlier run did not put the test stack
+back. Run the restore block of step 7 with `STACK_BEFORE` set to the file's content.
 
 ### 2. Worktree and branch
 
@@ -191,7 +197,8 @@ first date and the fields.
   model and date: nothing to do.
 - Otherwise, in the rate card worktree `$AGENTA_MODEL_SYNC_WORKTREE-rate-card` (create, reset and
   clean it as in step 2): continue the open rate card pull request's branch (merge the release
-  branch in, as in step 2), or make `fix/rate-card-<date>` from `origin/<release_branch>`. In
+  branch in, as in step 2), or make `fix/rate-card-<date>` from `origin/<release_branch>`. Record
+  `RATE_CARD_START=$(git rev-parse HEAD)`. In
   `api/ee/src/core/measurements/rate_card.py`, add a `DatedVendorRates` row with the vendor price
   and the finding's date as `effective_from` (`vendor_changed` and `below_cost_soon`), or today
   (`below_cost`). Add its test amounts to
@@ -225,17 +232,22 @@ the local branch. Deploy, run the cases, then put the stack back:
 ```bash
 cd "$AGENTA_MODEL_CHECK_STACK_DIR"
 test -z "$(git status --porcelain --untracked-files=no)"   # not clean: every case not_run, owner item stack_not_clean
-STACK_BEFORE=$(git rev-parse HEAD)
-git merge --no-ff --no-edit <branch>     # conflict: git merge --abort, every case not_run, owner item merge_conflict
+STACK_BEFORE=$(git rev-parse HEAD); echo "$STACK_BEFORE" > "$AGENTA_MODEL_SYNC_HOME/stack-before"
+git merge --no-ff --no-edit <branch>     # conflict: git merge --abort, every case not_run, owner item stack_merge_conflict
 bash ./hosting/docker-compose/run.sh $AGENTA_MODEL_CHECK_RUNSH_ARGS --recreate api --recreate services --recreate runner
 curl -fsS "$AGENTA_BASE/api/health"
 # ... run the cases (below) from $AGENTA_MODEL_SYNC_WORKTREE ...
-git reset -q --hard "$STACK_BEFORE"
+# restore: only when HEAD is still the job's merge and no tracked file changed
+test "$(git rev-parse HEAD^1)" = "$STACK_BEFORE" && test -z "$(git status --porcelain --untracked-files=no)" \
+  && git reset -q --hard "$STACK_BEFORE" && rm "$AGENTA_MODEL_SYNC_HOME/stack-before"
 bash ./hosting/docker-compose/run.sh $AGENTA_MODEL_CHECK_RUNSH_ARGS --recreate api --recreate services --recreate runner
 ```
 
-A harness update or a new dependency needs `--rebuild runner` (or `--rebuild api`) in place of
-`--recreate`, both times. Never push from the stack's worktree.
+Always run the restore (the last block), also when a case, `run.sh` or the health check
+failed. When its test fails, another session changed the stack: do not reset; owner item
+`stack_not_restored`. A harness update or a new dependency needs
+`--rebuild runner` (or `--rebuild api`) in place of `--recreate`, both times. Never push from the
+stack's worktree.
 
 Cases, one per model, harness and route the stack supports:
 
@@ -265,12 +277,14 @@ Output: `$RUN/model-runs/results.md` and `results.json`; exit code 1 when a case
 
 Cases come from today's changes only. Cost limit: at most 20 cases per day (each case sends two
 agent runs). Run them in this order: models that enter a recommended list, harness update cases,
-other changed models. List the cases over the limit as `not_run` with reason "daily limit".
+other changed models. List the cases over the limit in the pull request's real-run table as
+`not_run` with reason "daily limit", and count them in the draft report's `cases_over_limit`.
 
 ### 8. Pull request
 
 Decide for each branch (catalog, rate card) on its own. A branch changed when
-`git status --porcelain` is not empty or `git rev-parse HEAD` differs from its `START`. A branch
+`git status --porcelain` is not empty or `git rev-parse HEAD` differs from its start
+(`START` for the catalog branch, `RATE_CARD_START` for the rate card branch). A branch
 that did not change: on an open pull request branch run `git reset -q --hard origin/<branch>`
 (drop the local merge of step 2), and push nothing. When no branch changed, the outcome is
 `no_change`; go to step 9.
@@ -352,6 +366,7 @@ Run this step on every run, also after a stop with `error`. Write `$RUN/report-d
   ],
   "changes": { "models_added": 0, "models_removed": 0, "prices_changed": 0, "recommended_changed": 0, "harness_updates": [] },
   "owner_items": [ { "kind": "no_credit", "subject": "openai key of the test stack has no credit" } ],
+  "cases_over_limit": 0,
   "errors": []
 }
 ```

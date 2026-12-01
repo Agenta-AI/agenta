@@ -159,6 +159,7 @@ def test_finish_writes_the_report_and_the_state(tmp_path, monkeypatch):
             draft(
                 pull_requests=[{**CATALOG_PR, "action": "opened"}],
                 owner_items=[{"kind": "no_credit", "subject": "OpenAI key"}],
+                cases_over_limit=2,
             )
         )
     )
@@ -179,7 +180,7 @@ def test_finish_writes_the_report_and_the_state(tmp_path, monkeypatch):
     assert saved["owner_items"][0]["first_seen"] == "2026-12-01"
     report = json.loads((run_dir / "report.json").read_text())
     assert report["schema_version"] == 1
-    assert report["run_check"] == {"pass": 2, "fail": 0, "no_credit": 1, "not_run": 0}
+    assert report["run_check"] == {"pass": 2, "fail": 0, "no_credit": 1, "not_run": 2}
     assert (run_dir / "report.md").read_text() == text
     assert "- OpenAI key (since 2026-12-01)" in text
     assert "| gemini/gemini-4-argon | 1.5.2 | 2 | 4 |" in text
@@ -190,6 +191,7 @@ def test_finish_without_step_outputs_keeps_the_versions_seen(tmp_path, monkeypat
     state = daily_state.empty_state()
     state["versions_seen"] = {"codex_acp": "2.12.1"}
     daily_state.save_json(tmp_path / "state.json", state)
+    (tmp_path / "runs/2026-12-02").mkdir(parents=True)
     report_path = tmp_path / "draft.json"
     report_path.write_text(json.dumps(draft(errors=["no release branch on origin"])))
 
@@ -228,3 +230,24 @@ def test_start_clears_a_merged_pull_request(tmp_path, monkeypatch):
     ]
     assert started["state"]["pull_requests"]["catalog"] is None
     assert Path(started["run_dir"]).is_dir()
+
+
+def test_finish_refuses_a_date_without_a_run_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENTA_MODEL_SYNC_HOME", str(tmp_path))
+    report_path = tmp_path / "draft.json"
+    report_path.write_text(json.dumps(draft(date="2026-12-03")))
+
+    with pytest.raises(SystemExit, match="date of `start`"):
+        daily_state.finish(report_path)
+
+
+def test_start_removes_the_outputs_of_an_earlier_run_that_day(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENTA_MODEL_SYNC_HOME", str(tmp_path))
+    monkeypatch.setattr(daily_state, "remote_release_branches", lambda: [])
+    first = daily_state.start()
+    old = Path(first["run_dir"]) / "model-runs/results.json"
+    daily_state.save_json(old, {"cases": [{"status": "pass"}]})
+
+    daily_state.start()
+
+    assert not old.exists()
