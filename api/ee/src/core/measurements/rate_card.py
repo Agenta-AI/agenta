@@ -65,8 +65,8 @@ _MOCK_RATES = TokenRates(
     output_musd_per_million=4_000_000,  # $4.00 / M
 )
 
-# Our models: Gemini on Agenta's Vertex AI account, at the CURRENT list price x 1.05 (decided
-# 2026-12-01, "for now"; it was x 1.2 before). Every row below uses the same multiplier.
+# Our models: Gemini on Agenta's Vertex AI account, at the CURRENT list price x 1.05. Every
+# row below uses the same multiplier.
 # Source: cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing, read
 # 2026-10-14, global endpoint. Vertex's implicit cache has no per-token write charge, so a
 # write is priced as fresh input. The gateway calls the `global` location; a non-global
