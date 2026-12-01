@@ -31,7 +31,9 @@ describe("ModelSetupBanner", () => {
     it("shows the server's exact fix in place of the general sentence", () => {
         setup.value.message = "Open the provider nogw in Settings and save it once."
         render(<ModelSetupBanner revisionId="rev-1" />)
-        expect(screen.getByText("Open the provider nogw in Settings and save it once.")).toBeTruthy()
+        expect(
+            screen.getByText("Open the provider nogw in Settings and save it once."),
+        ).toBeTruthy()
         expect(screen.queryByText("The model needs setup before this agent can run.")).toBeNull()
     })
 })
