@@ -1,7 +1,7 @@
 ---
 title: "Run agents in a cloud sandbox (Daytona)"
 sidebar_label: "Cloud sandbox (Daytona)"
-description: "Enable the Daytona sandbox provider on the runner: credentials, the sandbox snapshot, store reachability, and a smoke test."
+description: "Enable the Daytona sandbox provider on the runner: credentials, the sandbox snapshot, store and API reachability, and a smoke test."
 slug: /self-host/agent-execution/daytona
 sidebar_position: 2
 ---
@@ -173,7 +173,7 @@ serves the store on port 80 and your own proxy terminates TLS. The router matche
 and never rewrites the path, which the S3 request signature requires, so do not place the store
 behind a path prefix.
 
-To verify, run an agent on Daytona (step 5) and write a file. The runner logs
+To verify, run an agent on Daytona (step 6) and write a file. The runner logs
 `remote mounted ... (verified alive)` for the session instead of a `mount degraded` line, and the
 file is still there on the next turn.
 
@@ -206,7 +206,42 @@ Compose directly, pass `--profile with-tunnel`. Confirm the tunnel is up:
 docker compose logs ngrok | grep "started tunnel"
 ```
 
-## 5. Smoke test
+## 5. Make the Agenta API reachable from the sandbox
+
+With the LLM gateway on (the default), the agent in a Daytona sandbox calls its model through the
+Agenta API at `AGENTA_API_URL`. The sandbox runs in the cloud, so that address must be one the
+internet reaches.
+
+**This applies to you when** `AGENTA_API_URL` is `http://localhost/api`, a private IP, or a name
+that only your network resolves. A run on `localhost`, `127.0.0.1`, `::1` or
+`host.docker.internal` stops before the sandbox starts.
+
+Set the public address in your env file and recreate the containers:
+
+```bash
+AGENTA_API_URL=https://agenta.example.com/api
+```
+
+For Helm:
+
+```yaml
+agenta:
+  apiUrl: "https://agenta.example.com/api"
+```
+
+To verify, call the address from a machine outside your network:
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' https://agenta.example.com/api/health
+```
+
+The answer is `200`. When the runner starts a sandbox, it runs the same check from inside the
+sandbox, with a 10 second limit, before the agent starts.
+
+A proxy in front of the API must not cut a long model call. See
+[Network requirements for agent runs](/self-host/infrastructure/networking#network-requirements-for-agent-runs).
+
+## 6. Smoke test
 
 Recreate the runner, then run an agent with the Daytona sandbox selected. The runner logs its
 resolved configuration on startup:
@@ -268,6 +303,13 @@ with that permission. The runner never falls back to sending keys as plaintext. 
 not grant the permission, set `AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS=off` on the runner and recreate
 it; keys then reach the sandbox as plain environment variables, where the agent can read them. See
 [Hiding API keys from the sandbox](/self-host/configuration#hiding-api-keys-from-the-sandbox).
+
+### A run fails with `The sandbox cannot reach the Agenta API at <origin>`
+
+**Cause:** The sandbox got no answer from `AGENTA_API_URL` within 10 seconds, or the address is
+`localhost`, `127.0.0.1`, `::1` or `host.docker.internal`.
+
+**Solution:** Set `AGENTA_API_URL` to a public address (step 5) and recreate the containers.
 
 ### Working directories do not persist across turns
 

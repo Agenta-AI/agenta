@@ -213,6 +213,94 @@ AGENTA_WEB_URL=https://agenta.mydomain.com
 The services are isolated within Docker bridge network. None of the services are exposed to the host network (except Traefik)
 :::
 
+## Network requirements for agent runs
+
+With the LLM gateway on (the default), an agent's model calls go from the sandbox to the Agenta API, and from the API to the model provider. A run works when three conditions are true:
+
+1. The sandbox reaches the Agenta API.
+2. The API reaches the model provider.
+3. Nothing between them cuts a long model call.
+
+The sandbox is where the agent runs: `local` (in the runner container) or `daytona` (a cloud sandbox).
+
+### 1. The sandbox reaches the Agenta API
+
+A sandbox on the runner calls the API at its internal address. A Daytona sandbox calls the public address in `AGENTA_API_URL`.
+
+**Docker Compose.** The runner calls `AGENTA_API_INTERNAL_URL`, which defaults to `http://api:8000`. Test it from the runner container:
+
+```bash
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
+  --env-file hosting/docker-compose/oss/.env.oss.gh \
+  exec runner curl -sS -o /dev/null -w '%{http_code}\n' http://api:8000/health
+```
+
+The answer is `200`.
+
+**Helm.** The runner calls `agenta.apiInternalUrl`. When it is unset, the chart sets `http://<release>-api:8000`. With `apiUrl: http://localhost/api`, only the local sandbox works. Test it from the runner pod (release `agenta`, namespace `agenta`):
+
+```bash
+kubectl -n agenta exec deploy/agenta-runner -- \
+  curl -sS -o /dev/null -w '%{http_code}\n' http://agenta-api:8000/health
+```
+
+The answer is `200`.
+
+**Daytona.** The sandbox runs in the cloud, so `AGENTA_API_URL` must be an address the internet reaches, such as `https://agenta.example.com/api`. A run on `localhost`, `127.0.0.1`, `::1` or `host.docker.internal` stops before the sandbox starts. Test it from a machine outside your network:
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' https://agenta.example.com/api/health
+```
+
+The answer is `200`. When the runner starts a Daytona sandbox, it checks from inside the sandbox that the address answers within 10 seconds.
+
+Plain HTTP works only to the deployment's own `AGENTA_API_URL`. Plain HTTP to any other host fails with `gateway_insecure_endpoint`.
+
+### 2. The API reaches the model provider
+
+The API container calls the provider, for example `api.openai.com` or `api.anthropic.com`. Give it outbound DNS and HTTPS access to every provider your projects use.
+
+**Docker Compose.** Test it from the API container:
+
+```bash
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
+  --env-file hosting/docker-compose/oss/.env.oss.gh \
+  exec api curl -sS -o /dev/null -w '%{http_code}\n' https://api.openai.com/v1/models
+```
+
+**Helm.** Test it from the API pod:
+
+```bash
+kubectl -n agenta exec deploy/agenta-api -- \
+  curl -sS -o /dev/null -w '%{http_code}\n' https://api.openai.com/v1/models
+```
+
+**Daytona.** The same as for Compose or Helm. The sandbox does not call the provider.
+
+An HTTP status such as `401` means the provider is reachable. `000`, or an error such as `Could not resolve host`, means it is not.
+
+A custom provider on a private address or on plain HTTP, such as Ollama at `http://10.0.0.7:11434/v1`, also needs the egress guard open. The Docker Compose templates set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`. The Helm chart leaves the guard on: set `gatewayEgress.insecureAllowed: true` in your values file. With the guard open, any user who can create a custom provider can make the API call an address inside your network. See [Agenta gateways](/self-host/configuration#agenta-gateways).
+
+### 3. Nothing cuts a long model call
+
+A model can think for minutes before it sends the next part of its answer. The API waits up to 600 seconds between two parts. A proxy between the sandbox and the API must not close the connection sooner. Set its read timeout on the paths that start with `/api/gateways/` to 1820 seconds, the value Agenta uses for its other long routes.
+
+**Docker Compose.** The bundled Traefik sets no response timeout. The bundled nginx (`--profile with-nginx`) sets 1820 seconds on the gateway paths. If you keep your own copy of `nginx.conf`, check it:
+
+```bash
+grep -A16 'location ~ ^/api/gateways/' hosting/docker-compose/oss/nginx/nginx.conf | grep proxy_read_timeout
+```
+
+The answer is `proxy_read_timeout 1820s;`.
+
+**Helm.** A run on the local sandbox calls the API inside the cluster and does not pass the ingress. A Daytona run passes the ingress. Traefik, the chart's default ingress class, sets no response timeout. ingress-nginx cuts a response after 60 seconds by default. See [Long model calls through an ingress](/self-host/guides/deploy-to-kubernetes#long-model-calls-through-an-ingress). Check the annotations of the Ingress:
+
+```bash
+kubectl -n agenta get ingress agenta -o jsonpath='{.metadata.annotations}'
+```
+
+**Daytona.** Daytona runs pass every proxy in front of your public address: your ingress, load balancer or reverse proxy. Set the read timeout on each of them.
+
 ## Troubleshooting Network Issues
 
 ### Connection Testing
@@ -257,3 +345,26 @@ dig agenta.mydomain.com +short
 nslookup agenta.mydomain.com 8.8.8.8
 nslookup agenta.mydomain.com 1.1.1.1
 ```
+
+### Agent run errors
+
+Each row starts with the text a failed agent run shows.
+
+| Error text | Cause | Fix |
+|---|---|---|
+| `The sandbox cannot reach the Agenta API at <origin>. Set AGENTA_API_URL to an address that the sandbox can reach.` | A Daytona sandbox got no answer from the API address within 10 seconds, or the address is `localhost`, `127.0.0.1`, `::1` or `host.docker.internal`. | Set `AGENTA_API_URL` to a public address, such as `https://agenta.example.com/api`. See [condition 1](#1-the-sandbox-reaches-the-agenta-api). |
+| `The Agenta API cannot reach <host>. Give the API container outbound access to the model provider.` | The API container cannot resolve or connect to the provider host. | Allow outbound DNS and HTTPS from the API container to that host. See [condition 2](#2-the-api-reaches-the-model-provider). |
+| `blocked target: Upstream URL resolves to a blocked IP range.` | A custom provider is on a private address, and the egress guard is on. This is the Helm default. | Helm: set `gatewayEgress.insecureAllowed: true`. Compose: set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`. Recreate the API. |
+| `blocked target: Upstream URL must use https.` | A custom provider is on plain HTTP, and the egress guard is on. | The same as the row above. |
+| `Gateway credentials require an effective HTTPS endpoint.` (code `gateway_insecure_endpoint`) | The gateway address is plain HTTP to a host that is not loopback and not the deployment's own `AGENTA_API_URL`. | Serve the deployment over HTTPS. Set the same `AGENTA_API_URL` on the services and runner containers. |
+| `gateway credentials require an effective HTTPS endpoint; serve the deployment over HTTPS` | The runner refused the gateway address for the reason in the row above. An older runner image also refuses a plain HTTP LAN address. | The same as the row above. Deploy the runner image of the same release as the services image. |
+| `The model <model> is not in the model list of the provider <slug>. Open the provider in Settings and add the model.` | The agent names a model that the custom provider does not list. | Open the provider in **Settings** and add the model. |
+| `Open the provider <slug> in Settings and save it once.` | The custom provider has no gateway record. | Open the provider in **Settings** and save it. |
+| `The <provider> connection this agent would use has no name the gateway can route by. Name a connection in the agent.` | The gateway cannot address the connection that the agent would use. | Pick a named connection in the agent's model settings. |
+| `multiple connections for provider '<provider>' (<names>); name one in the config` | The project has more than one connection for the provider, and the agent names none. | Pick one of the listed connections in the agent's model settings. |
+| `Secret for this Bedrock connection is invalid: it holds an AWS access key, and the gateway calls Bedrock only with a Bedrock API key. Add a Bedrock API key to the connection.` | The Bedrock connection has an AWS access key and no Bedrock API key. | Add a Bedrock API key to the connection in **Settings**. |
+| `Secret for this Bedrock connection is invalid: it has no Bedrock API key. Add one to the connection.` | The Bedrock connection has no Bedrock API key. | The same as the row above. |
+| `deployment 'bedrock' is not supported by harness 'pi_core' in v1; use a direct or OpenAI-compatible custom connection` | A Pi agent uses a Bedrock connection while the LLM gateway is off. | Turn the LLM gateway on (`AGENTA_LLM_GATEWAY_ENABLED=true`). |
+| `The model must be a bare Gemini model id.` | The Gemini model id has a path or a prefix. | Use the model id only, such as `gemini-3.8-flash`. |
+| `Agenta's included models aren't enabled for your organization. Use your own provider key, or contact us.` | The agent uses a built-in model while the LLM gateway is off. | Turn the LLM gateway on, or pick a model on your own provider key. |
+| A streamed answer stops after 30 or 60 seconds. | A proxy between the sandbox and the API has a short read timeout. | Set the read timeout on `/api/gateways/` to 1820 seconds. See [condition 3](#3-nothing-cuts-a-long-model-call). |

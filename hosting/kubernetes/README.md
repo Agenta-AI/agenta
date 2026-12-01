@@ -347,6 +347,26 @@ controller or the load balancer:
 A rollout also cuts the call: a stopping api worker keeps its open requests for at most
 `api.gunicorn.gracefulTimeout` seconds (900 by default).
 
+### Long model calls through the gateway
+
+With the LLM gateway on (the default), an agent's model calls go to the api on the
+gateway relay paths:
+
+- `/api/gateways/llms/{builtin,standard,custom,organization}/...`
+- `/api/gateways/mcps/{builtin,standard,custom}/...`
+
+A model can send nothing for minutes while it thinks. The api waits up to 600 seconds
+between two parts of an answer. A run on the local sandbox calls the api inside the
+cluster (`AGENTA_API_INTERNAL_URL`, which defaults to `http://<fullname>-api:<port>`), so
+it does not pass the ingress. A Daytona run calls the public `agenta.apiUrl`, so it does.
+Raise the response timeout on the relay paths to 1820 seconds, the same value as the
+routes above, in the same places:
+
+- ingress-nginx: the `nginx.ingress.kubernetes.io/proxy-read-timeout` and
+  `nginx.ingress.kubernetes.io/proxy-send-timeout` annotations, set to `"1820"`. The
+  default is 60 seconds. Traefik, the chart's default class, sets no response timeout.
+- A load balancer with a backend response timeout: raise it for the api backend.
+
 ### api pods and the cluster autoscaler
 
 On GKE Autopilot the api can fall into a loop. The chart spreads api pods over

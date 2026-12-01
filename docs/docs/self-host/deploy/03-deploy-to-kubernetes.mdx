@@ -178,6 +178,7 @@ Configuration is done through Helm values. Defaults live in `hosting/kubernetes/
 | `agenta.webUrl` | Public web URL | derived from `ingress.host` |
 | `agenta.apiUrl` | Public API URL | derived from `ingress.host`, plus `/api` |
 | `agenta.servicesUrl` | Public services URL | derived from `ingress.host`, plus `/services` |
+| `agenta.apiInternalUrl` | API address inside the cluster. The runner calls the LLM gateway here for a run on the local sandbox | `http://<release>-api:8000` for the runner |
 | `global.imagePullSecrets` | Image pull secrets (Bitnami subchart convention) | `[]` |
 
 The three URLs have no fixed default. The chart derives each one from `ingress.host` when
@@ -185,6 +186,10 @@ The three URLs have no fixed default. The chart derives each one from `ingress.h
 the Ingress uses is not used for the URLs. The chart uses `https` when `ingress.tls` is a non-empty
 list. Otherwise, or with ingress disabled, set all three yourself. The chart fails the install, with a message naming the
 keys, if any of the three resolves to empty.
+
+An `apiUrl` of `http://localhost/api` works for agents only on the local sandbox. A Daytona
+sandbox calls the LLM gateway at `agenta.apiUrl`, so that address must be one the internet
+reaches. See [Network requirements for agent runs](/self-host/infrastructure/networking#network-requirements-for-agent-runs).
 
 ### Secrets {#secrets}
 
@@ -498,6 +503,27 @@ Some controllers ignore the field. GKE reacts only to the legacy `kubernetes.io/
 annotation, so there you set `ingress.className: ""` and route with the annotation. See
 [Prepare a Kubernetes deployment for production](/self-host/guides/kubernetes-production#settings-that-are-required-on-google-kubernetes-engine).
 :::
+
+### Long model calls through an ingress {#long-model-calls-through-an-ingress}
+
+A Daytona run calls the LLM gateway through the ingress on paths that start with
+`/api/gateways/`. A model can send nothing for minutes while it thinks, and the API waits up to
+600 seconds between two parts of an answer. Traefik, the chart's default class, sets no response
+timeout. ingress-nginx cuts a response after 60 seconds by default. On ingress-nginx, raise the
+timeouts to 1820 seconds:
+
+```yaml
+ingress:
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "1820"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "1820"
+```
+
+The annotations apply to every path of the Ingress. A run on the local sandbox calls the API
+inside the cluster and does not pass the ingress. If a load balancer sits in front of the
+ingress, raise its backend response timeout for the API too. The same timeout serves agents
+that call other agents; see `hosting/kubernetes/README.md`.
 
 ### Path Handling {#path-prefix-stripping}
 
