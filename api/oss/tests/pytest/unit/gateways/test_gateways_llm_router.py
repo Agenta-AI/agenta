@@ -21,7 +21,9 @@ from oss.src.core.gateways.llms.dtos import (
     LLMModelFilter,
 )
 from oss.src.core.gateways.llms.types import (
+    LLMAgentModelNotAvailableError,
     LLMConnectionProviderRequiredError,
+    LLMCustomProviderNotRegisteredError,
     LLMEndpointNotFoundError,
     LLMEndpointProviderMissingError,
 )
@@ -487,6 +489,42 @@ def test_resolve_of_a_missing_endpoint_refuses_with_a_code(client, service, allo
     assert envelope["message"] == "LLM endpoint not found: custom/absent-gw"
     assert envelope["details"]["target"] == "custom/absent-gw"
     assert envelope["next_step"]
+
+
+def test_resolve_of_an_unregistered_custom_provider_says_to_save_it(
+    client, service, allow
+):
+    service.resolve_raises = LLMCustomProviderNotRegisteredError(name="vllm")
+
+    response = client.post(
+        "/resolve", json={"model": "llama3.3", "connection_slug": "vllm"}
+    )
+
+    assert response.status_code == 404
+    envelope = _envelope_of(response)
+    assert envelope["code"] == "endpoint_not_found"
+    assert envelope["message"] == "Open the provider vllm in Settings and save it once."
+    assert envelope["details"]["target"] == "custom/vllm"
+
+
+def test_resolve_of_a_model_outside_a_custom_list_refuses_with_its_text(
+    client, service, allow
+):
+    service.resolve_raises = LLMAgentModelNotAvailableError(
+        model="llama3.3", namespace=GatewayEndpointNamespace.CUSTOM, name="ollama"
+    )
+
+    response = client.post(
+        "/resolve", json={"model": "llama3.3", "connection_slug": "ollama"}
+    )
+
+    assert response.status_code == 422
+    envelope = _envelope_of(response)
+    assert envelope["code"] == "model_not_available"
+    assert envelope["message"] == (
+        "The model llama3.3 is not in the model list of the provider ollama. "
+        "Open the provider in Settings and add the model."
+    )
 
 
 def test_resolve_of_a_deactivated_endpoint_refuses_with_a_code(client, service, allow):

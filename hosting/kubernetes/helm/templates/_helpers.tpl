@@ -1029,27 +1029,6 @@ failureThreshold: 3
 {{- end }}
 
 {{/* ================================================================
-   AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED — whether a gateway credential
-   may cross a plain-http hop to a routable host.
-
-   Read by the agenta SDK inside the services container
-   (sdks/python/agenta/sdk/agents/connections/models.py) and by the
-   runner (services/runner/src/engines/sandbox_agent/run-plan.ts), and
-   by nothing in the API image. Those two legs re-validate the same
-   rule, so a value set on one but not the other admits a run and then
-   strands it inside the sandbox. Kept out of commonEnv for that
-   reason: commonEnv would put it on the API, workers, cron and
-   alembic, none of which read it, and still miss the runner.
-   ================================================================ */}}
-{{- define "agenta.gatewayInsecureHttpEnv" -}}
-{{- $gatewayEgress := default dict .Values.gatewayEgress -}}
-{{- if hasKey $gatewayEgress "insecureHttpAllowed" }}
-- name: AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED
-  value: {{ $gatewayEgress.insecureHttpAllowed | quote }}
-{{- end }}
-{{- end }}
-
-{{/* ================================================================
    Credential used only by the API and Services for trusted grant
    exchange. Keep it separate from commonEnv, which is also rendered
    into workers, cron, and alembic.
@@ -1401,8 +1380,7 @@ failureThreshold: 3
      commonEnv because that is this chart's equivalent of the one env file compose hands to
      api, workers and cron: the settings object is a module-level singleton in the API image,
      so a worker or the cron container that resolved a different value than the API would be
-     the bug. AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED is deliberately NOT here — no API code
-     reads it, and it has its own helper below.
+     the bug.
      Until this block existed the documented keys were accepted and ignored: the schema's root
      is additionalProperties:true, so `mcpGateway: {enabled: false}` installed cleanly and
      changed nothing. */}}

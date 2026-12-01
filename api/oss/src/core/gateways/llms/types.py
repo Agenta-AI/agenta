@@ -15,6 +15,19 @@ class LLMEndpointNotFoundError(GatewaysError):
         super().__init__(f"LLM endpoint not found: {namespace.value}/{name}")
 
 
+class LLMCustomProviderNotRegisteredError(LLMEndpointNotFoundError):
+    """An agent names a custom provider that has no gateway record.
+
+    Saving the provider in Settings writes the record, so the message says to do that."""
+
+    def __init__(self, *, name: str):
+        self.namespace = GatewayEndpointNamespace.CUSTOM
+        self.name = name
+        GatewaysError.__init__(
+            self, f"Open the provider {name} in Settings and save it once."
+        )
+
+
 class LLMModelNotAllowedError(GatewaysError):
     """The model is outside the endpoint's allowlist."""
 
@@ -38,7 +51,15 @@ class LLMAgentModelNotAvailableError(GatewaysError):
         self.model = model
         self.namespace = namespace
         self.name = name
-        super().__init__(f"Model {model} is not offered by {namespace.value}/{name}")
+        if namespace == GatewayEndpointNamespace.CUSTOM:
+            super().__init__(
+                f"The model {model} is not in the model list of the provider {name}. "
+                "Open the provider in Settings and add the model."
+            )
+        else:
+            super().__init__(
+                f"Model {model} is not offered by {namespace.value}/{name}"
+            )
 
 
 class LLMRoutingFieldNotAllowedError(GatewaysError):

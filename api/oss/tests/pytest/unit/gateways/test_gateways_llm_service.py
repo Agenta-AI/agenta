@@ -829,7 +829,7 @@ async def test_relaying_through_a_provider_family_still_scans_for_a_key():
 
 @pytest.mark.asyncio
 async def test_an_unknown_slug_still_fails_as_a_custom_endpoint():
-    """The familiar refusal survives: a slug naming nothing is still `custom/<slug>`."""
+    """A slug naming nothing is still a `custom/<slug>` miss, and says how to fix it."""
     with pytest.raises(LLMEndpointNotFoundError) as raised:
         await _service().resolve_agent_connection(
             scope=_scope(),
@@ -838,7 +838,11 @@ async def test_an_unknown_slug_still_fails_as_a_custom_endpoint():
             connection_slug="nothing-here",
         )
 
-    assert "custom/nothing-here" in raised.value.message
+    assert raised.value.namespace == GatewayEndpointNamespace.CUSTOM
+    assert raised.value.name == "nothing-here"
+    assert raised.value.message == (
+        "Open the provider nothing-here in Settings and save it once."
+    )
 
 
 @pytest.mark.asyncio
@@ -1113,13 +1117,26 @@ async def test_resolve_picks_the_model_the_qualified_key_names_among_nested_ids(
 async def test_resolve_refuses_a_model_the_endpoint_does_not_list():
     """Needs setup: a model the custom endpoint does not offer stops the run at resolve,
     before a sandbox starts. The relay refuses the same model at call time."""
-    with pytest.raises(LLMAgentModelNotAvailableError):
+    with pytest.raises(LLMAgentModelNotAvailableError) as raised:
         await _service(dao=_fireworks_dao(["kimi-k3-fast"])).resolve_agent_connection(
             scope=_scope(),
             model="Fireworks/custom/other-model",
             provider_key=None,
             connection_slug=_FIREWORKS_SLUG,
         )
+
+    assert raised.value.message == (
+        "The model Fireworks/custom/other-model is not in the model list of the "
+        f"provider {_FIREWORKS_SLUG}. Open the provider in Settings and add the model."
+    )
+
+
+def test_a_builtin_model_refusal_keeps_its_text():
+    error = LLMAgentModelNotAvailableError(
+        model="gpt-9", namespace=GatewayEndpointNamespace.BUILTIN, name="agenta"
+    )
+
+    assert error.message == "Model gpt-9 is not offered by builtin/agenta"
 
 
 @pytest.mark.asyncio

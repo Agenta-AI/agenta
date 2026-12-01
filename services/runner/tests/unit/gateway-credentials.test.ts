@@ -212,97 +212,120 @@ describe("gateway credentials, per harness (WP13 Phase 2)", () => {
 });
 
 /**
- * The plain-http opt-in (OR24), from the runner's leg.
+ * Gateway credentials over plain http, from the runner's leg.
  *
- * The invariant under test is agreement, not permissiveness: the Python SDK
- * (`connections/models.py`) and this leg read the same variable and must answer the same way
- * for the same URL. Before the flag existed they disagreed — the SDK refused a routable
- * plain-http gateway while this leg accepted one — so a deployment could pass one gate and
- * fail the other.
- *
- * Each case sets the variable explicitly and restores it, because the ambient value belongs
- * to whatever env file the shell loaded.
+ * The Python SDK (`connections/models.py`) applies the same rule: plain http only to loopback or
+ * to the deployment's own api address. Each case sets `AGENTA_API_URL` and
+ * `AGENTA_API_INTERNAL_URL` explicitly and restores them, because the ambient values belong to
+ * whatever env file the shell loaded.
  */
 describe("gateway credentials over plain http", () => {
-  const FLAG = "AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED";
-  const ROUTABLE_HTTP =
-    "http://203.0.113.10:8680/api/gateways/llms/builtin/mock/v1";
+  const LAN_API = "http://10.0.0.5/api";
+  const LAN_ROUTE = "http://10.0.0.5/api/gateways/llms/standard/openai/v1";
 
-  function withFlag<T>(value: string | undefined, run: () => T): T {
-    const previous = process.env[FLAG];
-    if (value === undefined) delete process.env[FLAG];
-    else process.env[FLAG] = value;
+  function withApi<T>(
+    urls: { public?: string; internal?: string },
+    run: () => T,
+  ): T {
+    const previous = {
+      AGENTA_API_URL: process.env.AGENTA_API_URL,
+      AGENTA_API_INTERNAL_URL: process.env.AGENTA_API_INTERNAL_URL,
+    };
+    const next = {
+      AGENTA_API_URL: urls.public,
+      AGENTA_API_INTERNAL_URL: urls.internal,
+    };
+    for (const [name, value] of Object.entries(next)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
     try {
       return run();
     } finally {
-      if (previous === undefined) delete process.env[FLAG];
-      else process.env[FLAG] = previous;
+      for (const [name, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
     }
   }
 
-  function overHttp(): ModelConnection {
+  function overHttp(baseUrl: string): ModelConnection {
     return {
       ...GOLDEN,
-      endpoint: { ...GOLDEN.endpoint, baseUrl: ROUTABLE_HTTP },
+      endpoint: { ...GOLDEN.endpoint, baseUrl },
     } as ModelConnection;
   }
 
-  it("is refused when the flag is unset", () => {
-    withFlag(undefined, () => {
-      const result = materializeModelEnvironment(request(overHttp()));
-      assert.equal(result.ok, false);
-      assert.match(
-        result.ok === false ? result.error : "",
-        /effective HTTPS endpoint/,
-      );
-      // The refusal has to name the way out, the same way the SDK's typed error does.
-      assert.match(result.ok === false ? result.error : "", new RegExp(FLAG));
-    });
-  });
-
-  it("is refused when the flag is explicitly off", () => {
-    withFlag("false", () => {
-      assert.equal(materializeModelEnvironment(request(overHttp())).ok, false);
-    });
-  });
-
-  it("is allowed when the flag is on", () => {
-    withFlag("true", () => {
-      const result = materializeModelEnvironment(request(overHttp()));
-      assert.equal(result.ok, true);
-      assert.deepEqual(materializeGatewayHeaders(request(overHttp())), {
+  it("is accepted to the deployment's own public api address", () => {
+    withApi({ public: LAN_API }, () => {
+      assert.equal(materializeModelEnvironment(request(overHttp(LAN_ROUTE))).ok, true);
+      assert.deepEqual(materializeGatewayHeaders(request(overHttp(LAN_ROUTE))), {
         "X-AG-Credentials": "ApiKey mock-gateway-credentials",
       });
     });
   });
 
-  it("never consults the flag for an https gateway", () => {
-    withFlag("false", () => {
-      assert.equal(materializeModelEnvironment(request(GOLDEN)).ok, true);
+  it("is accepted to the in-network api address", () => {
+    withApi({ public: LAN_API, internal: "http://api:8000" }, () => {
+      const route = "http://api:8000/gateways/llms/standard/openai/v1";
+      assert.equal(materializeModelEnvironment(request(overHttp(route))).ok, true);
     });
   });
 
-  it("keeps the loopback exemption in both flag states", () => {
-    const loopback = {
-      ...GOLDEN,
-      endpoint: {
-        ...GOLDEN.endpoint,
-        baseUrl: "http://localhost:8680/api/gateways",
-      },
-    } as ModelConnection;
-
-    for (const value of [undefined, "false", "true"]) {
-      withFlag(value, () => {
-        assert.equal(materializeModelEnvironment(request(loopback)).ok, true);
+  it("is accepted to host.docker.internal when the public host is localhost or 0.0.0.0", () => {
+    for (const publicUrl of ["http://localhost/api", "http://0.0.0.0/api"]) {
+      withApi({ public: publicUrl }, () => {
+        const route = "http://host.docker.internal/api/gateways/llms/standard/openai/v1";
+        assert.equal(materializeModelEnvironment(request(overHttp(route))).ok, true);
       });
     }
   });
 
-  it("does not let the flag carry a provider secret over plain http", () => {
-    withFlag("true", () => {
+  for (const [name, route] of [
+    ["another host", "http://203.0.113.10/api/gateways/llms/standard/openai/v1"],
+    ["the same host on another port", "http://10.0.0.5:8080/api/gateways/llms/standard/openai/v1"],
+    ["a host that shares a prefix", "http://10.0.0.50/api/gateways/llms/standard/openai/v1"],
+    ["a host that shares a suffix", "http://10.0.0.5.example.com/api/gateways/llms/standard/openai/v1"],
+    ["user info before another host", "http://10.0.0.5@evil.example.com/api/gateways/llms/standard/openai/v1"],
+    ["user info before the api host", "http://user:pass@10.0.0.5/api/gateways/llms/standard/openai/v1"],
+  ] as const) {
+    it(`is refused to ${name}`, () => {
+      withApi({ public: LAN_API, internal: "http://api:8000" }, () => {
+        const result = materializeModelEnvironment(request(overHttp(route)));
+        assert.equal(result.ok, false);
+        assert.equal(
+          result.ok === false ? result.error : "",
+          "gateway credentials require an effective HTTPS endpoint; serve the deployment over HTTPS",
+        );
+      });
+    });
+  }
+
+  it("is refused when the api address is https", () => {
+    withApi({ public: "https://10.0.0.5/api" }, () => {
+      assert.equal(materializeModelEnvironment(request(overHttp(LAN_ROUTE))).ok, false);
+    });
+  });
+
+  it("is refused without any api address", () => {
+    withApi({}, () => {
+      assert.equal(materializeModelEnvironment(request(overHttp(LAN_ROUTE))).ok, false);
+    });
+  });
+
+  it("accepts an https gateway and keeps the loopback exemption", () => {
+    withApi({}, () => {
+      assert.equal(materializeModelEnvironment(request(GOLDEN)).ok, true);
+      const loopback = overHttp("http://localhost:8680/api/gateways");
+      assert.equal(materializeModelEnvironment(request(loopback)).ok, true);
+    });
+  });
+
+  it("does not let the own address carry a provider secret over plain http", () => {
+    withApi({ public: LAN_API }, () => {
       const providerSecretOverHttp = {
         ...GOLDEN,
-        endpoint: { ...GOLDEN.endpoint, baseUrl: ROUTABLE_HTTP },
+        endpoint: { ...GOLDEN.endpoint, baseUrl: LAN_ROUTE },
         gatewayCredentials: undefined,
         credentialMode: "env",
         credentials: [

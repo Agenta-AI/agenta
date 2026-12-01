@@ -1131,34 +1131,29 @@ it calls the server. In 0.119.0 only, that save-time check read
 | `AGENTA_MCP_GATEWAY_ENABLED` | `mcp_gateway.enabled` (api; the web container reads the same name) | `mcpGateway.enabled` |
 | `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` | `mcp_gateway.host_allowlist` (api) | `mcpGateway.hostAllowlist` |
 | `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` | `gateway_egress.insecure_allowed` (api) | `gatewayEgress.insecureAllowed` |
-| `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED` | n/a (read by the services and runner containers, not by the api) | `gatewayEgress.insecureHttpAllowed` |
 | `AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS` | `gateway_credentials.ttl_seconds` (api) | `gatewayCredentials.ttlSeconds` |
 | `AGENTA_LLM_GATEWAY_VERTEX_SA_JSON_B64` | `llm_gateway.vertex_sa_json_b64` (api) | not rendered by the chart |
 | `AGENTA_LLM_GATEWAY_VERTEX_PROJECT` | `llm_gateway.vertex_project` (api) | not rendered by the chart |
 
-Two of these ship a value in the Docker Compose env templates that differs from the default
-the code applies when the variable is absent. An upgraded deployment keeps its existing env
-file, which has none of these lines, so it runs on the code defaults until you add them.
+One of these ships a value in the Docker Compose env templates and in the Helm chart that
+differs from the default the code applies when the variable is absent.
 
 | Env var | Code default | `env.oss.dev.example` / `env.ee.dev.example` | `env.oss.gh.example` / `env.ee.gh.example` | Helm `values.yaml` |
 |---|---|---|---|---|
 | `AGENTA_MCP_GATEWAY_ENABLED` | `true` | `true` | `true` | `true` |
 | `AGENTA_LLM_GATEWAY_ENABLED` | `false` | `false` | `false` | `false` |
 | `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` | empty | commented out | commented out | empty |
-| `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` | `false` | `true` | `true` | unset |
-| `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED` | `false` | `true` | `true` | unset |
+| `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` | `false` | `true` | `true` | `true` |
 | `AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS` | `43200` | unset | unset | unset |
 
-A Compose install and a Helm install differ here. The `.gh` templates open both guards, because
-you edit that file once at install time and it is yours from then on. The chart leaves both
-`gatewayEgress` keys commented out, so the code defaults apply and a `helm upgrade` that
-touches no values file cannot change either guard. Set them yourself if you need them.
+The Compose templates and the Helm chart both open the egress guard, so a custom model
+provider or an MCP server on a private network works. To keep the guard on, set
+`AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=false` in the env file, or
+`gatewayEgress.insecureAllowed: false` in your Helm values.
 
 :::note Kubernetes / Helm
 The chart renders every gateway value in this table into the containers that read it. A key you
 leave unset renders no environment variable at all, so the application's own default applies.
-`gatewayEgress.insecureHttpAllowed` is rendered into the services and agent runner containers;
-the API does not read that setting.
 :::
 
 :::note Which gateways your deployment serves
@@ -1279,27 +1274,16 @@ the call-time check. See
 :::
 
 :::note Reaching the gateway over plain HTTP
-An agent that reaches a model or an MCP server through an Agenta gateway authenticates to
-that gateway with a bearer credential. Agenta sends one only over HTTPS, or over plain HTTP
-to a loopback address, which never leaves the machine. `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED`
-lifts that rule.
+An agent that reaches a model through the LLM gateway authenticates to that gateway with a
+bearer credential. Agenta sends one over HTTPS, over plain HTTP to a loopback address, or over
+plain HTTP to the deployment's own API address, `AGENTA_API_URL`. A deployment reached at an
+address such as `http://192.0.2.10:8680/api` or `http://agenta.internal/api` needs no setting.
 
-The code default is `false`. All four Docker Compose env templates ship `true`.
+Plain HTTP to any other host is refused, and the run fails with the error code
+`gateway_insecure_endpoint`. Serve the deployment over HTTPS.
 
-This matters if you reach your deployment at a plain-HTTP address that is not loopback, such
-as `http://192.0.2.10:8680` or `http://agenta.internal`. With the variable at `false`, Agenta
-refuses to send the credential, so every gateway-routed run fails with the error code
-`gateway_insecure_endpoint` and a message naming this variable.
-
-You have two ways to answer that. Put the deployment behind HTTPS, and the credential is
-encrypted in transit. Or set `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED=true`, and the credential
-travels in clear text on whatever network sits between the sandbox and your deployment.
-
-Setting it to `true` changes exactly one answer. A provider's own API key is still never sent
-over plain HTTP to a non-loopback host, and a remote sandbox still requires an HTTPS endpoint
-with a public DNS name, because a cloud sandbox dials your deployment across the internet.
-The variable is read by the services and runner containers. The api container does not read
-it, so set it in the env file the services and runner containers load, and recreate those two.
+A provider's own API key is never sent over plain HTTP to a non-loopback host. A Daytona
+sandbox dials your deployment across the internet, so it needs an address it can reach.
 :::
 
 ## Channels

@@ -15,7 +15,6 @@ from .models import (
     ResolvedConnection,
     ResolvedCredential,
     ResolvedSubscription,
-    gateway_insecure_http_allowed,
     is_effective_https_endpoint,
 )
 
@@ -249,9 +248,7 @@ def build_gateway_resolved_connection(
         provider=provider,
         gateway_base_url=gateway_base_url,
     )
-    if not is_effective_https_endpoint(
-        route, allow_insecure_http=gateway_insecure_http_allowed()
-    ):
+    if not is_effective_https_endpoint(route, allow_own_api_http=True):
         raise GatewayInsecureEndpointError(base_url=route)
 
     return ResolvedConnection(

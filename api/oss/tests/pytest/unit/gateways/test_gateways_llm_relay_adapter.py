@@ -370,6 +370,70 @@ async def test_connection_failure_raises_llm_upstream_error_never_something_else
         )
 
 
+_PROVIDER_UNREACHABLE = (
+    "The Agenta API cannot reach upstream.example. "
+    "Give the API container outbound access to the model provider."
+)
+
+
+@pytest.mark.asyncio
+async def test_a_refused_connection_names_the_provider_host():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection refused", request=request)
+
+    adapter = _adapter(handler)
+
+    with pytest.raises(LLMUpstreamError) as excinfo:
+        await adapter.relay_chat_completion(
+            route=_route(), secret=None, context=_context(), body=_body(), headers={}
+        )
+
+    assert excinfo.value.detail == _PROVIDER_UNREACHABLE
+
+
+@pytest.mark.asyncio
+async def test_a_provider_host_that_does_not_resolve_names_the_host(monkeypatch):
+    import socket
+
+    def _nxdomain(*_args, **_kwargs):
+        raise socket.gaierror("Name or service not known")
+
+    monkeypatch.setattr("oss.src.core.webhooks.utils.socket.getaddrinfo", _nxdomain)
+
+    adapter = _adapter(lambda request: httpx.Response(200, json={}))
+
+    with pytest.raises(LLMUpstreamError) as excinfo:
+        await adapter.relay_chat_completion(
+            route=_route(), secret=None, context=_context(), body=_body(), headers={}
+        )
+
+    assert excinfo.value.detail == _PROVIDER_UNREACHABLE
+
+
+@pytest.mark.asyncio
+async def test_a_blocked_address_and_a_proxy_refusal_keep_their_own_texts(
+    resolves_to,
+):
+    resolves_to("10.0.0.7")
+    adapter = _adapter(lambda request: httpx.Response(200, json={}))
+    with pytest.raises(LLMUpstreamError) as blocked:
+        await adapter.relay_chat_completion(
+            route=_route(), secret=None, context=_context(), body=_body(), headers={}
+        )
+    assert (blocked.value.detail or "").startswith("blocked target:")
+
+    resolves_to("93.184.216.34")
+
+    def proxy_refused(request: httpx.Request) -> httpx.Response:
+        raise httpx.ProxyError("proxy said no", request=request)
+
+    with pytest.raises(LLMUpstreamError) as proxied:
+        await _adapter(proxy_refused).relay_chat_completion(
+            route=_route(), secret=None, context=_context(), body=_body(), headers={}
+        )
+    assert proxied.value.detail == "The proxy refused the connection to the upstream."
+
+
 @pytest.mark.asyncio
 async def test_a_5xx_without_a_json_body_is_relayed_as_a_marked_502():
     def handler(request: httpx.Request) -> httpx.Response:

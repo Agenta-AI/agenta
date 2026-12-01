@@ -11,12 +11,16 @@ and no effect. This test renders the chart and asserts the opposite of that: eac
 key reaches the containers that read it, carrying the value the operator set.
 
 It also asserts the negatives, which is the half a rendered manifest will not tell you by
-looking at it. `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED` is read by the agenta SDK
-(`sdks/python/agenta/sdk/agents/connections/models.py`) and the runner
-(`services/runner/src/engines/sandbox_agent/run-plan.ts`) and by nothing in the API image, so
-it must not appear on the API. The four switches `api/oss/src/utils/env.py` resolves must not
-appear on the runner, whose environment is narrow on purpose because a local harness process
-shares its container (see test_runner_secret_absence.py).
+looking at it. `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED` no longer exists: plain http to the
+install's own API address is accepted by the SDK and the runner without a setting, so no
+container may carry it and the schema refuses the old key. The four switches
+`api/oss/src/utils/env.py` resolves must not appear on the runner, whose environment is narrow
+on purpose because a local harness process shares its container (see
+test_runner_secret_absence.py).
+
+Last, the runner gets the in-cluster API address by default: a harness on the local sandbox runs
+in the runner pod and calls the model gateway there, where a `localhost` public address would be
+the pod itself.
 
 Run: uv run hosting/kubernetes/helm/tests/test_gateway_values.py
 Requires the `helm` binary on PATH.
@@ -67,6 +71,7 @@ API_SIDE = (
 COMMON_ENV_COMPONENTS = ("api", "services", "worker-streams", "worker-queues", "cron")
 
 INSECURE_HTTP = "AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED"
+INTERNAL_URL = "AGENTA_API_INTERNAL_URL"
 
 
 def render(extra_args: list[str]) -> list[dict]:
@@ -123,11 +128,9 @@ def collect_failures() -> list[str]:
     failures: list[str] = []
 
     # --- 1. Chart defaults. ---
-    # The two `gatewayEgress` guards must render NOTHING here, so the application's own
-    # defaults stand and a `helm upgrade` with an unchanged values file cannot turn a guard
-    # off. An earlier revision of this test asserted `"true"` for the egress flag, which
-    # pinned a permissive chart default in place instead of catching it; asserting the
-    # absence is the whole point of this block.
+    # The egress guard renders `true`, as the compose self-host template sets it, so a custom
+    # provider or an MCP server on a private network works. The application's own default
+    # stays false, so an install that does not use the chart keeps the guard.
     docs = render([])
     envs = {c: container_env(docs, c) for c in COMMON_ENV_COMPONENTS}
     envs["web-mobile"] = container_env(docs, "web-mobile")
@@ -140,13 +143,12 @@ def collect_failures() -> list[str]:
         expect(
             failures, envs[component], component, "AGENTA_LLM_GATEWAY_ENABLED", "false"
         )
-        # Unset in values.yaml, so env.py's own default (False) decides. Rendering "true"
-        # here would disable the guard on every upgrade that touches no values file.
-        expect_absent(
+        expect(
             failures,
             envs[component],
             component,
             "AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED",
+            "true",
         )
         # Empty allowlist and unset TTL render nothing at all, so the application's own
         # parsing of "absent" applies. An empty-string entry would be a different value.
@@ -170,47 +172,13 @@ def collect_failures() -> list[str]:
         expect_absent(failures, web_env, "web-mobile", name)
     expect_absent(failures, web_env, "web-mobile", INSECURE_HTTP)
 
-    # The plain-http opt-in is unset by default too, so it reaches nobody at all until an
-    # operator asks for it. Which legs it reaches once asked for is case 1b below.
+    # The removed plain-http setting reaches no container.
     for component in (*COMMON_ENV_COMPONENTS, "runner", "web-mobile"):
         expect_absent(failures, envs[component], component, INSECURE_HTTP)
 
     # The runner's environment stays narrow: none of the API-side switches reach it.
     for name in API_SIDE:
         expect_absent(failures, envs["runner"], "runner", name)
-
-    # --- 1b. Both guards opened explicitly. ---
-    # Case 1 proves the chart asks for nothing. This proves an operator who does ask still
-    # gets it, and on exactly the legs that read it, which is the coverage case 1 used to
-    # carry while the permissive value lived in values.yaml. The helpers key off `hasKey`
-    # rather than truthiness, so this and the explicit `false` in case 2 are separate paths
-    # and both need pinning.
-    opened = render(
-        [
-            "--set",
-            "gatewayEgress.insecureAllowed=true",
-            "--set",
-            "gatewayEgress.insecureHttpAllowed=true",
-        ]
-    )
-    for component in COMMON_ENV_COMPONENTS:
-        expect(
-            failures,
-            container_env(opened, component),
-            component,
-            "AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED",
-            "true",
-        )
-    # The plain-http opt-in goes to the two legs that apply the transport rule, and nowhere
-    # else. The API in particular reads no such variable.
-    for component in ("services", "runner"):
-        expect(
-            failures, container_env(opened, component), component, INSECURE_HTTP, "true"
-        )
-    for component in ("api", "worker-streams", "worker-queues", "cron"):
-        expect_absent(
-            failures, container_env(opened, component), component, INSECURE_HTTP
-        )
 
     # --- 2. Every value set to a non-default. ---
     overrides = render(
@@ -223,8 +191,6 @@ def collect_failures() -> list[str]:
             "mcpGateway.hostAllowlist={mcp.internal,10.0.0.5}",
             "--set",
             "gatewayEgress.insecureAllowed=false",
-            "--set",
-            "gatewayEgress.insecureHttpAllowed=false",
             "--set",
             "gatewayCredentials.ttlSeconds=900",
         ]
@@ -254,15 +220,6 @@ def collect_failures() -> list[str]:
         "AGENTA_MCP_GATEWAY_ENABLED",
         "false",
     )
-    for component in ("services", "runner"):
-        expect(
-            failures,
-            container_env(overrides, component),
-            component,
-            INSECURE_HTTP,
-            "false",
-        )
-    expect_absent(failures, container_env(overrides, "api"), "api", INSECURE_HTTP)
     for name in API_SIDE:
         expect_absent(failures, container_env(overrides, "runner"), "runner", name)
 
@@ -333,8 +290,6 @@ def collect_failures() -> list[str]:
             "--set",
             "gatewayEgress.insecureAllowed=true",
             "--set",
-            "gatewayEgress.insecureHttpAllowed=true",
-            "--set",
             "gatewayCredentials.ttlSeconds=900",
         ]
     )
@@ -346,7 +301,6 @@ def collect_failures() -> list[str]:
             "AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS",
         ),
         "web-mobile": ("AGENTA_MCP_GATEWAY_ENABLED",),
-        "runner": (INSECURE_HTTP,),
     }
     for component, names in typed.items():
         env = container_env(booleans_via_set, component)
@@ -378,6 +332,78 @@ def collect_failures() -> list[str]:
     if typo.returncode == 0:
         failures.append("a misspelled mcpGateway key should fail the schema")
 
+    # The removed plain-http key is refused rather than accepted and ignored.
+    removed = subprocess.run(
+        [
+            "helm",
+            "template",
+            "gateway-values-test",
+            str(CHART_DIR),
+            *BASE_ARGS,
+            "--set",
+            "gatewayEgress.insecureHttpAllowed=true",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if removed.returncode == 0:
+        failures.append(
+            "the removed gatewayEgress.insecureHttpAllowed should fail the schema"
+        )
+
+    # --- 6. The runner's in-cluster API address. ---
+    # Defaults to the API Service, as for the cron deployment, so a local-sandbox harness
+    # reaches the gateway when the public address is `localhost`.
+    localhost = render(
+        [
+            "--set",
+            "agenta.apiUrl=http://localhost/api",
+            "--set",
+            "fullnameOverride=custom-agenta",
+            "--set",
+            "api.port=8081",
+        ]
+    )
+    expect(
+        failures,
+        container_env(localhost, "runner"),
+        "runner",
+        INTERNAL_URL,
+        "http://custom-agenta-api:8081",
+    )
+    explicit = render(["--set", "agenta.apiInternalUrl=http://api.internal:9000"])
+    expect(
+        failures,
+        container_env(explicit, "runner"),
+        "runner",
+        INTERNAL_URL,
+        "http://api.internal:9000",
+    )
+    for extra in (
+        ["--set", f"agentRunner.env.{INTERNAL_URL}=http://from-env:1"],
+        [
+            "--set",
+            f"agentRunner.extraEnv[0].name={INTERNAL_URL}",
+            "--set",
+            "agentRunner.extraEnv[0].value=http://from-extra-env:1",
+        ],
+    ):
+        runner = next(
+            doc
+            for doc in render(extra)
+            if doc.get("kind") == "Deployment"
+            and doc["metadata"]["labels"].get("app.kubernetes.io/component") == "runner"
+        )
+        entries = [
+            entry
+            for entry in runner["spec"]["template"]["spec"]["containers"][0]["env"]
+            if entry["name"] == INTERNAL_URL
+        ]
+        if len(entries) != 1 or "from-" not in (entries[0].get("value") or ""):
+            failures.append(
+                f"runner {INTERNAL_URL} set by the operator must be the only entry: {entries!r}"
+            )
+
     return failures
 
 
@@ -399,5 +425,5 @@ if __name__ == "__main__":
         raise SystemExit(failure_report(_failures))
     print(
         "OK: gateway values render into their readers only "
-        "(API-side switches off the runner, plain-http opt-in off the API)."
+        "(API-side switches off the runner, no plain-http setting anywhere)."
     )

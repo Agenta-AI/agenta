@@ -89,6 +89,15 @@ class LLMUpstreamCredentialEchoError(LLMUpstreamError):
         )
 
 
+def _provider_unreachable_detail(url: str) -> str:
+    """The detail for a provider host the API container cannot resolve or connect to."""
+    host = urlparse(url).hostname or ""
+    return (
+        f"The Agenta API cannot reach {host}. "
+        "Give the API container outbound access to the model provider."
+    )
+
+
 async def _outbound_target(
     *,
     url: str,
@@ -462,7 +471,11 @@ class RelayLLMAdapter(LLMUpstreamInterface):
             raise LLMUpstreamError(
                 provider_key=route.provider_key,
                 status_code=None,
-                detail=exc.relay_detail,
+                detail=(
+                    _provider_unreachable_detail(url)
+                    if exc.unresolvable
+                    else exc.relay_detail
+                ),
             ) from exc
         scanner = CredentialEchoScanner(injected_secrets)
         timeout = httpx.Timeout(
@@ -493,7 +506,11 @@ class RelayLLMAdapter(LLMUpstreamInterface):
             raise LLMUpstreamError(
                 provider_key=route.provider_key,
                 status_code=None,
-                detail=failure.detail,
+                detail=(
+                    _provider_unreachable_detail(target.original_url or url)
+                    if failure.cause == "connect_error"
+                    else failure.detail
+                ),
             ) from exc
         except httpx.HTTPError as exc:
             raise LLMUpstreamError(

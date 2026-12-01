@@ -48,6 +48,7 @@ from oss.src.core.gateways.llms.types import (
     LLM_GATEWAY_SERVED_DEPLOYMENT_KINDS,
     LLMCapabilityNotAllowedError,
     LLMAgentModelNotAvailableError,
+    LLMCustomProviderNotRegisteredError,
     LLMConnectionProviderRequiredError,
     LLMEndpointNotFoundError,
     LLMEndpointProviderMissingError,
@@ -1267,7 +1268,7 @@ class LLMGatewayService:
            (no read).
         4. A project `provider_key` connection with that slug (one read of the project's
            rows), pinned to it.
-        5. Else a custom miss, `custom/<slug>`, the message the operator already knows.
+        5. Else a custom miss, `custom/<slug>`, whose message says to save the provider.
 
         An organization connection is never reached from here: an agent names one with
         scope `organization`, which resolves in its own namespace.
@@ -1287,9 +1288,7 @@ class LLMGatewayService:
         if standard is not None:
             return self._standard_target(name=slug, standard=standard)
 
-        raise LLMEndpointNotFoundError(
-            namespace=GatewayEndpointNamespace.CUSTOM, name=slug
-        )
+        raise LLMCustomProviderNotRegisteredError(name=slug)
 
     @staticmethod
     def _custom_target(*, name: str, row: LLMEndpoint) -> _ResolvedLlmTarget:

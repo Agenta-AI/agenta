@@ -13,7 +13,6 @@ from agenta.sdk.agents.connections.endpoints import (
 )
 from agenta.sdk.agents.connections.errors import GatewayInsecureEndpointError
 from agenta.sdk.agents.connections.models import (
-    INSECURE_HTTP_ENV_VAR,
     Endpoint,
     EnvironmentCredentialBinding,
     GatewayCredentials,
@@ -126,52 +125,123 @@ def test_the_loopback_exemption_covers_the_provider_secret_too():
 
 
 # --------------------------------------------------------------------------------------- #
-# The plain-http opt-in (OR24). Every case sets the variable explicitly, in both directions:
-# the ambient value is whatever env file the shell loaded, and a default this rule depends on
-# must never be inherited from one. `allow_insecure_env` opts these out of the root conftest's
-# secure-by-default pin, because asserting the env resolution IS the point here.
+# Plain http to the install's own API address. Every case sets `AGENTA_API_URL` and
+# `DOCKER_NETWORK_MODE` explicitly: the ambient values are whatever env file the shell loaded.
 # --------------------------------------------------------------------------------------- #
 
-_ROUTABLE_HTTP = "http://203.0.113.10:8680/api/gateways/llms/builtin/mock/v1"
+_LAN_API = "http://10.0.0.5/api"
+_LAN_ROUTE = "http://10.0.0.5/api/gateways/llms/standard/openai/v1"
 
 
-@pytest.mark.allow_insecure_env
-def test_plain_http_to_a_routable_host_is_refused_with_the_flag_off(monkeypatch):
-    monkeypatch.setenv(INSECURE_HTTP_ENV_VAR, "false")
+@pytest.fixture
+def api_url(monkeypatch):
+    monkeypatch.delenv("DOCKER_NETWORK_MODE", raising=False)
 
-    with pytest.raises(ValueError):
-        _connection(endpoint=Endpoint(base_url=_ROUTABLE_HTTP))
+    def _set(value):
+        if value is None:
+            monkeypatch.delenv("AGENTA_API_URL", raising=False)
+        else:
+            monkeypatch.setenv("AGENTA_API_URL", value)
 
-
-@pytest.mark.allow_insecure_env
-def test_plain_http_to_a_routable_host_is_refused_when_the_flag_is_unset(monkeypatch):
-    """Absent is off. The rule may not depend on an operator remembering to set `false`."""
-    monkeypatch.delenv(INSECURE_HTTP_ENV_VAR, raising=False)
-
-    with pytest.raises(ValueError):
-        _connection(endpoint=Endpoint(base_url=_ROUTABLE_HTTP))
+    return _set
 
 
-@pytest.mark.allow_insecure_env
-def test_plain_http_to_a_routable_host_is_allowed_with_the_flag_on(monkeypatch):
-    monkeypatch.setenv(INSECURE_HTTP_ENV_VAR, "true")
+def test_plain_http_to_the_own_api_address_is_accepted(api_url):
+    api_url(_LAN_API)
 
-    connection = _connection(endpoint=Endpoint(base_url=_ROUTABLE_HTTP))
+    connection = _connection(endpoint=Endpoint(base_url=_LAN_ROUTE))
 
     assert connection.plaintext_headers() == {
         "X-AG-Credentials": "ApiKey mock-gateway-credentials"
     }
 
 
-@pytest.mark.allow_insecure_env
-def test_the_opt_in_never_covers_a_provider_secret(monkeypatch):
-    """The flag is scoped to OUR credentials into OUR gateway (D37's reason is unchanged for
-    a provider's own secret: it must not cross a plaintext hop to a host we do not control)."""
-    monkeypatch.setenv(INSECURE_HTTP_ENV_VAR, "true")
+def test_an_explicit_default_port_is_the_same_origin(api_url):
+    api_url("http://10.0.0.5:80/api")
+
+    assert is_effective_https_endpoint(_LAN_ROUTE, allow_own_api_http=True)
+
+
+@pytest.mark.parametrize(
+    "route",
+    [
+        # Another host.
+        "http://203.0.113.10/api/gateways/llms/standard/openai/v1",
+        # The same host on another port.
+        "http://10.0.0.5:8080/api/gateways/llms/standard/openai/v1",
+        # A host that only shares a prefix or a suffix with the API host.
+        "http://10.0.0.50/api/gateways/llms/standard/openai/v1",
+        "http://10.0.0.5.example.com/api/gateways/llms/standard/openai/v1",
+        # User info: the request goes to the host after `@`.
+        "http://10.0.0.5@evil.example.com/api/gateways/llms/standard/openai/v1",
+        "http://user:pass@10.0.0.5/api/gateways/llms/standard/openai/v1",
+    ],
+)
+def test_plain_http_to_a_near_miss_host_is_refused(api_url, route):
+    api_url(_LAN_API)
+
+    assert not is_effective_https_endpoint(route, allow_own_api_http=True)
+    with pytest.raises(ValueError):
+        _connection(endpoint=Endpoint(base_url=route))
+
+
+def test_a_name_with_the_same_suffix_is_refused(api_url):
+    api_url("http://agenta.lan/api")
+
+    assert is_effective_https_endpoint(
+        "http://agenta.lan/api/gateways/llms/standard/openai/v1",
+        allow_own_api_http=True,
+    )
+    assert not is_effective_https_endpoint(
+        "http://evil-agenta.lan/api/gateways/llms/standard/openai/v1",
+        allow_own_api_http=True,
+    )
+    assert not is_effective_https_endpoint(
+        "http://agenta.lan.evil.example.com/api/gateways/llms/standard/openai/v1",
+        allow_own_api_http=True,
+    )
+
+
+def test_plain_http_is_refused_when_the_api_address_is_https(api_url):
+    """The scheme is part of the origin: an https install never sends a credential over http."""
+    api_url("https://10.0.0.5/api")
+
+    with pytest.raises(ValueError):
+        _connection(endpoint=Endpoint(base_url=_LAN_ROUTE))
+
+
+def test_plain_http_is_refused_without_an_api_address(api_url):
+    api_url(None)
+
+    with pytest.raises(ValueError):
+        _connection(endpoint=Endpoint(base_url=_LAN_ROUTE))
+
+
+def test_a_localhost_api_address_matches_its_rewritten_route(api_url, monkeypatch):
+    """Compose: `parse_url` rewrites `localhost` to `host.docker.internal`, a loopback name."""
+    api_url("http://localhost/api")
+    monkeypatch.setenv("DOCKER_NETWORK_MODE", "bridge")
+
+    connection = _build_gateway(gateway_base_url="http://host.docker.internal/api")
+
+    assert connection.endpoint.base_url.startswith("http://host.docker.internal/api/")
+
+
+def test_a_0_0_0_0_api_address_is_its_own_origin(api_url):
+    api_url("http://0.0.0.0:8080/api")
+
+    connection = _build_gateway(gateway_base_url="http://0.0.0.0:8080/api")
+
+    assert connection.endpoint.base_url.startswith("http://0.0.0.0:8080/api/")
+
+
+def test_the_own_address_never_covers_a_provider_secret(api_url):
+    """Only OUR credentials into OUR gateway. A provider's own secret keeps https or loopback."""
+    api_url(_LAN_API)
 
     with pytest.raises(ValueError):
         _connection(
-            endpoint=Endpoint(base_url=_ROUTABLE_HTTP),
+            endpoint=Endpoint(base_url=_LAN_ROUTE),
             credential_mode="env",
             gateway_credentials=None,
             credentials=[
@@ -184,18 +254,15 @@ def test_the_opt_in_never_covers_a_provider_secret(monkeypatch):
         )
 
 
-@pytest.mark.allow_insecure_env
-def test_the_opt_in_does_not_widen_https_or_loopback(monkeypatch):
-    """Turning the flag on must change exactly one answer, not relax the scheme check."""
-    monkeypatch.setenv(INSECURE_HTTP_ENV_VAR, "true")
+def test_the_own_address_does_not_widen_https_or_loopback(api_url):
+    api_url(_LAN_API)
 
     assert is_effective_https_endpoint("https://gateway.example.com/gateways")
     assert is_effective_https_endpoint("http://localhost:8000/gateways")
-    # No host, and a non-http scheme, stay refusals in both flag states.
-    assert not is_effective_https_endpoint("http://", allow_insecure_http=True)
-    assert not is_effective_https_endpoint("", allow_insecure_http=True)
+    assert not is_effective_https_endpoint("http://", allow_own_api_http=True)
+    assert not is_effective_https_endpoint("", allow_own_api_http=True)
     assert not is_effective_https_endpoint(
-        "ftp://gateway.example.com", allow_insecure_http=True
+        "ftp://10.0.0.5/api", allow_own_api_http=True
     )
 
 
@@ -219,9 +286,8 @@ def _build_gateway(**overrides):
     return build_gateway_resolved_connection(**fields)
 
 
-@pytest.mark.allow_insecure_env
-def test_the_refusal_is_typed_and_names_the_flag(monkeypatch):
-    monkeypatch.setenv(INSECURE_HTTP_ENV_VAR, "false")
+def test_the_refusal_is_typed_and_says_what_to_do(api_url):
+    api_url(_LAN_API)
 
     with pytest.raises(GatewayInsecureEndpointError) as raised:
         _build_gateway()
@@ -236,17 +302,24 @@ def test_the_refusal_is_typed_and_names_the_flag(monkeypatch):
     assert detail["code"] == "gateway_insecure_endpoint"
     assert detail["retryable"] is False
     assert detail["message"] and "HTTPS" in detail["message"]
-    assert INSECURE_HTTP_ENV_VAR in detail["next_step"]
-    assert detail["details"]["flag"] == INSECURE_HTTP_ENV_VAR
+    assert detail["next_step"] == "Serve the deployment over HTTPS."
+    assert "flag" not in detail["details"]
     # The address the refusal is about, so an operator can tell which URL to fix. Non-secret.
     assert detail["details"]["base_url"].startswith("http://203.0.113.10:8680/api")
     # The credential value must never travel in an error body.
     assert "mock-gateway-credentials" not in str(detail)
 
 
-@pytest.mark.allow_insecure_env
-def test_the_flag_lets_the_same_construction_succeed(monkeypatch):
-    monkeypatch.setenv(INSECURE_HTTP_ENV_VAR, "true")
+def test_an_explicit_base_url_other_than_the_api_address_is_refused(api_url):
+    """The rule reads the route, not how it was composed: an explicit base must still match."""
+    api_url(_LAN_API)
+
+    with pytest.raises(GatewayInsecureEndpointError):
+        _build_gateway(gateway_base_url="http://10.0.0.9/api")
+
+
+def test_the_own_address_lets_the_construction_succeed(api_url):
+    api_url("http://203.0.113.10:8680/api")
 
     connection = _build_gateway()
 
@@ -258,9 +331,8 @@ def test_the_flag_lets_the_same_construction_succeed(monkeypatch):
     }
 
 
-@pytest.mark.allow_insecure_env
-def test_an_https_gateway_never_consults_the_flag(monkeypatch):
-    monkeypatch.setenv(INSECURE_HTTP_ENV_VAR, "false")
+def test_an_https_gateway_needs_no_api_address(api_url):
+    api_url(None)
 
     connection = _build_gateway(gateway_base_url="https://cloud.example.com/api")
 
