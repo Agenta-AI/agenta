@@ -47,6 +47,15 @@ If you keep your own compose file or reverse proxy, update the compose file and 
 - Delete the `web` service.
 - Route every path that `/api` and `/services` do not claim to `web-mobile` on port `3000`. Do not strip a prefix: the app owns `/m`.
 - Set `agenta-web-mobile` to the new release tag. An older `agenta-web-mobile` image does not answer `/`, so the root returns `404` until both change.
+- If your proxy routes a store host to SeaweedFS (`AGENTA_STORE_TRAEFIK_ENABLE=true` with `AGENTA_STORE_DOMAIN`), keep that route above the new catch-all. With Traefik, set the same priorities as the compose files in this repository: `3000` on the store router, `2000` on the `api` and `services` routers, and `1000` on `web-mobile`. For example, on the `seaweedfs` service:
+
+  ```yaml
+  labels:
+      - "traefik.http.routers.store.rule=Host(`${AGENTA_STORE_DOMAIN:-store.localhost}`)"
+      - "traefik.http.routers.store.priority=3000"
+  ```
+
+  Without an explicit priority, Traefik ranks the store router by the length of its rule, which is below `1000`, so the store host answers with the web app. Agent sessions then start without their session folder and drive, and the API logs `xml.etree.ElementTree.ParseError` with a `500` on `/sessions/mounts/sign`.
 
 ### Helm
 
