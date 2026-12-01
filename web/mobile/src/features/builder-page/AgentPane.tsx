@@ -327,7 +327,7 @@ export const AgentPane = ({
                                                 <span
                                                     data-testid="pane-tab-sessions-dot"
                                                     role="img"
-                                                    aria-label={t("builder.page.testRunning")}
+                                                    aria-label={t("builder.page.changedByBuilder")}
                                                     className="size-1.5 shrink-0 rounded-round bg-info"
                                                 />
                                             ) : null}

@@ -157,7 +157,7 @@ describe("useBuilderTestSessions", () => {
             () => useBuilderTestSessions({projectId: "p1", chatId: "chat-1"}),
             {wrapper},
         )
-        // No call yet: no request.
+        // The first messages hold one call: they are history.
         act(() => result.current.onMessagesChanged([assistant("m1", [startCall("call-1")])]))
         await waitFor(() => expect(result.current.byCallId.size).toBe(1))
         expect(server.asked[0]).toMatchObject({projectId: "p1", callingSessionIds: ["chat-1"]})
