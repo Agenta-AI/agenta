@@ -44,6 +44,7 @@ import {
   isPiModelConfigApplicable,
   isPiModelRegistrationPlan,
   PI_MODELS_JSON_FILENAME,
+  piProviderId,
   serializePiModelsJson,
   type PiModelsJsonPlan,
 } from "./pi-model-config.ts";
@@ -615,19 +616,6 @@ export async function uploadPiToolSpecsToSandbox(
     `pi tool specs uploaded path=${delivery.path} tools=${delivery.specs.length} ` +
       `bytes=${Buffer.byteLength(delivery.contents, "utf-8")}`,
   );
-}
-
-/**
- * Agenta's provider keys that Pi names differently. The override must name Pi's own provider,
- * or it registers a provider Pi has no models for and nothing is selectable.
- */
-const PI_PROVIDER_IDS: Record<string, string> = {
-  together_ai: "together",
-  gemini: "google",
-};
-
-export function piProviderId(provider: string | undefined): string | undefined {
-  return provider ? (PI_PROVIDER_IDS[provider] ?? provider) : provider;
 }
 
 /**

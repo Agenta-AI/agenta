@@ -1766,8 +1766,8 @@ async function acquireEnvironmentOnce(
     //
     // A model-registration plan reaches the same qualified id from the other direction: it was
     // DERIVED by splitting the wire model on its provider prefix, so re-joining reproduces
-    // `request.model` exactly. Going through the plan either way keeps one rule — ask for the id
-    // that was registered.
+    // `request.model` with the prefix in Pi's naming (`gemini/x` becomes `google/x`). Going
+    // through the plan either way keeps one rule — ask for the id that was registered.
     const wantedModel =
       piModelConfig && piModelConfig.models.length > 0
         ? `${piModelsJsonProviderId(piModelConfig)}/${piModelConfig.models[0].id}`
