@@ -7,7 +7,6 @@ import {
     GridFourIcon,
     MagnifyingGlassIcon,
     PlusIcon,
-    SquaresFourIcon,
 } from "@phosphor-icons/react"
 
 import type {RuleExample} from "../types"
@@ -138,7 +137,7 @@ export const touchRules: RuleExample[] = [
                         aria-label="Grid view"
                         style={{width: 44, height: 44}}
                     >
-                        <SquaresFourIcon />
+                        <GridFourIcon />
                     </Button>
                     <Button aria-label="New agent" style={{height: 44}}>
                         <PlusIcon /> New
