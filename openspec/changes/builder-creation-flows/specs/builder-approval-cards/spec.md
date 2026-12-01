@@ -5,7 +5,7 @@ A `create_agent_schedule` call SHALL show today's approval card ("Needs your app
 
 #### Scenario: Card drawn
 - **WHEN** the builder calls `create_agent_schedule` for Email Summary with "0 8 * * *"
-- **THEN** the card reads "Create a schedule for the agent Email Summary: every day at 8:00. The schedule starts a session of that agent each time it runs." with Deny and Approve
+- **THEN** the card reads "Create a schedule for the agent Email Summary: Every day at 08:00 UTC. The schedule starts a session of that agent each time it runs." with Deny and Approve
 
 #### Scenario: Unknown cron
 - **WHEN** `describeCron` cannot word the expression

@@ -27,7 +27,7 @@ A click on the caret SHALL open a menu with "Swap with the chat" and "Open {{age
 
 #### Scenario: Reload after the swap
 - **WHEN** the person reloads that page
-- **THEN** the Builder panel opens the chat that today's open rule picks (the newest chat linked to the agent in the last 48 hours), which is the swapped chat unless a newer one exists or the chat is linked to another agent
+- **THEN** the Builder panel opens the chat that today's open rule picks (the newest chat linked to the agent in the last 48 hours), which is the swapped chat unless a newer one exists, the chat is linked to another agent, or the chat is older than 48 hours
 
 ### Requirement: Open the agent in a new tab
 "Open {{agent}} in a new tab" SHALL open the agent's in-app link (`agentEntryHref`) in a new browser tab. The builder page SHALL stay in the first tab.
