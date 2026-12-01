@@ -888,12 +888,11 @@ class LLMGatewayService:
             # The endpoint row alone does not prove the connection is gone: a user's own
             # connection under this slug, or one whose registration failed, keeps failing
             # rather than moving to the platform's account.
-            if builtin_model is None or await self.resolver.has_connection(
-                scope=scope, slug=name
-            ):
-                if namespace == GatewayEndpointNamespace.CUSTOM and not isinstance(
-                    exc, LLMCustomProviderNotRegisteredError
-                ):
+            in_vault = await self.resolver.has_connection(scope=scope, slug=name)
+            if builtin_model is None or in_vault:
+                # A provider the vault holds with no gateway record: saving it in Settings
+                # writes the record. A slug the vault does not hold keeps the plain miss.
+                if namespace == GatewayEndpointNamespace.CUSTOM and in_vault:
                     raise LLMCustomProviderNotRegisteredError(name=name) from exc
                 raise
             log.info(
@@ -1335,7 +1334,7 @@ class LLMGatewayService:
            (no read).
         4. A project `provider_key` connection with that slug (one read of the project's
            rows), pinned to it.
-        5. Else a custom miss, `custom/<slug>`, whose message says to save the provider.
+        5. Else a custom miss, `custom/<slug>`.
 
         An organization connection is never reached from here: an agent names one with
         scope `organization`, which resolves in its own namespace.
@@ -1355,7 +1354,9 @@ class LLMGatewayService:
         if standard is not None:
             return self._standard_target(name=slug, standard=standard)
 
-        raise LLMCustomProviderNotRegisteredError(name=slug)
+        raise LLMEndpointNotFoundError(
+            namespace=GatewayEndpointNamespace.CUSTOM, name=slug
+        )
 
     @staticmethod
     def _custom_target(*, name: str, row: LLMEndpoint) -> _ResolvedLlmTarget:
