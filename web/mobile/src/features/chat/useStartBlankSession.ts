@@ -13,9 +13,6 @@ import {newId} from "@/lib/ids"
  * the same handoff Home's composer uses (`?agent=` carries the agent, because a session with no
  * turns yet cannot name its own).
  *
- * The `+` controls used to route to the agent's overview instead, which is a different intent: it
- * shows the agent and its existing sessions rather than opening an empty one to type into.
- *
  * Blank means blank: a session that should open already running goes through
  * `useStartTaskSession`, which rides the Home hand-off (`pendingTask`).
  */
@@ -25,11 +22,9 @@ export const useStartBlankSession = (base: string) =>
 /**
  * The navigation already started, if it has not landed yet.
  *
- * One intent is one session. Every row of the agent overview's Configuration card opens the
- * configuration, so two taps used to mint two ids and push two routes — and the second landing
- * remounted the session workspace under whatever the first had already opened, which is how an
- * open drawer or model picker vanished by itself seconds after it appeared (round 4, D7). A
- * route change discards the pane's local state, so the sheet went with it.
+ * One intent is one session. Two taps would mint two ids and push two routes, and the second
+ * landing remounts the session workspace under the first, so an open drawer or model picker
+ * vanishes by itself.
  *
  * Module-level, not per hook: the rail's config calls the plain function, and a tap there and
  * a tap on the tab strip are the same intent too.

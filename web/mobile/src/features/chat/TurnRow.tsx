@@ -78,12 +78,12 @@ const attachmentSize = (metadata: unknown): number | undefined => {
     return typeof size === "number" ? size : undefined
 }
 
-/** One transcript turn: a user bubble, or an assistant fold, answer, meta line and any run error. */
 const ASSISTANT_META: ("tokens" | "cost")[] = ["tokens", "cost"]
 
 /** The fold's failure line reads the same whichever ways out the page can offer. */
 const NO_WAYS_OUT = {providers: false, buyCredits: false, plans: false}
 
+/** One transcript turn: a user bubble, or an assistant fold, answer, meta line and any run error. */
 const TurnRowInner = ({
     turn,
     onClientToolOutput,
@@ -332,7 +332,7 @@ const TurnRowInner = ({
                 streamedHere={streamedHereRef.current}
                 runStartedAt={runStartedAt}
                 renderClientTool={renderClientTool}
-                // The builder signs its answer on the timeline's row (S03, M05).
+                // The builder signs its answer on the timeline's row.
                 leading={
                     builderChat ? (
                         <>
@@ -472,7 +472,7 @@ const TurnRowInner = ({
                 placement={turn.isUser ? "end" : "start"}
                 variant={turn.isUser && hasBubbleContent ? "filled" : "borderless"}
                 // No avatar column; the 85% inset is what reads as a user bubble. The agent's
-                // answers take the whole column, as wide as the composer (KIT-11, LAYOUT-02).
+                // answers take the whole column, as wide as the composer.
                 className={turn.isUser ? "min-w-0 max-w-[85%]" : "min-w-0 max-w-full"}
                 classNames={{
                     content: turn.isUser

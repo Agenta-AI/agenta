@@ -1,7 +1,7 @@
 /**
- * The app-level strings of chat and agent sharing on /m. Source: the approved M3 UI design copy
- * deck. The sharing components in `@agenta/sessions-ui/sharing` and `@agenta/entity-ui/sharing`
- * carry their own strings; this module holds only what the app screens say around them.
+ * The app-level strings of chat and agent sharing on /m. The sharing components in
+ * `@agenta/sessions-ui/sharing` and `@agenta/entity-ui/sharing` carry their own strings; this
+ * module holds only what the app screens say around them.
  * Getters and functions read the text at render, in the current language.
  */
 import {createT} from "@agenta/i18n"
@@ -58,7 +58,7 @@ export const sharingCopy = {
     get backToSessions() {
         return t("chat.sharingAccess.backToSessions")
     },
-    // The agent overview's not-found screen (added in the M3 gate, QA D6).
+    // The agent overview's not-found screen.
     get backToAgents() {
         return t("chat.sharingAccess.backToAgents")
     },

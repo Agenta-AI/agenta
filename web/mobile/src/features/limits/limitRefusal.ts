@@ -3,7 +3,7 @@ const LIMIT_REFUSAL_CODES = [
     "instance_organization_limit_reached",
 ] as const
 
-export type LimitRefusalCode = (typeof LIMIT_REFUSAL_CODES)[number]
+type LimitRefusalCode = (typeof LIMIT_REFUSAL_CODES)[number]
 
 /** The API's refusal of a new project or organization at the plan's limit. */
 export interface LimitRefusal {

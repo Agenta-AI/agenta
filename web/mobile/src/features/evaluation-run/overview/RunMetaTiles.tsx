@@ -3,8 +3,9 @@ import type {ReactNode} from "react"
 import type {RunTile, RunTileDetail} from "@agenta/entities/evaluationRun"
 import {formatNumber, useT} from "@agenta/i18n"
 import runOverviewCatalog from "@agenta/i18n/catalogs/evaluations.runOverview"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {COARSE_POINTER_QUERY, useWindowMatch} from "@agenta/ui/hooks"
-import {Button, Popover, PopoverContent, PopoverTrigger, SimpleTooltip} from "@agenta/ui/ui"
+import {Button, Popover, PopoverContent, PopoverTrigger} from "@agenta/ui/ui"
 
 /** A detail line in red: test cases that did not run, or errors split by where they came from. */
 export const isFailureDetail = (detail: RunTileDetail) =>

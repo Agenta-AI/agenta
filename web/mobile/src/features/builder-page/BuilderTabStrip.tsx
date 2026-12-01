@@ -23,7 +23,7 @@ const TAB_GAP = 17
 const tabSeparator = <span aria-hidden className="h-4 w-px shrink-0 bg-border" />
 
 /** The label a tab shows: its name, else the agent list's name, else the kind. */
-export type TabLabel = (tab: BuilderTab) => string
+type TabLabel = (tab: BuilderTab) => string
 
 /**
  * The strip of builder tabs at the top of the pane (B03): one tab per item open in this chat

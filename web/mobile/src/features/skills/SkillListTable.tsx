@@ -55,7 +55,6 @@ const wideColumns = (t: ListText, group: SkillGrouping): ListTableColumn[] => [
     updatedColumn(t, LIST_COLUMN_WIDTH.time),
     actionsColumn(t, LIST_COLUMN_WIDTH.actionsWide),
 ]
-// A phone row is the Mark, the name, the time and the kebab.
 const narrowColumns = (t: ListText): ListTableColumn[] => [
     nameColumn(t),
     updatedColumn(t, LIST_COLUMN_WIDTH.timeCompact),

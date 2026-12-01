@@ -142,6 +142,11 @@ def test_tool_approvals():
     assert tools["edit_agent_config"]["permission"] == "ask"
     assert tools["list_agents"]["permission"] == "allow"
     assert tools["read_agent_config"]["permission"] == "allow"
+    # Ask Builder on the skill and automation pages: reads run, changes ask first.
+    assert tools["search_skills"]["permission"] == "allow"
+    assert tools["read_skill"]["permission"] == "allow"
+    for op in _ITEM_WRITES:
+        assert tools[op]["permission"] == "ask", op
 
     for op, tool in tools.items():
         assert tool["type"] == "platform"
@@ -153,9 +158,12 @@ def test_tool_approvals():
             "edit_agent_config",
             "rename_session",
             *_SESSION_WRITES,
+            *_ITEM_WRITES,
         ):
             assert PLATFORM_OPS[op].read_only, op
 
+
+_ITEM_WRITES = ("update_skill", "update_schedule", "update_subscription")
 
 _SESSION_WRITES = (
     "start_session",
@@ -630,3 +638,40 @@ def test_instructions_ask_for_a_connection_once():
         "should do (connect the app in the card), so the turn is never empty text."
         in instructions
     )
+
+
+def test_the_item_tools_call_the_skill_and_trigger_endpoints():
+    """Ask Builder on a skill or an automation page: the tools that read and change them."""
+    read_skill = PLATFORM_OPS["read_skill"]
+    assert (read_skill.method, read_skill.path) == (
+        "POST",
+        "/api/skills/{skill_id}/revisions/log",
+    )
+    assert read_skill.read_only
+
+    update_skill = PLATFORM_OPS["update_skill"]
+    assert (update_skill.method, update_skill.path) == (
+        "POST",
+        "/api/skills/{skill_id}/revisions/commit",
+    )
+    assert update_skill.input_schema["required"] == [
+        "skill_id",
+        "skill",
+        "base_revision_id",
+    ]
+
+    for op, path in (
+        ("update_schedule", "/api/triggers/schedules/{schedule_id}"),
+        ("update_subscription", "/api/triggers/subscriptions/{subscription_id}"),
+    ):
+        assert (PLATFORM_OPS[op].method, PLATFORM_OPS[op].path) == ("PUT", path)
+        assert not PLATFORM_OPS[op].read_only
+
+
+def test_instructions_read_the_subject_of_the_context_line():
+    instructions = _agent()["instructions"]["agents_md"]
+
+    assert "`subject`" in instructions
+    assert "`has_unsaved_draft`" in instructions
+    for op in ("read_skill", "update_skill", "update_schedule", "update_subscription"):
+        assert f"`{op}`" in instructions, op

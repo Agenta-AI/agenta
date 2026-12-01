@@ -4,7 +4,7 @@ import type {BillingUsage, BillingUsageMetric} from "@agenta/settings-ui"
 
 const t = createT(billingPlanLimitsCatalog)
 
-export type PlanLimitKey =
+type PlanLimitKey =
     | "concurrent_tasks"
     | "projects"
     | "users"
@@ -14,7 +14,7 @@ export type PlanLimitKey =
     | "events_ingested"
     | "records_ingested"
 
-export interface PlanLimit {
+interface PlanLimit {
     key: PlanLimitKey
     label: string
     value: string

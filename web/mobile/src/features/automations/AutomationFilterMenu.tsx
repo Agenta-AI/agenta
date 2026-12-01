@@ -33,14 +33,8 @@ const StatusDot = ({className}: {className: string}) => (
 )
 
 /**
- * The automations list's single view control: type, status and agent, then how the rows are cut.
- *
  * No sort row: the list is newest-first everywhere in this app, and a reader who wants a name
  * has the search field. Grouping is the only cut worth choosing.
- *
- * Everything the shared `FilterMenu` knows about this screen arrives here as props — the package
- * never learns what an automation is, and this file never re-implements a row, a flyout or a
- * check mark.
  */
 export const AutomationFilterMenu = ({
     view,
@@ -121,7 +115,6 @@ export const AutomationFilterMenu = ({
                     ...agents.map((agent) => ({
                         value: agent.id,
                         label: agent.name,
-                        // The agent's own glyph, as in the table's Agent column.
                         icon: (
                             <AgentGlyph
                                 workflowId={agent.id}

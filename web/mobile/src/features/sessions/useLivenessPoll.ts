@@ -5,7 +5,6 @@ import {
 } from "@agenta/entities/session"
 import {useQuery} from "@tanstack/react-query"
 
-/** Shared key for the project liveness subscription. */
 export const livenessQueryKey = (projectId: string) =>
     ["mobile", "session-liveness", projectId] as const
 

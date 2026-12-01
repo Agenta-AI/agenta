@@ -6,7 +6,7 @@ import type {DeveloperView} from "../developer/developerViews"
 import {observabilityNavItems, tNow, type NavTranslate} from "./observabilityNavItems"
 
 /** The developer rows, by where they go in the main rail. */
-export interface DeveloperNavSlots {
+interface DeveloperNavSlots {
     /** After Home and Builder. */
     afterHome: SidebarConfig[]
     /** After Sessions, at the end of the main section. */

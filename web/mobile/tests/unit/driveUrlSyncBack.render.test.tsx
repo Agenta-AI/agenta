@@ -24,7 +24,7 @@ vi.mock("@agenta/entity-ui/drive", async () => {
 const {driveQuickLookAtomFamily} = await import("@agenta/entity-ui/drive")
 // The source module: its test reset is not part of the package entry.
 const {resetSystemBackForTests, useSystemBack} =
-    await import("../../../packages/agenta-ui/src/view-stack/systemBack")
+    await import("../../../packages/agenta-ui/src/shell/view-stack/systemBack")
 const {useDriveUrlSync} = await import("../../src/features/chat/useDriveUrlSync")
 
 const PAGE = "/w/ws/p/pr/agents/a1/sessions/s1"
@@ -71,7 +71,6 @@ describe("useDriveUrlSync on a phone", () => {
                 <FilesPane store={store} />
             </Provider>,
         )
-        // The link was read: the quick look holds it.
         expect(store.get(driveQuickLookAtomFamily("s1"))).toMatchObject({path: "reports/q3.md"})
         rerender(
             <Provider store={store}>
@@ -80,7 +79,6 @@ describe("useDriveUrlSync on a phone", () => {
         )
         await settle()
         expect(getByText("files open")).toBeTruthy()
-        // The URL shows the selection while the pane is open.
         expect(window.location.search).toBe("?drive=reports/q3.md")
 
         act(() => window.history.back())

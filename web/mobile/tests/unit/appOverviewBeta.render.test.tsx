@@ -156,7 +156,7 @@ describe("Recent Prompts in beta developer mode", () => {
         setBeta(true)
         mount()
         expect(fixture.tableProps?.canDelete).toBe(true)
-        // apps-overview-06: the full model name and the time, as the Registry table shows them.
+        // The full model name and the time, as the Registry table shows them.
         expect(fixture.tableProps?.detailed).toBe(true)
         expect(typeof fixture.tableProps?.onDelete).toBe("function")
         expect(playgroundOf()?.({revisionId: "rev-2"})).toBe(

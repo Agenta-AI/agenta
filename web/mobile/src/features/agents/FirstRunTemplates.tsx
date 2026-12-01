@@ -23,13 +23,8 @@ import {templatesHiddenAtom} from "./templatesHidden"
 const TEMPLATE_PAGE_SIZE = 3
 
 /**
- * The templates offer on first run, aligned with the desktop's strip: real template CARDS with
- * their monogram, description and the connections they need — not three text chips that fill the
- * composer and teach nothing about what a template is.
- *
- * At `lg` it pages 3-at-a-time behind the desktop's arrows; narrower, where there is no width for
- * a page, the same cards scroll horizontally and the pager hides. The category filter above them
- * is the desktop's tab row, wrapped into chips.
+ * The first-run templates offer. At `lg` it pages 3 at a time; narrower, where there is no width
+ * for a page, the same cards scroll horizontally and the pager hides.
  */
 export const FirstRunTemplates = ({
     onPick,

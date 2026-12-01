@@ -1,6 +1,5 @@
 import type {ReactNode} from "react"
 
-/** A numbered section of the template page: the number and title on a rail, the body beside it. */
 export const TemplateSection = ({
     number,
     title,

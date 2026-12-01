@@ -76,7 +76,9 @@ PI_SUBSCRIPTION_MODELS: Dict[str, List[str]] = {
     # ``openai-codex``, served via ``chatgpt.com/backend-api``), minus the ids a ChatGPT account
     # refuses ("not supported when using Codex with a ChatGPT account"); Pi 1.5.2 no longer lists
     # the two it refused (``gpt-5.5`` and ``gpt-5.3-codex-spark``). Keep it in sync when the pinned Pi version changes its codex model
-    # list, and run one turn per new id on a ChatGPT login before you add it.
+    # list, and run one turn per new id on a ChatGPT login before you add it. The API reads this
+    # list as the ChatGPT subscription default, so a change also adds the new set to
+    # ``SUBSCRIPTION_PROVIDER_MODEL_SNAPSHOTS`` in ``api/oss/src/core/secrets/enums.py``.
     "openai-codex": [
         "gpt-6.1-sol",
         "gpt-6.1-terra",

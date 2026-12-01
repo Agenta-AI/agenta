@@ -68,7 +68,7 @@ export const SessionMenu = ({
         if (vm.id !== sessionId) void router.push(`${base}/sessions/${vm.id}`)
     }
     const running = useAtomValue(sessionStatusAtomFamily(sessionId)) === "running"
-    // Shown only while a run is live (MOTION-02); an idle session has no mark.
+    // Shown only while a run is live; an idle session has no mark.
     const runningMark = running ? (
         <span
             aria-hidden
@@ -111,7 +111,6 @@ export const SessionMenu = ({
     // The menu's own rows under the sessions, the same in the popover and the phone sheet.
     const menuRows = (
         <div className="flex flex-col border-0 border-t border-solid border-border-muted pt-1">
-            {/* Menu rows, as in every menu (ROW-02). */}
             <button type="button" className={cn(MENU_ITEM, MENU_ROW)} onClick={newSession}>
                 <Plus aria-hidden className="text-muted-foreground" />
                 {t("agentLayout.header.newSession")}
