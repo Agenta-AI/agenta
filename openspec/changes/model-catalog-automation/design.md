@@ -11,6 +11,9 @@ an open pull request. Terms used below:
   the provider. `gateway`: the user's key goes through the Agenta LLM gateway. `builtin`: Agenta's
   own key, billed as credits. `subscription`: a personal Claude or ChatGPT login.
 - **Rate card**: `api/ee/src/core/measurements/rate_card.py`, what Agenta bills for builtin use.
+- **Pi built-in provider**: a provider the installed Pi ships definitions for (`registry.hasProvider`,
+  `pi-builtin-registry.ts`). A **bundled model** is a model the installed Pi ships. Neither is the
+  `builtin` route.
 
 ## Context
 
@@ -92,8 +95,9 @@ entries (types `chat`, `image`, `classifier`), including `google/gemini-4-neon`,
 Goals:
 
 - Each model fact is written once. A copy reads it, or a test fails when the copy differs.
-- A model in Pi's newest npm release is in the catalog, and a Pi run of that model gets its full
-  facts on every route, with no Pi update.
+- A model in Pi's newest npm release is in the catalog. A Pi run of a model the installed Pi
+  lacks gets its full facts, with no Pi update; a model the installed Pi bundles keeps Pi's own
+  definition.
 - A new model is proven by one real run per harness and route before its pull request merges.
 - Shown prices follow agreeing public sources; billed prices change only by an approved pull
   request that can be approved before the vendor's change date.
@@ -131,21 +135,35 @@ only entries of type `chat` for the providers in its provider map.
 | The runner imports the SDK file directly | The runner image build context is `services/runner` (`hosting/docker-compose/oss/docker-compose.dev.yml:26`), so the SDK file is not in the image. |
 | The SDK sends the facts in the run request | A new Pi-specific wire field on a neutral contract, and the runner and services deploy at different versions. |
 
+One model has three spellings: the SDK catalog id (`gemini/gemini-4-neon`, Agenta's provider
+names), the Pi id (`google/gemini-4-neon`, also the builtin gateway's name) and the bare upstream
+id on a span (`gemini-4-neon`). The provider map between Agenta and Pi names exists twice: in
+`generate_pi_catalog.py` and in the runner's `PI_PROVIDER_IDS` (`pi-model-config.ts` after
+PR 8763). The comparing test reads both files through the runner's map, so the two maps cannot
+drift. `check_model_runs.py` turns a case model into a catalog id with the same map (`google/`
+becomes `gemini/`).
+
 The SDK file keeps Agenta's shape and spelling (`gemini/...`). The runner file holds Pi's own
 `models.json` entries (`google/...`), because only Pi needs `api`, `thinkingLevelMap`, `compat`,
 `maxTokens`, `inputLimits` and price tiers.
 
-### D3. The runner writes the catalog entry for every catalog model, not only missing ones
+### D3. The runner adds a runner file entry only for a model the installed Pi lacks
 
 | Option | Trade-off |
 | --- | --- |
-| Only models the installed Pi lacks | Smaller change. A model Pi has keeps Pi's bundled facts, so a run of Gemini 4 Argon on Pi 1.5.2 shows Pi's old $2 price while the picker shows $4. |
-| **Every model in the runner file** | One rule. Runner cost entries and context windows equal the catalog on every model. Pi documents that a `models.json` entry replaces the built-in entry of the same id. |
+| **Only models the installed Pi lacks** | The owner's decision. A model the installed Pi bundles keeps Pi's own definition untouched; a `models.json` entry of the same id would replace it and can downgrade it (comment above `buildPiModelRegistrationPlan`, `pi-model-config.ts:302-318`). A bundled model can run at Pi's bundled price while the picker shows the catalog price (Gemini 4 Argon on Pi 1.5.2: $2 against $4). |
+| Every model in the runner file | Run prices equal the picker on every model, but every Pi run replaces Pi's definitions, and how the installed Pi treats `compat` keys from a newer Pi is not verified. |
 
-The runner checks that the installed Pi speaks the entry's `api` (some built-in model of the
-installed Pi uses it). If not, it writes nothing when the installed Pi has the model, and it stops
-the run with an error that names the Pi version the model needs when Pi lacks it. A model that is
-not in the runner file keeps today's path (routing variant base, then sibling `compat`).
+For a model the installed Pi lacks, the entry carries the full facts of the newest Pi list: price,
+context window, max output tokens, reasoning, input types, `compat` and `thinkingLevelMap`. The
+runner first checks that the installed Pi speaks the entry's `api` (some model the installed Pi
+bundles uses it); if not, it stops the run with an error that names the Pi version that lists
+the model. A model that is not in the runner file keeps today's path (routing variant base, then
+sibling `compat`).
+
+A price difference between the installed Pi and the newest list, for a model Pi has, is not
+overridden. The generator lists it (`installed_pi_price_differences`), and the daily report shows
+one row per model. A Pi update removes it.
 
 ### D4. One treatment per copy (A1)
 
@@ -193,8 +211,11 @@ class DatedVendorRates(BaseModel):
     vendor_rates: TokenRates      # vendor list price, musd per million
 
 VENDOR_MARKUP = Decimal("1.05")
-TOKEN_RATES: Dict[Tuple[str, str], List[DatedVendorRates]]   # sorted by effective_from
+VENDOR_TOKEN_RATES: Dict[Tuple[str, str], List[DatedVendorRates]]   # sorted by effective_from
 
+# TokenRates stays the shape "micro-dollars per million tokens of each kind"; its docstring
+# drops "Our price", because it now holds a vendor price in rows and a billed price as the
+# result of billed_rates(). The table name says it holds vendor prices.
 def billed_rates(vendor_rates: TokenRates) -> TokenRates:
     """Each field times VENDOR_MARKUP, rounded up to a whole micro-dollar."""
 
@@ -222,11 +243,12 @@ def token_rates_for(*, provider: str, model: str, at: datetime) -> Optional[Toke
 
 ### D8. The real-run check wraps the release gate journeys
 
-`model_run_check.py` reuses `qa_product.py`'s `chat` and `tool` journeys and `qa_matrix_lib.py`'s
-`out_of_credit()`, and adds three checks: it reads the run's spans with
-`POST /tracing/spans/query` (`api/oss/src/apis/fastapi/tracing/router.py:107`) for the answered
-model and the cost, and it reads the model's entry from `GET /workflows/catalog/harnesses/`
-(`api/oss/src/apis/fastapi/workflows/router.py:250`) for price and context window.
+`check_model_runs.py` reuses `qa_product.py`'s `chat` and `tool` journeys and `qa_matrix_lib.py`'s
+`out_of_credit()`, and adds four checks: it reads the run's spans with
+`POST /tracing/spans/query` (`api/oss/src/apis/fastapi/tracing/router.py:107`) for the model and
+the run cost (`run_cost_set`), and it reads the model's entry from
+`GET /workflows/catalog/harnesses/` (`api/oss/src/apis/fastapi/workflows/router.py:250`) for the
+catalog price (`catalog_price_set`) and context window (`catalog_context_window_set`).
 
 | Route | How the check builds it |
 | --- | --- |
@@ -235,10 +257,32 @@ model and the cost, and it reads the model's entry from `GET /workflows/catalog/
 | `builtin` | the builtin connection, `pi_core` only. |
 | `subscription` | the subscription sidecar's login: Pi with `openai-codex` (gate cell S1), Codex (S2), Claude (C1). |
 
-The answered model is `gen_ai.response.model` on the run's LLM span. The Codex path stamps it
-(`services/runner/src/tracing/otel.ts:2329-2334`). If a Claude run's span has none, A3 stamps the
-model that `applyModel` selected (`services/runner/src/engines/sandbox_agent/model.ts:179`), so a
-Claude Code switch to a tier alias shows as a mismatch.
+Three fields, three meanings:
+
+- `answered_model`: `gen_ai.response.model` on the run's LLM span. On Pi it is the provider's
+  response model when Pi reports one, else the requested id (`otel.ts:1216`); on Codex it is the
+  requested id, which the cost calculator reads (`otel.ts:2329-2334`). So it is independent evidence
+  only on Pi with a reported response model; A3 does not change this attribute.
+- `selected_model`: the id `applyModel` set on the harness
+  (`services/runner/src/engines/sandbox_agent/model.ts:179`), in the harness's own spelling
+  (`google/gemini-4-neon`, or `<connection>/<id>` on a custom provider). A3 stamps it on every
+  sandbox-agent LLM span as `agenta.model.selected`, next to the existing `agenta.usage.*`
+  attributes.
+- `model_substituted`: `true` when `applyModel` ran a model other than the id the runner asked
+  for (`environment.ts:1771-1774`, already normalized, for example `openai-codex/<id>` on the
+  ChatGPT login): a tier alias for a concrete Claude id, a context-hint variant, or the same id on
+  another provider after `piProviderId`. A spelling change such as `gemini/` to `google/` is not a
+  substitution. The
+  runner decides it, because only the runner holds its own request spelling and provider map; the
+  cases are the ones `applyModel` already logs (`model.ts:197-202`), plus a provider change. A3
+  stamps it as `agenta.model.substituted`.
+
+The check never compares ids across spellings. `model_matches` is true when
+`model_substituted` is false and, if `answered_model` is present, `answered_model` equals the
+expected upstream id (the requested id without its provider prefix; for a Claude alias, its
+`resolved_id`). A Claude Code switch from `claude-fable-5-3` to `fable` sets
+`model_substituted`. When `answered_model` is absent, the table says "answered model not
+reported" and the case does not fail for that alone.
 
 ### D9. The daily run opens at most one catalog pull request and one rate card pull request
 
@@ -271,15 +315,15 @@ table in the same pull request. The owner approves every change.
 {
   "schema_version": "1",
   "_generator": {
-    "generated_by": ".agents/skills/sync-model-catalog/generate_catalog.py",
+    "generated_by": ".agents/skills/sync-model-catalog/generate_pi_catalog.py",
     "sources": {
       "pi_ai": {
         "package": "@earendil-works/pi-ai",
         "version": "1.7.0",
         "integrity": "sha512-...",
-        "catalog_generated_at": "2026-11-27T16:40:10.684Z"
+        "manifest_generated_at": "2026-11-27T16:40:10.684Z"
       },
-      "prices": { "read_on": "2026-12-02", "rule": "two_of_three_within_1_percent" }
+      "prices": { "read_on": "2026-12-02", "rule": "two_sources_within_1_percent" }
     }
   },
   "models": [
@@ -343,20 +387,22 @@ grep test, and the real-run check.
 ### Generator command
 
 ```bash
-uv run .agents/skills/sync-model-catalog/generate_catalog.py \
+uv run .agents/skills/sync-model-catalog/generate_pi_catalog.py \
   [--pi-ai-version 1.7.0] [--changes-out <file.json>]
 ```
 
 Default version: npm `dist-tags.latest`. It downloads the tarball from the npm registry, checks
 `integrity`, reads the data files, fetches the three price sources, and writes both catalog files.
 `--changes-out` writes added, removed and changed ids, price changes, models with no agreed price,
-and models whose agreed price differs from Pi's. It replaces `generate_pi_models.mjs`.
+models whose agreed price differs from Pi's, and `installed_pi_price_differences`: each model the
+installed Pi (the version in `services/runner/package.json`) carries at a different base price
+than the catalog. It replaces `generate_pi_models.mjs`.
 
 ### Real-run check command
 
 ```bash
 export AGENTA_BASE=... AGENTA_PROJECT_ID=... AGENTA_API_KEY=...
-uv run .agents/skills/sync-model-catalog/model_run_check.py \
+uv run .agents/skills/sync-model-catalog/check_model_runs.py \
   --case pi_core,gemini,gemini/gemini-4-neon,direct \
   --case pi_core,gemini,gemini/gemini-4-neon,gateway \
   --case pi_core,agenta,google/gemini-4-neon,builtin \
@@ -375,11 +421,11 @@ in `<run dir>/results.md`, and `<run dir>/results.json`:
     {
       "case": { "harness": "pi_core", "provider": "gemini", "model": "gemini/gemini-4-neon", "route": "direct" },
       "status": "pass",
-      "checks": { "answered": true, "tool_call": true, "model_matches": true, "price_set": true, "context_window_set": true },
-      "observed": { "answered_model": "gemini-4-neon", "cost_usd": 0.0021, "context_window": 1048576 },
+      "checks": { "answered": true, "tool_call": true, "model_matches": true, "run_cost_set": true, "catalog_price_set": true, "catalog_context_window_set": true },
+      "observed": { "selected_model": "google/gemini-4-neon", "model_substituted": false, "answered_model": "gemini-4-neon", "cost_usd": 0.0021, "context_window": 1048576 },
       "evidence": { "session_ids": ["..."], "trace_ids": ["..."] },
       "reason": null,
-      "seconds": 14.2
+      "duration_seconds": 14.2
     }
   ]
 }
@@ -396,9 +442,9 @@ names it. Exit code 1 when any case is `fail`, else 0.
 cd api && uv run --no-sync python ../.agents/skills/sync-model-catalog/check_rate_card.py --out <file.json>
 ```
 
-For each `TOKEN_RATES` model it computes the vendor price from models.dev v2 for each day from
+For each `VENDOR_TOKEN_RATES` model it computes the vendor price from models.dev v2 for each day from
 today to today + 30, and compares it with the row in effect that day. Findings: `below_cost`
-(billed below vendor x `VENDOR_MARKUP` today), `below_cost_from` (from a date in the next 30 days),
+(billed below vendor x `VENDOR_MARKUP` today), `below_cost_soon` (with the first date in the next 30 days),
 `vendor_changed` (vendor price differs from the row's `vendor_rates`). A small table in the script
 maps each rate card model to its models.dev entry.
 
@@ -416,7 +462,7 @@ Directory: `$AGENTA_MODEL_SYNC_HOME`, default `~/agenta-model-sync/`, outside th
     "catalog": { "number": 0, "branch": "chore/model-catalog-2026-12-02", "base": "release/v0.132.1" },
     "rate_card": null
   },
-  "versions_seen": { "pi_ai": "1.7.0", "claude_agent_acp": "0.113.0", "codex_acp": "2.12.1", "openai_codex": "0.172.0" },
+  "versions_seen": { "pi_coding_agent": "1.7.0", "pi_acp": "0.0.35", "claude_agent_acp": "0.113.0", "codex_acp": "2.12.1", "openai_codex": "0.172.0" },
   "owner_items": [
     { "kind": "no_credit", "subject": "gemini key of the dev stack", "first_seen": "2026-12-02", "reported_on": "2026-12-02" }
   ]
@@ -433,12 +479,15 @@ Directory: `$AGENTA_MODEL_SYNC_HOME`, default `~/agenta-model-sync/`, outside th
   "pull_requests": [],
   "changes": { "models_added": 0, "models_removed": 0, "prices_changed": 0, "recommended_changed": 0, "harness_updates": [] },
   "run_check": { "pass": 0, "fail": 0, "no_credit": 0, "not_run": 0 },
+  "installed_pi_price_differences": [
+    { "model": "gemini/gemini-4-argon", "installed_pi_version": "1.5.2", "installed_input_per_mtok": 2, "catalog_input_per_mtok": 4 }
+  ],
   "owner_items": [],
   "errors": []
 }
 ```
 
-`outcome` is `no_change`, `pr_opened`, `pr_updated` or `failed`.
+`outcome` is `no_change`, `pr_opened`, `pr_updated` or `error`.
 
 ## Decisions made by the orchestrator
 
@@ -447,10 +496,13 @@ fits his decisions.
 
 1. Newest Pi list from the npm package, not pi.dev (D1). Reason: a versioned input that a reviewer
    can reproduce; the lag is a few days.
-2. The runner writes the catalog entry for every catalog model (D3). Reason: one rule, and runner
-   prices then equal the picker on every model.
+2. A model the installed Pi bundles keeps Pi's own definition; a run price that differs from the picker is a
+   row in the daily report (D3). Reason: the owner decided that the runner adds what the installed
+   Pi lacks, and replacing Pi's definitions can downgrade them.
 3. No hand additions for models outside Pi's npm release. Reason: the owner decided that the
-   catalog follows the newest Pi list; a second path brings back the hand table.
+   catalog follows the newest Pi list; a second path brings back the hand table. Cost: a model
+   that is not yet in Pi's npm release cannot be offered on the Pi harness until Pi releases it,
+   which the research measured as a few days (GPT-6.2: 3 days).
 4. No shown price when sources disagree (D5). Reason: the owner wants every price change approved;
    no price is safer than a single unchecked source.
 5. The API image pins LiteLLM's bundled price file; the services container does not change (D6).
@@ -470,9 +522,11 @@ fits his decisions.
 
 ## Risks / Trade-offs
 
-- **Replacing Pi's own entries (D3).** A newer Pi entry can carry `compat` flags that the
-  installed Pi does not know. Pi ignores unknown keys in `compat` (to verify in A2 with the real
-  run); a new `api` value is refused before it is written.
+- **Entries from a newer Pi (D3).** An entry for a model the installed Pi lacks can carry `compat`
+  flags that the installed Pi does not know. A2's real run of such a model checks that the run
+  works; a new `api` value is refused before it is written.
+- **Run price differs from the picker for models the installed Pi bundles (D3).** Until Pi is updated, a run
+  of a model Pi already has uses Pi's bundled price. The daily report lists each such model.
 - **Agreement leaves new models without a price.** A model that only Pi lists shows no price for a
   day or two. The daily report lists them.
 - **Bundled LiteLLM map is old.** The locked LiteLLM (1.101.3) lacks recent models. The catalog

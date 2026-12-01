@@ -49,18 +49,18 @@ Prompt check: as above; lists equal.
 
 ## A2. Catalog follows the newest Pi list
 
-- [ ] 2.1 New `.agents/skills/sync-model-catalog/generate_catalog.py` (uv script): download the npm tarball, check `integrity`, read `dist/providers/data/*.json` and `.manifest.json`, keep `chat` entries of the mapped providers, write both files in the documented shapes, skip writing when `models` is equal, write `--changes-out`. In A2 the price is Pi's price; A4.2 adds the agreement rule. Remove `generate_pi_models.mjs`. (The catalog follows Pi's newest npm release)
+- [ ] 2.1 New `.agents/skills/sync-model-catalog/generate_pi_catalog.py` (uv script): download the npm tarball, check `integrity`, read `dist/providers/data/*.json` and `.manifest.json`, keep `chat` entries of the mapped providers, write both files in the documented shapes, skip writing when `models` is equal, write `--changes-out`, including `installed_pi_price_differences` (read the installed pi-ai version from `services/runner/package.json` and compare its entries' base prices with the catalog). In A2 the price is Pi's price; A4.2 adds the agreement rule. Remove `generate_pi_models.mjs`. (The catalog follows Pi's newest npm release)
 - [ ] 2.2 `model_catalog.py`: add `reasoning: Optional[bool]`; drop the `additions` handling and its docstring text. `pi_models.curated.json`: remove `additions`; keep overlay keys whose id is in the new catalog, and list dropped overlay keys in the pull request. (No hand-written model entries)
 - [ ] 2.3 Regenerate both files from pi-ai 1.7.0.
-- [ ] 2.4 `pi-model-config.ts`: import `config/pi-models.generated.json`; replace `PI_MODELS_AHEAD_OF_CATALOG` and `entryAheadOfCatalog` with a lookup in that file; on a built-in provider, return the file's entry whether or not the installed Pi has the model, after the `api` check; keep the routing-variant and sibling-compat paths for ids the file lacks. (A built-in provider run gets the full catalog entry; An entry the installed Pi cannot speak is refused)
+- [ ] 2.4 `pi-model-config.ts`: import `config/pi-models.generated.json`; replace `PI_MODELS_AHEAD_OF_CATALOG` and `entryAheadOfCatalog` with a lookup in that file; on a built-in provider, when the installed Pi lacks the model, return the file's full entry after the `api` check; write nothing for a model the installed Pi has; keep the routing-variant and sibling-compat paths for ids the file lacks. (A model the installed Pi lacks gets its full runner file entry; An entry the installed Pi cannot speak is refused)
 - [ ] 2.5 `buildPiModelConfigPlan` and `serializePiModelsJson`: carry the file's facts on the model entry by the lookup rule; drop `api`; drop `compat` when the APIs differ; drop `reasoning` and `thinkingLevelMap` on the Gemini-protocol route; serialize the whole entry, not only `id`. (Custom-provider and gateway routes get catalog facts)
 - [ ] 2.6 Comparing test in the runner: SDK file and runner file agree both ways. (The runner and SDK files agree)
 - [ ] 2.7 Update `PROVIDER_DEFAULT_MODELS` comments that mention `additions`; check `test_curated_default_models_exist_in_the_pinned_pi_catalog` still passes; remove `test_a_curated_addition_never_shadows_a_generated_entry`.
 - [ ] 2.8 `.agents/skills/sync-model-catalog/SKILL.md` job 1: the new generator command; remove the `additions` and `PI_MODELS_AHEAD_OF_CATALOG` instructions.
 
-Files: `.agents/skills/sync-model-catalog/{generate_catalog.py,generate_pi_models.mjs,SKILL.md}`, `sdks/python/agenta/sdk/agents/{model_catalog.py,capabilities.py,data/pi_models.generated.json,data/pi_models.curated.json}`, `sdks/python/oss/tests/pytest/unit/agents/connections/test_model_catalog.py`, `services/runner/config/pi-models.generated.json`, `services/runner/src/engines/sandbox_agent/pi-model-config.ts`, `services/runner/tests/unit/{sandbox-agent-pi-model-registration.test.ts,sandbox-agent-pi-model-config.test.ts,pi-model-config-gemini-native.test.ts}`.
+Files: `.agents/skills/sync-model-catalog/{generate_pi_catalog.py,generate_pi_models.mjs,SKILL.md}`, `sdks/python/agenta/sdk/agents/{model_catalog.py,capabilities.py,data/pi_models.generated.json,data/pi_models.curated.json}`, `sdks/python/oss/tests/pytest/unit/agents/connections/test_model_catalog.py`, `services/runner/config/pi-models.generated.json`, `services/runner/src/engines/sandbox_agent/pi-model-config.ts`, `services/runner/tests/unit/{sandbox-agent-pi-model-registration.test.ts,sandbox-agent-pi-model-config.test.ts,pi-model-config-gemini-native.test.ts}`.
 
-Unit tests: registration writes the file entry for a model the registry lacks and for one it has; refuses an unknown `api` with the version in the message; keeps the variant path; custom-provider entry carries facts, drops `compat` across APIs, drops `reasoning` on the Gemini route; `my-llama` stays `{ id }`; comparing test; SDK loader test for `reasoning`.
+Unit tests: registration writes the full file entry for a model the registry lacks and nothing for one it has; refuses an unknown `api` with the version in the message; keeps the variant path; custom-provider entry carries facts, drops `compat` across APIs, drops `reasoning` on the Gemini route; `my-llama` stays `{ id }`; comparing test; SDK loader test for `reasoning`.
 
 Boundary check: on the dev stack with Pi 1.5.2 installed: `GET /workflows/catalog/harnesses/` lists `gemini/gemini-4-neon` with price and context window in the Pi record's `model_catalog`; real Pi runs of `gemini/gemini-4-neon` on routes `direct`, `gateway` and `builtin`, and of `openai/gpt-6.2-sol` on `gateway`, answer and call a tool; the runner log shows the `models.json` plan; each span has a cost above zero.
 
@@ -68,13 +68,13 @@ Prompt check: as above. `supported_llm_models` is not changed by A2.
 
 ## A3. Real-run check
 
-- [ ] 3.1 New `.agents/skills/sync-model-catalog/model_run_check.py` (uv script): parse `--case`, build the agent template per route, run the `chat` and `tool` journeys from `qa_product.py`, read spans with `POST /tracing/spans/query` after the run ends (spans land at run end), read the catalog entry from `GET /workflows/catalog/harnesses/`, classify with `out_of_credit()`, write the table and JSON. (One command checks a model on a harness and a route; Each case asserts five checks; Results as a table and a JSON file)
-- [ ] 3.2 Expected answered model: the requested id without its provider prefix for Pi and Codex; for a Claude alias, the catalog's `resolved_id`; for a Claude concrete id, that id.
-- [ ] 3.3 Run one Claude subscription case and read the span. If `gen_ai.response.model` is absent, stamp the `applyModel` result on the Claude path in `otel.ts`, as the Codex path does. (Claude runs record the model that was selected)
+- [ ] 3.1 New `.agents/skills/sync-model-catalog/check_model_runs.py` (uv script): parse `--case`, build the agent template per route, run the `chat` and `tool` journeys from `qa_product.py`, read spans with `POST /tracing/spans/query` after the run ends (spans land at run end), read the catalog entry from `GET /workflows/catalog/harnesses/`, classify with `out_of_credit()`, write the table and JSON. (One command checks a model on a harness and a route; Each case asserts six checks; Results as a table and a JSON file)
+- [ ] 3.2 `model_matches`: `model_substituted` is false; when `answered_model` is present, it equals the requested id without its provider prefix (Pi, Codex), or the catalog's `resolved_id` for a Claude alias, or the concrete id for a Claude concrete id. No comparison across spellings. (Each case asserts six checks)
+- [ ] 3.3 `model.ts` and `otel.ts`: `applyModel` reports whether it substituted (tier alias, context-hint variant, or another provider after `piProviderId`); stamp `agenta.model.selected` and `agenta.model.substituted` on sandbox-agent LLM spans. Unit tests in `sandbox-agent-model.test.ts`. (Runs record the model that was selected)
 - [ ] 3.4 Route `subscription`: reuse the gate's S1, S2 and C1 connection shapes. (Subscription logins are checked through the sidecar)
 - [ ] 3.5 A short section in `sync-model-catalog/SKILL.md`: the command, the routes, the env vars, and how to start the subscription sidecar (`subscription-sidecar` skill).
 
-Files: the new script and its unit test `test_model_run_check.py` beside it; `services/runner/src/tracing/otel.ts` and its test only if 3.3 needs it; `SKILL.md`.
+Files: the new script and its unit test `test_check_model_runs.py` beside it; `services/runner/src/engines/sandbox_agent/model.ts`, `services/runner/src/tracing/otel.ts` and their tests; `SKILL.md`.
 
 Unit tests: case parsing; status per check outcome; `no_credit` vs `fail` on the error texts of `test_out_of_credit_skip.py`; expected-model rule; JSON shape; exit code.
 
@@ -84,10 +84,10 @@ Prompt check: not needed (no SDK or API change).
 
 ## A4.1 Billed prices
 
-- [ ] 4.1 `rate_card.py`: `DatedVendorRates`, `VENDOR_MARKUP`, `billed_rates()`, `TOKEN_RATES` as dated lists, `token_rates_for(..., at)`, `_version()` over dates and billed rates. Move each row's vendor price from its comment into `vendor_rates`; the billed amounts are derived. Add the 2027-01-01 rows for Gemini 3.7 and 3.8 Flash (vendor $1.50 / $0.15 / $7.50). (Rate card rows have a start date)
+- [ ] 4.1 `rate_card.py`: `DatedVendorRates`, `VENDOR_MARKUP`, `billed_rates()`, `VENDOR_TOKEN_RATES` as dated lists, `token_rates_for(..., at)`, `_version()` over dates and billed rates. Move each row's vendor price from its comment into `vendor_rates`; the billed amounts are derived. Add the 2027-01-01 rows for Gemini 3.7 and 3.8 Flash (vendor $1.50 / $0.15 / $7.50). (Rate card rows have a start date)
 - [ ] 4.2 `charges.py`: pass `at=command.created_at`.
 - [ ] 4.3 Tests in `test_measurements_charges.py`: row choice at the boundary second, the late redelivery, the version on a date change, the markup test. (Billed rates stay at or above vendor cost times the markup)
-- [ ] 4.4 Docs table test, reading the mdx from the repo root; update the docs table with the 2027-01-01 rows. (The docs credit table equals the rate card)
+- [ ] 4.4 Docs table: add the "From" column and the 2027-01-01 rows; test that its rows equal the rate card rows, without reading today's date. A row leaves the docs only with its rate card row. (The docs credit table equals the rate card)
 - [ ] 4.5 New `.agents/skills/sync-model-catalog/check_rate_card.py` with its vendor-source table and a unit test on a stored models.dev v2 sample. (The cost check looks 30 days ahead)
 
 Files: `api/ee/src/core/measurements/{rate_card.py,charges.py}`, `api/ee/tests/pytest/unit/measurements/test_measurements_charges.py`, `api/ee/tests/pytest/unit/wallets/test_wallets_stream_redelivery.py` (it patches `TOKEN_RATES`), `docs/docs/administration/billing/01-plans-and-credits.mdx`, the new script.
@@ -98,7 +98,7 @@ Prompt check: not needed (EE billing only).
 
 ## A4.2 Shown prices
 
-- [ ] 4.6 `generate_catalog.py`: fetch models.dev v2 (apply date multipliers for the run date, global region, standard tier), LiteLLM `main` and OpenRouter; set each price field by the two-of-three rule; leave `pricing` null and `cost` absent when no two agree; list price changes and Pi differences in `--changes-out`. (A shown price needs two agreeing sources)
+- [ ] 4.6 `generate_pi_catalog.py`: fetch models.dev v2 (apply date multipliers for the run date, global region, standard tier), LiteLLM `main` and OpenRouter; set each price field by the two-of-three rule; leave `pricing` null and `cost` absent when no two agree; list price changes and Pi differences in `--changes-out`. (A shown price needs two agreeing sources)
 - [ ] 4.7 Regenerate both files.
 - [ ] 4.8 `api/docker/Dockerfile.gh` and `Dockerfile.dev`: `ENV LITELLM_LOCAL_MODEL_COST_MAP=True`. (The API prices traces from reviewed data)
 - [ ] 4.9 Check on the dev stack where the prompt playground's price labels come from. If the API serves any of them, list the labels that change in the pull request.

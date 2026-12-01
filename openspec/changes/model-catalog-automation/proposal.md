@@ -31,8 +31,9 @@ The work has six milestones. Each ships on its own pull request.
   additions, the default model id, and the pinned harness versions.
 - **A2 The catalog follows the newest Pi list.** One generator reads the newest
   `@earendil-works/pi-ai` package on npm and writes the SDK catalog file and a runner data file.
-  The runner writes the full facts of the requested catalog model into Pi's `models.json` on
-  every Pi route, including the custom-provider and gateway routes. The curated `additions` list
+  For a model the installed Pi lacks, the runner writes the model's full facts into Pi's
+  `models.json`, also on the custom-provider and gateway routes; a model Pi bundles keeps Pi's own
+  definition. The curated `additions` list
   and `PI_MODELS_AHEAD_OF_CATALOG` are removed.
 - **A3 A real-run check.** One command sends one real agent run per model, harness and route, and
   asserts that the run answers, a tool call works, the model that answered is the model asked

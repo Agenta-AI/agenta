@@ -38,7 +38,7 @@ The API image SHALL set `LITELLM_LOCAL_MODEL_COST_MAP=True`, so tracing uses the
 
 ### Requirement: Rate card rows have a start date
 
-Each `TOKEN_RATES` model SHALL hold rows with `effective_from` and `vendor_rates`, and a charge SHALL use the billed rates of the latest row whose `effective_from` is on or before the measurement's `created_at` date in UTC.
+Each `VENDOR_TOKEN_RATES` model SHALL hold rows with `effective_from` and `vendor_rates`, and a charge SHALL use the billed rates of the latest row whose `effective_from` is on or before the measurement's `created_at` date in UTC.
 
 #### Scenario: A change approved in advance
 - **WHEN** Gemini 3.8 Flash has a row from 2026-10-14 and a row from 2027-01-01, and a measurement has `created_at` 2027-01-01T00:00:05Z
@@ -66,11 +66,15 @@ The rate card SHALL derive each billed field as the row's `vendor_rates` field t
 
 ### Requirement: The docs credit table equals the rate card
 
-A unit test SHALL fail when the table under "Agenta's included models" in `docs/docs/administration/billing/01-plans-and-credits.mdx` differs from the rate card rows in effect today and later, at 10,000 micro-dollars per credit, rounded to the nearest credit.
+The docs table under "Agenta's included models" in `docs/docs/administration/billing/01-plans-and-credits.mdx` SHALL have a "From" column, and a unit test SHALL fail when its rows differ from the rate card rows, one per model and `effective_from`, at 10,000 micro-dollars per credit, rounded to the nearest credit, without reading today's date.
 
 #### Scenario: A future row
 - **WHEN** Gemini 3.8 Flash has a row from 2027-01-01
-- **THEN** the docs table has a row whose model cell is "Gemini 3.8 Flash, from January 1, 2027" with that row's credits
+- **THEN** the docs table has a "Gemini 3.8 Flash" row with "From" "January 1, 2027" and that row's credits, next to the row of the earlier date
+
+#### Scenario: The change day passes
+- **WHEN** the test runs on 2027-01-02 with the same files
+- **THEN** it gives the same result as on 2026-12-31
 
 #### Scenario: A rate card change without docs
 - **WHEN** a pull request changes a row's `vendor_rates` and not the docs table
@@ -78,11 +82,11 @@ A unit test SHALL fail when the table under "Agenta's included models" in `docs/
 
 ### Requirement: The cost check looks 30 days ahead
 
-`check_rate_card.py` SHALL compare, for every rate card model and each day from today to 30 days later, the vendor price from models.dev v2 with the row in effect that day, and SHALL report `below_cost`, `below_cost_from` with the date, and `vendor_changed`.
+`check_rate_card.py` SHALL compare, for every rate card model and each day from today to 30 days later, the vendor price from models.dev v2 with the row in effect that day, and SHALL report `below_cost`, `below_cost_soon` with its date, and `vendor_changed`.
 
 #### Scenario: A known increase
 - **WHEN** on 2026-12-05 models.dev v2 has Gemini 3.8 Flash at $1.50 from 2027-01-01 and the rate card has no row for that date
-- **THEN** the report lists `below_cost_from` 2027-01-01 for Gemini 3.8 Flash
+- **THEN** the report lists `below_cost_soon` dated 2027-01-01 for Gemini 3.8 Flash
 
 #### Scenario: Nothing to report
 - **WHEN** every row is at or above vendor price times 1.05 for the next 30 days and every `vendor_rates` equals the vendor price

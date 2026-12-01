@@ -10,7 +10,7 @@ The `sync-model-catalog` skill SHALL have a daily section that a session starts 
 
 ### Requirement: Fixed steps run as scripts
 
-The daily run SHALL run `generate_catalog.py`, `audit_provider_models.py`, `check_harness_versions.py`, `check_rate_card.py` and `model_run_check.py` for the fixed steps, and SHALL use judgment only to write descriptions and 1 to 5 ratings and to place a model family the tier table does not know.
+The daily run SHALL run `generate_pi_catalog.py`, `audit_provider_models.py`, `check_harness_versions.py`, `check_rate_card.py` and `check_model_runs.py` for the fixed steps, and SHALL use judgment only to write descriptions and 1 to 5 ratings and to place a model family the tier table does not know.
 
 #### Scenario: Two runs on the same inputs
 - **WHEN** two runs read the same npm versions, price sources and provider lists
@@ -42,7 +42,7 @@ When a model that the rules recommend needs a newer Pi, Claude adapter or Codex 
 
 ### Requirement: The real-run check runs on a dev stack for changed models
 
-The daily run SHALL deploy its branch to a local dev stack and run `model_run_check.py` for each added or newly recommended model, on each harness that offers it and each route that serves it.
+The daily run SHALL deploy its branch to a local dev stack and run `check_model_runs.py` for each added or newly recommended model, on each harness that offers it and each route that serves it.
 
 #### Scenario: A new builtin Gemini model
 - **WHEN** the run adds a Gemini model that is also in `AGENTA_MODELS`
@@ -61,7 +61,7 @@ The daily run SHALL keep at most one open catalog pull request against the newes
 - **THEN** the run merges the release branch into that branch, pushes new commits, and opens no second catalog pull request
 
 #### Scenario: A billing gap
-- **WHEN** the cost check reports `below_cost_from` 2027-01-01
+- **WHEN** the cost check reports `below_cost_soon` dated 2027-01-01
 - **THEN** the run opens a rate card pull request with the new row, the vendor price, the test amounts and the docs table
 
 ### Requirement: Nothing changed means no pull request
@@ -72,13 +72,21 @@ When the generated files are equal, the rules propose no change, no harness upda
 - **WHEN** nothing changed
 - **THEN** no branch is pushed, `report.json` has `outcome` `no_change`, and `state.json` records the run
 
+### Requirement: Installed Pi price differences are reported, not overridden
+
+The daily report SHALL list one row per model that the installed Pi carries at a base price different from the catalog, and the run SHALL NOT change the runner to override Pi's price.
+
+#### Scenario: Gemini 4 Argon on Pi 1.5.2
+- **WHEN** the installed Pi prices Gemini 4 Argon input at $2 and the catalog at $4
+- **THEN** `report.json` `installed_pi_price_differences` has a row for `gemini/gemini-4-argon` with both prices, and `report.md` shows it
+
 ### Requirement: The report and state are machine readable
 
 Each run SHALL write `runs/<date>/report.md` and `runs/<date>/report.json` in the documented shape, and SHALL update `state.json` with the run, the open pull requests, the harness versions seen and the open owner items.
 
 #### Scenario: The orchestrator reads a run
 - **WHEN** the orchestrator reads `state.json` after a run
-- **THEN** `last_run.report` points to that day's report, and `last_run.outcome` is one of `no_change`, `pr_opened`, `pr_updated` or `failed`
+- **THEN** `last_run.report` points to that day's report, and `last_run.outcome` is one of `no_change`, `pr_opened`, `pr_updated` or `error`
 
 #### Scenario: An item is reported once
 - **WHEN** a key without credit was reported yesterday and is still without credit

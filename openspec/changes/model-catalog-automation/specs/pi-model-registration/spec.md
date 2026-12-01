@@ -18,7 +18,7 @@ One generator SHALL build `pi_models.generated.json` and `services/runner/config
 
 ### Requirement: No hand-written model entries
 
-The catalog SHALL hold no curated `additions`, and the runner SHALL hold no hand table of models newer than Pi.
+The catalog SHALL hold no curated `additions`, and the runner SHALL hold no hand table of models newer than Pi. A model not yet in Pi's npm release cannot be offered on the Pi harness until Pi releases it, which the research measured as a few days.
 
 #### Scenario: The removed lists
 - **WHEN** A2 is merged
@@ -36,9 +36,9 @@ A runner unit test SHALL fail when an SDK catalog entry and its runner file entr
 - **WHEN** the runner file's `cost.input` for `google/gemini-4-argon` is 2 and the SDK price is 4
 - **THEN** the test fails
 
-### Requirement: A built-in provider run gets the full catalog entry
+### Requirement: A model the installed Pi lacks gets its full runner file entry
 
-For a Pi run whose model is in the runner file under a Pi built-in provider, the runner SHALL write that entry to `models.json` under the Pi provider id, whether or not the installed Pi has the model, when the installed Pi speaks the entry's `api`.
+For a Pi run whose model the installed Pi lacks and the runner file lists under a Pi built-in provider, the runner SHALL write that entry, with price, context window, max output tokens, reasoning, input types, `compat` and `thinkingLevelMap`, to `models.json` under the Pi provider id.
 
 #### Scenario: A Gemini model on the direct route
 - **WHEN** a Pi run asks for `gemini/gemini-4-neon` with a Gemini key in the runner environment
@@ -46,7 +46,7 @@ For a Pi run whose model is in the runner file under a Pi built-in provider, the
 
 #### Scenario: A model the installed Pi already has
 - **WHEN** a Pi run asks for `openai/gpt-6-luna`, which the installed Pi carries
-- **THEN** `models.json` holds the runner file's `openai` entry for `gpt-6-luna`
+- **THEN** the runner writes no entry for it, and Pi uses its own definition
 
 #### Scenario: A model with no runner entry
 - **WHEN** a Pi run asks for `openrouter/deepseek/deepseek-v4-flash:nitro`, which the runner file does not list
@@ -54,7 +54,7 @@ For a Pi run whose model is in the runner file under a Pi built-in provider, the
 
 ### Requirement: An entry the installed Pi cannot speak is refused
 
-When the runner file's entry uses an `api` that no built-in model of the installed Pi uses, the runner SHALL write no entry when the installed Pi has the model, and SHALL stop the run with an error naming the Pi version that lists the model when it does not.
+When the installed Pi lacks the model and the runner file's entry uses an `api` that no model the installed Pi bundles uses, the runner SHALL stop the run with an error naming the model and the Pi version that lists it.
 
 #### Scenario: A new API dialect
 - **WHEN** the runner file lists a model with `api` `openai-decisions` and the installed Pi has no model on that API and lacks the model
@@ -62,7 +62,7 @@ When the runner file's entry uses an `api` that no built-in model of the install
 
 ### Requirement: Custom-provider and gateway routes get catalog facts
 
-When the runner writes a custom provider for a Pi run, the model entry SHALL carry the runner file's facts for that model, found under `google` for a Gemini-protocol gateway route and under the model's provider prefix otherwise.
+When the runner writes a custom provider for a Pi run, the model entry SHALL carry the runner file entry's facts for that model, found under `google` for a Gemini-protocol gateway route and under the model's provider prefix otherwise.
 
 #### Scenario: A builtin Gemini model
 - **WHEN** a Pi run uses the builtin connection for `google/gemini-4-neon` with `protocol` `gemini`
