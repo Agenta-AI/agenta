@@ -123,8 +123,8 @@ them; Codex was cheap because it fails only the permission-vocabulary one.
 
 - One worktree per harness with its own deployment. Ports: pick a free Traefik/
   Postgres pair (`deploy-worktree-testing` skill has the table), unique compose
-  project name. Fresh-worktree gotchas so far: `chmod -R o+w web/ee/public
-  web/oss/public` before the web container will boot; the repo gitignore is
+  project name. Fresh-worktree gotchas so far: `chmod -R o+w web/mobile/public`
+  before the web container will boot; the repo gitignore is
   allowlist-style for `.env*` so worktree `.env` files are safe for keys.
 - Bootstrap through the UI as the first act (signup, project, API key into the
   worktree `.env`): it doubles as a smoke test of main and catches UI regressions

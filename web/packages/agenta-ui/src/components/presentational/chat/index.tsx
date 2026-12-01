@@ -138,12 +138,16 @@ export const ChatBubbleAvatar = ({icon, className}: {icon: ReactNode; className?
  *     <div className={turnToolbarRevealClass}>…actions…</div>
  * </div>
  * ```
+ *
+ * A control inside the row that needs it to stay (an open popover whose content is portaled out
+ * of the row) sets `data-turn-toolbar-hold` on one of its elements.
  */
 export const turnToolbarRevealClass =
     "opacity-0 transition-opacity duration-150 pointer-events-none " +
     "group-hover:opacity-100 group-hover:pointer-events-auto " +
     "focus-within:opacity-100 focus-within:pointer-events-auto " +
-    "pointer-coarse:opacity-100 pointer-coarse:pointer-events-auto"
+    "pointer-coarse:opacity-100 pointer-coarse:pointer-events-auto " +
+    "has-[[data-turn-toolbar-hold]]:opacity-100 has-[[data-turn-toolbar-hold]]:pointer-events-auto"
 
 /**
  * The toolbar's own position: a bare row in the reserved lane, so a turn's meta reads as one quiet
@@ -170,24 +174,36 @@ export const ChatActionIconButton = ({
     icon,
     onClick,
     tooltip = true,
+    pressed,
+    tooltipText,
+    disabled,
 }: {
     label: string
     icon: ReactNode
     onClick: () => void
     /** Drop the hover tooltip where the icon already says it. `label` still names the button. */
     tooltip?: boolean
+    /** A toggle's state: set, the button reads as on (`aria-pressed`, full text color). */
+    pressed?: boolean
+    /** What the tooltip shows instead of `label`. */
+    tooltipText?: string
+    disabled?: boolean
 }) => {
     const button = (
         <button
             type="button"
             aria-label={label}
+            aria-pressed={pressed}
             onClick={onClick}
+            disabled={disabled}
             className={cn(
                 // control-xs (24px) on every screen (SIZE-01). `p-0` is load-bearing: the UA sheet
                 // gives a button side padding that squashes the glyph.
                 "flex size-control-xs shrink-0 cursor-pointer items-center justify-center rounded-control-sm border-0 p-0",
                 "bg-transparent text-muted-foreground transition-colors",
                 "hover:bg-accent hover:text-foreground",
+                pressed && "text-foreground",
+                "disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground",
             )}
         >
             {icon}
@@ -198,7 +214,9 @@ export const ChatActionIconButton = ({
         <TooltipProvider delayDuration={300}>
             <Tooltip>
                 <TooltipTrigger asChild>{button}</TooltipTrigger>
-                <TooltipContent className="max-w-64">{label}</TooltipContent>
+                <TooltipContent className="max-w-64 break-words">
+                    {tooltipText || label}
+                </TooltipContent>
             </Tooltip>
         </TooltipProvider>
     )

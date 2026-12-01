@@ -3,6 +3,8 @@
 
 const DOCS_ORIGIN = "https://agenta.ai/docs"
 const VERSION_TAG = /^v\d+\.\d+\.\d+$/
+// The app compares the parts of a patch version as text, so a patch must be written plainly.
+const PLAIN_VERSION = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 const SECURITY_TAG = "security"
 /** The covers the What's new dialog can draw. A demo video wins over a cover. */
 export const RELEASE_COVERS = ["builder", "models", "channels"]
@@ -51,14 +53,74 @@ export const parseFrontmatter = (source, file) => {
     return data
 }
 
-const parseItems = (value, key, file) => {
+// The same rule as `isLaterPatch` in src/releases/feed.ts: same major and minor, higher patch.
+const isLaterPatch = (value, version) => {
+    if (typeof value !== "string" || !PLAIN_VERSION.test(value)) return false
+    const [x, y] = [value, version].map((tag) => tag.slice(1).split(".").map(Number))
+    return x[0] === y[0] && x[1] === y[1] && x[2] > y[2]
+}
+
+/** Newest first. Every value must be a later patch of the entry's version. */
+const parsePatches = (value, version, file) => {
+    if (value === undefined) return []
+    if (!Array.isArray(value) || !value.every((patch) => isLaterPatch(patch, version)))
+        throw new Error(
+            `${file}: patches must list later patches of ${version}, written like v0.132.1`,
+        )
+    return sortPatches(value)
+}
+
+/** Newest first, without duplicates. */
+export const sortPatches = (patches) =>
+    [...new Set(patches)].sort((a, b) => Number(b.split(".")[2]) - Number(a.split(".")[2]))
+
+const parseItems = (value, key, file, patches) => {
     if (value === undefined) return []
     if (!Array.isArray(value)) throw new Error(`${file}: ${key} must be a list`)
     return value.map((entry) => {
         if (typeof entry?.area !== "string" || typeof entry?.text !== "string")
             throw new Error(`${file}: every ${key} item needs an area and a text`)
-        return {area: entry.area, text: checkHttpsOnly(entry.text, `${file}: ${key}`)}
+        if (entry.since !== undefined && !patches.includes(entry.since))
+            throw new Error(`${file}: every since in ${key} must be listed in patches`)
+        return {
+            area: entry.area,
+            text: checkHttpsOnly(entry.text, `${file}: ${key}`),
+            ...(entry.since ? {since: entry.since} : {}),
+        }
     })
+}
+
+// Instances drop a release with a longer list (`MAX_LIST_LENGTH` in src/releases/feed.ts).
+const MAX_LIST_LENGTH = 50
+
+/**
+ * Fails on rules that span entries: a patch that is the version tag of another entry (a
+ * security fix has its own entry), a patch listed by more than one entry, and a merged list
+ * longer than instances accept. Each entry carries its `file` name.
+ */
+export const checkReleases = (releases, entries) => {
+    const listedBy = new Map()
+    for (const entry of entries)
+        for (const patch of entry.patches) {
+            if (listedBy.has(patch))
+                throw new Error(
+                    `${entry.file}: ${patch} is already listed by ${listedBy.get(patch)}`,
+                )
+            listedBy.set(patch, entry.file)
+        }
+    const ids = new Set(releases.map((release) => release.id))
+    for (const release of releases) {
+        const where = entries
+            .filter((entry) => entry.version === release.id)
+            .map((entry) => entry.file)
+            .join(", ")
+        const tagged = (release.patches ?? []).find((patch) => ids.has(patch))
+        if (tagged)
+            throw new Error(`${where}: ${tagged} has its own entry, so it cannot be a patch`)
+        for (const key of ["features", "improvements", "fixes", "patches"])
+            if ((release[key]?.length ?? 0) > MAX_LIST_LENGTH)
+                throw new Error(`${where}: ${release.id} has more than 50 ${key}`)
+    }
 }
 
 // Instances show only https links and images; fail here so the feed never carries another one.
@@ -120,6 +182,7 @@ export const parseEntry = (source, name) => {
         /cloudflarestream\.com\/([0-9a-f]{32})\//.exec(source)
     const cover = parseCover(data.cover, name)
     const upgradeNotesLink = parseUpgradeNotes(data.upgrade_notes, name)
+    const patches = parsePatches(data.patches, version, name)
     return {
         version,
         securityFix: tags.includes(SECURITY_TAG),
@@ -132,7 +195,8 @@ export const parseEntry = (source, name) => {
             link: `${DOCS_ORIGIN}/changelog/${data.slug}`,
             ...(stream ? {streamVideoId: stream[1]} : cover ? {cover} : {}),
         },
-        improvements: parseItems(data.improvements, "improvements", name),
-        fixes: parseItems(data.fixes, "fixes", name),
+        improvements: parseItems(data.improvements, "improvements", name, patches),
+        fixes: parseItems(data.fixes, "fixes", name, patches),
+        patches,
     }
 }

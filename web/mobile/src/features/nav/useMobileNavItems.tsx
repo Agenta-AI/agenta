@@ -18,6 +18,7 @@ import {
     sidebarSessionGroupsAtomFamily,
     loadMoreSidebarSessionsAtomFamily,
     notInstalledReleasesAtom,
+    notInstalledVersionsAtom,
     releaseListAtom,
     sidebarSessionPageCountAtomFamily,
     sidebarSessionsNeedNextPageAtomFamily,
@@ -80,7 +81,7 @@ import {AgentsNavAction} from "./AgentsNavAction"
 import {AgentsQuickPanel} from "./AgentsQuickPanel"
 import {developerNavSlots} from "./developerNavSlots"
 import {useSyncLocalSessionRefs} from "./localSessionRefs"
-import {sessionMarkOf, sessionStatusMark, withStatusMark} from "./sessionStatusMark"
+import {sessionMarkOf, sessionStatusMark} from "./sessionStatusMark"
 import {SupportActions} from "./SupportActions"
 
 /** Outside React: the row-level labels the entity registry builds at call time. */
@@ -140,9 +141,6 @@ export const mobileSessionsEntity = defineSidebarEntity<SessionSidebarRef>(
                 ? {
                       link: `${projectURL}/builder`,
                       label: tBuilderPage("builder.page.newChat"),
-                      // After "Back" on a new chat the link goes nowhere new, so the click itself
-                      // brings the builder sidebar back, as "Builder" does.
-                      onClick: showBuilderSidebar,
                   }
                 : group.agentId
                   ? {
@@ -154,9 +152,7 @@ export const mobileSessionsEntity = defineSidebarEntity<SessionSidebarRef>(
                         },
                     }
                   : undefined,
-        // The open button shows that agent's sidebar in place of this one; the page stays. The
-        // builder sidebar lives on the builder page, so the builder's button opens that page, as
-        // "Builder" above does. The glyph mirrors the agent sidebar's fold button, which comes back.
+        // Expand in place, or open Builder first when its page is not showing.
         groupEnter: (group, projectURL) => {
             const agentId = group.agentId
             if (!agentId) return undefined
@@ -180,7 +176,7 @@ export const mobileSessionsEntity = defineSidebarEntity<SessionSidebarRef>(
 
 /**
  * Wraps a rail session row with its verbs (the kebab and the right-click menu, rename in place).
- * The main sidebar and the agent sidebar both use it, so a row behaves the same in each.
+ * The main, agent, and Builder sidebars use the same verbs.
  */
 export const useRailSessionRowWrapper = (projectURL: string) => {
     // Resolved ONCE for the rail, not once per row: the verbs do not differ by session.
@@ -202,11 +198,14 @@ export const useRailSessionRowWrapper = (projectURL: string) => {
         [openShare, projectURL],
     )
     // "Copy share link" in the rail too (approved session row menu, QA D7): the session's own
-    // page, with the app's `/m` prefix.
+    // page, with the app's `/m` prefix. A Builder chat links to its Builder page, as the chat's
+    // own header menu does.
     const router = useRouter()
     const sharePathFor = useCallback(
-        ({sessionId}: SessionActionTarget) =>
-            `${router.basePath}${sessionRoutePath(projectURL, sessionId)}`,
+        ({sessionId, appId}: SessionActionTarget) =>
+            isBuilderAgent(appId)
+                ? `${router.basePath}${projectURL}${builderChatPath(sessionId)}`
+                : `${router.basePath}${sessionRoutePath(projectURL, sessionId)}`,
         [projectURL, router.basePath],
     )
     const chrome = useSessionRowChrome(
@@ -263,14 +262,10 @@ export const useMobileNavItems = (projectURL: string): MobileNavItems => {
     const developerMode = useAtomValue(betaDeveloperModeActiveAtom)
     const wrapSession = useRailSessionRowWrapper(projectURL)
     const wrapSessionRow = useCallback(
-        // A builder chat gets no row menu, as in the builder sidebar: its verbs (share link,
-        // leave on archive) know only the session page.
         (ref: SidebarEntityRef, node: ReactNode) => {
             const session = ref as SessionSidebarRef
             const status = sessionStatusMark(sessionMarkOf(session))
-            return isBuilderAgent(session.agentId)
-                ? withStatusMark(node, status)
-                : wrapSession(session, node, status)
+            return wrapSession(session, node, status)
         },
         [wrapSession],
     )
@@ -294,8 +289,7 @@ export const useMobileNavItems = (projectURL: string): MobileNavItems => {
                 title: tBuilder("builder.page.builder"),
                 icon: createElement(SparkleIcon, {size: 16}),
                 link: `${projectURL}/builder`,
-                // After "Back" on a new chat the link goes nowhere new, so the click itself
-                // brings the builder sidebar back.
+                // Builder opens with its own sidebar, also when the link goes nowhere new.
                 onClick: showBuilderSidebar,
             },
             {
@@ -444,15 +438,18 @@ export const useMobileHelpItem = ({
     const openWhatsNew = useSetAtom(whatsNewAtom)
     const releases = useAtomValue(releaseListAtom)
     const notInstalled = useAtomValue(notInstalledReleasesAtom)
+    const notInstalledVersions = useAtomValue(notInstalledVersionsAtom)
     const size = useAtomValue(updateSizeAtom)
     const {notices, dismiss: dismissReleaseNotice} = useReleaseNotices()
 
     return useMemo(() => {
-        const newest = notInstalled[0]
+        const newest = notInstalledVersions[0]
+        // A newer patch alone shows the update row but no dot.
+        const dot = size === "minor" || size === "security" ? size : null
         const help = buildHelpDocsNavItem({
             icons: {
                 help:
-                    newest && size
+                    newest && dot
                         ? createElement(
                               "span",
                               {
@@ -461,8 +458,8 @@ export const useMobileHelpItem = ({
                               },
                               createElement(QuestionIcon, {size: 16}),
                               createElement("span", {
-                                  "data-update-size": size,
-                                  className: `absolute -right-0.5 -top-0.5 size-1.5 rounded-round ${UPDATE_SIZE_COLOR[size].bg}`,
+                                  "data-update-size": dot,
+                                  className: `absolute -right-0.5 -top-0.5 size-1.5 rounded-round ${UPDATE_SIZE_COLOR[dot].bg}`,
                               }),
                           )
                         : createElement(QuestionIcon, {size: 16}),
@@ -487,9 +484,10 @@ export const useMobileHelpItem = ({
                     {
                         whatsNew: t("navigation.items.whatsNew"),
                         viewAll: t("navigation.items.viewAllReleases"),
-                        update: newest && size ? t(UPDATE_LABEL[size], {version: newest.id}) : "",
+                        update:
+                            newest && size ? t(UPDATE_LABEL[size], {version: newest.version}) : "",
                         releasesBehind: t("navigation.items.releasesBehind", {
-                            count: notInstalled.length,
+                            count: notInstalledVersions.length,
                         }),
                         notInstalled: t("navigation.items.notInstalled"),
                         securityFix: t("navigation.items.securityFix"),
@@ -497,6 +495,7 @@ export const useMobileHelpItem = ({
                     {
                         releases,
                         notInstalled,
+                        notInstalledVersions,
                         notices,
                         updateSize: size,
                         // The dialog shows what the update brings, then how to install it.
@@ -533,6 +532,7 @@ export const useMobileHelpItem = ({
     }, [
         dismissReleaseNotice,
         notInstalled,
+        notInstalledVersions,
         notices,
         onOpenShortcuts,
         openWhatsNew,

@@ -3,7 +3,7 @@ import {readdirSync, readFileSync, writeFileSync} from "node:fs"
 import {dirname, join, resolve} from "node:path"
 import {fileURLToPath} from "node:url"
 
-import {parseEntry} from "./parse-entry.mjs"
+import {checkReleases, parseEntry, sortPatches} from "./parse-entry.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const ENTRIES_DIR = resolve(here, "../../../../docs/blog/entries")
@@ -21,7 +21,10 @@ const compareSemverDesc = (a, b) => {
 
 const entries = readdirSync(ENTRIES_DIR)
     .filter((name) => name.endsWith(".mdx"))
-    .map((name) => parseEntry(readFileSync(join(ENTRIES_DIR, name), "utf8"), name))
+    .map((name) => {
+        const entry = parseEntry(readFileSync(join(ENTRIES_DIR, name), "utf8"), name)
+        return entry && {...entry, file: name}
+    })
     .filter(Boolean)
 
 const byVersion = new Map()
@@ -36,12 +39,14 @@ const allReleases = [...byVersion.entries()]
         group.sort(
             (a, b) => b.date.localeCompare(a.date) || a.feature.id.localeCompare(b.feature.id),
         )
+        const patches = sortPatches(group.flatMap((entry) => entry.patches))
         return {
             id,
             date: group[0].date,
             features: group.map((entry) => entry.feature),
             improvements: group.flatMap((entry) => entry.improvements),
             fixes: group.flatMap((entry) => entry.fixes),
+            ...(patches.length > 0 ? {patches} : {}),
             ...(group.some((entry) => entry.securityFix) ? {securityFix: true} : {}),
             ...(group.find((entry) => entry.upgradeNotesLink)
                 ? {upgradeNotesLink: group.find((entry) => entry.upgradeNotesLink).upgradeNotesLink}
@@ -49,6 +54,7 @@ const allReleases = [...byVersion.entries()]
         }
     })
     .sort((a, b) => b.date.localeCompare(a.date) || compareSemverDesc(a.id, b.id))
+checkReleases(allReleases, entries)
 
 const releases = allReleases.slice(0, KEEP_VERSIONS)
 // An instance far behind must still hear about the newest security fix.

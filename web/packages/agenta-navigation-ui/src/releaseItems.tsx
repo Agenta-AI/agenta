@@ -4,6 +4,7 @@ import {
     ALL_RELEASES_LINK,
     RELEASES,
     UPGRADE_GUIDE_LINK,
+    type NewerVersion,
     type Notice,
     type Release,
     type SidebarConfig,
@@ -84,15 +85,17 @@ export interface ReleaseNavLabels {
 export interface ReleaseNavOptions {
     /** The bundled list merged with the release feed. Defaults to the bundled list. */
     releases?: Release[]
-    /** Releases newer than the running version that the reader can install. */
+    /** Releases newer than the running version that the reader can install; tags their rows. */
     notInstalled?: Release[]
+    /** Versions newer than the running version (patches included), newest first; the update row names the first. */
+    notInstalledVersions?: NewerVersion[]
     /** Feed notices that already passed their filters. */
     notices?: Notice[]
     /** Opens a notice. Without it, a notice row is a plain link. */
     onOpenNotice?: (notice: Notice) => void
     /** The size of the newest missing update; colors the update row's arrow. */
     updateSize?: UpdateSize | null
-    /** Opens the newest missing release. Without it, the update row links to the upgrade guide. */
+    /** Opens the release that covers the newest version. Without it, the update row links to the upgrade guide. */
     onOpenUpdate?: (release: Release) => void
 }
 
@@ -110,6 +113,7 @@ export const buildReleaseNavItems = (
     {
         releases = RELEASES,
         notInstalled = [],
+        notInstalledVersions = [],
         notices = [],
         onOpenNotice,
         updateSize,
@@ -117,7 +121,7 @@ export const buildReleaseNavItems = (
     }: ReleaseNavOptions = {},
 ): SidebarConfig[] => {
     const newer = new Set(notInstalled.map((release) => release.id))
-    const newest = notInstalled[0]
+    const newest = notInstalledVersions[0]
     return [
         {key: "releases-heading", title: labels.whatsNew, isGroupLabel: true},
         ...notices.map((notice) => ({
@@ -140,7 +144,7 @@ export const buildReleaseNavItems = (
                       key: "update-available",
                       title: labels.update,
                       ...(onOpenUpdate
-                          ? {onClick: () => onOpenUpdate(newest)}
+                          ? {onClick: () => onOpenUpdate(newest.release)}
                           : {link: UPGRADE_GUIDE_LINK}),
                       icon: (
                           <ArrowCircleUpIcon

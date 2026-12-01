@@ -1,11 +1,17 @@
 """The producer of child updates (design D5).
 
 For each turn-ended signal it checks whether the execution is a turn that a calling
-session sent into a child session, and if so it writes one `child_update` input into the
-calling session: the marked text of D33 plus the structured part `child_update`. When the
+session sent, with `start_session` or `send_session_message`, and if so it writes one
+`child_update` input into that calling session: the marked text of D33 plus the structured part `child_update`. When the
 turn ended, it also writes the result file of D8 into the calling session's working
 folder. It works inside the signal's `project_id` only, and it takes the update's authority from server-owned rows
 only.
+
+The calling session is the origin id of the input row that started the turn, written by
+the session write handler from the run credential. It is not the target's
+`calling_session` record: a session that another session started can get a message
+from a third session, and that turn reports to the third session, while the record
+keeps naming the session that started it.
 """
 
 import asyncio
@@ -161,13 +167,12 @@ class SessionChildUpdatesService:
             execution_id=execution_id,
         )
 
-        # 1. Only a turn that a calling session sent into a child session reports.
+        # 1. Only a turn that a calling session sent reports, to that calling session.
         child = await self._streams.get_by_session_id_including_archived(
             project_id=project_id, session_id=session_id
         )
-        if child is None or child.calling_session is None:
+        if child is None:
             return None
-        calling_session_id = child.calling_session.id
 
         chain, child_input = await self._turn_executions(
             project_id=project_id,
@@ -184,12 +189,15 @@ class SessionChildUpdatesService:
             # A person's turn in the child (an idle send writes no row; a queued one has
             # origin `web`), or a turn that a child update started: no report.
             return None
+        calling_session_id = envelope.context.origin_id
         if (
-            envelope.context.origin_id != calling_session_id
+            not calling_session_id
+            or calling_session_id == session_id
             or envelope.authority.project_id != project_id
         ):
             log.warning(
-                "[CHILD-UPDATES] child input names another calling session or project",
+                "[CHILD-UPDATES] child input names no other calling session, or "
+                "another project",
                 **context,
             )
             return None

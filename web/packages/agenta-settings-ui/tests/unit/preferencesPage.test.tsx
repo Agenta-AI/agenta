@@ -2,7 +2,6 @@
 import React, {act} from "react"
 
 import {activeUserIdAtom, navSimplifiedOverrideAtom} from "@agenta/shared/state"
-import {CLASSIC_MODE_COOKIE, decideMobileGate} from "@agenta/shared/utils/mobileGate"
 import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
@@ -84,7 +83,7 @@ describe("PreferencesPage", () => {
         expect(structure()).toEqual([
             {
                 title: "Feature flags",
-                rows: ["Developer mode", "Use classic app (will be deprecated)"],
+                rows: ["Developer mode"],
             },
             {
                 title: "Debugging",
@@ -134,84 +133,16 @@ describe("PreferencesPage", () => {
     })
 })
 
-describe("the classic app switch on the desktop", () => {
-    const CLASSIC_APP = "Use classic app (will be deprecated)"
-    const replace = vi.fn()
-    const classicAppSwitch = () =>
-        host.querySelector<HTMLButtonElement>(`[role=switch][aria-label="${CLASSIC_APP}"]`)
-    const readGateCookie = () =>
-        document.cookie
-            .split("; ")
-            .find((entry) => entry.startsWith(`${CLASSIC_MODE_COOKIE}=`))
-            ?.slice(CLASSIC_MODE_COOKIE.length + 1)
-
-    beforeEach(() => {
-        vi.stubGlobal("location", {
-            ...window.location,
-            pathname: "/w/ws1/p/p1/settings",
-            search: "?tab=preferences",
-            replace,
-        })
-    })
-
-    afterEach(() => {
-        vi.unstubAllGlobals()
-        replace.mockReset()
-        document.cookie = `${CLASSIC_MODE_COOKIE}=; path=/; max-age=0`
-    })
-
-    it("replaces the old beta developer mode switch and is off by default", () => {
+describe("the removed switches", () => {
+    it("shows neither the classic app switch nor the old beta switch", () => {
         localStorage.setItem("agenta:settings:u1:beta-developer-mode", "true")
-        renderBound({developerMode: true})
-        expect(
-            host.querySelector('[role=switch][aria-label="Use new beta developer mode"]'),
-        ).toBeNull()
-        expect(classicAppSwitch()!.getAttribute("aria-checked")).toBe("false")
-        expect(host.textContent).toContain(
-            "Developer mode opens the classic app instead of the Developer section.",
-        )
-    })
-
-    it("shows only while Developer Mode is on", () => {
-        renderBound({developerMode: false})
-        expect(classicAppSwitch()).toBeNull()
-
-        const developerMode = host.querySelector<HTMLButtonElement>(
-            '[role=switch][aria-label="Developer mode"]',
-        )!
-        act(() => developerMode.click())
-        expect(classicAppSwitch()).not.toBeNull()
-        expect(replace).not.toHaveBeenCalled()
-    })
-
-    it("turning it on keeps the user here with Developer Mode on as a choice", () => {
-        renderBound({developerMode: true})
-        act(() => classicAppSwitch()!.click())
-        expect(replace).not.toHaveBeenCalled()
-        expect(localStorage.getItem("agenta:onboarding:u1:nav-simplified-override")).toBe("false")
-        expect(localStorage.getItem("agenta:settings:u1:classic-app")).toBe("true")
-    })
-
-    it("turning it off sends the user to /m and clears the cookie, so /m does not send them back", () => {
-        document.cookie = `${CLASSIC_MODE_COOKIE}=1; path=/`
         localStorage.setItem("agenta:settings:u1:classic-app", "true")
         renderBound({developerMode: true})
-        act(() => classicAppSwitch()!.click())
-
-        expect(localStorage.getItem("agenta:settings:u1:classic-app")).toBe("false")
-        expect(readGateCookie()).toBeUndefined()
-        const target: string = replace.mock.calls[0][0]
-        expect(target.startsWith("/m/")).toBe(true)
-        // What /m's proxy decides on arrival, with the cookie as it stands now.
-        const url = new URL(target, "http://localhost")
-        expect(
-            decideMobileGate({
-                pathname: url.pathname.replace(/^\/m(?=\/)/, ""),
-                search: url.search,
-                method: "GET",
-                header: (name) => (name === "sec-fetch-dest" ? "document" : null),
-                cookie: (name) => (name === CLASSIC_MODE_COOKIE ? readGateCookie() : undefined),
-            }),
-        ).toEqual({kind: "pass"})
+        for (const label of [
+            "Use classic app (will be deprecated)",
+            "Use new beta developer mode",
+        ]) {
+            expect(host.querySelector(`[role=switch][aria-label="${label}"]`)).toBeNull()
+        }
     })
 })

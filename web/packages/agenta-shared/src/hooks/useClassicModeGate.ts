@@ -10,7 +10,6 @@ import {useAtomValue} from "jotai"
 import {
     advancedNavHiddenAtom,
     betaDeveloperModeActiveAtom,
-    classicAppFlagAtom,
     readSettledAdvancedNavHidden,
     readSettledBetaDeveloperModeCookie,
     readSettledClassicModeCookie,
@@ -89,7 +88,6 @@ const useSettledAdvancedNavHidden = (): boolean | null => {
 export const useClassicModeCookieSync = () => {
     useAtomValue(activeUserIdAtom)
     useAtomValue(advancedNavHiddenAtom)
-    useAtomValue(classicAppFlagAtom)
     const user = useAtomValue(userAtom)
     // A primitive, so the effect still runs only when the answer actually changes.
     const value = readSettledClassicModeCookie(user)

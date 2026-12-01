@@ -53,8 +53,13 @@ export const LINKS: Array<{ label: string; href: string; note: string }> = [
   { label: "Website", href: SITE_URL, note: "the marketing site" },
   {
     label: "Documentation",
-    href: "https://docs.agenta.ai",
+    href: "https://agenta.ai/docs",
     note: "guides and API reference",
+  },
+  {
+    label: "Documentation for AI agents",
+    href: "https://agenta.ai/docs/llms.txt",
+    note: "an index of every docs page as Markdown, plus full-text files by section",
   },
   {
     label: "Templates",
@@ -63,7 +68,7 @@ export const LINKS: Array<{ label: string; href: string; note: string }> = [
   },
   {
     label: "Self-hosting",
-    href: "https://docs.agenta.ai/self-host/quick-start",
+    href: "https://agenta.ai/docs/self-host/quick-start",
     note: "run Agenta on your own infrastructure",
   },
   {
@@ -113,7 +118,7 @@ export const HOW_TO_CALL: string[] = [
   "Authenticate with `Authorization: ApiKey $AGENTA_API_KEY`. A key is scoped to one project, so no project_id parameter is needed.",
   `Full machine-readable surface: ${SITE_URL}/openapi.json (OpenAPI 3.1).`,
   "Python SDK: `pip install agenta`.",
-  `Endpoint reference and guides: ${SITE_URL}/api and https://docs.agenta.ai.`,
+  `Endpoint reference and guides: ${SITE_URL}/api and https://agenta.ai/docs/llms-api.txt (one line per endpoint, each linking a Markdown page with its fields).`,
 ];
 
 /**

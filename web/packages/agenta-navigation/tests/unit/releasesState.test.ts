@@ -3,7 +3,7 @@ import {beforeEach, describe, expect, it, vi} from "vitest"
 
 const billing = vi.hoisted(() => ({enabled: false}))
 const method = vi.hoisted(() => ({value: "compose" as unknown}))
-const feed = vi.hoisted(() => ({empty: false}))
+const feed = vi.hoisted(() => ({empty: false, patch: false}))
 
 vi.mock("@agenta/shared/api", () => ({
     axios: {get: vi.fn()},
@@ -15,7 +15,9 @@ vi.mock("jotai-tanstack-query", () => ({
     atomWithQuery: () =>
         atom({
             data: {
-                version: "v0.1.0",
+                get version() {
+                    return feed.patch ? "v999.0.0" : "v0.1.0"
+                },
                 get deployment_method() {
                     return method.value
                 },
@@ -31,7 +33,12 @@ vi.mock("jotai-tanstack-query", () => ({
                         ],
                         improvements: [],
                         fixes: [],
-                        securityFix: true,
+                        get securityFix() {
+                            return feed.patch ? undefined : true
+                        },
+                        get patches() {
+                            return feed.patch ? ["v999.0.1"] : undefined
+                        },
                     },
                 ],
                 notices: [],
@@ -41,6 +48,7 @@ vi.mock("jotai-tanstack-query", () => ({
 
 const {
     notInstalledReleasesAtom,
+    notInstalledVersionsAtom,
     releaseListAtom,
     securityReleaseAtom,
     updateSizeAtom,
@@ -52,6 +60,7 @@ describe("upgrade signals", () => {
         billing.enabled = false
         method.value = "compose"
         feed.empty = false
+        feed.patch = false
     })
 
     it("lists the newer release and its security fix on a self-hosted instance", () => {
@@ -60,6 +69,22 @@ describe("upgrade signals", () => {
         expect(store.get(securityReleaseAtom)?.id).toBe("v999.0.0")
         expect(store.get(updateSizeAtom)).toBe("security")
         expect(store.get(upgradeMethodAtom)).toBe("compose")
+    })
+
+    it("lists a patch of the running minor on a self-hosted instance", () => {
+        feed.patch = true
+        const store = createStore()
+        const versions = store.get(notInstalledVersionsAtom)
+        expect(versions.map(({version}) => version)).toEqual(["v999.0.1"])
+        expect(versions[0]?.release.id).toBe("v999.0.0")
+        expect(store.get(notInstalledReleasesAtom)).toEqual([])
+        expect(store.get(updateSizeAtom)).toBe("patch")
+    })
+
+    it("lists a patch on cloud nowhere", () => {
+        feed.patch = true
+        billing.enabled = true
+        expect(createStore().get(notInstalledVersionsAtom)).toEqual([])
     })
 
     it.each([
@@ -78,6 +103,7 @@ describe("upgrade signals", () => {
         feed.empty = true
         const store = createStore()
         expect(store.get(notInstalledReleasesAtom)).toEqual([])
+        expect(store.get(notInstalledVersionsAtom)).toEqual([])
         expect(store.get(securityReleaseAtom)).toBeNull()
         expect(store.get(updateSizeAtom)).toBeNull()
     })

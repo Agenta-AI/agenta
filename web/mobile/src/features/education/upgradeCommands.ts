@@ -35,7 +35,6 @@ export const upgradeCommands = (
             return [
                 `# ${cloneComment}`,
                 `export AGENTA_API_IMAGE="ghcr.io/agenta-ai/agenta-api:${latest}"`,
-                `export AGENTA_WEB_IMAGE="ghcr.io/agenta-ai/agenta-web:${latest}"`,
                 `export AGENTA_WEB_MOBILE_IMAGE="ghcr.io/agenta-ai/agenta-web-mobile:${latest}"`,
                 `export AGENTA_SERVICES_IMAGE="ghcr.io/agenta-ai/agenta-services:${latest}"`,
                 `export AGENTA_RUNNER_IMAGE="ghcr.io/agenta-ai/agenta-runner:${latest}"`,

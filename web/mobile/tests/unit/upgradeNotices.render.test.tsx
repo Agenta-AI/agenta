@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import {act, type ReactNode} from "react"
 
-import type {Release, SidebarConfig, UpdateSize, UpgradeMethod} from "@agenta/navigation"
+import {
+    newerVersions,
+    type NewerVersion,
+    type Release,
+    type SidebarConfig,
+    type UpdateSize,
+    type UpgradeMethod,
+} from "@agenta/navigation"
 import {createStore, Provider, type PrimitiveAtom} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
@@ -9,6 +16,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 interface ReleaseAtoms {
     releases: PrimitiveAtom<Release[]>
     notInstalled: PrimitiveAtom<Release[]>
+    versions: PrimitiveAtom<NewerVersion[]>
     running: PrimitiveAtom<string | null>
     size: PrimitiveAtom<UpdateSize | null>
     method: PrimitiveAtom<UpgradeMethod | null>
@@ -30,6 +38,7 @@ vi.mock("@agenta/navigation", async (importOriginal) => {
     atoms.current = {
         releases: atom<Release[]>([]),
         notInstalled: atom<Release[]>([]),
+        versions: atom<NewerVersion[]>([]),
         running: atom<string | null>(null),
         size: atom<UpdateSize | null>(null),
         method: atom<UpgradeMethod | null>(null),
@@ -39,6 +48,7 @@ vi.mock("@agenta/navigation", async (importOriginal) => {
         ...original,
         releaseListAtom: atoms.current.releases,
         notInstalledReleasesAtom: atoms.current.notInstalled,
+        notInstalledVersionsAtom: atoms.current.versions,
         runningVersionAtom: atoms.current.running,
         updateSizeAtom: atoms.current.size,
         upgradeMethodAtom: atoms.current.method,
@@ -116,15 +126,20 @@ describe("upgrade notices", () => {
         running = "v0.129.0",
         size,
         method = null,
+        installed = release(running),
     }: {
         notInstalled: Release[]
         running?: string
         size: UpdateSize
         method?: UpgradeMethod | null
+        /** The release of the running version, which may list newer patches. */
+        installed?: Release
     }) => {
         const a = atoms.current!
-        store.set(a.releases, [...notInstalled, release(running)])
+        const releases = [...notInstalled, installed]
+        store.set(a.releases, releases)
         store.set(a.notInstalled, notInstalled)
+        store.set(a.versions, newerVersions(releases, running))
         store.set(a.running, running)
         store.set(a.size, size)
         store.set(a.method, method)
@@ -172,12 +187,6 @@ describe("upgrade notices", () => {
 
         it.each([
             ["minor", "New minor version: v0.131.0", "bg-warning", "text-warning"],
-            [
-                "patch",
-                "New patch version: v0.131.0",
-                "bg-muted-foreground",
-                "text-muted-foreground",
-            ],
             ["security", "Security update: v0.131.0", "bg-destructive", "text-destructive"],
         ] as const)("names a %s update and colors the dot and arrow", (size, label, bg, fg) => {
             behind({notInstalled: [release("v0.131.0"), release("v0.130.0")], size})
@@ -188,6 +197,39 @@ describe("upgrade notices", () => {
             expect(update?.subtitle).toBe("2 releases behind")
             expect(renderNode(update?.icon)).toContain(fg)
             expect(renderNode(help?.icon)).toContain(bg)
+        })
+
+        it("shows a patch without an entry in the row, with a grey arrow and no dot", () => {
+            behind({
+                notInstalled: [],
+                running: "v0.132.0",
+                installed: release("v0.132.0", {patches: ["v0.132.1"]}),
+                size: "patch",
+            })
+            render(<Probe />)
+
+            const update = row("update-available")
+            expect(update?.title).toBe("New patch version: v0.132.1")
+            expect(update?.subtitle).toBe("1 release behind")
+            expect(renderNode(update?.icon)).toContain("text-muted-foreground")
+            expect(renderNode(help?.icon)).not.toContain("data-update-size")
+            act(() => update?.onClick?.({} as never))
+            expect(store.get(whatsNewAtom)).toEqual({releaseId: "v0.132.0"})
+        })
+
+        it("counts a minor and its patches as versions and names the newest patch", () => {
+            const minor = release("v0.132.0", {patches: ["v0.132.2", "v0.132.1"]})
+            behind({notInstalled: [minor], running: "v0.131.3", size: "minor"})
+            render(<Probe />)
+
+            const update = row("update-available")
+            expect(update?.title).toBe("New minor version: v0.132.2")
+            expect(update?.subtitle).toBe("3 releases behind")
+            expect(renderNode(help?.icon)).toContain("bg-warning")
+            expect(renderNode(row("v0.132.0")?.suffix)).toContain("Not installed")
+            expect(row("v0.131.3")?.suffix).toBeUndefined()
+            act(() => update?.onClick?.({} as never))
+            expect(store.get(whatsNewAtom)).toEqual({releaseId: "v0.132.0"})
         })
 
         it("says 1 release behind for one missing release", () => {
@@ -264,6 +306,33 @@ describe("upgrade notices", () => {
             render(<UpgradeBox />)
             expect(text()).toContain("3 releases are not installed.")
             expect(text()).toContain("2 of them fix a security issue.")
+        })
+
+        it("names a patch without an entry as the latest release", () => {
+            behind({
+                notInstalled: [],
+                running: "v0.132.0",
+                installed: release("v0.132.0", {patches: ["v0.132.1"]}),
+                size: "patch",
+            })
+            render(<UpgradeBox />)
+
+            expect(text()).toContain("1 release behind")
+            expect(text()).toContain("You run v0.132.0. The latest release is v0.132.1.")
+            expect(text()).toContain("1 release is not installed.")
+        })
+
+        it("counts the patches of a newer minor", () => {
+            behind({
+                notInstalled: [release("v0.132.0", {patches: ["v0.132.2", "v0.132.1"]})],
+                running: "v0.131.3",
+                size: "minor",
+            })
+            render(<UpgradeBox />)
+
+            expect(text()).toContain("3 releases behind")
+            expect(text()).toContain("You run v0.131.3. The latest release is v0.132.2.")
+            expect(text()).toContain("3 releases are not installed.")
         })
 
         it("shows nothing when up to date, which is also what cloud gets", () => {
@@ -384,6 +453,24 @@ describe("upgrade notices", () => {
                 "Security fix",
             )
             expect(document.body.querySelector("[data-testid='upgrade-box']")).not.toBeNull()
+        })
+
+        it("shows the version of a patch line in a chip after its text", () => {
+            const fix = {area: "Chat", text: "The stop button works", since: "v0.132.1"}
+            behind({
+                notInstalled: [],
+                running: "v0.132.0",
+                installed: release("v0.132.0", {patches: ["v0.132.1"], fixes: [fix]}),
+                size: "patch",
+            })
+            store.set(whatsNewAtom, {releaseId: "v0.132.0"})
+            render(<WhatsNewDialog />)
+
+            const chip = [...document.body.querySelectorAll("li span")].find(
+                (span) => span.textContent === "v0.132.1",
+            )
+            expect(chip?.className).toContain("bg-secondary")
+            expect(chip?.parentElement?.textContent).toBe("The stop button worksv0.132.1")
         })
     })
 

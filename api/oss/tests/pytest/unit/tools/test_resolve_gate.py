@@ -420,13 +420,33 @@ async def test_a_hidden_agent_reads_as_an_unknown_one(world):
     assert await world.answer(SEND, {"session_id": child}) == ASK
 
 
-async def test_a_send_to_a_session_that_is_not_a_child_gets_ask(world):
+async def test_a_send_to_a_session_that_is_not_a_child_gets_its_entry(world):
+    """The send handler accepts a session that another session started, so the gate
+    reads its agent's entry as for a child."""
     other = world.child("other-session", EMAIL_WRITER_ID, calling="another-session")
-    assert await world.answer(SEND, {"session_id": other}) == ASK
+    assert await world.answer(SEND, {"session_id": other}) == ALLOW
     orphan = world.child("orphan-session", EMAIL_WRITER_ID, calling=None)
-    assert await world.answer(SEND, {"session_id": orphan}) == ASK
+    assert await world.answer(SEND, {"session_id": orphan}) == ALLOW
+    answer = await world.answer(
+        SEND, {"session_id": other}, targets={"email-writer": "deny"}
+    )
+    assert answer == DENY
+
+
+async def test_a_send_to_an_unknown_session_or_to_itself_gets_ask(world):
     assert await world.answer(SEND, {"session_id": "no-such-session"}) == ASK
     assert await world.answer(SEND, {}) == ASK
+    itself = world.child(world.caller.run_session_id, EMAIL_WRITER_ID, calling=None)
+    assert await world.answer(SEND, {"session_id": itself}) == ASK
+
+
+async def test_a_send_to_a_session_that_is_not_a_child_and_not_runnable_gets_ask(
+    world,
+):
+    other = world.child(
+        "other-private", EMAIL_WRITER_ID, calling="another-session", runnable=False
+    )
+    assert await world.answer(SEND, {"session_id": other}) == ASK
 
 
 async def test_a_send_to_a_child_the_person_cannot_run_gets_ask(world):

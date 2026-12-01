@@ -12,7 +12,7 @@ const release = (id: string, entryIds: string[] = [id]): Release => ({
 })
 
 describe("computeUnseenReleases", () => {
-    const shipped = [release("c"), release("b"), release("a")]
+    const shipped = [release("v0.3.0", ["c"]), release("v0.2.0", ["b"]), release("v0.1.0", ["a"])]
 
     it("shows nothing on the first visit (nothing stored yet)", () => {
         expect(computeUnseenReleases({releases: shipped, seenIds: null})).toEqual([])
@@ -20,7 +20,7 @@ describe("computeUnseenReleases", () => {
 
     it("shows only what shipped after the seen set", () => {
         expect(computeUnseenReleases({releases: shipped, seenIds: ["b", "a"]})).toEqual([
-            release("c"),
+            shipped[0],
         ])
     })
 
@@ -30,14 +30,24 @@ describe("computeUnseenReleases", () => {
 
     it("handles a curated (not date-sorted) list: position does not decide newness", () => {
         // "mid" is inserted between seen entries — a pointer model would hide it.
-        const curated = [release("b"), release("mid"), release("a")]
+        const curated = [
+            release("v0.3.0", ["b"]),
+            release("v0.2.0", ["mid"]),
+            release("v0.1.0", ["a"]),
+        ]
         expect(computeUnseenReleases({releases: curated, seenIds: ["b", "a"]})).toEqual([
-            release("mid"),
+            curated[1],
         ])
     })
 
     it("shows a seen version again when a new entry joins it", () => {
-        const grown = [release("v2", ["a", "b"])]
+        const grown = [release("v0.2.0", ["a", "b"])]
         expect(computeUnseenReleases({releases: grown, seenIds: ["a"]})).toEqual(grown)
+    })
+
+    it("does not count a patch or a security entry on a patch as new", () => {
+        const releases = [release("v0.132.2", ["security"]), release("v0.132.0", ["minor"])]
+        expect(computeUnseenReleases({releases, seenIds: ["minor"]})).toEqual([])
+        expect(computeUnseenReleases({releases, seenIds: []})).toEqual([releases[1]])
     })
 })

@@ -19,6 +19,7 @@ from agenta.sdk.decorators.routing import (
     apply_invoke_prelude,
     admit_session_input,
     record_inband_approval_answers,
+    get_request_tracing_context,
     handle_invoke_success,
     handle_invoke_failure,
     handle_inspect_success,
@@ -27,6 +28,7 @@ from agenta.sdk.decorators.routing import (
 from agenta.sdk.decorators.running import invoke_workflow, inspect_workflow
 from agenta.sdk.models.workflows import WorkflowInvokeRequest, WorkflowInspectRequest
 from agenta.sdk.contexts.routing import RoutingContext, routing_context_manager
+from agenta.sdk.contexts.tracing import tracing_context_manager
 from agenta.sdk.engines.tracing.server import instrument_fastapi, setup_server_tracing
 from agenta.sdk.litellm.mocks import MOCKS
 from agenta.sdk.middlewares.running.vault import (
@@ -140,7 +142,8 @@ async def services_invoke(req: Request, request: WorkflowInvokeRequest):
             admission_response = await admit_session_input(req, request, credentials)
             if admission_response is not None:
                 return admission_response
-        response = await invoke_workflow(request=request, credentials=credentials)
+        with tracing_context_manager(get_request_tracing_context(req)):
+            response = await invoke_workflow(request=request, credentials=credentials)
         return await handle_invoke_success(req, response)
     except Exception as exception:
         return await handle_invoke_failure(exception)
