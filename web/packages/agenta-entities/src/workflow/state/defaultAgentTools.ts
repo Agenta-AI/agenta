@@ -25,6 +25,9 @@ const isUsable = (connection: ToolConnection | null | undefined): connection is 
         isConnectionValid(connection),
     )
 
+/** Integrations with a create still running, which may outlive the timeout below. */
+const creating = new Set<string>()
+
 async function connectDefaultTools(): Promise<ToolConnection[]> {
     const {connections = []} = await queryToolConnections({provider_key: PROVIDER})
     let created = false
@@ -33,6 +36,8 @@ async function connectDefaultTools(): Promise<ToolConnection[]> {
             const existing = connections.filter((item) => item.integration_key === tool.key)
             // A broken connection the user can see and fix beats a silent duplicate.
             if (existing.length > 0) return existing.find(isUsable)
+            if (creating.has(tool.key)) return undefined
+            creating.add(tool.key)
             const response = await createToolConnection({
                 connection: {
                     slug: generateDefaultSlug(tool.name),
@@ -41,7 +46,9 @@ async function connectDefaultTools(): Promise<ToolConnection[]> {
                     integration_key: tool.key,
                     data: {},
                 },
-            }).catch(() => undefined)
+            })
+                .catch(() => undefined)
+                .finally(() => creating.delete(tool.key))
             if (response) created = true
             return response?.connection
         }),

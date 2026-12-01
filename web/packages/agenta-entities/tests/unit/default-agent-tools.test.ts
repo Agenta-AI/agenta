@@ -102,6 +102,24 @@ describe("ensureDefaultToolConnections", () => {
         createMock.mockResolvedValue(undefined)
         expect((await ensureDefaultToolConnections()).map((item) => item.slug)).toEqual(["browser"])
     })
+
+    it("never repeats a create that is still running after the timeout", async () => {
+        vi.useFakeTimers()
+        queryMock.mockResolvedValue({connections: []})
+        createMock.mockReset()
+        createMock.mockReturnValue(new Promise(() => undefined))
+        const first = ensureDefaultToolConnections()
+        await vi.advanceTimersByTimeAsync(3000)
+        expect(await first).toEqual([])
+
+        const retry = ensureDefaultToolConnections()
+        await vi.advanceTimersByTimeAsync(3000)
+        expect(await retry).toEqual([])
+        vi.useRealTimers()
+
+        // One create per tool, though two mints ran.
+        expect(createMock).toHaveBeenCalledTimes(2)
+    })
 })
 
 describe("withDefaultAgentTools", () => {
