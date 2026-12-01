@@ -1626,16 +1626,18 @@ For local Mailpit from an API container, use `SMTP_HOST=host.docker.internal`
 when Mailpit runs on the host, or `SMTP_HOST=mailpit` only when Mailpit is on
 the same Docker network.
 
+For setup steps, see [Set Up Email for Invitations](/self-host/access-control/set-up-email).
+
 | Env var | env.py path | values.yaml path |
 |---|---|---|
-| `SMTP_HOST` | `smtp.host` | _(not mapped)_ |
-| `SMTP_PORT` | `smtp.port` | _(not mapped)_ |
-| `SMTP_USERNAME` | `smtp.username` | _(not mapped)_ |
-| `SMTP_PASSWORD` | `smtp.password` | _(not mapped)_ |
-| `SMTP_FROM_EMAIL` | `smtp.from_email` | _(not mapped)_ |
-| `SMTP_USE_TLS` | `smtp.use_tls` | _(not mapped)_ |
-| `SMTP_USE_SSL` | `smtp.use_ssl` | _(not mapped)_ |
-| `SMTP_TIMEOUT` | `smtp.timeout` | _(not mapped)_ |
+| `SMTP_HOST` | `smtp.host` | `smtp.host` |
+| `SMTP_PORT` | `smtp.port` | `smtp.port` |
+| `SMTP_USERNAME` | `smtp.username` | `smtp.username` |
+| `SMTP_PASSWORD` | `smtp.password` | `smtp.password` |
+| `SMTP_FROM_EMAIL` | `smtp.from_email` | `smtp.fromEmail` |
+| `SMTP_USE_TLS` | `smtp.use_tls` | `smtp.useTls` |
+| `SMTP_USE_SSL` | `smtp.use_ssl` | `smtp.useSsl` |
+| `SMTP_TIMEOUT` | `smtp.timeout` | `smtp.timeout` |
 
 ## sendgrid
 

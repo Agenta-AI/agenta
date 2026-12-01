@@ -44,6 +44,8 @@ import {
   isPiModelConfigApplicable,
   isPiModelRegistrationPlan,
   PI_MODELS_JSON_FILENAME,
+  piBuiltinServesBaseUrl,
+  piProviderBaseUrl,
   piProviderId,
   serializePiModelsJson,
   type PiModelsJsonPlan,
@@ -640,14 +642,20 @@ export function buildPiExtensionEnv(
   // already routes this run through its own `models.json` provider (`pi-model-config.ts`) —
   // two competing registrations for the same run would race for the provider. A gateway-routed
   // non-custom connection goes through the same override, which is how Pi receives the gateway
-  // credential header.
+  // credential header. A route to the provider's own host gets no override: Pi's built-in bases
+  // already reach it, and one override cannot serve a provider whose models use different APIs.
   const modelBaseUrl = request.modelConnection?.endpoint?.baseUrl;
-  if (modelBaseUrl !== undefined && !isPiModelConfigApplicable(request)) {
-    const gatewayHeaders = materializeGatewayHeaders(request);
-    const isGatewayRoute = Object.keys(gatewayHeaders).length > 0;
+  const gatewayHeaders = materializeGatewayHeaders(request);
+  const isGatewayRoute = Object.keys(gatewayHeaders).length > 0;
+  const provider = piProviderId(request.modelConnection?.provider);
+  if (
+    modelBaseUrl !== undefined &&
+    !isPiModelConfigApplicable(request) &&
+    (isGatewayRoute || !piBuiltinServesBaseUrl(provider, modelBaseUrl))
+  ) {
     env[PI_MODEL_PROVIDER_OVERRIDE_ENV] = encodePiModelProviderOverride({
-      provider: piProviderId(request.modelConnection?.provider),
-      baseUrl: modelBaseUrl,
+      provider,
+      baseUrl: piProviderBaseUrl(provider, modelBaseUrl),
       ...(isGatewayRoute ? { headers: gatewayHeaders } : {}),
       // credentialMode "none" leaves no real key anywhere; without SOME apiKey Pi may treat the
       // model as unavailable for selection (see PiModelProviderOverride.apiKey).

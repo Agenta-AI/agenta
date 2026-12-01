@@ -1,0 +1,589 @@
+{
+ "google-vertex": {
+  "id": "google-vertex",
+  "models": {
+   "gemini-3.7-flash": {
+    "id": "gemini-3.7-flash",
+    "cost": {
+     "text": {
+      "input": {
+       "price": 0.75,
+       "cache": {
+        "read": 0.075,
+        "storage": 1
+       }
+      },
+      "output": {
+       "price": 3.75
+      }
+     },
+     "audio": {
+      "input": {
+       "price": 0.75,
+       "cache": {
+        "read": 0.075,
+        "storage": 1
+       }
+      }
+     },
+     "web_search": {
+      "price": 14
+     },
+     "multipliers": [
+      {
+       "when": {
+        "service_tier": {
+         "equals": "priority"
+        }
+       },
+       "factor": {
+        "text": {
+         "input": {
+          "price": 1.8,
+          "cache": {
+           "read": 1.8
+          }
+         },
+         "output": 1.8
+        },
+        "audio": {
+         "input": {
+          "price": 1.8,
+          "cache": {
+           "read": 1.8
+          }
+         }
+        }
+       }
+      },
+      {
+       "when": {
+        "service_tier": {
+         "equals": "flex"
+        }
+       },
+       "factor": {
+        "text": {
+         "input": {
+          "price": 0.5,
+          "cache": {
+           "read": 0.5
+          }
+         },
+         "output": 0.5
+        },
+        "audio": {
+         "input": {
+          "price": 0.5,
+          "cache": {
+           "read": 0.5
+          }
+         }
+        }
+       }
+      },
+      {
+       "when": {
+        "not": {
+         "region": {
+          "equals": "global"
+         }
+        }
+       },
+       "factor": {
+        "text": {
+         "input": {
+          "price": 1.1,
+          "cache": {
+           "read": 1.1
+          }
+         },
+         "output": 1.1
+        },
+        "audio": {
+         "input": {
+          "price": 1.1,
+          "cache": {
+           "read": 1.1
+          }
+         }
+        }
+       }
+      },
+      {
+       "when": {
+        "date": {
+         "gte": "2027-01-01"
+        }
+       },
+       "factor": {
+        "text": {
+         "input": {
+          "price": 2,
+          "cache": {
+           "read": 2
+          }
+         },
+         "output": 2
+        },
+        "audio": {
+         "input": {
+          "price": 2,
+          "cache": {
+           "read": 2
+          }
+         }
+        }
+       }
+      },
+      {
+       "when": {
+        "batch": {
+         "equals": true
+        }
+       },
+       "factor": {
+        "text": {
+         "input": {
+          "price": 0.5,
+          "cache": {
+           "read": 0.5
+          }
+         },
+         "output": 0.5
+        },
+        "audio": {
+         "input": {
+          "price": 0.5,
+          "cache": {
+           "read": 0.5
+          }
+         }
+        }
+       }
+      }
+     ]
+    }
+   },
+   "gemini-3.8-flash": {
+    "id": "gemini-3.8-flash",
+    "cost": {
+     "text": {
+      "input": {
+       "price": 0.75,
+       "cache": {
+        "read": 0.075,
+        "storage": 1
+       }
+      },
+      "output": {
+       "price": 3.75
+      }
+     },
+     "audio": {
+      "input": {
+       "price": 0.75,
+       "cache": {
+        "read": 0.075,
+        "storage": 1
+       }
+      }
+     },
+     "web_search": {
+      "price": 14
+     },
+     "multipliers": [
+      {
+       "when": {
+        "service_tier": {
+         "equals": "priority"
+        }
+       },
+       "factor": {
+        "text": {
+         "input": {
+          "price": 1.8,
+          "cache": {
+           "read": 1.8
+          }
+         },
+         "output": 1.8
+        },
+        "audio": {
+         "input": {
+          "price": 1.8,
+          "cache": {
+           "read": 1.8
+          }
+         }
+        }
+       }
+      },
+      {
+       "when": {
+        "service_tier": {
+         "equals": "flex"
+        }
+       },
+       "factor": {
+        "text": {
+         "input": {
+          "price": 0.5,
+          "cache": {
+           "read": 0.5
+          }
+         },
+         "output": 0.5
+        },
+        "audio": {
+         "input": {
+          "price": 0.5,
+          "cache": {
+           "read": 0.5
+          }
+         }
+        }
+       }
+      },
+      {
+       "when": {
+        "not": {
+         "region": {
+          "equals": "global"
+         }
+        }
+       },
+       "factor": {
+        "text": {
+         "input": {
+          "price": 1.1,
+          "cache": {
+           "read": 1.1
+          }
+         },
+         "output": 1.1
+        },
+        "audio": {
+         "input": {
+          "price": 1.1,
+          "cache": {
+           "read": 1.1
+          }
+         }
+        }
+       }
+      },
+      {
+       "when": {
+        "date": {
+         "gte": "2027-01-01"
+        }
+       },
+       "factor": {
+        "text": {
+         "input": {
+          "price": 2,
+          "cache": {
+           "read": 2
+          }
+         },
+         "output": 2
+        },
+        "audio": {
+         "input": {
+          "price": 2,
+          "cache": {
+           "read": 2
+          }
+         }
+        }
+       }
+      },
+      {
+       "when": {
+        "batch": {
+         "equals": true
+        }
+       },
+       "factor": {
+        "text": {
+         "input": {
+          "price": 0.5,
+          "cache": {
+           "read": 0.5
+          }
+         },
+         "output": 0.5
+        },
+        "audio": {
+         "input": {
+          "price": 0.5,
+          "cache": {
+           "read": 0.5
+          }
+         }
+        }
+       }
+      }
+     ]
+    }
+   },
+   "gemini-4-hydrogen": {
+    "id": "gemini-4-hydrogen",
+    "cost": {
+     "text": {
+      "input": {
+       "price": 1.5,
+       "cache": {
+        "read": 0.075
+       }
+      },
+      "output": {
+       "price": 7.5
+      }
+     },
+     "audio": {
+      "input": {
+       "price": 1.5,
+       "cache": {
+        "read": 0.075
+       }
+      }
+     },
+     "web_search": {
+      "price": 14
+     },
+     "multipliers": [
+      {
+       "when": {
+        "service_tier": {
+         "equals": "priority"
+        }
+       },
+       "factor": {
+        "text": 1.8,
+        "audio": 1.8
+       }
+      },
+      {
+       "when": {
+        "not": {
+         "region": {
+          "equals": "global"
+         }
+        }
+       },
+       "factor": {
+        "text": 1.1,
+        "audio": 1.1
+       }
+      },
+      {
+       "when": {
+        "batch": {
+         "equals": true
+        }
+       },
+       "factor": {
+        "text": 0.5,
+        "audio": 0.5
+       }
+      }
+     ]
+    }
+   },
+   "gemini-4-argon": {
+    "id": "gemini-4-argon",
+    "cost": {
+     "text": {
+      "input": {
+       "price": 4,
+       "cache": {
+        "read": 0.2
+       }
+      },
+      "output": {
+       "price": 20
+      }
+     },
+     "audio": {
+      "input": {
+       "price": 4,
+       "cache": {
+        "read": 0.2
+       }
+      }
+     },
+     "web_search": {
+      "price": 14
+     },
+     "multipliers": [
+      {
+       "when": {
+        "service_tier": {
+         "equals": "priority"
+        }
+       },
+       "factor": {
+        "text": 1.8,
+        "audio": 1.8
+       }
+      },
+      {
+       "when": {
+        "not": {
+         "region": {
+          "equals": "global"
+         }
+        }
+       },
+       "factor": {
+        "text": 1.1,
+        "audio": 1.1
+       }
+      },
+      {
+       "when": {
+        "batch": {
+         "equals": true
+        }
+       },
+       "factor": {
+        "text": 0.5,
+        "audio": 0.5
+       }
+      }
+     ]
+    }
+   },
+   "gemini-4-carbon": {
+    "id": "gemini-4-carbon",
+    "cost": {
+     "text": {
+      "input": {
+       "price": 4,
+       "cache": {
+        "read": 0.2
+       }
+      },
+      "output": {
+       "price": 20
+      }
+     },
+     "audio": {
+      "input": {
+       "price": 4,
+       "cache": {
+        "read": 0.2
+       }
+      }
+     },
+     "web_search": {
+      "price": 14
+     },
+     "multipliers": [
+      {
+       "when": {
+        "service_tier": {
+         "equals": "priority"
+        }
+       },
+       "factor": {
+        "text": 1.8,
+        "audio": 1.8
+       }
+      },
+      {
+       "when": {
+        "not": {
+         "region": {
+          "equals": "global"
+         }
+        }
+       },
+       "factor": {
+        "text": 1.1,
+        "audio": 1.1
+       }
+      },
+      {
+       "when": {
+        "batch": {
+         "equals": true
+        }
+       },
+       "factor": {
+        "text": 0.5,
+        "audio": 0.5
+       }
+      }
+     ]
+    }
+   },
+   "gemini-4-neon": {
+    "id": "gemini-4-neon",
+    "cost": {
+     "text": {
+      "input": {
+       "price": 3,
+       "cache": {
+        "read": 0.15
+       }
+      },
+      "output": {
+       "price": 15
+      }
+     },
+     "audio": {
+      "input": {
+       "price": 3,
+       "cache": {
+        "read": 0.15
+       }
+      }
+     },
+     "web_search": {
+      "price": 14
+     },
+     "multipliers": [
+      {
+       "when": {
+        "service_tier": {
+         "equals": "priority"
+        }
+       },
+       "factor": {
+        "text": 1.8,
+        "audio": 1.8
+       }
+      },
+      {
+       "when": {
+        "not": {
+         "region": {
+          "equals": "global"
+         }
+        }
+       },
+       "factor": {
+        "text": 1.1,
+        "audio": 1.1
+       }
+      },
+      {
+       "when": {
+        "batch": {
+         "equals": true
+        }
+       },
+       "factor": {
+        "text": 0.5,
+        "audio": 0.5
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}
