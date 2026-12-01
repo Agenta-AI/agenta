@@ -797,14 +797,6 @@ class LLMGatewayService:
                 protocol = LLMProtocol.GEMINI
             resolved_provider = "openai"
             deployment_kind = LLMDeploymentKind.CUSTOM
-        elif target.provider_key == "gemini":
-            # The same for a Gemini provider key: behind the gateway it is Google's
-            # OpenAI-compatible endpoint. A harness that drives Gemini natively (Pi's `google`
-            # provider speaks generateContent) has no gateway route to reach it on. The model
-            # loses its catalogue prefix, which Google's endpoint does not accept.
-            resolved_provider = "openai"
-            deployment_kind = LLMDeploymentKind.CUSTOM
-            model = model.removeprefix("gemini/")
         elif (
             deployment_kind == LLMDeploymentKind.VERTEX
             and resolved_provider == "openai"
@@ -1626,7 +1618,8 @@ class LLMGatewayService:
         configured a ceiling; every other request still relays byte-for-byte (D34).
         """
         ceiling = target.settings.max_output_tokens
-        # The native Gemini door serves only the built-in endpoint, which sets no ceiling.
+        # No endpoint behind the native Gemini door sets a ceiling: the built-in one does not,
+        # and a Gemini provider key's generated endpoint has no settings.
         if ceiling is None or context.protocol == LLMProtocol.GEMINI:
             return body
 

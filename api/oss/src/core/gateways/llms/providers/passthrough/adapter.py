@@ -36,6 +36,7 @@ from oss.src.core.gateways.llms.dtos import (
 from oss.src.core.gateways.llms.interfaces import LLMRelayResult, LLMUpstreamInterface
 from oss.src.core.gateways.llms.providers.passthrough.auth import build_auth_headers
 from oss.src.core.gateways.llms.providers.passthrough.routing import (
+    ai_studio_gemini_native_url,
     build_url,
     vertex_gemini_native_url,
 )
@@ -125,6 +126,7 @@ async def _outbound_target(
     headers: Dict[str, str],
     route: LLMResolvedRoute,
     secret: Optional[ResolvedSecret],
+    protocol: LLMProtocol,
 ) -> Tuple[EgressTarget, Tuple[bytes, ...]]:
     """The checked, pinned target and the credential values its headers carry.
 
@@ -133,7 +135,7 @@ async def _outbound_target(
     goes through the shared egress boundary, which admits only the allowlisted caller
     headers and pins the connection to an address it checked (OD26).
     """
-    auth_headers = await build_auth_headers(route, secret)
+    auth_headers = await build_auth_headers(route, secret, protocol=protocol)
     target = await open_egress(
         url,
         caller_headers=headers,
@@ -451,11 +453,19 @@ class RelayLLMAdapter(LLMUpstreamInterface):
         headers: Dict[str, str],
     ) -> LLMRelayResult:
         if context.protocol == LLMProtocol.GEMINI:
-            # The built-in Gemini endpoint's native door (`docs/design/gemini-native-door`):
-            # the body is Vertex's own request, relayed with a thinking level its model
-            # accepts, and varied after a stall like the chat door's.
-            url = vertex_gemini_native_url(route)
-            body = normalize_gemini_thinking(body)
+            # The native Gemini door (`docs/design/gemini-native-door`). The built-in
+            # endpoint's request goes to Vertex with a thinking level its models accept. A
+            # Gemini provider key's goes to AI Studio as Pi wrote it: Pi knows that model's
+            # thinking settings, as it does with the gateway off. Any other endpoint has no
+            # native route. A request sent again after a stall is varied.
+            if (
+                route.provider_key == AGENTA_PROVIDER
+                and route.deployment_kind == LLMDeploymentKind.VERTEX
+            ):
+                url = vertex_gemini_native_url(route)
+                body = normalize_gemini_thinking(body)
+            else:
+                url = ai_studio_gemini_native_url(route)
             if context.stalled_attempts:
                 body = nudge_stalled_gemini(body, attempts=context.stalled_attempts)
         else:
@@ -486,7 +496,11 @@ class RelayLLMAdapter(LLMUpstreamInterface):
                 body = nudge_stalled_chat(body, attempts=context.stalled_attempts)
         try:
             target, injected_secrets = await _outbound_target(
-                url=url, headers=headers, route=route, secret=secret
+                url=url,
+                headers=headers,
+                route=route,
+                secret=secret,
+                protocol=context.protocol,
             )
         except EgressRefusedError as exc:
             host = _unreachable_host(url, route=route, exc=exc)
