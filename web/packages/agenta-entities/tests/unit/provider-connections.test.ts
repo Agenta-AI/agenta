@@ -169,9 +169,7 @@ describe("hasRequiredCredential", () => {
         expect(hasRequiredCredential("bedrock", {bearerToken: "token", region: "us-east-1"})).toBe(
             true,
         )
-        expect(
-            hasRequiredCredential("bedrock", {region: "us-east-1"}, ["bearerToken"]),
-        ).toBe(true)
+        expect(hasRequiredCredential("bedrock", {region: "us-east-1"}, ["bearerToken"])).toBe(true)
     })
 
     it("treats Vertex's service-account JSON as the credential", () => {
