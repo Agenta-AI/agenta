@@ -319,7 +319,7 @@ export function piProviderId(provider: string | undefined): string | undefined {
  * `https://openrouter.ai/api/v1`. A provider-wide base URL override replaces all of them, so a
  * route to the provider's own host must leave Pi's bases in place.
  */
-const PI_BUILTIN_PROVIDER_HOSTS: Record<string, string> = {
+export const PI_BUILTIN_PROVIDER_HOSTS: Record<string, string> = {
   anthropic: "api.anthropic.com",
   google: "generativelanguage.googleapis.com",
   groq: "api.groq.com",
@@ -337,7 +337,8 @@ export function piBuiltinServesBaseUrl(
   baseUrl: string,
 ): boolean {
   const host = piProvider ? PI_BUILTIN_PROVIDER_HOSTS[piProvider] : undefined;
-  return host !== undefined && URL.parse(baseUrl)?.hostname === host;
+  const url = URL.parse(baseUrl);
+  return host !== undefined && url?.protocol === "https:" && url.host === host;
 }
 
 /**

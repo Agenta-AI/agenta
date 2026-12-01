@@ -54,6 +54,7 @@ import {
 } from "../../src/engines/sandbox_agent/pi-assets.ts";
 import { PUBLIC_SPECS_FILE_ENV } from "../../src/tools/tool-mcp-env.ts";
 import {
+  PI_BUILTIN_PROVIDER_HOSTS,
   piBuiltinServesBaseUrl,
   type PiModelConfigPlan,
 } from "../../src/engines/sandbox_agent/pi-model-config.ts";
@@ -472,6 +473,14 @@ describe("buildPiExtensionEnv", () => {
       }
     });
 
+    it("keeps the override for another port on the provider's host", () => {
+      const env = buildPiExtensionEnv(direct("openai", "https://api.openai.com:8443/v1"));
+      assert.equal(
+        JSON.parse(env[PI_MODEL_PROVIDER_OVERRIDE_ENV]).baseUrl,
+        "https://api.openai.com:8443/v1",
+      );
+    });
+
     it("keeps the override for Together, whose resolved host is not the one Pi calls", () => {
       const env = buildPiExtensionEnv(direct("together_ai", "https://api.together.xyz/v1"));
       assert.deepEqual(JSON.parse(env[PI_MODEL_PROVIDER_OVERRIDE_ENV]), {
@@ -542,17 +551,7 @@ describe("buildPiExtensionEnv", () => {
     it("names the host every built-in model of Pi's providers calls", async () => {
       const registry = await loadPiBuiltinRegistry();
       assert.ok(registry, "Pi's built-in catalog loads");
-      for (const provider of [
-        "anthropic",
-        "google",
-        "groq",
-        "minimax",
-        "mistral",
-        "openai",
-        "openrouter",
-        "together",
-        "xai",
-      ]) {
+      for (const provider of Object.keys(PI_BUILTIN_PROVIDER_HOSTS)) {
         const models = registry.models(provider).filter((model) => model.baseUrl);
         assert.ok(models.length > 0, `Pi lists ${provider} models`);
         for (const model of models) {
