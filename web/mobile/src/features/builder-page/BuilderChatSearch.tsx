@@ -4,6 +4,7 @@ import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import navigationCatalog from "@agenta/i18n/catalogs/navigation"
 import {CommandPalette, type CommandPaletteGroup} from "@agenta/navigation-ui"
+import {sessionActivityAt} from "@agenta/sessions/row"
 import {Button, SimpleTooltip} from "@agenta/ui/ui"
 import {MagnifyingGlassIcon} from "@phosphor-icons/react"
 import {useRouter} from "next/router"
@@ -56,7 +57,7 @@ const BuilderChatSearchWindow = ({
                     key: row.session_id,
                     label: row.name?.trim() || t("builder.page.untitledChat"),
                     icon: sessionStatusMark(row.flags?.is_running ? "running" : null),
-                    hint: chatDayLabel(row.updated_at, now, words),
+                    hint: chatDayLabel(sessionActivityAt(row), now, words),
                     href: builderChatHref({workspaceId, projectId, sessionId: row.session_id}),
                 })),
             },
