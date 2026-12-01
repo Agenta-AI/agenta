@@ -419,6 +419,19 @@ async def test_bedrock_api_key_lists_foundation_models_then_claude_profiles():
     assert profiles.headers["authorization"] == f"Bearer {CANARY}"
 
 
+async def test_bedrock_reports_a_refused_key_without_listing_profiles():
+    result, recorder = await run_probe(
+        status_response(403),
+        kind="bedrock",
+        credentials=ProviderCredentials(
+            extras={"aws_region_name": "us-east-1", "aws_bearer_token_bedrock": CANARY}
+        ),
+    )
+
+    assert result.credential.status.value == "invalid"
+    assert [request.url.path for request in recorder.requests] == ["/foundation-models"]
+
+
 async def test_bedrock_keeps_the_foundation_list_when_profiles_cannot_be_listed():
     def respond(request):
         if request.url.path == "/inference-profiles":

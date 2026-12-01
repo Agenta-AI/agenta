@@ -250,6 +250,7 @@ describe("a Bedrock connection", () => {
                     "my-bedrock/bedrock/meta.llama3-70b-instruct-v1:0",
                     "my-bedrock/bedrock/anthropic.claude-haiku-4-5-20251001-v1:0",
                     "my-bedrock/bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0",
+                    "my-bedrock/bedrock/us-gov.anthropic.claude-sonnet-4-5-20250929-v1:0",
                 ],
             } as never,
         }
@@ -261,17 +262,13 @@ describe("a Bedrock connection", () => {
             showSubscriptions: false,
         }).map((candidate) => [candidate.harness, candidate.provider, candidate.modelId])
 
+        const haiku = "my-bedrock/bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+        const gov = "my-bedrock/bedrock/us-gov.anthropic.claude-sonnet-4-5-20250929-v1:0"
         expect(routes).toEqual([
-            [
-                "pi_core",
-                "anthropic",
-                "my-bedrock/bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0",
-            ],
-            [
-                "claude",
-                "anthropic",
-                "my-bedrock/bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0",
-            ],
+            ["pi_core", "anthropic", haiku],
+            ["pi_core", "anthropic", gov],
+            ["claude", "anthropic", haiku],
+            ["claude", "anthropic", gov],
         ])
     })
 })

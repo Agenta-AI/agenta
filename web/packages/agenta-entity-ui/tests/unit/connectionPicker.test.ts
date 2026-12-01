@@ -1193,6 +1193,35 @@ describe("a deployment-hosted connection's provider family", () => {
         })
     })
 
+    it("writes no provider at all rather than a stale one when the family is undecidable", () => {
+        // Pi reaches several families: nothing resolves the vendor of an opaque id on a
+        // deployment kind, so the field is omitted and the vault record speaks for itself.
+        const piAzure = custom("3", "azure", ["some-opaque-id"], {
+            name: "azure-pi",
+            slug: "azure-pi",
+            harnesses: ["pi_core"],
+        })
+        const rows = buildConnectionPickerRows({
+            connections: [piAzure],
+            capabilities: {
+                ...CAPABILITIES,
+                pi_core: {...CAPABILITIES.pi_core, deployments: ["direct", "azure"]},
+            },
+            harnessIds: HARNESS_IDS,
+        })
+        const selection = selectionFromModelRow(rows.find((row) => row.key === "3")!.models[0])
+        expect(selection.provider).toBeNull()
+        expect(
+            composeModelValue({
+                modelId: selection.modelId,
+                provider: selection.provider,
+                mode: selection.mode,
+                slug: selection.slug,
+                existing: {model: "openrouter/some-model", provider: "openrouter"},
+            }),
+        ).not.toHaveProperty("provider")
+    })
+
     it("offers no agent a Bedrock id that is not a Claude inference profile", () => {
         // The LLM gateway serves agents only Claude inference profiles on Bedrock; an opaque id
         // stays on the connection for classic prompts.

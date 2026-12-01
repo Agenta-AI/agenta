@@ -282,12 +282,13 @@ export const isAgentDeploymentProviderKind = (kind: string | null | undefined): 
     !!kind && DEPLOYMENT_KINDS.has(kind.toLowerCase())
 
 /**
- * A Claude inference profile id on Bedrock (`us.anthropic.claude-…`, `global.anthropic.claude-…`),
+ * A Claude inference profile id on Bedrock (`us.anthropic.claude-…`, `us-gov.anthropic.claude-…`,
+ * `global.anthropic.claude-…`),
  * also inside a connection's model key. These are the Bedrock ids the LLM gateway serves agents;
  * a bare foundation id is refused on demand for most Claude models.
  */
 export const isBedrockClaudeProfile = (modelId: string): boolean =>
-    /(^|\/)[a-z]+\.anthropic\.claude/.test(modelId)
+    /(^|\/)[a-z-]+\.anthropic\.claude/.test(modelId)
 
 export const agentFamilyFromModelId = (
     modelId: string | null | undefined,
