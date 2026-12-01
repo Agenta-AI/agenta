@@ -72,7 +72,7 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
   --profile with-traefik up -d --force-recreate api web-mobile
 ```
 
-Use the same `-f`, `--env-file`, and `--profile` flags you used to start the stack.
+Use the same `-f`, `--env-file`, and `--profile` flags you used to start the stack. The containers read the file named by `ENV_FILE`, which defaults to `.env.oss.gh`. If your env file has another name, set `ENV_FILE` to its path before you run the command, or recreate the containers with `run.sh` and its `--env-file` flag.
 
 ## Kubernetes
 
@@ -100,7 +100,7 @@ sendgrid:
   fromEmail: agenta@example.com
 ```
 
-If you use `secrets.existingSecret`, add a `SENDGRID_API_KEY` key to your Secret.
+If you use `secrets.existingSecret`, add a `SENDGRID_API_KEY` key to your Secret, and keep `sendgrid.apiKey` set in the values file. The chart passes the key to the pods only when `sendgrid.apiKey` is set.
 
 ### Apply the change
 
