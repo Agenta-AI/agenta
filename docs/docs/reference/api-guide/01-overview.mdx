@@ -27,7 +27,7 @@ There are two kinds of API keys. A personal API key acts as the member who creat
 
 API keys are scoped to a single project. Endpoints do not accept a `project_id` parameter; the project is resolved from the key.
 
-A key cannot act in another project: a request such as `PATCH /projects/{id}` for a different project returns `403`. No API key can act on the organization: routes that manage an organization or its workspace (invites, role changes, member removal, workspace updates, organization credentials) return `403` for every key, personal or service. Do these in Agenta while signed in.
+A key cannot act in another project: a request such as `PATCH /projects/{id}` for a different project returns `403`. No API key can act on the organization: routes that manage an organization or its workspace (invites, role changes, member removal, workspace updates, organization credentials) return `403` for every key, personal or service. These actions need a person signed in to Agenta.
 
 ## Entity model
 
