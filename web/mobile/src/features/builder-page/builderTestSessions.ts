@@ -1,4 +1,8 @@
-import {type ChildUpdateStatus, getMessageChildUpdate} from "@agenta/chat/assets"
+import {
+    CHILD_UPDATE_STATUSES,
+    type ChildUpdateStatus,
+    getMessageChildUpdate,
+} from "@agenta/chat/assets"
 import {isToolPart, partToolName} from "@agenta/chat/model"
 import type {SessionStream} from "@agenta/entities/session"
 import {canonicalClientToolName} from "@agenta/shared/clientTools"
@@ -29,7 +33,35 @@ export interface TestSession {
     status: TestSessionStatus
 }
 
-/** The `start_session` calls with a result and the latest child update of each session. */
+/**
+ * A child turn as a session tool's result reports it (`start_session` and `wait_for_sessions`
+ * read the child's update inside the call, so no child update row reaches the chat then): the
+ * marked header names the child session, its first line names the status. The activity rows read
+ * the same header for the agent name.
+ */
+const CHILD_TURN_RESULT =
+    /^\[(?:Update from child session|Read of session) ([\w-]+)[^\n]*\]\nstatus: (\w+)/gm
+
+const outputText = (output: unknown): string => {
+    if (typeof output === "string") return output
+    const content = (output as {content?: unknown} | null)?.content
+    return Array.isArray(content)
+        ? content.map((item) => (item as {text?: unknown})?.text ?? "").join("\n")
+        : ""
+}
+
+/** The child turns a tool result reports, by session id. */
+const reportedChildTurns = (output: unknown): [string, ChildUpdateStatus][] =>
+    [...outputText(output).matchAll(CHILD_TURN_RESULT)].flatMap(([, sessionId, status]) =>
+        CHILD_UPDATE_STATUSES.includes(status as ChildUpdateStatus)
+            ? [[sessionId, status as ChildUpdateStatus] as [string, ChildUpdateStatus]]
+            : [],
+    )
+
+/**
+ * The `start_session` calls with a result, and the latest state of each child session: from its
+ * child update rows and from the session tools' results, the later one winning.
+ */
 export const testSessionFacts = (messages: readonly UIMessage[]): TestSessionFacts => {
     const calls: TestSessionCall[] = []
     const updates: Record<string, ChildUpdateStatus> = {}
@@ -41,6 +73,8 @@ export const testSessionFacts = (messages: readonly UIMessage[]): TestSessionFac
             if (!isToolPart(part.type)) continue
             const tool = part as ToolUIPart
             if (tool.state !== "output-available" || !tool.toolCallId) continue
+            for (const [sessionId, status] of reportedChildTurns(tool.output))
+                updates[sessionId] = status
             if (canonicalClientToolName(partToolName(tool)) !== "start_session") continue
             const agent = (tool.input as {agent?: unknown} | undefined)?.agent
             calls.push({

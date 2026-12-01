@@ -1,7 +1,10 @@
-import {useCallback, useMemo, useRef, useState} from "react"
+import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
 import {livenessRefetchInterval, querySessionsFlatPage} from "@agenta/entities/session"
-import {agentWorkflowsListQueryStateAtom} from "@agenta/entities/workflow"
+import {
+    agentWorkflowsListQueryStateAtom,
+    invalidateWorkflowsListCache,
+} from "@agenta/entities/workflow"
 import {keepPreviousData, useQuery} from "@tanstack/react-query"
 import type {UIMessage} from "ai"
 import {useAtomValue} from "jotai"
@@ -89,16 +92,34 @@ export const useBuilderTestSessions = ({
         const matched = new Map<string, BuilderTestSession>()
         if (!current || !sessions) return matched
         for (const [callId, test] of matchTestSessions(current.facts, sessions)) {
-            const agent = test.agentRef
-                ? agents?.find((row) => row.id === test.agentRef || row.slug === test.agentRef)
+            // The session's own agent once it ran a turn, else the agent the call names.
+            const ran = test.session.references?.find((ref) => ref.key === "workflow")?.id
+            const ref = ran ?? test.agentRef
+            const row = ref
+                ? agents?.find((agent) => agent.id === ref || agent.slug === ref)
                 : undefined
+            const id = row?.id ?? ran
             matched.set(callId, {
                 ...test,
-                agent: agent ? {id: agent.id, name: agent.name || agent.slug || ""} : null,
+                agent: id ? {id, name: row?.name || row?.slug || ""} : null,
             })
         }
         return matched
     }, [agents, current, sessions])
+
+    // The builder's new agent is not in the agent list until it loads again: load it once
+    // per agent it does not name, so the card shows the agent's name and can open it.
+    const reloadedFor = useRef(new Set<string>())
+    useEffect(() => {
+        if (!agents) return
+        for (const test of byCallId.values()) {
+            const ref = test.agent?.id ?? test.agentRef
+            if (!ref || reloadedFor.current.has(ref) || test.agent?.name) continue
+            reloadedFor.current.add(ref)
+            void invalidateWorkflowsListCache()
+            return
+        }
+    }, [agents, byCallId])
 
     // The calls already seen: the history, then each call `claimNew` answered.
     const seen = useRef<{history: Set<string>; claimed: Set<string>} | null>(null)
