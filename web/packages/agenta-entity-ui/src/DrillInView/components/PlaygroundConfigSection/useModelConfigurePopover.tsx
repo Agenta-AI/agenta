@@ -387,10 +387,15 @@ export function useModelConfigurePopover({
             typeof promptModelInfo?.llmConfigValue?.model === "string"
                 ? promptModelInfo.llmConfigValue.model
                 : ""
+        const schemaDefaultModel = promptModelInfo?.modelSchema?.default
         setFallbackDetail({
             mode: "new",
             index: null,
-            draft: {model: primaryModel || "gpt-5.6-luna"},
+            draft: {
+                model:
+                    primaryModel ||
+                    (typeof schemaDefaultModel === "string" ? schemaDefaultModel : ""),
+            },
         })
     }, [promptModelInfo])
 

@@ -128,8 +128,10 @@ Publish the values that every session shape lists. claude-agent-acp 0.109.0 list
 aliases `default`, `opus`, `fable`, `sonnet` and `haiku` for both an API key and a subscription
 login, and a subscription login also lists older concrete ids (`claude-fable-5-1`,
 `claude-haiku-4-5-20251001`). Neither lists the current concrete ids (`claude-fable-5-2`,
-`claude-haiku-5-5`), so the catalog publishes the tier aliases and names the model each one
-resolves to. The runner widens a bare alias to a `[1m]` option when that is the only variant on
+`claude-haiku-5-5`), so the catalog publishes the tier aliases and records the model each one
+runs as `resolved_id`. API tracing prices alias runs by `resolved_id`, and
+`test_build_snapshot.py` fails until the Claude binary check in `build_snapshot.py` greps the same
+ids. The runner widens a bare alias to a `[1m]` option when that is the only variant on
 offer, and runs a concrete id the build does not list on its tier alias (`CLAUDE_TIER_ALIASES` in
 `services/runner/src/engines/sandbox_agent/model.ts`, mirrored by `MODEL_ID_ALIASES`). Do not
 publish a value one shape lacks; it fails at run time with `ModelNotSettableError`, because the
@@ -168,7 +170,7 @@ live authenticated session. `codex_bundled_models.py` (job 0) lists the pinned b
 publish the `list` ones in priority order. Their `context_window` is a Codex default, not the
 model's limit, so take the catalog's context window from OpenAI's model page. Check the
 `@openai/codex` range that codex-acp declares: on a 0.x version, `^0.170.0` stops below 0.171.0.
-Add it to `CODEX_MODELS` and `codex_models.curated.json`. For Pi's
+Add it to `codex_models.curated.json`; `CODEX_MODELS` reads that file. For Pi's
 ChatGPT subscription path, update the Pi package first; regenerate the catalog, then make
 `PI_SUBSCRIPTION_MODELS["openai-codex"]` exactly match the pinned package's catalog.
 
@@ -221,7 +223,8 @@ empty catalog rather than crashing `/inspect`).
 ## Harness bumps change the Daytona snapshot
 
 A bump of a pinned harness version (Pi, Pi ACP, Codex ACP, Claude ACP) changes a Daytona snapshot
-build input. In the same commit, bump `services/runner/config/sandbox-recipe.json` `version`,
+build input. `services/runner/package.json` holds the versions; `tests/unit/harness-pins.test.ts`
+fails until the Dockerfiles, `build_snapshot.py` and `daytona.ts` agree with it. In the same commit, bump `services/runner/config/sandbox-recipe.json` `version`,
 regenerate `services/runner/images/sandbox/daytona/sandbox-recipe-fingerprint.json`, and run the
 fingerprint test (steps in that folder's `README.md`, "Recipe version"). The new version is a new
 snapshot name, which must be built in every Daytona account before the runner that asks for it

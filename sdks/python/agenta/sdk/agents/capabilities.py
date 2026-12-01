@@ -41,6 +41,7 @@ from typing import Dict, Iterable, List, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from agenta.sdk.agents.model_catalog import claude_model_catalog, codex_model_catalog
 from agenta.sdk.utils.assets import supported_llm_models
 
 # The nine Agenta-vault-mapped providers Pi reaches directly via its env-key map (a stored
@@ -93,39 +94,19 @@ PI_SUBSCRIPTION_MODELS: Dict[str, List[str]] = {
 PI_SUBSCRIPTION_PROVIDERS: List[str] = list(PI_SUBSCRIPTION_MODELS)
 
 # Claude Code selects a model by alias, not a ``provider/id`` string. These are the stable request
-# values for the picker: the tier aliases claude-agent-acp 0.109.0 (Claude Code 2.1.328) lists for
-# both an API key and a subscription login. ``fable`` resolves to Claude Fable 5.2 and ``haiku`` to
-# Claude Haiku 5.5; neither session lists ``claude-fable-5-2`` or ``claude-haiku-5-5`` as a value.
-# The runner widens a bare alias to a ``[1m]`` option when that is the only variant on offer, and
-# runs a concrete id the build does not list on its tier alias. They live under the ``anthropic``
+# values for the picker, in the order of ``data/claude_models.curated.json``, which records the
+# concrete model behind each tier alias as ``resolved_id``. The runner widens a bare alias to a
+# ``[1m]`` option when that is the only variant on offer, and runs a concrete id the build does
+# not list on its tier alias. They live under the ``anthropic``
 # provider in the ``models`` map (Claude reaches anthropic only). Revisit on every adapter bump
 # (see the ``sync-model-catalog`` skill and ``docs/design/agent-workflows/projects/model-config/``).
-CLAUDE_MODEL_ALIASES: List[str] = [
-    "default",
-    "sonnet",
-    "haiku",
-    "opus",
-    "fable",
-]
+CLAUDE_MODEL_ALIASES: List[str] = [entry.id for entry in claude_model_catalog().models]
 
-# The curated Codex model set the harness advertises under the ``openai`` family: the models the
-# pinned Codex CLI (0.170.0, via codex-acp 2.8.0) lists, in its order (newest first).
+# The curated Codex model set the harness advertises under the ``openai`` family, in the order of
+# ``data/codex_models.curated.json``: the models the pinned Codex CLI lists, newest first.
 # The ChatGPT backend hides GPT-6 models from older Codex clients, so a new model can need a Codex
-# bump, not just an entry here. Keep this in sync with ``data/codex_models.curated.json`` and the
-# ``sync-model-catalog`` skill. See decision D-006.
-CODEX_MODELS: List[str] = [
-    "gpt-6.2-sol",
-    "gpt-6.2-astra",
-    "gpt-6.1-terra",
-    "gpt-6.1-sol",
-    "gpt-6-astra",
-    "gpt-6-sol",
-    "gpt-6-luna",
-    "gpt-5.6-sol",
-    "gpt-5.6-terra",
-    "gpt-5.6-luna",
-    "gpt-5.5",
-]
+# bump, not just a catalog entry. See the ``sync-model-catalog`` skill and decision D-006.
+CODEX_MODELS: List[str] = [entry.id for entry in codex_model_catalog().models]
 
 # Both modes every harness supports today. (No ``default`` mode: the project default is just
 # ``agenta`` with no slug.)
