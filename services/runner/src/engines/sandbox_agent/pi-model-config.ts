@@ -211,9 +211,10 @@ export function generatedPiModel(
   piProvider: string,
   modelId: string,
 ): PiModelEntry | undefined {
-  const entry = PI_MODELS_GENERATED.providers[piProvider]?.models.find(
-    (model) => model.id === modelId,
-  );
+  const providers = PI_MODELS_GENERATED.providers;
+  const entry = Object.hasOwn(providers, piProvider)
+    ? providers[piProvider].models.find((model) => model.id === modelId)
+    : undefined;
   return entry ? structuredClone(entry) : undefined;
 }
 
@@ -409,9 +410,9 @@ function isDefaultGatewayRoute(request: AgentRunRequest): boolean {
 }
 
 /**
- * The `models.json` entry for `id` on a custom provider that speaks `api`, with the runner file's
- * facts when it lists the model: under `piProvider` when given (the Gemini-protocol route), else
- * under the provider prefix of `id`. An id the file does not list stays `{ id }`.
+ * The `models.json` entry for `id` on a custom provider, with the runner file's facts when it
+ * lists the model: under Pi's `google` provider on the Gemini-protocol route, else under the
+ * provider prefix of `id`. An id the file does not list stays `{ id }`.
  *
  * The provider sets the API, so the entry's own `api` is dropped. `compat`, `reasoning` and
  * `thinkingLevelMap` shape the requests of the entry's API; on a provider that speaks another API
@@ -419,28 +420,18 @@ function isDefaultGatewayRoute(request: AgentRunRequest): boolean {
  * route `reasoning` and `thinkingLevelMap` are dropped too, so the gateway keeps setting built-in
  * Gemini's thinking level (see `buildPiModelConfigPlan`).
  */
-function customProviderModel(
-  id: string,
-  piProvider: string | undefined,
-  api: PiProviderApi,
-  geminiProtocol: boolean,
-): PiModelEntry {
-  let facts: PiModelEntry | undefined;
-  if (piProvider) {
-    facts = generatedPiModel(piProvider, id);
-  } else {
-    const separator = id.indexOf("/");
-    if (separator > 0) {
-      facts = generatedPiModel(
-        piProviderId(id.slice(0, separator)) as string,
-        id.slice(separator + 1),
-      );
-    }
-  }
+function customProviderModel(id: string, geminiProtocol: boolean): PiModelEntry {
+  const separator = id.indexOf("/");
+  const facts = geminiProtocol
+    ? generatedPiModel("google", id)
+    : separator > 0
+      ? generatedPiModel(piProviderId(id.slice(0, separator)) as string, id.slice(separator + 1))
+      : undefined;
   if (!facts) return { id };
 
-  const { api: entryApi, compat, reasoning, thinkingLevelMap, ...rest } = facts;
-  const sameApi = entryApi === api;
+  const { api, compat, reasoning, thinkingLevelMap, ...rest } = facts;
+  const providerApi: PiProviderApi = geminiProtocol ? "google-generative-ai" : "openai-completions";
+  const sameApi = api === providerApi;
   const shapesRequests = sameApi && !geminiProtocol;
   return {
     ...rest,
@@ -535,9 +526,7 @@ export function buildPiModelConfigPlan(
       baseUrl: (baseUrl as string).replace(/\/v1\/?$/, "/v1beta"),
       apiKey: GATEWAY_PLACEHOLDER_API_KEY,
       apiKeyEnv: OPENAI_API_KEY_ENV,
-      models: [
-        customProviderModel(modelId.replace(/^google\//, ""), "google", "google-generative-ai", true),
-      ],
+      models: [customProviderModel(modelId.replace(/^google\//, ""), true)],
       headers: { [gatewayCredentials.header]: `$${GATEWAY_CREDENTIALS_VALUE_ENV}` },
     };
   }
@@ -555,7 +544,7 @@ export function buildPiModelConfigPlan(
       ? GATEWAY_PLACEHOLDER_API_KEY
       : `$${OPENAI_API_KEY_ENV}`,
     apiKeyEnv: OPENAI_API_KEY_ENV,
-    models: [customProviderModel(modelId, undefined, "openai-completions", false)],
+    models: [customProviderModel(modelId, false)],
     ...(gatewayCredentials
       ? { headers: { [gatewayCredentials.header]: `$${GATEWAY_CREDENTIALS_VALUE_ENV}` } }
       : {}),

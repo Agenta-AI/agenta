@@ -64,9 +64,23 @@ PROVIDER_MAP: Dict[str, str] = {
     "openai-codex": "openai-codex",
 }
 
-# Pi's entry minus these keys is the runner file entry: the provider is the block key, the type is
-# always `chat`, and the endpoint comes from the installed Pi's provider (or the route's base URL).
-RUNNER_DROPPED_KEYS = ("provider", "baseUrl", "type")
+# The keys of Pi's entry that the runner file keeps. The provider is the block key, the type is
+# always `chat`, and the endpoint (`baseUrl`, `headers`) comes from the installed Pi's provider or
+# the route, never from this file.
+RUNNER_KEYS = (
+    "id",
+    "name",
+    "api",
+    "reasoning",
+    "thinkingLevelMap",
+    "input",
+    "inputLimits",
+    "cost",
+    "promptCache",
+    "contextWindow",
+    "maxTokens",
+    "compat",
+)
 
 PRICE_FIELDS = (
     ("input", "input_per_mtok"),
@@ -114,7 +128,7 @@ def chat_entries(archive: tarfile.TarFile) -> Dict[str, List[Dict[str, Any]]]:
     for pi_provider in PROVIDER_MAP:
         path = f"dist/providers/data/{pi_provider}.json"
         if f"package/{path}" not in names:
-            continue
+            raise SystemExit(f"{path} is missing from the {PACKAGE} tarball")
         by_api = read_member(archive, path)
         out[pi_provider] = [
             entry
@@ -129,13 +143,10 @@ def pricing(cost: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     if not cost:
         return None
     out: Dict[str, Any] = {
-        "input_per_mtok": cost.get("input"),
-        "output_per_mtok": cost.get("output"),
+        name: cost.get(field)
+        for field, name in PRICE_FIELDS
+        if field in ("input", "output") or cost.get(field) is not None
     }
-    if cost.get("cacheRead") is not None:
-        out["cache_read_per_mtok"] = cost["cacheRead"]
-    if cost.get("cacheWrite") is not None:
-        out["cache_write_per_mtok"] = cost["cacheWrite"]
     out["currency"] = "USD"
     return out
 
@@ -157,7 +168,7 @@ def sdk_entry(agenta_provider: str, entry: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def runner_entry(entry: Dict[str, Any]) -> Dict[str, Any]:
-    out = {key: value for key, value in entry.items() if key not in RUNNER_DROPPED_KEYS}
+    out = {key: value for key, value in entry.items() if key in RUNNER_KEYS}
     compat = out.get("compat")
     if isinstance(compat, dict) and "allowedFallbackModels" in compat:
         # Pi sends this list as a `fallbacks` request field, which the gateway refuses.
@@ -179,8 +190,8 @@ def installed_pi_ai_version() -> str:
     return match.group(1)
 
 
-def read_json(path: Path) -> Optional[Dict[str, Any]]:
-    return json.loads(path.read_text()) if path.exists() else None
+def read_json(path: Path) -> Dict[str, Any]:
+    return json.loads(path.read_text()) if path.exists() else {}
 
 
 def price_row(field_prefix: str, prices: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -280,8 +291,8 @@ def main() -> int:
         for pi_provider, provider_entries in entries.items()
     }
 
-    old_sdk = read_json(SDK_FILE) or {}
-    old_runner = read_json(RUNNER_FILE) or {}
+    old_sdk = read_json(SDK_FILE)
+    old_runner = read_json(RUNNER_FILE)
     unchanged = (
         old_sdk.get("models") == sdk_models
         and old_runner.get("providers") == runner_providers
@@ -313,7 +324,7 @@ def main() -> int:
     if args.changes_out:
         installed_version = installed_pi_ai_version()
         _, installed_archive = download_package(installed_version)
-        overlay = (read_json(CURATED_FILE) or {}).get("overlay", {})
+        overlay = read_json(CURATED_FILE).get("overlay", {})
         summary = {
             "pi_ai_version": source["version"],
             "written": not unchanged,

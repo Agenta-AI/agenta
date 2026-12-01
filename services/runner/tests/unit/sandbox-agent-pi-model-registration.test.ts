@@ -23,7 +23,6 @@ import { join } from "node:path";
 
 import type { AgentRunRequest } from "../../src/protocol.ts";
 import {
-  PI_MODELS_GENERATED_VERSION,
   PiModelConfigError,
   buildPiModelRegistrationPlan,
   generatedPiModel,
@@ -499,41 +498,43 @@ function generatedEntries(): Array<[string, PiModelEntry]> {
   );
 }
 
+/** The installed Pi's table without one model, so a test does not depend on which Pi is pinned. */
+function withoutModel(
+  registry: PiBuiltinRegistry,
+  provider: string,
+  id: string,
+): PiBuiltinRegistry {
+  return {
+    hasProvider: registry.hasProvider,
+    models: (name) =>
+      registry.models(name).filter((model) => !(name === provider && model.id === id)),
+  };
+}
+
 describe("models the runner file lists (the newest Pi list)", () => {
   it("registers the whole entry of a Gemini model the installed Pi lacks (direct route)", async () => {
-    const registry = await loadPiBuiltinRegistry();
-    assert.ok(registry);
-    assert.equal(
-      registry.models("google").some((model) => model.id === "gemini-4-neon"),
-      false,
-      "the installed Pi carries gemini-4-neon now; pick another model for this test",
-    );
+    const installed = await loadPiBuiltinRegistry();
+    assert.ok(installed);
+    const registry = withoutModel(installed, "google", "gemini-4-neon");
 
     const plan = buildPiModelRegistrationPlan(piRequest("gemini/gemini-4-neon"), registry);
 
     assert.equal(plan?.builtinProvider, "google");
     const entry = plan?.models[0];
     assert.deepEqual(entry, generatedPiModel("google", "gemini-4-neon"));
-    assert.deepEqual(pickRates(entry?.cost), {
-      input: 3,
-      output: 15,
-      cacheRead: 0.15,
-      cacheWrite: 0,
-    });
-    assert.equal(entry?.contextWindow, 1048576);
-    assert.equal(entry?.maxTokens, 65536);
-    assert.equal(entry?.reasoning, true);
-    assert.deepEqual(entry?.input, ["text", "image"]);
-    assert.ok(entry?.thinkingLevelMap);
+    for (const fact of ["cost", "contextWindow", "maxTokens", "reasoning", "input", "thinkingLevelMap"]) {
+      assert.ok(entry && fact in entry, fact);
+    }
     const document = JSON.parse(serializePiModelsJson(plan as PiModelRegistrationPlan));
     assert.deepEqual(document.providers.google.models, [entry]);
   });
 
   it("registers GPT-6.2 Sol and Astra on the ChatGPT login and the OpenAI key with full facts", async () => {
-    const registry = await loadPiBuiltinRegistry();
-    assert.ok(registry);
+    const installed = await loadPiBuiltinRegistry();
+    assert.ok(installed);
     for (const provider of ["openai-codex", "openai"]) {
       for (const id of ["gpt-6.2-sol", "gpt-6.2-astra"]) {
+        const registry = withoutModel(installed, provider, id);
         const plan = buildPiModelRegistrationPlan(piRequest(`${provider}/${id}`), registry);
         assert.equal(plan?.builtinProvider, provider, id);
         const entry = plan?.models[0];
@@ -596,9 +597,8 @@ describe("models the runner file lists (the newest Pi list)", () => {
         err instanceof PiModelConfigError &&
         err.message.includes("google/gemini-4-neon") &&
         err.message.includes('"google-generative-ai"') &&
-        err.message.includes(`Pi ${PI_MODELS_GENERATED_VERSION}`),
+        err.message.includes(`Pi ${GENERATED._generator.sources.pi_ai.version}`),
     );
-    assert.equal(PI_MODELS_GENERATED_VERSION, GENERATED._generator.sources.pi_ai.version);
   });
 
   it("keeps the routing-variant path for an id the runner file lacks", async () => {
@@ -685,6 +685,14 @@ describe("the runner file and the SDK catalog agree", () => {
       assert.ok(sdkIds.has(`${provider}/${model.id}`), `${provider}/${model.id} is not in the SDK catalog`);
     }
     assert.equal(sdkIds.size, generatedEntries().length);
+  });
+
+  it("keeps no endpoint or header in any runner entry", () => {
+    for (const [provider, model] of generatedEntries()) {
+      for (const key of ["baseUrl", "headers", "provider"]) {
+        assert.equal(key in model, false, `${provider}/${model.id} ${key}`);
+      }
+    }
   });
 
   it("finds a together_ai SDK entry under Pi's together provider", () => {

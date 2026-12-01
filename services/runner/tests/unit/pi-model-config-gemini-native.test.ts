@@ -36,14 +36,14 @@ function builtinGemini(protocol?: string): AgentRunRequest {
 
 describe("the built-in Gemini route in Google's native protocol", () => {
   it("registers Pi's Google client on the versioned native base, with the bare model id", () => {
-    expect(buildPiModelConfigPlan(builtinGemini("gemini"), {})).toMatchObject({
+    expect(buildPiModelConfigPlan(builtinGemini("gemini"), {})).toEqual({
       providerId: "agenta",
       providerFamily: "openai",
       api: "google-generative-ai",
       baseUrl: "https://api.example.test/api/gateways/llms/builtin/agenta/v1beta",
       apiKey: GATEWAY_PLACEHOLDER_API_KEY,
       apiKeyEnv: "OPENAI_API_KEY",
-      models: [{ id: "gemini-3.8-flash" }],
+      models: [expect.objectContaining({ id: "gemini-3.8-flash" })],
       headers: { "X-AG-Credentials": "$AGENTA_GATEWAY_CREDENTIALS_VALUE" },
     });
   });
