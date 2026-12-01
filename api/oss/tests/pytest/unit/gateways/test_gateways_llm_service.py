@@ -416,10 +416,9 @@ async def test_resolve_agent_connection_returns_standard_metadata_without_readin
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("model", ["gemini-3.7-flash", "gemini/gemini-3.7-flash"])
-async def test_a_gemini_provider_key_resolves_to_an_openai_compatible_route(model):
-    """Behind the gateway a Gemini key is Google's OpenAI-compatible endpoint. A harness that
-    speaks Gemini's own protocol would find no gateway route, so the route says `openai` +
-    `custom`, and the model loses the catalogue prefix Google's endpoint does not accept."""
+async def test_a_gemini_provider_key_resolves_as_a_direct_gemini_connection(model):
+    """A Gemini key keeps its provider and deployment, so Pi's own Google client drives it
+    through the gateway's native route, with the model id the direct path uses."""
     resolved = await _service(
         resolver=_MockResolver(secret=_secret())
     ).resolve_agent_connection(
@@ -428,9 +427,10 @@ async def test_a_gemini_provider_key_resolves_to_an_openai_compatible_route(mode
 
     assert resolved.namespace == GatewayEndpointNamespace.STANDARD
     assert resolved.name == "gemini"
-    assert resolved.provider_key == "openai"
-    assert resolved.deployment_kind == LLMDeploymentKind.CUSTOM
-    assert resolved.model == "gemini-3.7-flash"
+    assert resolved.provider_key == "gemini"
+    assert resolved.deployment_kind == LLMDeploymentKind.DIRECT
+    assert resolved.model == model
+    assert resolved.protocol is None
 
 
 def _vertex_row(

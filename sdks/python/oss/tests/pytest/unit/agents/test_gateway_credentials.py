@@ -282,3 +282,28 @@ def test_a_native_gemini_route_matches_its_shared_golden(golden):
     )
 
     assert connection.to_wire() == golden("model_connection.gateway_gemini.json")
+
+
+@pytest.mark.parametrize(
+    "namespace, name",
+    [("standard", "gemini"), ("organization", "google-company")],
+)
+def test_a_gemini_key_route_carries_the_version_googles_sdk_expects(namespace, name):
+    """Pi's Google client appends `/models/<id>:streamGenerateContent` to a base that
+    already carries its version, as the direct Gemini base does."""
+    connection = build_gateway_resolved_connection(
+        provider="gemini",
+        model="gemini/gemini-3.5-flash",
+        deployment="direct",
+        namespace=namespace,
+        name=name,
+        gateway_base_url="https://gateway.example.com/api",
+        gateway_credentials_value="ApiKey mock-gateway-credentials",
+    )
+
+    assert connection.endpoint.base_url == (
+        f"https://gateway.example.com/api/gateways/llms/{namespace}/{name}/v1beta"
+    )
+    assert connection.provider == "gemini"
+    assert connection.deployment == "direct"
+    assert connection.protocol is None

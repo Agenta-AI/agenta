@@ -26,6 +26,7 @@ import { dirname, join } from "node:path";
 import type { AgentRunRequest } from "../../src/protocol.ts";
 import { PI_MODEL_PROVIDER_OVERRIDE_ENV } from "../../src/extensions/model-provider-override.ts";
 import { PI_GATEWAY_MCP_SERVERS_ENV } from "../../src/extensions/pi-mcp.ts";
+import { buildPiModelConfigPlan } from "../../src/engines/sandbox_agent/pi-model-config.ts";
 import {
   buildPiExtensionEnv,
   configurePiSkillSnapshot,
@@ -381,6 +382,39 @@ describe("buildPiExtensionEnv", () => {
       headers: { "X-AG-Credentials": "ApiKey mock-gateway-credentials" },
       apiKey: "agenta-gateway",
     });
+  });
+
+  it("a gateway run on a Gemini key points Pi's own google provider at the native route", () => {
+    // Pi keeps its Google client and its catalog facts for the model; no models.json entry
+    // replaces them.
+    const request = {
+      harness: "pi_core",
+      model: "gemini/gemini-3.5-flash",
+      modelConnection: {
+        provider: "gemini",
+        deployment: "direct",
+        endpoint: {
+          baseUrl:
+            "https://gateway.example.com/gateways/llms/standard/gemini/v1beta",
+        },
+        credentialMode: "none",
+        credentials: [],
+        gatewayCredentials: {
+          header: "X-AG-Credentials",
+          value: "ApiKey mock-gateway-credentials",
+        },
+      },
+    } as AgentRunRequest;
+
+    const env = buildPiExtensionEnv(request);
+
+    assert.deepEqual(JSON.parse(env[PI_MODEL_PROVIDER_OVERRIDE_ENV]), {
+      provider: "google",
+      baseUrl: "https://gateway.example.com/gateways/llms/standard/gemini/v1beta",
+      headers: { "X-AG-Credentials": "ApiKey mock-gateway-credentials" },
+      apiKey: "agenta-gateway",
+    });
+    assert.equal(buildPiModelConfigPlan(request, {}), undefined);
   });
 
   it("a non-gateway direct-deployment connection carries no headers or placeholder key (unchanged)", () => {

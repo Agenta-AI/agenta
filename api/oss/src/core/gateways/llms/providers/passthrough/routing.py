@@ -178,6 +178,25 @@ def vertex_gemini_native_url(route: LLMResolvedRoute) -> str:
     )
 
 
+# Google AI Studio's native API. `DIRECT_BASE_URLS["gemini"]` is its OpenAI-compatible one.
+_AI_STUDIO_NATIVE_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+
+
+def ai_studio_gemini_native_url(route: LLMResolvedRoute) -> str:
+    """AI Studio's native streaming operation for a Gemini provider key's model, named
+    `google/<model>`."""
+    if (
+        route.deployment_kind != LLMDeploymentKind.DIRECT
+        or route.provider_key != "gemini"
+    ):
+        raise _no_route(
+            provider_key=route.provider_key,
+            detail="this endpoint does not serve Gemini's native protocol",
+        )
+    model = _path_segment_model(route).removeprefix("google/")
+    return f"{_AI_STUDIO_NATIVE_BASE_URL}/models/{model}:streamGenerateContent?alt=sse"
+
+
 _MESSAGES_ROUTING: Dict[LLMDeploymentKind, Callable[[LLMResolvedRoute, bool], str]] = {
     LLMDeploymentKind.VERTEX: _vertex_messages_url,
 }

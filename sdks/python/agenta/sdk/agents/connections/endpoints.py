@@ -212,9 +212,14 @@ def gateway_route(
     The Anthropic and Mistral SDKs, like their direct endpoints, own the version segment
     themselves and append ``/v1/messages`` and ``/v1/chat/completions``. Giving them an
     already-versioned base produces ``/v1/v1/...``, which the gateway does not route.
+    Google's SDK appends ``/models/...`` to a base that carries its version, as the direct
+    Gemini base does, so a Gemini route ends in ``/v1beta``.
     """
     route = f"{gateway_base_url.rstrip('/')}/gateways/llms/{namespace}/{name}"
-    return route if provider.lower() in _SDK_VERSIONED_PROVIDERS else f"{route}/v1"
+    provider = provider.lower()
+    if provider in _SDK_VERSIONED_PROVIDERS:
+        return route
+    return f"{route}/v1beta" if provider == "gemini" else f"{route}/v1"
 
 
 def build_gateway_resolved_connection(
