@@ -2374,20 +2374,21 @@ SUGGEST_NEXT_STEPS_KINDS = ("connect_channel", "share_access", "connect_app")
 SUGGEST_NEXT_STEPS_MAX_STEPS = 3
 SUGGEST_NEXT_STEPS_DETAIL_MAX_CHARS = 80
 
-_SUGGEST_NEXT_STEPS_DESCRIPTION = """Show the person the next steps for an agent you built or changed. The app shows them under your report.
+_SUGGEST_NEXT_STEPS_DESCRIPTION = f"""Show the person the next steps for an agent you built or changed. The app shows them under your report.
 
 Call it once, last, after a turn that built or changed an agent and tested it. Write nothing
 after it. Do not call it for a question or a small change.
 
-The app always shows "Test it" and "Open agent" first. Add at most 3 steps of your own, each
-with a `kind` and a `detail`: one line, at most 80 characters, on what the person gains.
+The app always shows "Test it" and "Open agent" first. Add at most
+{SUGGEST_NEXT_STEPS_MAX_STEPS} steps of your own, each with a `kind` and a `detail`: one line,
+at most {SUGGEST_NEXT_STEPS_DETAIL_MAX_CHARS} characters, on what the person gains.
 
 - `connect_channel`: talk to the agent from Slack or another channel.
 - `share_access`: let teammates use the agent.
 - `connect_app`: connect an app the agent can use but does not have yet.
 
-    {"agent": "email-summary-k3x9",
-     "steps": [{"kind": "connect_channel", "detail": "Read the summary in Slack"}]}"""
+    {{"agent": "email-summary-k3x9",
+     "steps": [{{"kind": "connect_channel", "detail": "Read the summary in Slack"}}]}}"""
 
 _SUGGEST_NEXT_STEPS_INPUT_SCHEMA: Dict[str, Any] = {
     "type": "object",

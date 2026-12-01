@@ -20,10 +20,7 @@ from oss.src.core.shared.exceptions import EntityCreationConflict
 from oss.src.core.tools import platform_handlers
 from oss.src.core.tools.platform_handlers import (
     CREATE_AGENT_SCHEDULE_CALL_REF,
-    CREATE_AGENT_SUBSCRIPTION_CALL_REF,
     PLATFORM_TOOL_HANDLERS,
-    SUGGEST_NEXT_STEPS_CALL_REF,
-    WRITE_AGENT_FILE_CALL_REF,
     SessionCaller,
     dispatch_platform_tool_handler,
     handle_create_agent_schedule,
@@ -170,7 +167,7 @@ async def _schedule(service, triggers, caller=None, **arguments):
         user_id=USER,
         workflows_service=service,
         session_caller=caller or _caller(),
-        triggers_service=triggers,
+        session_writes=SimpleNamespace(triggers_service=triggers),
     )
 
 
@@ -187,7 +184,7 @@ async def _subscription(service, triggers, **arguments):
         user_id=USER,
         workflows_service=service,
         session_caller=_caller(),
-        triggers_service=triggers,
+        session_writes=SimpleNamespace(triggers_service=triggers),
     )
 
 
@@ -243,6 +240,7 @@ def test_each_op_needs_the_right_of_the_route_it_replaces(op, permission):
     assert registration.needs_session_caller
     assert registration.needs_agent_read_scope
     assert entry.context_bindings == {}
+    assert registration.needs_session_writes == op.startswith("create_agent_")
     assert entry.timeout_ms == registration.timeout_ms
 
 
@@ -359,7 +357,7 @@ async def test_a_refusal_of_the_triggers_service_is_said_to_the_model(
     assert result.content.next_step
 
 
-async def test_dispatch_hands_the_triggers_service_of_the_session_writes(
+async def test_dispatch_hands_the_session_writes_to_the_trigger_creates(
     service, monkeypatch
 ):
     triggers = _Triggers()
@@ -480,9 +478,11 @@ async def test_no_extra_step_is_fine(service):
         [{"kind": "share_access", "detail": " "}],
         [{"kind": "share_access"}],
         [{"kind": "share_access", "detail": "Team"}] * 4,
+        None,
     ],
 )
 async def test_a_step_out_of_the_rules_is_refused(service, steps):
+    # `None` stands for a call without `steps`.
     result = await _steps(service, steps=steps)
 
     assert _code(result) == "invalid_arguments"
@@ -505,13 +505,3 @@ async def test_another_agent_cannot_suggest_steps(service):
     result = await _steps(service, caller=_caller(OTHER_AGENT))
 
     assert _code(result) == "agent_not_allowed"
-
-
-def test_the_call_refs_are_registered():
-    for ref in (
-        CREATE_AGENT_SCHEDULE_CALL_REF,
-        CREATE_AGENT_SUBSCRIPTION_CALL_REF,
-        WRITE_AGENT_FILE_CALL_REF,
-        SUGGEST_NEXT_STEPS_CALL_REF,
-    ):
-        assert ref in PLATFORM_TOOL_HANDLERS

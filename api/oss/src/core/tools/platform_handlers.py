@@ -42,6 +42,7 @@ import httpx
 from pydantic import ValidationError
 
 from agenta.sdk.agents.platform.op_catalog import (
+    PLATFORM_OPS,
     LIST_AGENTS_DEFAULT_LIMIT,
     LIST_AGENTS_MAX_LIMIT,
     READ_DRIVE_MAX_ENTRIES,
@@ -2546,17 +2547,6 @@ CREATE_AGENT_SUBSCRIPTION_CALL_REF = "tools.agenta.create_agent_subscription"
 SUGGEST_NEXT_STEPS_CALL_REF = "tools.agenta.suggest_next_steps"
 BUILDER_WRITES_DEFAULT_TIMEOUT_MS = 30_000
 
-# The fields of `create_schedule` and `create_subscription` the model may send. The rest of
-# the trigger (`references`, `run_at`, `session_id`, `flags`) is set here or by server code.
-_SCHEDULE_DATA_FIELDS = (
-    "event_key",
-    "schedule",
-    "start_time",
-    "end_time",
-    "inputs_fields",
-)
-_SUBSCRIPTION_DATA_FIELDS = ("event_key", "trigger_config", "inputs_fields")
-
 
 async def _builder_target(
     *,
@@ -2651,14 +2641,12 @@ def _trigger_refusal(error: Exception) -> _Refusal:
             "A trigger for this event on this connection already exists.",
             "Find it with `list_subscriptions` and change it with `update_subscription`.",
         )
-    # The provider refused or failed (`AdapterError`).
-    return _Refusal(
-        AgentError(
-            code="trigger_provider_failed",
-            message=error.message,
-            retryable=True,
-            next_step="Try once more. If it fails again, tell the person.",
-        )
+    # The provider refused the trigger or failed (`AdapterError`).
+    return _agent_refusal(
+        "trigger_provider_failed",
+        error.message,
+        "Check `trigger_config` against the event from `discover_triggers`, then send "
+        "the call once more. If it fails again, tell the person.",
     )
 
 
@@ -2672,11 +2660,13 @@ async def _create_trigger(
     organization_id: Optional[UUID],
     agent_read_scope: Optional[AgentReadScope],
     session_caller: SessionCaller,
-    triggers_service: Any,
+    session_writes: Optional[SessionWriteServices],
 ) -> PlatformHandlerResult:
     """A schedule or a subscription on another agent's variant, as the person. The same
     create as the triggers routes: the service validates the cron, the connection and the
-    agent's revision."""
+    agent's revision. The fields the model may send are the op's schema; the rest of the
+    trigger (`references`, `run_at`, `session_id`, `flags`) is set here or by server
+    code."""
     from oss.src.core.shared.exceptions import EntityCreationConflict
     from oss.src.core.triggers.dtos import (
         TriggerScheduleCreate,
@@ -2690,14 +2680,11 @@ async def _create_trigger(
     )
 
     tool = f"create_agent_{kind}"
-    if workflows_service is None or triggers_service is None:
+    if workflows_service is None or session_writes is None:
         raise PlatformToolHandlerRefused(f"{tool} is unavailable.")
+    triggers_service = session_writes.triggers_service
     is_schedule = kind == "schedule"
-    fields = (
-        ("agent", "name", "description", "data")
-        if is_schedule
-        else ("agent", "name", "description", "connection_id", "data")
-    )
+    schema = PLATFORM_OPS[tool].input_schema["properties"]
 
     try:
         parsed, workflow, head = await _builder_target(
@@ -2706,15 +2693,12 @@ async def _create_trigger(
             workflows_service=workflows_service,
             project_id=project_id,
             agent_read_scope=agent_read_scope,
-            fields=fields,
+            fields=tuple(schema),
             tool=tool,
             action=Permission.EDIT_WORKFLOWS,
         )
         data = {
-            **_data_argument(
-                parsed,
-                _SCHEDULE_DATA_FIELDS if is_schedule else _SUBSCRIPTION_DATA_FIELDS,
-            ),
+            **_data_argument(parsed, tuple(schema["data"]["properties"])),
             "references": {"workflow_variant": {"id": str(head.workflow_variant_id)}},
         }
         header = {
@@ -2786,7 +2770,7 @@ async def handle_create_agent_schedule(
     organization_id: Optional[UUID] = None,
     agent_read_scope: Optional[AgentReadScope] = None,
     session_caller: SessionCaller,
-    triggers_service: Any = None,
+    session_writes: Optional[SessionWriteServices] = None,
 ) -> PlatformHandlerResult:
     """A cron schedule that runs another agent, created as the person."""
     return await _create_trigger(
@@ -2798,7 +2782,7 @@ async def handle_create_agent_schedule(
         organization_id=organization_id,
         agent_read_scope=agent_read_scope,
         session_caller=session_caller,
-        triggers_service=triggers_service,
+        session_writes=session_writes,
     )
 
 
@@ -2814,7 +2798,7 @@ async def handle_create_agent_subscription(
     organization_id: Optional[UUID] = None,
     agent_read_scope: Optional[AgentReadScope] = None,
     session_caller: SessionCaller,
-    triggers_service: Any = None,
+    session_writes: Optional[SessionWriteServices] = None,
 ) -> PlatformHandlerResult:
     """An event trigger that runs another agent, created as the person."""
     return await _create_trigger(
@@ -2826,7 +2810,7 @@ async def handle_create_agent_subscription(
         organization_id=organization_id,
         agent_read_scope=agent_read_scope,
         session_caller=session_caller,
-        triggers_service=triggers_service,
+        session_writes=session_writes,
     )
 
 
@@ -2957,7 +2941,7 @@ async def handle_suggest_next_steps(
             tool="suggest_next_steps",
             action=Permission.VIEW_WORKFLOWS,
         )
-        steps = parsed.get("steps", [])
+        steps = parsed.get("steps")
         kinds = ", ".join(f"`{kind}`" for kind in SUGGEST_NEXT_STEPS_KINDS)
         if not isinstance(steps, list) or len(steps) > SUGGEST_NEXT_STEPS_MAX_STEPS:
             raise _ArgumentsRefused(
@@ -4343,11 +4327,9 @@ class PlatformToolHandlerRegistration:
     needs_sessions: bool = False
     # `resolve_gate` takes the router's `GateReader` as `gate_reader`.
     needs_gate_reader: bool = False
-    # The session writes take the router's `SessionWriteServices` as `session_writes`.
+    # The session writes and the builder's trigger creates take the router's
+    # `SessionWriteServices` as `session_writes`.
     needs_session_writes: bool = False
-    # The builder's trigger creates take the triggers service of `session_writes` as
-    # `triggers_service`.
-    needs_triggers: bool = False
 
 
 PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
@@ -4467,7 +4449,7 @@ PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
         needs_organization=True,
         needs_agent_read_scope=True,
         needs_session_caller=True,
-        needs_triggers=True,
+        needs_session_writes=True,
     ),
     CREATE_AGENT_SUBSCRIPTION_CALL_REF: PlatformToolHandlerRegistration(
         call_ref=CREATE_AGENT_SUBSCRIPTION_CALL_REF,
@@ -4477,7 +4459,7 @@ PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
         needs_organization=True,
         needs_agent_read_scope=True,
         needs_session_caller=True,
-        needs_triggers=True,
+        needs_session_writes=True,
     ),
     SUGGEST_NEXT_STEPS_CALL_REF: PlatformToolHandlerRegistration(
         call_ref=SUGGEST_NEXT_STEPS_CALL_REF,
@@ -4678,10 +4660,6 @@ async def dispatch_platform_tool_handler(
         extra["gate_reader"] = gate_reader
     if registration.needs_session_writes:
         extra["session_writes"] = session_writes
-    if registration.needs_triggers:
-        extra["triggers_service"] = (
-            session_writes.triggers_service if session_writes else None
-        )
     return await registration.handler(
         arguments=arguments,
         headers=headers,
