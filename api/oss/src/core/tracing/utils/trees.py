@@ -763,11 +763,20 @@ def calculate_costs(span_idx: Dict[str, OTelFlatSpan]):
         ):
             continue
 
+        request_model = meta.get("request", {}).get("model")
         model = (
             meta.get("response", {}).get("model")
             or ag.get("data", {}).get("parameters", {}).get("model")
-            or meta.get("request", {}).get("model")
+            or request_model
         )
+        # Bedrock answers a call to an inference profile (`us.anthropic.claude-...`) with the
+        # profile's base model id (`anthropic.claude-...`). AWS bills the profile's price.
+        if (
+            isinstance(model, str)
+            and isinstance(request_model, str)
+            and request_model.endswith(f".{model}")
+        ):
+            model = request_model
 
         tokens: dict = metrics.get("tokens", {}).get("incremental", {})
 
