@@ -521,6 +521,19 @@ class LLMGatewayProxy:
             methods=["POST"],
             operation_id="llm_gateway_gemini_stream_organization",
         )
+        # For agent service versions that build a `/v1` base for `gemini`.
+        self.router.add_api_route(
+            "/standard/{provider}/v1/models/{model}:streamGenerateContent",
+            self.gemini_stream_standard,
+            methods=["POST"],
+            operation_id="llm_gateway_gemini_stream_standard_v1",
+        )
+        self.router.add_api_route(
+            "/organization/{slug}/v1/models/{model}:streamGenerateContent",
+            self.gemini_stream_organization,
+            methods=["POST"],
+            operation_id="llm_gateway_gemini_stream_organization_v1",
+        )
         self.router.add_api_route(
             "/organization/{slug}/v1/messages",
             self.messages_organization,

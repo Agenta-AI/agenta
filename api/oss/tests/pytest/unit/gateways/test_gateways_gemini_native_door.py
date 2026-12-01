@@ -986,21 +986,28 @@ async def test_an_ai_studio_error_reaches_the_caller_in_googles_shape():
     assert error["status"] == "INVALID_ARGUMENT"
 
 
+# `v1` is the base an agent service older than the native own-key route builds for `gemini`.
+@pytest.mark.parametrize("version", ["v1beta", "v1"])
 @pytest.mark.parametrize(
-    "path, params",
+    "path, params, door",
     [
         (
-            "/standard/gemini/v1beta/models/gemini-3.5-flash:streamGenerateContent",
+            "/standard/gemini/{version}/models/gemini-3.5-flash:streamGenerateContent",
             {"provider": "gemini", "model": "gemini-3.5-flash"},
+            "gemini_stream_standard",
         ),
         (
-            "/organization/google-company/v1beta/models/gemini-3.8-flash"
+            "/organization/google-company/{version}/models/gemini-3.8-flash"
             ":streamGenerateContent",
             {"slug": "google-company", "model": "gemini-3.8-flash"},
+            "gemini_stream_organization",
         ),
     ],
 )
-def test_the_own_key_routes_match_the_path_googles_sdk_calls(path, params):
+def test_the_own_key_routes_match_the_path_googles_sdk_calls(
+    path, params, door, version
+):
+    path = path.format(version=version)
     from starlette.routing import Match
 
     proxy = LLMGatewayProxy(llm_gateway_service=_MockLlmGatewayService())
@@ -1014,7 +1021,7 @@ def test_the_own_key_routes_match_the_path_googles_sdk_calls(path, params):
     ]
 
     ((name, child),) = matches
-    assert name.startswith("gemini_stream_")
+    assert name == door
     assert child["path_params"] == params
 
 

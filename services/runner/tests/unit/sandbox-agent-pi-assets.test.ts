@@ -180,7 +180,8 @@ describe("buildPiExtensionEnv", () => {
   });
 
   describe("a direct Gemini connection", () => {
-    const DEFAULT_GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
+    const DEFAULT_GEMINI_BASE =
+      "https://generativelanguage.googleapis.com/v1beta";
     const gemini = (baseUrl: string) =>
       ({
         modelConnection: {
@@ -267,7 +268,10 @@ describe("buildPiExtensionEnv", () => {
     });
 
     it("makes an in-process Pi session call Gemini under the given base URL", async () => {
-      for (const baseUrl of [DEFAULT_GEMINI_BASE, "https://proxy.example.test/gemini"]) {
+      for (const baseUrl of [
+        DEFAULT_GEMINI_BASE,
+        "https://proxy.example.test/gemini",
+      ]) {
         const cwd = tempDir("pi-gemini-inprocess-");
         const opened = await openPiSession({
           cwd,
@@ -286,19 +290,30 @@ describe("buildPiExtensionEnv", () => {
         const requested: string[] = [];
         vi.stubGlobal("fetch", async (input: string | URL | Request) => {
           requested.push(
-            typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+            typeof input === "string"
+              ? input
+              : input instanceof URL
+                ? input.href
+                : input.url,
           );
-          return new Response(JSON.stringify({ error: { code: 400, message: "stub" } }), {
-            status: 400,
-            headers: { "Content-Type": "application/json" },
-          });
+          return new Response(
+            JSON.stringify({ error: { code: 400, message: "stub" } }),
+            {
+              status: 400,
+              headers: { "Content-Type": "application/json" },
+            },
+          );
         });
         try {
           const model = opened.runtime.getModel("google", "gemini-2.5-flash");
           assert.ok(model, "Pi's google provider lists gemini-2.5-flash");
           await opened.runtime.complete(
             model,
-            { messages: [{ role: "user", content: "hi", timestamp: Date.now() }] },
+            {
+              messages: [
+                { role: "user", content: "hi", timestamp: Date.now() },
+              ],
+            },
             { maxRetries: 0 } as never,
           );
 
@@ -384,37 +399,73 @@ describe("buildPiExtensionEnv", () => {
     });
   });
 
-  it("a gateway run on a Gemini key points Pi's own google provider at the native route", () => {
-    // Pi keeps its Google client and its catalog facts for the model; no models.json entry
-    // replaces them.
-    const request = {
-      harness: "pi_core",
-      model: "gemini/gemini-3.5-flash",
-      modelConnection: {
-        provider: "gemini",
-        deployment: "direct",
-        endpoint: {
-          baseUrl:
-            "https://gateway.example.com/gateways/llms/standard/gemini/v1beta",
+  describe("a gateway run on a Gemini key", () => {
+    const geminiKeyRun = (
+      provider: string,
+      deployment: string,
+      model: string,
+      version: string,
+    ) =>
+      ({
+        harness: "pi_core",
+        model,
+        modelConnection: {
+          provider,
+          deployment,
+          endpoint: {
+            baseUrl: `https://gateway.example.com/gateways/llms/standard/gemini/${version}`,
+          },
+          credentialMode: "none",
+          credentials: [],
+          gatewayCredentials: {
+            header: "X-AG-Credentials",
+            value: "ApiKey mock-gateway-credentials",
+          },
         },
-        credentialMode: "none",
-        credentials: [],
-        gatewayCredentials: {
-          header: "X-AG-Credentials",
-          value: "ApiKey mock-gateway-credentials",
-        },
-      },
-    } as AgentRunRequest;
+      }) as AgentRunRequest;
 
-    const env = buildPiExtensionEnv(request);
+    // `v1beta` from an agent service that knows the native own-key route, `v1` from an older
+    // one; the API serves Google's native operation under both.
+    for (const version of ["v1beta", "v1"]) {
+      it(`points Pi's own google provider at the ${version} route`, () => {
+        // Pi keeps its Google client and its catalog facts for the model; no models.json
+        // entry replaces them.
+        const request = geminiKeyRun(
+          "gemini",
+          "direct",
+          "gemini/gemini-3.5-flash",
+          version,
+        );
 
-    assert.deepEqual(JSON.parse(env[PI_MODEL_PROVIDER_OVERRIDE_ENV]), {
-      provider: "google",
-      baseUrl: "https://gateway.example.com/gateways/llms/standard/gemini/v1beta",
-      headers: { "X-AG-Credentials": "ApiKey mock-gateway-credentials" },
-      apiKey: "agenta-gateway",
+        const env = buildPiExtensionEnv(request);
+
+        assert.deepEqual(JSON.parse(env[PI_MODEL_PROVIDER_OVERRIDE_ENV]), {
+          provider: "google",
+          baseUrl: `https://gateway.example.com/gateways/llms/standard/gemini/${version}`,
+          headers: { "X-AG-Credentials": "ApiKey mock-gateway-credentials" },
+          apiKey: "agenta-gateway",
+        });
+        assert.equal(buildPiModelConfigPlan(request, {}), undefined);
+      });
+    }
+
+    it("keeps the OpenAI-compatible plan for an older API's openai + custom answer", () => {
+      const request = geminiKeyRun(
+        "openai",
+        "custom",
+        "openai/gemini-3.5-flash",
+        "v1",
+      );
+
+      const plan = buildPiModelConfigPlan(request, {});
+
+      assert.equal(plan?.api, "openai-completions");
+      assert.equal(
+        plan?.baseUrl,
+        "https://gateway.example.com/gateways/llms/standard/gemini/v1",
+      );
+      assert.deepEqual(plan?.models, [{ id: "gemini-3.5-flash" }]);
     });
-    assert.equal(buildPiModelConfigPlan(request, {}), undefined);
   });
 
   it("a non-gateway direct-deployment connection carries no headers or placeholder key (unchanged)", () => {

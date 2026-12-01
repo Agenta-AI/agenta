@@ -307,3 +307,23 @@ def test_a_gemini_key_route_carries_the_version_googles_sdk_expects(namespace, n
     assert connection.provider == "gemini"
     assert connection.deployment == "direct"
     assert connection.protocol is None
+
+
+def test_an_older_api_answer_for_a_gemini_key_keeps_the_openai_compatible_route():
+    """An API older than the native own-key route resolves a Gemini key as `openai` +
+    `custom` with the bare model; the route stays the OpenAI-compatible `/v1` one."""
+    connection = build_gateway_resolved_connection(
+        provider="openai",
+        model="gemini-3.5-flash",
+        deployment="custom",
+        namespace="standard",
+        name="gemini",
+        gateway_base_url="https://gateway.example.com/api",
+        gateway_credentials_value="ApiKey mock-gateway-credentials",
+    )
+
+    assert connection.endpoint.base_url == (
+        "https://gateway.example.com/api/gateways/llms/standard/gemini/v1"
+    )
+    assert connection.provider == "openai"
+    assert connection.protocol is None

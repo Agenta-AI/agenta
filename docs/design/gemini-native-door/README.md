@@ -167,6 +167,7 @@ default.
 Pi google-generative-ai (its own provider `google`, pointed at the gateway by the provider override)
   POST {gw}/gateways/llms/standard/gemini/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse
   POST {gw}/gateways/llms/organization/{slug}/v1beta/models/...:streamGenerateContent?alt=sse
+  (the same two under /v1 for an older agent service)
   X-AG-Credentials: ...    x-goog-api-key: agenta-gateway (placeholder, dropped)
         |
 gateway: the same door and checks as the built-in route, minus the built-in guard, the
@@ -196,10 +197,11 @@ AI Studio  POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3
   off.
 - Stalls: the generated Gemini endpoint sets no `response_headers_timeout_seconds`, so the
   gateway does not cut or retry a stalled call on this route, as with the gateway off.
-- Version skew: an agent service older than this change builds the `/v1` base for a Gemini key
-  while a newer API resolves it as `gemini` + `direct`. Pi then calls
-  `.../standard/gemini/v1/models/...`, which no route serves, and the run fails until the
-  services image matches the API. Compose and Helm pin all images to one tag.
+- Version skew: an agent service older than this change builds the `/v1` base for a
+  `gemini` + `direct` answer, and an older runner points Pi's `google` provider at it, so Pi
+  calls `.../standard/gemini/v1/models/<id>:streamGenerateContent`. The gateway serves the
+  native operation under `/v1` too, on the same handler. An older API still answers `openai` +
+  `custom`, and every newer agent service and runner keep the OpenAI-compatible route for it.
 - The OpenAI-compatible route for a Gemini key (`/standard/gemini/v1/chat/completions`) stays
   for other callers.
 - Stall check: `api/oss/tests/manual/gateways/gemini_native_stall_check.py` runs follow-ups
@@ -208,8 +210,7 @@ AI Studio  POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3
 ## Version skew
 
 API, agent service (SDK) and runner deploy apart. Each new field is optional and ignored by
-older readers, so every order is safe for the built-in route (a Gemini provider key is not:
-see the section above):
+older readers, so every order is safe (a Gemini provider key: see the section above):
 
 | API | SDK | Runner | Result |
 |---|---|---|---|
