@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// The result rows of answered change calls in a /m turn (task 26.1). A turn with no change call
+// The result rows of answered change calls in a /m turn. A turn with no change call
 // renders as before; an answered builder edit gets its row after the fold, with the actions the
 // conversation allows.
 import {act} from "react"

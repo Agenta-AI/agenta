@@ -6,7 +6,7 @@
 
 export type HeroState = "idle" | "typing" | "thinking" | "done"
 
-export interface HeroParams {
+interface HeroParams {
     /** How fast the phase runs, in phase units per second. */
     speed: number
     /** How much the shape moves. */

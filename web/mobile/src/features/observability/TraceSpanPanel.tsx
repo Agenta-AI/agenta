@@ -1,12 +1,11 @@
 import {useId, useState} from "react"
 
-import {FieldFold, ValueField, ValueViewProvider} from "@agenta/chat/value-view"
+import {CopyValueButton, FieldFold, ValueField, ValueViewProvider} from "@agenta/chat/value-view"
 import {useT} from "@agenta/i18n"
 import valueViewCatalog from "@agenta/i18n/catalogs/chat.valueView"
 import spanCatalog from "@agenta/i18n/catalogs/observabilityUi.traceSpan"
 import {AccordionTreePanel} from "@agenta/observability-ui/traceDrawer"
 import {detectValueShape, getStringOrJson, unwrapWrapperKey} from "@agenta/shared/utils"
-import {CopyButton} from "@agenta/ui/components/presentational"
 import {Button, CollapseCaret, SkeletonBlock, cn} from "@agenta/ui/ui"
 import {XCircleIcon} from "@phosphor-icons/react"
 
@@ -141,13 +140,9 @@ const SpanSectionPanel = ({
                 </Button>
                 <span className="flex-1" />
                 {empty ? null : (
-                    <CopyButton
-                        text={getStringOrJson(value)}
-                        icon
-                        buttonText=""
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("chat.valueView.copyValue")}
+                    <CopyValueButton
+                        value={getStringOrJson(value)}
+                        label={t("chat.valueView.copyValue")}
                     />
                 )}
             </div>

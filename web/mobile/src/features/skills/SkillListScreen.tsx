@@ -15,6 +15,7 @@ import {
 } from "@agenta/skills/state"
 import {buildRegistrySections, SkillCreateWays} from "@agenta/skills-ui"
 import {LoadError} from "@agenta/ui/components/presentational"
+import {LoadingButton, PageToolbar} from "@agenta/ui/composed"
 import {useFilterMenuView} from "@agenta/ui/filter-menu"
 import {COMPACT_WINDOW_QUERY, useWindowMatch} from "@agenta/ui/hooks"
 import {ListTableSelectionToolbar, ListTableViewToggle} from "@agenta/ui/list-table"
@@ -28,14 +29,15 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
     Button,
-    LoadingButton,
-    PageToolbar,
 } from "@agenta/ui/ui"
 import {Archive, ArrowUUpLeft, Plus} from "@phosphor-icons/react"
 import {useAtom, useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
 
 import {useAgentOwners} from "../agents/useAgentOwners"
+import {AskBuilder} from "../builder/AskBuilder"
+import type {BuilderSubject} from "../builder/pageContext"
+import {usePublishPickOptions} from "../builder/pickOptions"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {FeatureOnboarding} from "../education/FeatureOnboarding"
 import {PageLayout} from "../page-layout/PageLayout"
@@ -58,6 +60,8 @@ import {useSkillActions} from "./useSkillActions"
 import {useSkillBulkArchiveAgents} from "./useSkillBulkArchiveAgents"
 
 const EMPTY_KEYS: ReadonlySet<string> = new Set()
+
+const ASK_SUBJECT: BuilderSubject = {kind: "skills"}
 
 /** The skills registry: rows or cards in the shared list frame; a row opens the skill page. */
 export const SkillListScreen = ({
@@ -111,6 +115,10 @@ export const SkillListScreen = ({
             })
     }, [me?.id, ownerNames, projectSkills, youLabel])
     const repositories = useMemo(() => listRepositories(rows), [rows])
+    usePublishPickOptions(
+        useMemo(() => rows.map((row) => ({id: row.id, name: row.title})), [rows]),
+        query.isPending,
+    )
     // The group headings are text, so the groups are cut again when the language changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const groups = useMemo(() => deriveSkillList(rows, view), [rows, t, view])
@@ -174,7 +182,6 @@ export const SkillListScreen = ({
         [setView, view],
     )
 
-    // A row opens the skill's page; New skill opens the create page on the way picked.
     const router = useRouter()
     const setPendingUpload = useSetAtom(pendingSkillUploadAtom)
     const openRow = useCallback(
@@ -329,10 +336,17 @@ export const SkillListScreen = ({
                 )
             }
             actions={
-                <Button type="button" onClick={onNew}>
-                    <Plus aria-hidden />
-                    {compact ? t("skills.list.new") : t("skills.list.newSkill")}
-                </Button>
+                <>
+                    <AskBuilder
+                        subject={ASK_SUBJECT}
+                        workspaceId={workspaceId}
+                        projectId={projectId}
+                    />
+                    <Button type="button" onClick={onNew}>
+                        <Plus aria-hidden />
+                        {compact ? t("skills.list.new") : t("skills.list.newSkill")}
+                    </Button>
+                </>
             }
         >
             {projectEmpty ? (

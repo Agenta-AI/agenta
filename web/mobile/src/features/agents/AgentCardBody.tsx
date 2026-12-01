@@ -8,13 +8,7 @@ import {AgentPrivateMarker} from "./AgentPrivateMarker"
 import {AGENT_RENAME_INPUT_CLASS, useAgentInlineRename} from "./useAgentInlineRename"
 import {agentMenuProps, type AgentRowActions} from "./useAgentRowActions"
 
-/**
- * What an agent's card holds — the frame draws the tile around it.
- *
- * The same facts as the row, stacked: identity on top, two lines of description, and the
- * creator and date along the bottom, where a reader scanning cards looks last. The kebab is the
- * same shared menu, and Rename edits in place here too.
- */
+/** What an agent's card holds — the frame draws the tile around it. */
 export const AgentCardBody = ({
     row,
     onOpen,
@@ -30,7 +24,6 @@ export const AgentCardBody = ({
 
     return (
         <>
-            {/* The Mark on its own row, the menu at its right. */}
             <span className="flex min-w-0 items-center justify-between gap-2">
                 <AgentChip workflowId={row.id} size={32} />
                 {/* The menu's own clicks are not the card's: without this every menu press
@@ -92,8 +85,6 @@ export const AgentCardBody = ({
             <span className="line-clamp-2 min-h-10 text-label leading-5 text-muted-foreground">
                 {row.description || t("agents.list.noDescription")}
             </span>
-            {/* Creator on the left, date on the right — the card's two corners, the way the
-                row's columns read. */}
             <span className="mt-auto flex min-w-0 items-center gap-2 pt-1 text-meta text-muted-foreground">
                 <span className="min-w-0 truncate">{row.ownerName || "—"}</span>
                 <span className="ml-auto shrink-0">{lastActiveLabel(row.updatedAt)}</span>

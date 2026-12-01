@@ -39,15 +39,8 @@ import {PaneSessionBar} from "./PaneSessionBar"
 import {PaneSessions, usePaneSessionPick} from "./PaneSessions"
 
 /** The pane tabs of an agent tab (B03): the Configuration tabs, then Drives and Sessions. */
-export const PANE_TABS = [
-    "agent",
-    "automations",
-    "channels",
-    "access",
-    "drives",
-    "sessions",
-] as const
-export type PaneTab = (typeof PANE_TABS)[number]
+const PANE_TABS = ["agent", "automations", "channels", "access", "drives", "sessions"] as const
+type PaneTab = (typeof PANE_TABS)[number]
 
 /**
  * One agent tab of the builder page's pane: a row of pane tabs over the same views as the right

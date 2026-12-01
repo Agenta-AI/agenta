@@ -260,7 +260,7 @@ describe("the onboarding's PostHog events", () => {
                 name: "",
                 firstMessage: "summarize my inbox",
                 templateKey: null,
-                icon: {icon: "a", color: "b"},
+                icon: null,
                 apps: [],
             }),
         )

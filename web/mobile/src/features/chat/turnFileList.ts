@@ -4,7 +4,7 @@ import {drivePathFromToolPath, type FileActivity} from "@agenta/entities/session
 import {decodeDriveHref, isExternalHref, isProtocolRelativeHref} from "@agenta/entity-ui/drive"
 
 /** A file the answer links to that no write step saw, such as a zip a shell command built. */
-export interface LinkedFile {
+interface LinkedFile {
     op: "link"
     path: string
 }

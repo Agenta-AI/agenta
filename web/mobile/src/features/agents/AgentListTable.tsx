@@ -114,7 +114,6 @@ export const AgentListTable = ({
             // Affordable for the same reason: the minima fit every width this page is read at,
             // so the frame's own horizontal scroller was never doing anything.
             stickyHeader
-            // The kit's header and rows, as on the other list pages (one list frame).
             loading={isLoading}
             groups={groups}
             rowKey={(row) => row.id}

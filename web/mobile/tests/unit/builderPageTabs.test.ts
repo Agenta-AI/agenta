@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
- * The builder tabs of the builder page (tasks 27.2, 40.1 to 40.3): the first tab from a builder
+ * The builder tabs of the builder page: the first tab from a builder
  * result, the page context or the browser link; the dot of a later result; the closed-tab
  * memory; the cap of 50; closing the active tab; the address; storage per chat; the row fit
- * with "N more"; the 10 second rule (task 41.1); and the changed sections (task 41.2).
+ * with "N more"; the 10 second rule; and the changed sections.
  */
 import {createElement, type ReactNode} from "react"
 

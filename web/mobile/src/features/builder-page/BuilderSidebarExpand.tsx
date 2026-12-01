@@ -1,7 +1,8 @@
 import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import agentSectionsCatalog from "@agenta/i18n/catalogs/nav.agentSections"
-import {Button, SimpleTooltip} from "@agenta/ui/ui"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {Button} from "@agenta/ui/ui"
 import {ArrowsOutLineVerticalIcon} from "@phosphor-icons/react"
 
 import {useSelectedSidebar} from "../agent-sidebar/selectedSidebar"

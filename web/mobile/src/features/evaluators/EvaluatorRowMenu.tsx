@@ -29,9 +29,8 @@ const copyText = async (text: string, what: string) => {
 }
 
 /**
- * The row's kebab. The active list offers Configure (Edit for a human evaluator), Archive and the
- * two copies; the archived list offers Open details and Restore. Archive and Restore need
- * `edit_evaluators`: without it the caller passes no handler and the item is not drawn.
+ * Archive and Restore need `edit_evaluators`: without it the caller passes no handler and the
+ * item is not drawn.
  */
 export const EvaluatorRowMenu = ({
     copy,

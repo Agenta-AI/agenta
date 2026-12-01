@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 /**
- * The Builder content of the panel (tasks 8.1, 24.1 to 24.3): the 2-day rule over the chats this
+ * The Builder content of the panel: the 2-day rule over the chats this
  * browser links to the agent, a new chat with quick actions and recent chats, the history, the
  * context chip, the page context of each message as a snapshot, and a switch to another session
  * of the same agent that renders nothing in the builder but the chip.
  */
-import {act, useContext, useState, type ReactNode} from "react"
+import {act, useCallback, useContext, useMemo, useState, type ReactNode} from "react"
 
 import {userAtom} from "@agenta/shared/state"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
@@ -77,15 +77,6 @@ vi.mock("@/features/agent-layout/useAgentRow", () => ({
     useAgentRow: () => ({row: {id: "agent-1", name: "Support triage"}}),
 }))
 const panel = vi.hoisted(() => ({phone: false, closed: 0}))
-vi.mock("@/features/agent-layout/agentPanelContext", () => ({
-    useAgentPanel: () => ({
-        phone: panel.phone,
-        close: async () => {
-            panel.closed += 1
-            return true
-        },
-    }),
-}))
 vi.mock("@agenta/entities/workflow", async () => {
     const {atom} = await import("jotai")
     return {
@@ -175,7 +166,17 @@ const Layout = ({agentId}: {agentId: string}) => {
         setSessionId(sessionId)
         store.set(pageSessionIdAtom, sessionId)
     }
-    return <BuilderPanel agentId={agentId} workspaceId="w1" projectId="p1" />
+    const subject = useMemo(() => ({kind: "agent" as const, id: agentId, name: ""}), [agentId])
+    const close = useCallback(() => void (panel.closed += 1), [])
+    return (
+        <BuilderPanel
+            subject={subject}
+            workspaceId="w1"
+            projectId="p1"
+            onClose={close}
+            phone={panel.phone}
+        />
+    )
 }
 
 const render = async (agentId = "agent-1") => {
@@ -421,6 +422,7 @@ describe("BuilderPanel: page context", () => {
         let first = ""
         act(() => void (first = send("Make replies shorter")!))
         expect(parseContextLine(first, "Make replies shorter")).toEqual({
+            subject: {kind: "agent", id: "agent-1", name: "Support triage"},
             agent: {id: "agent-1", name: "Support triage"},
             page: {kind: "session", session: {id: "s1", name: "Charged twice for March"}},
             has_unsaved_draft: false,
@@ -439,6 +441,7 @@ describe("BuilderPanel: page context", () => {
             store.set(viewFormDirtyAtom, false)
         })
         expect(parseContextLine(second, "Why is it slow?")).toEqual({
+            subject: {kind: "agent", id: "agent-1", name: "Support triage"},
             agent: {id: "agent-1", name: "Support triage"},
             page: configuration,
             has_unsaved_draft: true,
@@ -455,7 +458,7 @@ describe("BuilderPanel: page context", () => {
         let sent = ""
         act(() => void (sent = seen.props!.beforeSend!("Hi")!))
         expect(parseContextLine(sent, "Hi")?.page).toBeUndefined()
-        expect(parseContextLine(sent, "Hi")?.agent.name).toBe("Support triage")
+        expect(parseContextLine(sent, "Hi")?.agent?.name).toBe("Support triage")
         await click(byTestId("builder-context-add"))
         expect(byTestId("builder-context-chip")?.textContent).toContain("Charged twice for March")
     })

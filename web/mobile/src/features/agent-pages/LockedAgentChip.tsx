@@ -1,6 +1,6 @@
 import {useT} from "@agenta/i18n"
 import lockedFilterCatalog from "@agenta/i18n/catalogs/agentPages.lockedFilter"
-import {SimpleTooltip} from "@agenta/ui/ui"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {LockSimple} from "@phosphor-icons/react"
 
 import {useAgentRow} from "../agent-layout/useAgentRow"
@@ -9,9 +9,9 @@ import {useAgentRow} from "../agent-layout/useAgentRow"
  * The Agent filter of a page locked to one agent (the Sessions and Analytics pages of an agent).
  * It names the agent and cannot be removed.
  *
- * - `toolbar` (Analytics, A09): a 28 px chip beside the toolbar buttons, "Agent" in gray, the name,
+ * - `toolbar` (Analytics): a 28 px chip beside the toolbar buttons, "Agent" in gray, the name,
  *   then the lock.
- * - `inline` (Sessions, A02): a quiet 24 px tag after the filter button, the lock first, then
+ * - `inline` (Sessions): a quiet 24 px tag after the filter button, the lock first, then
  *   "Agent: name".
  */
 export const LockedAgentChip = ({
