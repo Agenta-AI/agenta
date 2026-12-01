@@ -20,7 +20,6 @@ import {cn} from "@/lib/utils"
 import type {BuilderChatRow} from "./useBuilderChatList"
 import {useChatAgeLabel} from "./useChatAgeLabel"
 
-/** Chats in the title menu. */
 export const TITLE_MENU_CHATS = 5
 
 const headerClass =

@@ -106,18 +106,6 @@ export const ICON_CHOICES = [
     "microphone",
 ]
 
-/** Apps the creator offers when no template names any; slugs match the tool catalog. */
-export const SUGGESTED_APPS = [
-    "slack",
-    "gmail",
-    "github",
-    "notion",
-    "googledrive",
-    "googlecalendar",
-    "linear",
-    "hubspot",
-]
-
 export const FIRST_MESSAGE_STARTERS = [
     "Summarize my unread email from today",
     "Draft a weekly update for my team",

@@ -125,11 +125,7 @@ const SessionListBody = ({
 
     // Computed once per mount and per facet change, never per render — a floor read from
     // `Date.now()` on every render would mint a fresh query key each time and refetch forever.
-    //
-    // So it does NOT follow the clock: a tab left open all day keeps the floor it started with,
-    // and "Last 7 days" quietly becomes seven days and a bit. That is a boundary drifting, not a
-    // wrong answer, and a timer to correct it would cost a refetch of the whole list to move a
-    // line nobody is looking at.
+    // So the floor does not follow the clock; a timer would refetch the whole list to move it.
     const activityFloor = useMemo(() => activityFloorIso(view.activity), [view.activity])
 
     // The SAME arguments `SessionListTable` passes, so both hooks resolve to one query rather

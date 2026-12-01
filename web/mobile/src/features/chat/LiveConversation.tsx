@@ -134,18 +134,6 @@ const ProvidersDrawer = dynamic(
     {ssr: false},
 )
 
-/**
- * The LIVE conversation screen — the same engine the desktop chat runs on
- * (`useAgentConversation`: transport, streaming, hydration from records, localStorage cache,
- * queue, approvals, persistence), with mobile's skin: TurnRow transcript, the bottom approval
- * dock, and the pinned composer. Mount with `key={sessionId}`.
- *
- * Approvals route through the ENGINE (approve/deny ride the stream transport and auto-resume,
- * for live and restored gates alike — desktop parity). Steer (deny + redirect note) keeps
- * mobile's detached resume path; after it fires, the records change and the watch relay's
- * `revalidate()` folds the resumed turn in.
- */
-/** The caret is in a field that is not ours — leave it there. */
 /** A scroll edge mask without its top fade. */
 const withoutTopFade = (mask: string): string =>
     mask === scrollEdgeMask(true, true)
@@ -154,11 +142,23 @@ const withoutTopFade = (mask: string): string =>
           ? "none"
           : mask
 
+/** The caret is in a field that is not ours — leave it there. */
 const isTypingElsewhere = (active: Element | null): boolean =>
     active instanceof HTMLElement &&
     active !== document.body &&
     (active.isContentEditable || active.tagName === "INPUT" || active.tagName === "TEXTAREA")
 
+/**
+ * The LIVE conversation screen — the same engine the desktop chat runs on
+ * (`useAgentConversation`: transport, streaming, hydration from records, localStorage cache,
+ * queue, approvals, persistence), with mobile's skin: TurnRow transcript, the bottom approval
+ * dock, and the pinned composer. Mount with `key={sessionId}`.
+ *
+ * Approvals route through the ENGINE (approve/deny ride the stream transport and auto-resume,
+ * for live and restored gates alike). Steer (deny + redirect note) keeps mobile's detached
+ * resume path; after it fires, the records change and the watch relay's `revalidate()` folds
+ * the resumed turn in.
+ */
 export const LiveConversation = ({
     entityId,
     sessionId,
@@ -204,7 +204,6 @@ export const LiveConversation = ({
     /** The session is private to the reader (`isPrivateToViewer`): the builder's approval card
      *  then offers "Always auto-approve". False while unknown. */
     privateSession?: boolean
-    /** React Query timestamp used to reject the sender's stale post-settle liveness snapshot. */
     /** Scopes the session tab rail to this agent's sessions. */
     agentId?: string | null
     /** The reader cannot send (`!sharing.can_send`): a notice takes the composer's place. */
@@ -246,8 +245,8 @@ export const LiveConversation = ({
     /** The `/` palette would change the agent's own configuration: offer none (the builder). */
     hideSlashCommands?: boolean
     /**
-     * No composer and no model or credit strips: a finished automation run is read here only
-     * (F05). Its approval and connect cards still answer.
+     * No composer and no model or credit strips: a finished automation run is read here only.
+     * Its approval and connect cards still answer.
      */
     hideComposer?: boolean
     /**
@@ -496,9 +495,6 @@ export const LiveConversation = ({
         input?.focus()
     }, [cancelEdit, composerRef])
 
-    // Landing on a session — a new one from `+` or the shortcut, or a switch to an existing one —
-    // puts the caret in the composer, once it can take input. Not while the caret is already in
-    // some other field: a self-commit remounts this screen mid-edit in the config pane.
     // One gate for every write on this screen.
     const locked = !canSend || Boolean(readOnly)
     // Access can go while a confirm dialog is open: late callbacks read the gate as it is now.
@@ -512,8 +508,11 @@ export const LiveConversation = ({
         }
     }, [locked])
     const disabled = conversation.isHydrating || modelBlocked || walletPending || locked
-    // Not in a side conversation (the builder chats, a pane session): its composer waits at rest
-    // (S07, M04), and on a phone a focus there opens the keyboard over the page.
+    // Landing on a session — a new one from `+` or the shortcut, or a switch to an existing one —
+    // puts the caret in the composer, once it can take input. Not while the caret is already in
+    // some other field: a self-commit remounts this screen mid-edit in the config pane.
+    // Not in a side conversation (the builder chats, a pane session): its composer waits at rest,
+    // and on a phone a focus there opens the keyboard over the page.
     const sideConversation = builderChat || role === "embedded"
     useEffect(() => {
         if (disabled || sideConversation) return
@@ -996,8 +995,7 @@ export const LiveConversation = ({
 
     // Rewind: re-run the conversation from a turn. The hook only SCANS (it never opens dialogs),
     // so the warning about tools that already ran, and putting a rewound user message back into
-    // the composer, are this surface's job — same division the desktop uses. `composerRef` is
-    // declared above, with the parked task that also refills the input.
+    // the composer, are this surface's job — same division the desktop uses.
     const {rewind} = conversation
     const handleRewind = useCallback(
         (turn: TurnViewModel) => {
@@ -1107,9 +1105,7 @@ export const LiveConversation = ({
                     ) : null}
                     {conversation.isEmpty ? (
                         // The SAME card the desktop shows a conversation with no messages: who you are
-                        // about to talk to. A blank session is not an error state — /m rendered nothing
-                        // here, and for a freshly minted one it claimed the history was unavailable,
-                        // which is a different and much more alarming thing to say.
+                        // about to talk to. A blank session is not an error state.
                         <div
                             className={`${groupLayout === "middle" ? "mx-auto mt-auto" : groupLayout === "top" ? "mx-auto" : "m-auto"} w-full max-w-[420px]`}
                         >
@@ -1208,7 +1204,7 @@ export const LiveConversation = ({
                                 actions={approvalActions}
                                 entityId={entityId}
                                 bottomMost={false}
-                                // On a phone the card owns the bottom edge while it waits (COMPACT-01).
+                                // On a phone the card owns the bottom edge while it waits.
                                 phoneBottomMost={!locked && !hideComposer && !readOnly}
                                 readOnly={locked}
                                 readOnlyNote={readOnly?.approvalNote}
@@ -1376,7 +1372,7 @@ export const LiveConversation = ({
                         ) : (
                             <Composer
                                 // A new chat's group: 16 px under the intro, and the quick actions
-                                // 12 px under the box (S07), 14 px on a phone (M04).
+                                // 12 px under the box, 14 px on a phone.
                                 className={cn(
                                     groupLayout && Boolean(belowComposer) && "pt-0 pb-3.5 md:pb-3",
                                     // Kept mounted (the draft stays); the approval card has the edge.

@@ -52,7 +52,7 @@ interface SessionHeaderProps {
 
 /**
  * The session header: the agent and its menu, the save status, the session menu, Share and the
- * three panel icons. It replaces the old top bar and the session tab row.
+ * three panel icons.
  */
 export const SessionHeader = ({
     agentId,

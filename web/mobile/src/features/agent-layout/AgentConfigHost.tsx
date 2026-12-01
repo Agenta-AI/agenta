@@ -21,7 +21,7 @@ import {StackGuards} from "./StackGuards"
 const AgentChannelPresence = dynamic(() => import("./AgentChannelPresence"), {ssr: false})
 
 /** On a phone, the section shown as its own screen and the way back to the rows. */
-export interface PhoneSectionScreen {
+interface PhoneSectionScreen {
     shown: PhoneSection | null
     close: () => void
 }

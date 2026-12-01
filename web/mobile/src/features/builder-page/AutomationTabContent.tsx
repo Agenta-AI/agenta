@@ -8,7 +8,6 @@ import {PageViewStackGuard, type PageViewStackGuardApi} from "../agent-pages/Pag
 
 import {AutomationTabRoot} from "./AutomationTabRoot"
 
-/** An automation tab: the automation view in its own view stack. */
 export const AutomationTabContent = ({
     automationId,
     name,

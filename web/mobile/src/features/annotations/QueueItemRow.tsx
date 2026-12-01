@@ -64,7 +64,6 @@ const useTraceText = (traceId: string) => {
     return firstUserText ?? rootSpan?.span_name ?? null
 }
 
-/** A test case's first input. */
 const useTestcaseText = (testcaseId: string) => {
     const query = useAtomValue(annotationSessionController.selectors.testcaseData(testcaseId))
     const input = firstTestcaseInput(query.data?.data)

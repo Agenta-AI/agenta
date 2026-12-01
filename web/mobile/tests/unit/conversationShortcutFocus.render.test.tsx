@@ -2,7 +2,7 @@
 /**
  * Two conversations on one screen: the session's own ("page") and the builder chat ("embedded").
  * A run or approval shortcut acts on the focused conversation only, and on the page conversation
- * when the focus is in neither (design D6, task 7.1). The role is a context value, so a role change
+ * when the focus is in neither (design D6). The role is a context value, so a role change
  * keeps the same mount: the composer and the scroller are the same nodes with the same state.
  *
  * The engine is a stub per session id; the screen under test is the real `LiveConversation`.

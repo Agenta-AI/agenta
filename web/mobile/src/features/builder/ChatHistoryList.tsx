@@ -10,7 +10,7 @@ import {ChatRow} from "./ChatRow"
 import type {BuilderChatRow} from "./useBuilderChatList"
 
 /** What "Chat history" shows, for a list in any state. */
-export interface ChatHistoryListProps {
+interface ChatHistoryListProps {
     rows: readonly BuilderChatRow[]
     pending: boolean
     failed: boolean

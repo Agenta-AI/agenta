@@ -1,7 +1,7 @@
 import {useT} from "@agenta/i18n"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 
-import {READY_REQUESTS} from "./quickActions"
+import {READY_REQUESTS} from "./readyRequests"
 
 /** The ready requests of a new chat about one agent; a pick fills the composer and sends nothing. */
 export const QuickActions = ({

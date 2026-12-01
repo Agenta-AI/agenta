@@ -48,13 +48,6 @@ const EvaluatorEditorDrawer = dynamic(
     {ssr: false},
 )
 
-/** The page column, shared with the other list pages, so the pages line up. */
-/**
- * Automatic and human evaluators, one row per evaluator with its older revisions under an
- * expand, with archive. On the Human tab, "Create new" opens the human evaluator form, and a
- * row opens its edit form for a reader who may edit evaluators. Other rows open the read-only
- * drawer.
- */
 export const EvaluatorsScreen = ({
     workspaceId,
     projectId,

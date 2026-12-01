@@ -66,7 +66,6 @@ export const SessionSharingControl = ({
             </SimpleTooltip>
         )
     }
-    // Everyone else: the same button opens who has access and what they can do here.
     return (
         <SessionAccessChip
             sharing={sharing}

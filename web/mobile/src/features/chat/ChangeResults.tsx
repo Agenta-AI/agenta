@@ -19,7 +19,7 @@ import {useBuilderApprovalChoices} from "./useBuilderApprovalChoices"
 const TRY_AGAIN_MESSAGE = "Read the agent again and propose the same change on its latest version."
 
 /**
- * The result rows of one turn's change calls (task 26.1), with the /m actions: View opens the
+ * The result rows of one turn's change calls, with the /m actions: View opens the
  * version history on the saved version; Revert opens it on the version before, whose own
  * "Revert to vN" asks first (the production revert); Try again asks the builder to read the
  * agent again. The history drawer is the one the page header mounts for its agent.
@@ -30,7 +30,6 @@ export const ChangeResults = ({
     latest,
 }: {
     parts: readonly unknown[] | undefined
-    /** The turn is over. */
     finished: boolean
     /** The last turn: only its conflict offers "Try again" (a later turn may have recovered). */
     latest: boolean

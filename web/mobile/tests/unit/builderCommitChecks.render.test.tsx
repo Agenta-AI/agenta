@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 /**
- * The builder side of session follow (design D7, task 8.3): a builder `edit_agent_config` result with
+ * The builder side of session follow (design D7): a builder `edit_agent_config` result with
  * status "committed" clears that agent's latest-revision caches and asks its open sessions to run
  * the latest-version check, once per tool call. The result is recorded in the planned shape
- * (builder-backend spec: `status`, `agent`, `revision: {id, version}`); the builder stack is not
- * on the program branch yet.
+ * (builder-backend spec: `status`, `agent`, `revision: {id, version}`).
  */
 import {act} from "react"
 

@@ -29,7 +29,6 @@ import {skillGithubUrl} from "./skillRoutes"
 export const SkillPageActions = ({
     editable,
     dirty,
-    canSave,
     saving,
     archived,
     builtin,
@@ -44,7 +43,6 @@ export const SkillPageActions = ({
 }: {
     editable: boolean
     dirty: boolean
-    canSave: boolean
     saving: boolean
     archived: boolean
     builtin: boolean

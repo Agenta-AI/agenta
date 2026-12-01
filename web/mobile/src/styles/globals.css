@@ -10,10 +10,8 @@
    (tag, type, env and chart hues, `--ag-c-*`, `--ag-rgba-*`, `--ag-zinc-*`). Every `--ag-*` name
    that does have one is re-pointed at the new theme in the legacy block below. */
 @import "@agenta/ui/theme-variables.css";
-/* The surface ladder the shared panels are painted on — one definition, both apps. In the
-   `components` layer, not bare: unlayered CSS outranks every Tailwind utility, so a utility on
-   the same element (`Kbd`'s tooltip re-skin over `ag-surface-chip`) could never win — a cap in
-   a light-mode tooltip drew white glyphs on the light chip. */
+/* The surface ladder the shared panels are painted on. In the `components` layer, not bare:
+   unlayered CSS outranks every Tailwind utility, so a utility on the same element could never win. */
 @import "@agenta/ui/surfaces.css" layer(components);
 /* One focus style for every control. Unlayered so it beats any utility. */
 @import "@agenta/ui/focus.css";
@@ -33,9 +31,7 @@
 @source "../../node_modules/streamdown/dist/*.js";
 /* Workspace packages rendered by mobile — Tailwind v4 only scans what @source names.
    Scan each package's WHOLE src, never cherry-picked subdirectories: a class in a file outside
-   the listed paths silently never generates, and the component then renders unstyled with no
-   error anywhere. That failure mode has cost us three separate rounds of "why does /m look
-   wrong" — one line per package is the cheap insurance. */
+   the listed paths silently never generates, and the component renders unstyled with no error. */
 @source "../../node_modules/@agenta/ui/src/**/*.{ts,tsx}";
 @source "../../node_modules/@agenta/editor/src/**/*.{ts,tsx}";
 @source "../../node_modules/@agenta/entity-ui/src/**/*.{ts,tsx}";
@@ -53,7 +49,6 @@
 @source "../../node_modules/@agenta/navigation-ui/src/**/*.{ts,tsx}";
 @source "../../node_modules/@agenta/auth-ui/src/**/*.{ts,tsx}";
 @source "../../node_modules/@agenta/skills-ui/src/**/*.{ts,tsx}";
-
 
 /* Class-based dark mode: .dark is set on <html> pre-paint by _document.tsx. */
 @custom-variant dark (&:is(.dark *));
@@ -161,8 +156,7 @@
     --text-badge-md: 12px;
     --text-badge-md--line-height: 1.8666666666666667;
 
-    /* ── Overlay / drawer motion ──────────────────────────────────────────────────────────────
-       The kit's Sheet, Dialog and Accordion animate with NAMED utilities
+    /* The kit's Sheet, Dialog and Accordion animate with NAMED utilities
        (`animate-sheet-in-right`, `animate-overlay-in`, …). Tailwind only emits a utility it can
        resolve, so the keyframes and these names must exist here. */
     /* Theme durations and easings only (MOTION-01): dialogs and sheets enter at duration-slow,
@@ -191,10 +185,8 @@
     --animate-composer-ring-in: composer-ring-in 0.25s ease-out both;
 }
 
-/* ── Legacy names still used by ~190 files — delete when design:ratchet reaches 0 ─────────────
-   Readers (Nov 2026): @agenta/ui (~48 files), @agenta/entity-ui (~39), the other @agenta/*-ui
-   packages, and web/mobile features — mostly builder-page, nav and agent-sidebar (owned by other
-   lanes), plus annotations, education, testsets and onboarding.
+/* Legacy names still read by shared packages and web/mobile features — delete when
+   design:ratchet reaches 0.
    Every old antd-era name below points at the NEW variable with the same job, never at an old
    value, so these screens follow theme.config.ts in light and dark. Remove a line once nothing
    reads it (grep web/mobile/src and every web/packages src folder). */
@@ -500,7 +492,8 @@
 .ag-panel-motion[data-mode="push"]:is([data-animating], [data-state="closed"]) {
     overflow-x: clip;
 }
-.ag-panel-motion[data-mode="push"]:is([data-animating], [data-state="closed"]) > [data-testid="agent-panel"] {
+.ag-panel-motion[data-mode="push"]:is([data-animating], [data-state="closed"])
+    > [data-testid="agent-panel"] {
     min-width: var(--ag-panel-w);
 }
 .ag-panel-motion[data-mode="push"][data-state="open"] {
@@ -667,9 +660,7 @@
    use the same editor and stay as they are. The focus drawer renders outside the page and sets
    `data-playground` itself.
    - Height: `.editor-input` has `min-height: 150px` in the editor theme. On /w the editor's
-     `min-h-[inherit]` utility wins; here the theme is unlayered and outranks every utility, so each
-     message was about 210 px tall for one line, and an output left a gap under its text. Every
-     editor in the playground now fits its text, as on /w.
+     `min-h-[inherit]` utility wins; here the theme is unlayered and outranks every utility.
    - Font: Tailwind's preflight gives `code` the monospace face, and the text view renders the
      message in a `<code>`. /w resets it to the app font at 13 px.
    - Alignment: the text starts at the role label's first letter, the same inset on both. */

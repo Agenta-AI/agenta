@@ -24,7 +24,6 @@ import {TemplateToolList} from "./TemplateToolList"
 import {TemplateUseCard} from "./TemplateUseCard"
 import {useCopyLink} from "./useCopyLink"
 
-/** One template in full: identity, numbered sections, and the card that uses it. */
 export const TemplatePage = ({
     template,
     all,

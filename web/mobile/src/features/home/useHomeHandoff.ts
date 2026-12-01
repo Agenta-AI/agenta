@@ -36,8 +36,7 @@ export const useHomeHandoff = (base: string, projectId: string) => {
         return id
     })
     const attachments = useComposerAttachments({sessionId, largeFilesToDrive: true})
-    // The task path navigates too, and the moment between send and the chat route mounting was
-    // silent. On success the page unmounts, so this only ever has to come back down on failure.
+    // On success the page unmounts, so this only ever has to come back down on failure.
     const [starting, setStarting] = useState(false)
 
     const stagedParts = useCallback(
@@ -115,9 +114,8 @@ export const useHomeHandoff = (base: string, projectId: string) => {
             })
             if (ok) return
             // The same channel the chat composer uses for a send that did not land: docked above
-            // the input, dismissable, and the draft is still there. Without it a failed create
-            // just stopped spinning and said nothing. Generic on purpose: `newAgent.error` here
-            // is this closure's copy from before the failure, and would always read null.
+            // the input, dismissable, and the draft is still there. Generic on purpose: `newAgent.error`
+            // here is this closure's copy from before the failure, and would always read null.
             attachments.restoreAttachments(staged)
             attachments.setRejections([{name: "Agent", reason: "couldn't be created — try again."}])
         },

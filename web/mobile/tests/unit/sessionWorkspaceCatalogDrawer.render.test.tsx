@@ -81,7 +81,6 @@ vi.mock("@/features/nav/AppShell", () => ({
     AppShell: ({children}: {children: React.ReactNode}) => children,
 }))
 vi.mock("@/features/agent-layout/SessionHeader", () => ({SessionHeader: () => null}))
-vi.mock("@/features/chat/useSessionTabClose", () => ({useSessionTabClose: () => () => undefined}))
 vi.mock("@/features/chat/useStartBlankSession", () => ({
     useStartBlankSession: () => () => undefined,
 }))

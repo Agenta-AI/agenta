@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The Builder content of the panel (tasks 8.1, 24.1 to 24.3): the 2-day rule over the chats this
+ * The Builder content of the panel: the 2-day rule over the chats this
  * browser links to the agent, a new chat with quick actions and recent chats, the history, the
  * context chip, the page context of each message as a snapshot, and a switch to another session
  * of the same agent that renders nothing in the builder but the chip.

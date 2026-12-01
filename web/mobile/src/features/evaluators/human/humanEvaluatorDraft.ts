@@ -52,7 +52,6 @@ export const emptyHumanEvaluatorDraft = (): HumanEvaluatorDraft => ({
     fields: [emptyFeedbackField()],
 })
 
-/** The form filled from a saved evaluator: its name, slug, description and feedback fields. */
 export const draftFromEvaluator = ({
     workflow,
     latestRevision,

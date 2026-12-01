@@ -71,7 +71,6 @@ describe("useDriveUrlSync on a phone", () => {
                 <FilesPane store={store} />
             </Provider>,
         )
-        // The link was read: the quick look holds it.
         expect(store.get(driveQuickLookAtomFamily("s1"))).toMatchObject({path: "reports/q3.md"})
         rerender(
             <Provider store={store}>
@@ -80,7 +79,6 @@ describe("useDriveUrlSync on a phone", () => {
         )
         await settle()
         expect(getByText("files open")).toBeTruthy()
-        // The URL shows the selection while the pane is open.
         expect(window.location.search).toBe("?drive=reports/q3.md")
 
         act(() => window.history.back())
