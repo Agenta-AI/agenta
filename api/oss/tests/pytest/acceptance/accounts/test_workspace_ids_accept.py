@@ -38,7 +38,7 @@ def test_role_routes_accept_the_organization_id(admin_api, team):
         "POST",
         f"/workspaces/{org}/roles/",
         params=params,
-        headers=team.headers("owner"),
+        headers=team.session("owner"),
         json={"email": team.emails["m"], "role": "admin", "organization_id": org},
     )
     assert resp.status_code == 200, resp.text
@@ -53,7 +53,7 @@ def test_role_routes_accept_the_organization_id(admin_api, team):
         "DELETE",
         f"/workspaces/{org}/users/",
         params={**params, "email": team.emails["m"], "organization_id": org},
-        headers=team.headers("owner"),
+        headers=team.session("owner"),
     )
     assert resp.status_code == 200, resp.text
     resp = admin_api("GET", "/projects/", headers=team.headers("m"))

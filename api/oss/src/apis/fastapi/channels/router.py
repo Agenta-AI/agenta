@@ -83,6 +83,7 @@ from oss.src.core.channels.types import (
     ChannelThreadNotFound,
 )
 from oss.src.core.gateway.connections.utils import decode_oauth_state, make_oauth_state
+from oss.src.core.access.dtos import PrincipalKind, RequestCredentialKind
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.permissions.service import check_action_access
 from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
@@ -566,6 +567,7 @@ class ChannelsRouter:
         hosted bot configured."""
 
         await self._check(request, Permission.EDIT_CHANNELS)
+        _refuse_non_person_key(request)
 
         if self.telegram_binding_service is None:
             raise HTTPException(
@@ -706,6 +708,7 @@ class ChannelsRouter:
         is the normal shape of a self-hosted deployment, not an error."""
 
         await self._check(request, Permission.EDIT_CHANNELS)
+        _refuse_non_person_key(request)
 
         if not slack_oauth.hosted_app_configured():
             raise HTTPException(
@@ -875,6 +878,7 @@ class ChannelsRouter:
         body: ChannelConnectionCreateRequest,
     ) -> ChannelConnectionResponse:
         await self._check(request, Permission.EDIT_CHANNELS)
+        _refuse_non_person_key(request)
 
         try:
             connection = await self.channels_service.create_connection(
@@ -1017,6 +1021,7 @@ class ChannelsRouter:
         connection_id: UUID,
     ) -> ChannelConnectionTeardownResponse:
         await self._check(request, Permission.EDIT_CHANNELS)
+        _refuse_non_person_key(request)
 
         connection = await self.channels_service.unarchive_connection(
             project_id=UUID(request.state.project_id),
@@ -1135,6 +1140,7 @@ class ChannelsRouter:
         body: ChannelAgentCreateRequest,
     ) -> ChannelAgentResponse:
         await self._check(request, Permission.EDIT_CHANNELS)
+        _refuse_non_person_key(request)
 
         try:
             agent = await self.channels_service.create_agent(
@@ -1213,6 +1219,7 @@ class ChannelsRouter:
         body: ChannelAgentEditRequest,
     ) -> ChannelAgentResponse:
         await self._check(request, Permission.EDIT_CHANNELS)
+        _refuse_non_person_key(request)
 
         if str(agent_id) != str(body.agent.id):
             raise HTTPException(
@@ -1268,6 +1275,7 @@ class ChannelsRouter:
         agent_id: UUID,
     ) -> ChannelAgentResponse:
         await self._check(request, Permission.EDIT_CHANNELS)
+        _refuse_non_person_key(request)
 
         try:
             agent = await self.channels_service.set_agent_default(
@@ -1448,6 +1456,7 @@ class ChannelsRouter:
         body: ChannelGrantCreateRequest,
     ) -> ChannelGrantResponse:
         await self._check(request, Permission.EDIT_CHANNELS)
+        _refuse_non_person_key(request)
 
         try:
             grant = await self.channels_service.create_grant(
@@ -1500,6 +1509,7 @@ class ChannelsRouter:
         body: ChannelGrantEditRequest,
     ) -> ChannelGrantResponse:
         await self._check(request, Permission.EDIT_CHANNELS)
+        _refuse_non_person_key(request)
 
         if str(grant_id) != str(body.grant.id):
             raise HTTPException(
@@ -1557,6 +1567,7 @@ class ChannelsRouter:
         grant_id: UUID,
     ) -> ChannelGrantResponse:
         await self._check(request, Permission.EDIT_CHANNELS)
+        _refuse_non_person_key(request)
 
         try:
             grant = await self.channels_service.set_grant_default(
@@ -1759,6 +1770,21 @@ class ChannelsRouter:
         items.sort(key=lambda item: (item.created_at or _epoch, item.id))
 
         return AgentaConversationResponse(count=len(items), items=items)
+
+
+_NOT_A_PERSON_KEY_MESSAGE = "A service account cannot set up channels."
+
+
+def _refuse_non_person_key(request: Request) -> None:
+    """A channel binding runs turns with its creator's role. Only a person (a browser
+    session or a personal key) creates or activates one: a service key or a legacy key
+    gets 403. A run credential keeps today's rule."""
+
+    if getattr(request.state, "credential_kind", None) != RequestCredentialKind.API_KEY:
+        return
+    principal = getattr(request.state, "principal", None)
+    if principal is None or principal.kind != PrincipalKind.HUMAN:
+        raise HTTPException(status_code=403, detail=_NOT_A_PERSON_KEY_MESSAGE)
 
 
 def _human_user_id(request: Request) -> Optional[UUID]:

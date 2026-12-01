@@ -261,7 +261,6 @@ class ServiceAccountsRouter:
 
         await _require(request, Permission.EDIT_SERVICE_ACCOUNTS)
         created = await self.service.create_key(
-            user_id=UUID(str(request.state.user_id)),
             service_account_id=service_account_id,
             **_scope(request),
         )

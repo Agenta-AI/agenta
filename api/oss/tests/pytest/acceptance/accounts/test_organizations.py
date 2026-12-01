@@ -13,6 +13,7 @@ from uuid import uuid4
 import pytest
 
 from oss.tests.pytest.utils.plans import organization_limit
+from oss.tests.pytest.utils.sessions import session_headers
 
 
 def _create_org(authed_api, admin_api, name):
@@ -49,13 +50,18 @@ def _create_member_account(admin_api, *, email):
     return next(iter(response.json()["accounts"].values()))
 
 
-def _owner_key_headers(authed_api, admin_api, organization_id):
-    """An API key of the organization's default project for its owner.
+def _owner_session_headers(authed_api, admin_api):
+    """The owner signed in: organization writes refuse every API key."""
+    profile = authed_api("GET", "/profile")
+    assert profile.status_code == 200, profile.text
+    return session_headers(
+        admin_api, user_id=profile.json()["id"], email=profile.json()["email"]
+    )
 
-    An organization-level write by an API key must come from that organization's
-    default project. The account's own key belongs to its first organization, so a
-    write on an organization created here needs a key of the new one.
-    """
+
+def _owner_key_headers(authed_api, admin_api, organization_id):
+    """The owner's personal key of the organization's default project. It is refused
+    on organization writes like every key."""
     projects = authed_api("GET", "/projects/")
     assert projects.status_code == 200, projects.text
     candidates = [
@@ -128,7 +134,12 @@ class TestOrganizationLifecycle:
         refused = authed_api("PUT", path, json={"name": new_name})
         assert refused.status_code == 403, refused.text
 
+        # Also a key of the organization's own default project: every key is refused.
         headers = _owner_key_headers(authed_api, admin_api, created["id"])
+        refused = admin_api("PUT", path, json={"name": new_name}, headers=headers)
+        assert refused.status_code == 403, refused.text
+
+        headers = _owner_session_headers(authed_api, admin_api)
         response = admin_api("PUT", path, json={"name": new_name}, headers=headers)
         assert response.status_code == 200, response.text
         assert response.json()["name"] == new_name
@@ -147,6 +158,9 @@ class TestOrganizationLifecycle:
         assert refused.status_code == 403, refused.text
 
         headers = _owner_key_headers(authed_api, admin_api, created["id"])
+        assert admin_api("DELETE", path, headers=headers).status_code == 403
+
+        headers = _owner_session_headers(authed_api, admin_api)
         response = admin_api("DELETE", path, headers=headers)
         assert response.status_code == 200, response.text
 
@@ -183,6 +197,9 @@ class TestOrganizationLifecycle:
         )
 
         headers = _owner_key_headers(authed_api, admin_api, created["id"])
+        assert admin_api("POST", path, headers=headers).status_code == 403
+
+        headers = _owner_session_headers(authed_api, admin_api)
         response = admin_api("POST", path, headers=headers)
         assert response.status_code == 200, response.text
         assert response.json()["owner_id"] == target_user_id

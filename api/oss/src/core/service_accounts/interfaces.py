@@ -60,7 +60,6 @@ class ServiceAccountsDAOInterface(ABC):
         self,
         *,
         project_id: UUID,
-        user_id: UUID,
         service_account_id: UUID,
     ) -> Optional[ServiceAccountKeyCreated]: ...
 

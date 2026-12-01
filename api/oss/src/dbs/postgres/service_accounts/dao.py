@@ -4,7 +4,7 @@ from uuid import UUID
 
 from sqlalchemy import select, text
 
-from oss.src.core.access.api_keys import insert_api_key
+from oss.src.dbs.postgres.access.api_keys import insert_api_key
 from oss.src.core.service_accounts.dtos import (
     DeletedServiceAccount,
     ServiceAccount,
@@ -202,7 +202,6 @@ class ServiceAccountsDAO(ServiceAccountsDAOInterface):
         self,
         *,
         project_id: UUID,
-        user_id: UUID,
         service_account_id: UUID,
     ) -> Optional[ServiceAccountKeyCreated]:
         async with self.engine.session() as session:
@@ -218,7 +217,7 @@ class ServiceAccountsDAO(ServiceAccountsDAOInterface):
             row, value = await insert_api_key(
                 session,
                 project_id=project_id,
-                created_by_id=user_id,
+                created_by_id=dbe.id,
                 service_account_id=dbe.id,
             )
             await session.commit()

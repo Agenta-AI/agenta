@@ -54,6 +54,10 @@ Every organization-scoped decision SHALL refuse a request authenticated with any
 - **WHEN** an organization admin's personal key calls an organization credential route
 - **THEN** the request SHALL be refused
 
+#### Scenario: Service key changes a member role
+- **WHEN** a service key of an account with role `admin` in the organization's default project calls the member role route
+- **THEN** the request SHALL be refused with 403
+
 ### Requirement: Key kind is chosen by route
 The `/keys/` routes SHALL create, list and delete personal keys of the calling person only, and SHALL refuse a service-account principal with 403. A service key SHALL be created only through the service-account key routes. Deleting a personal key SHALL NOT stop work that already stores the user as its principal.
 

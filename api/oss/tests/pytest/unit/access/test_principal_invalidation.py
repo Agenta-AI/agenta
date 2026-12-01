@@ -13,7 +13,6 @@ import oss.src.core.accounts.service as accounts_module
 import oss.src.core.channels.service as channels_module
 import oss.src.dbs.postgres.access.dao as principals_dao_module
 import oss.src.core.memberships.service as memberships_module
-import oss.src.core.access.api_keys as api_keys_module
 import oss.src.services.api_key_service as api_key_module
 import oss.src.services.user_service as user_service_module
 from oss.src.core.access.dtos import (
@@ -61,12 +60,9 @@ class _Recorder:
 @pytest.fixture
 def recorded(monkeypatch):
     recorder = _Recorder()
-    # Key deletes reach it through `core.access.api_keys.invalidate_deleted_api_keys`,
-    # which reads it from the access service module at call time.
-    for module in (access_module, accounts_module, channels_module):
-        monkeypatch.setattr(
-            module, "invalidate_principals_after_write", recorder, raising=False
-        )
+    # Key deletes reach it through `core.access.service.invalidate_deleted_api_keys`.
+    for module in (access_module, channels_module):
+        monkeypatch.setattr(module, "invalidate_principals_after_write", recorder)
     return recorder
 
 
@@ -110,7 +106,7 @@ class _Session:
 async def test_delete_api_key_invalidates_principal(path, recorded, monkeypatch):
     key_id = uuid4()
     states = AsyncMock()
-    monkeypatch.setattr(api_keys_module, "invalidate_api_key_states", states)
+    monkeypatch.setattr(access_module, "invalidate_api_key_states", states)
     if path == "services.api_key_service":
         session = _Session(SimpleNamespace(id=key_id, hashed_key="abc.hash"))
         monkeypatch.setattr(

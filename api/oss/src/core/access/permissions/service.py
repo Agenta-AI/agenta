@@ -97,10 +97,13 @@ async def check_organization_write(
     organization_id: str,
     permission: Permission,
 ) -> bool:
-    """An organization-level write by an API key or a run credential must come from
-    the organization's default project, as the workspace routes require: each checks
-    `check_action_access` on the default project, and a credential of another project
-    is refused there. The route still runs its own owner or admin check.
+    """An organization-level write (member roles and removal, organization settings,
+    transfer and delete, domains and SSO, billing). Every API key is refused, personal,
+    service or legacy (CONTRACT section 6: organization-scoped actions refuse every
+    key): a service account's stored role is a project role, and a key never changes
+    the organization. A run credential must come from the organization's default
+    project, as the workspace routes require. The route still runs its own owner or
+    admin check.
 
     A browser session is not confined to a project, so it passes here unchanged.
     """
@@ -110,6 +113,8 @@ async def check_organization_write(
         raise RequestAccessMissing()
     if access.credential_kind == RequestCredentialKind.BEARER_SESSION:
         return True
+    if access.credential_kind == RequestCredentialKind.API_KEY:
+        return False
 
     # The organization's default project, by the rule every reader uses.
     default = await db_manager.fetch_default_project(

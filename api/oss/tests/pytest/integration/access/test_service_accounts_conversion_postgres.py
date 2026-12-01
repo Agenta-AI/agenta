@@ -1,7 +1,6 @@
 """The API key conversion revision (`oss000000073`) and its preview, against Postgres.
 
-The revision is global (every key with no service account), as it runs in the upgrade
-hook. The test seeds its own organization, runs the revision's `convert()` on a
+The revision is global (every legacy key), as it runs in the upgrade hook. The test seeds its own organization, runs the revision's `convert()` on a
 connection that is rolled back, and asserts only on its own keys.
 
 Fixture (task 5.2): an owner, an editor, an organization admin who is `editor` in the
@@ -144,7 +143,8 @@ async def _rows(sql, params):
 async def _key_accounts(connection, project_id):
     result = await connection.execute(
         text(
-            "SELECT k.id, k.service_account_id, s.name, s.role, s.created_by_id "
+            "SELECT k.id, k.service_account_id, s.name, s.description, s.role, "
+            "s.created_by_id "
             "FROM api_keys k "
             "LEFT JOIN service_accounts s ON s.id = k.service_account_id "
             "WHERE k.project_id = :p"
@@ -200,6 +200,7 @@ async def test_conversion_on_the_fixture(fixture_project):
     assert owner_key.role == "admin"
     assert hidden_key.service_account_id == owner_key.service_account_id
     assert owner_key.name == f"API keys of {emails[users['owner']]}"
+    assert owner_key.description == "Made from old API keys"
     assert editor_key.name == f"API keys of {emails[users['editor']]}"
     assert owner_key.created_by_id == users["owner"]
     assert editor_key.role == "editor"
@@ -302,3 +303,93 @@ async def test_a_key_made_in_the_rollout_window_stays_legacy_and_converts_on_rer
     )
     assert after[personal_key].service_account_id is None
     assert accounts == 3
+
+
+async def test_a_rerun_finds_the_account_by_its_derived_id(fixture_project):
+    """After the first run an admin renames the owner's account and lowers its role,
+    and the owner changes their email. A key made in the rollout window then moves to
+    that same account on the rerun: no second account, and the lowered role stays."""
+
+    module = load_revision_module(_REVISION)
+    project_id = fixture_project["project_id"]
+    users = fixture_project["users"]
+    keys = fixture_project["keys"]
+    account_id = module.converted_account_id(
+        project_id=project_id, creator_id=users["owner"]
+    )
+
+    async with rolled_back_connection() as connection:
+
+        def _run(sync_connection):
+            module.convert(sync_connection, log=lambda line: None)
+            sync_connection.execute(
+                text(
+                    "UPDATE service_accounts SET name = 'CI bot', role = 'viewer' "
+                    "WHERE id = :id"
+                ),
+                {"id": account_id},
+            )
+            sync_connection.execute(
+                text("UPDATE users SET email = :email WHERE id = :id"),
+                {
+                    "email": f"renamed-{uuid4().hex}@test.agenta.ai",
+                    "id": users["owner"],
+                },
+            )
+            window_key = _insert_key_sync(
+                sync_connection,
+                project_id=project_id,
+                created_by_id=users["owner"],
+                is_personal=False,
+            )
+            rerun = module.convert(sync_connection, log=lambda line: None)
+            return window_key, rerun
+
+        window_key, rerun = await connection.run_sync(_run)
+        after = await _key_accounts(connection, project_id)
+        accounts = (
+            await connection.execute(
+                text("SELECT count(*) FROM service_accounts WHERE project_id = :p"),
+                {"p": project_id},
+            )
+        ).scalar_one()
+
+    [report] = [r for r in rerun if r.project_id == project_id]
+    assert (report.accounts_created, report.keys_moved) == (0, 1)
+    assert after[keys["owner"]["id"]].service_account_id == account_id
+    assert after[window_key].service_account_id == account_id
+    assert (after[window_key].name, after[window_key].role) == ("CI bot", "viewer")
+    assert accounts == 3
+
+
+async def test_a_rerun_does_not_bring_back_a_deleted_account(fixture_project):
+    module = load_revision_module(_REVISION)
+    project_id = fixture_project["project_id"]
+    users = fixture_project["users"]
+    account_id = module.converted_account_id(
+        project_id=project_id, creator_id=users["editor"]
+    )
+
+    async with rolled_back_connection() as connection:
+
+        def _run(sync_connection):
+            module.convert(sync_connection, log=lambda line: None)
+            sync_connection.execute(
+                text("UPDATE service_accounts SET deleted_at = now() WHERE id = :id"),
+                {"id": account_id},
+            )
+            window_key = _insert_key_sync(
+                sync_connection,
+                project_id=project_id,
+                created_by_id=users["editor"],
+                is_personal=False,
+            )
+            rerun = module.convert(sync_connection, log=lambda line: None)
+            return window_key, rerun
+
+        window_key, rerun = await connection.run_sync(_run)
+        after = await _key_accounts(connection, project_id)
+
+    [report] = [r for r in rerun if r.project_id == project_id]
+    assert [key.key_id for key in report.deleted_keys] == [window_key]
+    assert window_key not in after

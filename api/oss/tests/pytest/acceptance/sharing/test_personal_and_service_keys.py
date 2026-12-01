@@ -254,6 +254,9 @@ def test_viewer_reads_and_cannot_manage(sharing_cast):
     assert item["key_count"] == 1
     keys = carol("GET", f"/service-accounts/{account_id}/keys/")
     assert keys.status_code == 200, keys.text
+    # A service key's `created_by_id` is its account: a pod of the previous release
+    # finds no user for it and refuses the key.
+    assert [k["created_by_id"] for k in keys.json()["api_keys"]] == [account_id]
     assert [set(k) & {"value", "hashed_key"} for k in keys.json()["api_keys"]] == [
         set()
     ]
@@ -375,6 +378,66 @@ def test_a_key_made_by_an_old_pod_acts_as_its_creator(sharing_cast):
         assert agent["access"].get("owner_user_id") is None
 
         assert legacy("POST", "/keys/").status_code == 403
-        assert prefix not in {key["prefix"] for key in alice("GET", "/keys/").json()}
+        # Its creator sees it in the key list and can revoke it, as today.
+        assert prefix in {key["prefix"] for key in alice("GET", "/keys/").json()}
+        assert alice("DELETE", f"/keys/{prefix}").status_code == 200
+        assert _read_call(legacy).status_code in (401, 403)
     finally:
         core_rows("DELETE FROM api_keys WHERE id = $1", row["id"])
+
+
+# -- organization and channel writes -----------------------------------------------------
+
+
+def test_no_key_changes_organization_roles(sharing_cast):
+    """Organization writes refuse every key: an admin service key and the organization
+    owner's personal key both get 403 on the role route. A browser session still
+    works."""
+
+    owner = sharing_cast.people["owner"]
+    dana = sharing_cast.people["dana"]
+    # Dana is already admin, a role every plan offers: the write changes nothing.
+    body = {
+        "email": dana.email,
+        "role": dana.role,
+        "organization_id": sharing_cast.organization_id,
+    }
+    route = f"/workspaces/{sharing_cast.organization_id}/roles/"
+
+    service = service_key(owner.bearer, role="admin")
+    for caller in (service, owner.key):
+        response = caller("POST", route, json=body)
+        assert response.status_code == 403, response.text
+
+    response = owner.bearer("POST", route, json=body)
+    assert response.status_code == 200, response.text
+
+
+def test_only_a_person_sets_up_a_channel(sharing_cast):
+    alice = sharing_cast["alice"]
+    slug = f"si-{uuid4().hex[:8]}"
+    body = {"connection": {"channel": "agenta", "slug": slug, "data": {"bot": slug}}}
+
+    refused = service_key(sharing_cast["dana"])(
+        "POST", "/channels/connections/", json=body
+    )
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["detail"] == "A service account cannot set up channels."
+
+    created = sharing_cast.alice_key("POST", "/channels/connections/", json=body)
+    assert created.status_code == 200, created.text
+    connection_id = created.json()["connection"]["id"]
+    agent = new_agent(alice, visibility="project")
+    binding = {
+        "agent": {
+            "connection_id": connection_id,
+            "slug": f"si-binding-{uuid4().hex[:8]}",
+            "data": {"references": {"workflow_revision": {"id": agent["revision_id"]}}},
+        }
+    }
+    refused = service_key(sharing_cast["dana"])(
+        "POST", "/channels/agents/", json=binding
+    )
+    assert refused.status_code == 403, refused.text
+    bound = sharing_cast.alice_key("POST", "/channels/agents/", json=binding)
+    assert bound.status_code == 200, bound.text

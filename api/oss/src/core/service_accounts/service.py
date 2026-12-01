@@ -9,9 +9,8 @@ applies at the account's next request.
 from typing import List
 from uuid import UUID
 
-from oss.src.core.access.api_keys import invalidate_deleted_api_keys
 from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
-from oss.src.core.access.service import AccessService
+from oss.src.core.access.service import AccessService, invalidate_deleted_api_keys
 from oss.src.core.service_accounts.dtos import (
     ServiceAccount,
     ServiceAccountCreate,
@@ -129,12 +128,10 @@ class ServiceAccountsService:
         self,
         *,
         project_id: UUID,
-        user_id: UUID,
         service_account_id: UUID,
     ) -> ServiceAccountKeyCreated:
         created = await self.service_accounts_dao.create_key(
             project_id=project_id,
-            user_id=user_id,
             service_account_id=service_account_id,
         )
         if created is None:

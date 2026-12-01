@@ -12,9 +12,13 @@ For each (project, creator) that has a legacy key:
   needed, and the project row's role counts. A deleted user, a missing row or a NULL
   role is no role.
 - With a role: the keys of the pair, hidden keys included, move to the pair's service
-  account "API keys of {email}" (the creator's email, which is unique; the user id when
-  the email is NULL), with that role (`owner` becomes `admin`). A live account of that
-  name made for the creator by an earlier run is reused, so a rerun makes no second one.
+  account, named "API keys of {email}" (the creator's email, which is unique; the user
+  id when the email is NULL) and described "Made from old API keys", with that role
+  (`owner` becomes `admin`). The account id
+  is derived from the pair (`uuid5` of `ACCOUNT_ID_NAMESPACE`, project and creator), so
+  a rerun finds the same account whatever its name, role or the email are by then, and
+  keeps them. If an admin deleted that account, a rerun deletes the pair's new legacy
+  keys instead of bringing the account back.
 - With no role, or with no creator: the keys are deleted.
 
 The report (one line per project: accounts created and reused, keys moved, and each
@@ -37,9 +41,8 @@ Create Date: 2026-12-01 00:00:00.000000
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Dict, List, Optional, Sequence, Union
-from uuid import UUID
+from uuid import UUID, uuid5
 
-import uuid_utils.compat as uuid
 from alembic import op
 from sqlalchemy import text
 
@@ -50,11 +53,20 @@ depends_on: Union[str, Sequence[str], None] = None
 
 _BATCH = 500
 
-ACCOUNT_NAME = "API keys of {email}"
+ACCOUNT_NAME_PREFIX = "API keys of "
+ACCOUNT_DESCRIPTION = "Made from old API keys"
+
+# Fixed forever: the id of a converted account is `uuid5(ACCOUNT_ID_NAMESPACE,
+# "{project_id}:{creator_id}")`, so every run of the conversion finds the same account.
+ACCOUNT_ID_NAMESPACE = UUID("30fa6fdf-732d-4d8c-b9fa-fc6b064784b6")
+
+
+def converted_account_id(*, project_id: UUID, creator_id: UUID) -> UUID:
+    return uuid5(ACCOUNT_ID_NAMESPACE, f"{project_id}:{creator_id}")
+
 
 # One row per legacy key, with its creator's role in the key's project under today's
-# membership rule, and the pair's account from an earlier run. The preview script runs
-# this same statement.
+# membership rule. The preview script runs this same statement.
 PLAN_SQL = """
 SELECT
   k.id AS key_id,
@@ -76,26 +88,23 @@ SELECT
           AND om.user_id = k.created_by_id
       )
     LIMIT 1
-  ) AS project_role,
-  (
-    SELECT s.id
-    FROM service_accounts s
-    WHERE s.project_id = k.project_id
-      AND s.created_by_id = k.created_by_id
-      AND s.name = 'API keys of ' || COALESCE(u.email, CAST(u.id AS text))
-      AND s.deleted_at IS NULL
-    ORDER BY s.created_at, s.id
-    LIMIT 1
-  ) AS existing_account_id
+  ) AS project_role
 FROM api_keys k
 LEFT JOIN users u ON u.id = k.created_by_id
 WHERE k.service_account_id IS NULL AND NOT k.is_personal
 ORDER BY k.project_id, k.created_by_id, k.id
 """
 
+_EXISTING_ACCOUNTS_SQL = """
+SELECT id, deleted_at IS NULL AS live
+FROM service_accounts
+WHERE id = ANY(CAST(:ids AS uuid[]))
+"""
+
 _INSERT_ACCOUNTS_SQL = """
-INSERT INTO service_accounts (project_id, id, name, role, created_at, created_by_id)
-SELECT t.project_id, t.id, t.name, t.role, now(), t.created_by_id
+INSERT INTO service_accounts
+  (project_id, id, name, description, role, created_at, created_by_id)
+SELECT t.project_id, t.id, t.name, :description, t.role, now(), t.created_by_id
 FROM unnest(
   CAST(:project_ids AS uuid[]),
   CAST(:account_ids AS uuid[]),
@@ -103,6 +112,7 @@ FROM unnest(
   CAST(:roles AS text[]),
   CAST(:creator_ids AS uuid[])
 ) AS t(project_id, id, name, role, created_by_id)
+ON CONFLICT (project_id, id) DO NOTHING
 """
 
 _MOVE_KEYS_SQL = """
@@ -135,14 +145,15 @@ class DeletedKey:
 
 @dataclass
 class Account:
-    """The service account of one (project, creator): new, or reused from an earlier
-    run (`existing_id`)."""
+    """The service account of one (project, creator), with its derived id: new, or
+    reused from an earlier run (`exists`)."""
 
+    id: UUID
     project_id: UUID
     created_by_id: UUID
     name: str
     role: str
-    existing_id: Optional[UUID] = None
+    exists: bool = False
     key_ids: List[UUID] = field(default_factory=list)
 
     @property
@@ -162,7 +173,7 @@ class ProjectReport:
 
     @property
     def accounts_created(self) -> int:
-        return sum(1 for account in self.accounts if account.existing_id is None)
+        return sum(1 for account in self.accounts if not account.exists)
 
     def line(self) -> str:
         deleted = ", ".join(
@@ -189,18 +200,36 @@ def account_role(project_role: Optional[str]) -> Optional[str]:
 def plan(connection) -> List[ProjectReport]:
     """The conversion, read only: one report per project, in project order."""
 
+    rows = list(connection.execute(text(PLAN_SQL)).mappings())
+    derived = {
+        (row["project_id"], row["created_by_id"]): converted_account_id(
+            project_id=row["project_id"], creator_id=row["created_by_id"]
+        )
+        for row in rows
+        if row["created_by_id"] is not None
+    }
+    existing = {
+        row["id"]: row["live"]
+        for row in connection.execute(
+            text(_EXISTING_ACCOUNTS_SQL),
+            {"ids": [str(account_id) for account_id in set(derived.values())]},
+        ).mappings()
+    }
+
     reports: Dict[UUID, ProjectReport] = {}
     accounts: Dict[tuple, Account] = {}
-    for row in connection.execute(text(PLAN_SQL)).mappings():
+    for row in rows:
         report = reports.setdefault(
             row["project_id"], ProjectReport(project_id=row["project_id"])
         )
+        pair = (row["project_id"], row["created_by_id"])
         role = (
             account_role(row["project_role"])
             if row["created_by_id"] is not None and row["creator_exists"]
             else None
         )
-        if role is None:
+        # An account an admin deleted is not brought back: its pair's keys go.
+        if role is None or existing.get(derived.get(pair)) is False:
             report.deleted_keys.append(
                 DeletedKey(
                     key_id=row["key_id"],
@@ -210,15 +239,15 @@ def plan(connection) -> List[ProjectReport]:
                 )
             )
             continue
-        pair = (row["project_id"], row["created_by_id"])
         account = accounts.get(pair)
         if account is None:
             account = Account(
+                id=derived[pair],
                 project_id=row["project_id"],
                 created_by_id=row["created_by_id"],
-                name=ACCOUNT_NAME.format(email=row["creator_email"]),
+                name=ACCOUNT_NAME_PREFIX + row["creator_email"],
                 role=role,
-                existing_id=row["existing_account_id"],
+                exists=derived[pair] in existing,
             )
             accounts[pair] = account
             report.accounts.append(account)
@@ -232,32 +261,30 @@ def _batches(items: list) -> list:
 
 def convert(connection, *, log=print) -> List[ProjectReport]:
     """Plan, log the report, then write. Idempotent: only legacy keys are touched, and
-    a pair's account from an earlier run is reused. Returns the report."""
+    a pair's account from an earlier run is found by its derived id. Returns the
+    report."""
 
     reports = plan(connection)
     for report in reports:
         log(report.line())
 
     accounts = [account for report in reports for account in report.accounts]
-    new_accounts = [account for account in accounts if account.existing_id is None]
-    account_ids = {id(account): account.existing_id for account in accounts}
+    new_accounts = [account for account in accounts if not account.exists]
     for batch in _batches(new_accounts):
-        ids = [str(uuid.uuid7()) for _ in batch]
-        for account, account_id in zip(batch, ids):
-            account_ids[id(account)] = account_id
         connection.execute(
             text(_INSERT_ACCOUNTS_SQL),
             {
                 "project_ids": [str(account.project_id) for account in batch],
-                "account_ids": ids,
+                "account_ids": [str(account.id) for account in batch],
                 "names": [account.name for account in batch],
                 "roles": [account.role for account in batch],
                 "creator_ids": [str(account.created_by_id) for account in batch],
+                "description": ACCOUNT_DESCRIPTION,
             },
         )
 
     moves = [
-        (str(key_id), str(account_ids[id(account)]))
+        (str(key_id), str(account.id))
         for account in accounts
         for key_id in account.key_ids
     ]

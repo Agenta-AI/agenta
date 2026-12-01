@@ -1,6 +1,6 @@
-"""`check_organization_write`: organization-level writes by an API key must come from
-the organization's default project, as the workspace routes require. A browser session
-is not confined."""
+"""`check_organization_write`: every API key is refused (personal, service, legacy); a
+run credential must come from the organization's default project, as the workspace
+routes require. A browser session is not confined."""
 
 from types import SimpleNamespace
 from uuid import uuid4
@@ -91,6 +91,45 @@ class _World:
             acting_user_id=self.owner,
         )
 
+    def personal_key_access(self, project):
+        human = self.principals.human(self.owner)
+        return make_request_access(
+            envelope=make_envelope(
+                principal_id=human.id,
+                project_id=project.project_id,
+                organization_id=self.organization_id,
+            ),
+            credential_kind="api_key",
+        )
+
+    def service_key_access(self, project):
+        account = self.principals.service_account(
+            project_id=project.project_id,
+            organization_id=self.organization_id,
+            role="admin",
+        )
+        return make_request_access(
+            envelope=make_envelope(
+                kind="service_account",
+                principal_id=account.id,
+                project_id=project.project_id,
+                organization_id=self.organization_id,
+            ),
+            credential_kind="api_key",
+            acting_user_id=account.id,
+        )
+
+    def run_access(self, project):
+        human = self.principals.human(self.owner)
+        return make_request_access(
+            envelope=make_envelope(
+                principal_id=human.id,
+                project_id=project.project_id,
+                organization_id=self.organization_id,
+            ),
+            credential_kind="run_credential",
+        )
+
     def session_access(self, project):
         human = self.principals.human(self.owner)
         return make_request_access(
@@ -115,14 +154,25 @@ async def _check(world, access):
         reset_request_access(token)
 
 
-async def test_a_key_of_the_default_project_may_write(monkeypatch):
+@pytest.mark.parametrize("kind", ["legacy", "personal", "service"])
+async def test_every_key_is_refused_also_of_the_default_project(monkeypatch, kind):
     world = _World(monkeypatch)
-    assert await _check(world, world.key_access(world.default)) is True
+    access = {
+        "legacy": world.key_access,
+        "personal": world.personal_key_access,
+        "service": world.service_key_access,
+    }[kind](world.default)
+    assert await _check(world, access) is False
 
 
-async def test_a_key_of_another_project_is_refused(monkeypatch):
+async def test_a_run_credential_of_the_default_project_may_write(monkeypatch):
     world = _World(monkeypatch)
-    assert await _check(world, world.key_access(world.other)) is False
+    assert await _check(world, world.run_access(world.default)) is True
+
+
+async def test_a_run_credential_of_another_project_is_refused(monkeypatch):
+    world = _World(monkeypatch)
+    assert await _check(world, world.run_access(world.other)) is False
 
 
 @pytest.mark.parametrize("project", ["default", "other"])
@@ -132,6 +182,6 @@ async def test_a_browser_session_is_not_confined(monkeypatch, project):
     assert await _check(world, access) is True
 
 
-async def test_a_key_is_refused_without_a_default_project(monkeypatch):
+async def test_a_run_credential_is_refused_without_a_default_project(monkeypatch):
     world = _World(monkeypatch, has_default=False)
-    assert await _check(world, world.key_access(world.default)) is False
+    assert await _check(world, world.run_access(world.default)) is False

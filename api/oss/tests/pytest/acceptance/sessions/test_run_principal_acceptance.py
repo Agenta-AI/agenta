@@ -12,6 +12,8 @@ whose key is deleted (it happens at the schedule's next tick).
 
 from uuid import uuid4
 
+from oss.tests.pytest.utils.sessions import session_headers
+
 import pytest
 
 from oss.tests.pytest.utils.membership_accounts import (
@@ -106,9 +108,17 @@ def _remove_member(admin_api, team):
             "project_id": team["project_id"],
             "organization_id": team["organization_id"],
         },
-        headers={"Authorization": team["owner_key"]},
+        headers=_owner_session(admin_api, team),
     )
     assert response.status_code == 200, response.text
+
+
+def _owner_session(admin_api, team):
+    """Organization writes (member removal, role changes) refuse every API key: the
+    owner signs in."""
+    return session_headers(
+        admin_api, user_id=team["owner_id"], email=team["owner_email"]
+    )
 
 
 def _change_role(admin_api, team, *, role):
@@ -121,7 +131,7 @@ def _change_role(admin_api, team, *, role):
             "role": role,
             "organization_id": team["organization_id"],
         },
-        headers={"Authorization": team["owner_key"]},
+        headers=_owner_session(admin_api, team),
     )
     assert response.status_code == 200, response.text
 
@@ -209,6 +219,7 @@ def team(admin_api):
         yield {
             "owner_key": f"ApiKey {owner['api_keys']['key']}",
             "owner_id": owner["user"]["id"],
+            "owner_email": owner_email,
             "member_key": f"ApiKey {key}",
             "member_key_id": key_id,
             "member_id": member_id,
@@ -236,7 +247,11 @@ class TestRunPrincipal:
         projects = admin_api("GET", "/projects/", headers={"Authorization": secret})
         assert projects.status_code == 200, projects.text
 
-    def test_key_deletion_is_refused_at_next_refresh(self, admin_api, team):
+    def test_key_deletion_stops_the_key_not_its_runs(self, admin_api, team):
+        """A personal key's run acts as its user (service-identity, decision 7):
+        deleting the key refuses the key at once, and the run it started keeps its
+        principal, as a run started in the browser outlives a sign-out."""
+
         secret = _secret(admin_api, team["member_key"])
         _secret(admin_api, secret)  # warm
 
@@ -245,11 +260,8 @@ class TestRunPrincipal:
         )
         assert deleted.status_code in (200, 204), deleted.text
 
-        assert _exchange(admin_api, secret).status_code == 403
-        refused = _gateway_credentials(admin_api, secret)
-        assert refused.status_code == 403, refused.text
-        assert refused.json()["detail"]["code"] == "access_denied"
-        assert refused.json()["detail"]["details"]["reason"] == "principal_inactive"
+        assert _exchange(admin_api, team["member_key"]).status_code == 401
+        assert _exchange(admin_api, secret).status_code == 200
 
     def test_membership_removal_is_refused_at_next_refresh(self, admin_api, team):
         secret = _secret(admin_api, team["member_key"])
@@ -370,12 +382,12 @@ def _create_schedule(admin_api, credentials, *, workflow_id):
 
 
 class TestSchedulePrincipal:
-    def test_key_created_schedule_stores_api_key(self, admin_api, team):
+    def test_personal_key_schedule_stores_its_user(self, admin_api, team):
         workflow_id = _create_workflow(admin_api, team["member_key"])
         schedule = _create_schedule(
             admin_api, team["member_key"], workflow_id=workflow_id
         )
-        assert schedule["principal"]["kind"] == "api_key"
+        assert schedule["principal"] == {"kind": "human", "id": team["member_id"]}
         assert schedule["artifact_id"] == workflow_id
 
     def test_archived_agent_pauses_the_schedule(self, admin_api, team):
@@ -456,11 +468,9 @@ class TestWorkspaceRoutesWithKeys:
         )
         assert allowed.status_code == 200, allowed.text
 
-    def test_organization_writes_need_a_key_of_the_default_project(
-        self, admin_api, team
-    ):
-        """Organization-level writes follow the same rule as the workspace routes: a
-        key of a non-default project of the organization is refused."""
+    def test_organization_writes_refuse_every_key(self, admin_api, team):
+        """Organization-level writes refuse every API key, also a key of the default
+        project (service-identity); the owner signed in may write."""
 
         project_id = _second_project(admin_api, team, name="m2-o")
         other_key, _ = _project_key(
@@ -475,7 +485,14 @@ class TestWorkspaceRoutesWithKeys:
         rename = {"name": f"m2-org-{uuid4().hex[:6]}"}
         refused = admin_api("PATCH", organization, json=rename, headers=other)
         assert refused.status_code == 403, refused.text
-        allowed = admin_api("PATCH", organization, json=rename, headers=default)
+        refused = admin_api("PATCH", organization, json=rename, headers=default)
+        assert refused.status_code == 403, refused.text
+        allowed = admin_api(
+            "PATCH",
+            organization,
+            json=rename,
+            headers=_owner_session(admin_api, team),
+        )
         assert allowed.status_code == 200, allowed.text
 
         refused = admin_api(
@@ -504,13 +521,20 @@ class TestWorkspaceRoutesWithKeys:
             headers=other,
         )
         assert refused.status_code == 403, refused.text
-        # The default project's key passes the key rule; the route may still
-        # refuse on its own validation or entitlement, never with the
-        # permission refusal the other key got.
-        allowed = admin_api(
+        # The default project's key is refused too: every key is. The owner signed
+        # in passes the rule; the route may still refuse on its own validation or
+        # entitlement, never with the permission refusal the keys got.
+        refused_default = admin_api(
             "POST",
             "/organizations/domains/",
             json={"domain": f"m2-{uuid4().hex[:8]}.example.com"},
             headers=default,
+        )
+        assert refused_default.text == refused.text, refused_default.text
+        allowed = admin_api(
+            "POST",
+            "/organizations/domains/",
+            json={"domain": f"m2-{uuid4().hex[:8]}.example.com"},
+            headers=_owner_session(admin_api, team),
         )
         assert allowed.text != refused.text, allowed.text

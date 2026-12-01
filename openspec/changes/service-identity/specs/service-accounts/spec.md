@@ -94,3 +94,17 @@ A converted service account SHALL get its creator's project role at migration ti
 #### Scenario: Organization admin with a lower project role
 - **WHEN** an organization admin who is `editor` in project P created a key in P before the migration
 - **THEN** the key's service account SHALL have the role `editor`
+
+### Requirement: Only a person sets up channels
+Creating or activating a channel connection, binding or grant SHALL need a person: a browser session or a personal key. A service key and a legacy key SHALL be refused with 403 and the message "A service account cannot set up channels.".
+
+#### Scenario: Service key creates a binding
+- **WHEN** a service key calls `POST /channels/agents/`
+- **THEN** the request SHALL be refused with 403
+
+### Requirement: Old pods refuse new service keys
+A service key SHALL store its service account id as `created_by_id`, so a pod of the previous release, which ignores `service_account_id`, finds no user for it and refuses it.
+
+#### Scenario: New service key on an old pod
+- **WHEN** a service key made on a new pod is used on a pod of the previous release during the rollout
+- **THEN** the request SHALL be refused, and SHALL NOT act as the person who made the key

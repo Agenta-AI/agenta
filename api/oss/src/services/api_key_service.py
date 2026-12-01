@@ -10,20 +10,16 @@ from sqlalchemy.orm import joinedload
 
 from oss.src.utils.logging import get_module_logger
 from oss.src.models.db_models import APIKeyDB, UserDB
-from oss.src.core.access.api_keys import (
-    hashed_key_of_token,
-    insert_api_key,
-    invalidate_deleted_api_keys,
-)
+from oss.src.core.access.api_keys import hashed_key_of_token
+from oss.src.core.access.service import invalidate_deleted_api_keys
+from oss.src.dbs.postgres.access.api_keys import insert_api_key
 from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 
 log = get_module_logger(__name__)
 
 
-async def create_api_key(
-    user_id: str, project_id: str, expiration_date=None, hidden=False
-):
+async def create_api_key(user_id: str, project_id: str, expiration_date=None):
     """
     Creates a personal API key of a user in a project. It acts as the user.
 
@@ -31,7 +27,6 @@ async def create_api_key(
         user_id (str): The ID of the user for whom the API key is being created.
         project_Id (str): The ID of the project.
         expiration_date (datetime, optional): The date and time when the API key will expire. Defaults to None.
-        hidden: no caller sets it; kept for the signature.
 
     Returns:
         str: The raw API key with the prefix for user display.
@@ -129,7 +124,9 @@ async def use_api_key(key: str) -> Union[APIKeyDB, bool]:
 
 async def list_api_keys(user_id: str, project_id: str) -> List[APIKeyDB]:
     """
-    Lists all API keys associated with a user.
+    Lists the personal keys of a user in a project, and their legacy keys (made before
+    service accounts, or by an old pod during the rollout), so the creator can still
+    see and revoke those. Never service keys.
 
     Args:
         user_id (str): The ID of the user.
@@ -148,7 +145,7 @@ async def list_api_keys(user_id: str, project_id: str) -> List[APIKeyDB]:
                 created_by_id=uuid.UUID(user_id),
                 project_id=uuid.UUID(project_id),
                 hidden=False,
-                is_personal=True,
+                service_account_id=None,
             )
             .order_by(APIKeyDB.created_at.desc())
         )
@@ -175,7 +172,7 @@ async def delete_api_key(user_id: str, key_prefix: str):
             select(APIKeyDB).filter_by(
                 created_by_id=uuid.UUID(user_id),
                 prefix=key_prefix,
-                is_personal=True,
+                service_account_id=None,
             )
         )
         existing_key = result.scalars().first()

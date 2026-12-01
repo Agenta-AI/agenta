@@ -24,8 +24,8 @@ def map_user_dbe_to_principal_record(row) -> PrincipalRecord:
 
 
 def map_api_key_dbe_to_principal_record(row) -> PrincipalRecord:
-    """A stored `(api_key, K)` reference. A service key acts as its service account; a
-    key with no account (a personal key) acts as its creator."""
+    """A stored `(api_key, K)` reference (a legacy key). A service key acts as its
+    service account; a legacy key (no account, not personal) acts as its creator."""
 
     if row.service_account_id is not None:
         return PrincipalRecord(

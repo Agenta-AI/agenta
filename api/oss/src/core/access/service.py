@@ -23,10 +23,11 @@ owner checks and is denied every role and permission check (fail closed).
 """
 
 from datetime import datetime, timezone
-from typing import Optional, Sequence
+from typing import Iterable, Optional, Sequence, Tuple
 from uuid import UUID
 
 from oss.src.core.access import prefetch
+from oss.src.core.access.api_keys import invalidate_api_key_states
 from oss.src.core.access.context import get_request_access, get_request_memo
 from oss.src.core.access.controls import get_role, get_role_permissions, get_roles
 from oss.src.core.access.dtos import (
@@ -901,6 +902,25 @@ async def invalidate_principals_after_write(*, principals, source: str) -> None:
             source=source,
             principal_count=len(principals),
         )
+
+
+async def invalidate_deleted_api_keys(
+    *,
+    keys: Iterable[Tuple[UUID, Optional[str]]],
+    source: str,
+) -> None:
+    """After key deletes committed: for each (key id, stored hash), the cached
+    middleware state and the `(api_key, K)` principal record. A deleted key stays usable
+    until both are gone."""
+
+    keys = list(keys)
+    await invalidate_api_key_states(hashed_keys=[hashed for _, hashed in keys])
+    await invalidate_principals_after_write(
+        principals=[
+            PrincipalRef(kind=PrincipalKind.API_KEY, id=key_id) for key_id, _ in keys
+        ],
+        source=source,
+    )
 
 
 def register_access_service(*, access_service: AccessService) -> None:

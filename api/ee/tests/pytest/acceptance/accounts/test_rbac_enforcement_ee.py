@@ -14,6 +14,8 @@ oss/tests/pytest/acceptance/accounts/test_member_role.py.
 
 from uuid import uuid4
 
+from oss.tests.pytest.utils.sessions import session_headers
+
 from utils.plans import skip_if_plan_offers, skip_unless_plan_offers
 
 
@@ -162,11 +164,22 @@ class TestRbacEnforcementEe:
             )
             assert viewer_remove.status_code == 403, viewer_remove.text
 
-            owner_remove = admin_api(
+            # Removing a member is an organization write: the owner's key is
+            # refused, the owner signed in is allowed.
+            owner_key_remove = admin_api(
                 "DELETE",
                 f"/workspaces/{workspace_id}/users",
                 params={**params, "email": target_email},
                 headers=owner_headers,
+            )
+            assert owner_key_remove.status_code == 403, owner_key_remove.text
+            owner_remove = admin_api(
+                "DELETE",
+                f"/workspaces/{workspace_id}/users",
+                params={**params, "email": target_email},
+                headers=session_headers(
+                    admin_api, user_id=owner["user"]["id"], email=owner_email
+                ),
             )
             assert owner_remove.status_code == 200, owner_remove.text
         finally:

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["sqlalchemy[asyncio]>=2", "asyncpg", "uuid-utils", "alembic"]
+# dependencies = ["sqlalchemy[asyncio]>=2", "asyncpg", "alembic"]
 # ///
 """Preview the API key conversion of `service-identity`, read only.
 
 Prints the report that revision `oss000000073` prints before it writes: per project,
 the service accounts it will create (name, role, number of keys) and the keys it will
-delete (prefix, creator, last use). It runs the revision's own `plan()`, so it reads
+delete (prefix, creator, `updated_at`). It runs the revision's own `plan()`, so it reads
 with the same query, in a transaction that is rolled back.
 
 Run it on a copy of production before the release and have the owner review it:
@@ -61,7 +61,7 @@ async def _preview(uri: str) -> int:
         print(report.line())
         for account in report.accounts:
             print(
-                f"  {'reuse' if account.existing_id else 'create'} "
+                f"  {'reuse' if account.exists else 'create'} "
                 f"{account.name!r} role={account.role} "
                 f"creator={account.created_by_id} keys={account.key_count}"
             )

@@ -79,7 +79,7 @@ def test_role_routes_with_the_organization_id_write_no_workspace_row(admin_api, 
         "POST",
         f"/workspaces/{org}/roles/",
         params={"project_id": team.project_id},
-        headers=team.headers("owner"),
+        headers=team.session("owner"),
         json={"email": team.emails["m"], "role": "admin", "organization_id": org},
     )
     assert resp.status_code == 200, resp.text

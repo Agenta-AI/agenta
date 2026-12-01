@@ -15,8 +15,8 @@ from uuid import UUID
 
 from oss.src.utils.logging import get_module_logger
 from oss.src.core.memberships.service import invalidate_access_caches
-from oss.src.core.access.api_keys import invalidate_deleted_api_keys
 from oss.src.core.access.service import (
+    invalidate_deleted_api_keys,
     invalidate_scope_after_delete,
     invalidate_user_after_delete,
     read_scope_principals_before_delete,

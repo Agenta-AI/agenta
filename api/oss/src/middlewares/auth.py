@@ -1450,8 +1450,8 @@ async def verify_apikey_token(
             user_email = None
         else:
             user_id = str(api_key_obj.created_by_id)
-            # A personal key whose creator is not a user keeps failing here, with
-            # nothing cached, as before.
+            # A personal or legacy key whose creator is not a user keeps failing
+            # here, with nothing cached, as before.
             user_email = api_key_obj.user.email
         project_id = str(api_key_obj.project_id)
         organization_id = str(apikey_project_db.organization_id)
