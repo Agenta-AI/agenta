@@ -76,12 +76,15 @@ def test_two_modes_supported_on_all_known_harnesses():
 
 def test_openai_harnesses_consume_direct_and_custom_deployment_in_v1():
     # Pi and Codex publish `custom` (the OpenAI-compatible surface) alongside `direct` so the UI
-    # can surface those connections. The cloud surfaces remain unconsumed in v1. The openai-only
-    # pairing on `custom` is enforced by `harness_allows_pair`, not this per-axis list.
+    # can surface those connections. Pi also consumes Bedrock, for Claude through the gateway;
+    # the other cloud surfaces remain unconsumed. The openai-only pairing on `custom` is
+    # enforced by `harness_allows_pair`, not this per-axis list.
     for harness in ("pi_core",):
         assert harness_allows_deployment(harness, "direct") is True
         assert harness_allows_deployment(harness, "custom") is True
-        for deployment in ("bedrock", "vertex_ai", "azure"):
+        assert harness_allows_deployment(harness, "bedrock") is True
+        assert harness_allows_pair(harness, "anthropic", "bedrock") is True
+        for deployment in ("vertex_ai", "azure"):
             assert harness_allows_deployment(harness, deployment) is False
 
 
@@ -125,7 +128,7 @@ def test_capabilities_document_shape():
         PI_SUBSCRIPTION_PROVIDERS
     )
     assert doc["pi_core"]["connection_modes"] == ["agenta", "self_managed"]
-    assert doc["pi_core"]["deployments"] == ["direct", "custom"]
+    assert doc["pi_core"]["deployments"] == ["direct", "custom", "bedrock"]
     assert doc["claude"]["deployments"] == [
         "direct",
         "custom",

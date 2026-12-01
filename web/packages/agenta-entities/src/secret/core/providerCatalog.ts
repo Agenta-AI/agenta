@@ -117,7 +117,7 @@ export const deploymentForProviderKind = (kind: string): string =>
  * `PROVIDER_FIELDS` marks nearly everything optional, which the legacy form compensated for with
  * its own branching. Declaring it here instead keeps the card's Test button honest: it only
  * offers to spend a credential once the provider has enough to answer with. Bedrock is absent
- * because its requirement is an either/or set — see `PROVIDER_AUTH_REQUIREMENTS`.
+ * because `PROVIDER_AUTH_REQUIREMENTS` states its requirement.
  */
 const REQUIRED_FIELDS_BY_KIND: Record<string, string[]> = {
     azure: ["apiKey", "apiBaseUrl", "version"],
@@ -212,7 +212,6 @@ export const endpointProtocolFieldForKind = (kind: string): ProviderChoiceFieldC
  * dropping a stored one on the next save would break the connection.
  */
 const CARRIED_FIELDS_BY_KIND: Record<string, string[]> = {
-    bedrock: ["sessionToken"],
     sagemaker: ["sessionToken"],
 }
 

@@ -232,9 +232,38 @@ export function piProviderId(provider: string | undefined): string | undefined {
 }
 
 /**
+ * The host each of Pi's built-in providers calls. Pi keeps a base URL per model and builds the
+ * path from it, and one provider can mix API styles: OpenRouter's Claude models use the Anthropic
+ * Messages API at `https://openrouter.ai/api`, its other models the OpenAI API at
+ * `https://openrouter.ai/api/v1`. A provider-wide base URL override replaces all of them, so a
+ * route to the provider's own host must leave Pi's bases in place.
+ */
+export const PI_BUILTIN_PROVIDER_HOSTS: Record<string, string> = {
+  anthropic: "api.anthropic.com",
+  google: "generativelanguage.googleapis.com",
+  groq: "api.groq.com",
+  minimax: "api.minimax.io",
+  mistral: "api.mistral.ai",
+  openai: "api.openai.com",
+  openrouter: "openrouter.ai",
+  together: "api.together.ai",
+  xai: "api.x.ai",
+};
+
+/** True when `baseUrl` points at the host Pi's built-in provider `piProvider` already calls. */
+export function piBuiltinServesBaseUrl(
+  piProvider: string | undefined,
+  baseUrl: string,
+): boolean {
+  const host = piProvider ? PI_BUILTIN_PROVIDER_HOSTS[piProvider] : undefined;
+  const url = URL.parse(baseUrl);
+  return host !== undefined && url?.protocol === "https:" && url.host === host;
+}
+
+/**
  * The base URL to give Pi's provider `piProvider`. Pi's Mistral client appends
- * `v1/chat/completions` itself (its own default base is `https://api.mistral.ai`), while the
- * resolved direct route carries the versioned API base that OpenAI-style clients use.
+ * `v1/chat/completions` itself (its own default base is `https://api.mistral.ai`), while a
+ * resolved route can carry the versioned API base that OpenAI-style clients use.
  */
 export function piProviderBaseUrl(piProvider: string | undefined, baseUrl: string): string {
   return piProvider === "mistral" ? baseUrl.replace(/\/v1\/?$/, "") : baseUrl;

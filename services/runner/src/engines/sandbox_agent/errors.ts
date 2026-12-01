@@ -205,6 +205,10 @@ export type RunErrorCode =
   // request error (400, 401, 403, 404, 422), so the turn never started. Unlike
   // `session_turn_in_use`, sending again fails the same way. Produced by `sessions/admission.ts`.
   | "session_admission_rejected"
+  // A Daytona sandbox cannot reach the Agenta API that serves the model gateway, so the harness
+  // never started. The operator changes AGENTA_API_URL; a retry fails the same way. Set by
+  // `run-plan.ts` (a loopback address) and `gateway-reachability.ts` (no answer).
+  | "sandbox_unreachable_gateway"
   // The sandbox died under a running turn: its liveness probe stopped answering, so the turn
   // was ended rather than left holding a machine that no longer exists. See
   // `sandbox-liveness.ts`.
@@ -1034,6 +1038,22 @@ export class HarnessInitTimeoutError extends Error implements PublicError {
       `The ${harnessLabel} harness did not start within ${formatRunLimit(budgetMs)}, so the turn was ended. Send the message again to retry.`,
     );
     this.name = "HarnessInitTimeoutError";
+  }
+}
+
+export const SANDBOX_UNREACHABLE_GATEWAY_CODE: RunErrorCode = "sandbox_unreachable_gateway";
+
+/** The line the operator reads when a Daytona sandbox cannot reach the api at `origin`. */
+export function sandboxUnreachableGatewayMessage(origin: string): string {
+  return `The sandbox cannot reach the Agenta API at ${origin}. Set AGENTA_API_URL to an address that the sandbox can reach.`;
+}
+
+export class SandboxUnreachableGatewayError extends Error implements PublicError {
+  readonly publicCode: RunErrorCode = SANDBOX_UNREACHABLE_GATEWAY_CODE;
+
+  constructor(origin: string) {
+    super(sandboxUnreachableGatewayMessage(origin));
+    this.name = "SandboxUnreachableGatewayError";
   }
 }
 

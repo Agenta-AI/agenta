@@ -3,7 +3,7 @@
     "allProjects": "すべてのプロジェクト",
     "apiKey": "API キー",
     "azureFields": "エンドポイント、API バージョン、API キー",
-    "bedrockFields": "AWS リージョンと、API キーまたはアクセスキー",
+    "bedrockFields": "AWS リージョンと Bedrock API キー",
     "chatgptHint": "アカウントでサインイン",
     "claudeHint": "Claude Code のトークンを貼り付け",
     "cloudPlatforms": "クラウドプラットフォーム",

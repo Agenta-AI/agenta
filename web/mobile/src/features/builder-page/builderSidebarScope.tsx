@@ -10,6 +10,7 @@ import type {
     SidebarSlotContext,
 } from "@agenta/navigation"
 import {SidebarBackButton, SidebarToggleButton} from "@agenta/navigation-ui"
+import {sessionActivityAt} from "@agenta/sessions/row"
 import {ArrowClockwiseIcon, ChatsIcon, PlusIcon} from "@phosphor-icons/react"
 import {useRouter} from "next/router"
 
@@ -52,7 +53,7 @@ export const createBuilderSidebarScope = (
         const wrapSessionRow = useRailSessionRowWrapper(projectURL)
         return useMemo(() => {
             const rows = dayGroupedRows(chats.rows, {
-                activityAt: (row) => row.updated_at ?? null,
+                activityAt: sessionActivityAt,
                 keyPrefix: "builder-chats-day",
                 label: (key) => t(`agentSidebar.${key}`),
                 toRow: (row) => {
