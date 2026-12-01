@@ -47,7 +47,7 @@ describe("ensureDefaultToolConnections", () => {
             connection: connection(c.integration_key, c.slug),
         }))
 
-        const result = await ensureDefaultToolConnections()
+        const result = await ensureDefaultToolConnections("p1")
 
         expect(createMock).toHaveBeenCalledTimes(1)
         expect(createMock.mock.calls[0][0].connection).toMatchObject({
@@ -68,7 +68,7 @@ describe("ensureDefaultToolConnections", () => {
             ],
         })
 
-        const result = await ensureDefaultToolConnections()
+        const result = await ensureDefaultToolConnections("p1")
 
         expect(createMock).not.toHaveBeenCalled()
         expect(result.map((item) => item.slug)).toEqual(["browser"])
@@ -80,7 +80,7 @@ describe("ensureDefaultToolConnections", () => {
             connection: connection(c.integration_key, c.slug),
         }))
 
-        await Promise.all([ensureDefaultToolConnections(), ensureDefaultToolConnections()])
+        await Promise.all([ensureDefaultToolConnections("p1"), ensureDefaultToolConnections("p1")])
 
         expect(queryMock).toHaveBeenCalledTimes(1)
         expect(createMock).toHaveBeenCalledTimes(2)
@@ -90,13 +90,13 @@ describe("ensureDefaultToolConnections", () => {
         queryMock.mockResolvedValue({connections: []})
         createMock.mockRejectedValue(new Error("no permission"))
 
-        expect(await ensureDefaultToolConnections()).toEqual([])
+        expect(await ensureDefaultToolConnections("p1")).toEqual([])
     })
 
     it("gives up on a slow tools service instead of holding up the create", async () => {
         vi.useFakeTimers()
         queryMock.mockReturnValue(new Promise(() => undefined))
-        const result = ensureDefaultToolConnections()
+        const result = ensureDefaultToolConnections("p1")
         await vi.advanceTimersByTimeAsync(3000)
         expect(await result).toEqual([])
         vi.useRealTimers()
@@ -104,7 +104,9 @@ describe("ensureDefaultToolConnections", () => {
         // The hung call no longer blocks the next mint.
         queryMock.mockResolvedValue({connections: [connection("browser_tool", "browser")]})
         createMock.mockResolvedValue(undefined)
-        expect((await ensureDefaultToolConnections()).map((item) => item.slug)).toEqual(["browser"])
+        expect((await ensureDefaultToolConnections("p1")).map((item) => item.slug)).toEqual([
+            "browser",
+        ])
     })
 
     it("never repeats a create that is still running after the timeout", async () => {
@@ -112,11 +114,11 @@ describe("ensureDefaultToolConnections", () => {
         queryMock.mockResolvedValue({connections: []})
         createMock.mockReset()
         createMock.mockReturnValue(new Promise(() => undefined))
-        const first = ensureDefaultToolConnections()
+        const first = ensureDefaultToolConnections("p1")
         await vi.advanceTimersByTimeAsync(3000)
         expect(await first).toEqual([])
 
-        const retry = ensureDefaultToolConnections()
+        const retry = ensureDefaultToolConnections("p1")
         await vi.advanceTimersByTimeAsync(3000)
         expect(await retry).toEqual([])
         vi.useRealTimers()
@@ -129,7 +131,7 @@ describe("ensureDefaultToolConnections", () => {
         vi.useFakeTimers()
         let answerLate: (value: {connections: ToolConnection[]}) => void = () => undefined
         queryMock.mockReturnValueOnce(new Promise((resolve) => (answerLate = resolve)))
-        const first = ensureDefaultToolConnections()
+        const first = ensureDefaultToolConnections("p1")
         await vi.advanceTimersByTimeAsync(3000)
         expect(await first).toEqual([])
         vi.useRealTimers()
@@ -138,7 +140,7 @@ describe("ensureDefaultToolConnections", () => {
         createMock.mockImplementation(async ({connection: c}) => ({
             connection: connection(c.integration_key, c.slug),
         }))
-        expect(await ensureDefaultToolConnections()).toHaveLength(2)
+        expect(await ensureDefaultToolConnections("p1")).toHaveLength(2)
 
         // The first query answers late with the empty list it read before the creates.
         answerLate({connections: []})
@@ -146,12 +148,24 @@ describe("ensureDefaultToolConnections", () => {
         expect(createMock).toHaveBeenCalledTimes(2)
     })
 
+    it("still connects the tools in a project switched to later", async () => {
+        queryMock.mockResolvedValue({connections: []})
+        createMock.mockImplementation(async ({connection: c}) => ({
+            connection: connection(c.integration_key, c.slug),
+        }))
+
+        await ensureDefaultToolConnections("p1")
+        expect(await ensureDefaultToolConnections("p2")).toHaveLength(2)
+
+        expect(createMock).toHaveBeenCalledTimes(4)
+    })
+
     it("does not retry a failed connect on the next mint", async () => {
         queryMock.mockResolvedValue({connections: []})
         createMock.mockRejectedValue(new Error("no permission"))
 
-        await ensureDefaultToolConnections()
-        await ensureDefaultToolConnections()
+        await ensureDefaultToolConnections("p1")
+        await ensureDefaultToolConnections("p1")
 
         expect(createMock).toHaveBeenCalledTimes(2)
     })

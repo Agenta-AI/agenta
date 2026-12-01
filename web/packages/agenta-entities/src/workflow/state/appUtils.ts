@@ -264,7 +264,7 @@ export async function createEphemeralAppFromTemplate({
                 pairModelSelection: store.get(subscriptionPairModelsAtom),
             }),
             // Best effort: a failed or slow connect leaves the agent without these tools.
-            isToolsEnabled() ? ensureDefaultToolConnections() : [],
+            isToolsEnabled() ? ensureDefaultToolConnections(projectId) : [],
         ])
         if (signal?.aborted) return fail({reason: "aborted", stage: "candidate_load"})
         if (candidateState.status !== "ready")

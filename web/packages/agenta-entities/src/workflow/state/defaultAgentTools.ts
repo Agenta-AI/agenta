@@ -26,13 +26,13 @@ const isUsable = (connection: ToolConnection | null | undefined): connection is 
     )
 
 /**
- * Integrations this page already tried to connect. Each one is created at most once per page
- * load: a pass that outlived the timeout may act on an old query result, and a create that
- * failed (no permission, provider not set up) would fail again on every new agent.
+ * Integrations this page already tried to connect, as `project:integration`. Each one is created
+ * at most once per project per page load: a pass that outlived the timeout may act on an old
+ * query result, and a create that failed (no permission) would fail again on every new agent.
  */
 const attempted = new Set<string>()
 
-async function connectDefaultTools(): Promise<ToolConnection[]> {
+async function connectDefaultTools(projectId: string): Promise<ToolConnection[]> {
     const {connections = []} = await queryToolConnections({provider_key: PROVIDER})
     let created = false
     const resolved = await Promise.all(
@@ -40,8 +40,9 @@ async function connectDefaultTools(): Promise<ToolConnection[]> {
             const existing = connections.filter((item) => item.integration_key === tool.key)
             // A broken connection the user can see and fix beats a silent duplicate.
             if (existing.length > 0) return existing.find(isUsable)
-            if (attempted.has(tool.key)) return undefined
-            attempted.add(tool.key)
+            const key = `${projectId}:${tool.key}`
+            if (attempted.has(key)) return undefined
+            attempted.add(key)
             const response = await createToolConnection({
                 connection: {
                     slug: generateDefaultSlug(tool.name),
@@ -59,24 +60,28 @@ async function connectDefaultTools(): Promise<ToolConnection[]> {
     return resolved.filter(isUsable)
 }
 
-let inflight: Promise<ToolConnection[]> | null = null
+const inflight = new Map<string, Promise<ToolConnection[]>>()
 
 /**
  * The project's usable connection for each default tool, connecting the ones it does not have yet.
  * Never rejects; resolves to what it found within the timeout.
  */
-export function ensureDefaultToolConnections(): Promise<ToolConnection[]> {
-    if (inflight) return inflight
+export function ensureDefaultToolConnections(projectId: string): Promise<ToolConnection[]> {
+    const running = inflight.get(projectId)
+    if (running) return running
     let timer: ReturnType<typeof setTimeout> | undefined
     const timeout = new Promise<ToolConnection[]>((resolve) => {
         timer = setTimeout(() => resolve([]), TIMEOUT_MS)
     })
     // The timeout bounds the shared call itself, so a hung request never sticks for later mints.
-    inflight = Promise.race([connectDefaultTools().catch(() => []), timeout]).finally(() => {
-        clearTimeout(timer)
-        inflight = null
-    })
-    return inflight
+    const call = Promise.race([connectDefaultTools(projectId).catch(() => []), timeout]).finally(
+        () => {
+            clearTimeout(timer)
+            inflight.delete(projectId)
+        },
+    )
+    inflight.set(projectId, call)
+    return call
 }
 
 /** The agent config with each default tool's connection added, unless it already has one. */
