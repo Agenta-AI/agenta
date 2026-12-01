@@ -165,6 +165,13 @@ const OtherAgentSecretDock = ({
         })
     }, [missing, meta.settled, meta.toolName, meta.toolCallId, agentRef, onOutput])
 
+    // The person can skip a card that cannot work, also when the answer did not land.
+    const notNow = () =>
+        void onOutput({
+            toolName: meta.toolName,
+            toolCallId: meta.toolCallId,
+            output: {status: "cancelled"},
+        })
     const name = parseSecretRequest(meta.input)?.name ?? ""
     if (missing) {
         return (
@@ -172,6 +179,7 @@ const OtherAgentSecretDock = ({
                 title={t("entityUi.clientTools.secretSetupUnavailable")}
                 detail={t("entityUi.clientTools.agentNotFound", {agent: agentRef})}
                 alert
+                onNotNow={notNow}
             />
         )
     }
@@ -181,13 +189,7 @@ const OtherAgentSecretDock = ({
             <DockFrame
                 title={t("entityUi.clientTools.secretSetupUnavailable")}
                 detail={name}
-                onNotNow={() =>
-                    void onOutput({
-                        toolName: meta.toolName,
-                        toolCallId: meta.toolCallId,
-                        output: {status: "cancelled"},
-                    })
-                }
+                onNotNow={notNow}
             />
         )
     }

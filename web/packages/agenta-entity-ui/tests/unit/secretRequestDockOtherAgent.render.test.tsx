@@ -259,6 +259,7 @@ describe("a secret for another agent", () => {
         await mount()
         expect(valueField()).toBeNull()
         expect(host.textContent).toContain("No agent matches job-hunt.")
+        expect(button("Not now")).toBeDefined()
         expect(onOutput).toHaveBeenCalledExactlyOnceWith({
             toolName: "request_secret",
             toolCallId: "call-1",
