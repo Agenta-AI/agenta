@@ -138,7 +138,7 @@ def collect_failures() -> list[str]:
             failures, envs[component], component, "AGENTA_MCP_GATEWAY_ENABLED", "true"
         )
         expect(
-            failures, envs[component], component, "AGENTA_LLM_GATEWAY_ENABLED", "false"
+            failures, envs[component], component, "AGENTA_LLM_GATEWAY_ENABLED", "true"
         )
         # Unset in values.yaml, so env.py's own default (False) decides. Rendering "true"
         # here would disable the guard on every upgrade that touches no values file.

@@ -123,12 +123,10 @@ mcpGateway:
   #   - 10.0.0.5
 
 # The LLM gateway does the same for model calls, keeping your provider key
-# out of the sandbox. OFF by default: turning it on changes how every model
-# call in the project is routed, and an upgrade should not make that change
-# for you. While it is off, a model call resolves the project's stored
-# provider key and injects it into the run, as before.
+# out of the sandbox. On by default. Off, a model call resolves the
+# project's stored provider key and injects it into the run.
 llmGateway:
-  enabled: false
+  enabled: true
 
 # Two guards on the gateway's outbound boundary. Both are left unset on
 # purpose, so the application's own defaults apply and a chart upgrade does

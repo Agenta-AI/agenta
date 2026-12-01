@@ -42,8 +42,8 @@ def llm_gateway_plane(cls_account) -> bool:
     """Whether the DEPLOYMENT under test serves the LLM gateway plane.
 
     Read from the deployment, not from this process's environment. An acceptance suite runs
-    against a stack it did not configure, and `AGENTA_LLM_GATEWAY_ENABLED` defaults off, so
-    the only trustworthy answer is the one the API gives. Any management route refuses the
+    against a stack it did not configure, and `AGENTA_LLM_GATEWAY_ENABLED` can be turned off,
+    so the only trustworthy answer is the one the API gives. Any management route refuses the
     same way; listing endpoints is the cheapest and changes nothing.
 
     Class-scoped, matching `cls_account`, which is both the widest scope available to it and
@@ -80,7 +80,7 @@ def llm_gateway_plane(cls_account) -> bool:
 # Default yes, because these suites exist only to prove that a gateway refusal reaches the
 # caller with its code, and a run that covers none of that has not passed, it has not
 # happened. Skipping said otherwise: it reported green. The opt-out is for a run deliberately
-# pointed at a stack with the plane off, which is the product default, and it has to be said
+# pointed at a stack with the plane off, and it has to be said
 # out loud, because the whole defect was a configuration nobody had to say anything about.
 _EXPECT_ENV_VAR = "AGENTA_TESTS_EXPECT_LLM_GATEWAY"
 _FALSY = frozenset({"0", "false", "no", "off"})
@@ -146,5 +146,5 @@ def requires_llm_gateway_off(llm_gateway_plane: bool) -> None:
 
     pytest.skip(
         "the LLM gateway plane is enabled on this deployment "
-        "(unset AGENTA_LLM_GATEWAY_ENABLED to run the legacy vault path)"
+        "(set AGENTA_LLM_GATEWAY_ENABLED=false to run the legacy vault path)"
     )
