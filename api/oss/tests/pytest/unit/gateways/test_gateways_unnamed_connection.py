@@ -394,7 +394,7 @@ async def test_needs_setup_reports_an_ambiguous_choice_as_no_account_chosen():
         scope=_scope(), model=MODEL, provider_key="openai", connection_slug=None
     )
 
-    assert outcome == ("model_key", "not_chosen")
+    assert outcome == ("model_key", "not_chosen", None)
     assert resolution is None
 
 
@@ -427,4 +427,4 @@ async def test_a_choice_no_route_reaches_is_refused(secrets):
     outcome, _ = await service.agent_connection_requirement(
         scope=_scope(), model=MODEL, provider_key="openai", connection_slug=None
     )
-    assert outcome == ("model_key", "not_chosen")
+    assert outcome == ("model_key", "not_chosen", None)

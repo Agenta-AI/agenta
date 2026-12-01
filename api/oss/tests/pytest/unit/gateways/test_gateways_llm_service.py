@@ -830,9 +830,21 @@ async def test_relaying_through_a_provider_family_still_scans_for_a_key():
     assert isinstance(resolver.resolve_calls[0][1], ProviderKeyRef)
 
 
+class _VaultHolds(_MockResolver):
+    """A vault that holds a custom provider under these slugs, with no gateway record."""
+
+    def __init__(self, *slugs: str):
+        super().__init__()
+        self.held = set(slugs)
+
+    async def has_connection(self, *, scope, slug):
+        return slug in self.held
+
+
 @pytest.mark.asyncio
 async def test_an_unknown_slug_still_fails_as_a_custom_endpoint():
-    """A slug naming nothing is still a `custom/<slug>` miss, and says how to fix it."""
+    """A slug the vault does not hold keeps the plain `custom/<slug>` miss: there is no
+    provider in Settings to open."""
     with pytest.raises(LLMEndpointNotFoundError) as raised:
         await _service().resolve_agent_connection(
             scope=_scope(),
@@ -842,27 +854,26 @@ async def test_an_unknown_slug_still_fails_as_a_custom_endpoint():
         )
 
     assert raised.value.namespace == GatewayEndpointNamespace.CUSTOM
-    assert raised.value.name == "nothing-here"
-    assert raised.value.message == (
-        "Open the provider nothing-here in Settings and save it once."
-    )
+    assert raised.value.message == "LLM endpoint not found: custom/nothing-here"
+    assert getattr(raised.value, "person_fix", None) is None
 
 
 @pytest.mark.asyncio
-async def test_a_custom_namespace_miss_says_to_save_the_provider():
-    """The same text when the agent names the `custom` namespace itself."""
+@pytest.mark.parametrize("namespace", [None, GatewayEndpointNamespace.CUSTOM])
+async def test_a_custom_provider_with_no_gateway_record_says_to_save_it(namespace):
     with pytest.raises(LLMEndpointNotFoundError) as raised:
-        await _service().resolve_agent_connection(
+        await _service(resolver=_VaultHolds("nogw")).resolve_agent_connection(
             scope=_scope(),
             model="llama3.3",
             provider_key=None,
             connection_slug="nogw",
-            connection_namespace=GatewayEndpointNamespace.CUSTOM,
+            connection_namespace=namespace,
         )
 
     assert (
         raised.value.message == "Open the provider nogw in Settings and save it once."
     )
+    assert raised.value.person_fix == raised.value.message
 
 
 @pytest.mark.asyncio
@@ -1842,7 +1853,24 @@ async def test_requirement_of_a_named_key_that_is_gone_is_not_found():
         provider_key="openai",
         connection_slug="gone-key",
     )
-    assert outcome == ("model_key", "not_found")
+    assert outcome == ("model_key", "not_found", None)
+
+
+@pytest.mark.asyncio
+async def test_the_setup_check_carries_the_fix_for_a_provider_with_no_record():
+    outcome, _ = await _service(
+        resolver=_VaultHolds("nogw")
+    ).agent_connection_requirement(
+        scope=_scope(), model="llama3.3", provider_key=None, connection_slug="nogw"
+    )
+    assert outcome == (
+        "model_key",
+        "not_found",
+        {
+            "code": "endpoint_not_found",
+            "message": "Open the provider nogw in Settings and save it once.",
+        },
+    )
 
 
 @pytest.mark.asyncio
@@ -1854,7 +1882,7 @@ async def test_requirement_of_a_turned_off_endpoint_is_turned_off():
     outcome, _ = await _service(dao=dao).agent_connection_requirement(
         scope=_scope(), model="gpt-4o", provider_key=None, connection_slug="acme"
     )
-    assert outcome == ("model_key", "turned_off")
+    assert outcome == ("model_key", "turned_off", None)
 
 
 @pytest.mark.asyncio
@@ -1864,7 +1892,7 @@ async def test_requirement_of_an_unnamed_key_without_a_project_key_is_not_chosen
     ).agent_connection_requirement(
         scope=_scope(), model="gpt-4o", provider_key="openai", connection_slug=None
     )
-    assert outcome == ("model_key", "not_chosen")
+    assert outcome == ("model_key", "not_chosen", None)
 
 
 @pytest.mark.asyncio
@@ -1887,7 +1915,15 @@ async def test_requirement_of_a_model_the_endpoint_does_not_offer_is_not_availab
         provider_key=None,
         connection_slug=_FIREWORKS_SLUG,
     )
-    assert outcome == ("model", "not_available")
+    assert outcome == (
+        "model",
+        "not_available",
+        {
+            "code": "model_not_available",
+            "message": "The model other-model is not in the model list of the provider "
+            f"{_FIREWORKS_SLUG}. Open the provider in Settings and add the model.",
+        },
+    )
 
 
 @pytest.mark.asyncio

@@ -13,12 +13,10 @@ from oss.src.core.gateways.types import (
     GatewayEndpointInactiveError,
     GatewayPlaneDisabledError,
 )
-from oss.src.core.gateways.dtos import GatewayEndpointNamespace
 from oss.src.core.gateways.llms.types import (
     LLMAmbiguousConnectionError,
     LLMConnectionNotRoutableError,
     LLMConnectionProviderRequiredError,
-    LLMCustomProviderNotRegisteredError,
     LLMEndpointNotFoundError,
     LLMEndpointProviderMissingError,
     LLMModelIdentifierInvalidError,
@@ -147,12 +145,8 @@ def _with_fix(details: dict, exc) -> dict:
 
     The agent runtime shows `fix` in place of its general "needs setup" sentence. An API
     that sends no `fix` leaves that sentence in place."""
-    if isinstance(exc, LLMCustomProviderNotRegisteredError) or (
-        isinstance(exc, LLMAgentModelNotAvailableError)
-        and exc.namespace == GatewayEndpointNamespace.CUSTOM
-    ):
-        return {**details, "fix": exc.message}
-    return details
+    fix = getattr(exc, "person_fix", None)
+    return {**details, "fix": fix} if fix else details
 
 
 def handle_gateway_exceptions():
