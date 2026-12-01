@@ -543,7 +543,7 @@ describe("buildPiExtensionEnv", () => {
         buildPiExtensionEnv(direct("together_ai", "https://api.together.xyz/v1")),
         { TOGETHER_API_KEY: "not-a-real-key" },
         "together",
-        "openai/gpt-oss-120b",
+        "zai-org/GLM-5.3",
       );
       for (const url of urls) assert.equal(url, "https://api.together.xyz/v1/chat/completions");
     });
