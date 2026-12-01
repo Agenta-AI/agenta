@@ -9,10 +9,16 @@ from oss.src.core.secrets.enums import SecretOwnerKind
 
 
 class LLMEndpointNotFoundError(GatewaysError):
-    def __init__(self, *, namespace: GatewayEndpointNamespace, name: str):
+    def __init__(
+        self,
+        *,
+        namespace: GatewayEndpointNamespace,
+        name: str,
+        message: Optional[str] = None,
+    ):
         self.namespace = namespace
         self.name = name
-        super().__init__(f"LLM endpoint not found: {namespace.value}/{name}")
+        super().__init__(message or f"LLM endpoint not found: {namespace.value}/{name}")
 
 
 class LLMCustomProviderNotRegisteredError(LLMEndpointNotFoundError):
@@ -21,10 +27,10 @@ class LLMCustomProviderNotRegisteredError(LLMEndpointNotFoundError):
     Saving the provider in Settings writes the record, so the message says to do that."""
 
     def __init__(self, *, name: str):
-        self.namespace = GatewayEndpointNamespace.CUSTOM
-        self.name = name
-        GatewaysError.__init__(
-            self, f"Open the provider {name} in Settings and save it once."
+        super().__init__(
+            namespace=GatewayEndpointNamespace.CUSTOM,
+            name=name,
+            message=f"Open the provider {name} in Settings and save it once.",
         )
 
 

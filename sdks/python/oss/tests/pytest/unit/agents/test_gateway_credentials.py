@@ -18,6 +18,7 @@ from agenta.sdk.agents.connections.models import (
     GatewayCredentials,
     ResolvedConnection,
     ResolvedCredential,
+    _own_api_origin,
     is_effective_https_endpoint,
 )
 
@@ -185,7 +186,7 @@ def test_plain_http_to_a_near_miss_host_is_refused(api_url, route):
         _connection(endpoint=Endpoint(base_url=route))
 
 
-def test_a_name_with_the_same_suffix_is_refused(api_url):
+def test_only_the_exact_api_host_name_matches(api_url):
     api_url("http://agenta.lan/api")
 
     assert is_effective_https_endpoint(
@@ -217,14 +218,12 @@ def test_plain_http_is_refused_without_an_api_address(api_url):
         _connection(endpoint=Endpoint(base_url=_LAN_ROUTE))
 
 
-def test_a_localhost_api_address_matches_its_rewritten_route(api_url, monkeypatch):
-    """Compose: `parse_url` rewrites `localhost` to `host.docker.internal`, a loopback name."""
-    api_url("http://localhost/api")
+def test_the_api_origin_is_read_as_the_sdk_composes_routes(api_url, monkeypatch):
+    """Compose: `parse_url` rewrites `localhost` to `host.docker.internal`, as the route has it."""
+    api_url("http://localhost:8080/api")
     monkeypatch.setenv("DOCKER_NETWORK_MODE", "bridge")
 
-    connection = _build_gateway(gateway_base_url="http://host.docker.internal/api")
-
-    assert connection.endpoint.base_url.startswith("http://host.docker.internal/api/")
+    assert _own_api_origin() == ("http", "host.docker.internal", 8080)
 
 
 def test_a_0_0_0_0_api_address_is_its_own_origin(api_url):

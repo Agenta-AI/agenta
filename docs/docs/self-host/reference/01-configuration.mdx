@@ -1212,9 +1212,8 @@ values.
 If a custom workflow is on a private network or answers over plain HTTP, set
 `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`, or put its hostname in
 `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST`. Otherwise the call fails with
-`Workflow service URL was refused: blocked target: ...`. The Docker Compose templates already
-set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`; a Helm install must set
-`gatewayEgress.insecureAllowed` or `mcpGateway.hostAllowlist` itself.
+`Workflow service URL was refused: blocked target: ...`. The Docker Compose templates and the
+Helm chart already set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`.
 
 A revision keeps the URL it was saved with. If you changed `AGENTA_SERVICES_URL` after you
 created workflows, their saved URLs still point at the old address, and Agenta treats that

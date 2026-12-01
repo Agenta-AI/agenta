@@ -1094,7 +1094,7 @@ async function acquireEnvironmentOnce(
     // A fresh Daytona sandbox must reach the model gateway (`gateway-reachability.ts`). Started
     // next to the preflight and awaited before the harness starts.
     const gatewayRoute = request.modelConnection?.gatewayCredentials
-      ? request.modelConnection.endpoint?.baseUrl?.trim()
+      ? request.modelConnection.endpoint?.baseUrl
       : undefined;
     const gatewayReachability =
       plan.isDaytona && acquiredSandbox.mode === "create" && gatewayRoute

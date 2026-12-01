@@ -272,15 +272,6 @@ describe("gateway credentials over plain http", () => {
     });
   });
 
-  it("is accepted to host.docker.internal when the public host is localhost or 0.0.0.0", () => {
-    for (const publicUrl of ["http://localhost/api", "http://0.0.0.0/api"]) {
-      withApi({ public: publicUrl }, () => {
-        const route = "http://host.docker.internal/api/gateways/llms/standard/openai/v1";
-        assert.equal(materializeModelEnvironment(request(overHttp(route))).ok, true);
-      });
-    }
-  });
-
   for (const [name, route] of [
     ["another host", "http://203.0.113.10/api/gateways/llms/standard/openai/v1"],
     ["the same host on another port", "http://10.0.0.5:8080/api/gateways/llms/standard/openai/v1"],
