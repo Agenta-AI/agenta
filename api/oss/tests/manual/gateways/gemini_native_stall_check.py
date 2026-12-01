@@ -254,13 +254,17 @@ async def follow_up(
                         await response.aread()
                         return f"HTTP {response.status_code}", None
                     stream = response.aiter_bytes()
-                    await anext(stream)
+                    received = [await anext(stream)]
             except TimeoutError:
                 return "stall", None
             elapsed = time.monotonic() - started
-            # The rest of the stream is read to its end, as a client would.
-            async for _ in stream:
-                pass
+            # The rest of the stream is read to its end, as a client would. A stream that
+            # started with 200 can still end in an error event.
+            async for chunk in stream:
+                received.append(chunk)
+            text = b"".join(received).decode(errors="replace")
+            if any("error" in event for event in _sse_events(text)):
+                return "stream error", None
             return "ok", elapsed
     except (httpx.HTTPError, StopAsyncIteration) as exc:
         return type(exc).__name__, None
