@@ -4,9 +4,9 @@
  * unless the person clicked in the pane in the last 10 seconds or has an open form with edits.
  * Then the view stays and that pane tab gets a dot.
  */
-export const FOLLOW_QUIET_MS = 10_000
+const FOLLOW_QUIET_MS = 10_000
 
-export type FollowAction = "none" | "show" | "dot"
+type FollowAction = "none" | "show" | "dot"
 
 export const followAction = <Tab extends string>({
     paneTab,

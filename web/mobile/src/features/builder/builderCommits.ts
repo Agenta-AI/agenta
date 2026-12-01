@@ -1,5 +1,6 @@
 import {isToolPart, partToolName} from "@agenta/chat/model"
 import {canonicalClientToolName} from "@agenta/shared/clientTools"
+import {tryParseJson} from "@agenta/shared/utils"
 import type {ToolUIPart, UIMessage} from "ai"
 
 /** The builder tool that saves a new version of another agent. */
@@ -12,14 +13,7 @@ interface EditAgentConfigResult {
 }
 
 const parseResult = (output: unknown): EditAgentConfigResult | null => {
-    let value = output
-    if (typeof value === "string") {
-        try {
-            value = JSON.parse(value)
-        } catch {
-            return null
-        }
-    }
+    const value = typeof output === "string" ? tryParseJson(output) : output
     return value && typeof value === "object" ? (value as EditAgentConfigResult) : null
 }
 

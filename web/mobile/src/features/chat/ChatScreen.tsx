@@ -58,7 +58,7 @@ import {watchAwarePollMs} from "./watchRelay"
  * Once the session's agent resolves (owning workflow → latest revision), the LIVE screen mounts:
  * the shared conversation engine with sending, streaming, and engine-routed approvals. Until it
  * resolves — or for a session with no turns (nothing to invoke) — the read-only replay below
- * keeps working exactly as before.
+ * renders.
  */
 export const ChatScreen = ({
     sessionId,
@@ -152,11 +152,9 @@ export const ChatScreen = ({
             live = false
         }
     }, [sessionId, pinnedRevisionId, hasAgent, refetchLatest, pinRevision])
-    // Switching sessions re-runs the agent query, and for the moment it is pending `entityId` is
-    // null and `resolving` is true. Blanking on that turned every switch into a teardown: the
-    // config pane unmounted, the chat became a spinner, and the workspace visibly rebuilt to
-    // change which transcript is on screen. Hold the last resolved revision across the gap so the
-    // frame stays put; the transcript itself is keyed by sessionId and swaps immediately.
+    // Switching sessions re-runs the agent query, and while it is pending `entityId` is null.
+    // Blanking on that would unmount the config pane and rebuild the workspace. Hold the last
+    // resolved revision across the gap; the transcript itself is keyed by sessionId and swaps.
     const lastEntityIdRef = useRef<string | null>(null)
     if (entityId) lastEntityIdRef.current = entityId
     // Held only across a pending switch: a session that failed to load must not borrow the last
@@ -272,7 +270,7 @@ export const ChatScreen = ({
     )
 }
 
-/** The original read-only replay (records poll + watch relay + detached approvals). */
+/** The read-only replay (records poll + watch relay + detached approvals). */
 const ReplayScreen = ({
     sessionId,
     projectId,
@@ -304,7 +302,7 @@ const ReplayScreen = ({
         sessionId,
         pollMs,
     )
-    // Live relay (M3): push-invalidate through the same tick body; while it is open the
+    // Live relay: push-invalidate through the same tick body; while it is open the
     // poll below is only a safety net.
     const watch = useSessionWatch({
         sessionId,
@@ -338,7 +336,6 @@ const ReplayScreen = ({
     )
     // Keyed on `turns` (new array per poll) so streamed growth also re-pins.
     const autoScroll = useTranscriptAutoScroll(turns, sessionId)
-    // A child update row names its child session and links it.
     const renderChildSession = useCallback(
         (update: ChildUpdate) => (
             <ChildSessionLink

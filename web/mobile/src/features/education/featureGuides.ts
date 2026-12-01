@@ -40,7 +40,7 @@ export interface Walkthrough {
     video: GuideVideo
 }
 
-export interface FeatureGuide {
+interface FeatureGuide {
     /** The page's own name; the banner's pill reads "{title} walkthrough". */
     title: CatalogKey<typeof navigationCatalog>
     headline: GuideKey

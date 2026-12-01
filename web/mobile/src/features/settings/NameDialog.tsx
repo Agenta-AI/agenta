@@ -14,7 +14,6 @@ import {
     Label,
 } from "@agenta/ui/ui"
 
-/** One name field in a dialog, for creating a project or an organization. */
 export const NameDialog = ({
     open,
     title,
@@ -37,7 +36,7 @@ export const NameDialog = ({
     pending: boolean
     initialValue?: string
     placeholder?: string
-    /** A visible label above the field. Without it the field has none, as before. */
+    /** A visible label above the field. Without it the field has none. */
     label?: string
     error?: string | null
     /** Shown under the field, for a refusal the reader can act on. */

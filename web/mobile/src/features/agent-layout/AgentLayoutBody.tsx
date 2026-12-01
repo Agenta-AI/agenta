@@ -71,7 +71,6 @@ export interface AgentLayoutProps {
     conversation: ReactNode
 }
 
-/** The body of the agent layout, below the leave guard. */
 export const AgentLayoutBody = ({
     agentId,
     sessionId,
@@ -392,7 +391,7 @@ export const AgentLayoutBody = ({
             ) : null}
             {available.builder && (mounted.has("builder") || content === "builder") ? (
                 <div className={shown === "builder" ? "ag-view-enter h-full min-h-0" : "hidden"}>
-                    {/* No page session id goes into the builder: it runs its own chat (design D6). */}
+                    {/* No page session id goes into the builder: it runs its own chat. */}
                     <BuilderPanel
                         agentId={agentId!}
                         workspaceId={workspaceId}

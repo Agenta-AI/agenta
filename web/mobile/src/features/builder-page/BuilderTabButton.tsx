@@ -11,7 +11,6 @@ import {PrivateMark} from "./PrivateMark"
 export const BUILDER_TAB_ID = "builder-tab-active"
 export const BUILDER_TAB_PANEL_ID = "builder-tab-panel"
 
-/** The icon of each kind of builder tab. */
 export const BUILDER_TAB_ICONS: Record<BuilderTabKind, Icon> = {
     agent: Robot,
     automation: Lightning,

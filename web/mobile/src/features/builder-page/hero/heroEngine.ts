@@ -15,11 +15,10 @@ const MAX_STEP = 1 / 20
 export interface HeroRenderer {
     /** Draws one frame at the canvas size. */
     draw(motion: HeroMotion, inks: HeroInks): void
-    /** Frees the GPU objects. */
     dispose(): void
 }
 
-export interface HeroEngineOptions {
+interface HeroEngineOptions {
     state: HeroState
     createRenderer: (canvas: HTMLCanvasElement) => HeroRenderer | null
     /** Called with true when the renderer is missing or lost, and false when it works again. */
@@ -84,7 +83,6 @@ export class HeroEngine {
         this.wake()
     }
 
-    /** Whether the loop runs now. */
     get running(): boolean {
         return this.raf !== 0
     }

@@ -22,14 +22,11 @@
  * the user knows the message is waiting and what to do about it. A hold on an unresolved vault is
  * invisible — no strip, a usable composer, and a message that silently never goes. The vault query
  * has no retry cap, so an outage would park a first message forever. After
- * `MODEL_KEY_WAIT_LIMIT_MS` the task is released and the failure is stated instead. Same shape as
- * the desktop's bounded waits (`buildRequestWithinDeadline`, and the build-kit wait in
- * `useFirstRunSeed`): wait for the thing you need, but never without end.
+ * `MODEL_KEY_WAIT_LIMIT_MS` the task is released and the failure is stated instead.
  */
-export type PendingTaskDecision =
+type PendingTaskDecision =
     /** Keep the task parked; a later render decides again. */
     | "hold"
-    /** Send it now. */
     | "send"
     /** Stop waiting: drop the task and tell the user it was not sent. */
     | "abandon"

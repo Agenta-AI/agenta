@@ -46,7 +46,6 @@ export const AgentAutomationsCard = ({
                 rows.map((row) => (
                     <AgentOverviewCardRow
                         key={row.id}
-                        // A clock for a schedule, a bolt for an event: the two kinds of trigger.
                         icon={
                             row.kind === "schedule" ? (
                                 <Clock size={ICON} />

@@ -64,7 +64,6 @@ export const usePublishPageContext = (page: ConfigurationPagePart | null) => {
 /** What the page offers when the session row of the page session is in this state. */
 export interface PageSessionState {
     id: string
-    /** The row is still loading. */
     pending: boolean
     /** The stream row; null when the server has no row (a new session with no turn yet). */
     row: {name?: string | null} | null | undefined

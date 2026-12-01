@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The slots the builder chat fills in the live conversation (task 24.1): the empty state, the
+ * The slots the builder chat fills in the live conversation: the empty state, the
  * chip inside the composer, the part under the composer, the composer placeholder and input
  * handle, no `/` palette, and what shows with a sent user message. With none of them set, the
  * session's own conversation renders as before.
@@ -197,7 +197,7 @@ vi.mock("@agenta/ui/app-message", () => ({
     modal: dialog,
 }))
 vi.mock("@agenta/ui/components/presentational", () => ({ChatBubble: () => null}))
-vi.mock("@agenta/ui/quote-selection", () => ({QuoteSelectionLayer: () => null}))
+vi.mock("@agenta/editor/quote-selection", () => ({QuoteSelectionLayer: () => null}))
 vi.mock("@agenta/ui/shortcuts", () => ({
     isAltChord: (e: KeyboardEvent) => e.altKey && !e.ctrlKey && !e.metaKey,
 }))

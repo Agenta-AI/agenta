@@ -30,7 +30,7 @@ export const AutomationsTab = ({
 }) => {
     const editAccess = useProjectPermissionState(projectId, "edit_workflows")
     const stack = useViewStack()
-    // On a phone the list has phone rows and "Add automation" at the bottom (M10, M11).
+    // On a phone the list has phone rows and "Add automation" at the bottom.
     const phone = useIsPhone()
     // The automation drawer hosts its own catalog; while it is open, the tab's copy stays out so
     // one catalog answers "Connect another app".

@@ -1,6 +1,5 @@
 import {SkeletonBlock} from "@agenta/ui/ui"
 
-/** The template list while the catalog loads: rows shaped like a tag over two description lines. */
 export const EvaluatorTemplatesSkeleton = () => (
     <div className="flex flex-col gap-1" aria-busy="true" aria-label="Loading templates">
         {Array.from({length: 5}, (_, index) => (

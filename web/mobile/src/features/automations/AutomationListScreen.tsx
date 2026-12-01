@@ -18,6 +18,7 @@ import {AgentChip} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
 import {LoadError} from "@agenta/ui/components/presentational"
+import {PageToolbar} from "@agenta/ui/composed"
 import {useFilterMenuView} from "@agenta/ui/filter-menu"
 import {useMediaQuery} from "@agenta/ui/hooks"
 import {
@@ -27,7 +28,7 @@ import {
     ListTableViewToggle,
     type ListTableColumn,
 } from "@agenta/ui/list-table"
-import {Button, PageToolbar} from "@agenta/ui/ui"
+import {Button} from "@agenta/ui/ui"
 import {Plus} from "@phosphor-icons/react"
 import {useRouter} from "next/router"
 
@@ -43,14 +44,7 @@ import {AutomationFilterMenu} from "./AutomationFilterMenu"
 import {AutomationKindMark} from "./AutomationKindMark"
 import {AutomationStatusMark} from "./AutomationStatusMark"
 
-/**
- * The columns, shared by the header row and every body row so the two can never drift.
- *
- * Identity takes the largest share and carries Runs when as its meta line. The last
- * column is the row's kebab, fixed at the button's own width so the reading columns keep their
- * proportions. The minima plus gaps sum to 688 — the width below
- * which the table scrolls sideways rather than crushing five columns into a phone.
- */
+/** The column minima plus gaps set the width below which the table scrolls sideways. */
 
 type ScreenText = ReturnType<typeof useT<[typeof automationsScreensCatalog]>>
 
@@ -96,18 +90,8 @@ const WIDE_MIN_WIDTH = 690
 const NARROW_MIN_WIDTH = 300
 
 /**
- * The automations list — where the nav's Automations entry lands.
- *
- * One table over both trigger endpoints: a reader sees a list of things that run an agent, not a
- * schedules tab beside a subscriptions tab. Every row answers the four questions in order — what
- * it is, whether it is working, when it runs, and which agent it runs — and the whole row opens
- * the detail screen, because there is nothing else on a row to click. The frame's card view
- * stacks the same four answers, switched from the toolbar as on skills.
- *
- * The shared `ListTable` rather than the `DataTable`: this table's column distribution is
- * `minmax()`/`fr`, its cells carry no vertical rules, and its rows pad 13/14 — none of which the
- * shared table's fixed `<colgroup>` layout and 8px cells can express without being overridden
- * everywhere.
+ * The shared `ListTable` rather than the `DataTable`: this table needs `minmax()`/`fr` columns,
+ * no vertical rules and 13/14 row padding, which the `DataTable` fixed `<colgroup>` cannot express.
  */
 export const AutomationListScreen = ({
     workspaceId,

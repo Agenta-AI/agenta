@@ -34,13 +34,12 @@ const PROJECT_LIST_SECTIONS = new Set([
     "templates",
 ])
 
+export const isProjectPath = (asPath: string): boolean => PROJECT_PATH.test(asPath)
+
 /**
  * Where a project switch lands from `asPath`: the same section in the next project. Settings
  * keeps its tab; an entity of the old project falls back to its section's list.
  */
-/** True for a route inside a project (`/w/<org>/p/<project>...`). */
-export const isProjectPath = (asPath: string): boolean => PROJECT_PATH.test(asPath)
-
 export const projectSwitchUrl = (asPath: string, next: LastContext): string => {
     const match = PROJECT_PATH.exec(asPath)
     if (!match) return projectHomeUrl(next)
@@ -152,7 +151,6 @@ export function takeLicenseLinkKey(): void {
     window.history.replaceState(window.history.state, "", `${pathname}${search}`)
 }
 
-/** The remembered activation link key, or "" when none is kept. */
 export function peekLicenseKey(): string {
     try {
         return sessionStorage.getItem(PENDING_LICENSE_KEY)?.trim() ?? ""
@@ -263,9 +261,8 @@ const projectRowSchema = z.object({
     project_name: z.string(),
     workspace_id: z.string().nullish(),
     workspace_name: z.string().nullish(),
-    // The switcher names the ORGANIZATION, as the desktop rail does. Every project in this
-    // account sits in one workspace called "Default", so labelling by workspace showed
-    // "Default" where the desktop showed the org.
+    // The switcher names the organization, as the desktop rail does: every project sits in
+    // one workspace called "Default".
     organization_id: z.string().nullish(),
     organization_name: z.string().nullish(),
     // Only the settings list reads these two; every other consumer ignores them. They stay
@@ -313,10 +310,9 @@ export async function fetchProjects(): Promise<ProjectsResult> {
     // An expired access token is not signed-out: try one cookie refresh, then retry once before
     // letting the unauthenticated verdict stand.
     const outcome = await refreshSessionOutcome()
-    // A refresh we could not even REACH is not a verdict about the user. A backend that is up but
-    // not yet serving answers 401, and the refresh that follows fails for the same reason — read
-    // together that used to look exactly like a sign-out, which bounced a valid session to the
-    // sign-in page. Report it as the transient error it is; the query layer retries.
+    // An unreachable refresh is not a sign-out: a backend that is up but not yet serving answers
+    // 401 to both calls. Report a transient error: AuthGate reads it as "unknown", does not
+    // redirect, and checks again on window focus.
     if (outcome === "unreachable") return {kind: "error"}
     if (outcome === "signed-out") return first
     return fetchProjectsOnce()

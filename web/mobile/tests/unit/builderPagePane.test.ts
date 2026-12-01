@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The builder page's sources of an agent (task 27.2): the address (`?tab=agent:<id>`), the typed
+ * The builder page's sources of an agent: the address (`?tab=agent:<id>`), the typed
  * `create_agent` and `edit_agent_config` results, the page context of the chat, and the browser
  * link. The results are recorded in the builder-backend shape (`status`, `agent`,
  * `revision: {id, version}`). The tab each source opens is in builderPageTabs.test.ts.

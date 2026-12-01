@@ -23,7 +23,7 @@ import {
 
 const SCREEN_FILL = "flex min-h-0 min-w-0 flex-1 flex-col"
 
-export interface PageLayoutProps {
+interface PageLayoutProps {
     workspaceId: string
     projectId: string
     /**

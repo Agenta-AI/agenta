@@ -9,7 +9,7 @@ import {useQuery} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
 
 /**
- * What the agent overview may show (QA D6). The agent list row is the common source. An id the
+ * What the agent overview may show. The agent list row is the common source. An id the
  * list does not hold (hidden, unknown, or archived) is looked up once by its latest revision: the
  * server answers a hidden agent like an unknown one, so `notFound` is the one not-found screen
  * for both, and an archived agent the reader can see still opens.

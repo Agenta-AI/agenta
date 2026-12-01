@@ -6,7 +6,7 @@ import {onboardingQuestion} from "./onboardingQuestions"
 type QuestionKey = CatalogKey<typeof questionsCatalog>
 
 /** The catalog key of a question's text: `<id>Title`, `<id>Subtitle`, `<id>Dot` or `<id>Choice<n>`. */
-export const questionKey = (id: string, part: string): QuestionKey =>
+const questionKey = (id: string, part: string): QuestionKey =>
     `onboarding.questions.${id}${part}` as QuestionKey
 
 /** The English the catalog holds for `<id><part>`; a question added to the registry before its text is not in it. */
