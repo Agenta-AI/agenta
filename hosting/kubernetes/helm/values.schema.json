@@ -686,7 +686,7 @@
             "boolean",
             "string"
           ],
-          "description": "AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED \u2014 whether the gateway's outbound guard (egress OUT of Agenta, to an MCP server or a model provider) enforces its range and https checks. Chart default true, matching the compose self-host template, where an MCP server or a custom model provider on a private network is the normal case. The application's own default, without the chart, is false. Distinct from agenta.insecureEgressAllowed, which governs webhooks and OIDC probes. Rendered into the API, services, workers, cron and alembic containers."
+          "description": "AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED \u2014 whether the gateway's outbound guard (egress OUT of Agenta, to an MCP server or a model provider) enforces its range and https checks. Unset in the chart, so the application's own default (false) applies. True lets any user who can create a custom provider or an MCP connection make the API call private addresses; set it only when those users are trusted. The oss and ee example values files set it to true for a single-team install. Distinct from agenta.insecureEgressAllowed, which governs webhooks and OIDC probes. Rendered into the API, services, workers, cron and alembic containers."
         }
       }
     },

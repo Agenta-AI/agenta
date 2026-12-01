@@ -213,10 +213,16 @@ agenta:
 #     - 10.0.0.5
 # llmGateway:
 #   enabled: false
-# gatewayEgress:
-#   insecureAllowed: true
 # gatewayCredentials:
 #   ttlSeconds: 43200
+
+# A single-team install: let a custom provider such as Ollama, or an MCP server,
+# on a private address or over plain http work. The chart default leaves this
+# unset (false). Set it to false, or remove it, when people you do not trust can
+# create custom providers or MCP connections: true lets them make the API call
+# addresses inside your network.
+gatewayEgress:
+  insecureAllowed: true
 
 # ================================================================== #
 # === identity — OIDC providers ===

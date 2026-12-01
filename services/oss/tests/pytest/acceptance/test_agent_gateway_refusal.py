@@ -164,4 +164,8 @@ def test_a_control_plane_refusal_reaches_the_caller_with_its_code(
     [requirement] = (status.get("details") or {}).get("requirements") or [None]
     assert requirement is not None, body
     assert requirement["reason"] == "not_found", body
-    assert requirement["detail"] == {"code": "endpoint_not_found"}, body
+    # The gateway's fix for a custom slug rides along as the requirement's message.
+    assert requirement["detail"]["code"] == "endpoint_not_found", body
+    assert "in Settings and save it once" in requirement["detail"].get("message", ""), (
+        body
+    )

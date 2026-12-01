@@ -129,17 +129,22 @@ llmGateway:
   enabled: false
 
 # The guard on the gateway's outbound boundary, the hop out of Agenta to an
-# MCP server, a custom model provider or a custom workflow URL. True here, as
-# in the compose self-host template, so a custom provider such as Ollama or
-# an MCP server on a private network works. True lifts the https requirement
-# and the address check for every gateway target at call time, and for an MCP
-# server URL at save time. The connection test of a custom provider in Settings
+# MCP server, a custom model provider or a custom workflow URL. Left unset on
+# purpose, so the application's own default (false) applies: the gateway
+# refuses plain http and private, loopback and link-local addresses. True
+# lifts the https requirement and the address check for every gateway target
+# at call time, and for an MCP server URL at save time. That lets any user who
+# can create a custom provider or an MCP connection make the API call an
+# address inside your network and read the answer. Set it to true only when
+# everyone who can create those connections is trusted, for example to use a
+# custom provider such as Ollama on a private address. To admit one server
+# only, name it in mcpGateway.hostAllowlist instead. The example values files
+# in hosting/kubernetes/oss and hosting/kubernetes/ee set it to true for a
+# single-team install. The connection test of a custom provider in Settings
 # follows agenta.insecureEgressAllowed instead. Workflow URLs under
-# AGENTA_SERVICES_URL are your own services and are not affected. On a deployment where people you do not trust can create MCP
-# connections or custom providers, set it to false and name the one server
-# you want reachable in mcpGateway.hostAllowlist instead.
-gatewayEgress:
-  insecureAllowed: true
+# AGENTA_SERVICES_URL are your own services and are not affected.
+# gatewayEgress:
+#   insecureAllowed: true
 
 # How long the sandbox-scoped gateway credential a run carries stays valid,
 # in seconds. Left unset on purpose so the application's own default (43200,

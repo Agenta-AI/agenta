@@ -1135,21 +1135,36 @@ it calls the server. In 0.119.0 only, that save-time check read
 | `AGENTA_LLM_GATEWAY_VERTEX_SA_JSON_B64` | `llm_gateway.vertex_sa_json_b64` (api) | not rendered by the chart |
 | `AGENTA_LLM_GATEWAY_VERTEX_PROJECT` | `llm_gateway.vertex_project` (api) | not rendered by the chart |
 
-One of these ships a value in the Docker Compose env templates and in the Helm chart that
-differs from the default the code applies when the variable is absent.
+One of these ships a value in the Docker Compose env templates and in the Helm example values
+files that differs from the default the code applies when the variable is absent.
 
 | Env var | Code default | `env.oss.dev.example` / `env.ee.dev.example` | `env.oss.gh.example` / `env.ee.gh.example` | Helm `values.yaml` |
 |---|---|---|---|---|
 | `AGENTA_MCP_GATEWAY_ENABLED` | `true` | `true` | `true` | `true` |
 | `AGENTA_LLM_GATEWAY_ENABLED` | `false` | `false` | `false` | `false` |
 | `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` | empty | commented out | commented out | empty |
-| `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` | `false` | `true` | `true` | `true` |
+| `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` | `false` | `true` | `true` | unset |
 | `AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS` | `43200` | unset | unset | unset |
 
-The Compose templates and the Helm chart both open the egress guard, so a custom model
-provider or an MCP server on a private network works. To keep the guard on, set
-`AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=false` in the env file, or
-`gatewayEgress.insecureAllowed: false` in your Helm values.
+The Compose templates open the egress guard, so a custom model provider or an MCP server on a
+private network works. The Helm chart leaves it unset, so the code default applies and the
+gateway refuses private addresses and plain HTTP. The example values files in
+`hosting/kubernetes/oss` and `hosting/kubernetes/ee` set it to `true`.
+
+To use a custom provider on a private address with Helm, such as Ollama at
+`http://10.0.0.7:11434`, add this to your values file:
+
+```yaml
+gatewayEgress:
+  insecureAllowed: true
+```
+
+With the guard open, any user who can create a custom provider or an MCP connection can make
+the API call an address inside your network and read the answer. On a deployment where people
+you do not trust can create these connections, keep the guard on. Set
+`AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=false` in the env file, or leave
+`gatewayEgress.insecureAllowed` unset in your Helm values, and name the servers you want
+reachable in `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` (`mcpGateway.hostAllowlist`).
 
 :::note Kubernetes / Helm
 The chart renders every gateway value in this table into the containers that read it. A key you
@@ -1213,7 +1228,9 @@ If a custom workflow is on a private network or answers over plain HTTP, set
 `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`, or put its hostname in
 `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST`. Otherwise the call fails with
 `Workflow service URL was refused: blocked target: ...`. The Docker Compose templates and the
-Helm chart already set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`.
+Helm example values files already set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`; a Helm
+install that does not start from them must set `gatewayEgress.insecureAllowed` or
+`mcpGateway.hostAllowlist` itself.
 
 A revision keeps the URL it was saved with. If you changed `AGENTA_SERVICES_URL` after you
 created workflows, their saved URLs still point at the old address, and Agenta treats that

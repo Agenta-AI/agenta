@@ -128,9 +128,10 @@ def collect_failures() -> list[str]:
     failures: list[str] = []
 
     # --- 1. Chart defaults. ---
-    # The egress guard renders `true`, as the compose self-host template sets it, so a custom
-    # provider or an MCP server on a private network works. The application's own default
-    # stays false, so an install that does not use the chart keeps the guard.
+    # The egress guard must render NOTHING here, so the application's own default (false)
+    # stands and a `helm upgrade` with an unchanged values file cannot turn the guard off. A
+    # chart default of `true` would let any user who can create a custom provider or an MCP
+    # connection reach private addresses on every install that uses the chart.
     docs = render([])
     envs = {c: container_env(docs, c) for c in COMMON_ENV_COMPONENTS}
     envs["web-mobile"] = container_env(docs, "web-mobile")
@@ -143,12 +144,11 @@ def collect_failures() -> list[str]:
         expect(
             failures, envs[component], component, "AGENTA_LLM_GATEWAY_ENABLED", "false"
         )
-        expect(
+        expect_absent(
             failures,
             envs[component],
             component,
             "AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED",
-            "true",
         )
         # Empty allowlist and unset TTL render nothing at all, so the application's own
         # parsing of "absent" applies. An empty-string entry would be a different value.
