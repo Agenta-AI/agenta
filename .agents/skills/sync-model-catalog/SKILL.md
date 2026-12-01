@@ -233,7 +233,7 @@ uv run .agents/skills/sync-model-catalog/check_model_runs.py \
   --case codex,openai,gpt-5.6-luna,gateway \
   --case pi_core,agenta,google/gemini-3.8-flash,builtin \
   --case claude,anthropic,sonnet,subscription \
-  --out <run dir>
+  --out ./model-runs
 ```
 
 `--case` is `harness,provider,model,route[,connection]`. Harness is `pi_core`, `claude` or
@@ -264,7 +264,7 @@ and reads the model's entry from `GET /workflows/catalog/harnesses/`. Six checks
 The status of a case is `pass`, `fail`, `no_credit` (the provider refused for credit: "key has no
 credit", not a broken model) or `not_run` (the route is not set up on the deployment, no
 subscription login, or a route the harness cannot use). Output: a table on stdout, the same table
-in `<run dir>/results.md`, and `<run dir>/results.json`. Exit code 1 when any case is `fail`.
+in `<out>/results.md`, and `<out>/results.json`. Exit code 1 when any case is `fail`.
 
 Unit tests: `uv run --with pytest --with httpx pytest .agents/skills/sync-model-catalog/test_check_model_runs.py`.
 

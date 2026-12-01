@@ -553,3 +553,13 @@ def test_one_marked_run_does_not_vouch_for_an_unmarked_one():
     )
     assert checks["model_matches"] is False
     assert status == "fail"
+
+
+def test_a_credit_refusal_does_not_hide_another_failure():
+    journeys = [
+        {"pass": False, "turn": {"errors": [], "reply": "PANG"}},
+        {"pass": False, "turn": {"errors": ["insufficient_quota"]}},
+    ]
+    assert not cmr.credit_exhausted(journeys)
+    journeys[0] = {"pass": True, "turn": {}}
+    assert cmr.credit_exhausted(journeys)

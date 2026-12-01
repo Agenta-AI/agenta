@@ -8,7 +8,7 @@
   uv run check_model_runs.py \\
       --case pi_core,gemini,gemini/gemini-3.8-flash,gateway \\
       --case claude,anthropic,haiku,gateway \\
-      --out <run dir>
+      --out ./model-runs
 
 `--case` is `harness,provider,model,route[,connection]` and repeats. `connection` is the vault
 name of a named connection (a custom provider such as a Bedrock connection); left out, the run
@@ -141,17 +141,16 @@ def error_text(turn: dict) -> str:
 
 
 def credit_exhausted(journeys: list[dict]) -> bool:
+    """True when every failed journey failed on a credit refusal, so no other failure hides."""
     from qa_matrix_lib import out_of_credit
 
-    for journey in journeys:
-        if journey.get("pass"):
-            continue
-        turn = journey.get("turn") or {}
+    def refused(turn: dict) -> bool:
         # Codex writes the provider's refusal as reply text and sends a generic error frame.
         text = " ".join([*(turn.get("errors") or []), turn.get("reply") or ""])
-        if out_of_credit(text, turn.get("error_codes") or []):
-            return True
-    return False
+        return bool(out_of_credit(text, turn.get("error_codes") or []))
+
+    failed = [j.get("turn") or {} for j in journeys if not j.get("pass")]
+    return bool(failed) and all(refused(turn) for turn in failed)
 
 
 def bare_model_id(case: dict) -> str:
