@@ -66,9 +66,13 @@ def _path_segment_model(route: LLMResolvedRoute) -> str:
 
 
 def _direct_url(route: LLMResolvedRoute, protocol: LLMProtocol) -> str:
-    if protocol == LLMProtocol.MESSAGES and route.provider_key in _DIRECT_MESSAGES_URLS:
-        return _DIRECT_MESSAGES_URLS[route.provider_key]
     base_url = route.base_url or DIRECT_BASE_URLS.get(route.provider_key)
+    if (
+        protocol == LLMProtocol.MESSAGES
+        and route.provider_key in _DIRECT_MESSAGES_URLS
+        and base_url == DIRECT_BASE_URLS.get(route.provider_key)
+    ):
+        return _DIRECT_MESSAGES_URLS[route.provider_key]
     if not base_url:
         raise _no_route(
             provider_key=route.provider_key,

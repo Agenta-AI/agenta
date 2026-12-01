@@ -441,3 +441,12 @@ def test_standard_openrouter_and_minimax_reach_each_protocols_endpoint(
         base_url=DIRECT_BASE_URLS[provider_key],
     )
     assert build_url(route, protocol) == url
+
+
+def test_direct_minimax_messages_keep_a_row_base_url_on_another_host():
+    route = _route(
+        provider_key="minimax",
+        model="MiniMax-M2.7",
+        base_url="https://proxy.example/v1",
+    )
+    assert build_url(route, LLMProtocol.MESSAGES) == "https://proxy.example/v1/messages"

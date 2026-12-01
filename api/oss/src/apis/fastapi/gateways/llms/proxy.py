@@ -526,6 +526,13 @@ class LLMGatewayProxy:
             include_in_schema=False,
         )
         self.router.add_api_route(
+            "/custom/{slug}/v1/v1/messages",
+            self.messages_custom,
+            methods=["POST"],
+            operation_id="llm_gateway_messages_custom_on_v1_base",
+            include_in_schema=False,
+        )
+        self.router.add_api_route(
             "/organization/{slug}/v1/v1/messages",
             self.messages_organization,
             methods=["POST"],

@@ -737,6 +737,10 @@ def test_route_table_matches_the_design_exactly():
             "POST",
         ): "llm_gateway_messages_standard_on_v1_base",
         (
+            "/custom/{slug}/v1/v1/messages",
+            "POST",
+        ): "llm_gateway_messages_custom_on_v1_base",
+        (
             "/organization/{slug}/v1/v1/messages",
             "POST",
         ): "llm_gateway_messages_organization_on_v1_base",
@@ -756,6 +760,11 @@ def test_route_table_matches_the_design_exactly():
             "/standard/minimax/v1/v1/messages",
             GatewayEndpointNamespace.STANDARD,
             "minimax",
+        ),
+        (
+            "/custom/my-slug/v1/v1/messages",
+            GatewayEndpointNamespace.CUSTOM,
+            "my-slug",
         ),
         (
             "/organization/my-slug/v1/v1/messages",
