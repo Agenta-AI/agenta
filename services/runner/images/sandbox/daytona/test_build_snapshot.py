@@ -8,7 +8,9 @@ Run: uv run test_build_snapshot.py
 """
 
 import base64
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -386,6 +388,25 @@ def test_pi_acp_patch_fails_the_build_when_the_anchor_is_missing(tmp_path, monke
     assert result.returncode == 1
     assert "anchor missing" in result.stderr
     assert bundle.read_text() == source
+
+
+CLAUDE_CATALOG = (
+    Path(__file__).resolve().parents[5]
+    / "sdks/python/agenta/sdk/agents/data/claude_models.curated.json"
+)
+
+
+def test_the_claude_binary_check_looks_for_every_resolved_catalog_model():
+    grepped = re.findall(
+        r"grep -aq (claude-[\w-]+) ", Path(build_snapshot.__file__).read_text()
+    )
+    resolved = [
+        entry["resolved_id"]
+        for entry in json.loads(CLAUDE_CATALOG.read_text())["models"]
+        if entry.get("resolved_id")
+    ]
+
+    assert sorted(grepped) == sorted(resolved)
 
 
 if __name__ == "__main__":
