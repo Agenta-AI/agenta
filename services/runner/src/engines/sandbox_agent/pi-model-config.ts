@@ -220,61 +220,10 @@ interface PiModelAheadOfCatalog {
   withoutCompat?: string[];
 }
 
-// Earlier entries (Claude Opus 5.5, Grok 4.7, Claude Sonnet 5.5, Claude Haiku 5.5) were dropped once
-// a Pi bump carried each model at the prices the entry supplied.
-export const PI_MODELS_AHEAD_OF_CATALOG: Record<string, PiModelAheadOfCatalog> = {
-  // Pi 1.5.2 does not carry GPT-6.2 Sol (released 2026-11-17). It keeps GPT-6.1 Sol's request
-  // surface (reasoning effort `none` is rejected) and price, including the long-prompt rate above
-  // 272K input tokens. The context window stays at the 272K Pi uses for its GPT-6.1 siblings.
-  "openai/gpt-6.2-sol": {
-    inheritsFrom: "gpt-6.1-sol",
-    cost: {
-      input: 2,
-      output: 10,
-      cacheRead: 0.1,
-      cacheWrite: 2.5,
-      tiers: [
-        {
-          inputTokensAbove: 272000,
-          input: 4,
-          output: 15,
-          cacheRead: 0.2,
-          cacheWrite: 5,
-        },
-      ],
-    },
-  },
-  // Same for GPT-6.2 Astra, on GPT-6 Astra's request surface, at its own lower price.
-  "openai/gpt-6.2-astra": {
-    inheritsFrom: "gpt-6-astra",
-    cost: {
-      input: 8,
-      output: 40,
-      cacheRead: 0.4,
-      cacheWrite: 10,
-      tiers: [
-        {
-          inputTokensAbove: 272000,
-          input: 16,
-          output: 60,
-          cacheRead: 0.8,
-          cacheWrite: 20,
-        },
-      ],
-    },
-  },
-  // Pi 1.5.2 does not carry Hy4 Flash, which joined the OpenRouter defaults. It inherits Hy4's
-  // image input, reasoning and 1M context, at Flash's own price.
-  "openrouter/tencent/hy4-flash": {
-    inheritsFrom: "tencent/hy4",
-    cost: {
-      input: 0.035,
-      output: 0.1405,
-      cacheRead: 0.0015,
-      cacheWrite: 0,
-    },
-  },
-};
+// Earlier entries (Claude Opus 5.5, Grok 4.7, Claude Sonnet 5.5, Claude Haiku 5.5, GPT-6.2 Sol,
+// GPT-6.2 Astra, Hy4 Flash) were dropped once a Pi bump carried each model at the prices the entry
+// supplied.
+export const PI_MODELS_AHEAD_OF_CATALOG: Record<string, PiModelAheadOfCatalog> = {};
 
 function entryAheadOfCatalog(
   provider: string,

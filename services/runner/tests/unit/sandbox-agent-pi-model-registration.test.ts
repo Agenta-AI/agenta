@@ -552,61 +552,21 @@ describe("models newer than the pinned Pi catalog", () => {
     );
   });
 
-  // Pi 1.5.2 does not carry GPT-6.2 Sol or Astra. Each registers on its predecessor's request
-  // surface with its own prices, so a run is not priced at $0.
-  it("registers GPT-6.2 Sol and Astra on their predecessors' request surface with their own prices", async () => {
+  // Pi 1.7.0 carries GPT-6.2 Sol, GPT-6.2 Astra and Hy4 Flash, so a run uses Pi's own definition
+  // and the runner writes no models.json entry for them.
+  it("registers nothing for GPT-6.2 Sol, GPT-6.2 Astra and Hy4 Flash", async () => {
     const registry = await loadPiBuiltinRegistry();
     assert.ok(registry);
-    const cases: Array<[string, string, Record<string, unknown>]> = [
-      ["gpt-6.2-sol", "gpt-6.1-sol", { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }],
-      ["gpt-6.2-astra", "gpt-6-astra", { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 }],
-    ];
-    for (const [id, base, rates] of cases) {
-      const builtin: { compat?: unknown; contextWindow?: number } | undefined = registry
-        .models("openai")
-        .find((model) => model.id === base);
-      assert.ok(builtin, base);
-      const plan = buildPiModelRegistrationPlan(piRequest(`openai/${id}`), registry);
-      assert.equal(plan?.builtinProvider, "openai");
-      const entry = plan?.models[0];
-      assert.equal(entry?.id, id);
-      assert.deepEqual(entry?.compat, builtin.compat, id);
-      assert.equal(entry?.reasoning, true, id);
-      assert.deepEqual(pickRates(entry?.cost as Record<string, unknown>), rates, id);
-      assert.equal((entry?.cost as { tiers?: Array<{ inputTokensAbove: number }> })?.tiers?.[0]?.inputTokensAbove, 272000, id);
-      assert.equal(entry?.contextWindow, builtin.contextWindow, id);
-      // Effort `none` is rejected, as on the predecessor.
-      assert.equal(entry?.thinkingLevelMap?.off, null, id);
+    for (const model of [
+      "openai/gpt-6.2-sol",
+      "openai/gpt-6.2-astra",
+      "openrouter/tencent/hy4-flash",
+    ]) {
+      assert.equal(buildPiModelRegistrationPlan(piRequest(model), registry), undefined, model);
     }
-  });
-
-  // Hy4 Flash is an OpenRouter default that Pi 1.5.2 does not carry. Without an entry it would
-  // register as a text-only 128K model and lose tool-result images.
-  it("registers Hy4 Flash with Hy4's image input and context, at its own price", async () => {
-    const registry = await loadPiBuiltinRegistry();
-    assert.ok(registry);
-    const builtin:
-      | { input?: unknown; reasoning?: boolean; contextWindow?: number; maxTokens?: number }
-      | undefined = registry.models("openrouter").find((model) => model.id === "tencent/hy4");
-    assert.ok(builtin);
-    const plan = buildPiModelRegistrationPlan(
-      piRequest("openrouter/tencent/hy4-flash"),
-      registry,
-    );
-    assert.equal(plan?.builtinProvider, "openrouter");
-    const entry = plan?.models[0];
-    assert.equal(entry?.id, "tencent/hy4-flash");
-    assert.deepEqual(entry?.input, builtin.input);
-    assert.ok((entry?.input as string[] | undefined)?.includes("image"));
-    assert.equal(entry?.reasoning, builtin.reasoning);
-    assert.equal(entry?.contextWindow, builtin.contextWindow);
-    assert.equal(entry?.maxTokens, builtin.maxTokens);
-    assert.deepEqual(pickRates(entry?.cost as Record<string, unknown>), {
-      input: 0.035,
-      output: 0.1405,
-      cacheRead: 0.0015,
-      cacheWrite: 0,
-    });
+    const codex = registry.models("openai-codex").map((model) => model.id);
+    assert.ok(codex.includes("gpt-6.2-sol"));
+    assert.ok(codex.includes("gpt-6.2-astra"));
   });
 
   it("gives an unknown anthropic model no fallback list against the real table", async () => {
