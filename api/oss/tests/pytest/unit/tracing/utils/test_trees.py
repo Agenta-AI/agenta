@@ -1796,6 +1796,17 @@ def test_bedrock_profile_without_a_price_falls_back_to_its_base_model():
     assert _incremental_costs(span)["total"] == pytest.approx(0.0045)
 
 
+def test_calculate_costs_prices_the_response_model_when_the_request_is_none():
+    span = _llm_span(
+        tokens={"prompt": 1000, "completion": 100},
+        meta={"request": None, "response": {"model": "claude-sonnet-4-5"}},
+    )
+
+    calculate_costs({span.span_id: span})
+
+    assert _incremental_costs(span)["total"] == pytest.approx(0.0045)
+
+
 def test_bedrock_agent_span_from_an_older_sdk_stays_unpriced():
     span = _bedrock_span("pi_agent_chat")
 

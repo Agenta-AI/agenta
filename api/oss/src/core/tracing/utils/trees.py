@@ -763,7 +763,8 @@ def calculate_costs(span_idx: Dict[str, OTelFlatSpan]):
         ):
             continue
 
-        request_model = meta.get("request", {}).get("model")
+        request = meta.get("request")
+        request_model = request.get("model") if isinstance(request, dict) else None
         model = (
             meta.get("response", {}).get("model")
             or ag.get("data", {}).get("parameters", {}).get("model")
