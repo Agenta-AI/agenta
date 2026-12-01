@@ -116,6 +116,52 @@ def test_malformed_zip_signature_keeps_inspected_type(monkeypatch):
     assert result.kind == AttachmentKind.OTHER
 
 
+def test_large_zip_directory_is_not_read(monkeypatch):
+    data = _zip_bytes(
+        files=[
+            ("[Content_Types].xml", "<Types />"),
+            ("word/document.xml", "<document />"),
+        ]
+    )
+    end_record = data.rfind(b"PK\x05\x06")
+    data = (
+        data[: end_record + 12]
+        + (2 * 1024 * 1024).to_bytes(4, byteorder="little")
+        + data[end_record + 16 :]
+    )
+
+    def fail_zip_file(*_args, **_kwargs):
+        raise AssertionError("ZipFile must not read a large directory")
+
+    monkeypatch.setattr(
+        "oss.src.core.sessions.attachments.media.ZipFile",
+        fail_zip_file,
+    )
+
+    result = classify(data=data, declared_media_type="application/zip")
+
+    assert result.media_type == "application/zip"
+    assert result.kind == AttachmentKind.OTHER
+
+
+def test_unsupported_zip_version_keeps_inspected_type(monkeypatch):
+    def unsupported_zip_file(*_args, **_kwargs):
+        raise NotImplementedError("zip file version 9.9")
+
+    monkeypatch.setattr(
+        "oss.src.core.sessions.attachments.media.ZipFile",
+        unsupported_zip_file,
+    )
+
+    result = classify(
+        data=_zip_bytes(files=[("file.txt", "hello")]),
+        declared_media_type="application/zip",
+    )
+
+    assert result.media_type.startswith("application/")
+    assert result.kind == AttachmentKind.OTHER
+
+
 def test_svg_is_a_workspace_document_not_a_native_image():
     result = classify(
         data=b'<svg xmlns="http://www.w3.org/2000/svg"></svg>',

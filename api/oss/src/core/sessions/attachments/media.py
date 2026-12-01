@@ -47,6 +47,12 @@ _ZIP_MEDIA_TYPE = "application/zip"
 _DOCX_MEDIA_TYPE = (
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 )
+# A DOCX central directory is a few KiB. Larger ones are not read, so a ZIP with
+# many entries cannot make ZipFile build a large entry list.
+_ZIP_MAX_DIRECTORY_BYTES = 1024 * 1024
+_ZIP_END_RECORD = b"PK\x05\x06"
+_ZIP_END_RECORD_SIZE = 22
+_ZIP_MAX_COMMENT_BYTES = 0xFFFF
 
 
 def _sniff(data: bytes) -> str | None:
@@ -83,10 +89,21 @@ def _canonical_zip_media_type(
     if inspected_media_type not in {_ZIP_MEDIA_TYPE, _DOCX_MEDIA_TYPE}:
         return inspected_media_type
 
+    search_from = max(0, len(data) - _ZIP_END_RECORD_SIZE - _ZIP_MAX_COMMENT_BYTES)
+    end_record = data.rfind(_ZIP_END_RECORD, search_from)
+    if end_record < 0 or end_record + _ZIP_END_RECORD_SIZE > len(data):
+        return inspected_media_type
+
+    directory_size = int.from_bytes(
+        data[end_record + 12 : end_record + 16], byteorder="little"
+    )
+    if directory_size > _ZIP_MAX_DIRECTORY_BYTES:
+        return _ZIP_MEDIA_TYPE
+
     try:
         with ZipFile(BytesIO(data)) as archive:
             names = set(archive.namelist())
-    except (BadZipFile, ValueError):
+    except (BadZipFile, NotImplementedError, ValueError):
         return inspected_media_type
 
     if "[Content_Types].xml" in names and "word/document.xml" in names:
