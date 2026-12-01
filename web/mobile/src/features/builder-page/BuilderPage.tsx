@@ -251,6 +251,9 @@ export const BuilderPage = ({
     const [settingsRequest, setSettingsRequest] = useState<BuilderSettingsSection | null>(null)
     // A session the agent tab shows in its Sessions tab ("View", following, "Test it").
     const [sessionRequest, setSessionRequest] = useState<PaneSessionRequest | null>(null)
+    // A request belongs to its agent's tab: another active tab drops it, so it never shows late.
+    if (sessionRequest && (activeTab?.kind !== "agent" || activeTab.id !== sessionRequest.agentId))
+        setSessionRequest(null)
     /** Resolves false when the person keeps the shown tab. */
     const openTab = async (next: BuilderTab) => {
         // Only a real change of the shown tab asks and passes the next navigation.
