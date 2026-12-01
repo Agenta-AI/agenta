@@ -273,4 +273,22 @@ describe("selected model on model spans", () => {
     expect(chat.attributes[MODEL_SELECTED]).toBe("google/gemini-4-neon");
     expect(chat.attributes[MODEL_SUBSTITUTED]).toBe(false);
   });
+
+  it("marks Pi's chat span when the harness kept its default model", async () => {
+    const spans = spyTracer();
+    const pi = registerPi();
+    pi.otel.beginTurn({
+      enabled: true,
+      captureContent: false,
+      modelSubstituted: true,
+    });
+    await pi.handlers["turn_start"]?.({ turnIndex: 0 });
+    await pi.handlers["before_provider_request"]?.(
+      {},
+      { model: { id: "gpt-5.5", provider: "openai" } },
+    );
+    const [chat] = modelSpans(spans);
+    expect(chat.attributes[MODEL_SELECTED]).toBeUndefined();
+    expect(chat.attributes[MODEL_SUBSTITUTED]).toBe(true);
+  });
 });

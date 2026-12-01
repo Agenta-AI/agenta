@@ -240,7 +240,10 @@ def test_a_custom_connection_skips_catalog_and_cost():
     checks, _, status = judged(
         "pi_core,anthropic,bedrock-us/bedrock/us.anthropic.claude-haiku-4-5-v1:0,gateway,bedrock-us",
         chat_span(
-            answered="anthropic.claude-haiku-4-5-v1:0", custom=True, harness_cost=0.01
+            answered="anthropic.claude-haiku-4-5-v1:0",
+            substituted=False,
+            custom=True,
+            harness_cost=0.01,
         ),
     )
     assert checks["model_matches"] is True
@@ -249,13 +252,13 @@ def test_a_custom_connection_skips_catalog_and_cost():
     assert status == "pass"
 
 
-def test_spans_from_an_older_runner_do_not_fail_the_model_check():
+def test_a_span_without_the_selected_model_fails():
     checks, notes, status = judged(
         "claude,anthropic,fable,gateway", chat_span(harness_cost=0.01, cost=0.01)
     )
-    assert checks["model_matches"] == cmr.NOT_REPORTED
-    assert "selected and answered model not reported" in notes
-    assert status == "pass"
+    assert checks["model_matches"] is False
+    assert "the runner did not record the selected model" in notes
+    assert status == "fail"
 
 
 # --------------------------------------------------------------------------- expected model
@@ -276,6 +279,14 @@ def test_spans_from_an_older_runner_do_not_fail_the_model_check():
         (
             "pi_core,anthropic,b/bedrock/us.anthropic.x-v1:0,gateway,b",
             "us.anthropic.x-v1:0",
+        ),
+        (
+            "pi_core,openai,orx/custom/deepseek/deepseek-v4,gateway,orx",
+            "deepseek/deepseek-v4",
+        ),
+        (
+            "pi_core,openrouter,openrouter/anthropic/claude-haiku-4.5,gateway,team",
+            "anthropic/claude-haiku-4.5",
         ),
     ],
 )
@@ -396,3 +407,120 @@ def test_no_credit_and_not_run_do_not_fail_the_exit_code():
         == 0
     )
     assert cmr.exit_code([{"status": "fail"}]) == 1
+
+
+# --------------------------------------------------------------------------- run_case
+
+
+def journey(passed: bool, session_id: str, **turn) -> dict:
+    return {"pass": passed, "session_id": session_id, "turn": turn}
+
+
+def stub_run(monkeypatch, chat: dict, tool: dict, spans=None):
+    monkeypatch.setattr(cmr.qa_product, "j1_chat", lambda cell: chat)
+    monkeypatch.setattr(cmr.qa_product, "j3_tool", lambda cell: tool)
+    monkeypatch.setattr(cmr, "SPAN_WAIT_SECONDS", 0)
+
+    def query(session_id):
+        if isinstance(spans, Exception):
+            raise spans
+        return [
+            s
+            for s in spans or []
+            if s["attributes"]["ag"]["session"]["id"] == session_id
+        ]
+
+    monkeypatch.setattr(cmr, "query_spans", query)
+
+
+def span_for(session_id: str, **attrs) -> dict:
+    span = chat_span(**attrs)
+    span["attributes"]["ag"]["session"]["id"] = session_id
+    return span
+
+
+CASE = "pi_core,gemini,gemini/gemini-4-neon,gateway"
+GOOD = dict(
+    selected="google/gemini-4-neon",
+    substituted=False,
+    answered="gemini-4-neon",
+    cost=0.01,
+)
+
+
+def test_run_case_passes_with_spans_from_both_runs(monkeypatch):
+    stub_run(
+        monkeypatch,
+        journey(True, "s1"),
+        journey(True, "s2"),
+        [span_for("s1", **GOOD), span_for("s2", **GOOD)],
+    )
+    result = cmr.run_case(cmr.parse_case(CASE), CATALOG)
+    assert result["status"] == "pass"
+    assert result["evidence"]["session_ids"] == ["s1", "s2"]
+    assert result["observed"]["context_window"] == 1048576
+
+
+def test_run_case_fails_when_a_run_has_no_model_span(monkeypatch):
+    stub_run(
+        monkeypatch, journey(True, "s1"), journey(True, "s2"), [span_for("s1", **GOOD)]
+    )
+    result = cmr.run_case(cmr.parse_case(CASE), CATALOG)
+    assert result["status"] == "fail"
+    assert "no model span arrived for a run" in result["notes"]
+
+
+def test_run_case_keeps_the_sessions_when_the_span_query_fails(monkeypatch):
+    stub_run(
+        monkeypatch,
+        journey(True, "s1"),
+        journey(True, "s2"),
+        cmr.httpx.ReadTimeout("slow"),
+    )
+    result = cmr.run_case(cmr.parse_case(CASE), CATALOG)
+    assert result["status"] == "fail"
+    assert result["evidence"]["session_ids"] == ["s1", "s2"]
+    assert "span query failed" in result["reason"]
+
+
+def test_run_case_reports_no_credit(monkeypatch):
+    stub_run(
+        monkeypatch,
+        journey(False, "s1", errors=["insufficient_quota"]),
+        journey(False, "s2", errors=["insufficient_quota"]),
+    )
+    result = cmr.run_case(cmr.parse_case(CASE), CATALOG)
+    assert (result["status"], result["reason"]) == ("no_credit", cmr.NO_CREDIT_TEXT)
+
+
+def test_run_case_reports_a_route_that_is_not_set_up(monkeypatch):
+    needs_setup = dict(errors=["HTTP 422: {}"], error_codes=["agent_needs_setup"])
+    stub_run(
+        monkeypatch,
+        journey(False, "s1", **needs_setup),
+        journey(False, "s2", **needs_setup),
+    )
+    result = cmr.run_case(
+        cmr.parse_case("pi_core,agenta,google/gemini-4-neon,builtin"), CATALOG
+    )
+    assert result["status"] == "not_run"
+    assert "not set up" in result["reason"]
+
+
+def test_run_case_sends_no_run_for_a_misfit_route(monkeypatch):
+    monkeypatch.setattr(
+        cmr.qa_product, "j1_chat", lambda cell: pytest.fail("sent a run")
+    )
+    result = cmr.run_case(cmr.parse_case("claude,anthropic,fable,builtin"), CATALOG)
+    assert result["status"] == "not_run"
+
+
+def test_run_case_reports_the_error_of_a_failed_run(monkeypatch):
+    error = (
+        '{"type": "data-agent-error", "data": {"code": "agent_run_failed", '
+        '"errorText": "Agent run failed: boom"}}'
+    )
+    stub_run(monkeypatch, journey(False, "s1", errors=[error]), journey(True, "s2"))
+    result = cmr.run_case(cmr.parse_case(CASE), CATALOG)
+    assert result["status"] == "fail"
+    assert result["reason"] == "Agent run failed: boom"

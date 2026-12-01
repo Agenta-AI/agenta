@@ -1566,8 +1566,7 @@ export function createAgentaOtel(
       if (modelId) llmSpan.setAttribute("gen_ai.request.model", modelId);
       if (config.customConnection)
         llmSpan.setAttribute(CUSTOM_CONNECTION, true);
-      if (config.selectedModel)
-        setModelSelection(llmSpan, config.selectedModel, config.modelSubstituted);
+      setModelSelection(llmSpan, config.selectedModel, config.modelSubstituted);
       if (lastContextMessages)
         emitInputMessages(llmSpan, lastContextMessages, config.captureContent);
     });

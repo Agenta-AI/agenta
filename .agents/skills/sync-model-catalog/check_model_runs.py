@@ -157,8 +157,10 @@ def credit_exhausted(journeys: list[dict]) -> bool:
 def bare_model_id(case: dict) -> str:
     """The upstream id the provider answers with: the case's id without its routing prefix."""
     model = case["model"]
-    if case.get("connection"):
-        return model.rsplit("/", 1)[-1]
+    connection = case.get("connection")
+    if connection and model.startswith(f"{connection}/"):
+        # `<connection>/<kind>/<upstream id>`: the upstream id may hold slashes of its own.
+        return model.split("/", 2)[-1]
     return model.split("/", 1)[1] if "/" in model else model
 
 
@@ -252,7 +254,13 @@ def judge(
     }
 
     expected = expected_answered_model(case, entry)
-    if seen["model_substituted"] is True:
+    if seen.get("sessions_without_spans"):
+        checks["model_matches"] = False
+        notes.append("no model span arrived for a run")
+    elif seen["model_substituted"] is None:
+        checks["model_matches"] = False
+        notes.append("the runner did not record the selected model")
+    elif seen["model_substituted"] is True:
         checks["model_matches"] = False
         notes.append(f"the harness ran {seen['selected_model']} instead")
     elif seen["answered_models"]:
@@ -262,12 +270,9 @@ def judge(
         checks["model_matches"] = not mismatched
         if mismatched:
             notes.append(f"answered {', '.join(mismatched)}, expected {expected}")
-    elif seen["model_substituted"] is False:
+    else:
         checks["model_matches"] = True
         notes.append("answered model not reported")
-    else:
-        checks["model_matches"] = NOT_REPORTED
-        notes.append("selected and answered model not reported")
 
     if seen["custom_connection"]:
         checks["run_cost_set"] = NOT_REPORTED
@@ -313,17 +318,16 @@ def query_spans(session_id: str) -> list[dict]:
     return response.json().get("spans") or []
 
 
-def wait_for_chat_spans(session_ids: list[str]) -> list[dict]:
-    """The sessions' spans. They land when the run ends, and ingestion takes a few seconds."""
+def wait_for_chat_spans(session_ids: list[str]) -> tuple[list[dict], list[str]]:
+    """The sessions' spans, and the sessions with no model span yet. Spans land when the run
+    ends, and ingestion takes a few seconds."""
     deadline = time.monotonic() + SPAN_WAIT_SECONDS
     while True:
         spans = [span for sid in session_ids for span in query_spans(sid)]
-        have = {
-            s.get("attributes", {}).get("ag", {}).get("session", {}).get("id")
-            for s in chat_spans(spans)
-        }
-        if set(session_ids) <= have or time.monotonic() > deadline:
-            return spans
+        have = {_attr(s, "ag", "session", "id") for s in chat_spans(spans)}
+        missing = [sid for sid in session_ids if sid not in have]
+        if not missing or time.monotonic() > deadline:
+            return spans, missing
         time.sleep(5)
 
 
@@ -373,7 +377,14 @@ def run_case(case: dict, catalog: dict) -> dict:
         result["reason"] = NO_CREDIT_TEXT
         return done()
 
-    seen = observe(wait_for_chat_spans(session_ids))
+    try:
+        spans, missing_spans = wait_for_chat_spans(session_ids)
+    except httpx.HTTPError as error:
+        result["status"] = "fail"
+        result["reason"] = f"the span query failed: {type(error).__name__}: {error}"
+        return done()
+    seen = observe(spans)
+    seen["sessions_without_spans"] = missing_spans
     entry = catalog_entry(catalog, case)
     checks, notes = judge(case, journeys, seen, entry)
     result["checks"] = checks

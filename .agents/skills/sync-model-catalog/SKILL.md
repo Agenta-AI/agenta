@@ -237,8 +237,7 @@ uv run .agents/skills/sync-model-catalog/check_model_runs.py \
 ```
 
 `--case` is `harness,provider,model,route[,connection]`. Harness is `pi_core`, `claude` or
-`codex`. Export the three variables: the gate driver it reuses falls back to an env file when
-they are absent from its environment (see the `agent-release-gate` skill).
+`codex`. The command sends no run when one of the three variables is missing.
 
 | Route | What the run uses |
 | --- | --- |
@@ -255,7 +254,8 @@ and reads the model's entry from `GET /workflows/catalog/harnesses/`. Six checks
 - `model_matches`: the runner did not run another model (`agenta.model.substituted` on the span),
   and the provider's response model, when reported, equals the requested id without its provider
   prefix (for a Claude alias, the catalog's `resolved_id`). A Claude concrete id that the build
-  runs on its tier alias fails here.
+  runs on its tier alias fails here. So does a run whose spans do not carry the flag: the
+  check needs a runner that records the selected model.
 - `run_cost_set`: the run's span cost is above zero. `not_reported` when the harness reports no
   cost, or the model runs on a custom connection (not priced).
 - `catalog_price_set`, `catalog_context_window_set`: the catalog entry has both. Not applicable
