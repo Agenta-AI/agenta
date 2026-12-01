@@ -447,6 +447,8 @@ class MountsDAO(MountsDAOInterface):
 
                 if mount_query.session_id is not None:
                     stmt = stmt.where(MountDBE.session_id == mount_query.session_id)
+                else:
+                    stmt = stmt.where(MountDBE.session_id.is_(None))
 
                 if mount_query.agent_id is not None:
                     stmt = stmt.where(MountDBE.agent_id == mount_query.agent_id)
@@ -455,7 +457,10 @@ class MountsDAO(MountsDAOInterface):
                     stmt = stmt.where(MountDBE.slug.in_(mount_query.slugs))
 
             else:
-                stmt = stmt.where(MountDBE.deleted_at.is_(None))
+                stmt = stmt.where(
+                    MountDBE.deleted_at.is_(None),
+                    MountDBE.session_id.is_(None),
+                )
 
             if windowing:
                 stmt = apply_windowing(

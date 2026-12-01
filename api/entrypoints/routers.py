@@ -1689,6 +1689,7 @@ invocations = InvocationsRouter(
 
 mounts = MountsRouter(
     mounts_service=mounts_service,
+    workflows_service=workflows_service,
 )
 
 # AI SERVICES ------------------------------------------------------------------
