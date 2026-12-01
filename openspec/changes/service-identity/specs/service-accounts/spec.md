@@ -37,7 +37,7 @@ A request authenticated with a service key SHALL have the principal `(service_ac
 - **THEN** the schedule SHALL keep running as S
 
 ### Requirement: Service account management
-Only a person holding `VIEW_SERVICE_ACCOUNTS` in the project SHALL list or read service accounts and their keys. Only a person holding `EDIT_SERVICE_ACCOUNTS` in the project SHALL create, rename, change the role of, or delete service accounts, and create or delete their keys. Every role SHALL hold `VIEW_SERVICE_ACCOUNTS` by default, and owner and admin SHALL hold `EDIT_SERVICE_ACCOUNTS` by default. A service-account principal SHALL be refused on these routes.
+Only a person holding `VIEW_SERVICE_ACCOUNTS` in the project SHALL list or read service accounts and their keys. Only a person holding `EDIT_SERVICE_ACCOUNTS` in the project SHALL create, rename, change the role of, or delete service accounts, and create or delete their keys. Every default role SHALL hold `VIEW_SERVICE_ACCOUNTS`, and the default owner and admin roles SHALL hold `EDIT_SERVICE_ACCOUNTS`. A service-account principal SHALL be refused on these routes.
 
 #### Scenario: Developer cannot manage
 - **WHEN** a developer calls `POST /service-accounts/`
@@ -45,7 +45,7 @@ Only a person holding `VIEW_SERVICE_ACCOUNTS` in the project SHALL list or read 
 
 #### Scenario: Viewer reads the list
 - **WHEN** a viewer calls `POST /service-accounts/query`
-- **THEN** the response SHALL list the project's service accounts with their names, roles and key prefixes, and SHALL contain no key secret
+- **THEN** the response SHALL list the project's service accounts with their names, roles and key counts, `GET /service-accounts/{service_account_id}/keys/` SHALL list key prefixes, and neither response SHALL contain a key secret
 
 #### Scenario: Service key cannot manage
 - **WHEN** a service key of an account with role `admin` calls `POST /service-accounts/{service_account_id}/keys/`

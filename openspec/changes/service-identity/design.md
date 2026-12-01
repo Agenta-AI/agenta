@@ -25,11 +25,11 @@ Today, in the order a user meets it:
 Goals:
 
 - A personal key is its user, as a browser session is, except for organization-scoped actions.
-- A team has keys that do not depend on one person, with a role the team chooses, that owners and admins can see and revoke.
+- A team has keys that do not depend on one person, with a role the team chooses, that every member can see and owners and admins can revoke.
 - Existing keys keep working with the same role after the deploy.
 - One release, the fewest new concepts, and no rewrite of stored work.
 
-Non-goals: see the proposal. In short: no scopes, no multi-project or grouped service accounts, no installation change, no `source` field, no rewrite of stored `api_key` references.
+Non-goals: see the proposal. In short: no scopes, no multi-project or grouped service accounts, no installation change, no `source` field, no rewrite of stored `api_key` references. Personal projects (M6b) add the rule that service accounts are not created in a personal project.
 
 ## Decisions
 
@@ -126,11 +126,11 @@ The `/keys/` list and delete add `service_account_id IS NULL`, so a user cannot 
 
 | Option | Trade-off |
 | --- | --- |
-| **A. New permissions `VIEW_SERVICE_ACCOUNTS` (every catalog role by default) and `EDIT_SERVICE_ACCOUNTS` (owner and admin by default)** | The same `view_` and `edit_` pair as every other item kind in the catalog (`view_api_keys`, `edit_api_keys`). EE custom roles do not get them until an admin adds them. A service key never manages accounts, also with an admin role, so a leaked service key cannot make more keys or raise its role. A personal key may, because it is its user. |
+| **A. New permissions `VIEW_SERVICE_ACCOUNTS` (every default role) and `EDIT_SERVICE_ACCOUNTS` (owner and admin by default)** | The same `view_` and `edit_` pair as every other item kind in the catalog (`view_api_keys`, `edit_api_keys`). EE custom roles do not get them until an admin adds them. A service key never manages accounts, also with an admin role, so a leaked service key cannot make more keys or raise its role. A personal key may, because it is its user. |
 | B. Reuse `MODIFY_USER_ROLES` | No new permission, but mixes members and machines. |
-| C. Reuse `EDIT_API_KEYS` | Developers and members could make a service account with a role above their own. |
+| C. Reuse `EDIT_API_KEYS` | Every default role holds it (Q4), so a viewer could make a service account with a role above their own. |
 
-Decided by Mahmoud (2026-12-01): every member sees the list, read only. `VIEW_SERVICE_ACCOUNTS` is in the default of every catalog role; `EDIT_SERVICE_ACCOUNTS` stays with owner and admin. A reader sees names, roles and key prefixes, never a key secret (secrets are shown once, at creation). Every member then sees a service account's name where `/m` shows who created an item.
+Decided by Mahmoud (2026-12-01): every member sees the list, read only. `VIEW_SERVICE_ACCOUNTS` is in every default role; `EDIT_SERVICE_ACCOUNTS` stays with owner and admin. A reader sees names, roles, key counts and key prefixes (prefixes through the key list route), never a key secret (secrets are shown once, at creation). Every member then sees a service account's name where `/m` shows who created an item.
 
 ### 10. Which roles a service account may have
 
@@ -197,6 +197,7 @@ Fields this change adds, by role (the `design-interfaces` skill):
 | `service_account.name` | label people read | managing user | rarely | metadata |
 | `service_account.description` | optional note | managing user | rarely | metadata |
 | `service_account.role` | what the account may do | managing user | rarely | policy |
+| `service_account.key_count` | number of live keys of the account | platform | per key write | metadata (display only) |
 | `created_at`, `created_by_id`, `updated_*`, `deleted_*` | lifecycle | platform | per write | metadata |
 | `api_key.service_account_id` | the account a key acts as; null for a personal key | platform at create | never | identity (owner of the credential) |
 | key create response `value` | the raw key, returned once | platform | once | credentials, named as in the admin accounts API (`core/accounts/dtos.py:271-273`) |
@@ -210,9 +211,9 @@ Routes, under the standard shapes (`api/AGENTS.md`): `POST /service-accounts/` (
 
 - **Actor ids in shipped `user` fields.** `request.state.user_id`, `PrincipalRecord.acting_user_id`, the run token's user, `RunApproval.user_id`, and the `created_by_id`, `updated_by_id` and `deleted_by_id` that a service key writes, hold an actor id: a user id or a service account id. These are shipped names, and this change keeps them (decision 5). New code that means "a person" reads the principal kind, not `user_id`. In `/m`, one resolver in `@agenta/entities` turns an actor id into a display name: a member's name, else a service account's name, else the existing fallback for an unknown author (task 6.4).
 - **`api_key` as a principal kind.** `PrincipalKind.API_KEY` is a read-only kind for references stored before this change. To know that a request used a key, new code reads `credential_kind = api_key`, never the principal kind.
-- **`view_api_keys` and `edit_api_keys`.** These shipped permissions now cover the caller's own personal keys only. Service keys are under `VIEW_SERVICE_ACCOUNTS` and `EDIT_SERVICE_ACCOUNTS`. Where a role editor shows these permissions, their label is "Personal API keys". Decided by Mahmoud (2026-12-01): every default role holds both (they move from the developer defaults to the viewer defaults, `core/access/permissions/types.py:201-310`), and they stay their own permissions, so an EE custom role can leave them out and stop its members from creating personal keys. The names do not change, because custom roles already store them.
+- **`view_api_keys` and `edit_api_keys`.** These shipped permissions now cover the caller's own personal keys only. Service keys are under `VIEW_SERVICE_ACCOUNTS` and `EDIT_SERVICE_ACCOUNTS`. Where a role editor shows these permissions, their labels are "View personal API keys" and "Manage personal API keys". Decided by Mahmoud (2026-12-01): every default role holds both (they move from the developer defaults to the viewer defaults, `core/access/permissions/types.py:201-310`), and they stay their own permissions, so an EE custom role can leave them out and stop its members from creating personal keys. The names do not change, because custom roles already store them.
 - **"Owner".** In this change, "owner" is the role `owner` or the sharing owner of an item. The principal that a key acts as is "the key's principal", never its owner.
-- **"Account".** A service account is not a `core/accounts` account (the platform accounts of users) and not an M7 personal account. Its domain folder is `service_accounts`.
+- **"Account".** A service account is not a `core/accounts` account (the platform accounts of users) and not an M7 personal account. Its domain folder is `service_accounts`. In docs, the Vertex AI credential is always written "Google Cloud service account".
 
 ## Edge cases
 

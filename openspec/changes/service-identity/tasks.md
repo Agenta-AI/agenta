@@ -6,7 +6,7 @@ Prerequisites (CONTRACT.md section 14): M2 is live. Nothing else. One release. P
 
 - [ ] 1.1 Revision 1 in `core_oss`: table `service_accounts`, nullable `api_keys.service_account_id` with the composite foreign key and an index. Run `api/scripts/migration_gate.py`. (Service account principal)
 - [ ] 1.2 `PrincipalKind.SERVICE_ACCOUNT`; `PrincipalRecord.role` (service accounts only); comments that `api_key` is a read-only kind. Add `service_account_id` to the legacy `APIKeyDB` model. (Service account principal; Stored key references resolve through the key)
-- [ ] 1.3 Permissions `VIEW_SERVICE_ACCOUNTS` and `EDIT_SERVICE_ACCOUNTS` in the catalog: `VIEW_SERVICE_ACCOUNTS` in every role's defaults, `EDIT_SERVICE_ACCOUNTS` in owner and admin defaults. Move `VIEW_API_KEYS` and `EDIT_API_KEYS` from the developer defaults to the viewer defaults, so every default role can create personal keys and a custom role can still leave them out. (Service account management)
+- [ ] 1.3 Permissions `VIEW_SERVICE_ACCOUNTS` and `EDIT_SERVICE_ACCOUNTS` in the catalog: `VIEW_SERVICE_ACCOUNTS` in every default role, `EDIT_SERVICE_ACCOUNTS` in owner and admin defaults. Move `VIEW_API_KEYS` and `EDIT_API_KEYS` from the developer defaults to the viewer defaults, so every default role can create personal keys and a custom role can still leave them out. Change the Developer role description to "Can deploy, export, and manage environments." (personal API keys are in every role). (Service account management)
 
 ## 2. Access resolution
 
@@ -49,9 +49,9 @@ Parallel with sections 2 to 5 once 4.4 lands. Draw the screens on the canvas fir
 ## 7. Docs
 
 - [ ] 7.1 CONTRACT.md version 7 (done in this change's pull request). (A personal key owns what it creates)
-- [ ] 7.2 New docs page under `docs/docs/administration/access-control/`: personal API keys and service accounts, what each can do, who manages them, and what the update did to old keys. Use the `write-docs` skill and the approved canvas for screenshots and labels.
+- [ ] 7.2 New docs page under `docs/docs/administration/access-control/`: personal API keys and service accounts, what each can do, who manages them, and what the update did to old keys. Use the `write-docs` skill and the approved canvas for screenshots and labels. Say "Agenta service account" on first use.
 - [ ] 7.3 Update every docs page that states today's key behavior (run `keep-docs-in-sync` in the same pull request):
-  - `administration/access-control/03-rbac.mdx`: the "View and manage API keys" row now means personal keys for every default role; new rows for viewing and changing service accounts; line 69 ("An API key acts with the role of the member who created it") becomes the two kinds.
+  - `administration/access-control/03-rbac.mdx`: the "View and manage API keys" row becomes "View and manage personal API keys" with every default role; also lines 31, 103 and 130: remove "manage API keys" from the Developer description; new rows for viewing and changing service accounts; line 69 ("An API key acts with the role of the member who created it") becomes the two kinds.
   - `guides/14-share-agents-and-chats.mdx`: lines 15, 22, 115 and 119 say an API key never owns and cannot create a private item. A personal key now owns, is private by default and can set the visibility; a service key keeps today's rule.
   - `concepts/07-automations.mdx` line 49: automations run as the person (personal key) or the service account (service key); deleting a key no longer pauses them, except work created before the update.
   - `reference/api-guide/01-overview.mdx`: authentication names the two key kinds.
