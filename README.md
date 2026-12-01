@@ -244,7 +244,7 @@ If Agenta is useful to you, star the repository and tell us what you build.
 ## Contributors ✨
 
 <!-- ALL-CONTRIBUTORS-BADGE:START - Do not remove or modify this section -->
-[![All Contributors](https://img.shields.io/badge/all_contributors-110-orange.svg?style=flat-square)](#contributors-)
+[![All Contributors](https://img.shields.io/badge/all_contributors-111-orange.svg?style=flat-square)](#contributors-)
 <!-- ALL-CONTRIBUTORS-BADGE:END -->
 
 Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/docs/en/emoji-key)):
@@ -395,6 +395,7 @@ Thanks goes to these wonderful people ([emoji key](https://allcontributors.org/d
       <td align="center" valign="top" width="14.28%"><a href="https://www.linkedin.com/in/muzaqil-hesenli"><img src="https://avatars.githubusercontent.com/u/229985354?v=4&size=100" width="100px" height="100px" alt="Muzaqil Hesenli"/><br /><sub><b>Muzaqil Hesenli</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=Muzaqil555" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/mvanhorn"><img src="https://avatars.githubusercontent.com/u/455140?v=4&size=100" width="100px" height="100px" alt="Matt Van Horn"/><br /><sub><b>Matt Van Horn</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=mvanhorn" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/DivyamTalwar"><img src="https://avatars.githubusercontent.com/u/194859478?v=4&size=100" width="100px" height="100px" alt="Divyam Talwar"/><br /><sub><b>Divyam Talwar</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=DivyamTalwar" title="Code">💻</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/Bharani010"><img src="https://avatars.githubusercontent.com/u/159679943?v=4&size=100" width="100px" height="100px" alt="Sai Bharani Veerepalli"/><br /><sub><b>Sai Bharani Veerepalli</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=Bharani010" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>
