@@ -11,7 +11,11 @@ import {dirname, resolve as pathResolve} from "path"
 import {fileURLToPath} from "url"
 
 import {legacyShim} from "../packages/agenta-ui/src/foundation/styles/theme/legacy-shim"
-import {palette, type ColorValue, type Pair} from "../packages/agenta-ui/src/foundation/styles/theme/palette"
+import {
+    palette,
+    type ColorValue,
+    type Pair,
+} from "../packages/agenta-ui/src/foundation/styles/theme/palette"
 
 const HERE = dirname(fileURLToPath(import.meta.url)) // web/scripts
 const WEB = pathResolve(HERE, "..") // web
