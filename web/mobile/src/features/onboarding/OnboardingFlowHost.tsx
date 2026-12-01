@@ -220,7 +220,7 @@ export const OnboardingFlowHost = ({
             onCreated: (agent) => {
                 if (userId) endOnboarding(userId)
                 track("onboarding_agent_created", {revision_id: agent.revisionId})
-                void applyIcon(agent.appId, icon).catch(() => undefined)
+                if (icon) void applyIcon(agent.appId, icon).catch(() => undefined)
             },
         })
         if (!created) attachments.restoreAttachments(staged)
