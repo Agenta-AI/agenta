@@ -338,6 +338,14 @@ def collect_failures() -> list[str]:
             "gatewayCredentials.ttlSeconds=900",
         ]
     )
+    # The opt-out renders "false", so an operator can still turn the gateway off.
+    expect(
+        failures,
+        container_env(booleans_via_set, "api"),
+        "api",
+        "AGENTA_LLM_GATEWAY_ENABLED",
+        "false",
+    )
     typed = {
         "api": (
             "AGENTA_MCP_GATEWAY_ENABLED",
