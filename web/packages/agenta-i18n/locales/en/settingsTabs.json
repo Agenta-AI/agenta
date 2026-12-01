@@ -1,7 +1,7 @@
 {
     "accountDescription": "Your personal profile. These details are visible to other members of your organizations.",
     "analyticsDescription": "See what your agents cost, how often they run, and how reliably they finish.",
-    "apiKeysDescription": "Manage API keys used to authenticate requests.",
+    "apiKeysDescription": "A personal key acts as you in this project. It has your role, sees your private agents and chats, and what it creates belongs to you.",
     "apiKeysDocs": "Learn more about the API",
     "auditLogDescription": "Review changes made across your organization.",
     "billingDescription": "Track how much of your plan you have used.",
@@ -26,5 +26,6 @@
     "toolsDocs": "Learn more about tools",
     "webhooksDescription": "Send workflow events to your own HTTP endpoints, with signed payloads and delivery retries.",
     "workspaceDescription": "Manage members, invitations, and access.",
-    "workspaceDocs": "Learn more about roles"
+    "workspaceDocs": "Learn more about roles",
+    "serviceAccountsDescription": "Accounts for CI jobs and integrations in this project. Their keys keep working when the person who made them leaves."
 }

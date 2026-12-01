@@ -2,10 +2,16 @@
     "copyError": "Não foi possível copiar. Selecione a chave acima e copie-a",
     "copyKey": "Copiar chave",
     "createError": "Não foi possível criar a chave",
-    "deleteBody": "As requisições assinadas com esta chave deixam de funcionar imediatamente.",
     "deleteError": "Não foi possível excluir a chave",
-    "deleteTitle": "Excluir chave de API",
     "revealDescription": "Exibida uma única vez. Não será possível recuperá-la depois que você fechar isto.",
     "revealTitle": "Salve sua chave de API",
-    "workspacePending": "Seu espaço de trabalho ainda está carregando. Tente novamente em instantes."
+    "workspacePending": "Seu espaço de trabalho ainda está carregando. Tente novamente em instantes.",
+    "movedBody": "Elas continuam funcionando como antes. Encontre-as em <link>Contas de serviço</link>. Para chamar a API como você, crie uma chave pessoal.",
+    "movedTitle": "Suas chaves de API antigas agora são chaves de contas de serviço",
+    "revealActsAsYou": "Esta chave age como você, com a sua função em {{project}} ({{role}}).",
+    "revealStopsIfYouLeave": "Ela deixa de funcionar se você sair do projeto.",
+    "revokeBody": "Revogar {{prefix}}? As requisições assinadas com esta chave deixam de funcionar imediatamente.",
+    "revokeTitle": "Revogar chave de API",
+    "stillWorkBody": "Agora elas pertencem à conta de serviço {{name}}. Proprietários e admins a gerenciam. Para chamar a API como você, crie uma chave pessoal.",
+    "stillWorkTitle": "Suas chaves de API antigas continuam funcionando"
 }

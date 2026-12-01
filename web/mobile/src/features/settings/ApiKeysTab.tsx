@@ -1,64 +1,53 @@
 import {useCallback, useState} from "react"
 
+import {useProfile} from "@agenta/entities/profile"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import settingsApiKeysTabCatalog from "@agenta/i18n/catalogs/settings.apiKeysTab"
-import {useApiKeys} from "@agenta/settings"
+import settingsMemberRolesCatalog from "@agenta/i18n/catalogs/settings.memberRoles"
+import {useApiKeys, type ApiKeyRow} from "@agenta/settings"
 import {ApiKeysPage} from "@agenta/settings-ui"
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-    Button,
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from "@agenta/ui/ui"
 
+import {useCurrentProject} from "../context/useCurrentProject"
 import {useProjectPermission} from "../context/useProjectPermission"
 
+import {KeyRevealDialog} from "./KeyRevealDialog"
+import {memberRoleLabel} from "./MemberRoleCell"
+import {PersonalKeysNotice} from "./PersonalKeysNotice"
+import {RevokeKeyDialog} from "./RevokeKeyDialog"
 import type {SettingsTabProps} from "./settingsTabProps"
-import {useMobileSettingsAccess} from "./settingsTabs"
 
 /**
- * The edit gate is the effective `edit_api_keys` permission from the backend, not an optimistic
- * flag: a key is a credential, so the buttons must not appear for a member who cannot mint one.
+ * The reader's personal API keys. Every default role may make one; the gate is the effective
+ * `edit_api_keys` from the backend, so a custom role that leaves it out sees no buttons.
  */
 export const ApiKeysTab = ({workspaceId, projectId}: SettingsTabProps) => {
-    const t = useT(commonCatalog, settingsApiKeysTabCatalog)
-    const canView = useMobileSettingsAccess().canViewApiKeys
+    const t = useT(commonCatalog, settingsApiKeysTabCatalog, settingsMemberRolesCatalog)
     const canEdit = useProjectPermission(projectId, "edit_api_keys")
-    const [pendingDelete, setPendingDelete] = useState<{resolve: (ok: boolean) => void} | null>(
-        null,
-    )
+    const project = useCurrentProject(workspaceId, projectId)
+    const {user} = useProfile()
+    const [pendingRevoke, setPendingRevoke] = useState<{
+        row: ApiKeyRow
+        resolve: (ok: boolean) => void
+    } | null>(null)
     const [createdKey, setCreatedKey] = useState<string | null>(null)
-    const [copied, setCopied] = useState(false)
-    const [copyError, setCopyError] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
 
     const confirmDelete = useCallback(
-        () => new Promise<boolean>((resolve) => setPendingDelete({resolve})),
+        (row: ApiKeyRow) => new Promise<boolean>((resolve) => setPendingRevoke({row, resolve})),
         [],
     )
-    const answerDelete = useCallback(
+    const answerRevoke = useCallback(
         (ok: boolean) => {
-            pendingDelete?.resolve(ok)
-            setPendingDelete(null)
+            pendingRevoke?.resolve(ok)
+            setPendingRevoke(null)
         },
-        [pendingDelete],
+        [pendingRevoke],
     )
 
     const keys = useApiKeys({
         workspaceId,
-        canView,
+        canView: true,
         canEdit,
         confirmDelete,
         onCreated: (secret) => {
@@ -66,20 +55,13 @@ export const ApiKeysTab = ({workspaceId, projectId}: SettingsTabProps) => {
             setCreatedKey(secret)
         },
         onWorkspacePending: () => setError(t("settings.apiKeysTab.workspacePending")),
-        onError: (verb, cause) =>
+        onError: (verb) =>
             setError(
-                (cause as Error)?.message ||
-                    (verb === "create"
-                        ? t("settings.apiKeysTab.createError")
-                        : t("settings.apiKeysTab.deleteError")),
+                verb === "create"
+                    ? t("settings.apiKeysTab.createError")
+                    : t("settings.apiKeysTab.deleteError"),
             ),
     })
-
-    const closeReveal = () => {
-        setCreatedKey(null)
-        setCopied(false)
-        setCopyError(null)
-    }
 
     return (
         <div className="flex flex-col gap-2">
@@ -91,103 +73,43 @@ export const ApiKeysTab = ({workspaceId, projectId}: SettingsTabProps) => {
             <ApiKeysPage
                 rows={keys.keys}
                 listing={keys.listing}
+                failed={keys.failed}
+                onRetry={keys.retry}
                 creating={keys.creating}
-                canView={canView}
                 canEdit={canEdit}
+                notice={<PersonalKeysNotice projectId={projectId} me={user ?? null} />}
                 onCreate={() => {
                     setError(null)
                     void keys.create()
                 }}
-                onDelete={(prefix) => {
+                onDelete={(row) => {
                     setError(null)
-                    void keys.remove(prefix)
+                    void keys.remove(row)
                 }}
             />
 
-            <AlertDialog
-                open={Boolean(pendingDelete)}
-                onOpenChange={(next) => {
-                    if (!next && !keys.deleting) answerDelete(false)
-                }}
-            >
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>{t("settings.apiKeysTab.deleteTitle")}</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {t("common.thisCannotBeUndone")}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <div className="text-body">{t("settings.apiKeysTab.deleteBody")}</div>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel asChild>
-                            <Button
-                                variant="outline"
-                                onClick={() => answerDelete(false)}
-                                disabled={keys.deleting}
-                            >
-                                {t("common.cancel")}
-                            </Button>
-                        </AlertDialogCancel>
-                        <AlertDialogAction asChild>
-                            <Button
-                                variant="destructive"
-                                disabled={keys.deleting}
-                                onClick={(event) => {
-                                    event.preventDefault()
-                                    answerDelete(true)
-                                }}
-                            >
-                                {keys.deleting ? t("common.working") : t("common.delete")}
-                            </Button>
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <RevokeKeyDialog
+                body={
+                    pendingRevoke
+                        ? t("settings.apiKeysTab.revokeBody", {prefix: pendingRevoke.row.prefix})
+                        : null
+                }
+                busy={keys.deleting}
+                onAnswer={answerRevoke}
+            />
 
-            <Dialog
-                open={Boolean(createdKey)}
-                onOpenChange={(next) => {
-                    if (!next) closeReveal()
-                }}
-            >
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>{t("settings.apiKeysTab.revealTitle")}</DialogTitle>
-                        <DialogDescription>
-                            {t("settings.apiKeysTab.revealDescription")}
-                        </DialogDescription>
-                    </DialogHeader>
-                    <p className="m-0 break-all rounded-md border border-solid border-border bg-muted px-3 py-2 text-code-sm">
-                        {createdKey}
-                    </p>
-                    {copyError ? (
-                        <p role="alert" className="text-destructive m-0 text-meta">
-                            {copyError}
-                        </p>
-                    ) : null}
-                    <DialogFooter>
-                        <Button variant="outline" onClick={closeReveal}>
-                            {t("common.done")}
-                        </Button>
-                        <Button
-                            onClick={async () => {
-                                if (!createdKey) return
-                                // `navigator.clipboard` is undefined outside a secure context;
-                                // an optional chain would report success on a key shown once.
-                                try {
-                                    await navigator.clipboard.writeText(createdKey)
-                                    setCopyError(null)
-                                    setCopied(true)
-                                } catch {
-                                    setCopyError(t("settings.apiKeysTab.copyError"))
-                                }
-                            }}
-                        >
-                            {copied ? t("common.copied") : t("settings.apiKeysTab.copyKey")}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            <KeyRevealDialog
+                secret={createdKey}
+                title={t("settings.apiKeysTab.revealTitle")}
+                facts={[
+                    t("settings.apiKeysTab.revealActsAsYou", {
+                        project: project?.project_name ?? "",
+                        role: memberRoleLabel(project?.user_role ?? "", t),
+                    }),
+                    t("settings.apiKeysTab.revealStopsIfYouLeave"),
+                ]}
+                onClose={() => setCreatedKey(null)}
+            />
         </div>
     )
 }

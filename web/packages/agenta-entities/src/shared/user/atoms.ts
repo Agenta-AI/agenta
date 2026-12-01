@@ -50,6 +50,11 @@ export interface UserAtomConfig {
      * Atom that provides the current logged-in user.
      */
     currentUserAtom: Atom<UserInfo | null>
+
+    /**
+     * Service account id to name. A service key writes the account's id where a person's id goes.
+     */
+    serviceAccountNamesAtom?: Atom<ReadonlyMap<string, string>>
 }
 
 // ============================================================================
@@ -133,23 +138,33 @@ export const userByIdFamily = atomFamily((userId: string | null | undefined) =>
     }),
 )
 
+/**
+ * The name of an actor id (a `created_by_id` and the like): a member's name, else a service
+ * account's name, else null so the caller shows its unknown-author fallback. Service accounts are
+ * read only on a member miss, so a screen of people's items does not fetch them.
+ */
+export const actorNameFamily = atomFamily((actorId: string | null | undefined) =>
+    atom<string | null>((get) => {
+        if (!actorId) return null
+        const user = get(userByIdFamily(actorId))
+        if (user) {
+            const candidate = user.username ?? user.name ?? user.email
+            return typeof candidate === "string" && candidate.trim().length > 0
+                ? candidate.trim()
+                : null
+        }
+        const names = atomConfig?.serviceAccountNamesAtom
+        return names ? (get(names).get(String(actorId)) ?? null) : null
+    }),
+)
+
 // ============================================================================
 // HOOKS
 // ============================================================================
 
-/**
- * Resolves the display name for a user ID.
- * Returns username, name, or email (in that order of preference).
- * Returns null if user not found.
- */
-export function useUserDisplayName(userId: string | null | undefined): string | null {
-    const userAtom = useMemo(() => userByIdFamily(userId), [userId])
-    const user = useAtomValue(userAtom)
-
-    if (!user) return null
-
-    const candidate = user.username ?? user.name ?? user.email
-    return typeof candidate === "string" && candidate.trim().length > 0 ? candidate.trim() : null
+/** The display name of an actor id; see `actorNameFamily`. */
+export function useActorName(actorId: string | null | undefined): string | null {
+    return useAtomValue(useMemo(() => actorNameFamily(actorId), [actorId]))
 }
 
 /**

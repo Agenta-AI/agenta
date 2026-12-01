@@ -2,10 +2,16 @@
     "copyError": "No hemos podido copiarla. Selecciona la clave de arriba y cópiala",
     "copyKey": "Copiar clave",
     "createError": "No se ha podido crear la clave",
-    "deleteBody": "Las solicitudes firmadas con esta clave dejan de funcionar de inmediato.",
     "deleteError": "No se ha podido eliminar la clave",
-    "deleteTitle": "Eliminar clave de API",
     "revealDescription": "Solo se muestra una vez. No se podrá recuperar cuando cierres esto.",
     "revealTitle": "Guarda tu clave de API",
-    "workspacePending": "Tu espacio de trabajo todavía se está cargando. Inténtalo de nuevo en un momento."
+    "workspacePending": "Tu espacio de trabajo todavía se está cargando. Inténtalo de nuevo en un momento.",
+    "movedBody": "Siguen funcionando como antes. Las encontrarás en <link>Cuentas de servicio</link>. Para llamar a la API como tú, crea una clave personal.",
+    "movedTitle": "Tus claves de API antiguas ahora son claves de cuentas de servicio",
+    "revealActsAsYou": "Esta clave actúa como tú, con tu rol en {{project}} ({{role}}).",
+    "revealStopsIfYouLeave": "Deja de funcionar si sales del proyecto.",
+    "revokeBody": "¿Revocar {{prefix}}? Las solicitudes firmadas con esta clave dejan de funcionar de inmediato.",
+    "revokeTitle": "Revocar clave de API",
+    "stillWorkBody": "Ahora pertenecen a la cuenta de servicio {{name}}. La gestionan los propietarios y administradores. Para llamar a la API como tú, crea una clave personal.",
+    "stillWorkTitle": "Tus claves de API antiguas siguen funcionando"
 }

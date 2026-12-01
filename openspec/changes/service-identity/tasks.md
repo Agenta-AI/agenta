@@ -42,17 +42,17 @@ Prerequisites (CONTRACT.md section 14): M2 is live. Nothing else. One release. P
 
 Parallel with sections 2 to 5 once 4.4 lands. Draw the screens on the canvas first and get the owner's approval.
 
-- [ ] 6.1 Personal keys tab: new title, description and empty-state text (seven languages). (Key kind is chosen by route)
-- [ ] 6.2 Service accounts tab in the Project scope: tab key, label, visibility gate (`VIEW_SERVICE_ACCOUNTS`), loader (`web/packages/agenta-settings/src/navigation.ts`, `web/mobile/src/features/settings/settingsTabs.ts`, `settingsTabRegistry.tsx`). (Service account management)
-- [ ] 6.3 List, create dialog (name, role), account view (role picker, key table reused from `ApiKeysPage`, shown-once dialog, delete key; each data adapter gives the table its delete argument: the prefix for `/keys/`, the key id for a service key), delete account with confirm. Data in `@agenta/settings` beside `useApiKeys`. (Service account management; Service account roles)
-- [ ] 6.4 One resolver in `@agenta/entities` turns an actor id into a display name: a member's name, else a service account's name, else the existing unknown-author fallback. Every `/m` place that shows who created an item uses it (design: Naming). (Service keys act as their account)
-- [ ] 6.5 Run `pnpm lint-fix` in `web`. Live QA as a real user: make an account, make a key, call the API with it, change the role, delete the account.
+- [x] 6.1 Personal keys tab: new title, description and empty-state text (seven languages). (Key kind is chosen by route)
+- [x] 6.2 Service accounts tab in the Project scope: tab key, label, visibility gate (`VIEW_SERVICE_ACCOUNTS`), loader (`web/packages/agenta-settings/src/navigation.ts`, `web/mobile/src/features/settings/settingsTabs.ts`, `settingsTabRegistry.tsx`). (Service account management)
+- [x] 6.3 List, create dialog (name, role), account view (role picker, key table reused from `ApiKeysPage`, shown-once dialog, delete key; each data adapter gives the table its delete argument: the prefix for `/keys/`, the key id for a service key), delete account with confirm. Data in `@agenta/settings` beside `useApiKeys`. (Service account management; Service account roles)
+- [x] 6.4 One resolver in `@agenta/entities` turns an actor id into a display name: a member's name, else a service account's name, else the existing unknown-author fallback. Every `/m` place that shows who created an item uses it (design: Naming). (Service keys act as their account)
+- [x] 6.5 Run `pnpm lint-fix` in `web`. Live QA as a real user: make an account, make a key, call the API with it, change the role, delete the account.
 
 ## 7. Docs
 
 - [ ] 7.1 CONTRACT.md version 7 (done in this change's pull request). (A personal key owns what it creates)
-- [ ] 7.2 New docs page under `docs/docs/administration/access-control/`: personal API keys and service accounts, what each can do, who manages them, and what the update did to old keys. Use the `write-docs` skill and the approved canvas for screenshots and labels. Say "Agenta service account" on first use.
-- [ ] 7.3 Update every docs page that states today's key behavior (run `keep-docs-in-sync` in the same pull request):
+- [x] 7.2 New docs page under `docs/docs/administration/access-control/`: personal API keys and service accounts, what each can do, who manages them, and what the update did to old keys. Use the `write-docs` skill and the approved canvas for screenshots and labels. Say "Agenta service account" on first use.
+- [x] 7.3 Update every docs page that states today's key behavior (run `keep-docs-in-sync` in the same pull request):
   - `administration/access-control/03-rbac.mdx`: the "View and manage API keys" row becomes "View and manage personal API keys" with every default role; also lines 31, 103 and 130: remove "manage API keys" from the Developer description; new rows for viewing and changing service accounts; line 69 ("An API key acts with the role of the member who created it") becomes the two kinds.
   - `guides/14-share-agents-and-chats.mdx`: lines 15, 22, 115 and 119 say an API key never owns and cannot create a private item. A personal key now owns, is private by default and can set the visibility; a service key keeps today's rule.
   - `concepts/07-automations.mdx` line 49: automations run as the person (personal key) or the service account (service key); deleting a key no longer pauses them, except work created before the update.

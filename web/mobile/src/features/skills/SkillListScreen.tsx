@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useMemo, useState} from "react"
 
+import {serviceAccountNamesAtom} from "@agenta/entities/serviceAccount"
 import type {SkillUploadScan} from "@agenta/entity-ui/drill-in"
 import {formatList, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
@@ -83,6 +84,8 @@ export const SkillListScreen = ({
     const setShowArchived = useSetAtom(skillsShowArchivedAtom)
     // Shared with the agents roster: resolves a creator id to a name.
     const {ownerNames} = useAgentOwners()
+    // A skill made with a service key names its service account.
+    const accountNames = useAtomValue(serviceAccountNamesAtom)
 
     // Only grouping and view mode survive a reload.
     const [view, setView] = useFilterMenuView<SkillListView>({
@@ -101,7 +104,9 @@ export const SkillListScreen = ({
         // The sections drop the raw item, so the author and the date are read from it here.
         const raw = new Map(projectSkills.map((item) => [item.workflow_id ?? item.id ?? "", item]))
         const creatorName = (id: string) =>
-            me?.id && id === String(me.id) ? youLabel : (ownerNames.get(id) ?? "")
+            me?.id && id === String(me.id)
+                ? youLabel
+                : (ownerNames.get(id) ?? accountNames.get(id) ?? "")
         return buildRegistrySections(projectSkills)
             .sections.flatMap((section) => section.skills)
             .map((item) => {
@@ -113,7 +118,7 @@ export const SkillListScreen = ({
                     Number.isNaN(date) ? 0 : date,
                 )
             })
-    }, [me?.id, ownerNames, projectSkills, youLabel])
+    }, [accountNames, me?.id, ownerNames, projectSkills, youLabel])
     const repositories = useMemo(() => listRepositories(rows), [rows])
     usePublishPickOptions(
         useMemo(() => rows.map((row) => ({id: row.id, name: row.title})), [rows]),

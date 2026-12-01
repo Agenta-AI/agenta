@@ -10,6 +10,8 @@ const fixture = vi.hoisted(() => ({
     options: null as null | UseApiKeysOptions,
     create: vi.fn(),
     remove: vi.fn(),
+    retry: vi.fn(),
+    failed: false,
 }))
 
 vi.mock("../../src/features/context/useProjectPermission", () => ({
@@ -17,8 +19,20 @@ vi.mock("../../src/features/context/useProjectPermission", () => ({
         action === "edit_api_keys" && fixture.canEdit,
 }))
 
-vi.mock("../../src/features/settings/settingsTabs", () => ({
-    useMobileSettingsAccess: () => ({canViewApiKeys: true}),
+vi.mock("../../src/features/context/useCurrentProject", () => ({
+    useCurrentProject: () => ({
+        project_id: "proj-1",
+        project_name: "Support bot",
+        user_role: "developer",
+    }),
+}))
+
+vi.mock("@agenta/entities/profile", () => ({
+    useProfile: () => ({user: {id: "user-1", email: "ada@example.com"}}),
+}))
+
+vi.mock("../../src/features/settings/PersonalKeysNotice", () => ({
+    PersonalKeysNotice: () => null,
 }))
 
 vi.mock("@agenta/settings", async (importOriginal) => ({
@@ -28,6 +42,8 @@ vi.mock("@agenta/settings", async (importOriginal) => ({
         return {
             keys: [],
             listing: false,
+            failed: fixture.failed,
+            retry: fixture.retry,
             creating: false,
             deleting: false,
             list: vi.fn(),
@@ -52,6 +68,7 @@ describe("ApiKeysTab", () => {
 
     beforeEach(() => {
         fixture.canEdit = true
+        fixture.failed = false
         fixture.options = null
         fixture.create.mockReset()
         fixture.remove.mockReset()
@@ -70,13 +87,13 @@ describe("ApiKeysTab", () => {
             root.render(<ApiKeysTab workspaceId="ws-1" projectId="proj-1" />)
         })
 
-    it("offers Generate key when the backend grants edit_api_keys", () => {
+    it("offers Create key when the backend grants edit_api_keys", () => {
         mount()
 
-        expect(buttons()).toContain("Generate key")
+        expect(buttons()).toContain("Create key")
         expect(fixture.options?.canEdit).toBe(true)
 
-        act(() => button("Generate key")!.click())
+        act(() => button("Create key")!.click())
         expect(fixture.create).toHaveBeenCalledTimes(1)
     })
 
@@ -84,7 +101,7 @@ describe("ApiKeysTab", () => {
         fixture.canEdit = false
         mount()
 
-        expect(buttons()).not.toContain("Generate key")
+        expect(buttons()).not.toContain("Create key")
         expect(fixture.options?.canEdit).toBe(false)
     })
 
@@ -94,33 +111,51 @@ describe("ApiKeysTab", () => {
         act(() => fixture.options!.onCreated("ag-secret-123"))
 
         expect(document.body.textContent).toContain("ag-secret-123")
+        expect(document.body.textContent).toContain(
+            "This key acts as you, with your role in Support bot (Developer).",
+        )
         expect(buttons()).toContain("Copy key")
 
         act(() => button("Done")!.click())
         expect(document.body.textContent).not.toContain("ag-secret-123")
     })
 
-    it("answers the hook's delete confirmation from the modal", async () => {
+    it("answers the hook's revoke confirmation from the modal, naming the key", async () => {
         mount()
 
         let answer: boolean | undefined
         act(() => {
-            void fixture.options!.confirmDelete().then((ok: boolean) => (answer = ok))
+            void fixture
+                .options!.confirmDelete({key: "pK4vR8sD", id: "pK4vR8sD", prefix: "pK4vR8sD"})
+                .then((ok: boolean) => (answer = ok))
         })
-        expect(document.body.textContent).toContain("Delete API key")
+        expect(document.body.textContent).toContain("Revoke API key")
+        expect(document.body.textContent).toContain(
+            "Revoke pK4vR8sD? Requests signed with this key stop working immediately.",
+        )
 
         await act(async () => {
-            button("Delete")!.click()
+            button("Revoke")!.click()
         })
         expect(answer).toBe(true)
-        expect(document.body.textContent).not.toContain("Delete API key")
+        expect(document.body.textContent).not.toContain("Revoke API key")
     })
 
-    it("surfaces a refused create instead of swallowing it", () => {
+    it("surfaces a refused create in plain words, not the transport's text", () => {
         mount()
 
         act(() => fixture.options!.onError?.("create", new Error("Forbidden")))
 
-        expect(document.querySelector("[role=alert]")?.textContent).toBe("Forbidden")
+        expect(document.querySelector("[role=alert]")?.textContent).toBe("Could not create the key")
+    })
+
+    it("shows an error with Try again when the list fails, not an empty list", () => {
+        fixture.failed = true
+        mount()
+
+        expect(document.body.textContent).toContain("Could not load the API keys")
+        expect(document.body.textContent).not.toContain("No personal keys yet")
+        act(() => button("Try again")!.click())
+        expect(fixture.retry).toHaveBeenCalledTimes(1)
     })
 })

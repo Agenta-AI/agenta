@@ -40,6 +40,7 @@ import {SettingsTabRail} from "./SettingsTabRail"
 import {preloadAllSettingsTabs, preloadSettingsTab} from "./settingsTabRegistry"
 import {useActiveSettingsTab, useMobileSettingsAccess} from "./settingsTabs"
 import {SETTINGS_WALKTHROUGHS} from "./settingsWalkthroughs"
+import {useServiceAccountHeader} from "./useServiceAccountHeader"
 
 /** Warms a tab's code when the pointer reaches its nav link, and every tab once the page is idle. */
 const usePreloadSettingsTabs = () => {
@@ -92,14 +93,16 @@ export const SettingsScreen = ({
     const active = useActiveSettingsTab()
 
     const selectTab = useCallback(
-        (tab: SettingsTabKey) =>
-            void router.replace(
-                {pathname: router.pathname, query: {...router.query, tab}},
-                undefined,
-                {shallow: true},
-            ),
+        (tab: SettingsTabKey) => {
+            // An open service account belongs to its tab; another tab starts on its list.
+            const {account: _account, ...query} = router.query
+            void router.replace({pathname: router.pathname, query: {...query, tab}}, undefined, {
+                shallow: true,
+            })
+        },
         [router],
     )
+    const accountHeader = useServiceAccountHeader(active, getMobileSettingsTabLabel(active, access))
 
     // Every tab's body fades at an edge with more to scroll, top and bottom.
     const scrollRef = useRef<HTMLDivElement>(null)
@@ -139,16 +142,22 @@ export const SettingsScreen = ({
                 workspaceId={workspaceId}
                 projectId={projectId}
                 scope={settingsScope}
-                title={getMobileSettingsTabLabel(active, access)}
+                title={accountHeader?.title ?? getMobileSettingsTabLabel(active, access)}
                 documentTitle={t("common.settings")}
+                documentContext={accountHeader?.name || undefined}
+                back={accountHeader?.back}
                 description={
-                    // An element skips PageLayout's own text style, so it is set here.
-                    <p className="m-0 mt-1 text-body text-muted-foreground">
-                        <SettingsPageDescription
-                            description={getMobileSettingsTabDescription(active, access)}
-                            docs={getMobileSettingsTabDocs(active)}
-                        />
-                    </p>
+                    accountHeader ? (
+                        accountHeader.description
+                    ) : (
+                        // An element skips PageLayout's own text style, so it is set here.
+                        <p className="m-0 mt-1 text-body text-muted-foreground">
+                            <SettingsPageDescription
+                                description={getMobileSettingsTabDescription(active, access)}
+                                docs={getMobileSettingsTabDocs(active)}
+                            />
+                        </p>
+                    )
                 }
                 actions={
                     <>

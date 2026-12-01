@@ -2,10 +2,16 @@
     "copyError": "无法复制，请选中上方的密钥手动复制",
     "copyKey": "复制密钥",
     "createError": "无法创建密钥",
-    "deleteBody": "使用此密钥签名的请求将立即失效。",
     "deleteError": "无法删除密钥",
-    "deleteTitle": "删除 API 密钥",
     "revealDescription": "仅显示一次。关闭后将无法再次获取。",
     "revealTitle": "保存你的 API 密钥",
-    "workspacePending": "工作区仍在加载，请稍后重试。"
+    "workspacePending": "工作区仍在加载，请稍后重试。",
+    "movedBody": "它们仍像以前一样可用。可以在<link>服务账号</link>中找到它们。要以你的身份调用 API，请创建一个个人密钥。",
+    "movedTitle": "你的旧 API 密钥现在是服务账号的密钥",
+    "revealActsAsYou": "此密钥以你的身份操作，使用你在 {{project}} 中的角色（{{role}}）。",
+    "revealStopsIfYouLeave": "如果你离开此项目，它将失效。",
+    "revokeBody": "要吊销 {{prefix}} 吗？使用此密钥签名的请求将立即失效。",
+    "revokeTitle": "吊销 API 密钥",
+    "stillWorkBody": "它们现在属于服务账号 {{name}}，由所有者和管理员管理。要以你的身份调用 API，请创建一个个人密钥。",
+    "stillWorkTitle": "你的旧 API 密钥仍然可用"
 }

@@ -19,11 +19,11 @@
  *
  * 2. Use the user resolution atoms in components:
  * ```typescript
- * import { userByIdFamily, useUserDisplayName } from '@agenta/entities/shared'
+ * import { userByIdFamily, useActorName } from '@agenta/entities/shared'
  *
  * // In a component
  * const user = useAtomValue(userByIdFamily(userId))
- * const displayName = useUserDisplayName(userId)
+ * const displayName = useActorName(userId)
  * ```
  *
  * 3. Use the UserAuthorLabel component for author display:
@@ -41,10 +41,11 @@ export {
     setUserAtoms,
     // Atoms
     userByIdFamily,
+    actorNameFamily,
     currentUserAtom,
     workspaceMembersAtom,
     // Hooks
-    useUserDisplayName,
+    useActorName,
     useIsCurrentUser,
     // Types
     type UserAtomConfig,

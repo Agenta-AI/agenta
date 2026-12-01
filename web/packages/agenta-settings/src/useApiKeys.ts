@@ -7,18 +7,17 @@ import {useAtomValue} from "jotai"
 import {createApiKey, deleteApiKey} from "./api/apiKeys"
 import {apiKeysQueryAtomFamily, apiKeysQueryKey} from "./apiKeysQuery"
 
-export interface ApiKey {
-    prefix: string
-    created_at?: string | null
-    expiration_date?: string | null
-    last_used_at?: string | null
-    [extra: string]: unknown
-}
-
-/** The virtual table keys rows off `key` and reads arbitrary fields. */
-export interface ApiKeyRow extends ApiKey {
+/**
+ * One row of a key table, personal or service. `id` is what the delete route takes: the prefix
+ * for a personal key, the key id for a service key. The table keys rows off `key`.
+ */
+export interface ApiKeyRow {
     key: string
     id: string
+    prefix: string
+    created_at?: string | null
+    expires_at?: string | null
+    last_used_at?: string | null
 }
 
 export interface UseApiKeysOptions {
@@ -27,10 +26,10 @@ export interface UseApiKeysOptions {
     canView: boolean
     canEdit: boolean
     /**
-     * Confirm a destructive delete. The host supplies its own dialog; resolving false (or never
-     * calling back) leaves the key alone.
+     * Confirm a revoke. The host supplies its own dialog; resolving false (or never calling back)
+     * leaves the key alone.
      */
-    confirmDelete: () => Promise<boolean>
+    confirmDelete: (row: ApiKeyRow) => Promise<boolean>
     /**
      * A key was created. It is returned ONCE and cannot be retrieved again, so the host must
      * show it immediately and offer a copy.
@@ -46,7 +45,7 @@ export interface UseApiKeysOptions {
 }
 
 /**
- * Workspace API keys: the list, and the create/delete verbs.
+ * The caller's personal API keys in the project: the list, and the create/revoke verbs.
  *
  * Headless because the two surfaces that show keys differ only in chrome, while the parts that
  * genuinely differ per host — the delete confirmation and the one-time reveal of a new key —
@@ -74,6 +73,9 @@ export const useApiKeys = ({
     )
     // A disabled query is pending forever, so it cannot stand in for "loading".
     const listing = query.fetchStatus === "fetching"
+    // A refused or failed read is an error state, never "no keys yet".
+    const failed = canView && query.isError && !listing
+    const retry = useCallback(() => void query.refetch(), [query])
 
     /** Refetch after a mutation. The cache is the list now, so nothing writes rows by hand. */
     const list = useCallback(() => {
@@ -83,12 +85,12 @@ export const useApiKeys = ({
     }, [projectId, workspaceId])
 
     const remove = useCallback(
-        async (prefix: string) => {
+        async (row: ApiKeyRow) => {
             if (!canEdit) return
-            if (!(await confirmDelete())) return
+            if (!(await confirmDelete(row))) return
             setDeleting(true)
             try {
-                await deleteApiKey(prefix)
+                await deleteApiKey(row.id)
                 list()
             } catch (error) {
                 console.error(error)
@@ -119,5 +121,5 @@ export const useApiKeys = ({
         }
     }, [canEdit, list, onCreated, onError, onWorkspacePending, workspaceId])
 
-    return {keys, listing, creating, deleting, list, create, remove}
+    return {keys, listing, failed, retry, creating, deleting, list, create, remove}
 }

@@ -2,10 +2,16 @@
     "copyError": "コピーできませんでした。上のキーを選択してコピーしてください",
     "copyKey": "キーをコピー",
     "createError": "キーを作成できませんでした",
-    "deleteBody": "このキーで署名されたリクエストはすぐに使用できなくなります。",
     "deleteError": "キーを削除できませんでした",
-    "deleteTitle": "API キーを削除",
     "revealDescription": "一度だけ表示されます。閉じた後は再取得できません。",
     "revealTitle": "API キーを保存してください",
-    "workspacePending": "ワークスペースを読み込んでいます。しばらくしてからもう一度お試しください。"
+    "workspacePending": "ワークスペースを読み込んでいます。しばらくしてからもう一度お試しください。",
+    "movedBody": "これまでどおり動作します。<link>サービスアカウント</link>で確認できます。あなたとして API を呼び出すには、個人用キーを作成してください。",
+    "movedTitle": "以前の API キーはサービスアカウントのキーになりました",
+    "revealActsAsYou": "このキーは、{{project}} でのあなたのロール ({{role}}) で、あなたとして動作します。",
+    "revealStopsIfYouLeave": "あなたがプロジェクトを離れると、このキーは使用できなくなります。",
+    "revokeBody": "{{prefix}} を取り消しますか?このキーで署名されたリクエストはすぐに使用できなくなります。",
+    "revokeTitle": "API キーを取り消す",
+    "stillWorkBody": "現在はサービスアカウント {{name}} に属しています。オーナーと管理者が管理します。あなたとして API を呼び出すには、個人用キーを作成してください。",
+    "stillWorkTitle": "以前の API キーは引き続き動作します"
 }

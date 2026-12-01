@@ -192,10 +192,11 @@ export {
     setUserAtoms,
     // Atoms
     userByIdFamily,
+    actorNameFamily,
     currentUserAtom,
     workspaceMembersAtom,
     // Hooks
-    useUserDisplayName,
+    useActorName,
     useIsCurrentUser,
     // Components
     UserAuthorLabel,
