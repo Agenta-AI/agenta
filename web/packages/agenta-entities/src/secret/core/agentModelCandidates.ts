@@ -471,7 +471,14 @@ const connectionCandidates = ({
                     modelId: id,
                     provider: customKind
                         ? customRouteProvider(capabilities, harness)
-                        : agentVaultProviderFamily(id, connection.kind, capabilities, harness),
+                        : agentVaultProviderFamily(
+                              // A Bedrock key starts with the connection name, which may
+                              // name another provider family.
+                              bedrock ? withoutConnectionNamespace(id, connection) : id,
+                              connection.kind,
+                              capabilities,
+                              harness,
+                          ),
                     mode: "agenta",
                     slug,
                     ...owner,

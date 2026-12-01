@@ -341,6 +341,44 @@ describe("a legacy Bedrock connection with a slash in its name", () => {
     })
 })
 
+describe("a Bedrock connection named like another provider", () => {
+    it("records the provider of the model id, not of the connection name", () => {
+        const key = "openai/bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+        const named: ProviderConnection = {
+            id: "b4",
+            slug: "openai",
+            name: "openai",
+            kind: "bedrock",
+            title: "AWS Bedrock",
+            secretKind: "custom_provider" as never,
+            hasStoredCredential: true,
+            source: {name: "openai", provider: "bedrock", modelKeys: [key]} as never,
+        }
+
+        const candidates = buildAgentModelCandidates({
+            connections: [named],
+            capabilities: {
+                claude: {
+                    providers: ["anthropic"],
+                    deployments: ["bedrock"],
+                    model_selection: "alias",
+                },
+                pi_core: {
+                    providers: ["anthropic", "openai"],
+                    deployments: ["bedrock"],
+                    model_selection: "alias",
+                },
+            },
+            harnessIds: ["claude", "pi_core"],
+            showSubscriptions: false,
+        })
+        expect(candidates.map((c) => [c.harness, c.provider])).toEqual([
+            ["claude", "anthropic"],
+            ["pi_core", "anthropic"],
+        ])
+    })
+})
+
 describe("selectableAgentHarnesses", () => {
     it("hides the mock test harness and the removed pi_agenta from every picker", () => {
         expect(
