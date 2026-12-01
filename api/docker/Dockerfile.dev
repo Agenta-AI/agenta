@@ -74,11 +74,13 @@ COPY ./api/ee/src/crons/spans.sh /spans.sh
 COPY ./api/ee/src/crons/spans.txt /etc/cron.d/spans-cron
 COPY ./api/ee/src/crons/events.sh /events.sh
 COPY ./api/ee/src/crons/events.txt /etc/cron.d/events-cron
+COPY ./api/ee/src/crons/records.sh /records.sh
+COPY ./api/ee/src/crons/records.txt /etc/cron.d/records-cron
 
-RUN chmod +x /queries.sh /triggers.sh /gateways.sh /telemetry.sh /meters.sh /spans.sh /events.sh \
-    && chmod 0644 /etc/cron.d/queries-cron /etc/cron.d/triggers-cron /etc/cron.d/gateways-cron /etc/cron.d/telemetry-cron /etc/cron.d/meters-cron /etc/cron.d/spans-cron /etc/cron.d/events-cron \
-    && for f in /etc/cron.d/queries-cron /etc/cron.d/triggers-cron /etc/cron.d/gateways-cron /etc/cron.d/telemetry-cron /etc/cron.d/meters-cron /etc/cron.d/spans-cron /etc/cron.d/events-cron; do sed -i -e '$a\' "$f"; done \
-    && cat /etc/cron.d/queries-cron /etc/cron.d/triggers-cron /etc/cron.d/gateways-cron /etc/cron.d/telemetry-cron /etc/cron.d/meters-cron /etc/cron.d/spans-cron /etc/cron.d/events-cron \
+RUN chmod +x /queries.sh /triggers.sh /gateways.sh /telemetry.sh /meters.sh /spans.sh /events.sh /records.sh \
+    && chmod 0644 /etc/cron.d/queries-cron /etc/cron.d/triggers-cron /etc/cron.d/gateways-cron /etc/cron.d/telemetry-cron /etc/cron.d/meters-cron /etc/cron.d/spans-cron /etc/cron.d/events-cron /etc/cron.d/records-cron \
+    && for f in /etc/cron.d/queries-cron /etc/cron.d/triggers-cron /etc/cron.d/gateways-cron /etc/cron.d/telemetry-cron /etc/cron.d/meters-cron /etc/cron.d/spans-cron /etc/cron.d/events-cron /etc/cron.d/records-cron; do sed -i -e '$a\' "$f"; done \
+    && cat /etc/cron.d/queries-cron /etc/cron.d/triggers-cron /etc/cron.d/gateways-cron /etc/cron.d/telemetry-cron /etc/cron.d/meters-cron /etc/cron.d/spans-cron /etc/cron.d/events-cron /etc/cron.d/records-cron \
         | sed -E 's/^(([^[:space:]]+[[:space:]]+){5})root[[:space:]]+/\1/' \
         | sed 's| >> /proc/1/fd/1 2>&1||' > /app/crontab \
     && chown agenta:agenta /app/crontab
