@@ -29,5 +29,8 @@
     "turnOffFailed": "Ausschalten erneut versuchen",
     "valueFromTo": "{{old}} zu {{new}}",
     "view": "Ansehen",
-    "waiting": "Warten auf den Agent"
+    "waiting": "Warten auf den Agent",
+    "createdSchedule": "Zeitplan {{name}} erstellt",
+    "createdTrigger": "Auslöser {{name}} erstellt",
+    "wroteFile": "{{path}} geschrieben"
 }
