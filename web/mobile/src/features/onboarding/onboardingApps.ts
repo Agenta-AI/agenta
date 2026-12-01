@@ -17,6 +17,8 @@ export const appIdentity = (key: string, connected: ConnectedApps) => ({
 export const connectedApps = (connections: readonly ToolConnection[]): ConnectedApps =>
     new Map(
         connections
-            .filter((item) => isUsableToolConnection(item) && !isDefaultAgentTool(item.integration_key))
+            .filter(
+                (item) => isUsableToolConnection(item) && !isDefaultAgentTool(item.integration_key),
+            )
             .map((item) => [item.integration_key!, item.name ?? ""]),
     )

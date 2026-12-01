@@ -12,6 +12,7 @@ vi.mock("@agenta/entities/workflow", () => ({
         slack: {label: "Slack", logo: "slack.svg"},
     },
     composioLogo: (slug: string) => slug,
+    isDefaultAgentTool: () => false,
     templateBuilderMessage: () => "Build a PR reviewer that comments inline.",
     templateCategories: (templates: {category: string}[]) => [
         ...new Set(templates.map((item) => item.category)),

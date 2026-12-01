@@ -89,7 +89,6 @@ describe("ensureDefaultToolConnections", () => {
         expect(await ensureDefaultToolConnections()).toEqual([])
     })
 
-    // Last: the hung call stays in flight for the rest of the file.
     it("gives up on a slow tools service instead of holding up the create", async () => {
         vi.useFakeTimers()
         queryMock.mockReturnValue(new Promise(() => undefined))
@@ -97,6 +96,11 @@ describe("ensureDefaultToolConnections", () => {
         await vi.advanceTimersByTimeAsync(3000)
         expect(await result).toEqual([])
         vi.useRealTimers()
+
+        // The hung call no longer blocks the next mint.
+        queryMock.mockResolvedValue({connections: [connection("browser_tool", "browser")]})
+        createMock.mockResolvedValue(undefined)
+        expect((await ensureDefaultToolConnections()).map((item) => item.slug)).toEqual(["browser"])
     })
 })
 

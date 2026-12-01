@@ -57,16 +57,17 @@ let inflight: Promise<ToolConnection[]> | null = null
  * Never rejects; resolves to what it found within the timeout.
  */
 export function ensureDefaultToolConnections(): Promise<ToolConnection[]> {
-    inflight ??= connectDefaultTools()
-        .catch(() => [])
-        .finally(() => {
-            inflight = null
-        })
+    if (inflight) return inflight
     let timer: ReturnType<typeof setTimeout> | undefined
     const timeout = new Promise<ToolConnection[]>((resolve) => {
         timer = setTimeout(() => resolve([]), TIMEOUT_MS)
     })
-    return Promise.race([inflight, timeout]).finally(() => clearTimeout(timer))
+    // The timeout bounds the shared call itself, so a hung request never sticks for later mints.
+    inflight = Promise.race([connectDefaultTools().catch(() => []), timeout]).finally(() => {
+        clearTimeout(timer)
+        inflight = null
+    })
+    return inflight
 }
 
 /** The agent config with each default tool's connection added, unless it already has one. */
