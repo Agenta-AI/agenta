@@ -904,17 +904,16 @@ class LLMGatewayService:
         names none (`unnamed_connection`), so the same account pays on both routes.
 
         A chosen row with its own slug is pinned by it: a provider key as `standard/<slug>`,
-        a custom provider as its endpoint `custom/<slug>`. A key with no slug of its own is
-        the one `standard/<provider>` addresses."""
+        a custom provider as its endpoint `custom/<slug>`. A row with no slug keeps
+        `standard/<provider>`: a key saved before slugs is the one that scan reads first; a
+        custom provider saved before slugs has no endpoint row to pin."""
         try:
             chosen = await self.resolver.unnamed_connection(
                 scope=scope, provider_key=provider_key, model=model
             )
         except AmbiguousConnectionError as error:
             raise LLMAmbiguousConnectionError(
-                provider=error.provider,
-                candidates=error.candidates,
-                message=str(error),
+                provider=error.provider, candidates=error.candidates
             ) from None
         if chosen is None or not chosen.slug:
             return GatewayEndpointNamespace.STANDARD, provider_key

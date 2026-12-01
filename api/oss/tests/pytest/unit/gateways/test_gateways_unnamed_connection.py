@@ -367,14 +367,15 @@ async def test_the_ambiguous_refusal_carries_the_code_the_sdk_reads():
         raise LLMAmbiguousConnectionError(
             provider="openai",
             candidates=["a-1", "b-1"],
-            message="multiple connections for provider 'openai' (a-1, b-1); "
-            "name one in the config",
         )
 
     with pytest.raises(HTTPException) as refused:
         await _resolve()
 
     assert refused.value.status_code == 422
+    assert refused.value.detail["message"] == (
+        "multiple connections for provider 'openai' (a-1, b-1); name one in the config"
+    )
     assert refused.value.detail["code"] == sdk_connections.AMBIGUOUS_CONNECTION_CODE
     assert refused.value.detail["details"] == {
         "provider": "openai",

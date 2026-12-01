@@ -268,11 +268,12 @@ BEFORE = {
 # with organization rows. Their cost is pinned exactly; there is no main request to compare.
 NEW_PATHS = {"C", "E", "I", "I2", "K"}
 
-# Rows that cost one entry read more than before, on purpose (PR #8770, pending the
-# owner's OK): an agent that names no connection gets the key the direct route would
-# choose, so the resolve reads the project's rows (`SecretsResolver.unnamed_connection`).
-# Pinned exactly in `AFTER`.
-CHOSEN_KEY_PATHS = {"F"}
+# Rows that cost more than before, on purpose (PR #8770, approved by the owner on
+# 2026-12-01): an agent that names no connection gets the connection the direct route
+# would choose, so the resolve reads the project's rows once
+# (`SecretsResolver.unnamed_connection`). In F the project's custom provider lists the
+# model and wins, so its endpoint row is read too. Pinned exactly in `AFTER`.
+UNNAMED_RESOLVE_PATHS = {"F"}
 
 ORG_SCOPE = SecretOwnerKind.ORGANIZATION
 
@@ -577,8 +578,8 @@ async def test_existing_and_new_paths_cost_no_more_than_before(
     # Every row answers as intended; any other error fails the test.
     assert outcome == ("not_found" if row in NOT_FOUND else "ok"), (row, mode)
     assert (statements, redis) == _expected(row, mode), (row, mode)
-    if row in NEW_PATHS or row in CHOSEN_KEY_PATHS:
-        return  # pinned exactly above; see NEW_PATHS and CHOSEN_KEY_PATHS
+    if row in NEW_PATHS or row in UNNAMED_RESOLVE_PATHS:
+        return  # pinned exactly above; see NEW_PATHS and UNNAMED_RESOLVE_PATHS
     before = BEFORE[row][mode]
     assert statements <= before[0] and redis <= before[1], (row, mode, before)
 

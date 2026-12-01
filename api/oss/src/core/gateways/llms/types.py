@@ -2,6 +2,8 @@
 
 from typing import List, Optional
 
+from agenta.sdk.agents.connections import AmbiguousConnectionError
+
 from oss.src.core.gateways.dtos import GatewayEndpointNamespace
 from oss.src.core.gateways.llms.dtos import LLMDeploymentKind
 from oss.src.core.gateways.types import GatewaysError
@@ -221,7 +223,9 @@ class LLMAmbiguousConnectionError(GatewaysError):
     project's connections for its provider. Carries the SDK's own message, so the person
     reads the same error on the gateway route and on the direct route."""
 
-    def __init__(self, *, provider: str, candidates: List[str], message: str):
+    def __init__(self, *, provider: str, candidates: List[str]):
         self.provider = provider
         self.candidates = candidates
-        super().__init__(message)
+        super().__init__(
+            str(AmbiguousConnectionError(provider=provider, candidates=candidates))
+        )
