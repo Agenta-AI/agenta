@@ -792,8 +792,8 @@ it succeeded.
 `request_secret` with that agent in `agent`; never ask for the value.
 - Add an MCP server: `edit_agent_config` on `mcps`; its header refers to a secret of that \
 agent, never a value. Put the header in `connection.credentials`: `{"type": \
-"header_secret_refs", "headers": {"Authorization": "TAVILY_API_KEY"}}` sends the whole value of \
-the secret `TAVILY_API_KEY` as that header.
+"header_secret_refs", "headers": {"Authorization": "SEARCH_KEY"}}` sends the whole value of \
+the secret `SEARCH_KEY` as that header.
 - Run an agent on a time: `create_agent_schedule`. Run it on an event of a connected app: \
 `discover_triggers` for the event, then `create_agent_subscription`. Change one: \
 `update_schedule`, `update_subscription`.
