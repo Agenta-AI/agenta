@@ -205,8 +205,11 @@ async def _write(service, mounts, caller=None, **arguments):
 
 
 async def _steps(service, caller=None, **arguments):
+    arguments = {"agent": "email-summary-k3x9", "steps": [], **arguments}
+    if arguments["steps"] is None:
+        del arguments["steps"]
     return await handle_suggest_next_steps(
-        arguments={"agent": "email-summary-k3x9", "steps": [], **arguments},
+        arguments=arguments,
         project_id=PROJECT,
         user_id=USER,
         workflows_service=service,
@@ -482,7 +485,7 @@ async def test_no_extra_step_is_fine(service):
     ],
 )
 async def test_a_step_out_of_the_rules_is_refused(service, steps):
-    # `None` stands for a call without `steps`.
+    # `None` stands for a call without `steps`: the field is required.
     result = await _steps(service, steps=steps)
 
     assert _code(result) == "invalid_arguments"
