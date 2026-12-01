@@ -21,7 +21,8 @@ const state = vi.hoisted(() => ({
     choose: vi.fn(async () => true),
     modal: {props: null as null | {open: boolean; request?: {envVar?: string}}},
     target: {data: {id: "rev-9", workflowId: "agent-9", parameters: null}, isSuccess: true, isError: false} as unknown,
-    refetchTarget: vi.fn(),
+    setQueryData: vi.fn(),
+    invalidateQueries: vi.fn(),
     revisionKey: "",
     configurationOf: [] as string[],
 }))
@@ -38,6 +39,12 @@ vi.mock("jotai", async (importOriginal) => {
         useSetAtom: () => state.commit,
     }
 })
+vi.mock("jotai-tanstack-query", () => ({
+    queryClientAtom: {
+        read: () => ({setQueryData: state.setQueryData, invalidateQueries: state.invalidateQueries}),
+    },
+}))
+vi.mock("@agenta/shared/state", () => ({projectIdAtom: {read: () => "project-1"}}))
 vi.mock("@agenta/entities/accountChoice", () => ({userItemKey: () => "key"}))
 vi.mock("@agenta/entities/secret", () => ({
     CustomSecretFormat: {Text: "text", Json: "json"},
@@ -57,7 +64,7 @@ vi.mock("@agenta/entities/workflow", () => ({
     retrievedWorkflowRevisionFamilyKey: (refs: unknown) => JSON.stringify(refs),
     retrievedWorkflowRevisionQueryAtomFamily: (key: string) => {
         state.revisionKey = key
-        return {read: () => ({...(state.target as object), refetch: state.refetchTarget})}
+        return {read: () => state.target}
     },
     workflowMolecule: {
         selectors: {
@@ -166,7 +173,8 @@ beforeEach(() => {
         isError: false,
     }
     state.revisionKey = ""
-    state.refetchTarget.mockReset()
+    state.setQueryData.mockReset()
+    state.invalidateQueries.mockReset()
     state.configurationOf = []
     state.refetch.mockReset().mockResolvedValue({isError: false})
     state.commit.mockReset().mockResolvedValue({revisionId: "rev-2"})
@@ -201,7 +209,12 @@ describe("a secret for another agent", () => {
         })
         // The chat's own agent does not move to the other agent's version; the target is read again.
         expect(onAdopt).not.toHaveBeenCalled()
-        expect(state.refetchTarget).toHaveBeenCalledTimes(1)
+        const queryKey = ["workflows", "retrieved-revision", "project-1", state.revisionKey]
+        expect(state.setQueryData.mock.calls[0][0]).toEqual(queryKey)
+        expect(state.setQueryData.mock.calls[0][1]({id: "rev-9", workflowId: "agent-9"})).toEqual({
+            id: "rev-2",
+            workflowId: "agent-9",
+        })
         expect(onOutput).toHaveBeenCalledExactlyOnceWith({
             toolName: "request_secret",
             toolCallId: "call-1",
@@ -250,6 +263,8 @@ describe("a secret for another agent", () => {
         expect(valueField()).toBeNull()
         expect(host.textContent).toContain("Secret setup unavailable")
         expect(onOutput).not.toHaveBeenCalled()
+        await click(button("Not now"))
+        expect(onOutput.mock.calls[0][0].output).toEqual({status: "cancelled"})
     })
 
     it("answers with an error for a 404", async () => {

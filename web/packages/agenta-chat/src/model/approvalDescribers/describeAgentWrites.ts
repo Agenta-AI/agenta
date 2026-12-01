@@ -24,7 +24,8 @@ const stringField = (value: unknown, field: string): string | undefined => {
     return typeof found === "string" && found.trim() ? found.trim() : undefined
 }
 
-const agentLabel = (agentName: string | undefined) => agentName ?? tNow("chat.approvalCard.anAgent")
+/** The agent's name once the host looked it up; until then the slug the call named. */
+const agentLabel = (agentName: string | undefined, agentRef: string) => agentName ?? agentRef
 
 /** The first message text the run gets, when `inputs_fields.messages` names one literally. */
 const firstMessage = (data: Record<string, unknown> | null): string | undefined => {
@@ -61,7 +62,7 @@ export const describeCreateAgentSchedule = (
     }
     return {
         sentence: tNow("chat.approvalCard.createAgentSchedule", {
-            agent: agentLabel(agentName),
+            agent: agentLabel(agentName, agentRef),
             // An expression `describeCron` cannot word comes back as it is.
             when: inSentence(describeCron(cron, scheduleTextNow())),
         }),
@@ -84,7 +85,7 @@ export const describeCreateAgentSubscription = (
     const name = stringField(input, "name") ?? eventKey
     return {
         sentence: tNow("chat.approvalCard.createAgentSubscription", {
-            agent: agentLabel(agentName),
+            agent: agentLabel(agentName, agentRef),
             name: oneLine(name),
         }),
         items: [{title: tNow("chat.approvalCard.itemEvent"), detail: eventKey}],
@@ -113,7 +114,10 @@ export const describeWriteAgentFile = (
                   .join("\n")
             : ""
     return {
-        sentence: tNow("chat.approvalCard.writeAgentFile", {agent: agentLabel(agentName), path}),
+        sentence: tNow("chat.approvalCard.writeAgentFile", {
+            agent: agentLabel(agentName, agentRef),
+            path,
+        }),
         items: lines ? [{title: tNow("chat.approvalCard.itemContent"), detail: lines}] : [],
         agentRef,
     }

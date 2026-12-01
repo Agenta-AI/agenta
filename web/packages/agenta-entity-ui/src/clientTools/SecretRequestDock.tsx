@@ -17,6 +17,7 @@ import {
 import {richText, useT} from "@agenta/i18n"
 import clientToolsCatalog from "@agenta/i18n/catalogs/entityUi.clientTools"
 import type {ClientToolMeta} from "@agenta/shared/clientTools"
+import {projectIdAtom} from "@agenta/shared/state"
 import {isValidUUID} from "@agenta/shared/utils"
 import {LoadingButton} from "@agenta/ui/composed"
 import {
@@ -30,6 +31,7 @@ import {
 } from "@agenta/ui/ui"
 import {DotsThree, PencilSimple, Robot} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
+import {queryClientAtom} from "jotai-tanstack-query"
 
 import {ACCOUNT_COPY} from "../accounts/copy"
 import {useAccountChoice} from "../accounts/useAccountChoice"
@@ -92,10 +94,12 @@ const DockFrame = ({
     title,
     detail,
     alert = false,
+    onNotNow,
 }: {
     title: string
     detail: string
     alert?: boolean
+    onNotNow?: () => void
 }) => {
     const t = useT(clientToolsCatalog)
     return (
@@ -110,6 +114,13 @@ const DockFrame = ({
             >
                 {detail}
             </p>
+            {onNotNow ? (
+                <div className="mt-2 flex justify-end">
+                    <Button variant="ghost" size="sm" onClick={onNotNow}>
+                        {t("entityUi.clientTools.notNow")}
+                    </Button>
+                </div>
+            ) : null}
         </div>
     )
 }
@@ -129,6 +140,8 @@ const OtherAgentSecretDock = ({
         workflow: isValidUUID(agentRef) ? {id: agentRef} : {slug: agentRef},
     })
     const revision = useAtomValue(retrievedWorkflowRevisionQueryAtomFamily(key))
+    const queryClient = useAtomValue(queryClientAtom)
+    const projectId = useAtomValue(projectIdAtom)
     const revisionId = revision.data?.workflowId ? revision.data.id : undefined
     // Only an answer that names no agent, or a 404, says the agent does not exist; a failed read
     // leaves the call open, so the builder is not told a false fact.
@@ -162,7 +175,20 @@ const OtherAgentSecretDock = ({
         )
     }
     if (revision.isError) {
-        return <DockFrame title={t("entityUi.clientTools.secretSetupUnavailable")} detail={name} />
+        // The read failed: the person can skip, so the builder does not wait for a reload.
+        return (
+            <DockFrame
+                title={t("entityUi.clientTools.secretSetupUnavailable")}
+                detail={name}
+                onNotNow={() =>
+                    void onOutput({
+                        toolName: meta.toolName,
+                        toolCallId: meta.toolCallId,
+                        output: {status: "cancelled"},
+                    })
+                }
+            />
+        )
     }
     if (!revisionId) {
         return <DockFrame title={name} detail={t("entityUi.clientTools.checking")} />
@@ -171,9 +197,15 @@ const OtherAgentSecretDock = ({
         <SecretRequestCard
             {...props}
             revisionId={revisionId}
-            // The agent's latest version moved: read it again, or the next request binds on
-            // the version before and its commit conflicts.
-            onAdoptRevision={() => void revision.refetch()}
+            // The agent's latest version moved. The next request for it must bind on the new
+            // version at once, or its commit conflicts with this one.
+            onAdoptRevision={(next) => {
+                const queryKey = ["workflows", "retrieved-revision", projectId, key]
+                queryClient.setQueryData(queryKey, (old: typeof revision.data) =>
+                    old ? {...old, id: next} : old,
+                )
+                void queryClient.invalidateQueries({queryKey, exact: true})
+            }}
             forOtherAgent
         />
     )

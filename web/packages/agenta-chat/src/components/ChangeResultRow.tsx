@@ -382,9 +382,10 @@ const stringField = (value: unknown, field: string): string | undefined => {
     return typeof found === "string" && found.trim() ? found.trim() : undefined
 }
 
-/** The done row of an agent write tool, from its result: what it made, and the agent. */
+/** The done row of an agent write tool, from its result: what it made, and the agent. A name the
+ * result does not carry comes from the call, as the approval card words it. */
 const useAgentWriteRow = (
-    call: Pick<ChangeCall, "toolName" | "output">,
+    call: Pick<ChangeCall, "toolName" | "input" | "output">,
 ): {title: string; agent?: string} | null => {
     const t = useT(chatChangeCardStatesCatalog)
     if (!isAgentWriteTool(call.toolName)) return null
@@ -392,17 +393,22 @@ const useAgentWriteRow = (
     const agent = stringField(result?.agent, "name")
     const tool = canonicalClientToolName(call.toolName)
     if (tool === "write_agent_file") {
-        return {
-            title: t("chat.changeCardStates.wroteFile", {path: stringField(result, "path") ?? ""}),
-            agent,
-        }
+        const path = stringField(result, "path") ?? stringField(call.input, "path") ?? ""
+        return {title: t("chat.changeCardStates.wroteFile", {path}), agent}
     }
-    if (tool === "create_agent_schedule") {
-        const name = stringField(result?.schedule, "name") ?? ""
-        return {title: t("chat.changeCardStates.createdSchedule", {name}), agent}
+    const made = tool === "create_agent_schedule" ? result?.schedule : result?.subscription
+    const name =
+        stringField(made, "name") ??
+        stringField(call.input, "name") ??
+        stringField(asRecord(call.input)?.data, "event_key") ??
+        ""
+    return {
+        title:
+            tool === "create_agent_schedule"
+                ? t("chat.changeCardStates.createdSchedule", {name})
+                : t("chat.changeCardStates.createdTrigger", {name}),
+        agent,
     }
-    const name = stringField(result?.subscription, "name") ?? ""
-    return {title: t("chat.changeCardStates.createdTrigger", {name}), agent}
 }
 
 /** A version of an agent, as the version history opens it. */

@@ -58,9 +58,9 @@ describe("describeCreateAgentSchedule", () => {
         expect(preview?.sentence).toContain("Email Summary: every morning.")
     })
 
-    it("says an agent until the host knows the name", () => {
+    it("names the agent by its slug until the host knows the name", () => {
         expect(describeCreateAgentSchedule(schedule)?.sentence).toContain(
-            "Create a schedule for the agent an agent:",
+            "Create a schedule for the agent email-summary:",
         )
         expect(describeCreateAgentSchedule({data: schedule.data})).toBeNull()
     })

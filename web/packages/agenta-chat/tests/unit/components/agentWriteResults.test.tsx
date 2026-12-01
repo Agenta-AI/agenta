@@ -2,29 +2,8 @@
  * After the answer, the builder's schedule, trigger and file cards become result rows; their
  * steps in the fold name the agent; the next steps tool has no row in the fold.
  */
-import {atom} from "jotai"
 import {renderToStaticMarkup} from "react-dom/server"
-import {describe, expect, it, vi} from "vitest"
-
-// The calls name their agent by the slug `email-summary`; the rows show the agent's name.
-vi.mock("@agenta/entities/workflow", async (importOriginal) => {
-    const original = await importOriginal<typeof import("@agenta/entities/workflow")>()
-    const named = atom({data: {id: "agent-7", name: "Email Summary"}, isError: false})
-    const revision = atom({
-        data: {id: "rev-7", workflowId: "agent-7", parameters: null},
-        isSuccess: true,
-        isError: false,
-    })
-    return {
-        ...original,
-        retrievedWorkflowRevisionQueryAtomFamily: (key: string) =>
-            key.includes('"email-summary"')
-                ? revision
-                : original.retrievedWorkflowRevisionQueryAtomFamily(key),
-        workflowArtifactQueryAtomFamily: (workflowId: string) =>
-            workflowId === "agent-7" ? named : original.workflowArtifactQueryAtomFamily(workflowId),
-    }
-})
+import {describe, expect, it} from "vitest"
 
 const {ChangeResultRows} = await import("../../../src/components/ChangeResultRow")
 const {buildTurnRenderItems} = await import("../../../src/model/renderModel")
@@ -85,6 +64,16 @@ describe("the result rows of the agent write tools", () => {
         const html = renderToStaticMarkup(<ChangeResultRows parts={[denied, refused]} finished />)
         expect(html).toContain('data-testid="change-result-denied"')
         expect(html).toContain('data-testid="change-result-access_denied"')
+    })
+
+    it("names an unnamed trigger by its event", () => {
+        const unnamed = {
+            ...trigger,
+            input: {agent: "email-summary", connection_id: "c1", data: {event_key: "GITHUB_PR"}},
+            output: {agent, subscription: {id: "t1"}},
+        }
+        const html = renderToStaticMarkup(<ChangeResultRows parts={[unnamed]} finished />)
+        expect(html).toContain("Created the trigger GITHUB_PR")
     })
 
     it("has no row for a call that never asked", () => {
