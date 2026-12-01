@@ -61,7 +61,7 @@ export const OnboardingFlowHost = ({
 }: {
     base: string
     projectId: string
-    /** The local draft agent Create commits; `null` while it is still being minted. */
+    /** The local draft agent a template loads over; `null` while it is still being minted. */
     entityId: string | null
     userId: string | null
     /** Answers the signup survey's email question on cloud. */
@@ -198,11 +198,14 @@ export const OnboardingFlowHost = ({
         apps: chosenApps,
         templateKey,
     }: FirstAgentInput) => {
-        if (!entityId) return false
-        updateConfiguration(
-            entityId,
-            onboardingConfiguration(configuration ?? {}, {apps: chosenApps, connections}),
-        )
+        // Only a template loads over the configured draft; a typed request creates no agent.
+        if (templateKey) {
+            if (!entityId) return false
+            updateConfiguration(
+                entityId,
+                onboardingConfiguration(configuration ?? {}, {apps: chosenApps, connections}),
+            )
+        }
         track("onboarding_create_clicked")
         trackIntent(templateKey ?? null, firstMessage)
         const staged = attachments.files
@@ -214,7 +217,7 @@ export const OnboardingFlowHost = ({
         const handedOff = await newAgent.createFromPrompt({
             text: firstMessage,
             name: name || undefined,
-            entityId,
+            entityId: entityId ?? undefined,
             templateKey: templateKey ?? undefined,
             sessionId,
             parts,
@@ -222,10 +225,9 @@ export const OnboardingFlowHost = ({
                 track("onboarding_agent_created", {revision_id: agent.revisionId})
                 void applyIcon(agent.appId, icon).catch(() => undefined)
             },
-            onHandedOff: () => {
-                if (userId) endOnboarding(userId)
-            },
         })
+        // Onboarding ends once the builder page has opened; a failed hand-off keeps it.
+        if (handedOff && userId) endOnboarding(userId)
         if (!handedOff) attachments.restoreAttachments(staged)
         return handedOff
     }

@@ -17,7 +17,7 @@ import {cn} from "@/lib/utils"
 import {rememberBuilderChat} from "../builder/builderChatLink"
 import {BuilderChatNameContext} from "../builder/builderChatName"
 import {chipClass} from "../builder/chipText"
-import {withContextLine, type PageContext} from "../builder/pageContext"
+import {agentPageContext, withContextLine} from "../builder/pageContext"
 import {sentContextDivider} from "../builder/SentContextDivider"
 import {builderChatLinkVersionAtom} from "../builder/useBuilderChatList"
 import {BuilderChatContext} from "../chat/builderChat"
@@ -139,12 +139,7 @@ export const BuilderPageChat = ({
             if (!chipAgent) return text
             if (rememberBuilderChat(userId, projectId, chipAgent.id, sessionId))
                 bumpLinkVersion((version) => version + 1)
-            const context: PageContext = {
-                subject: {kind: "agent", id: chipAgent.id, name: chipAgent.name},
-                agent: {id: chipAgent.id, name: chipAgent.name},
-                has_unsaved_draft: store.get(viewFormDirtyAtom),
-            }
-            return withContextLine(context, text)
+            return withContextLine(agentPageContext(chipAgent, store.get(viewFormDirtyAtom)), text)
         },
         [bumpLinkVersion, chipAgent, onFirstSend, projectId, sessionId, store, userId],
     )

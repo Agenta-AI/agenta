@@ -15,8 +15,8 @@ const state = vi.hoisted(() => ({
     flow: null as Record<string, (...args: never[]) => unknown> | null,
     createInput: null as null | {
         onCreated?: (agent: {appId: string; revisionId: string}) => void
-        onHandedOff?: () => void
     },
+    handedOff: true,
     billing: false,
     dismissOffer: vi.fn(),
     license: {
@@ -78,7 +78,7 @@ vi.mock("@/features/agents/useNewAgentAction", () => ({
         error: null,
         createFromPrompt: (input: typeof state.createInput) => {
             state.createInput = input
-            return Promise.resolve(true)
+            return Promise.resolve(state.handedOff)
         },
     }),
 }))
@@ -173,6 +173,7 @@ beforeEach(() => {
     state.dismissOffer.mockReset().mockResolvedValue(undefined)
     state.license = {isInstanceAdmin: true, data: {license: null}}
     state.createInput = null
+    state.handedOff = true
     window.localStorage.clear()
 })
 
@@ -278,20 +279,32 @@ describe("the onboarding's PostHog events", () => {
         })
     })
 
+    const typed = {
+        name: "",
+        firstMessage: "Summarize my unread email every morning",
+        templateKey: null,
+        icon: {icon: "a", color: "b"},
+        apps: [],
+    }
+
+    it("keeps onboarding when the hand-off to the builder fails", async () => {
+        state.handedOff = false
+        mount()
+        await act(() => flow().onCreate(typed))
+        expect(state.endOnboarding).not.toHaveBeenCalled()
+    })
+
+    it("hands a typed request off with no draft agent yet", async () => {
+        mount()
+        rendered = {...rendered!, entityId: null}
+        rerender()
+        expect(await act(() => flow().onCreate(typed))).toBe(true)
+    })
+
     it("ends onboarding at the hand-off and reports a created agent only for a template", async () => {
         mount()
-        await act(() =>
-            flow().onCreate({
-                name: "",
-                firstMessage: "Summarize my unread email every morning",
-                templateKey: null,
-                icon: {icon: "a", color: "b"},
-                apps: [],
-            }),
-        )
+        await act(() => flow().onCreate(typed))
         expect(state.capture).toHaveBeenCalledWith("onboarding_create_clicked", undefined)
-        expect(state.endOnboarding).not.toHaveBeenCalled()
-        state.createInput?.onHandedOff?.()
         expect(state.endOnboarding).toHaveBeenCalledWith("user-1")
         // A typed request creates no agent; the event fires only when a template created one.
         expect(state.capture).not.toHaveBeenCalledWith(

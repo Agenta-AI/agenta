@@ -11,6 +11,7 @@ import {stashPendingTaskAtom, takePendingTaskAtom} from "../home/pendingTask"
 
 import {builderChatPath} from "./builderChatHref"
 import {rememberBuilderChat} from "./builderChatLink"
+import {builderChatLinkVersionAtom} from "./useBuilderChatList"
 
 export interface BuilderFirstMessage {
     /** The builder chat to open; staged attachments travel when it is their staging id. */
@@ -46,8 +47,14 @@ export const useOpenBuilderWithMessage = (base: string) => {
             })
             const userId = store.get(userAtom)?.id
             const projectId = store.get(projectIdAtom)
-            if (agent && userId && projectId)
+            // A mounted Builder panel reads the links again when the version changes.
+            if (
+                agent &&
+                userId &&
+                projectId &&
                 rememberBuilderChat(userId, projectId, agent.id, chatId)
+            )
+                store.set(builderChatLinkVersionAtom, (version) => version + 1)
             const href = builderTabHref(
                 `${base}${builderChatPath(chatId)}`,
                 agent ? builderTabKey({kind: "agent", id: agent.id}) : null,

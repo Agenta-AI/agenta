@@ -21,11 +21,8 @@ export interface CreatedAgent {
     name: string
     createdAt?: string | null
     createdById?: string | null
-    sessionId?: string
-    executionId?: string
-    inputId?: string
     replayed?: boolean
-    /** A create-only template load: the builder's first message about the new agent. */
+    /** A template load: the builder's first message about the new agent. */
     firstMessage?: {content: string; displayContent: string}
 }
 
@@ -37,20 +34,16 @@ export interface CreateAgentParams {
      * playground-native onboarding, which already minted the ephemeral to render the shell.
      */
     entityId?: string
-    /** Starter cards load their package and begin the durable first session in one request. */
+    /** Starter cards load their package; the agent is created and no session starts. */
     template?: AgentStarterTemplate
     /** A package from outside the catalog (an upload or a GitHub repository). */
     source?: AgentTemplateSource
     /** The host's current template prompt, including any edits made before creation. */
-    stagingSessionId?: string
-    attachmentIds?: string[]
     initialMessage?: string
     /** Ignored: web/oss still passes it. Connection choices come from the project's live connections. */
     setup?: AgentSetupSelection
     /** Who sees the new agent. Omitted, the server keeps its default. */
     visibility?: Visibility
-    /** A template load creates the agent only and returns the builder's first message. */
-    createOnly?: boolean
 }
 
 export interface UseCreateAgentOptions {
@@ -86,10 +79,7 @@ export const useCreateAgent = ({onError}: UseCreateAgentOptions = {}) => {
             template,
             source,
             initialMessage,
-            stagingSessionId,
-            attachmentIds,
             visibility,
-            createOnly,
         }: CreateAgentParams = {}): Promise<CreatedAgent | null> => {
             if (creating) return null
             creating = true
@@ -112,10 +102,7 @@ export const useCreateAgent = ({onError}: UseCreateAgentOptions = {}) => {
                         template,
                         source,
                         initialMessage,
-                        stagingSessionId,
-                        attachmentIds,
                         visibility,
-                        createOnly,
                     })
                     const firstMessage = result.first_message
                     return {
@@ -124,9 +111,6 @@ export const useCreateAgent = ({onError}: UseCreateAgentOptions = {}) => {
                         // A package from outside the catalog names itself; its slug is the
                         // closest name the answer carries.
                         name: name?.trim() || result.workflow_slug,
-                        sessionId: result.session_id ?? undefined,
-                        executionId: result.execution_id ?? undefined,
-                        inputId: result.input_id ?? undefined,
                         replayed: result.replayed,
                         ...(firstMessage
                             ? {

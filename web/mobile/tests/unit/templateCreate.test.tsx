@@ -70,7 +70,7 @@ describe("template create", () => {
     it("opens the builder on the new agent with the template's message waiting", async () => {
         await act(async () => actions.createFromTemplate("pr-reviewer"))
         expect(createAgent).toHaveBeenCalledWith(
-            expect.objectContaining({template, name: "PR reviewer", createOnly: true}),
+            expect.objectContaining({template, name: "PR reviewer"}),
         )
         expect(push).toHaveBeenCalledWith(`${base}/builder/chat-1?tab=agent%3Aagent-1`)
         const task = store.get(pendingTasksAtom)["chat-1"]

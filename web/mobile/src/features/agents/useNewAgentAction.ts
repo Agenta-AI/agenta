@@ -20,14 +20,14 @@ import {captureIntent} from "@/features/analytics/client"
 import {newId} from "@/lib/ids"
 
 import {useOpenBuilderWithMessage} from "../builder/openBuilderWithMessage"
-import {withContextLine} from "../builder/pageContext"
+import {agentPageContext, withContextLine} from "../builder/pageContext"
 
 import {isSeededCreate} from "./agentHandoff"
 
 /**
  * Every creation entry of this app opens the builder (design D12). A blank create opens a new
  * builder chat and creates nothing. A typed request creates nothing either: it becomes the first
- * message of a new builder chat. A template or a package creates the agent only (`createOnly`),
+ * message of a new builder chat. A template or a package creates the agent only (a create-only load),
  * then opens the builder on it with the setup message the load composed. One hook, so every
  * entry runs the same hand-off.
  */
@@ -70,8 +70,6 @@ export const useNewAgentAction = (base: string) => {
             entityId?: string
             /** Fires once a template or package created the agent, before the hand-off. */
             onCreated?: (agent: CreatedAgent) => void
-            /** Fires once the first builder message waits, before the navigation to the builder. */
-            onHandedOff?: () => void
         }): Promise<boolean> => {
             if (creating) return false
             const template = params?.templateKey
@@ -99,7 +97,6 @@ export const useNewAgentAction = (base: string) => {
             }
 
             if (!loads) {
-                params?.onHandedOff?.()
                 return (await openBuilder({chatId, text: seed, parts: seedParts})) || fail()
             }
 
@@ -111,7 +108,6 @@ export const useNewAgentAction = (base: string) => {
                 template,
                 source: params?.source,
                 initialMessage: params?.seedMessage,
-                createOnly: true,
             })
             if (!created) {
                 setCreating(false)
@@ -121,14 +117,10 @@ export const useNewAgentAction = (base: string) => {
             const message = created.firstMessage
             if (!message) return fail()
             const agent = {id: created.appId, name: created.name}
-            params?.onHandedOff?.()
             const navigated = await openBuilder({
                 chatId,
                 text: message.displayContent,
-                executionText: withContextLine(
-                    {subject: {kind: "agent", ...agent}, agent, has_unsaved_draft: false},
-                    message.content,
-                ),
+                executionText: withContextLine(agentPageContext(agent, false), message.content),
                 parts: seedParts,
                 agent,
             })
@@ -179,7 +171,6 @@ export const useNewAgentAction = (base: string) => {
             parts?: FileUIPart[]
             entityId?: string
             onCreated?: (agent: CreatedAgent) => void
-            onHandedOff?: () => void
         }) =>
             run({
                 name: input.name,
@@ -189,7 +180,6 @@ export const useNewAgentAction = (base: string) => {
                 seedParts: input.parts,
                 entityId: input.entityId,
                 onCreated: input.onCreated,
-                onHandedOff: input.onHandedOff,
             }),
         [run],
     )

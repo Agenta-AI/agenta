@@ -75,13 +75,11 @@ describe("blank create", () => {
 
 describe("typed request", () => {
     it("sends the text as the builder's first message in the staging chat, with no agent", async () => {
-        const handedOff = vi.fn()
         const parts = [{type: "file", mediaType: "text/plain", url: "u", filename: "a.txt"}]
         const ok = await useNewAgentAction("/base").createFromPrompt({
             text: "Summarize my unread email every morning",
             sessionId: "staging",
             parts: parts as never,
-            onHandedOff: handedOff,
         })
         expect(ok).toBe(true)
         expect(mocks.create).not.toHaveBeenCalled()
@@ -90,7 +88,6 @@ describe("typed request", () => {
             text: "Summarize my unread email every morning",
             parts,
         })
-        expect(handedOff).toHaveBeenCalledOnce()
     })
 
     it("mints a builder chat id when the caller has none", async () => {
@@ -113,19 +110,16 @@ describe("typed request", () => {
 describe("template create", () => {
     it("loads create-only, then opens the builder on the agent with the composed message", async () => {
         const created = vi.fn()
-        const handedOff = vi.fn()
         const ok = await useNewAgentAction("/base").createFromPrompt({
             text: "Build a reviewer.",
             name: "Reviewer",
             templateKey: "reviewer",
             sessionId: "staging",
             onCreated: created,
-            onHandedOff: handedOff,
         })
         expect(ok).toBe(true)
         expect(mocks.create).toHaveBeenCalledWith(
             expect.objectContaining({
-                createOnly: true,
                 template: {key: "reviewer", name: "Reviewer"},
                 initialMessage: "Build a reviewer.",
             }),
@@ -133,7 +127,6 @@ describe("template create", () => {
         // A create-only load carries no files: they go with the builder message.
         expect(mocks.create.mock.calls[0][0]).not.toHaveProperty("attachmentIds")
         expect(created).toHaveBeenCalledWith(expect.objectContaining({appId: "agent-1"}))
-        expect(handedOff).toHaveBeenCalledOnce()
         const [message] = mocks.open.mock.calls[0]
         expect(message).toMatchObject({
             chatId: "staging",
@@ -160,16 +153,13 @@ describe("template create", () => {
 
     it("stays on the page when the load fails", async () => {
         mocks.create.mockResolvedValue(null)
-        const handedOff = vi.fn()
         const ok = await useNewAgentAction("/base").createFromPrompt({
             text: "",
             templateKey: "reviewer",
-            onHandedOff: handedOff,
         })
         expect(ok).toBe(false)
         expect(mocks.open).not.toHaveBeenCalled()
         expect(mocks.push).not.toHaveBeenCalled()
-        expect(handedOff).not.toHaveBeenCalled()
     })
 
     it("never falls back to a typed request for a key the catalogue cannot resolve", async () => {

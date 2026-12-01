@@ -146,17 +146,12 @@ describe("template package loading", () => {
             expect.stringMatching(/^agent-template:/),
             "project-1",
         )
-        expect(loadAgentTemplateMock.mock.calls[0][0]).not.toHaveProperty("create_only")
     })
 
-    it("asks for a create-only load when the caller does", async () => {
+    it("always asks for a create-only load", async () => {
         const template = AGENT_TEMPLATES.find((item) => item.key === "pr-reviewer")!
 
-        await store.set(loadAgentTemplateFromEphemeralAtom, {
-            revisionId: REVISION_ID,
-            template,
-            createOnly: true,
-        })
+        await store.set(loadAgentTemplateFromEphemeralAtom, {revisionId: REVISION_ID, template})
         expect(loadAgentTemplateMock.mock.calls[0][0]).toMatchObject({create_only: true})
     })
 
@@ -259,8 +254,6 @@ it("retries an uncertain creation with the original key and exact payload", asyn
         revisionId: REVISION_ID,
         template,
         initialMessage: "Original request",
-        stagingSessionId: "staged-session",
-        attachmentIds: ["file-id"],
     }
     loadAgentTemplateMock.mockRejectedValueOnce(new Error("response lost"))
     await expect(store.set(loadAgentTemplateFromEphemeralAtom, params)).rejects.toThrow(
@@ -271,10 +264,7 @@ it("retries an uncertain creation with the original key and exact payload", asyn
     await store.set(loadAgentTemplateFromEphemeralAtom, params)
     expect(fetchOverlayMock).toHaveBeenCalledTimes(1)
     expect(loadAgentTemplateMock.mock.calls[1]).toEqual(original)
-    expect(original[0]).toMatchObject({
-        staging_session_id: "staged-session",
-        attachment_ids: ["file-id"],
-    })
+    expect(original[0]).toMatchObject({initial_message: "Original request", create_only: true})
 })
 
 it("recovers the saved creation intent after a page reload", async () => {

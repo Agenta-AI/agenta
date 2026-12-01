@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The shared create core with a create-only template load: it passes `createOnly` to the load and
- * hands back the builder's first message, with no session ids.
+ * The shared create core with a template load: it hands back the builder's first message that
+ * the create-only load composed.
  */
 import {act, createElement} from "react"
 
@@ -53,17 +53,14 @@ beforeEach(async () => {
 afterEach(() => act(() => root.unmount()))
 
 describe("useCreateAgent with a create-only load", () => {
-    it("sends createOnly and maps the first message", async () => {
+    it("maps the first message of the load", async () => {
         const template = {key: "pr-reviewer", name: "PR reviewer"} as never
-        const created = await create({name: "PR reviewer", template, createOnly: true})
-        expect(load).toHaveBeenCalledWith(expect.objectContaining({createOnly: true, template}))
+        const created = await create({name: "PR reviewer", template})
+        expect(load).toHaveBeenCalledWith(expect.objectContaining({template}))
         expect(created).toEqual({
             appId: "agent-1",
             revisionId: "rev-1",
             name: "PR reviewer",
-            sessionId: undefined,
-            executionId: undefined,
-            inputId: undefined,
             replayed: false,
             firstMessage: {content: "Build it.\n\nSetup.", displayContent: "Build it."},
         })
@@ -72,7 +69,6 @@ describe("useCreateAgent with a create-only load", () => {
     it("names a package from outside the catalog by its slug", async () => {
         const created = await create({
             source: {kind: "github", repo_url: "r", commit: "c", path: "p"},
-            createOnly: true,
         })
         expect(created?.name).toBe("pr-reviewer")
     })
