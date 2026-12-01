@@ -1,8 +1,7 @@
 # Agenta Mobile (`web/mobile`) conventions
 
 The Agenta frontend app, served at `/m` (Next.js Pages Router, `basePath: "/m"`,
-standalone output). `web/oss` (the old desktop app) is abandoned: do not edit
-it, run it, or use it as a reference. This is the always-loaded instruction
+standalone output). The old desktop app (`web/oss`, `/w`) is deleted. This is the always-loaded instruction
 layer for work under `web/mobile`. The general frontend conventions in `web/AGENTS.md` (Fern client,
 state management, React practices) still apply EXCEPT where this file overrides
 them — styling and import rules here are deliberately different. Design doc:

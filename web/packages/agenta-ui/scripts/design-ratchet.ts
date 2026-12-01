@@ -42,10 +42,15 @@ const PATTERNS: Record<string, RegExp> = {
 
 type Counts = Record<string, {mobile: number; packages: number}>
 
+// The theme source defines the legacy names (antd seeds, --ag-c-* shims) the patterns count as
+// uses. It moved here from web/oss, which the ratchet never scanned.
+const THEME_SOURCE = join(WEB, "packages/agenta-ui/src/styles/theme")
+
 const walk = (dir: string, out: string[]) => {
     for (const name of readdirSync(dir)) {
         if (name === "node_modules" || name.startsWith(".")) continue
         const p = join(dir, name)
+        if (p === THEME_SOURCE) continue
         if (statSync(p).isDirectory()) walk(p, out)
         else if (/\.(tsx?|mts)$/.test(name) && !name.endsWith(".d.ts")) out.push(p)
     }

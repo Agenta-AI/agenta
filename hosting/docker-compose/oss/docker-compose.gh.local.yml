@@ -1,36 +1,9 @@
 name: agenta-oss-gh-local
 
 services:
-    web:
-        # === ACTIVATION =========================================== #
-        profiles:
-            - with-web
-        # === IMAGE ================================================ #
-        build:
-            context: ../../../web
-            dockerfile: oss/docker/Dockerfile.gh
-        # === EXECUTION ============================================ #
-        command: sh -c "node ./oss/server.js"
-        # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.oss.gh}
-        environment:
-            AGENTA_SERVICES_INTERNAL_KEY: ""
-        # === NETWORK ============================================== #
-        networks:
-            - agenta-oss-gh-network
-        # === LABELS =============================================== #
-        labels:
-            - "traefik.http.routers.web.rule=PathPrefix(`/`)"
-            - "traefik.http.routers.web.entrypoints=web"
-            - "traefik.http.services.web.loadbalancer.server.port=3000"
-        # === LIFECYCLE ============================================ #
-        restart: always
-
     web-mobile:
         # === ACTIVATION =========================================== #
-        # No profile: the mobile app (/m) starts with the stack, like api and web.
-        # Always on: /m is part of every deployment.
+        # No profile: the only frontend; it starts with every stack that has a web app.
         # === IMAGE ================================================ #
         build:
             context: ../../../web
@@ -49,10 +22,12 @@ services:
         networks:
             - agenta-oss-gh-network
         # === LABELS =============================================== #
-        # (Path(`/m`) || PathPrefix(`/m/`)) auto-wins over the web catch-all PathPrefix(`/`)
-        # by rule length; no stripprefix — the app is built with basePath /m.
+        # Catch-all; no stripprefix (the app owns /m). Priority 1000 beats the default priority
+        # (rule length) of a leftover catch-all router, such as an orphaned `web` container.
+        # The api and services routers use 2000.
         labels:
-            - "traefik.http.routers.web-mobile.rule=(Path(`/m`) || PathPrefix(`/m/`))"
+            - "traefik.http.routers.web-mobile.rule=PathPrefix(`/`)"
+            - "traefik.http.routers.web-mobile.priority=1000"
             - "traefik.http.routers.web-mobile.entrypoints=web"
             - "traefik.http.services.web-mobile.loadbalancer.server.port=3000"
         # === LIFECYCLE ============================================ #
@@ -121,6 +96,7 @@ services:
         # === LABELS =============================================== #
         labels:
             - "traefik.http.routers.api.rule=PathPrefix(`/api/`)"
+            - "traefik.http.routers.api.priority=2000"
             - "traefik.http.routers.api.entrypoints=web"
             # Do NOT strip /api: the app is mounted at /api (SCRIPT_NAME + FastAPI root_path).
             # Forward /api/* unchanged so app-generated redirects keep the prefix.
@@ -291,6 +267,7 @@ services:
             - AGENTA_SERVICES_INTERNAL_KEY=${AGENTA_SERVICES_INTERNAL_KEY:?AGENTA_SERVICES_INTERNAL_KEY is required}
             - SCRIPT_NAME=/services
             - AGENTA_RUNNER_INTERNAL_URL=${AGENTA_RUNNER_INTERNAL_URL:-http://runner:8765}
+            - AGENTA_API_INTERNAL_URL=${AGENTA_API_INTERNAL_URL:-http://api:8000}
             - AGENTA_RUNNER_TOKEN=${AGENTA_RUNNER_TOKEN:?AGENTA_RUNNER_TOKEN is required}
             - AGENTA_STORE_ENDPOINT_URL=${AGENTA_STORE_ENDPOINT_URL:-}
             - AGENTA_STORE_ACCESS_KEY=${AGENTA_STORE_ACCESS_KEY:-}
@@ -310,6 +287,7 @@ services:
         # === LABELS =============================================== #
         labels:
             - "traefik.http.routers.services.rule=PathPrefix(`/services/`)"
+            - "traefik.http.routers.services.priority=2000"
             - "traefik.http.routers.services.entrypoints=web"
             - "traefik.http.middlewares.services-strip.stripprefix.prefixes=/services"
             - "traefik.http.middlewares.services-strip.stripprefix.forceslash=true"
@@ -588,7 +566,6 @@ services:
         # === ORCHESTRATION ======================================== #
         depends_on:
             - api
-            - web
         # === LIFECYCLE ============================================ #
         restart: always
 

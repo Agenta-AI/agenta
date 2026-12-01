@@ -17,11 +17,7 @@ const localStorage = {
 }
 Object.assign(globalThis, {localStorage, window: {localStorage}})
 
-import {
-    betaDeveloperModeActiveAtom,
-    classicAppFlagAtom,
-    navSimplifiedOverrideAtom,
-} from "../../src/state/classicMode"
+import {betaDeveloperModeActiveAtom, navSimplifiedOverrideAtom} from "../../src/state/classicMode"
 import {ACTIVE_USER_ID_KEY, activeUserIdAtom} from "../../src/state/featureFlags"
 
 let seq = 0
@@ -41,9 +37,7 @@ const signIn = (stored: {developerMode?: boolean; classicApp?: string; beta?: st
     if (stored.developerMode !== undefined) {
         store.set(navSimplifiedOverrideAtom, !stored.developerMode)
     }
-    for (const a of [classicAppFlagAtom, betaDeveloperModeActiveAtom]) {
-        store.sub(a, () => undefined)
-    }
+    store.sub(betaDeveloperModeActiveAtom, () => undefined)
     return {store, userId}
 }
 
@@ -51,10 +45,9 @@ beforeEach(() => {
     localStorage.clear()
 })
 
-describe("Developer Mode opens in /m unless the classic app is chosen", () => {
+describe("Developer Mode always opens in /m", () => {
     it("is on by default for Developer Mode", () => {
         const {store} = signIn({developerMode: true})
-        expect(store.get(classicAppFlagAtom)).toBe(false)
         expect(store.get(betaDeveloperModeActiveAtom)).toBe(true)
     })
 
@@ -65,24 +58,14 @@ describe("Developer Mode opens in /m unless the classic app is chosen", () => {
         }
     })
 
-    it("is off when the user turned the classic app on", () => {
+    it("ignores a stored choice from the removed classic app switch", () => {
         const {store} = signIn({developerMode: true, classicApp: "true"})
-        expect(store.get(classicAppFlagAtom)).toBe(true)
-        expect(store.get(betaDeveloperModeActiveAtom)).toBe(false)
+        expect(store.get(betaDeveloperModeActiveAtom)).toBe(true)
     })
 
     it("is off while Developer Mode is off", () => {
         const {store} = signIn({developerMode: false})
         expect(store.get(betaDeveloperModeActiveAtom)).toBe(false)
-    })
-
-    it("follows the switch and writes it to the user's storage", () => {
-        const {store, userId} = signIn({developerMode: true})
-        store.set(classicAppFlagAtom, true)
-        expect(localStorage.getItem(`agenta:settings:${userId}:classic-app`)).toBe("true")
-        expect(store.get(betaDeveloperModeActiveAtom)).toBe(false)
-        store.set(classicAppFlagAtom, false)
-        expect(store.get(betaDeveloperModeActiveAtom)).toBe(true)
     })
 
     it("reads off before the user is known", () => {

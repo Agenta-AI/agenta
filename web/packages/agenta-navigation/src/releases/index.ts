@@ -1,6 +1,8 @@
 export interface ReleaseItem {
     area: string
     text: string
+    /** The patch version this line first shipped in, e.g. "v0.132.1". Absent for the release's own lines. */
+    since?: string
 }
 
 export interface ReleaseFeature {
@@ -17,13 +19,13 @@ export interface ReleaseFeature {
     cover?: ReleaseCover
 }
 
-/** How big the newest missing update is: a security fix, a newer minor, or only patches. */
+/** How big the newest update that is not installed is: a security fix, a newer minor, or only patches. */
 export type UpdateSize = "security" | "minor" | "patch"
 
 /** The covers the What's new dialog can draw (see scripts/parse-entry.mjs). */
 export type ReleaseCover = "builder" | "models" | "channels"
 
-/** Every docs changelog entry that shares one version tag. */
+/** The notes of one version tag and of the patch versions in `patches`. */
 export interface Release {
     /** The version tag, e.g. "v0.125.0". */
     id: string
@@ -32,10 +34,21 @@ export interface Release {
     features: ReleaseFeature[]
     improvements: ReleaseItem[]
     fixes: ReleaseItem[]
+    /**
+     * The patch versions whose lines are folded into this release, newest first. A patch with its
+     * own entry (a security fix) is its own release and is not listed.
+     */
+    patches?: string[]
     /** Set when an entry of this version has the docs tag "security". */
     securityFix?: true
     /** Where this version's extra upgrade steps are, from the entry's `upgrade_notes`. */
     upgradeNotesLink?: string
+}
+
+/** A version above the running one, and the release whose notes cover it. */
+export interface NewerVersion {
+    version: string
+    release: Release
 }
 
 /** A message from the release feed, shown only where every filter matches. */
@@ -81,6 +94,7 @@ export {
     latestSecurityRelease,
     mergeReleases,
     newerReleases,
+    newerVersions,
     noticeApplies,
     parseNotices,
     updateSize,
@@ -95,6 +109,7 @@ export {
     instanceReleasesQueryAtom,
     upgradeMethodAtom,
     notInstalledReleasesAtom,
+    notInstalledVersionsAtom,
     releaseListAtom,
     releaseNoticesAtom,
     runningVersionAtom,

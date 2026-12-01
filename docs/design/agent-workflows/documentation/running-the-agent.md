@@ -72,7 +72,7 @@ script exits with an error.
 2. Pick the compose file from license and stage.
 3. Resolve the env file. The default is `.env.<license>.<stage>` under
    `hosting/docker-compose/<license>/`. `gh.local` reuses the `gh` env file.
-4. Add profiles. `with-web` unless web mode is none. Then `with-traefik` or `with-nginx`.
+4. Add profiles. `with-traefik` or `with-nginx`, and `with-tunnel` unless `--no-tunnel`.
 5. Build, or build with no cache, or pull, depending on the flags and stage.
 6. Run `docker compose down` to clear the old stack. Add `--volumes` when `--nuke`.
 7. Run `docker compose up -d` with `AGENTA_WEB_URL` set.

@@ -5,8 +5,6 @@
     "channelDebugDescription": "Kanalbereiche, Threads und Roh-Events in den Kanaleinstellungen anzeigen.",
     "channelProbe": "Agenta-Kanalprüfung",
     "channelProbeDescription": "Die temporäre Kanalprüfung im Browser anzeigen.",
-    "classicApp": "Klassische App verwenden (wird eingestellt)",
-    "classicAppDescription": "Der Entwicklermodus öffnet die klassische App statt des Bereichs „Entwickler“.",
     "debugging": "Debugging",
     "debuggingDescription": "Werkzeuge zur Untersuchung von Ausführungen und Kanälen.",
     "developerMode": "Entwicklermodus",

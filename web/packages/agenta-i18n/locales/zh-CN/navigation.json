@@ -2,6 +2,8 @@
     "chrome.closeNavigation": "关闭侧边栏",
     "chrome.collapseGroup": "收起{{title}}",
     "chrome.collapseSidebar": "收起侧边栏",
+    "chrome.developerModeRequired": "此页面属于开发者模式",
+    "chrome.developerModeRequiredDescription": "开启开发者模式即可打开此页面。你可以随时在“设置 > 偏好设置”中关闭它。",
     "chrome.expandGroup": "展开{{title}}",
     "chrome.expandSidebar": "展开侧边栏",
     "chrome.itemFallback": "项目",
@@ -108,5 +110,6 @@
     "chrome.backFrom": "从 {{label}} 返回",
     "items.noSessionsYet": "还没有会话",
     "items.noPromptsYet": "还没有提示词。请在“提示词”中创建。",
-    "chrome.sidebarError": "侧边栏无法加载。请重新加载页面。"
+    "chrome.sidebarError": "侧边栏无法加载。请重新加载页面。",
+    "chrome.turnOnDeveloperMode": "开启开发者模式"
 }

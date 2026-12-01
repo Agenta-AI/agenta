@@ -9,7 +9,7 @@
     "types": "./src/index.ts",
     "scripts": {
         "build": "pnpm run types:check",
-        "types:check": "tsc --noEmit",
+        "types:check": "tsgo --noEmit",
         "lint": "eslint --config ../eslint.config.mjs src/ --max-warnings 0",
         "lint:fix": "eslint --config ../eslint.config.mjs src/ --max-warnings 0 --fix",
         "test:tsc": "pnpm run types:check && pnpm run lint",
@@ -98,6 +98,7 @@
         "@lexical/rich-text": "^0.46.0",
         "@lexical/table": "^0.46.0",
         "@lexical/utils": "^0.46.0",
+        "@tanstack/query-core": "5.100.9",
         "@tanstack/react-virtual": "^3.13.2",
         "@types/js-yaml": "^4.0.9",
         "@types/json-schema": "^7.0.15",

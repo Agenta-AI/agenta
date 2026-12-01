@@ -20,7 +20,12 @@ import {
     TurnFooter,
 } from "@agenta/chat/components"
 import {useSessionTurnFooter} from "@agenta/chat/hooks"
-import {readableTraceError, splitTurnActivity, type TurnViewModel} from "@agenta/chat/model"
+import {
+    getAnswerTurnId,
+    readableTraceError,
+    splitTurnActivity,
+    type TurnViewModel,
+} from "@agenta/chat/model"
 import {messageBodyKey} from "@agenta/chat/state"
 import {canViewSpansAtom} from "@agenta/entities/access"
 import {traceDataSummaryAtomFamily} from "@agenta/entities/loadable"
@@ -181,6 +186,12 @@ const TurnRowInner = ({
         // The time is the fold's line ("Worked for 11s"); the meta keeps the rest.
         metrics: ASSISTANT_META,
     }
+    // Every agent chat rates its answers; null hides the thumbs until the turn id is known.
+    const sessionTurnId = getAnswerTurnId(turn)
+    const feedback = useMemo(
+        () => (sessionTurnId ? {sessionId, turnId: sessionTurnId} : null),
+        [sessionId, sessionTurnId],
+    )
     // Live while this client streams it, or while a poll says the run goes on elsewhere.
     const live = !turn.isUser && (turn.isStreamingTurn || (turn.isLast && remoteRunning))
     // A failure the records never carried lives on the trace: a model call that died with no
@@ -287,6 +298,7 @@ const TurnRowInner = ({
                     isUser={false}
                     copyText={footer.copyText || failed?.paragraphs.join("\n\n")}
                     onRetry={failed?.onRetry}
+                    feedback={feedback}
                 />
             </div>
         ) : null

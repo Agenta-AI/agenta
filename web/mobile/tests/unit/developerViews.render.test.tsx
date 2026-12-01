@@ -2,7 +2,7 @@
 import {act, type ReactNode} from "react"
 
 import {NavMenu} from "@agenta/navigation-ui"
-import {activeUserIdAtom} from "@agenta/shared/state"
+import {activeUserIdAtom, navSimplifiedOverrideAtom} from "@agenta/shared/state"
 import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
@@ -82,6 +82,8 @@ describe("developer views", () => {
         root = createRoot(host)
         store = createStore()
         store.set(activeUserIdAtom, "u1")
+        // Developer Mode off: it alone would turn every developer view on.
+        store.set(navSimplifiedOverrideAtom, true)
     })
 
     afterEach(() => {
@@ -129,12 +131,10 @@ describe("developer views", () => {
             expect(host.querySelector("[data-testid=view]")).not.toBeNull()
         })
 
-        it("renders not found for a view that is off, and for an unknown id", () => {
+        it("asks to turn on Developer Mode for a view that is off, and 404s an unknown id", () => {
             render(<DeveloperViewGate viewId="lab-one">{view}</DeveloperViewGate>)
             expect(host.querySelector("[data-testid=view]")).toBeNull()
-            expect(host.querySelector("[data-testid=not-found]")?.textContent).toBe(
-                `${PROJECT}/lab-one`,
-            )
+            expect(host.querySelector("[data-testid=developer-mode-required]")).not.toBeNull()
             render(<DeveloperViewGate viewId="nope">{view}</DeveloperViewGate>)
             expect(host.querySelector("[data-testid=not-found]")).not.toBeNull()
         })
@@ -149,7 +149,7 @@ describe("developer views", () => {
             store.set(activeUserIdAtom, "u1")
             render(<DeveloperViewGate viewId={ids}>{view}</DeveloperViewGate>)
             expect(host.querySelector("[data-testid=view]")).toBeNull()
-            expect(host.querySelector("[data-testid=not-found]")).not.toBeNull()
+            expect(host.querySelector("[data-testid=developer-mode-required]")).not.toBeNull()
         })
     })
 
