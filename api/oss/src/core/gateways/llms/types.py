@@ -1,6 +1,6 @@
 """LLM gateway domain exceptions."""
 
-from typing import Optional
+from typing import List, Optional
 
 from oss.src.core.gateways.dtos import GatewayEndpointNamespace
 from oss.src.core.gateways.llms.dtos import LLMDeploymentKind
@@ -214,3 +214,14 @@ class LLMOrganizationConnectionSlugRequiredError(GatewaysError):
             "An organization connection needs scope 'organization' and the connection's "
             "slug."
         )
+
+
+class LLMAmbiguousConnectionError(GatewaysError):
+    """An agent names no connection and the direct route's rule cannot pick one of the
+    project's connections for its provider. Carries the SDK's own message, so the person
+    reads the same error on the gateway route and on the direct route."""
+
+    def __init__(self, *, provider: str, candidates: List[str], message: str):
+        self.provider = provider
+        self.candidates = candidates
+        super().__init__(message)

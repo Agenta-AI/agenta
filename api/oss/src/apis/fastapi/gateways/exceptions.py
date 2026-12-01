@@ -5,6 +5,8 @@ from typing import Any, Dict, Optional
 
 from fastapi import HTTPException, status
 
+from agenta.sdk.agents.platform.connections import AMBIGUOUS_CONNECTION_CODE
+
 from oss.src.utils.logging import get_module_logger
 
 from oss.src.core.gateways.types import (
@@ -12,6 +14,7 @@ from oss.src.core.gateways.types import (
     GatewayPlaneDisabledError,
 )
 from oss.src.core.gateways.llms.types import (
+    LLMAmbiguousConnectionError,
     LLMConnectionProviderRequiredError,
     LLMEndpointNotFoundError,
     LLMEndpointProviderMissingError,
@@ -176,6 +179,17 @@ def handle_gateway_exceptions():
                             "organization admin to make this one available to it."
                         ),
                         details={"scope": e.scope.value, "slug": e.slug},
+                    ),
+                ) from e
+            except LLMAmbiguousConnectionError as e:
+                # The SDK reads the code back into its own error, so the agent fails with
+                # the same type and text as on the direct route.
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=gateway_error_envelope(
+                        code=AMBIGUOUS_CONNECTION_CODE,
+                        message=e.message,
+                        details={"provider": e.provider, "candidates": e.candidates},
                     ),
                 ) from e
             except LLMOrganizationConnectionSlugRequiredError as e:
