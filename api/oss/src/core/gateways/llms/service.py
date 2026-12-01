@@ -51,6 +51,7 @@ from oss.src.core.gateways.llms.types import (
     LLMCapabilityNotAllowedError,
     LLMAgentModelNotAvailableError,
     LLMAmbiguousConnectionError,
+    LLMConnectionNotRoutableError,
     LLMConnectionProviderRequiredError,
     LLMEndpointNotFoundError,
     LLMEndpointProviderMissingError,
@@ -75,6 +76,7 @@ from oss.src.core.gateways.policy.dtos import (
 from oss.src.core.gateways.policy.interfaces import SecretsResolverInterface
 from oss.src.core.gateways.policy.service import GatewayPolicyService
 from oss.src.core.gateways.policy.types import (
+    SecretNotFoundError,
     CeilingExceededError,
     EntitlementDeniedError,
     PolicyDeniedError,
@@ -904,9 +906,9 @@ class LLMGatewayService:
         names none (`unnamed_connection`), so the same account pays on both routes.
 
         A chosen row with its own slug is pinned by it: a provider key as `standard/<slug>`,
-        a custom provider as its endpoint `custom/<slug>`. A row with no slug keeps
-        `standard/<provider>`: a key saved before slugs is the one that scan reads first; a
-        custom provider saved before slugs has no endpoint row to pin."""
+        a custom provider as its endpoint `custom/<slug>`. Any other row is reached through
+        `standard/<provider>` only when that route's scan reads the same row; otherwise no
+        route reaches it, and the resolve refuses rather than bill another account."""
         try:
             chosen = await self.resolver.unnamed_connection(
                 scope=scope, provider_key=provider_key, model=model
@@ -915,11 +917,22 @@ class LLMGatewayService:
             raise LLMAmbiguousConnectionError(
                 provider=error.provider, candidates=error.candidates
             ) from None
-        if chosen is None or not chosen.slug:
+        if chosen is None:
             return GatewayEndpointNamespace.STANDARD, provider_key
-        if chosen.kind == SecretKind.CUSTOM_PROVIDER:
+        if chosen.slug and chosen.kind == SecretKind.CUSTOM_PROVIDER:
             return GatewayEndpointNamespace.CUSTOM, chosen.slug
-        return GatewayEndpointNamespace.STANDARD, chosen.slug
+        # A slug that is itself a provider name addresses that provider's scan instead.
+        if chosen.slug and standard_llm_endpoint(provider_key=chosen.slug) is None:
+            return GatewayEndpointNamespace.STANDARD, chosen.slug
+        try:
+            scanned = await self.resolver.resolve(
+                scope=scope, ref=ProviderKeyRef(provider_key=provider_key)
+            )
+        except SecretNotFoundError:
+            scanned = None
+        if scanned is not None and scanned.secret.id == chosen.id:
+            return GatewayEndpointNamespace.STANDARD, provider_key
+        raise LLMConnectionNotRoutableError(provider=provider_key, slug=chosen.slug)
 
     @staticmethod
     def _check_agent_model(*, target: _ResolvedLlmTarget, model: str) -> None:
@@ -966,8 +979,9 @@ class LLMGatewayService:
             return ("model_key", "turned_off"), None
         except LLMAgentModelNotAvailableError:
             return ("model", "not_available"), None
-        except LLMAmbiguousConnectionError:
-            # Several keys serve the provider and none is chosen: the agent must name one.
+        except (LLMAmbiguousConnectionError, LLMConnectionNotRoutableError):
+            # The agent must name a connection: none is chosen, or the chosen one has no
+            # route of its own.
             return ("model_key", "not_chosen"), None
         except GatewaysError:
             # A refusal that is not a missing item (a malformed or unserved connection):

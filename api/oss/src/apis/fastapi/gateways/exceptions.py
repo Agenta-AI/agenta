@@ -15,6 +15,7 @@ from oss.src.core.gateways.types import (
 )
 from oss.src.core.gateways.llms.types import (
     LLMAmbiguousConnectionError,
+    LLMConnectionNotRoutableError,
     LLMConnectionProviderRequiredError,
     LLMEndpointNotFoundError,
     LLMEndpointProviderMissingError,
@@ -190,6 +191,15 @@ def handle_gateway_exceptions():
                         code=AMBIGUOUS_CONNECTION_CODE,
                         message=e.message,
                         details={"provider": e.provider, "candidates": e.candidates},
+                    ),
+                ) from e
+            except LLMConnectionNotRoutableError as e:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=gateway_error_envelope(
+                        code="connection_not_routable",
+                        message=e.message,
+                        details={"provider": e.provider, "slug": e.slug},
                     ),
                 ) from e
             except LLMOrganizationConnectionSlugRequiredError as e:

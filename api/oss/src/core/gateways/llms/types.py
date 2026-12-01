@@ -229,3 +229,17 @@ class LLMAmbiguousConnectionError(GatewaysError):
         super().__init__(
             str(AmbiguousConnectionError(provider=provider, candidates=candidates))
         )
+
+
+class LLMConnectionNotRoutableError(GatewaysError):
+    """The direct route's rule chose a connection that no gateway route reaches: it has no
+    slug of its own, or its slug is a provider name, and the provider route reads another
+    row. Refused rather than billed to another account."""
+
+    def __init__(self, *, provider: str, slug: Optional[str]):
+        self.provider = provider
+        self.slug = slug
+        super().__init__(
+            f"The {provider} connection this agent would use has no name the gateway can "
+            "route by. Name a connection in the agent."
+        )

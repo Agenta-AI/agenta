@@ -23,7 +23,10 @@ from oss.src.core.gateways.llms.interfaces import LLMEndpointsDAOInterface
 from oss.src.core.gateways.llms.registrar import map_custom_provider_secret_to_endpoint
 from oss.src.core.gateways.llms.registry import LLMUpstreamRegistry
 from oss.src.core.gateways.llms.service import LLMGatewayService
-from oss.src.core.gateways.llms.types import LLMAmbiguousConnectionError
+from oss.src.core.gateways.llms.types import (
+    LLMAmbiguousConnectionError,
+    LLMConnectionNotRoutableError,
+)
 from oss.src.core.gateways.policy.dtos import GatewayPlane, ProviderKeyRef
 from oss.src.core.gateways.policy.resolution import SecretsResolver
 from oss.src.core.secrets.dtos import (
@@ -393,3 +396,35 @@ async def test_needs_setup_reports_an_ambiguous_choice_as_no_account_chosen():
 
     assert outcome == ("model_key", "not_chosen")
     assert resolution is None
+
+
+def _custom_without_slug(name: str, *, models: List[str]) -> SecretResponseDTO:
+    secret = _custom(name, kind="custom", models=models)
+    return secret.model_copy(update={"slug": None})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "secrets",
+    [
+        # Two keys saved before slugs: the provider route reads the other one first.
+        [_key("first", slug=None), _key("second", slug=None, models=[MODEL])],
+        # A slug that is another provider's name routes to that provider.
+        [_key("b", slug="b-1"), _key("odd", slug="anthropic", models=[MODEL])],
+        # A custom provider saved before slugs has no endpoint row.
+        [_key("a", slug="a-1"), _custom_without_slug("old-proxy", models=[MODEL])],
+    ],
+    ids=["two keys without slugs", "slug is a provider name", "custom without slug"],
+)
+async def test_a_choice_no_route_reaches_is_refused(secrets):
+    service, _ = _gateway(secrets)
+
+    with pytest.raises(LLMConnectionNotRoutableError):
+        await service.resolve_agent_connection(
+            scope=_scope(), model=MODEL, provider_key="openai", connection_slug=None
+        )
+
+    outcome, _ = await service.agent_connection_requirement(
+        scope=_scope(), model=MODEL, provider_key="openai", connection_slug=None
+    )
+    assert outcome == ("model_key", "not_chosen")
