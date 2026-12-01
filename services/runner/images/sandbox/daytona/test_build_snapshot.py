@@ -390,13 +390,6 @@ def test_pi_acp_patch_fails_the_build_when_the_anchor_is_missing(tmp_path, monke
     assert bundle.read_text() == source
 
 
-if __name__ == "__main__":
-    # `-c os.devnull`: ignore services/pytest.ini, whose plugins this script does not install.
-    raise SystemExit(
-        pytest.main([__file__, "-q", "-c", os.devnull, "-p", "no:cacheprovider"])
-    )
-
-
 CLAUDE_CATALOG = (
     Path(__file__).resolve().parents[5]
     / "sdks/python/agenta/sdk/agents/data/claude_models.curated.json"
@@ -414,3 +407,10 @@ def test_the_claude_binary_check_looks_for_every_resolved_catalog_model():
     ]
 
     assert sorted(grepped) == sorted(resolved)
+
+
+if __name__ == "__main__":
+    # `-c os.devnull`: ignore services/pytest.ini, whose plugins this script does not install.
+    raise SystemExit(
+        pytest.main([__file__, "-q", "-c", os.devnull, "-p", "no:cacheprovider"])
+    )

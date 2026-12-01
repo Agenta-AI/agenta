@@ -85,8 +85,14 @@ def _register_catalog_prices() -> None:
     for catalog in (pi_model_catalog(), claude_model_catalog(), codex_model_catalog()):
         for entry in catalog.models:
             key = _catalog_price_key(entry)
+            # Router models (`openrouter/auto`) are listed at 0 because their price depends on
+            # the model they pick; a 0 price would show a wrong cost instead of none.
             if (
                 entry.pricing is None
+                or (
+                    entry.pricing.input_per_mtok == 0
+                    and entry.pricing.output_per_mtok == 0
+                )
                 or key is None
                 or key in litellm.model_cost
                 or key in additions

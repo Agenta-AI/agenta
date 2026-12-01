@@ -41,7 +41,11 @@ from typing import Dict, Iterable, List, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
-from agenta.sdk.agents.model_catalog import claude_model_catalog, codex_model_catalog
+from agenta.sdk.agents.model_catalog import (
+    claude_model_catalog,
+    codex_model_catalog,
+    model_catalog_entries,
+)
 from agenta.sdk.utils.assets import supported_llm_models
 
 # The nine Agenta-vault-mapped providers Pi reaches directly via its env-key map (a stored
@@ -222,23 +226,6 @@ MODEL_ID_ALIASES: Dict[str, str] = {
 }
 
 
-def _model_catalog(harness: str) -> List[Dict[str, object]]:
-    """The curated catalog entries for a harness, as plain dicts (published ADDITIVELY alongside
-    ``models``).
-
-    Defensive: a missing or malformed data file returns an empty catalog rather than taking down
-    the whole capability table. Readers fall back to the ``models`` map when the catalog is empty.
-    The catalog decorates the accepted set; it never gates selection (design: model-catalog-schema).
-    """
-    # Defensive: a bad data file must not break /inspect. pragma: no cover.
-    try:
-        from agenta.sdk.agents.model_catalog import model_catalog_entries
-
-        return model_catalog_entries(harness)
-    except Exception:  # noqa: BLE001
-        return []
-
-
 def _pi_models() -> Dict[str, List[str]]:
     """The per-provider model ids Pi reaches: the shared catalog's ids for each vault provider,
     plus the explicit ids for the subscription/OAuth providers (``openai-codex``) that the shared
@@ -250,7 +237,7 @@ def _pi_models() -> Dict[str, List[str]]:
     (mostly provider-prefixed like ``anthropic/...``; some, e.g. ``openai``, are bare like
     ``gpt-5.5``), the same shape the playground model picker already renders.
     """
-    accepted = {str(entry.get("id")) for entry in _model_catalog("pi_core")}
+    accepted = {str(entry.get("id")) for entry in model_catalog_entries("pi_core")}
 
     def runnable(provider: str, ids: Iterable[str]) -> List[str]:
         return [
@@ -420,7 +407,7 @@ HARNESS_CONNECTION_CAPABILITIES: Dict[str, HarnessConnectionCapabilities] = {
         connection_modes=list(_ALL_MODES),
         model_selection="provider/id",
         models=_pi_models(),
-        model_catalog=_model_catalog("pi_core"),
+        model_catalog=model_catalog_entries("pi_core"),
         # Pi has no built-in MCP client; the Agenta Pi extension is one, and it takes only an
         # already-resolved Agenta gateway route (``/gateways/mcps/...``), never a direct author
         # URL — enforced in ``services/runner/src/extensions/pi-mcp.ts``.
@@ -434,7 +421,7 @@ HARNESS_CONNECTION_CAPABILITIES: Dict[str, HarnessConnectionCapabilities] = {
         connection_modes=list(_ALL_MODES),
         model_selection="alias",
         models={"anthropic": list(CLAUDE_MODEL_ALIASES)},
-        model_catalog=_model_catalog("claude"),
+        model_catalog=model_catalog_entries("claude"),
         mcp=HarnessMCPCapabilities(
             user_servers=UserMCPServerCapabilities(),
         ),
@@ -448,7 +435,7 @@ HARNESS_CONNECTION_CAPABILITIES: Dict[str, HarnessConnectionCapabilities] = {
         connection_modes=list(_ALL_MODES),
         model_selection="provider/id",
         models={"openai": list(CODEX_MODELS)},
-        model_catalog=_model_catalog("codex"),
+        model_catalog=model_catalog_entries("codex"),
         mcp=HarnessMCPCapabilities(
             user_servers=UserMCPServerCapabilities(),
         ),
@@ -462,7 +449,7 @@ HARNESS_CONNECTION_CAPABILITIES: Dict[str, HarnessConnectionCapabilities] = {
         connection_modes=list(_ALL_MODES),
         model_selection="provider/id",
         models={"mock": ["mock-1"]},
-        model_catalog=_model_catalog("mock"),
+        model_catalog=model_catalog_entries("mock"),
     ),
 }
 

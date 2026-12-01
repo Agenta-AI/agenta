@@ -217,8 +217,8 @@ cd sdks/python && uv run --no-sync python -m pytest \
   oss/tests/pytest/unit/agents/connections/test_model_catalog.py -q
 ```
 
-A malformed data file fails loud there (and at import in `capabilities.py`, which then publishes an
-empty catalog rather than crashing `/inspect`).
+A malformed data file fails loud there, and at import of `capabilities.py` and of the API's
+tracing price module.
 
 ## Harness bumps change the Daytona snapshot
 

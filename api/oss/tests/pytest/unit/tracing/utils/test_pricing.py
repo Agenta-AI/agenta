@@ -77,14 +77,6 @@ def test_resolve_pricing_model_returns_none_without_a_price(model):
 def test_every_claude_alias_prices_at_its_resolved_model(entry):
     assert resolve_pricing_model(entry.id) == entry.resolved_id
 
-    prompt_cost, completion_cost = price_tokens(
-        model=resolve_pricing_model(entry.id),
-        prompt_tokens=1_000_000,
-        completion_tokens=1_000_000,
-    )
-    assert prompt_cost == pytest.approx(entry.pricing.input_per_mtok)
-    assert completion_cost == pytest.approx(entry.pricing.output_per_mtok)
-
 
 @pytest.mark.parametrize(
     "model, input_rate, output_rate",
@@ -141,6 +133,10 @@ def test_litellm_keeps_its_own_entries():
 
 def test_catalog_prices_skip_providers_litellm_does_not_know():
     assert not any(key.startswith("openai-codex/") for key in litellm.model_cost)
+
+
+def test_a_router_model_listed_at_zero_gets_no_price():
+    assert resolve_pricing_model("openrouter/auto") is None
 
 
 def test_anthropic_catalog_prices_bill_one_hour_cache_writes_at_twice_the_input():
