@@ -77,14 +77,8 @@ export {
     type EntitySchemaProperty,
     type EvaluatorField,
     getSchemaAtPath,
-    getSchemaKeys,
-    isArrayPath,
     getDefaultValue,
-    createDefaultArrayItem,
     evaluatorFieldToSchema,
-    evaluatorFieldsToSchema,
-    extractPromptSchema,
-    extractCustomPropertiesSchema,
     messageSchema,
     messagesSchema,
 } from "./shared"
@@ -182,8 +176,6 @@ export type {
     EntityController,
     RunnableCapability,
     LoadableCapability,
-    RunnableEntity,
-    LoadableEntity,
     RunnablePort,
     LoadableRow,
     LoadableColumn,
@@ -244,7 +236,7 @@ export type {QueueType, QueueData, QueueQueryState} from "./queue"
  * @example
  * ```typescript
  * const data = useAtomValue(evaluationRun.selectors.data(runId))
- * const evaluatorIds = useAtomValue(evaluationRun.selectors.evaluatorIds(runId))
+ * const steps = useAtomValue(evaluationRun.selectors.annotationSteps(runId))
  * ```
  */
 export {evaluationRunMolecule as evaluationRun} from "./evaluationRun"

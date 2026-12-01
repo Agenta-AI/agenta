@@ -9,8 +9,10 @@
  */
 import type {ReactNode} from "react"
 
+import {useT} from "@agenta/i18n"
+import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
+import {Button} from "@agenta/ui/ui"
 import {ArrowSquareOut} from "@phosphor-icons/react"
-import {Button} from "antd"
 
 export interface SectionQuickActionProps {
     /** The minimal control that resolves the missing info (e.g. the provider API-key field). */
@@ -25,20 +27,21 @@ export interface SectionQuickActionProps {
 export function SectionQuickAction({
     children,
     onOpenDetails,
-    detailsLabel = "Detailed configuration",
+    detailsLabel,
     disabled,
 }: SectionQuickActionProps) {
+    const t = useT(schemaControlsCatalog)
     return (
         <div className="flex flex-col gap-3">
             {children}
             <Button
-                type="text"
+                variant="ghost"
                 onClick={onOpenDetails}
                 disabled={disabled}
-                className="!h-auto w-fit !px-0 !text-xs !text-[var(--ag-colorPrimary)]"
-                icon={<ArrowSquareOut size={13} />}
+                className="h-auto w-fit px-0 text-meta text-primary"
             >
-                {detailsLabel}
+                <ArrowSquareOut size={13} />
+                {detailsLabel ?? t("entityUi.schemaControls.detailedConfiguration")}
             </Button>
         </div>
     )

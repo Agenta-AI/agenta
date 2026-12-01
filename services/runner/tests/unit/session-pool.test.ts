@@ -6,14 +6,33 @@
 import { afterEach, beforeEach, describe, it, vi } from "vitest";
 import assert from "node:assert/strict";
 
+// What `commitApplied` accepts: a lifecycle action's RESULT, both halves together.
+type AppliedCommit = Parameters<AppliedState["commitApplied"]>[0];
+import { inspect } from "node:util";
+
 import type { AgentRunRequest } from "../../src/protocol.ts";
+import { AppliedState } from "../../src/engines/sandbox_agent/applied-state.ts";
+import {
+  FACETS,
+  type FacetDigests,
+} from "../../src/lifecycle/desired-state.ts";
+
+// The pool never reads facet digests; it only reads `configFingerprint`. So one constant
+// stands in for every facet here, and a pool test that starts depending on facets will be
+// visible as a test that had to stop using this.
+const FAKE_FACETS: FacetDigests = Object.fromEntries(
+  FACETS.map((facet) => [facet, "facet-digest"]),
+) as FacetDigests;
 import {
   approvalDecisionForToolCall,
+  changedConfigFields,
   computeCredentialEpoch,
+  configFieldDigests,
   configFingerprint,
   credentialEpochMismatch,
   credentialEpochValid,
   mountCredentialsExpired,
+  sandboxCredentialsRotated,
   expectedNextHistoryFingerprint,
   historyFingerprint,
   poolKeyFor,
@@ -22,8 +41,10 @@ import {
   resolvesToLocalProvider,
   tailIsFreshUserMessage,
   type CredentialEpoch,
+  CredentialMaterial,
 } from "../../src/engines/sandbox_agent/session-identity.ts";
 import { SessionPool } from "../../src/engines/sandbox_agent/session-pool.ts";
+import { TurnApprovalRows } from "../../src/sessions/interactions.ts";
 
 describe("resolvesToLocalProvider (local/remote gate)", () => {
   it("is true when the request explicitly asks for local", () => {
@@ -45,13 +66,23 @@ describe("resolvesToLocalProvider (local/remote gate)", () => {
   });
 });
 
-// A fake environment: only `destroy` matters to the pool; we count destroys. Idempotent like
-// the real engine `destroy()` closure (the pool's contract): a second call is a no-op.
-function fakeEnv() {
+// A fake environment: `destroy` and `appliedState` are what the pool touches. Destroys are
+// counted. `teardown` is idempotent like the real engine `destroy()` closure (the pool's
+// contract): a second call is a no-op.
+//
+// The environment now OWNS its applied configuration (lifecycle migration, step 2), so the fake
+// carries a real `AppliedState`. The pool reads `configFingerprint` through it and no test can
+// hand the pool a fingerprint of its own.
+function fakeEnv(configFp = "cfg") {
   const state = { destroyed: 0, reasons: [] as string[] };
+  const applied = new AppliedState(configFp, FAKE_FACETS, {});
   let done = false;
   return {
     state,
+    get appliedState() {
+      return applied.appliedState;
+    },
+    commitApplied: (result: AppliedCommit) => applied.commitApplied(result),
     teardown: async (reason: string) => {
       if (done) return;
       done = true;
@@ -61,14 +92,16 @@ function fakeEnv() {
   };
 }
 
-const epoch: CredentialEpoch = { secretsHash: "h" };
+const epoch: CredentialEpoch = {
+  secrets: new CredentialMaterial("h"),
+  direct: new CredentialMaterial("d"),
+};
 
 function parkInput(key: string, env = fakeEnv()) {
   return {
     input: {
       key,
       environment: env,
-      configFingerprint: "cfg",
       historyFingerprint: "hist",
       credentialEpoch: epoch,
       teardown: env.teardown,
@@ -78,6 +111,12 @@ function parkInput(key: string, env = fakeEnv()) {
 }
 
 describe("approvalDecisionForToolCall", () => {
+  const gate = (toolCallId = "tc-1", interactionToken = "tok-1") => ({
+    toolCallId,
+    interactionToken,
+    toolName: "commit",
+    args: {},
+  });
   const req = (content: unknown[]): AgentRunRequest => ({
     messages: [
       { role: "user", content: "do X" },
@@ -90,31 +129,99 @@ describe("approvalDecisionForToolCall", () => {
       { role: "user", content: content as never },
     ],
   });
+  // The person's answer as the API stored it on the gate's row.
+  const answered = (approved: boolean) =>
+    new TurnApprovalRows(
+      [
+        {
+          token: "tok-1",
+          kind: "user_approval",
+          status: "responded",
+          data: {
+            request: { tool: "commit", args: {} },
+            resolution: { approved },
+          },
+        },
+      ],
+      async () => true,
+    );
 
-  it("returns allow for an {approved:true} envelope matching the gate's toolCallId", () => {
+  it("returns allow for an {approved:true} envelope the gate's row backs", () => {
     const request = req([
       { type: "text", text: "ok" },
-      { type: "tool_result", toolCallId: "tc-1", output: { approved: true } },
+      {
+        type: "tool_result",
+        toolCallId: "tc-1",
+        output: { approved: true, interactionToken: "tok-1" },
+      },
     ]);
-    assert.equal(approvalDecisionForToolCall(request, "tc-1"), "allow");
+    assert.equal(
+      approvalDecisionForToolCall(request, gate(), answered(true)),
+      "allow",
+    );
   });
 
-  it("returns deny for an {approved:false} envelope", () => {
+  it("returns deny for an {approved:false} envelope the gate's row backs", () => {
     const request = req([
-      { type: "tool_result", toolCallId: "tc-1", output: { approved: false } },
+      {
+        type: "tool_result",
+        toolCallId: "tc-1",
+        output: { approved: false, interactionToken: "tok-1" },
+      },
     ]);
-    assert.equal(approvalDecisionForToolCall(request, "tc-1"), "deny");
+    assert.equal(
+      approvalDecisionForToolCall(request, gate(), answered(false)),
+      "deny",
+    );
+  });
+
+  it("returns undefined for an envelope no stored row backs", () => {
+    const withToken = req([
+      {
+        type: "tool_result",
+        toolCallId: "tc-1",
+        output: { approved: true, interactionToken: "tok-1" },
+      },
+    ]);
+    // The row is pending: nobody answered the card.
+    assert.equal(
+      approvalDecisionForToolCall(withToken, gate(), TurnApprovalRows.empty()),
+      undefined,
+    );
+    // The envelope carries no token at all.
+    const bare = req([
+      { type: "tool_result", toolCallId: "tc-1", output: { approved: true } },
+    ]);
+    assert.equal(
+      approvalDecisionForToolCall(bare, gate(), answered(true)),
+      undefined,
+    );
+    // The envelope flips the verdict the person stored.
+    assert.equal(
+      approvalDecisionForToolCall(withToken, gate(), answered(false)),
+      undefined,
+    );
   });
 
   it("returns undefined for a different toolCallId or a non-approval tool_result", () => {
     const other = req([
-      { type: "tool_result", toolCallId: "tc-1", output: { approved: true } },
+      {
+        type: "tool_result",
+        toolCallId: "tc-1",
+        output: { approved: true, interactionToken: "tok-1" },
+      },
     ]);
-    assert.equal(approvalDecisionForToolCall(other, "tc-OTHER"), undefined);
+    assert.equal(
+      approvalDecisionForToolCall(other, gate("tc-OTHER"), answered(true)),
+      undefined,
+    );
     const plain = req([
       { type: "tool_result", toolCallId: "tc-1", output: "browser result" },
     ]);
-    assert.equal(approvalDecisionForToolCall(plain, "tc-1"), undefined);
+    assert.equal(
+      approvalDecisionForToolCall(plain, gate(), answered(true)),
+      undefined,
+    );
   });
 
   it("returns undefined when the tail is a fresh user message (no approval)", () => {
@@ -124,7 +231,10 @@ describe("approvalDecisionForToolCall", () => {
         { role: "user", content: "changed my mind" },
       ],
     };
-    assert.equal(approvalDecisionForToolCall(request, "tc-1"), undefined);
+    assert.equal(
+      approvalDecisionForToolCall(request, gate(), answered(true)),
+      undefined,
+    );
   });
 });
 
@@ -133,6 +243,7 @@ describe("readKeepaliveConfig", () => {
     "AGENTA_RUNNER_SESSION_KEEPALIVE",
     "AGENTA_RUNNER_SESSION_TTL_MS",
     "AGENTA_RUNNER_SESSION_APPROVAL_TTL_MS",
+    "AGENTA_RUNNER_SESSION_STOPPED_TTL_MS",
     "AGENTA_RUNNER_SESSION_POOL_MAX",
     "AGENTA_RUNNER_DAYTONA_SESSION_IDLE_TTL_MS",
     "AGENTA_RUNNER_DAYTONA_SESSION_MAX_WARM",
@@ -151,13 +262,25 @@ describe("readKeepaliveConfig", () => {
     }
   });
 
-  it("defaults: on, 60s idle, 5m approval, cap 8", () => {
+  it("defaults: on, 60s idle, 10m approval and stopped, cap 8", () => {
+    // Both human-response windows last 10 minutes so the next action warm-resumes instead of
+    // cold-replaying (mobile approvals plan §4b-4 and Mahmoud's 2026-09-05 Stop decision).
     assert.deepEqual(readKeepaliveConfig("local"), {
       enabled: true,
       ttlMs: 60_000,
-      approvalTtlMs: 300_000,
+      approvalTtlMs: 600_000,
+      stoppedTtlMs: 600_000,
       poolMax: 8,
     });
+  });
+
+  it("approval TTL stays env-overridable, with invalid values falling back", () => {
+    process.env.AGENTA_RUNNER_SESSION_APPROVAL_TTL_MS = "300000";
+    assert.equal(readKeepaliveConfig("local").approvalTtlMs, 300_000);
+    process.env.AGENTA_RUNNER_SESSION_APPROVAL_TTL_MS = "0";
+    assert.equal(readKeepaliveConfig("local").approvalTtlMs, 600_000);
+    process.env.AGENTA_RUNNER_SESSION_APPROVAL_TTL_MS = "nope";
+    assert.equal(readKeepaliveConfig("local").approvalTtlMs, 600_000);
   });
 
   it("reads truthy spellings for the flag and positive ints for the numbers", () => {
@@ -185,6 +308,8 @@ describe("readKeepaliveConfig", () => {
     assert.deepEqual(readKeepaliveConfig("daytona"), {
       enabled: true,
       ttlMs: 120_000,
+      // The stopped sandbox remains billed for this ten-minute human-response window.
+      stoppedTtlMs: 600_000,
       approvalTtlMs: 120_000,
       poolMax: 20,
     });
@@ -195,6 +320,7 @@ describe("readKeepaliveConfig", () => {
       enabled: false,
       ttlMs: 0,
       approvalTtlMs: 0,
+      stoppedTtlMs: 600_000,
       poolMax: 20,
     });
     process.env.AGENTA_RUNNER_DAYTONA_SESSION_IDLE_TTL_MS = "45000";
@@ -202,6 +328,7 @@ describe("readKeepaliveConfig", () => {
       enabled: true,
       ttlMs: 45_000,
       approvalTtlMs: 45_000,
+      stoppedTtlMs: 600_000,
       poolMax: 20,
     });
     process.env.AGENTA_RUNNER_DAYTONA_SESSION_MAX_WARM = "7";
@@ -216,13 +343,126 @@ describe("configFingerprint", () => {
     messages: [{ role: "user", content: "hi" }],
   };
 
-  it("ignores per-turn volatiles (messages, turnId, telemetry, secrets)", () => {
+  it("names the changed fields on a config mismatch, values never", () => {
+    // The `mismatch (config)` eviction line logs WHICH fields differ; each side is a digest
+    // map, so no config value can reach a log through this path.
+    const before = configFieldDigests(base);
+    const after = configFieldDigests({
+      ...base,
+      permissions: { default: "deny" },
+      mcpServers: [{ name: "gh" }],
+    } as unknown as AgentRunRequest);
+    assert.deepEqual(changedConfigFields(after, before), [
+      "mcpServers",
+      "permissions",
+    ]);
+    assert.deepEqual(changedConfigFields(after, undefined), []);
+    for (const digest of Object.values(after)) {
+      assert.match(digest, /^[0-9a-f]{64}$/);
+    }
+  });
+
+  it("evicts when the agent artifact changes, and ignores the rest of runContext", () => {
+    // Audit finding 4: the artifact id selects the agent mount, which is baked at acquire —
+    // a warm sandbox must never serve a session whose storage folder changed. Every other
+    // runContext field is per-turn metadata and must never evict (the step-1 rule).
+    const withContext = (runContext: unknown): AgentRunRequest =>
+      ({ ...base, runContext }) as AgentRunRequest;
+    const artifactA = withContext({ workflow: { artifact: { id: "art-a" } } });
+    assert.notEqual(
+      configFingerprint(artifactA),
+      configFingerprint(
+        withContext({ workflow: { artifact: { id: "art-b" } } }),
+      ),
+      "a changed artifact id must evict",
+    );
+    assert.notEqual(
+      configFingerprint(base),
+      configFingerprint(artifactA),
+      "absent-to-present must evict too (the mount appears)",
+    );
+    assert.equal(
+      configFingerprint(artifactA),
+      configFingerprint(
+        withContext({
+          workflow: {
+            artifact: { id: "art-a" },
+            revision: { id: "rev-9" },
+            variant: { id: "var-9" },
+          },
+          trace: { trace_id: "xyz" },
+        }),
+      ),
+      "revision/variant/trace identity stays per-turn metadata",
+    );
+  });
+
+  it("excludes platform instructions, so generated guidance never evicts", () => {
+    // Platform text refreshes at environment build. Hashing it would cold every warm session on
+    // each generated guidance change, restoring the exact cost the separate field removed.
     const a = configFingerprint(base);
+    const b = configFingerprint({
+      ...base,
+      platformInstructions:
+        "For instance, some of the integrations you have: github, slack.",
+    });
+    const c = configFingerprint({
+      ...base,
+      platformInstructions:
+        "For instance, some of the integrations you have: github.",
+    });
+    assert.equal(a, b);
+    assert.equal(b, c);
+  });
+
+  it("excludes turn context, so naming a session never evicts", () => {
+    const a = configFingerprint(base);
+    const unnamed = configFingerprint({
+      ...base,
+      turnContext: "This session has no name yet.",
+    });
+    const named = configFingerprint({
+      ...base,
+      turnContext: 'This session is named "Q3 notes".',
+    });
+    assert.equal(a, unnamed);
+    assert.equal(unnamed, named);
+  });
+
+  it("ignores per-turn volatiles and credential values", () => {
+    const a = configFingerprint({
+      ...base,
+      modelConnection: {
+        provider: "anthropic",
+        deployment: "direct",
+        endpoint: { baseUrl: "https://api.anthropic.com" },
+        credentialMode: "env",
+        credentials: [
+          {
+            binding: { kind: "environment", name: "ANTHROPIC_API_KEY" },
+            value: "original",
+            usage: "opaque_http",
+          },
+        ],
+      },
+    });
     const b = configFingerprint({
       ...base,
       messages: [{ role: "user", content: "totally different" }],
       turnId: "t-2",
-      secrets: { ANTHROPIC_API_KEY: "sekret" },
+      modelConnection: {
+        provider: "anthropic",
+        deployment: "direct",
+        endpoint: { baseUrl: "https://api.anthropic.com" },
+        credentialMode: "env",
+        credentials: [
+          {
+            binding: { kind: "environment", name: "ANTHROPIC_API_KEY" },
+            value: "sekret",
+            usage: "opaque_http",
+          },
+        ],
+      },
       telemetry: {
         exporters: { otlp: { headers: { authorization: "Bearer x" } } },
       },
@@ -232,6 +472,33 @@ describe("configFingerprint", () => {
       a,
       b,
       "config fingerprint is stable across per-turn volatiles",
+    );
+  });
+
+  it("ignores MCP credential values while retaining their binding contract", () => {
+    const withMcp = (value: string): AgentRunRequest => ({
+      ...base,
+      mcpServers: [
+        {
+          name: "linear",
+          connection: {
+            type: "http",
+            url: "https://mcp.linear.app/sse",
+            credentials: [
+              {
+                binding: { kind: "header", name: "Authorization" },
+                value,
+                usage: "opaque_http",
+              },
+            ],
+          },
+          policy: { tools: { mode: "all" } },
+        },
+      ],
+    });
+    assert.equal(
+      configFingerprint(withMcp("secret-a")),
+      configFingerprint(withMcp("secret-b")),
     );
   });
 
@@ -250,8 +517,11 @@ describe("configFingerprint", () => {
     );
   });
 
-  it("changes when resolved model capabilities change", () => {
-    assert.notEqual(
+  it("ignores resolved model capabilities (per-turn data that rides with the model)", () => {
+    // Reversed 2026-08-30 (cold/warm audit finding 2): the modalities are read per turn by the
+    // attachment chain and change WITH the model, so hashing them refused the live setModel
+    // route on every cross-modality switch and rebuilt the sandbox for nothing.
+    assert.equal(
       configFingerprint(base),
       configFingerprint({
         ...base,
@@ -287,12 +557,16 @@ describe("configFingerprint", () => {
   // model, or endpoint must cold-start rather than reuse a mismatched live session. No new
   // fingerprint field is needed — these already ride configFingerprint.
   it("changes when the connection changes (custom provider identity)", () => {
-    const withConn = {
+    const withConn: AgentRunRequest = {
       ...base,
-      provider: "openai",
-      deployment: "custom",
       connection: { mode: "agenta", slug: "ollama-a" },
-      endpoint: { baseUrl: "https://a.test/v1" },
+      modelConnection: {
+        provider: "openai",
+        deployment: "custom",
+        endpoint: { baseUrl: "https://a.test/v1" },
+        credentialMode: "none",
+        credentials: [],
+      },
     };
     assert.notEqual(
       configFingerprint(withConn),
@@ -304,17 +578,25 @@ describe("configFingerprint", () => {
   });
 
   it("changes when the endpoint base URL changes", () => {
-    const withEndpoint = {
+    const withEndpoint: AgentRunRequest = {
       ...base,
-      deployment: "custom",
       connection: { mode: "agenta", slug: "ollama-a" },
-      endpoint: { baseUrl: "https://a.test/v1" },
+      modelConnection: {
+        provider: "openai",
+        deployment: "custom",
+        endpoint: { baseUrl: "https://a.test/v1" },
+        credentialMode: "none",
+        credentials: [],
+      },
     };
     assert.notEqual(
       configFingerprint(withEndpoint),
       configFingerprint({
         ...withEndpoint,
-        endpoint: { baseUrl: "https://b.test/v1" },
+        modelConnection: {
+          ...withEndpoint.modelConnection!,
+          endpoint: { baseUrl: "https://b.test/v1" },
+        },
       }),
     );
   });
@@ -358,8 +640,12 @@ describe("historyFingerprint (pruned-array contract)", () => {
       content: [{ type: "attachment", attachmentId }],
     });
     assert.notEqual(
-      historyFingerprint([withAttachment("019a52c2-14c0-7c14-b874-2f5798f9cd21")]),
-      historyFingerprint([withAttachment("019a52c2-14c0-7c14-b874-2f5798f9cd22")]),
+      historyFingerprint([
+        withAttachment("019a52c2-14c0-7c14-b874-2f5798f9cd21"),
+      ]),
+      historyFingerprint([
+        withAttachment("019a52c2-14c0-7c14-b874-2f5798f9cd22"),
+      ]),
     );
   });
 
@@ -541,24 +827,79 @@ describe("tailIsFreshUserMessage", () => {
 });
 
 describe("credential epoch", () => {
+  it("never surfaces the credential values, however it is turned into text", () => {
+    // The epoch holds the real values so it can compare them, so the one thing that must be
+    // impossible is a value reaching a log line. Every route from an object to a string is
+    // pinned here, because a future refactor that drops one of these overrides would leak
+    // silently: the code would still work and the key would appear in stderr.
+    const epoch = computeCredentialEpoch({
+      modelConnection: {
+        provider: "openai",
+        deployment: "direct",
+        endpoint: { baseUrl: "https://api.openai.com/v1" },
+        credentialMode: "env",
+        credentials: [
+          {
+            binding: { kind: "environment", name: "OPENAI_API_KEY" },
+            value: "sk-should-never-be-printed",
+            usage: "opaque_http",
+          },
+        ],
+      },
+    });
+
+    const renderings = [
+      String(epoch.secrets),
+      `${epoch.secrets}`,
+      JSON.stringify(epoch),
+      inspect(epoch, { depth: null }),
+      inspect(epoch.secrets),
+    ];
+    for (const rendering of renderings) {
+      assert.equal(
+        rendering.includes("sk-should-never-be-printed"),
+        false,
+        `leaked the credential value through: ${rendering}`,
+      );
+    }
+  });
+
+  // A typed model connection whose one credential carries `value` under env var `name`.
+  const modelConnection = (
+    value: string,
+    name = "A",
+  ): AgentRunRequest["modelConnection"] => ({
+    provider: "test",
+    deployment: "custom",
+    endpoint: { baseUrl: "https://model.example" },
+    credentialMode: "env",
+    credentials: [
+      {
+        binding: { kind: "environment", name },
+        value,
+        usage: "opaque_http",
+      },
+    ],
+  });
+
   it("same secrets hash equal; a changed secret value differs", () => {
     const a = computeCredentialEpoch({
-      secrets: { A: "1" },
+      modelConnection: modelConnection("1"),
       toolCallback: { endpoint: "e", authorization: "z" },
     });
     const b = computeCredentialEpoch({
-      secrets: { A: "1" },
+      modelConnection: modelConnection("1"),
       toolCallback: { endpoint: "e", authorization: "z" },
     });
     const c = computeCredentialEpoch({
-      secrets: { A: "2" },
+      modelConnection: modelConnection("2"),
       toolCallback: { endpoint: "e", authorization: "z" },
     });
-    assert.equal(a.secretsHash, b.secretsHash);
-    assert.notEqual(
-      a.secretsHash,
-      c.secretsHash,
-      "a rotated same-slug secret changes the hash",
+    assert.equal(a.secrets.equals(b.secrets), true);
+    assert.equal(
+      a.secrets.equals(c.secrets),
+      false,
+      "a rotated same-slug secret changes the material",
     );
   });
 
@@ -567,36 +908,68 @@ describe("credential epoch", () => {
     // with the fresh key rather than reuse a warm session baked with the old one (design
     // Decision 7 — the credential epoch already covers this; no new key is needed).
     const parked = computeCredentialEpoch({
-      secrets: { OPENAI_API_KEY: "sk-old" },
+      modelConnection: modelConnection("sk-old", "OPENAI_API_KEY"),
     });
     const rotated = computeCredentialEpoch({
-      secrets: { OPENAI_API_KEY: "sk-new" },
+      modelConnection: modelConnection("sk-new", "OPENAI_API_KEY"),
     });
-    assert.notEqual(parked.secretsHash, rotated.secretsHash);
+    assert.equal(parked.secrets.equals(rotated.secrets), false);
+    assert.equal(sandboxCredentialsRotated(parked, rotated), true);
     assert.equal(credentialEpochValid(parked, rotated, Date.now()), false);
   });
 
-  it("a re-minted tool-callback bearer does NOT change the hash (per-turn material)", () => {
+  it("a re-minted tool-callback bearer does NOT change the material (per-turn)", () => {
     // The backend re-mints the callback bearer on its auth-cache cadence (~60s); the turn's
     // relay always uses the incoming bearer, so a warm continue must not evict over it.
     const parked = computeCredentialEpoch({
-      secrets: { A: "1" },
+      modelConnection: modelConnection("1"),
       toolCallback: { endpoint: "e", authorization: "bearer-old" },
     });
     const incoming = computeCredentialEpoch({
-      secrets: { A: "1" },
+      modelConnection: modelConnection("1"),
       toolCallback: { endpoint: "e", authorization: "bearer-new" },
     });
-    assert.equal(parked.secretsHash, incoming.secretsHash);
+    assert.equal(parked.secrets.equals(incoming.secrets), true);
+    assert.equal(sandboxCredentialsRotated(parked, incoming), false);
     assert.equal(credentialEpochMismatch(parked, incoming), undefined);
+  });
+
+  it("rotates the epoch when an MCP header credential changes", () => {
+    const withMcp = (value: string): AgentRunRequest => ({
+      mcpServers: [
+        {
+          name: "linear",
+          connection: {
+            type: "http",
+            url: "https://mcp.linear.app/sse",
+            credentials: [
+              {
+                binding: { kind: "header", name: "Authorization" },
+                value,
+                usage: "opaque_http",
+              },
+            ],
+          },
+          policy: { tools: { mode: "all" } },
+        },
+      ],
+    });
+    assert.equal(
+      computeCredentialEpoch(withMcp("secret-a")).secrets.equals(
+        computeCredentialEpoch(withMcp("secret-b")).secrets,
+      ),
+      false,
+    );
   });
 
   it("valid until the mount expiry elapses; invalid once expired", () => {
     const parked = {
-      ...computeCredentialEpoch({ secrets: { A: "1" } }),
+      ...computeCredentialEpoch({ modelConnection: modelConnection("1") }),
       mountExpiresAtMs: Date.parse("2026-01-01T00:00:10.000Z"),
     };
-    const incoming = computeCredentialEpoch({ secrets: { A: "1" } });
+    const incoming = computeCredentialEpoch({
+      modelConnection: modelConnection("1"),
+    });
     const before = Date.parse("2026-01-01T00:00:05.000Z");
     const after = Date.parse("2026-01-01T00:00:15.000Z");
     assert.equal(credentialEpochValid(parked, incoming, before), true);
@@ -608,18 +981,26 @@ describe("credential epoch", () => {
   });
 
   it("invalid when the secret material changed even if not expired", () => {
-    const parked = computeCredentialEpoch({ secrets: { A: "1" } });
-    const incoming = computeCredentialEpoch({ secrets: { A: "2" } });
+    const parked = computeCredentialEpoch({
+      modelConnection: modelConnection("1"),
+    });
+    const incoming = computeCredentialEpoch({
+      modelConnection: modelConnection("2"),
+    });
     assert.equal(credentialEpochValid(parked, incoming, Date.now()), false);
   });
 
   it("credentialEpochMismatch splits the reason: expired vs rotated vs none", () => {
     const parked = {
-      ...computeCredentialEpoch({ secrets: { A: "1" } }),
+      ...computeCredentialEpoch({ modelConnection: modelConnection("1") }),
       mountExpiresAtMs: Date.parse("2026-01-01T00:00:10.000Z"),
     };
-    const same = computeCredentialEpoch({ secrets: { A: "1" } });
-    const rotated = computeCredentialEpoch({ secrets: { A: "2" } });
+    const same = computeCredentialEpoch({
+      modelConnection: modelConnection("1"),
+    });
+    const rotated = computeCredentialEpoch({
+      modelConnection: modelConnection("2"),
+    });
     const before = Date.parse("2026-01-01T00:00:05.000Z");
     const after = Date.parse("2026-01-01T00:00:15.000Z");
     assert.equal(credentialEpochMismatch(parked, same, before), undefined);
@@ -640,7 +1021,7 @@ describe("credential epoch", () => {
 
   it("mountCredentialsExpired checks only the mount lifetime, ignoring the secret hash", () => {
     const parked = {
-      ...computeCredentialEpoch({ secrets: { A: "1" } }),
+      ...computeCredentialEpoch({ modelConnection: modelConnection("1") }),
       mountExpiresAtMs: Date.parse("2026-01-01T00:00:10.000Z"),
     };
     const before = Date.parse("2026-01-01T00:00:05.000Z");
@@ -648,7 +1029,9 @@ describe("credential epoch", () => {
     assert.equal(mountCredentialsExpired(parked, before), false);
     assert.equal(mountCredentialsExpired(parked, after), true);
     // No expiry recorded => never expired, regardless of the secret material.
-    const noExpiry = computeCredentialEpoch({ secrets: { A: "1" } });
+    const noExpiry = computeCredentialEpoch({
+      modelConnection: modelConnection("1"),
+    });
     assert.equal(mountCredentialsExpired(noExpiry, after), false);
   });
 });
@@ -661,7 +1044,7 @@ describe("poolKeyFor", () => {
         { sessionId: "s1", runContext: { project: { id: "rc-proj" } } },
         "mount-proj",
       ),
-      { key: "rc-proj:s1", source: "run-context" },
+      { key: "rc-proj:s1", projectId: "rc-proj", source: "run-context" },
     );
   });
   it("uses the run-context project scope even when there is no mount scope", () => {
@@ -670,21 +1053,24 @@ describe("poolKeyFor", () => {
         { sessionId: "s1", runContext: { project: { id: "rc-proj" } } },
         undefined,
       ),
-      { key: "rc-proj:s1", source: "run-context" },
+      { key: "rc-proj:s1", projectId: "rc-proj", source: "run-context" },
     );
   });
   it("falls back to the mount scope when the run context has no project", () => {
     assert.deepEqual(poolKeyFor({ sessionId: "s1" }, "mount-proj"), {
       key: "mount-proj:s1",
+      projectId: "mount-proj",
       source: "mount",
     });
+    // A session id may contain a colon; the project is carried, never parsed from the key.
+    assert.equal(poolKeyFor({ sessionId: "chat:42" }, "p")?.projectId, "p");
     // An empty/whitespace run-context id does not count as a scope: fall back to the mount.
     assert.deepEqual(
       poolKeyFor(
         { sessionId: "s1", runContext: { project: { id: "  " } } },
         "mount-proj",
       ),
-      { key: "mount-proj:s1", source: "mount" },
+      { key: "mount-proj:s1", projectId: "mount-proj", source: "mount" },
     );
   });
   it("is null when neither source yields a project scope (never park)", () => {
@@ -804,8 +1190,13 @@ describe("SessionPool", () => {
   it("strict capacity keeps a stopping seat and awaits teardown before inserting", async () => {
     let releaseTeardown: (() => void) | undefined;
     let teardownCompleted = false;
+    const stoppingApplied = new AppliedState("cfg", FAKE_FACETS, {});
     const stoppingEnv = {
       state: { destroyed: 0, reasons: [] as string[] },
+      get appliedState() {
+        return stoppingApplied.appliedState;
+      },
+      commitApplied: (r: AppliedCommit) => stoppingApplied.commitApplied(r),
       teardown: async (reason: string) => {
         await new Promise<void>((resolve) => {
           releaseTeardown = resolve;
@@ -873,8 +1264,13 @@ describe("SessionPool", () => {
 
   it("a strict stopping entry cannot be checked out or reparked over", async () => {
     let releaseTeardown: (() => void) | undefined;
+    const envApplied = new AppliedState("cfg", FAKE_FACETS, {});
     const environment = {
       state: { destroyed: 0, reasons: [] as string[] },
+      get appliedState() {
+        return envApplied.appliedState;
+      },
+      commitApplied: (r: AppliedCommit) => envApplied.commitApplied(r),
       teardown: async (_reason: string) =>
         new Promise<void>((resolve) => {
           releaseTeardown = resolve;
@@ -895,7 +1291,6 @@ describe("SessionPool", () => {
       await pool.repark(
         stopping,
         {
-          configFingerprint: "new",
           historyFingerprint: "new",
           credentialEpoch: epoch,
         },
@@ -916,8 +1311,13 @@ describe("SessionPool", () => {
   it("non-strict capacity still frees the seat before teardown completes", async () => {
     let releaseTeardown: (() => void) | undefined;
     let teardownCompleted = false;
+    const nonStrictApplied = new AppliedState("cfg", FAKE_FACETS, {});
     const environment = {
       state: { destroyed: 0, reasons: [] as string[] },
+      get appliedState() {
+        return nonStrictApplied.appliedState;
+      },
+      commitApplied: (r: AppliedCommit) => nonStrictApplied.commitApplied(r),
       teardown: async (reason: string) => {
         await new Promise<void>((resolve) => {
           releaseTeardown = resolve;
@@ -967,7 +1367,6 @@ describe("SessionPool", () => {
     const ok = await pool.repark(
       live,
       {
-        configFingerprint: "cfg2",
         historyFingerprint: "hist2",
         credentialEpoch: epoch,
       },
@@ -994,7 +1393,6 @@ describe("SessionPool", () => {
     const ok = await pool.repark(
       live,
       {
-        configFingerprint: "cfg2",
         historyFingerprint: "hist2",
         credentialEpoch: epoch,
       },
@@ -1021,7 +1419,6 @@ describe("SessionPool", () => {
     const ok = await pool.repark(
       live,
       {
-        configFingerprint: "cfg2",
         historyFingerprint: "hist2",
         credentialEpoch: epoch,
       },
@@ -1101,7 +1498,6 @@ describe("SessionPool", () => {
       await pool.repark(
         live,
         {
-          configFingerprint: "c2",
           historyFingerprint: "h2",
           credentialEpoch: epoch,
         },
@@ -1119,7 +1515,6 @@ describe("SessionPool", () => {
       await pool.repark(
         live2,
         {
-          configFingerprint: "c",
           historyFingerprint: "h",
           credentialEpoch: epoch,
         },
@@ -1196,8 +1591,13 @@ describe("SessionPool", () => {
     // A's destroy is gated: it does not resolve until we release it, standing in for a slow unmount.
     let releaseADestroy: (() => void) | undefined;
     const aState = { destroyed: 0, reasons: [] as string[] };
+    const aApplied = new AppliedState("cfg", FAKE_FACETS, {});
     const aEnv = {
       state: aState,
+      get appliedState() {
+        return aApplied.appliedState;
+      },
+      commitApplied: (r: AppliedCommit) => aApplied.commitApplied(r),
       teardown: async (reason: string) => {
         await new Promise<void>((resolve) => {
           releaseADestroy = resolve;

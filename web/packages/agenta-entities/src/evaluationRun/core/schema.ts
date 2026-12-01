@@ -20,19 +20,12 @@ import {auditFieldsSchema, timestampFieldsSchema} from "../../shared/utils/zodSc
 // ============================================================================
 
 export const evaluationRunStepTypeSchema = z.enum(["input", "invocation", "annotation"])
-export type EvaluationRunStepType = z.infer<typeof evaluationRunStepTypeSchema>
 
 export const evaluationRunStepOriginSchema = z.enum(["custom", "human", "auto"])
-export type EvaluationRunStepOrigin = z.infer<typeof evaluationRunStepOriginSchema>
 
-export const evaluationRunMappingKindSchema = z.enum([
-    "input",
-    "ground_truth",
-    "application",
-    "evaluator",
-    "annotation",
-])
-export type EvaluationRunMappingKind = z.infer<typeof evaluationRunMappingKindSchema>
+// The backend defines mapping kinds as a free-form string and may add values,
+// so the schema stays permissive.
+export const evaluationRunMappingKindSchema = z.string()
 
 // ============================================================================
 // SUB-SCHEMAS
@@ -42,8 +35,9 @@ export const evaluationRunStepInputSchema = z.object({
     key: z.string(),
 })
 
+// The API reference (`Reference`) may carry only a slug, so `id` is optional.
 export const evaluationRunStepReferenceSchema = z.object({
-    id: z.string(),
+    id: z.string().nullable().optional(),
     slug: z.string().nullable().optional(),
     version: z.coerce.number().nullable().optional(),
 })
@@ -81,7 +75,6 @@ export const evaluationRunDataSchema = z.object({
     repeats: z.number().nullable().optional(),
     mappings: z.array(evaluationRunDataMappingSchema).nullable().optional(),
 })
-export type EvaluationRunData = z.infer<typeof evaluationRunDataSchema>
 
 export const evaluationRunFlagsSchema = z.record(z.string(), z.unknown()).nullable().optional()
 export type EvaluationRunFlags = z.infer<typeof evaluationRunFlagsSchema>
@@ -109,7 +102,7 @@ export const evaluationRunSchema = z
         data: evaluationRunDataSchema.nullable().optional(),
 
         // Metadata
-        tags: z.array(z.string()).nullable().optional(),
+        tags: z.record(z.string(), z.unknown()).nullable().optional(),
         meta: z.record(z.string(), z.unknown()).nullable().optional(),
     })
     .merge(timestampFieldsSchema)
@@ -163,6 +156,11 @@ export const evaluationResultSchema = z.object({
     references: z.record(z.string(), z.unknown()).nullable().optional(),
     data: z.record(z.string(), z.unknown()).nullable().optional(),
     error: z.record(z.string(), z.unknown()).nullable().optional(),
+    /** Who wrote the result and when (ISO); an edit sets `updated_*` and keeps `created_*`. */
+    created_at: z.string().nullable().optional(),
+    updated_at: z.string().nullable().optional(),
+    created_by_id: z.string().nullable().optional(),
+    updated_by_id: z.string().nullable().optional(),
 })
 export type EvaluationResult = z.infer<typeof evaluationResultSchema>
 
@@ -204,7 +202,7 @@ export const evaluationMetricSchema = z
         // The actual values keyed by step_key → mapping path
         data: z.record(z.string(), z.unknown()).nullable().optional(),
         flags: z.record(z.string(), z.unknown()).nullable().optional(),
-        tags: z.array(z.string()).nullable().optional(),
+        tags: z.record(z.string(), z.unknown()).nullable().optional(),
         meta: z.record(z.string(), z.unknown()).nullable().optional(),
     })
     .merge(timestampFieldsSchema)

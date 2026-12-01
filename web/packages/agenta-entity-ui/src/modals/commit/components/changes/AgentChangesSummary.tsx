@@ -2,360 +2,42 @@
  * AgentChangesSummary
  *
  * Plain-language, section-grouped view of an agent workflow's commit changes.
- * Each change is a self-contained card (header + a real diff/rows surface) so nothing
- * bleeds onto the flat panel. Master → detail navigation inside a fixed frame: the summary
- * list, an edited-tool detail, a full-instructions diff, and the raw JSON diff all render
- * in the same scroll area so the modal never grows. Nothing inline grows unbounded.
+ * Master → detail navigation inside a fixed frame: the summary list, an edited-tool detail, a
+ * full-instructions diff, and the raw JSON diff all render in the same scroll area so the modal
+ * never grows. Nothing inline grows unbounded.
+ *
+ * The section list itself lives in `@agenta/entity-ui/changes` — a surface that only needs
+ * "what changed" renders that directly and keeps `DiffView` (and Lexical) out of its bundle.
+ * What stays here is what needs the editor or a detail stack: the JSON view and the drill-ins.
  */
 import {useMemo, useState} from "react"
 
-import type {ChangeItem, ChangeSection, ScalarChange} from "@agenta/entities/workflow/commitDiff"
-import {HeightCollapse} from "@agenta/ui/components"
-import {AdaptiveList} from "@agenta/ui/components/selection"
-import type {ExtendedDiffLine} from "@agenta/ui/diff"
-import {DiffView} from "@agenta/ui/editor"
-import {cn, textColors} from "@agenta/ui/styles"
+import {DiffView} from "@agenta/editor/editor"
+import type {ChangeSection} from "@agenta/entities/workflow/commitDiff"
+import {useT} from "@agenta/i18n"
+import changesSummaryCatalog from "@agenta/i18n/catalogs/entityUi.changesSummary"
+import {cn} from "@agenta/ui/styles"
+import {ArrowLeft, Code, PencilSimple} from "@phosphor-icons/react"
+
 import {
-    ArrowLeft,
-    ArrowRight,
-    CaretDown,
-    CaretRight,
-    ChatText,
-    Code,
-    Cpu,
-    DotsThree,
-    Minus,
-    PencilSimple,
-    PlugsConnected,
-    Plus,
-    Sparkle,
-    SlidersHorizontal,
-    Wrench,
-} from "@phosphor-icons/react"
-import {Tag, Typography} from "antd"
+    CARD,
+    ChangeSections,
+    DetailCard,
+    HunkRows,
+    LINK_BTN,
+    SECTION_ICON,
+    StatusTags,
+    kindIcon,
+    kindStyle,
+} from "@agenta/entity-ui/changes"
 
-const {Text} = Typography
-
-const INLINE_TEXT_DIFF_LINES = 6
-const SUBGROUP_VISIBLE = 5
-const VIRTUALIZE_AT = 50
-
-const ADD_BG = "color-mix(in srgb, var(--ag-colorSuccess) 13%, transparent)"
-const DEL_BG = "color-mix(in srgb, var(--ag-colorError) 13%, transparent)"
-
-// One subtle surface for the whole card; header inherits it, the diff tints + open divider
-// carry the structure. Avoids stacking two lightening fills (no "darker body" token in dark mode).
-const CARD =
-    "overflow-hidden rounded-[10px] border border-[var(--ag-colorBorderSecondary)] bg-[var(--ag-colorFillTertiary)]"
-const LINK_BTN = cn(
-    "inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 transition-colors",
-    textColors.secondary,
-    "hover:text-[var(--ag-colorText)]",
-)
+import {isSectionOpen} from "./sectionOpenState"
 
 type View =
     | {kind: "summary"}
     | {kind: "json"}
     | {kind: "instructions"; sectionId: string}
     | {kind: "tool"; sectionId: string; itemId: string}
-
-const SECTION_ICON: Record<ChangeSection["id"], React.ReactNode> = {
-    tools: <Wrench />,
-    instructions: <ChatText />,
-    model: <Cpu />,
-    mcps: <PlugsConnected />,
-    skills: <Sparkle />,
-    params: <SlidersHorizontal />,
-}
-
-const KIND_COLOR: Record<string, string> = {
-    added: "green",
-    removed: "red",
-    edited: "gold",
-    changed: "gold",
-}
-
-const kindIcon = (kind: string) => {
-    if (kind === "added") return <Plus />
-    if (kind === "removed") return <Minus />
-    return <PencilSimple />
-}
-
-const kindStyle = (kind: string) => {
-    if (kind === "added") return {color: "var(--ag-colorSuccess)"}
-    if (kind === "removed") return {color: "var(--ag-colorError)"}
-    return {color: "var(--ag-colorWarning)"}
-}
-
-function StatusTags({tags, small}: {tags: ChangeSection["tags"]; small?: boolean}) {
-    return (
-        <>
-            {tags.map((t, i) => (
-                <Tag
-                    key={i}
-                    color={KIND_COLOR[t.kind]}
-                    bordered={false}
-                    className={cn(
-                        "!m-0 rounded-full",
-                        small ? "!px-1.5 !text-[10px] !leading-[18px]" : "!px-2 !text-[10.5px]",
-                    )}
-                >
-                    {t.label}
-                </Tag>
-            ))}
-        </>
-    )
-}
-
-/** Diff surface — tinted +/- rows with a sign gutter; long lines wrap. */
-function HunkRows({hunks, limit}: {hunks: ExtendedDiffLine[]; limit?: number}) {
-    const shown = limit ? hunks.slice(0, limit) : hunks
-    return (
-        <div className="py-2 font-mono text-[11.5px] leading-[1.8]">
-            {shown.map((line, i) => {
-                if (line.type === "fold") {
-                    return (
-                        <div key={i} className={cn("px-3.5 italic", textColors.tertiary)}>
-                            {line.content}
-                        </div>
-                    )
-                }
-                const isAdd = line.type === "added"
-                const isDel = line.type === "removed"
-                const style = isAdd
-                    ? {
-                          background: ADD_BG,
-                          boxShadow: "inset 2px 0 0 var(--ag-colorSuccess)",
-                          color: "var(--ag-colorSuccess)",
-                      }
-                    : isDel
-                      ? {
-                            background: DEL_BG,
-                            boxShadow: "inset 2px 0 0 var(--ag-colorError)",
-                            color: "var(--ag-colorError)",
-                        }
-                      : undefined
-                return (
-                    <div
-                        key={i}
-                        className={cn(
-                            "flex px-3.5",
-                            line.type === "context" && textColors.tertiary,
-                        )}
-                        style={style}
-                    >
-                        <span className="w-3.5 shrink-0 opacity-70">
-                            {isAdd ? "+" : isDel ? "−" : " "}
-                        </span>
-                        <span className="whitespace-pre-wrap break-words">{line.content}</span>
-                    </div>
-                )
-            })}
-        </div>
-    )
-}
-
-function ItemRow({it, onOpenTool}: {it: ChangeItem; onOpenTool?: (itemId: string) => void}) {
-    const clickable = it.kind === "edited" && !!onOpenTool
-    return (
-        <div
-            className={cn(
-                "flex items-center gap-2.5 px-3.5 py-1.5",
-                clickable && "cursor-pointer hover:bg-[var(--ag-colorFillQuaternary)]",
-            )}
-            onClick={clickable ? () => onOpenTool?.(it.id) : undefined}
-        >
-            <span style={kindStyle(it.kind)} className="flex w-4 shrink-0 justify-center">
-                {kindIcon(it.kind)}
-            </span>
-            <span className="min-w-0 flex-1 truncate text-xs">
-                {it.label}
-                {it.detail ? (
-                    <span className={cn("ml-1", textColors.tertiary)}>· {it.detail}</span>
-                ) : null}
-            </span>
-            {clickable ? <CaretRight className={textColors.tertiary} /> : null}
-        </div>
-    )
-}
-
-/** A capped list with "Show N more"; virtualizes only when a huge group is fully expanded. */
-function CappedItems({
-    items,
-    onOpenTool,
-}: {
-    items: ChangeItem[]
-    onOpenTool?: (itemId: string) => void
-}) {
-    const [expanded, setExpanded] = useState(false)
-
-    if (expanded && items.length > VIRTUALIZE_AT) {
-        return (
-            <AdaptiveList
-                items={items}
-                maxHeight={320}
-                estimateSize={30}
-                getItemKey={(it) => it.id}
-                renderItem={(it) => <ItemRow it={it} onOpenTool={onOpenTool} />}
-            />
-        )
-    }
-
-    const visible = expanded ? items : items.slice(0, SUBGROUP_VISIBLE)
-    const hidden = items.length - visible.length
-    return (
-        <div className="py-1">
-            {visible.map((it) => (
-                <ItemRow key={it.id} it={it} onOpenTool={onOpenTool} />
-            ))}
-            {hidden > 0 ? (
-                <button
-                    type="button"
-                    className={cn("px-3.5 py-1.5 text-[11.5px]", LINK_BTN)}
-                    onClick={() => setExpanded(true)}
-                >
-                    <DotsThree />
-                    Show {hidden} more
-                </button>
-            ) : null}
-        </div>
-    )
-}
-
-function ScalarRows({changes}: {changes: ScalarChange[]}) {
-    return (
-        <div className="py-1">
-            {changes.map((c) => (
-                <div
-                    key={c.key}
-                    className="flex items-center gap-2 px-3.5 py-1.5 font-mono text-[11.5px]"
-                >
-                    <span className={textColors.secondary}>{c.key}</span>
-                    <span style={{color: "var(--ag-colorError)"}}>{c.before ?? "—"}</span>
-                    <ArrowRight className={textColors.tertiary} />
-                    <span style={{color: "var(--ag-colorSuccess)"}}>{c.after ?? "—"}</span>
-                </div>
-            ))}
-        </div>
-    )
-}
-
-/** Detail-view card with a sticky header that collapses back to the summary on click.
- * Split frame, not CARD: CARD's overflow-hidden clips sticky positioning. */
-function DetailCard({
-    head,
-    onCollapse,
-    small,
-    children,
-}: {
-    head: React.ReactNode
-    onCollapse: () => void
-    small?: boolean
-    children: React.ReactNode
-}) {
-    return (
-        <div>
-            {/* Solid underlay so scrolled rows don't ghost through the translucent fill. */}
-            <div className="sticky top-0 z-[1] rounded-t-[10px] bg-[var(--ag-colorBgContainer)]">
-                <div
-                    className={cn(
-                        "flex cursor-pointer items-center rounded-t-[10px] border border-solid border-[var(--ag-colorBorderSecondary)] bg-[var(--ag-colorFillTertiary)] transition-colors",
-                        small ? "gap-2 px-2.5 py-1.5" : "gap-2.5 px-3 py-2.5",
-                    )}
-                    onClick={onCollapse}
-                >
-                    {head}
-                    <span className={textColors.tertiary}>
-                        <CaretDown />
-                    </span>
-                </div>
-            </div>
-            <div className="overflow-hidden rounded-b-[10px] border border-t-0 border-solid border-[var(--ag-colorBorderSecondary)] bg-[var(--ag-colorFillTertiary)]">
-                {children}
-            </div>
-        </div>
-    )
-}
-
-function SectionCard({
-    section,
-    items,
-    open,
-    onToggle,
-    onOpenInstructions,
-    onOpenTool,
-    small,
-}: {
-    section: ChangeSection
-    items?: ChangeItem[]
-    open: boolean
-    onToggle: () => void
-    onOpenInstructions: () => void
-    onOpenTool: (itemId: string) => void
-    small?: boolean
-}) {
-    const toolItems = items ?? section.items
-    // Split frame per DetailCard; each header sticks only within its own card wrapper.
-    return (
-        <div className={cn(small ? "mb-1.5" : "mb-2.5")}>
-            <div
-                className={cn(
-                    "sticky top-0 z-[1] bg-[var(--ag-colorBgContainer)]",
-                    open ? "rounded-t-[10px]" : "rounded-[10px]",
-                )}
-            >
-                <div
-                    className={cn(
-                        "flex cursor-pointer items-center border border-solid border-[var(--ag-colorBorderSecondary)] bg-[var(--ag-colorFillTertiary)] transition-colors hover:bg-[var(--ag-colorFillTertiary)]",
-                        open ? "rounded-t-[10px]" : "rounded-[10px]",
-                        small ? "gap-2 px-2.5 py-1.5" : "gap-2.5 px-3 py-2.5",
-                    )}
-                    onClick={onToggle}
-                >
-                    <span className={cn("w-[18px] text-center", textColors.secondary)}>
-                        {SECTION_ICON[section.id]}
-                    </span>
-                    <span className={cn("flex-1", small ? "text-xs" : "text-[13px]")}>
-                        {section.title}
-                    </span>
-                    <StatusTags tags={section.tags} small={small} />
-                    <span className={textColors.tertiary}>
-                        {open ? <CaretDown /> : <CaretRight />}
-                    </span>
-                </div>
-            </div>
-            <HeightCollapse open={open}>
-                <div className="overflow-hidden rounded-b-[10px] border border-t-0 border-solid border-[var(--ag-colorBorderSecondary)] bg-[var(--ag-colorFillTertiary)]">
-                    {section.id === "tools" && toolItems ? (
-                        <CappedItems items={toolItems} onOpenTool={onOpenTool} />
-                    ) : null}
-                    {section.scalarChanges ? <ScalarRows changes={section.scalarChanges} /> : null}
-                    {section.textDiff ? (
-                        <>
-                            <HunkRows
-                                hunks={section.textDiff.hunks}
-                                limit={INLINE_TEXT_DIFF_LINES}
-                            />
-                            <div className="flex items-center border-t border-[var(--ag-colorBorderSecondary)] px-3.5 py-2">
-                                <button
-                                    type="button"
-                                    className={cn("text-[11.5px]", LINK_BTN)}
-                                    onClick={onOpenInstructions}
-                                >
-                                    <ArrowRight />
-                                    View full diff
-                                    {section.textDiff.added + section.textDiff.removed > 2
-                                        ? ` · ${section.textDiff.added + section.textDiff.removed} lines`
-                                        : ""}
-                                </button>
-                            </div>
-                        </>
-                    ) : null}
-                </div>
-            </HeightCollapse>
-        </div>
-    )
-}
 
 export interface AgentChangesSummaryProps {
     sections: ChangeSection[]
@@ -367,6 +49,12 @@ export interface AgentChangesSummaryProps {
     compact?: boolean
     /** Accordion density: "small" tightens section-card paddings, titles, and tags. */
     size?: "default" | "small"
+    /**
+     * Start every section expanded. Opt-in for hosts whose whole job is showing the change (the
+     * agent approval card), so the diff needs no click. The commit modal leaves it off: there the
+     * summary is a list you drill into, and opening everything buries it.
+     */
+    defaultOpen?: boolean
 }
 
 export default function AgentChangesSummary({
@@ -376,23 +64,27 @@ export default function AgentChangesSummary({
     language = "json",
     compact = false,
     size = "default",
+    defaultOpen = false,
 }: AgentChangesSummaryProps) {
+    const t = useT(changesSummaryCatalog)
     const [view, setView] = useState<View>({kind: "summary"})
-    // Sections are collapsed by default; the user expands what they want to inspect.
-    const [openIds, setOpenIds] = useState<Set<string>>(() => new Set())
+    // Only what the user explicitly toggled; `defaultOpen` decides the rest (see isSectionOpen).
+    const [openOverrides, setOpenOverrides] = useState<Record<string, boolean>>({})
     const totalChanges = useMemo(
         () => sections.reduce((sum, s) => sum + s.totalCount, 0),
         [sections],
     )
 
-    const isOpen = (id: string) => openIds.has(id)
+    // ChangeSections takes a resolved map; `defaultOpen` is a policy, so resolve it per section.
+    const openState = useMemo(
+        () =>
+            Object.fromEntries(
+                sections.map((s) => [s.id, isSectionOpen(openOverrides, s.id, defaultOpen)]),
+            ),
+        [sections, openOverrides, defaultOpen],
+    )
     const toggleSection = (id: string) =>
-        setOpenIds((prev) => {
-            const next = new Set(prev)
-            if (next.has(id)) next.delete(id)
-            else next.add(id)
-            return next
-        })
+        setOpenOverrides((prev) => ({...prev, [id]: !isSectionOpen(prev, id, defaultOpen)}))
 
     const activeSection =
         "sectionId" in view ? sections.find((s) => s.id === view.sectionId) : undefined
@@ -406,11 +98,7 @@ export default function AgentChangesSummary({
     // so it lands fully folded (the "← Changes" back button keeps the open state instead).
     const collapseDetail = () => {
         if ("sectionId" in view) {
-            setOpenIds((prev) => {
-                const next = new Set(prev)
-                next.delete(view.sectionId)
-                return next
-            })
+            setOpenOverrides((prev) => ({...prev, [view.sectionId]: false}))
         }
         setView({kind: "summary"})
     }
@@ -421,35 +109,34 @@ export default function AgentChangesSummary({
             <div
                 className={cn(
                     "flex shrink-0 items-center justify-between",
-                    compact ? "pb-3" : "px-4 pb-2.5 pt-5",
+                    compact ? "pb-3" : "px-4 pb-2.5 pt-5 max-sm:pr-12",
                 )}
             >
                 {isDetail ? (
                     <button
                         type="button"
-                        className={cn("text-xs", LINK_BTN, textColors.primary)}
+                        className={cn("text-label", LINK_BTN, "text-foreground")}
                         onClick={() => setView({kind: "summary"})}
                     >
                         <ArrowLeft />
-                        Changes
+                        {t("entityUi.changesSummary.changes")}
                     </button>
                 ) : (
-                    // Compact forces 12px (antd Text otherwise wins at 14px) to match its host pane.
-                    <Text className={cn("font-semibold", compact ? "!text-xs" : "text-xs")}>
-                        What&apos;s changing
-                        <span className={cn("ml-1.5 font-normal", textColors.tertiary)}>
-                            {totalChanges} {totalChanges === 1 ? "change" : "changes"}
+                    <span className="text-label font-semibold text-foreground">
+                        {t("entityUi.changesSummary.whatsChanging")}
+                        <span className="ml-1.5 font-normal text-muted-foreground">
+                            {t("entityUi.changesSummary.changeCount", {count: totalChanges})}
                         </span>
-                    </Text>
+                    </span>
                 )}
                 {view.kind === "summary" && !compact ? (
                     <button
                         type="button"
-                        className={cn("text-[11.5px]", LINK_BTN)}
+                        className={cn("text-label", LINK_BTN)}
                         onClick={() => setView({kind: "json"})}
                     >
                         <Code style={{fontSize: 13}} />
-                        View as JSON
+                        {t("entityUi.changesSummary.viewAsJson")}
                     </button>
                 ) : null}
             </div>
@@ -459,27 +146,23 @@ export default function AgentChangesSummary({
             <div
                 className={cn(
                     "overflow-auto",
-                    compact ? "max-h-80 rounded-[10px]" : "min-h-0 flex-1 px-4 pb-4",
+                    compact ? "max-h-80 rounded-lg" : "min-h-0 flex-1 px-4 pb-4",
                 )}
             >
-                {view.kind === "summary"
-                    ? sections.map((section) => (
-                          <SectionCard
-                              key={section.id}
-                              section={section}
-                              items={section.items}
-                              open={isOpen(section.id)}
-                              small={size === "small"}
-                              onToggle={() => toggleSection(section.id)}
-                              onOpenInstructions={() =>
-                                  setView({kind: "instructions", sectionId: section.id})
-                              }
-                              onOpenTool={(itemId) =>
-                                  setView({kind: "tool", sectionId: section.id, itemId})
-                              }
-                          />
-                      ))
-                    : null}
+                {view.kind === "summary" ? (
+                    <ChangeSections
+                        sections={sections}
+                        size={size}
+                        openState={openState}
+                        onToggleSection={toggleSection}
+                        onOpenInstructions={(sectionId) =>
+                            setView({kind: "instructions", sectionId})
+                        }
+                        onOpenTool={(sectionId, itemId) =>
+                            setView({kind: "tool", sectionId, itemId})
+                        }
+                    />
+                ) : null}
 
                 {view.kind === "instructions" && activeSection?.textDiff ? (
                     <DetailCard
@@ -487,9 +170,11 @@ export default function AgentChangesSummary({
                         onCollapse={collapseDetail}
                         head={
                             <>
-                                <ChatText className={textColors.secondary} />
-                                <span className={cn("flex-1", small ? "text-xs" : "text-[13px]")}>
-                                    Instructions
+                                <span className="text-muted-foreground">
+                                    {SECTION_ICON.instructions}
+                                </span>
+                                <span className={cn("flex-1", small ? "text-meta" : "text-label")}>
+                                    {t("entityUi.changesSummary.instructions")}
                                 </span>
                                 <StatusTags tags={activeSection.tags} small={small} />
                             </>
@@ -505,14 +190,12 @@ export default function AgentChangesSummary({
                         onCollapse={collapseDetail}
                         head={
                             <>
-                                <PencilSimple style={{color: "var(--ag-colorWarning)"}} />
-                                <span className={cn("flex-1", small ? "text-xs" : "text-[13px]")}>
+                                <PencilSimple style={{color: "var(--warning)"}} />
+                                <span className={cn("flex-1", small ? "text-meta" : "text-label")}>
                                     {activeTool.label}
                                 </span>
                                 {activeTool.rawKey ? (
-                                    <span
-                                        className={cn("font-mono text-[11px]", textColors.tertiary)}
-                                    >
+                                    <span className=" text-code-sm text-muted-foreground">
                                         {activeTool.rawKey}
                                     </span>
                                 ) : null}
@@ -522,19 +205,14 @@ export default function AgentChangesSummary({
                         <div className="px-3.5 py-3">
                             {activeTool.descriptionDiff ? (
                                 <>
-                                    <div
-                                        className={cn(
-                                            "mb-1.5 text-[10.5px] uppercase tracking-wide",
-                                            textColors.tertiary,
-                                        )}
-                                    >
-                                        Description
+                                    <div className="mb-1.5 text-meta text-muted-foreground">
+                                        {t("entityUi.changesSummary.description")}
                                     </div>
-                                    <div className="font-mono text-[11.5px] leading-[1.8]">
-                                        <div style={{color: "var(--ag-colorError)"}}>
+                                    <div className=" text-code-sm leading-[1.8]">
+                                        <div style={{color: "var(--destructive)"}}>
                                             − {activeTool.descriptionDiff.before}
                                         </div>
-                                        <div style={{color: "var(--ag-colorSuccess)"}}>
+                                        <div style={{color: "var(--success)"}}>
                                             + {activeTool.descriptionDiff.after}
                                         </div>
                                     </div>
@@ -542,13 +220,8 @@ export default function AgentChangesSummary({
                             ) : null}
                             {activeTool.fieldChanges?.some((f) => f.field !== "description") ? (
                                 <>
-                                    <div
-                                        className={cn(
-                                            "mb-1.5 mt-3 text-[10.5px] uppercase tracking-wide",
-                                            textColors.tertiary,
-                                        )}
-                                    >
-                                        Parameters
+                                    <div className="mb-1.5 mt-3 text-meta text-muted-foreground">
+                                        {t("entityUi.changesSummary.parameters")}
                                     </div>
                                     {activeTool.fieldChanges
                                         .filter((f) => f.field !== "description")
@@ -563,15 +236,8 @@ export default function AgentChangesSummary({
                                                 >
                                                     {kindIcon(f.kind)}
                                                 </span>
-                                                <span className="font-mono text-[11.5px]">
-                                                    {f.field}
-                                                </span>
-                                                <span
-                                                    className={cn(
-                                                        "text-[11px]",
-                                                        textColors.tertiary,
-                                                    )}
-                                                >
+                                                <span className=" text-code-sm">{f.field}</span>
+                                                <span className="text-meta text-muted-foreground">
                                                     · {f.detail}
                                                 </span>
                                             </div>

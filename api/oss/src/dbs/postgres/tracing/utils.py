@@ -1,13 +1,15 @@
 from typing import Any, Dict, Tuple, Optional, Union, List, cast as type_cast
 from json import dumps
 from datetime import datetime, timedelta, time, timezone
+from decimal import Decimal
 from uuid import UUID
 from math import ceil, floor
 
-from sqlalchemy import case, cast, literal, text
+from sqlalchemy import case, cast, literal, literal_column, text
 from sqlalchemy import and_, or_, not_, Column, bindparam, Text
 from sqlalchemy import values, column, true
 from sqlalchemy import Float
+from sqlalchemy.orm import aliased
 from sqlalchemy.sql import func, Select, ClauseElement
 from sqlalchemy.types import Numeric, Boolean, Integer, String, BigInteger
 from sqlalchemy.future import select
@@ -19,6 +21,7 @@ from sqlalchemy.dialects.postgresql import aggregate_order_by
 from oss.src.utils.logging import get_module_logger
 
 from oss.src.dbs.postgres.tracing.dbes import SpanDBE
+from oss.src.core.tracing.utils.filtering import annotation_feedback_condition
 
 from oss.src.core.tracing.dtos import (
     Filtering,
@@ -36,10 +39,13 @@ from oss.src.core.tracing.dtos import (
 from oss.src.core.tracing.dtos import (
     FilteringException,
     Fields,
+    Focus,
+    TraceType,
     Windowing,
     #
     MetricType,
     MetricSpec,
+    ScoreMetricSpec,
 )
 
 log = get_module_logger(__name__)
@@ -360,6 +366,7 @@ def _handle_existence_operator(
 
 def _handle_attributes_field(
     condition: Condition,
+    entity: Any = SpanDBE,
 ) -> List[ClauseElement]:
     # ------------------------- #
     field = condition.field
@@ -367,7 +374,7 @@ def _handle_attributes_field(
     value = condition.value
     options = condition.options
     operator = condition.operator
-    attribute: Column = getattr(SpanDBE, field)
+    attribute: Column = getattr(entity, field)
     # ------------------------- #
 
     clauses = []
@@ -677,7 +684,10 @@ def _handle_fts_field(
     # ------------------------- #
 
     ts_vector = func.to_tsvector(text("'simple'"), attribute)
-    ts_query = func.websearch_to_tsquery(text("'simple'"), text(f"'{value}'"))
+    ts_query = func.websearch_to_tsquery(
+        text("'simple'"),
+        bindparam(None, str(value), type_=Text),
+    )
 
     conditions.append(ts_vector.op("@@")(ts_query))
 
@@ -691,11 +701,69 @@ def _handle_fts_field(
     # ------------------------- #
 
     ts_vector = func.to_tsvector(text("'simple'"), attribute)
-    ts_query = func.websearch_to_tsquery(text("'simple'"), text(f"'{value}'"))
+    ts_query = func.websearch_to_tsquery(
+        text("'simple'"),
+        bindparam(None, str(value), type_=Text),
+    )
 
     conditions.append(ts_vector.op("@@")(ts_query))
 
     return [or_(*conditions)]
+
+
+def _handle_has_annotation_field(
+    condition: Condition,
+) -> List[ClauseElement]:
+    """Match spans that an annotation trace links to (`in`), or traces that no
+    annotation trace links to (`not_in`). Every evaluator and feedback filter of
+    the condition must hold on that same annotation."""
+    # ------------------------- #
+    filters = condition.value or []
+    operator = condition.operator
+    # ------------------------- #
+
+    annotation = aliased(SpanDBE, name="annotation")
+
+    linked = [text("'trace_id'"), cast(SpanDBE.trace_id, Text)]
+    if operator == ListOperator.IN:
+        linked += [text("'span_id'"), cast(SpanDBE.span_id, Text)]
+
+    clauses: List[ClauseElement] = [
+        annotation.project_id == SpanDBE.project_id,
+        annotation.trace_type == TraceType.ANNOTATION,
+        annotation.links.contains(
+            func.jsonb_build_array(func.jsonb_build_object(*linked))
+        ),
+    ]
+
+    for item in filters:
+        if item.get("evaluator"):
+            clauses.append(
+                annotation.references.contains(
+                    cast(
+                        bindparam(
+                            None, dumps([{"slug": item["evaluator"]}]), type_=Text
+                        ),
+                        JSONB,
+                    )
+                )
+            )
+        if item.get("feedback"):
+            clauses.extend(
+                _handle_attributes_field(
+                    annotation_feedback_condition(item["feedback"]),
+                    entity=annotation,
+                )
+            )
+
+    exists = (
+        select(literal_column("1"))
+        .select_from(annotation)
+        .where(and_(*clauses))
+        .exists()
+    )
+
+    return [exists] if operator == ListOperator.IN else [not_(exists)]
 
 
 # COMBINE / FILTER
@@ -789,10 +857,14 @@ def filter(  # pylint:disable=redefined-builtin
                 clauses.extend(_handle_fts_field(condition))
             elif field == Fields.SESSION_ID:
                 clauses.extend(_handle_string_field(condition))
+            elif field == Fields.TURN_ID:
+                clauses.extend(_handle_string_field(condition))
             elif field == Fields.USER_ID:
                 clauses.extend(_handle_string_field(condition))
             elif field == Fields.AGENT_ID:
                 clauses.extend(_handle_string_field(condition))
+            elif field == Fields.HAS_ANNOTATION:
+                clauses.extend(_handle_has_annotation_field(condition))
             else:
                 # raise FilteringException(
                 #     f"Unsupported condition field: {field}",
@@ -1005,6 +1077,12 @@ def build_type_flags(
     }
 
 
+def _exact_bound(value: Optional[float]) -> Optional[Decimal]:
+    # asyncpg binds a float NUMERIC as Decimal(float), so 0.3 becomes 0.29999...
+    # and a score of exactly 0.3 would not fit a declared maximum of 0.3.
+    return None if value is None else Decimal(repr(value))
+
+
 def build_specs_values(
     *,
     metric_specs: List[MetricSpec],
@@ -1021,6 +1099,9 @@ def build_specs_values(
             s.vmin,
             s.vmax,
             (s.edge if s.edge is not None else True),
+            isinstance(s, ScoreMetricSpec),
+            _exact_bound(s.declared_min) if isinstance(s, ScoreMetricSpec) else None,
+            _exact_bound(s.declared_max) if isinstance(s, ScoreMetricSpec) else None,
         )
         for idx, s in enumerate(metric_specs)
     ]
@@ -1033,6 +1114,9 @@ def build_specs_values(
         column("vmin", Numeric),
         column("vmax", Numeric),
         column("edge", Boolean),
+        column("score_rule", Boolean),
+        column("declared_min", Numeric),
+        column("declared_max", Numeric),
         name="specs_values",
     ).data(data)
 
@@ -1047,10 +1131,12 @@ def build_base_cte(
     stride: str,
     rate: Optional[float] = None,
     filtering: Optional[Filtering] = None,
+    focus: Optional[Focus] = None,
 ) -> Optional[FromClause]:
+    # start_time, not created_at: late or backfilled spans belong to when they ran.
     timestamp = func.date_bin(
         text(f"'{stride}'"),
-        SpanDBE.created_at,
+        SpanDBE.start_time,
         oldest,
     ).label("timestamp")
 
@@ -1067,11 +1153,14 @@ def build_base_cte(
         .select_from(SpanDBE)
         .where(
             SpanDBE.project_id == project_id,
-            SpanDBE.created_at >= oldest,
-            SpanDBE.created_at < newest,
+            SpanDBE.start_time >= oldest,
+            SpanDBE.start_time < newest,
         )
-        .where(SpanDBE.parent_id.is_(None))
     )
+
+    # Roots carry each trace's cumulative metrics.
+    if focus != Focus.SPAN:
+        base_stmt = base_stmt.where(SpanDBE.parent_id.is_(None))
 
     # External filters
     if filtering is not None:
@@ -1086,7 +1175,7 @@ def build_base_cte(
         )
 
     if rate is not None:
-        percent = max(0, min(int(rate * 100.0), 100))
+        percent = get_sampling_percent(rate)
 
         if percent == 0:
             return None
@@ -1117,6 +1206,9 @@ def build_extract_cte(
             specs_values.c.vmin,
             specs_values.c.vmax,
             specs_values.c.edge,
+            specs_values.c.score_rule,
+            specs_values.c.declared_min,
+            specs_values.c.declared_max,
             base_cte.c.attributes.op("#>")(specs_values.c.path).label("jv"),
         )
         .select_from(base_cte)
@@ -1180,6 +1272,9 @@ def build_numeric_continuous_blocks(
             extract_cte.c.vmin.label("vmin_opt"),
             extract_cte.c.vmax.label("vmax_opt"),
             extract_cte.c.edge.label("edge_opt"),
+            extract_cte.c.score_rule,
+            extract_cte.c.declared_min,
+            extract_cte.c.declared_max,
             cast(extract_cte.c.jv.op("#>>")(text("'{}'")), Numeric).label("value"),
         ).where(
             extract_cte.c.type == literal(MetricType.NUMERIC_CONTINUOUS.value),
@@ -1202,6 +1297,10 @@ def build_numeric_continuous_blocks(
             func.max(cont_raw.c.vmin_opt).label("vmin_opt"),
             func.max(cont_raw.c.vmax_opt).label("vmax_opt"),
             func.bool_or(cont_raw.c.edge_opt).label("edge_opt"),
+            func.bool_or(cont_raw.c.score_rule).label("score_rule"),
+            # Cast: an all-NULL VALUES column is typed as text.
+            func.max(cast(cont_raw.c.declared_min, Numeric)).label("declared_min"),
+            func.max(cast(cont_raw.c.declared_max, Numeric)).label("declared_max"),
         ).group_by(cont_raw.c.timestamp, cont_raw.c.idx)
     ).cte("cont_minmax")
 
@@ -1289,13 +1388,38 @@ def build_numeric_continuous_blocks(
     # -------------------------------------------------
     # 6. Chosen min/max/bins
     # -------------------------------------------------
+    # Score specs (ScoreMetricSpec) always get 10 bins: on the declared range
+    # when every value fits it, else on [0, 1] when every value fits, else on
+    # the data's own min to max.
+    fits_declared = (
+        cont_minmax.c.score_rule.is_(True)
+        & cont_minmax.c.declared_min.isnot(None)
+        & cont_minmax.c.declared_max.isnot(None)
+        & (cont_minmax.c.declared_min < cont_minmax.c.declared_max)
+        & (cont_minmax.c.vmin >= cont_minmax.c.declared_min)
+        & (cont_minmax.c.vmax <= cont_minmax.c.declared_max)
+    )
+    fits_unit = (
+        cont_minmax.c.score_rule.is_(True)
+        & (cont_minmax.c.vmin >= literal(0, Numeric))
+        & (cont_minmax.c.vmax <= literal(1, Numeric))
+    )
+    fixed_min = case(
+        (fits_declared, cont_minmax.c.declared_min),
+        (fits_unit, literal(0, Numeric)),
+    )
+    fixed_max = case(
+        (fits_declared, cont_minmax.c.declared_max),
+        (fits_unit, literal(1, Numeric)),
+    )
+
     chosen_min = case(
         (cont_minmax.c.vmin_opt.isnot(None), cast(cont_minmax.c.vmin_opt, Numeric)),
-        else_=cont_minmax.c.vmin,
+        else_=func.coalesce(fixed_min, cont_minmax.c.vmin),
     )
     chosen_max = case(
         (cont_minmax.c.vmax_opt.isnot(None), cast(cont_minmax.c.vmax_opt, Numeric)),
-        else_=cont_minmax.c.vmax,
+        else_=func.coalesce(fixed_max, cont_minmax.c.vmax),
     )
     # Guard against bins <= 0 (pre-existing: MetricSpec.bins has no lower bound).
     chosen_bins = func.greatest(
@@ -1304,6 +1428,7 @@ def build_numeric_continuous_blocks(
                 cont_minmax.c.bins_opt.isnot(None),
                 cast(cont_minmax.c.bins_opt, Integer),
             ),
+            (cont_minmax.c.score_rule.is_(True), literal(10, type_=Integer)),
             else_=cast(func.ceil(func.sqrt(cast(cont_minmax.c.n, Numeric))), Integer),
         ),
         literal(1, type_=Integer),
@@ -1315,7 +1440,8 @@ def build_numeric_continuous_blocks(
             cont_minmax.c.idx,
             case(
                 (
-                    (cont_minmax.c.n <= 1) | (chosen_min == chosen_max),
+                    cont_minmax.c.score_rule.isnot(True)
+                    & ((cont_minmax.c.n <= 1) | (chosen_min == chosen_max)),
                     literal(1, type_=Integer),
                 ),
                 else_=chosen_bins,
@@ -2145,3 +2271,24 @@ def compute_uniq(
     value["uniq"] = uniq
 
     return value
+
+
+def get_sampling_percent(
+    rate: Optional[float],
+) -> Optional[int]:
+    if rate is None:
+        return None
+
+    return max(1 if rate > 0 else 0, min(int(rate * 100.0), 100))
+
+
+def fill_empty_buckets(
+    per_timestamp: Dict[datetime, Dict[str, Dict[str, Any]]],
+    timestamps: List[datetime],
+) -> Dict[datetime, Dict[str, Dict[str, Any]]]:
+    """Keep quiet periods on the time axis."""
+    for timestamp in timestamps:
+        if timestamp not in per_timestamp:
+            per_timestamp[timestamp] = dict()
+
+    return per_timestamp

@@ -1,252 +1,362 @@
-/**
- * ReferenceToolFormView
- *
- * Form side of the tool {@link ConfigItemDrawer} for a `type:"reference"` workflow tool (#4860) —
- * the edit counterpart of the {@link WorkflowReferenceSelector} detail panel, so editing an existing
- * reference reads the same as adding one (instead of a raw JSON blob). Shows the exposed tool name,
- * description, and the resolved input schema (read-only, from the stored `input_schema`), plus an
- * editable "Reference by" axis (pin a variant+version, or follow a deployed environment) wired to the
- * workflow-reference bridge.
- *
- * Built from the shared pieces (`RailField`, `SchemaTree`, `RunVersionField`, `ConfigAccordionSection`);
- * dark-safe (`--ag-color*` tokens only).
- */
-import {useEffect, useMemo, useState} from "react"
+/** One saved subagent: the calling agent's own description, over a read-only summary of the agent
+ *  it calls. A subagent always runs that agent's LATEST revision, and this offers no way to pin. */
+import {useLayoutEffect, useMemo, useRef, useState, type ReactNode} from "react"
 
-import {ConfigAccordionSection, CopyButton} from "@agenta/ui/components/presentational"
-import {
-    useDrillInUI,
-    type WorkflowReferenceBridge,
-    type WorkflowReferenceUI,
-} from "@agenta/ui/drill-in"
-import {GitBranch, Info, TreeStructure} from "@phosphor-icons/react"
-import {Input, Spin} from "antd"
-import {atom, useSetAtom} from "jotai"
+import type {SubagentDetail, WorkflowReferenceBridge} from "@agenta/editor/drill-in"
+import {useDrillInUI} from "@agenta/editor/drill-in"
+import {harnessCapabilitiesAtomFamily, type HarnessCapabilitiesMap} from "@agenta/entities/workflow"
+import {formatNumber, useT} from "@agenta/i18n"
+import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
+import subagentViewsCatalog from "@agenta/i18n/catalogs/entityUi.subagentViews"
+import toolFormCatalog from "@agenta/i18n/catalogs/entityUi.toolForm"
+import {AutosizeTextarea, IconTile, ItemViewTitle} from "@agenta/ui/composed"
+import {getProviderIcon} from "@agenta/ui/select-llm-provider"
+import {cn} from "@agenta/ui/styles"
+import {Alert, Button, SkeletonBlock} from "@agenta/ui/ui"
+import {CaretDown, Compass, Cpu, Robot} from "@phosphor-icons/react"
+import {useAtomValue} from "jotai"
 
-import {RailField} from "../../drawers/shared/RailField"
-import {RunVersionField} from "../../gatewayTrigger/drawers/shared/RunVersionField"
-import {createWorkflowRevisionAdapter, type WorkflowRevisionSelectionResult} from "../../selection"
+import {useAgentIconChrome} from "../../agent/agentIcon"
 
-import {SchemaTree} from "./SchemaTree"
-
-// Revision picker scoped to the edited reference's workflow (module-level: only one reference drawer
-// is open at a time). Separate from the selector's atom so the two never collide.
-const editRefWorkflowIdAtom = atom<string | null>(null)
-const editReferenceRevisionAdapter = createWorkflowRevisionAdapter({
-    workflowIdAtom: editRefWorkflowIdAtom,
-})
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-function countProps(schema: Record<string, unknown> | null): number {
-    return schema && isRecord(schema.properties) ? Object.keys(schema.properties).length : 0
-}
+import {FieldHeading} from "./agentTemplate/accounts/FieldHeading"
+import {normalizeSubagentReference} from "./agentTemplate/subagentReference"
+import {modelLabel} from "./connectionUtils"
+import {useIntegrationLogos} from "./hooks/useIntegrationLogos"
+import {ProviderLogo} from "./sectionGroups"
 
 export interface ReferenceToolFormViewProps {
     value: Record<string, unknown>
     onChange: (next: Record<string, unknown>) => void
     disabled?: boolean
+    /** The called agent's name, over the form beside its Mark. */
+    name?: string
+    /** Shown in the title of the read-only Configuration, next to the data it opens ("Open agent"). */
+    configurationAction?: ReactNode
 }
+
+interface DetailState {
+    detail: SubagentDetail | null
+    loading: boolean
+    failed: boolean
+    retry?: () => void
+}
+
+/** The key the harness catalog query is read under here (the data is global). */
+const HARNESS_CATALOG_KEY = "agenta:subagent-detail"
 
 /**
- * The editable Reference-by axis. Isolated so the bridge hooks (`useWorkflowEnvironments`) are only
- * mounted when the bridge is available. Commits binding changes onto the reference tool immediately.
+ * The catalog's name for a subagent's model id (canvas F03 f2: "GPT-5.5 mini" over the id). The
+ * detail names no harness, so each harness catalog is asked; null when none knows the id.
  */
-function ReferenceBindingEditor({
-    tool,
-    onChange,
-    bridge,
-    workflow,
-}: {
-    tool: Record<string, unknown>
-    onChange: (next: Record<string, unknown>) => void
-    bridge: WorkflowReferenceBridge
-    workflow: WorkflowReferenceUI | null
-}) {
-    const setWorkflowId = useSetAtom(editRefWorkflowIdAtom)
-    useEffect(() => {
-        setWorkflowId(workflow?.id ?? null)
-        return () => setWorkflowId(null)
-    }, [workflow?.id, setWorkflowId])
-
-    const [bindMode, setBindMode] = useState<"revision" | "environment">(
-        tool.ref_by === "environment" ? "environment" : "revision",
-    )
-    const [version, setVersion] = useState<string | undefined>(
-        typeof tool.version === "string" ? tool.version : undefined,
-    )
-    const [environment, setEnvironment] = useState<string | undefined>(
-        typeof tool.environment === "string" ? tool.environment : undefined,
-    )
-    // Selected variant id — kept even when following its latest (no pinned version).
-    const [variant, setVariant] = useState<string | undefined>(
-        typeof tool.variant_id === "string" ? tool.variant_id : undefined,
-    )
-
-    const {environments, isLoading} = bridge.useWorkflowEnvironments(workflow)
-
-    // Rebuild the reference tool from the current binding, clearing the now-irrelevant axis field.
-    const commit = (
-        mode: "revision" | "environment",
-        ver?: string,
-        env?: string,
-        varId?: string,
-    ) => {
-        const next = {...tool}
-        if (mode === "revision") {
-            next.ref_by = "variant"
-            if (varId) next.variant_id = varId
-            else delete next.variant_id
-            if (ver) next.version = ver
-            else delete next.version
-            delete next.environment
-        } else {
-            next.ref_by = "environment"
-            if (env) next.environment = env
-            else delete next.environment
-            delete next.version
-            delete next.variant_id
-        }
-        onChange(next)
+const readableModelName = (
+    capabilities: HarnessCapabilitiesMap | null,
+    modelId: string,
+): string | null => {
+    for (const harness of Object.keys(capabilities ?? {})) {
+        const label = modelLabel(capabilities, harness, modelId)
+        if (label && label !== modelId) return label
     }
+    return null
+}
 
+/** One part of the agent's setup: its heading, a quiet count or file on the right, then the body. */
+function Part({label, meta, children}: {label: string; meta?: ReactNode; children: ReactNode}) {
     return (
-        <RunVersionField
-            bindMode={bindMode}
-            onBindModeChange={(mode) => {
-                setBindMode(mode)
-                commit(mode, version, environment, variant)
-            }}
-            revisionAdapter={editReferenceRevisionAdapter}
-            revisionPlaceholder={version ? `v${version}` : "Latest revision"}
-            onRevisionSelect={(sel: WorkflowRevisionSelectionResult) => {
-                const isRevision =
-                    Boolean(sel.metadata.variantId) && sel.id !== sel.metadata.variantId
-                const ver = isRevision ? String(sel.metadata.revision) : undefined
-                const varId = sel.metadata.variantId ? String(sel.metadata.variantId) : undefined
-                setVersion(ver)
-                setVariant(varId)
-                commit("revision", ver, environment, varId)
-            }}
-            revisionHint="Pin one variant + revision, or pick a variant to follow its latest."
-            envOptions={environments.map((env) => ({value: env.slug, label: env.name || env.slug}))}
-            envLoading={isLoading}
-            environmentSlug={environment}
-            onEnvironmentChange={(slug) => {
-                setEnvironment(slug)
-                commit("environment", version, slug)
-            }}
-            envNotFound={
-                isLoading ? (
-                    <Spin size="small" />
-                ) : (
-                    <span className="text-xs text-[var(--ag-colorTextTertiary)]">
-                        No environments deployed
+        <section className="flex flex-col gap-1">
+            <div className="flex h-5 items-center gap-2">
+                <span className="text-label font-semibold leading-5 text-foreground">{label}</span>
+                {meta ? (
+                    <span className="ml-auto truncate text-meta tabular-nums text-muted-foreground">
+                        {meta}
                     </span>
-                )
-            }
-            envHint="Calls whatever revision is deployed in the chosen environment."
-        />
+                ) : null}
+            </div>
+            {children}
+        </section>
     )
 }
 
-/** One-line summary of the current binding (collapsed section preview + read-only fallback). */
-function bindingSummary(tool: Record<string, unknown>): string {
-    if (tool.ref_by === "environment") {
-        return typeof tool.environment === "string"
-            ? `Deployed in ${tool.environment}`
-            : "A deployed environment"
-    }
-    return typeof tool.version === "string" ? `Pinned to v${tool.version}` : "Latest revision"
+/** Muted text for a part with nothing in it. */
+const Empty = ({children}: {children: ReactNode}) => (
+    <span className="text-body-sm text-muted-foreground">{children}</span>
+)
+
+/** One item line: a 24px Mark, 8px to its name, an optional value at the end. */
+const MarkLine = ({
+    mark,
+    children,
+    end,
+}: {
+    mark: ReactNode
+    children: ReactNode
+    end?: ReactNode
+}) => (
+    <div className="flex h-8 items-center gap-2 text-body-sm">
+        {mark}
+        <span className="min-w-0 flex-1 truncate">{children}</span>
+        {end ? <span className="shrink-0 text-muted-foreground">{end}</span> : null}
+    </div>
+)
+
+/** A loading part in the shape of a {@link Part} with one {@link MarkLine}. */
+const SkeletonPart = ({width}: {width: string}) => (
+    <div className="flex flex-col gap-1">
+        <div className="flex h-5 items-center">
+            <SkeletonBlock className="h-3 w-20" />
+        </div>
+        <div className="flex h-8 items-center gap-2">
+            <SkeletonBlock shape="mark" className="size-6" />
+            <SkeletonBlock className={cn("h-3", width)} />
+        </div>
+    </div>
+)
+
+/** The agent's instruction file, clamped to four lines until opened; the pane scrolls it. */
+function Instructions({file}: {file: NonNullable<SubagentDetail["instructions"]>}) {
+    const t = useT(toolFormCatalog)
+    const [open, setOpen] = useState(false)
+    const [clamped, setClamped] = useState(false)
+    const textRef = useRef<HTMLDivElement>(null)
+    // The toggle shows only when the clamp hides text.
+    useLayoutEffect(() => {
+        const el = textRef.current
+        if (!el || open) return
+        const measure = () => setClamped(el.scrollHeight > el.clientHeight + 1)
+        measure()
+        const observer = new ResizeObserver(measure)
+        observer.observe(el)
+        return () => observer.disconnect()
+    }, [file.text, open])
+    return (
+        <div className="flex flex-col gap-1">
+            <div
+                ref={textRef}
+                className={cn(
+                    "whitespace-pre-line rounded-md bg-secondary p-3 text-body-sm text-muted-foreground",
+                    open ? null : "line-clamp-4",
+                )}
+            >
+                {file.text}
+            </div>
+            {open || clamped ? (
+                <Button
+                    variant="ghost"
+                    size="compact"
+                    className="-ml-2 w-fit"
+                    aria-expanded={open}
+                    onClick={() => setOpen((v) => !v)}
+                >
+                    {open
+                        ? t("entityUi.toolForm.hideInstructions")
+                        : t("entityUi.toolForm.showFullInstructions")}
+                    <CaretDown data-icon="inline-end" className="ag-caret" />
+                </Button>
+            ) : null}
+        </div>
+    )
 }
 
-/** Read-only binding summary shown when the workflow-reference bridge isn't available. */
-function ReadOnlyBinding({tool}: {tool: Record<string, unknown>}) {
-    return <p className="m-0 text-xs text-[var(--ag-colorTextSecondary)]">{bindingSummary(tool)}</p>
-}
-
-export function ReferenceToolFormView({value, onChange, disabled}: ReferenceToolFormViewProps) {
-    const tool = (value ?? {}) as Record<string, unknown>
-    const slug = typeof tool.slug === "string" ? tool.slug : ""
-    const description = typeof tool.description === "string" ? tool.description : ""
-    const inputSchema = isRecord(tool.input_schema)
-        ? (tool.input_schema as Record<string, unknown>)
-        : null
-
+export function ReferenceToolFormView(props: ReferenceToolFormViewProps) {
     const {workflowReference} = useDrillInUI()
-    // Displaying an existing reference needs the workflow list to resolve its name — activate the
-    // (lazy) bridge. Configs with no reference never mount this view, so they never pull the list.
-    useEffect(() => {
-        if (slug) workflowReference?.activate?.()
-    }, [slug, workflowReference])
-    const workflow = useMemo(
-        () => workflowReference?.workflows.find((w) => w.slug === slug) ?? null,
-        [workflowReference, slug],
+    // Split so the bridge's hook is never called through an optional member: each branch is its
+    // own component, so React remounts rather than shifting hook order.
+    return workflowReference ? (
+        <ConnectedReferenceToolFormView bridge={workflowReference} {...props} />
+    ) : (
+        <SubagentDetailPanel {...props} detail={null} loading={false} failed={false} />
     )
+}
 
-    const setDescription = (next: string) => onChange({...tool, description: next})
+function ConnectedReferenceToolFormView({
+    bridge,
+    ...props
+}: ReferenceToolFormViewProps & {bridge: WorkflowReferenceBridge}) {
+    const slug = typeof props.value?.slug === "string" ? props.value.slug : ""
+    const state = bridge.useSubagentDetail(slug)
+    return <SubagentDetailPanel {...props} {...state} />
+}
+
+function SubagentDetailPanel({
+    value,
+    onChange,
+    disabled,
+    name,
+    configurationAction,
+    detail,
+    loading,
+    failed,
+    retry,
+}: ReferenceToolFormViewProps & DetailState) {
+    const t = useT(toolFormCatalog, subagentViewsCatalog, integrationViewsCatalog)
+    const tool = value ?? {}
+
+    // The bridge knows WHICH apps connect; their logos come from the catalog, which needs a component.
+    const appKeys = useMemo(
+        () => (detail?.integrations ?? []).map((a) => a.key),
+        [detail?.integrations],
+    )
+    const appByKey = useIntegrationLogos(appKeys)
+
+    const description = typeof tool.description === "string" ? tool.description : ""
+    const ProviderIcon = detail?.provider ? getProviderIcon(detail.provider) : null
+    const capabilities = useAtomValue(harnessCapabilitiesAtomFamily(HARNESS_CATALOG_KEY))
+    const modelName = detail?.model ? readableModelName(capabilities, detail.model) : null
+    // The called agent's own icon and tile color, as the agents list draws it.
+    const agentChrome = useAgentIconChrome(detail?.workflowId, {
+        size: 14,
+        fallbackGlyph: <Robot />,
+        fallbackClassName: "bg-secondary text-muted-foreground",
+    })
 
     return (
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 pt-4">
-            <div className="flex flex-col gap-4">
-                <ConfigAccordionSection
-                    size="compact"
-                    collapsible={false}
-                    icon={<Info size={15} />}
-                    title="Details"
-                >
-                    <RailField label="Exposed as" align="center">
-                        <div className="flex w-fit max-w-full items-center gap-1 rounded-md border border-solid border-[var(--ag-colorBorderSecondary)] bg-[var(--ag-colorFillTertiary)] py-0.5 pl-2.5 pr-1 font-mono text-xs text-[var(--ag-colorText)]">
-                            <span className="truncate">{slug}</span>
-                            <CopyButton text={slug} buttonText={null} icon type="text" />
-                        </div>
-                    </RailField>
-
-                    <RailField label="Description">
-                        <Input.TextArea
-                            value={description}
-                            onChange={(e) => setDescription(e.target.value)}
-                            autoSize={{minRows: 2, maxRows: 6}}
-                            placeholder="What this tool does and when the agent should call it"
-                            disabled={disabled}
-                        />
-                    </RailField>
-                </ConfigAccordionSection>
-
-                <ConfigAccordionSection
-                    size="compact"
-                    icon={<TreeStructure size={15} />}
-                    title="Schema"
-                    summary={`Inputs · ${countProps(inputSchema)}`}
-                    summaryCollapsedOnly
-                >
-                    <div className="max-h-[320px] max-w-prose overflow-y-auto overscroll-contain">
-                        <SchemaTree schema={inputSchema} emptyText="No declared inputs" />
-                    </div>
-                </ConfigAccordionSection>
-
-                <ConfigAccordionSection
-                    size="compact"
-                    noDivider
-                    icon={<GitBranch size={15} />}
-                    title="Reference by"
-                    summary={bindingSummary(tool)}
-                    summaryCollapsedOnly
-                >
-                    {workflowReference?.enabled && !disabled ? (
-                        <ReferenceBindingEditor
-                            tool={tool}
-                            onChange={onChange}
-                            bridge={workflowReference}
-                            workflow={workflow}
-                        />
-                    ) : (
-                        <ReadOnlyBinding tool={tool} />
-                    )}
-                </ConfigAccordionSection>
+        <div className="flex flex-col gap-4 p-4">
+            {name ? (
+                // Stays on screen while the form scrolls under it.
+                <ItemViewTitle
+                    className="sticky top-0 z-10 -mx-4 -mt-4 bg-background px-4 pb-2 pt-4"
+                    mark={
+                        <span
+                            className={cn(
+                                "flex size-6 items-center justify-center rounded-md [&_svg]:size-3.5",
+                                agentChrome.className,
+                            )}
+                            style={agentChrome.style}
+                        >
+                            {agentChrome.glyph}
+                        </span>
+                    }
+                    title={name}
+                    actions={configurationAction}
+                />
+            ) : null}
+            <div className="flex flex-col gap-1.5">
+                <FieldHeading
+                    label={t("entityUi.toolForm.description")}
+                    note={t("entityUi.toolForm.subagentDescriptionHint")}
+                />
+                <AutosizeTextarea
+                    autoSize={{minRows: 2}}
+                    value={description}
+                    disabled={disabled}
+                    onChange={(e) =>
+                        onChange(normalizeSubagentReference({...tool, description: e.target.value}))
+                    }
+                    aria-label={t("entityUi.toolForm.subagentDescription")}
+                />
             </div>
+
+            {!name && configurationAction ? (
+                <div className="flex justify-end">{configurationAction}</div>
+            ) : null}
+            {failed && !detail ? (
+                <Alert
+                    type="error"
+                    showIcon
+                    message={t("entityUi.subagentViews.configLoadError")}
+                    action={
+                        retry ? (
+                            <Button variant="outline" size="compact" onClick={retry}>
+                                {t("entityUi.integrationViews.tryAgain")}
+                            </Button>
+                        ) : undefined
+                    }
+                />
+            ) : loading && !detail ? (
+                // The loaded parts, with bars for their values (STATE-02).
+                <>
+                    <SkeletonPart width="w-28" />
+                    <div className="flex flex-col gap-1">
+                        <div className="flex h-5 items-center">
+                            <SkeletonBlock className="h-3 w-24" />
+                        </div>
+                        <SkeletonBlock className="h-26 rounded-md" />
+                    </div>
+                    <SkeletonPart width="w-32" />
+                    <SkeletonPart width="w-24" />
+                </>
+            ) : (
+                <>
+                    <Part label={t("entityUi.toolForm.model")}>
+                        {detail?.model ? (
+                            <MarkLine
+                                mark={
+                                    <IconTile size={24} aria-hidden>
+                                        {ProviderIcon ? <ProviderIcon /> : <Cpu />}
+                                    </IconTile>
+                                }
+                            >
+                                {modelName ?? detail.model}
+                            </MarkLine>
+                        ) : (
+                            <Empty>{t("entityUi.toolForm.noModel")}</Empty>
+                        )}
+                    </Part>
+                    <Part
+                        label={t("entityUi.toolForm.instructions")}
+                        meta={
+                            detail?.instructions
+                                ? t("entityUi.toolForm.wordCount", {
+                                      count: detail.instructions.wordCount,
+                                      formatted: formatNumber(detail.instructions.wordCount),
+                                  })
+                                : undefined
+                        }
+                    >
+                        {detail?.instructions ? (
+                            <Instructions file={detail.instructions} />
+                        ) : (
+                            <Empty>{t("entityUi.toolForm.noInstructions")}</Empty>
+                        )}
+                    </Part>
+                    <Part label={t("entityUi.toolForm.integrations")}>
+                        {detail?.integrations.length ? (
+                            <div className="flex flex-col">
+                                {detail.integrations.map((app) => {
+                                    const catalog = appByKey.get(app.key)
+                                    return (
+                                        <MarkLine
+                                            key={app.key}
+                                            mark={
+                                                <IconTile size={24} aria-hidden>
+                                                    <ProviderLogo
+                                                        logo={catalog?.logo ?? null}
+                                                        size={14}
+                                                    />
+                                                </IconTile>
+                                            }
+                                            end={app.permission}
+                                        >
+                                            {catalog?.name ?? app.key}
+                                        </MarkLine>
+                                    )
+                                })}
+                            </div>
+                        ) : (
+                            <Empty>{t("entityUi.toolForm.noConnectedApps")}</Empty>
+                        )}
+                    </Part>
+                    <Part label={t("entityUi.toolForm.skills")}>
+                        {detail?.skills.length ? (
+                            <div className="flex flex-col">
+                                {detail.skills.map((skill) => (
+                                    <MarkLine
+                                        key={skill}
+                                        mark={
+                                            <IconTile size={24} aria-hidden>
+                                                <Compass />
+                                            </IconTile>
+                                        }
+                                    >
+                                        {skill}
+                                    </MarkLine>
+                                ))}
+                            </div>
+                        ) : (
+                            <Empty>{t("entityUi.toolForm.noSkills")}</Empty>
+                        )}
+                    </Part>
+                </>
+            )}
         </div>
     )
 }

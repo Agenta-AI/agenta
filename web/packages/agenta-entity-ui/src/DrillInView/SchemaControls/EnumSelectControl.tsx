@@ -8,10 +8,20 @@
 import {memo, useMemo} from "react"
 
 import type {SchemaProperty} from "@agenta/entities/shared"
+import {useT} from "@agenta/i18n"
+import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
 import {formatEnumLabel} from "@agenta/shared/utils"
-import {LabeledField, SimpleDropdownSelect} from "@agenta/ui/components/presentational"
 import {cn} from "@agenta/ui/styles"
-import {Select} from "antd"
+import {
+    Button,
+    Combobox,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+    Field,
+} from "@agenta/ui/ui"
+import {CaretUpDown} from "@phosphor-icons/react"
 
 export interface EnumSelectControlProps {
     /** The schema property defining enum options */
@@ -103,11 +113,13 @@ export const EnumSelectControl = memo(function EnumSelectControl({
     description,
     withTooltip = true,
     disabled = false,
-    placeholder = "Select...",
+    placeholder: placeholderProp,
     allowClear = false,
     variant = "select",
     className,
 }: EnumSelectControlProps) {
+    const t = useT(schemaControlsCatalog)
+    const placeholder = placeholderProp ?? t("entityUi.schemaControls.selectPlaceholder")
     // Get options from override or schema
     const options = useMemo(() => {
         if (overrideOptions && overrideOptions.length > 0) {
@@ -119,44 +131,59 @@ export const EnumSelectControl = memo(function EnumSelectControl({
     // Get description from schema or prop
     const tooltipText = description ?? (schema?.description as string | undefined) ?? ""
 
-    // Dropdown variant (compact button) - use SimpleDropdownSelect from @agenta/ui
+    // Select variant. antd `showSearch` → Combobox; `filterOption` → per-option `searchValue`.
+    const comboboxOptions = useMemo(
+        () => options.map((option) => ({...option, searchValue: option.label})),
+        [options],
+    )
+
+    // Dropdown variant: a compact ghost button that opens a menu of the options.
     if (variant === "dropdown") {
         return (
-            <SimpleDropdownSelect
-                value={value ?? ""}
-                options={options}
-                onChange={(val) => onChange(val || null)}
-                disabled={disabled}
-                placeholder={placeholder}
-                className={cn("capitalize", className)}
-                description={tooltipText}
-                withTooltip={withTooltip}
-            />
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild disabled={disabled}>
+                    <Button
+                        variant="ghost"
+                        className={cn(
+                            "flex items-center px-2 capitalize hover:bg-accent",
+                            className,
+                        )}
+                    >
+                        {value || placeholder} <CaretUpDown size={14} />
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-[150px]">
+                    {options.map((option) => (
+                        <DropdownMenuItem
+                            key={option.value}
+                            className="capitalize"
+                            onClick={() => onChange(option.value || null)}
+                        >
+                            {option.label}
+                        </DropdownMenuItem>
+                    ))}
+                </DropdownMenuContent>
+            </DropdownMenu>
         )
     }
 
-    // Select variant (full select)
     return (
-        <LabeledField
+        <Field
             label={label}
-            description={tooltipText}
-            withTooltip={withTooltip && !!label}
+            tooltip={withTooltip && !!label ? tooltipText : undefined}
             className={cn(className)}
         >
-            <Select
+            <Combobox
                 value={value ?? undefined}
                 onChange={(val) => onChange(val ?? null)}
-                options={options}
+                options={comboboxOptions}
                 disabled={disabled}
                 placeholder={placeholder}
                 allowClear={allowClear}
+                aria-label={label ? undefined : placeholder}
                 className="w-full"
-                size="small"
-                showSearch
-                filterOption={(input, option) =>
-                    (option?.label?.toString() ?? "").toLowerCase().includes(input.toLowerCase())
-                }
+                size="sm"
             />
-        </LabeledField>
+        </Field>
     )
 })

@@ -4,12 +4,19 @@
  * Schedules use a 5-field UTC cron expression. The web has no cron dependency,
  * so `core/cron.ts` is a tiny local validator + describer + "next runs" preview
  * (the backend croniter remains the source of truth). These tests pin the
- * validation bounds, the human-readable description, and the next-run scan.
+ * validation bounds and the next-run scan. The English description is pinned in
+ * @agenta/entity-ui (tests/unit/scheduleText.test.ts), which owns the words.
  */
 
 import {describe, expect, it} from "vitest"
 
-import {describeCron, nextCronRuns, validateCron} from "../../src/gatewayTrigger/core/cron"
+import {
+    MIN_CRON_INTERVAL_MINUTES,
+    nextCronRuns,
+    smallestCronGapMinutes,
+    validateCron,
+    validateSchedule,
+} from "../../src/gatewayTrigger/core/cron"
 
 describe("validateCron", () => {
     it("accepts a well-formed 5-field expression", () => {
@@ -39,24 +46,6 @@ describe("validateCron", () => {
     it("rejects a bad step and a reversed range", () => {
         expect(validateCron("*/0 * * * *").valid).toBe(false)
         expect(validateCron("0 0 10-5 * *").valid).toBe(false)
-    })
-})
-
-describe("describeCron", () => {
-    it("describes the common shapes", () => {
-        expect(describeCron("* * * * *")).toBe("Every minute (UTC)")
-        expect(describeCron("*/5 * * * *")).toBe("Every 5 minutes (UTC)")
-        expect(describeCron("0 * * * *")).toBe("Every hour (UTC)")
-        expect(describeCron("30 9 * * *")).toBe("Every day at 09:30 UTC")
-        expect(describeCron("0 9 * * 1")).toBe("Every Monday at 09:00 UTC")
-    })
-
-    it("echoes the raw expression for exotic shapes", () => {
-        expect(describeCron("0 9 1,15 * *")).toBe("0 9 1,15 * * (UTC)")
-    })
-
-    it("echoes an invalid expression unchanged", () => {
-        expect(describeCron("nonsense")).toBe("nonsense")
     })
 })
 
@@ -110,5 +99,67 @@ describe("nextCronRuns", () => {
             "2026-06-29T00:00:00.000Z",
             "2026-07-06T00:00:00.000Z",
         ])
+    })
+})
+
+describe("smallestCronGapMinutes", () => {
+    it("measures a plain step", () => {
+        expect(smallestCronGapMinutes("* * * * *")).toBe(1)
+        expect(smallestCronGapMinutes("*/5 * * * *")).toBe(5)
+        expect(smallestCronGapMinutes("*/15 * * * *")).toBe(15)
+        expect(smallestCronGapMinutes("0 * * * *")).toBe(60)
+    })
+
+    it("finds the tight gap inside a minute list, not the long one after it", () => {
+        // ":00, :01, then :00 next hour" — gaps of 1 and 59; the answer is 1.
+        expect(smallestCronGapMinutes("0,1 * * * *")).toBe(1)
+        // Here the tight gap is the *second* one, so two fires would not be enough.
+        expect(smallestCronGapMinutes("0,59 * * * *")).toBe(1)
+    })
+
+    it("catches a tight gap on a day-restricted expression", () => {
+        // Only ever fires on 31 January; sampling has to reach that far to see it.
+        expect(smallestCronGapMinutes("0,1 0 31 1 *")).toBe(1)
+    })
+
+    it("returns null when there is no second fire to compare against", () => {
+        expect(smallestCronGapMinutes("nope")).toBeNull()
+    })
+})
+
+describe("validateSchedule", () => {
+    it("keeps rejecting what validateCron rejects", () => {
+        expect(validateSchedule("0 9 * *")).toMatchObject({valid: false})
+        expect(validateSchedule("99 * * * *")).toMatchObject({valid: false})
+    })
+
+    it.each(["* * * * *", "*/5 * * * *", "*/14 * * * *", "0,1 * * * *", "0,1 0 31 1 *"])(
+        "rejects %s for running below the floor",
+        (expression) => {
+            const result = validateSchedule(expression)
+            expect(result.valid).toBe(false)
+            expect(result.error).toContain("at most once every 15 minutes")
+        },
+    )
+
+    it.each(["*/15 * * * *", "*/30 * * * *", "0 * * * *", "0 9 * * *", "0 9 * * 1", "0 0 1 * *"])(
+        "accepts %s",
+        (expression) => {
+            expect(validateSchedule(expression)).toEqual({valid: true})
+        },
+    )
+
+    it("names the actual cadence so the user knows what to change", () => {
+        expect(validateSchedule("* * * * *").error).toContain("runs every 1 minute")
+        expect(validateSchedule("*/5 * * * *").error).toContain("runs every 5 minutes")
+    })
+
+    it("honours a caller-supplied floor", () => {
+        expect(validateSchedule("*/30 * * * *", 60).valid).toBe(false)
+        expect(validateSchedule("* * * * *", 1).valid).toBe(true)
+    })
+
+    it("mirrors the backend default", () => {
+        expect(MIN_CRON_INTERVAL_MINUTES).toBe(15)
     })
 })

@@ -9,18 +9,18 @@
 
 import React, {useCallback, useId, useMemo} from "react"
 
-import {
-    EntityBreadcrumb,
-    EntityListItem,
-    SearchInput,
-    VirtualEntityList,
-} from "@agenta/ui/components/selection"
+import {useT} from "@agenta/i18n"
+import selectionCatalog from "@agenta/i18n/catalogs/entityUi.selection"
+import {EntityBreadcrumb, EntityListItem, VirtualEntityList} from "@agenta/ui/components/selection"
 import {LoadAllButton, LoadMoreButton} from "@agenta/ui/components/selection"
+import {SearchInput} from "@agenta/ui/composed"
+import {EmptyState} from "@agenta/ui/composed"
 import {cn} from "@agenta/ui/styles"
-import {Button, Empty, Spin} from "antd"
-import {ArrowLeft} from "lucide-react"
+import {Button, Spinner} from "@agenta/ui/ui"
+import {ArrowLeftIcon} from "@phosphor-icons/react"
 
 import {useBreadcrumbMode} from "../../../hooks"
+import {adapterText, labelInSentence} from "../../../text"
 import type {EntitySelectionResult} from "../../../types"
 import type {BreadcrumbVariantProps} from "../types"
 
@@ -67,6 +67,7 @@ export function BreadcrumbVariant<TSelection = EntitySelectionResult>({
     showLoadAll = false,
     estimatedItemHeight = 48,
 }: BreadcrumbVariantProps<TSelection>) {
+    const t = useT(selectionCatalog)
     const generatedId = useId()
     const instanceId = providedInstanceId ?? generatedId
 
@@ -107,8 +108,16 @@ export function BreadcrumbVariant<TSelection = EntitySelectionResult>({
     })
 
     // Get display messages
-    const displayEmptyMessage = emptyMessage ?? resolvedAdapter.emptyMessage ?? "No items found"
-    const displayLoadingMessage = loadingMessage ?? resolvedAdapter.loadingMessage ?? "Loading..."
+    const displayEmptyMessage =
+        emptyMessage ??
+        (resolvedAdapter.emptyMessage
+            ? adapterText(resolvedAdapter.emptyMessage)
+            : t("entityUi.selection.noItemsFound"))
+    const displayLoadingMessage =
+        loadingMessage ??
+        (resolvedAdapter.loadingMessage
+            ? adapterText(resolvedAdapter.loadingMessage)
+            : t("entityUi.selection.loading"))
 
     // Handle item click
     const handleItemClick = useCallback(
@@ -185,15 +194,15 @@ export function BreadcrumbVariant<TSelection = EntitySelectionResult>({
                             <EntityBreadcrumb
                                 path={breadcrumbPath}
                                 onNavigate={handleBreadcrumbNavigate}
-                                rootLabel={rootLabel ?? "All"}
+                                rootLabel={rootLabel ?? t("entityUi.selection.all")}
                             />
                         </div>
                         {breadcrumbActions && <div className="shrink-0">{breadcrumbActions}</div>}
                     </div>
                 )}
                 <div className="flex items-center justify-center py-8">
-                    <Spin size="default" />
-                    <span className="ml-2 text-zinc-500">{displayLoadingMessage}</span>
+                    <Spinner size="default" />
+                    <span className="ml-2 text-muted-foreground">{displayLoadingMessage}</span>
                 </div>
             </div>
         )
@@ -203,7 +212,7 @@ export function BreadcrumbVariant<TSelection = EntitySelectionResult>({
     if (error) {
         return (
             <div className={cn("flex flex-col", className)}>
-                <div className="flex items-center justify-center py-8 text-red-500">
+                <div className="flex items-center justify-center py-8 text-destructive">
                     Error: {error.message}
                 </div>
             </div>
@@ -218,18 +227,20 @@ export function BreadcrumbVariant<TSelection = EntitySelectionResult>({
                     <div className="min-w-0 flex-1 flex items-center gap-2">
                         {showBackButton && !isAtRoot && (
                             <Button
-                                type="text"
-                                size="small"
-                                icon={<ArrowLeft size={16} />}
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
                                 onClick={navigateUp}
                                 disabled={disabled}
-                            />
+                            >
+                                <ArrowLeftIcon size={16} />
+                            </Button>
                         )}
                         <div className="min-w-0 flex-1">
                             <EntityBreadcrumb
                                 path={breadcrumbPath}
                                 onNavigate={handleBreadcrumbNavigate}
-                                rootLabel={rootLabel ?? "All"}
+                                rootLabel={rootLabel ?? t("entityUi.selection.all")}
                             />
                         </div>
                     </div>
@@ -242,8 +253,10 @@ export function BreadcrumbVariant<TSelection = EntitySelectionResult>({
                 <div className="mb-2">
                     <SearchInput
                         value={searchTerm}
-                        onChange={setSearchTerm}
-                        placeholder={`Search ${currentLevelLabel.toLowerCase()}...`}
+                        onValueChange={setSearchTerm}
+                        placeholder={t("entityUi.selection.searchLevel", {
+                            label: labelInSentence(currentLevelLabel),
+                        })}
                         disabled={disabled}
                     />
                 </div>
@@ -252,7 +265,7 @@ export function BreadcrumbVariant<TSelection = EntitySelectionResult>({
             {/* Items list */}
             {items.length === 0 ? (
                 <div className="py-8">
-                    <Empty description={displayEmptyMessage} image={Empty.PRESENTED_IMAGE_SIMPLE} />
+                    <EmptyState description={displayEmptyMessage} image="simple" />
                 </div>
             ) : infiniteScroll ? (
                 // Virtual list for infinite scroll
@@ -267,8 +280,10 @@ export function BreadcrumbVariant<TSelection = EntitySelectionResult>({
                     isFetchingMore={isFetchingNextPage}
                 />
             ) : (
-                // Regular list
+                // Regular list — listbox parent for the rows' role=option (axe aria-required-parent).
                 <div
+                    role="listbox"
+                    aria-label={currentLevelLabel}
                     className="overflow-auto"
                     style={{maxHeight: typeof maxHeight === "number" ? maxHeight : undefined}}
                 >
@@ -278,7 +293,7 @@ export function BreadcrumbVariant<TSelection = EntitySelectionResult>({
 
             {/* Load more / Load all buttons */}
             {infiniteScroll && hasNextPage && (
-                <div className="flex items-center justify-center gap-2 py-2 border-t border-zinc-200 dark:border-zinc-700">
+                <div className="box-border flex items-center justify-center gap-2 border-0 border-t border-solid border-border-muted py-2">
                     {loadMoreButton && (
                         <LoadMoreButton
                             onClick={fetchNextPage}
@@ -299,8 +314,8 @@ export function BreadcrumbVariant<TSelection = EntitySelectionResult>({
             {/* Loading more indicator */}
             {isFetchingNextPage && !loadMoreButton && (
                 <div className="flex items-center justify-center py-2">
-                    <Spin size="small" />
-                    <span className="ml-2 text-xs text-zinc-500">Loading more...</span>
+                    <Spinner size="small" />
+                    <span className="ml-2 text-meta text-muted-foreground">Loading more...</span>
                 </div>
             )}
         </div>

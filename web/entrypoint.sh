@@ -56,12 +56,43 @@ else
   export AGENTA_TOOLS_ENABLED="false"
 fi
 
-# Infer AGENTA_BILLING_ENABLED from STRIPE_API_KEY
-if [ -n "$STRIPE_API_KEY" ]; then
-  export AGENTA_BILLING_ENABLED="true"
-else
-  export AGENTA_BILLING_ENABLED="false"
+# Cloud (billing on) when AGENTA_LICENSE_KEY is a cloud license key, the same key the API
+# reads and checks. The web reads only the key's plan and does not check the signature:
+# the API checks it and refuses to start when the key and STRIPE_API_KEY disagree, so a
+# web that shows billing screens next to an API that is not cloud does not run. The web's
+# own STRIPE_API_KEY does not decide this any more.
+AGENTA_BILLING_ENABLED="false"
+if [ -n "$AGENTA_LICENSE_KEY" ]; then
+  AGENTA_BILLING_ENABLED="$(node -e '
+    try {
+      const payload = (process.argv[1] || "").trim().split(".")[1] || ""
+      const plan = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")).plan
+      process.stdout.write(plan === "cloud" ? "true" : "false")
+    } catch {
+      process.stdout.write("false")
+    }
+  ' "$AGENTA_LICENSE_KEY" 2>/dev/null || echo "false")"
 fi
+export AGENTA_BILLING_ENABLED
+
+# Mirror AGENTA_MCP_GATEWAY_ENABLED, the API's own switch for the MCP gateway plane, so the
+# settings navigation hides the MCP endpoints tab on a deployment whose API refuses every MCP
+# gateway route. Both containers read the same env file, so this is the same value the API
+# reads and not a second source of truth. Empty counts as on, because compose passes an unset
+# variable as "", and on is the API's default.
+#
+# The accepted spellings are the API's `_TRUTHY` set (api/oss/src/utils/env.py): anything else
+# is off. Reading only the literal "false" as off would leave an operator who wrote "0" with an
+# API that refuses every MCP route and an interface that still offers all of them.
+#
+# Trimmed, not squeezed. The API strips the value and the browser trims it, so both read
+# "y es" as a spelling they do not know and turn the plane off. Deleting every space instead
+# made this shell read it as "yes" and leave the plane on, which is the one disagreement the
+# three parsers must not have (D35 residual).
+case "$(printf '%s' "${AGENTA_MCP_GATEWAY_ENABLED}" | tr '[:upper:]' '[:lower:]' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')" in
+  "" | true | 1 | t | y | yes | on | enable | enabled) export AGENTA_MCP_GATEWAY_ENABLED="true" ;;
+  *) export AGENTA_MCP_GATEWAY_ENABLED="false" ;;
+esac
 
 # Derive the local-sandbox picker flag from the shared provider registry
 # (AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS; unset -> "local"): enabled iff "local" is listed.
@@ -70,11 +101,20 @@ case ",$(printf '%s' "${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-local}" | tr '[
   *) export AGENTA_SANDBOX_LOCAL_ENABLED="false" ;;
 esac
 
-# Expose the full enabled-provider set (normalized to a lowercase, whitespace-free comma
+# Expose the effective enabled-provider set (normalized to a lowercase, whitespace-free comma
 # list) so the picker can restrict its options to exactly what this deployment enabled.
-export AGENTA_ENABLED_SANDBOX_PROVIDERS="$(printf '%s' "${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-local}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+# `inprocess` is enabled wherever `daytona` is, with no setting of its own (the runner, the SDK
+# and the API apply the same rule). It goes last, so `daytona` stays the default. Who is
+# offered it is the per-user preference's decision, not this list's.
+AGENTA_ENABLED_SANDBOX_PROVIDERS="$(printf '%s' "${AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS:-local}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+case ",${AGENTA_ENABLED_SANDBOX_PROVIDERS}," in
+  *,inprocess,*) ;;
+  *,daytona,*) AGENTA_ENABLED_SANDBOX_PROVIDERS="${AGENTA_ENABLED_SANDBOX_PROVIDERS},inprocess" ;;
+esac
+export AGENTA_ENABLED_SANDBOX_PROVIDERS
 
-mkdir -p "${ENTRYPOINT_DIR}/${AGENTA_LICENSE}/public"
+# The app is built with basePath /m, so this file is served at /m/__env.js.
+mkdir -p "${ENTRYPOINT_DIR}/mobile/public"
 
 # Derive frontend auth feature flags
 # First, check if OIDC providers are configured
@@ -177,11 +217,11 @@ if [ "${EFFECTIVE_AUTHN_EMAIL}" = "password" ] || [ "${EFFECTIVE_AUTHN_EMAIL}" =
 fi
 
 EFFECTIVE_TURNSTILE_SITE_KEY=""
-if [ "${AGENTA_LICENSE}" = "ee" ] && [ -n "${CLOUDFLARE_TURNSTILE_SITE_KEY}" ] && [ -n "${CLOUDFLARE_TURNSTILE_SECRET_KEY}" ]; then
+if [ -n "${CLOUDFLARE_TURNSTILE_SITE_KEY}" ] && [ -n "${CLOUDFLARE_TURNSTILE_SECRET_KEY}" ]; then
   EFFECTIVE_TURNSTILE_SITE_KEY="${CLOUDFLARE_TURNSTILE_SITE_KEY}"
 fi
 
-cat > "${ENTRYPOINT_DIR}/${AGENTA_LICENSE}/public/__env.js" <<EOF
+cat > "${ENTRYPOINT_DIR}/mobile/public/__env.js" <<EOF
 window.__env = {
   NEXT_PUBLIC_AGENTA_LICENSE: "${AGENTA_LICENSE:-oss}",
   NEXT_PUBLIC_AGENTA_WEB_URL: "${AGENTA_WEB_URL:-http://localhost}",
@@ -209,6 +249,8 @@ window.__env = {
   NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY: "${EFFECTIVE_TURNSTILE_SITE_KEY}",
   NEXT_PUBLIC_AGENTA_TOOLS_ENABLED: "${AGENTA_TOOLS_ENABLED}",
   NEXT_PUBLIC_AGENTA_BILLING_ENABLED: "${AGENTA_BILLING_ENABLED}",
+  NEXT_PUBLIC_AGENTA_MCP_GATEWAY_ENABLED: "${AGENTA_MCP_GATEWAY_ENABLED}",
+  NEXT_PUBLIC_AGENTA_WALLETS_ENABLED: "${AGENTA_WALLETS_ENABLED}",
   NEXT_PUBLIC_SUPERTOKENS_PASSWORD_POLICY: "${SUPERTOKENS_PASSWORD_POLICY}",
   NEXT_PUBLIC_SUPERTOKENS_PASSWORD_MIN_LENGTH: "${SUPERTOKENS_PASSWORD_MIN_LENGTH}",
   NEXT_PUBLIC_SUPERTOKENS_PASSWORD_MAX_LENGTH: "${SUPERTOKENS_PASSWORD_MAX_LENGTH}",
@@ -216,9 +258,10 @@ window.__env = {
   NEXT_PUBLIC_AGENTA_SANDBOX_LOCAL_ENABLED: "${AGENTA_SANDBOX_LOCAL_ENABLED}",
   NEXT_PUBLIC_AGENTA_ENABLED_SANDBOX_PROVIDERS: "${AGENTA_ENABLED_SANDBOX_PROVIDERS}",
   NEXT_PUBLIC_AGENTA_DISPLAY_FONT_URL: "${AGENTA_DISPLAY_FONT_URL}",
+  NEXT_PUBLIC_AGENTA_DEVELOPER_VIEWS: "${AGENTA_DEVELOPER_VIEWS}",
 };
 EOF
 
-cat "${ENTRYPOINT_DIR}/${AGENTA_LICENSE}/public/__env.js" >&2
+cat "${ENTRYPOINT_DIR}/mobile/public/__env.js" >&2
 
 exec "$@"

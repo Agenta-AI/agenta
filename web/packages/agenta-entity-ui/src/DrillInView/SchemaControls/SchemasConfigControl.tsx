@@ -2,21 +2,23 @@
 
 import {memo, useCallback, useMemo, useState} from "react"
 
+import {EditorProvider} from "@agenta/editor/editor"
+import {SharedEditor} from "@agenta/editor/shared-editor"
+import {useT, type CatalogKey} from "@agenta/i18n"
+import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
 import {CollapseToggleButton} from "@agenta/ui/components/presentational"
-import {EditorProvider} from "@agenta/ui/editor"
-import {SharedEditor} from "@agenta/ui/shared-editor"
+import {Button, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
 import {CopySimple} from "@phosphor-icons/react"
-import {Button, Tooltip, Typography} from "antd"
 import clsx from "clsx"
 
 const SCHEMA_FIELDS = ["parameters", "inputs", "outputs"] as const
 type SchemaField = (typeof SCHEMA_FIELDS)[number]
 
-const FIELD_LABELS: Record<SchemaField, string> = {
-    parameters: "Parameters",
-    inputs: "Inputs",
-    outputs: "Outputs",
-}
+const FIELD_LABELS = {
+    parameters: "entityUi.schemaControls.parameters",
+    inputs: "entityUi.schemaControls.inputs",
+    outputs: "entityUi.schemaControls.outputs",
+} as const satisfies Record<SchemaField, CatalogKey<typeof schemaControlsCatalog>>
 
 function toJsonText(value: unknown): string {
     if (value === undefined || value === null) return "{}"
@@ -41,6 +43,7 @@ const SchemaEditor = memo(function SchemaEditor({
     onChange,
     disabled,
 }: SchemaEditorProps) {
+    const t = useT(schemaControlsCatalog)
     const [minimized, setMinimized] = useState(true)
     const text = useMemo(() => toJsonText(value), [value])
 
@@ -57,19 +60,26 @@ const SchemaEditor = memo(function SchemaEditor({
 
     const header = (
         <div className="w-full flex items-start justify-between py-1">
-            <Typography.Text strong className="text-sm pl-2">
-                {FIELD_LABELS[field]}
-            </Typography.Text>
+            <span className="text-label font-semibold pl-2 text-foreground">
+                {t(FIELD_LABELS[field])}
+            </span>
             <div className="flex items-center gap-1 shrink-0">
-                <Tooltip title="Copy">
-                    <Button
-                        icon={<CopySimple size={14} />}
-                        type="text"
-                        size="small"
-                        className="invisible group-hover/schema:visible"
-                        onClick={() => navigator.clipboard.writeText(text)}
-                    />
-                </Tooltip>
+                <TooltipProvider>
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t("entityUi.schemaControls.copy")}
+                                className="invisible group-hover/schema:visible"
+                                onClick={() => navigator.clipboard.writeText(text)}
+                            >
+                                <CopySimple size={14} />
+                            </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{t("entityUi.schemaControls.copy")}</TooltipContent>
+                    </Tooltip>
+                </TooltipProvider>
                 <CollapseToggleButton
                     collapsed={minimized}
                     onToggle={() => setMinimized((v) => !v)}
@@ -105,8 +115,8 @@ const SchemaEditor = memo(function SchemaEditor({
                     syncWithInitialValueChanges
                     className={clsx(
                         "group/schema",
-                        "!pt-[11px] !pb-[11px] [&_.agenta-editor-wrapper]:!mb-0 [&_.editor-code]:!pb-0",
-                        "[&_.agenta-editor-wrapper]:!pl-[20px]",
+                        "!pt-3 !pb-3 [&_.agenta-editor-wrapper]:!mb-0 [&_.editor-code]:!pb-0",
+                        "[&_.agenta-editor-wrapper]:!pl-5",
                         minimized && "[&_.agenta-editor-wrapper]:!hidden",
                     )}
                     state={disabled ? "readOnly" : "filled"}

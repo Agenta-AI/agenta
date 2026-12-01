@@ -23,7 +23,9 @@
 
 import {useMemo} from "react"
 
-import {Select} from "antd"
+import {useT} from "@agenta/i18n"
+import templateFormatCatalog from "@agenta/i18n/catalogs/entityUi.templateFormat"
+import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn} from "@agenta/ui/ui"
 
 import {
     buildTemplateFormatOptions,
@@ -48,20 +50,36 @@ export function TemplateFormatPicker({
     disabled,
     className,
 }: TemplateFormatPickerProps) {
+    const t = useT(templateFormatCatalog)
     const resolvedValue = (value as TemplateFormat | null | undefined) ?? DEFAULT_TEMPLATE_FORMAT
     const options = useMemo(() => buildTemplateFormatOptions(resolvedValue), [resolvedValue])
 
     return (
-        <Select<TemplateFormat>
-            size="small"
+        <Select
             value={resolvedValue as TemplateFormat}
             disabled={disabled}
-            onChange={onChange}
-            className={className}
-            style={{minWidth: 180}}
-            popupMatchSelectWidth={false}
-            options={options}
-        />
+            onValueChange={(next) => onChange(next as TemplateFormat)}
+        >
+            {/* `w-auto`: antd's Select sized to its content (the trigger primitive is w-full);
+             *  the 180px floor mirrors the pre-migration `style={{minWidth: 180}}`. */}
+            {/* role=combobox takes no name from content — the visible value text doesn't name it. */}
+            <SelectTrigger
+                size="sm"
+                aria-label={t("entityUi.templateFormat.promptSyntax")}
+                className={cn("w-auto min-w-[180px]", className)}
+            >
+                <SelectValue />
+            </SelectTrigger>
+            {/* antd had popupMatchSelectWidth={false}: the panel sizes to its content,
+             *  not the trigger — override the popper width pin accordingly. */}
+            <SelectContent className="w-auto min-w-[var(--radix-select-trigger-width)]">
+                {options.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                    </SelectItem>
+                ))}
+            </SelectContent>
+        </Select>
     )
 }
 

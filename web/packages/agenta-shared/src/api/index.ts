@@ -4,10 +4,16 @@
 
 export {
     getEnv,
+    isBillingEnabled,
+    isCloud,
+    isEE,
+    isEmailInvitationsEnabled,
+    isMcpGatewayEnabled,
+    isToolsEnabled,
+    isWalletsEnabled,
     getAgentaApiUrl,
     getAgentaWebUrl,
     isSandboxLocalEnabled,
-    isSessionsLastMessageOnlyEnabled,
     getEnabledSandboxProviders,
     processEnv,
 } from "./env"
@@ -18,6 +24,7 @@ export {
     resetAxiosConfig,
     lowPriorityWhenCached,
 } from "./axios"
+export {configureAuthToken, getAuthToken, isMcpRelayUrl} from "./axios"
 export type {AxiosInterceptorConfig} from "./axios"
 export type {
     AxiosInstance,
@@ -26,3 +33,4 @@ export type {
     InternalAxiosRequestConfig,
 } from "axios"
 export {queryClient} from "./queryClient"
+export {getHostQueryClient} from "./hostQueryClient"

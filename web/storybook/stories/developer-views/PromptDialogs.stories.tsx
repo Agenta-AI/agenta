@@ -1,0 +1,99 @@
+import type {Folder} from "@agenta/entities/workflow"
+import type {Meta, StoryObj} from "@storybook/nextjs"
+import {fn} from "storybook/test"
+
+import {FolderNameDialog} from "../../../mobile/src/features/prompts/dialogs/FolderNameDialog"
+import {MoveToFolderDialog} from "../../../mobile/src/features/prompts/dialogs/MoveToFolderDialog"
+
+const FOLDERS: Folder[] = [
+    {id: "support", name: "Support", slug: "support"},
+    {id: "sales", name: "Sales", slug: "sales"},
+    {id: "emails", name: "Emails", slug: "emails", parent_id: "support"},
+    {id: "refunds", name: "Refunds", slug: "refunds", parent_id: "emails"},
+]
+
+const meta = {
+    title: "@agenta/mobile/Developer/Prompts/Dialogs",
+    parameters: {layout: "fullscreen"},
+} satisfies Meta
+
+export default meta
+type Story = StoryObj<typeof meta>
+
+const handlers = {onSubmit: fn(), onConfirm: fn(), onClose: fn()}
+
+export const NewFolder: Story = {
+    render: () => (
+        <FolderNameDialog
+            open
+            mode="create"
+            initialName="Customer replies"
+            pathFor={(name) => `support/${name.toLowerCase().replace(/\s+/g, "-")}`}
+            {...handlers}
+        />
+    ),
+}
+
+export const RenameFolder: Story = {
+    render: () => (
+        <FolderNameDialog
+            open
+            mode="rename"
+            initialName="Emails"
+            pathFor={(name) => `support/${name.toLowerCase()}`}
+            {...handlers}
+        />
+    ),
+}
+
+export const NewFolderError: Story = {
+    render: () => (
+        <FolderNameDialog
+            open
+            mode="create"
+            initialName="Emails"
+            pathFor={(name) => `support/${name.toLowerCase()}`}
+            error="A folder with this path already exists in this project."
+            {...handlers}
+        />
+    ),
+}
+
+export const MoveFolder: Story = {
+    render: () => (
+        <MoveToFolderDialog
+            open
+            itemName="Emails"
+            folders={FOLDERS}
+            initialSelectedId="emails"
+            isDisabled={(id) => ["emails", "refunds", "support"].includes(id)}
+            {...handlers}
+        />
+    ),
+}
+
+export const MovePrompt: Story = {
+    render: () => (
+        <MoveToFolderDialog
+            open
+            itemName="Welcome email"
+            folders={FOLDERS}
+            initialSelectedId="emails"
+            isDisabled={(id) => id === "emails"}
+            {...handlers}
+        />
+    ),
+}
+
+export const Pending: Story = {
+    render: () => (
+        <FolderNameDialog
+            open
+            mode="create"
+            initialName="Customer replies"
+            pathFor={(name) => name.toLowerCase()}
+            pending
+            {...handlers}
+        />
+    ),
+}

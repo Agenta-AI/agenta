@@ -23,6 +23,20 @@ export interface OpenQueuePayload {
     initialScenarioId?: string | null
 }
 
+/** Payload for opening an evaluation run for annotation, without a queue. */
+export interface OpenRunPayload {
+    runId: string
+}
+
+/**
+ * The evaluators a host adds to a run's form or hides from it (the Annotate panel's picker).
+ * `added` are not in the run yet; `hidden` are slugs of the run's evaluators.
+ */
+export interface FormEvaluators {
+    added: EvaluatorStepRef[]
+    hidden: string[]
+}
+
 export interface ApplyRouteStatePayload {
     view?: SessionView
     scenarioId?: string | null
@@ -206,7 +220,8 @@ export interface UpdateMetricPayload {
  */
 export interface SubmitAnnotationsPayload {
     scenarioId: string
-    queueId: string
+    /** Absent when a run is annotated directly (`openRun`). */
+    queueId?: string
     markComplete?: boolean
 }
 

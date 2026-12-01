@@ -1,3 +1,4 @@
+import { acpToolName } from "../../acp-tool-name.ts";
 import type {
   AgentEvent,
   ResolvedToolSpec,
@@ -12,13 +13,21 @@ import {
 import {
   piBuiltinIdentity,
   type GateDescriptor,
+  type Verdict,
 } from "../../permission-plan.ts";
 import {
   parsePiGateEnvelope,
   type PiGateEnvelope,
 } from "./pi-gate-envelope.ts";
+import type { AgentChangePreviewFetcher } from "../../tools/agent-change-preview.ts";
+import { autoApprovedEvent } from "../../tools/gate-answer.ts";
 import { redactContextBoundArgs } from "../../tools/relay.ts";
 import { bareToolName } from "./client-tools.ts";
+import {
+  mcpToolPermission,
+  type McpPermissionTable,
+  type McpServerPermissions,
+} from "./runtime-policy.ts";
 
 /** The parkable ACP gate types a paused turn can record. */
 export type ParkedApprovalGateType =
@@ -41,11 +50,14 @@ export interface AttachPermissionResponderInput {
     events?: () => AgentEvent[];
     /** Flag the gated call as a deny so its closing failed result projects `tool-output-denied`. */
     markToolCallDenied?: (toolCallId: string | undefined) => void;
+    /** Whether the pause already closed this call as not executed (see `ParkRun`). */
+    wasForceSettled?: (toolCallId: string) => boolean;
   };
   responder: Responder;
   /** The ACP adapter in this run, used only where permission frame contracts differ. */
   acpAgent?: string;
-  serverPermissions?: ReadonlyMap<string, ToolPermission>;
+  /** Per-server MCP permission tables, from `runtime-policy.ts` intake. */
+  mcpPermissions?: McpPermissionTable;
   /**
    * Called when a gate pauses the turn. The orchestration loop uses this to end the turn
    * gracefully because a paused Claude turn never resolves `session.prompt()` on its own.
@@ -116,6 +128,79 @@ export interface AttachPermissionResponderInput {
     args: unknown;
   }) => void;
   /**
+   * Resolve and freeze the workspace content a gated call references, returning the manifest
+   * the approval card renders (paths, sizes, digests, executable bits, and the diff for a field
+   * replaced from one file).
+   *
+   * Called ONLY after a non-deny verdict, and only for a gate that is about to pause. That
+   * ordering is a security property, not a nicety: a denied call must perform ZERO workspace
+   * reads, because reading a file for a call that will never run leaks its existence and its
+   * content into runner memory, spends the turn's byte budget, and on Daytona runs a process
+   * inside the sandbox for a call the policy already refused.
+   *
+   * A failure fails the gate CLOSED: no card is shown, no authorization is minted, and nothing
+   * executes. The human must never be asked to approve a change the runner could not render in
+   * full — in particular a replacement whose old side could not be fetched, since approving a
+   * new text without the text it replaces is the one thing the card exists to prevent.
+   */
+  onResolveApprovedContent?: (input: {
+    toolName: string | undefined;
+    toolCallId: string | undefined;
+    args: unknown;
+  }) => Promise<
+    | { ok: true; manifest?: unknown }
+    | {
+        ok: false;
+        reason: string;
+        /**
+         * The structured account of WHY, when the failure was a marker that could not resolve.
+         *
+         * `MarkerResolutionError.toDetail()`: the failure code, the path the model named, the
+         * operation it sat in, a next step, and `available` — the entries that DO exist under the
+         * import root. The reader computes all of it and the resolver used to keep only
+         * `error.message`, so the one thing that names the correction was discarded one frame
+         * before anyone could use it.
+         *
+         * READ THE CEILING ON THIS BEFORE BUILDING ON IT: `PermissionReply` is `"once" | "always"
+         * | "reject"`, a bare enum with no text, so answering the gate cannot carry any of this to
+         * the MODEL. Today it reaches the operator log. Delivering it to the model needs a channel
+         * that does not exist on this path; see the block above `resolveApprovedContent`.
+         */
+        detail?: Record<string, unknown>;
+      }
+  >;
+  /**
+   * The server preview of an agent write (`edit_agent_config`, `create_agent`): old and new
+   * value per changed path. It rides the approval event as `preview`. Unlike the approved
+   * content above it never fails the gate: no preview, and the card shows the proposed values.
+   */
+  onResolveChangePreview?: AgentChangePreviewFetcher;
+  /**
+   * Resolves when the turn pauses. A card that still waits for its preview stops waiting
+   * then and opens without it, so a sibling gate's pause never ends the turn before the card
+   * exists.
+   */
+  pauseSignal?: Promise<unknown>;
+  /**
+   * Whether a REPLAYED approval must not answer this gate, so the gate asks again.
+   *
+   * A cold resume destroys the environment, and with it the frozen bytes the human approved. The
+   * conversation still carries their `{approved: true}`, and `decide()` will hand it back as an
+   * `allow`. Executing on the strength of it would run content nobody saw, so
+   * `execution-authorization.md` 7.2 says the runner must ignore that answer, resolve the source
+   * again, and present a NEW card. Without this the call proceeds to the relay and dies there with
+   * `authorization_missing`, which spends the human's approval and shows them a failed tool call.
+   *
+   * Consulted for every `allow`, and the callback decides. It has the permission plan, which is
+   * what separates the two kinds of allow: a policy allow is section 4's explicit exception and
+   * must still resolve inline, while an allow under an `ask` permission can only have come from a
+   * stored answer.
+   */
+  shouldRegateStaleApproval?: (input: {
+    gate: GateDescriptor;
+    toolCallId: string | undefined;
+  }) => boolean;
+  /**
    * Resolved tool specs by name for the Pi gates. PRESENCE marks a Pi run and turns Pi gate
    * envelope detection on; it must stay absent for Claude. The pre-filter is the dialog TITLE,
    * and a Claude gate whose ACP title happens to be the literal dialog title (editing a file
@@ -142,7 +227,7 @@ export function attachPermissionResponder({
   run,
   responder,
   acpAgent,
-  serverPermissions = new Map(),
+  mcpPermissions = new Map(),
   onPause,
   log,
   onPausedToolCall,
@@ -154,6 +239,10 @@ export function attachPermissionResponder({
   onUserApprovalGate,
   onPiGateAllowed,
   onExecutableGateAllowed,
+  onResolveApprovedContent,
+  onResolveChangePreview,
+  pauseSignal,
+  shouldRegateStaleApproval,
   piToolSpecsByName,
   toolSpecsByName,
 }: AttachPermissionResponderInput): void {
@@ -185,6 +274,16 @@ export function attachPermissionResponder({
     };
   };
 
+  // A gate for a call the pause already closed as not executed parks nothing (see `ParkRun`).
+  // No reply goes to the harness, as for any pause, so the turn must end cold: a live session
+  // would keep waiting on this request after the resume answers the gate that parked.
+  const skipForceSettled = (toolCallId: string | undefined): boolean => {
+    if (!toolCallId || !run.wasForceSettled?.(toolCallId)) return false;
+    onNonParkablePause?.();
+    onPause?.();
+    return true;
+  };
+
   // Only a paused gate creates a durable row; resolving an auto-allowed gate's id would 404.
   const createdInteractionIds = new Set<string>();
 
@@ -193,16 +292,21 @@ export function attachPermissionResponder({
   // approval prompt on the same tool-call id (the F-024 clobber). The turn instead ends via
   // `onPause` (session teardown resolves the RPC as cancelled, not rejected) and the next
   // turn's stored decision answers the re-raised gate.
-  const pauseUserApproval = (
+  const pauseUserApproval = async (
     req: any,
     id: string,
     gate: GateDescriptor,
     gateType: ParkedApprovalGateType,
-  ): void => {
+    manifest?: unknown,
+    resolvePreview?: () =>
+      | Promise<Record<string, unknown> | undefined>
+      | undefined,
+  ): Promise<void> => {
     // Signal the parkable gate so a keep-alive resume can record the pending permission id and
     // count every pending gate. Each gate emits its own card: there is no per-turn cap, so N
     // gated calls in one turn all render and all park (the plural approval path).
     const toolCallId = stringValue(req?.toolCall?.toolCallId);
+    if (skipForceSettled(toolCallId)) return;
     onUserApprovalGate?.({
       permissionId: id,
       toolCallId: toolCallId ?? "",
@@ -213,6 +317,15 @@ export function attachPermissionResponder({
     });
     const eventId = interactionEventId(id, toolCallId);
     if (toolCallId) onPausedToolCall?.(toolCallId);
+    // Fetched after the call is marked paused, so a sibling gate that pauses the turn
+    // meanwhile does not settle this call as an orphan.
+    const pending = resolvePreview?.();
+    const preview = pending
+      ? await Promise.race([
+          pending,
+          ...(pauseSignal ? [pauseSignal.then(() => undefined)] : []),
+        ])
+      : undefined;
     run.emitEvent({
       type: "interaction_request",
       id: eventId,
@@ -222,6 +335,14 @@ export function attachPermissionResponder({
         toolCall: stampResolvedName(req?.toolCall, gate),
         availableReplies: stringArray(req?.availableReplies),
         options: req?.options,
+        // The manifest rides the LIVE event only. It carries the readable substance of the
+        // change (a diff, file digests), and the durable interaction row below deliberately
+        // keeps only the model's own arguments: the resolved content must not be persisted
+        // into an interaction row on every gated commit.
+        ...(manifest === undefined ? {} : { manifest }),
+        // Live event only, like the manifest: it is derived from the stored configuration,
+        // and the durable row keeps the model's own arguments.
+        ...(preview === undefined ? {} : { preview }),
       },
     });
     createdInteractionIds.add(eventId);
@@ -235,16 +356,139 @@ export function attachPermissionResponder({
     onPause?.();
   };
 
+  /**
+   * Whether an `allow` is a replayed answer with nothing behind it, so the gate must ask again.
+   */
+  const isStaleApproval = (
+    verdict: Verdict,
+    gate: GateDescriptor,
+    toolCallId: string | undefined,
+  ): boolean => {
+    if (verdict.kind !== "allow") return false;
+    if (!shouldRegateStaleApproval?.({ gate, toolCallId })) return false;
+    log?.(
+      `[HITL] a replayed approval cannot answer this gate tool=${gate.toolName}; ` +
+        `resolving again and asking once more`,
+    );
+    return true;
+  };
+
+  /**
+   * Pause a gate that is about to ask a human, resolving any approved content first.
+   *
+   * Ordering: the verdict is already known to be non-deny when this runs, so a denied call
+   * never reaches a workspace read. A resolution failure denies the gate rather than showing a
+   * card, because a card the runner could not build in full would ask for an approval that
+   * means less than it appears to.
+   */
+  const pauseWithApprovedContent = async (
+    req: any,
+    id: string,
+    gate: GateDescriptor,
+    gateType: ParkedApprovalGateType,
+    availableReplies: string[],
+    toolCallId: string | undefined,
+  ): Promise<void> => {
+    const preview = onResolveChangePreview
+      ? () =>
+          onResolveChangePreview({
+            toolName: gate.toolName,
+            toolCallId,
+            args: gate.args,
+          })
+      : undefined;
+    if (!onResolveApprovedContent) {
+      await pauseUserApproval(req, id, gate, gateType, undefined, preview);
+      return;
+    }
+    const outcome = await onResolveApprovedContent({
+      toolName: gate.toolName,
+      toolCallId,
+      args: gate.args,
+    });
+    if (outcome.ok) {
+      await pauseUserApproval(
+        req,
+        id,
+        gate,
+        gateType,
+        outcome.manifest,
+        preview,
+      );
+      return;
+    }
+    // The structured detail, when the failure was an unresolvable marker. `available` is the
+    // useful field: a wrong path is nearly always a near miss, and this names what is really
+    // there. It used to be computed by the reader and dropped here.
+    //
+    // WHAT THIS LINE CANNOT DO, STATED SO NOBODY BUILDS ON A WRONG ASSUMPTION. It reaches the
+    // OPERATOR, not the model. Answering a gate is `session.respondPermission(id, reply)` where
+    // `PermissionReply` is `"once" | "always" | "reject"` — a bare enum with no room for text —
+    // so the model is told only that its call was rejected, and the harness authors even that
+    // wording. A model that mistyped a path is therefore informed that its change was DENIED,
+    // which reads as a human refusing rather than a file being absent, and it has no way to tell
+    // the difference. That is the same class `denial-text.ts` exists for, one layer up, and it
+    // cannot be closed from this call site.
+    const detail = outcome.detail;
+    log?.(
+      `[HITL] approved-content resolution failed id=${id} tool=${gate.toolName}: ` +
+        `${outcome.reason}${detail ? ` ${formatResolutionDetail(detail)}` : ""}` +
+        `; deny (fail closed)`,
+    );
+    if (!id) {
+      onPause?.();
+      return;
+    }
+    await replyPermission(id, "deny", availableReplies, toolCallId);
+  };
+
+  /**
+   * A server `allow` at the gate (`resolve_gate`) takes the step a card takes before the call
+   * runs: the call's `@ag.file` markers are resolved and their records minted, or the commit
+   * check refuses the call with `authorization_missing`. A resolution failure refuses the call,
+   * as it does for a card. A call the person's approval choice allowed is marked, so the chat
+   * shows it as approved automatically. Returns whether the call may go on.
+   */
+  const takeServerAllow = async (
+    verdict: Verdict,
+    gate: GateDescriptor,
+    id: string,
+    availableReplies: string[],
+    toolCallId: string | undefined,
+  ): Promise<boolean> => {
+    if (verdict.kind !== "allow" || !verdict.byGateAnswer) return true;
+    if (onResolveApprovedContent) {
+      const outcome = await onResolveApprovedContent({
+        toolName: gate.toolName,
+        toolCallId,
+        args: gate.args,
+      });
+      if (!outcome.ok) {
+        log?.(
+          `[HITL] approved-content resolution failed id=${id} tool=${gate.toolName}: ` +
+            `${outcome.reason}; deny (fail closed)`,
+        );
+        await replyPermission(id, "deny", availableReplies, toolCallId);
+        return false;
+      }
+    }
+    if (verdict.autoApproved && toolCallId) {
+      run.emitEvent(autoApprovedEvent(toolCallId, gate.toolName));
+    }
+    return true;
+  };
+
   const pauseClientTool = (
     req: any,
     id: string,
     gate: GateDescriptor,
     spec: ResolvedToolSpec,
   ): void => {
+    const toolCallId = stringValue(req?.toolCall?.toolCallId);
+    if (skipForceSettled(toolCallId)) return;
     // A client-tool ACP pause cannot be answered on the live session across a turn boundary, so
     // flag the turn non-parkable: a turn that mixes this with an approval gate stays cold.
     onNonParkablePause?.();
-    const toolCallId = stringValue(req?.toolCall?.toolCallId);
     const eventId = interactionEventId(id, toolCallId);
     if (toolCallId) onPausedToolCall?.(toolCallId);
     run.emitEvent({
@@ -381,13 +625,17 @@ export function attachPermissionResponder({
     availableReplies: string[],
     envelope: PiGateEnvelope,
   ): Promise<void> => {
-    const gate = buildPiGateDescriptor(envelope, piToolSpecsByName);
+    const gate = buildPiGateDescriptor(
+      envelope,
+      piToolSpecsByName,
+      mcpPermissions,
+    );
     // An unrecognized tool name (builtin OR custom) fails closed. The envelope is
     // sandbox-origin and untrusted; letting the raw name through would resolve it against the
     // run's default permission and put a fabricated tool name on the human's approval card.
     if (!gate) {
       log?.(
-        `[HITL] pi-gate unknown ${envelope.gate === "pi-builtin" ? "builtin" : "custom tool"} ` +
+        `[HITL] pi-gate unknown ${piGateSubject(envelope.gate)} ` +
           `${JSON.stringify(envelope.toolName)} id=${id}; reject (fail closed)`,
       );
       await rejectRequest(id, availableReplies);
@@ -413,14 +661,31 @@ export function attachPermissionResponder({
     }
     const verdict = await responder.onPermission({
       id,
+      toolCallId: envelope.toolCallId,
       availableReplies,
       gate,
       raw: req,
     });
-    if (verdict.kind === "pendingApproval" || !id) {
-      pauseUserApproval(req, id, gate, "pi-acp-permission");
+    if (
+      verdict.kind === "pendingApproval" ||
+      (!verdict.byGateAnswer &&
+        isStaleApproval(verdict, gate, envelope.toolCallId)) ||
+      !id
+    ) {
+      await pauseWithApprovedContent(
+        req,
+        id,
+        gate,
+        "pi-acp-permission",
+        availableReplies,
+        envelope.toolCallId,
+      );
       return;
     }
+    if (
+      !(await takeServerAllow(verdict, gate, id, availableReplies, envelope.toolCallId))
+    )
+      return;
     // The grant must exist BEFORE the harness reply: the extension writes the execute record
     // the moment the confirm resolves, and the relay guard consumes the grant to accept it.
     if (verdict.kind === "allow" && envelope.gate === "pi-custom-tool") {
@@ -463,11 +728,21 @@ export function attachPermissionResponder({
     }
 
     const toolCall = req?.toolCall;
+    // Codex sends the approval BEFORE the `tool_call` frame that carries the arguments, so the
+    // gate has to let that frame land or it mints an authorization for a call it cannot see. Only
+    // a frame that arrived WITHOUT arguments waits, so every other harness is untouched.
+    if (
+      isCodex &&
+      toolCall?.rawInput === undefined &&
+      toolCall?.input === undefined
+    ) {
+      await awaitRecordedToolCallArgs(run, toolCall?.toolCallId, log);
+    }
     const { gate, spec } = buildGateDescriptor(
       req,
       toolCall,
       run,
-      serverPermissions,
+      mcpPermissions,
       toolSpecsByName,
       isCodex,
     );
@@ -475,7 +750,7 @@ export function attachPermissionResponder({
     // The stable anchor (gate.toolName) vs the drift-prone display fields is what a live
     // session needs to diagnose a resume-key mismatch; keep this greppable via `[HITL]`.
     if (log) {
-      const args = toolCall?.rawInput ?? toolCall?.input;
+      const args = gate.args;
       log(
         `[HITL] ACP gate id=${id} ` +
           JSON.stringify({
@@ -508,21 +783,31 @@ export function attachPermissionResponder({
       return;
     }
 
+    const toolCallId = stringValue(toolCall?.toolCallId);
     const verdict = await responder.onPermission({
       id,
+      toolCallId,
       availableReplies,
       gate,
       raw: req,
     });
-    if (verdict.kind === "pendingApproval" || !id) {
-      pauseUserApproval(
+    if (
+      verdict.kind === "pendingApproval" ||
+      (!verdict.byGateAnswer && isStaleApproval(verdict, gate, toolCallId)) ||
+      !id
+    ) {
+      await pauseWithApprovedContent(
         req,
         id,
         gate,
         isCodex ? "codex-acp-permission" : "claude-acp-permission",
+        availableReplies,
+        toolCallId,
       );
       return;
     }
+    if (!(await takeServerAllow(verdict, gate, id, availableReplies, toolCallId)))
+      return;
     // The grant must exist BEFORE the harness reply: the harness issues the gated `tools/call`
     // the moment it is allowed, and the loopback MCP seam consumes the grant to let it through
     // instead of prompting a second time for the same call.
@@ -533,7 +818,7 @@ export function attachPermissionResponder({
       id,
       verdict.kind,
       availableReplies,
-      stringValue(toolCall?.toolCallId),
+      toolCallId,
       verdict.interactionToken,
     );
   }
@@ -554,6 +839,7 @@ export function attachPermissionResponder({
 export function buildPiGateDescriptor(
   envelope: PiGateEnvelope,
   piToolSpecsByName: ReadonlyMap<string, PiToolSpecMeta> | undefined,
+  mcpPermissions: McpPermissionTable = new Map(),
 ): GateDescriptor | undefined {
   if (envelope.gate === "pi-builtin") {
     const identity = piBuiltinIdentity(envelope.toolName);
@@ -562,6 +848,23 @@ export function buildPiGateDescriptor(
       executor: "harness",
       toolName: identity.ruleName,
       readOnlyHint: identity.readOnly,
+      args: envelope.input,
+    };
+  }
+  if (envelope.gate === "pi-mcp-tool") {
+    // The envelope states IDENTITY; the policy is read here, from the run's own request. A server
+    // the run did not configure fails closed rather than falling to the default permission: the
+    // envelope is sandbox-origin, and a fabricated server name must not become an `allow_reads`
+    // decision on a tool nobody configured.
+    const entry = envelope.mcpServer
+      ? mcpPermissions.get(envelope.mcpServer)
+      : undefined;
+    if (!entry) return undefined;
+    return {
+      executor: "harness",
+      toolName: envelope.toolName,
+      // The MCP slot, same as the ACP harnesses use, so one ladder decides for every harness.
+      serverPermission: mcpToolPermission(entry, envelope.mcpTool),
       args: envelope.input,
     };
   }
@@ -586,6 +889,74 @@ export function buildPiGateDescriptor(
  * The identity the runner already recorded for this tool-call id via the `session/update`
  * `tool_call` event. Used when the ACP permission frame omits or drifts its own identity.
  */
+/**
+ * How long a gate waits for the harness's own `tool_call` event before giving up on it.
+ *
+ * Codex sends the permission request BEFORE the matching `tool_call` frame. Measured on the
+ * preview stack the gap was 28 ms, and the gate ran first every time. Since the frame is the ONLY
+ * source of arguments for a Codex MCP approval, a gate that does not wait for it has no arguments
+ * at all, which is not a display problem: `mintForGate` finds no `@ag.file` markers in undefined
+ * arguments, mints nothing, and the human then approves a card whose commit can never execute.
+ *
+ * The budget is generous against the observed gap and still short against a human. It is spent
+ * only on a Codex frame that arrived without arguments, so no other harness pays for it.
+ */
+const RECORDED_TOOL_CALL_WAIT_MS = 750;
+const RECORDED_TOOL_CALL_POLL_MS = 10;
+
+/**
+ * Wait, briefly, for the recorded `tool_call` to carry arguments.
+ *
+ * Bounded and fail-open on purpose. If the frame never arrives the gate proceeds exactly as it
+ * does today, with no arguments, because a HITL gate that hangs is worse than one that asks about
+ * a call it cannot fully describe. The timeout is logged so the failure is visible rather than
+ * inferred from a downstream `authorization_missing`.
+ */
+async function awaitRecordedToolCallArgs(
+  run: { events?: () => AgentEvent[] },
+  toolCallId: unknown,
+  log?: (msg: string) => void,
+): Promise<void> {
+  if (typeof toolCallId !== "string" || !toolCallId || !run.events) return;
+  const deadline = Date.now() + RECORDED_TOOL_CALL_WAIT_MS;
+  while (Date.now() < deadline) {
+    if (recordedToolCall(run, toolCallId)?.args !== undefined) return;
+    await new Promise((resolve) =>
+      setTimeout(resolve, RECORDED_TOOL_CALL_POLL_MS),
+    );
+  }
+  log?.(
+    `[HITL] no recorded tool_call arguments for ${toolCallId} after ` +
+      `${RECORDED_TOOL_CALL_WAIT_MS}ms; the gate proceeds without arguments`,
+  );
+}
+
+/**
+ * Unwrap a Codex MCP `tool_call` input to the tool's OWN arguments.
+ *
+ * Codex records an MCP call's input as the JSON-RPC envelope `{tool, server, arguments}`, where
+ * Claude records the arguments directly. Everything downstream of the gate reads the Claude
+ * shape: `findAllMarkers` looks for `workflow_revision.delta.operations` at the TOP level, so on
+ * an envelope it finds no `@ag.file` markers, `mintForGate` mints nothing, and the commit the
+ * human just approved dies with `authorization_missing`. `substitute` and the execution-time
+ * digest match on the same top-level shape, so minting the envelope would not have worked
+ * either — the gate has to see what the tool will actually be called with.
+ *
+ * Anything that is not exactly that envelope passes through untouched, so a tool whose own
+ * arguments happen to include a `tool` field is not mistaken for one.
+ */
+function unwrapMcpEnvelope(args: unknown): unknown {
+  if (!isPlainObject(args)) return args;
+  if (typeof args.tool !== "string" || typeof args.server !== "string") {
+    return args;
+  }
+  return isPlainObject(args.arguments) ? args.arguments : args;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function recordedToolCall(
   run: { events?: () => AgentEvent[] },
   toolCallId: unknown,
@@ -614,7 +985,7 @@ export function buildGateDescriptor(
   request: any,
   toolCall: any,
   run: { events?: () => AgentEvent[] },
-  serverPermissions: ReadonlyMap<string, ToolPermission>,
+  mcpPermissions: McpPermissionTable,
   toolSpecsByName: ReadonlyMap<string, ResolvedToolSpec> | undefined,
   isCodex: boolean,
 ): { gate: GateDescriptor; spec: ResolvedToolSpec | undefined } {
@@ -635,7 +1006,7 @@ export function buildGateDescriptor(
     codexMcpApproval ? recorded?.name : undefined,
     codexCommand,
     recorded?.name,
-    toolCall?.name,
+    acpToolName(toolCall),
     toolCall?.title,
     toolCall?.kind,
   ]);
@@ -645,18 +1016,19 @@ export function buildGateDescriptor(
   const toolName = spec?.name ?? displayName;
   const specPermission = toolPermission(spec?.permission);
   // Codex MCP approval frames omit rawInput, so the matching tool_call event is the only source
-  // for both the approval card and the stored-decision key.
+  // for both the approval card and the stored-decision key. That event records the JSON-RPC
+  // ENVELOPE, so it has to be unwrapped before anyone downstream reads it.
   const args =
     toolCall?.rawInput ??
     toolCall?.input ??
-    (codexMcpApproval ? recorded?.args : undefined);
+    (codexMcpApproval ? unwrapMcpEnvelope(recorded?.args) : undefined);
   const gate: GateDescriptor = {
     executor: spec?.kind === "client" ? "client" : spec ? "relay" : "harness",
     toolName,
     specPermission,
     serverPermission: spec
       ? undefined
-      : serverPermissionFor(toolName, serverPermissions),
+      : mcpPermissionFor(toolName, mcpPermissions),
     readOnlyHint:
       typeof spec?.readOnly === "boolean" ? spec.readOnly : undefined,
     args,
@@ -664,22 +1036,131 @@ export function buildGateDescriptor(
   return { gate, spec };
 }
 
-function serverPermissionFor(
-  toolName: string | undefined,
-  serverPermissions: ReadonlyMap<string, ToolPermission>,
-): ToolPermission | undefined {
-  // Codex uses mcp.<server>.<tool>; Claude uses mcp__<server>__<tool>.
-  if (toolName?.startsWith("mcp.")) {
-    const rest = toolName.slice("mcp.".length);
-    const separator = rest.indexOf(".");
-    if (separator <= 0) return undefined;
-    return serverPermissions.get(rest.slice(0, separator));
+/** What a failed Pi gate lookup calls the thing it could not resolve, for the operator log. */
+function piGateSubject(gate: PiGateEnvelope["gate"]): string {
+  if (gate === "pi-builtin") return "builtin";
+  if (gate === "pi-mcp-tool") return "MCP server";
+  return "custom tool";
+}
+
+/** One configured server that could own a rendered tool name, with the table entry that
+ *  decides for it — carried here because the scan already held it. */
+interface McpToolNameCandidate {
+  server: string;
+  entry: McpServerPermissions;
+  tool: string;
+}
+
+/**
+ * Every configured server whose name could be the prefix of this rendered tool name.
+ *
+ * More than one is possible, and that is the whole difficulty. A harness renders
+ * `<server><sep><tool>` with the same separator that may appear inside a server name, so
+ * `mcp__acme__prod__delete` is `acme` calling `prod__delete` AND `acme__prod` calling `delete`,
+ * and nothing in the string says which. The API does not prevent the pair either: `tool_prefix`
+ * (`api/oss/src/core/gateways/mcps/service.py`) maps each name to itself, so `acme` and
+ * `acme__prod` are distinct names and both register.
+ *
+ * This used to return the LONGEST match, on the reasoning that the longer name is the more
+ * specific one. That is a guess, and it guesses in the permissive direction: with `acme` denying
+ * `prod__delete` and `acme__prod` allowing `delete`, the longest match answers `allow` for a call
+ * the operator denied (D2). So every candidate is returned and the caller refuses to choose.
+ */
+function mcpToolNameCandidates(
+  toolName: string,
+  separator: string,
+  mcpPermissions: McpPermissionTable,
+): McpToolNameCandidate[] {
+  const candidates: McpToolNameCandidate[] = [];
+  for (const [server, entry] of mcpPermissions) {
+    const prefix = `${server}${separator}`;
+    if (!toolName.startsWith(prefix)) continue;
+    candidates.push({ server, entry, tool: toolName.slice(prefix.length) });
   }
-  if (!toolName?.startsWith("mcp__")) return undefined;
-  const rest = toolName.slice("mcp__".length);
-  const separator = rest.indexOf("__");
-  if (separator <= 0) return undefined;
-  return serverPermissions.get(rest.slice(0, separator));
+  return candidates;
+}
+
+/** Why a rendered MCP tool name did or did not resolve, so a caller can log the difference. */
+export type McpNameResolution =
+  /** Not an MCP tool name at all; the caller's other ladders decide. */
+  | { kind: "not-mcp" }
+  /** Exactly one configured server claims it. */
+  | { kind: "resolved"; server: string; tool: string; permission?: ToolPermission }
+  /** MCP-shaped, but more than one configured server claims it (D2). */
+  | { kind: "ambiguous"; servers: string[] }
+  /** MCP-shaped, and no configured server claims it (D7). */
+  | { kind: "unconfigured" };
+
+/**
+ * Resolve one harness-rendered MCP tool name against the run's configured servers.
+ *
+ * Codex renders `mcp.<server>.<tool>`; Claude renders `mcp__<server>__<tool>`. Both are the
+ * harness's own spelling of an identity the runner already holds, which is why the Pi path stopped
+ * reconstructing it and carries `mcpServer`/`mcpTool` in its gate envelope instead
+ * (`pi-gate-envelope.ts`). The ACP harnesses give us no such field, so this is a parse, and a parse
+ * that cannot be sure must say so rather than pick.
+ */
+export function resolveMcpToolName(
+  toolName: string | undefined,
+  mcpPermissions: McpPermissionTable,
+): McpNameResolution {
+  if (!toolName) return { kind: "not-mcp" };
+  const candidates = toolName.startsWith("mcp.")
+    ? mcpToolNameCandidates(toolName.slice("mcp.".length), ".", mcpPermissions)
+    : toolName.startsWith("mcp__")
+      ? mcpToolNameCandidates(toolName.slice("mcp__".length), "__", mcpPermissions)
+      : undefined;
+  if (candidates === undefined) return { kind: "not-mcp" };
+  if (candidates.length === 0) return { kind: "unconfigured" };
+  if (candidates.length > 1) {
+    return { kind: "ambiguous", servers: candidates.map((c) => c.server) };
+  }
+  const [only] = candidates;
+  return {
+    kind: "resolved",
+    server: only.server,
+    tool: only.tool,
+    permission: mcpToolPermission(only.entry, only.tool),
+  };
+}
+
+/**
+ * The MCP permission for one harness-rendered tool name, per tool where the author set one.
+ *
+ * Only reached for a tool with no resolved spec, which is exactly an external user MCP tool.
+ *
+ *  - AMBIGUOUS (D2): two configured servers both claim the name and they may disagree. Deferring
+ *    would hand the call to the run's default permission, which is `allow_reads` out of the box —
+ *    so the safe-looking "we could not tell" becomes `ask`, and under an authored `allow` becomes
+ *    execution. The operator configured a policy for both candidates; running under neither is
+ *    not an option this code gets to choose.
+ *  - UNCONFIGURED (D7): the name is MCP-shaped and no configured server claims it. The runner is
+ *    the only thing that puts `mcp__`/`mcp.` names in front of a model, so this is a tool the run
+ *    advertised and then failed to recognize — a name the harness rewrote, most likely, since
+ *    nothing constrains a display name to characters a harness leaves alone. Deferring makes that
+ *    indistinguishable from a server with no policy at all, which is a real and deliberate case,
+ *    and conflating the two is what lets an unrecognized name inherit a permissive default.
+ *
+ * `undefined` keeps exactly one meaning: this is not an MCP tool name, so the caller's existing
+ * ladder (spec permission, rules, run default) decides as it always did. A CONFIGURED server that
+ * simply has no permission set still reaches that ladder through `mcpToolPermission`, which is
+ * deliberate and unchanged: it is how every configuration written before per-tool policy existed
+ * keeps behaving as it did.
+ */
+function mcpPermissionFor(
+  toolName: string | undefined,
+  mcpPermissions: McpPermissionTable,
+): ToolPermission | undefined {
+  const resolution = resolveMcpToolName(toolName, mcpPermissions);
+  switch (resolution.kind) {
+    case "not-mcp":
+      return undefined;
+    case "ambiguous":
+    case "unconfigured":
+      return "deny";
+    case "resolved":
+      return resolution.permission;
+  }
 }
 
 function firstString(values: unknown[]): string | undefined {
@@ -721,4 +1202,29 @@ function clientToolReply(
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+/**
+ * One greppable line from a marker-resolution detail. Operator-facing.
+ *
+ * Only the fields that help someone answer "why did this call not run": the failure code, the
+ * path the model named, and what is really under the import root. No file CONTENT, because this
+ * goes to a log and the whole point of the import root is that its bytes are the user's.
+ *
+ * `available` lists TOP-LEVEL entries only, which is what `listImportRoot` returns. That is
+ * enough for the common miss (a directory copied in, then referenced by the wrong path) and it
+ * is NOT enough for a path that is wrong INSIDE a directory, e.g. the wrong case on a file name.
+ * Recorded here rather than fixed, because deepening the listing is a bigger change than the
+ * class it would serve.
+ */
+export function formatResolutionDetail(
+  detail: Record<string, unknown>,
+): string {
+  const parts: string[] = [];
+  if (typeof detail.code === "string") parts.push(`code=${detail.code}`);
+  if (typeof detail.value_pointer === "string")
+    parts.push(`at=${detail.value_pointer}`);
+  if (Array.isArray(detail.available))
+    parts.push(`available=[${detail.available.join(", ")}]`);
+  return parts.length ? `(${parts.join(" ")})` : "";
 }

@@ -1,13 +1,17 @@
-import {useEffect, useRef, useState} from "react"
+import {useEffect, useId, useRef, useState} from "react"
 
-import {useVaultSecret} from "@agenta/entities/secret"
+import {hasStoredKey, useVaultSecret} from "@agenta/entities/secret"
+import {createT, useT} from "@agenta/i18n"
+import providerCredentialsCatalog from "@agenta/i18n/catalogs/entityUi.providerCredentials"
 import {providerKeyAddedSignalAtom} from "@agenta/shared/state"
 import type {LlmProvider} from "@agenta/shared/types"
+import {message} from "@agenta/ui/app-message"
 import {useAccordionSectionOpen} from "@agenta/ui/components/presentational"
+import {LoadingButton, PasswordInput} from "@agenta/ui/composed"
 import {CheckCircle} from "@phosphor-icons/react"
-import {App, Button, Input, Typography} from "antd"
-import type {InputRef} from "antd"
 import {useSetAtom} from "jotai"
+
+const tNow = createT(providerCredentialsCatalog)
 
 /**
  * Right-pane "API key" form for a standard provider — the Provider credentials section's key form
@@ -31,28 +35,30 @@ const ProviderKeyField = ({
      * scoped to it. */
     revisionId?: string | null
 }) => {
-    const {message} = App.useApp()
+    const t = useT(providerCredentialsCatalog)
     const {handleModifyVaultSecret} = useVaultSecret()
     const raiseKeyAddedSignal = useSetAtom(providerKeyAddedSignalAtom)
     const [key, setKey] = useState("")
     const [saving, setSaving] = useState(false)
-    const inputRef = useRef<InputRef>(null)
+    // Ours IS the HTMLInputElement — antd's InputRef.input indirection is gone.
+    const inputRef = useRef<HTMLInputElement>(null)
+    const inputId = useId()
 
     // Focus the key input when the enclosing section is open (and each time it re-opens), not just on
     // mount: the section body stays mounted while collapsed, so a mount-time `autoFocus` would fire
     // while hidden. Only when there's no key yet — an existing key isn't waiting to be typed.
     const sectionOpen = useAccordionSectionOpen()
-    const hasKey = !!provider.key
+    const hasKey = hasStoredKey(provider)
     useEffect(() => {
         if (!sectionOpen || hasKey || disabled) return
-        const t = window.setTimeout(() => inputRef.current?.focus(), 0)
-        return () => window.clearTimeout(t)
+        const timer = window.setTimeout(() => inputRef.current?.focus(), 0)
+        return () => window.clearTimeout(timer)
     }, [sectionOpen, hasKey, disabled])
 
     const save = async () => {
         const trimmed = key.trim()
         if (!trimmed || saving || disabled) return
-        const isFirstKey = !provider.key
+        const isFirstKey = !hasKey
         setSaving(true)
         try {
             await handleModifyVaultSecret({...provider, key: trimmed})
@@ -67,7 +73,7 @@ const ProviderKeyField = ({
             }
         } catch {
             // Security-sensitive write — never fail silently; keep the typed value so the user can retry.
-            message.error("Couldn't save the provider key. Please try again.")
+            message.error(tNow("entityUi.providerCredentials.couldNotSaveKey"))
         } finally {
             setSaving(false)
         }
@@ -77,53 +83,69 @@ const ProviderKeyField = ({
         <div className="flex flex-col gap-3">
             {hideHeader ? (
                 hasKey ? (
-                    <Typography.Text className="!inline-flex !items-center !gap-1 !text-[11px] !text-[var(--ag-colorSuccess)]">
-                        <CheckCircle size={13} weight="fill" />
-                        Key configured · enter a new value to replace it.
-                    </Typography.Text>
+                    <span className="inline-flex items-center gap-1 text-meta text-success">
+                        <CheckCircle size={12} weight="fill" />
+                        {/* TODO(copy: owner) */}
+                        {provider.keyPreview
+                            ? t("entityUi.providerCredentials.keyConfiguredPreview", {
+                                  preview: provider.keyPreview,
+                              })
+                            : t("entityUi.providerCredentials.keyConfigured")}
+                    </span>
                 ) : null
             ) : (
                 <div className="flex flex-col gap-0.5">
-                    <Typography.Text className="!text-[13px] !font-semibold">
-                        {provider.title}
-                    </Typography.Text>
-                    <Typography.Text type="secondary" className="!text-xs !leading-snug">
-                        Standard provider · add your key and we auto-list its models.
-                    </Typography.Text>
+                    <span className="text-label font-semibold">{provider.title}</span>
+                    <span className="text-meta leading-snug text-muted-foreground">
+                        {tNow("entityUi.providerCredentials.standardProvider")}
+                    </span>
                     {hasKey ? (
-                        <Typography.Text className="!mt-1 !inline-flex !items-center !gap-1 !text-[11px] !text-[var(--ag-colorSuccess)]">
-                            <CheckCircle size={13} weight="fill" />
-                            Key configured · enter a new value to replace it.
-                        </Typography.Text>
+                        <span className="mt-1 inline-flex items-center gap-1 text-meta text-success">
+                            <CheckCircle size={12} weight="fill" />
+                            {/* TODO(copy: owner) */}
+                            {provider.keyPreview
+                                ? t("entityUi.providerCredentials.keyConfiguredPreview", {
+                                      preview: provider.keyPreview,
+                                  })
+                                : t("entityUi.providerCredentials.keyConfigured")}
+                        </span>
                     ) : null}
                 </div>
             )}
             <div className="flex flex-col gap-1.5">
-                <Typography.Text className="!text-xs !font-medium">
-                    API key <span className="text-[var(--ag-colorError)]">*</span>
-                </Typography.Text>
+                <label className="text-label font-medium" htmlFor={inputId}>
+                    {/* TODO(copy: owner) */}
+                    {hasKey
+                        ? t("entityUi.providerCredentials.replaceKey")
+                        : t("entityUi.providerCredentials.apiKey")}{" "}
+                    <span className="text-destructive">*</span>
+                </label>
                 <div className="flex items-center gap-2">
-                    <Input.Password
+                    <PasswordInput
+                        id={inputId}
                         ref={inputRef}
                         value={key}
                         onChange={(e) => setKey(e.target.value)}
-                        onPressEnter={save}
+                        onKeyDown={(e) => {
+                            if (e.key === "Enter") save()
+                        }}
                         placeholder="sk-…"
                         className="flex-1 font-mono"
                         disabled={disabled}
                     />
-                    <Button
-                        type="primary"
+                    <LoadingButton
                         onClick={save}
                         loading={saving}
                         disabled={disabled || !key.trim()}
                     >
-                        {hasKey ? "Replace" : "Save"}
-                    </Button>
+                        {hasKey
+                            ? t("entityUi.providerCredentials.replace")
+                            : t("entityUi.providerCredentials.save")}
+                    </LoadingButton>
                 </div>
-                <Typography.Text type="secondary" className="!text-[11px]">
-                    This secret is encrypted in transit and at rest.
-                </Typography.Text>
+                <span className="text-meta text-muted-foreground">
+                    {tNow("entityUi.providerCredentials.encryptedNote")}
+                </span>
             </div>
         </div>
     )

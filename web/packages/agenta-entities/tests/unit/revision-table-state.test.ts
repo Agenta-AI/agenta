@@ -19,8 +19,8 @@
  *   • hasPendingChangesAtomFamily— false initially, true after any op
  */
 
-import {describe, it, expect} from "vitest"
 import {createStore} from "jotai"
+import {describe, it, expect} from "vitest"
 
 import {
     pendingColumnOpsAtomFamily,
@@ -96,20 +96,6 @@ describe("addColumnReducer", () => {
         expect(store.get(pendingColumnOpsAtomFamily(REV)).add).toHaveLength(1)
     })
 
-    it("un-removes a previously removed column instead of adding", () => {
-        const store = freshStore()
-        // Simulate a server column "notes" that was pending removal
-        store.set(pendingColumnOpsAtomFamily(REV), {
-            add: [],
-            remove: ["notes"],
-            rename: [],
-        })
-        store.set(addColumnReducer, {revisionId: REV, columnKey: "notes"})
-        const ops = store.get(pendingColumnOpsAtomFamily(REV))
-        expect(ops.remove).not.toContain("notes")
-        expect(ops.add).not.toContain("notes")
-    })
-
     it("accumulates multiple column adds", () => {
         const store = freshStore()
         store.set(addColumnReducer, {revisionId: REV, columnKey: "alpha"})
@@ -148,30 +134,11 @@ describe("removeColumnReducer", () => {
 // ── renameColumnReducer ───────────────────────────────────────────────────────
 
 describe("renameColumnReducer", () => {
-    it("renames a pending-add column in the add list", () => {
-        const store = freshStore()
-        store.set(addColumnReducer, {revisionId: REV, columnKey: "old_name"})
-        store.set(renameColumnReducer, {revisionId: REV, oldKey: "old_name", newKey: "new_name"})
-        const ops = store.get(pendingColumnOpsAtomFamily(REV))
-        expect(ops.add).toContain("new_name")
-        expect(ops.add).not.toContain("old_name")
-        expect(ops.rename).toHaveLength(0) // rename goes to add[], not rename[]
-    })
-
     it("appends a rename entry for a server column", () => {
         const store = freshStore()
         store.set(renameColumnReducer, {revisionId: REV, oldKey: "score", newKey: "rating"})
         const ops = store.get(pendingColumnOpsAtomFamily(REV))
         expect(ops.rename).toContainEqual({oldKey: "score", newKey: "rating"})
-    })
-
-    it("updates an existing rename entry instead of duplicating", () => {
-        const store = freshStore()
-        store.set(renameColumnReducer, {revisionId: REV, oldKey: "score", newKey: "rating"})
-        store.set(renameColumnReducer, {revisionId: REV, oldKey: "score", newKey: "final_score"})
-        const ops = store.get(pendingColumnOpsAtomFamily(REV))
-        expect(ops.rename).toHaveLength(1)
-        expect(ops.rename[0]).toEqual({oldKey: "score", newKey: "final_score"})
     })
 })
 

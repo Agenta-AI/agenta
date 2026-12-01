@@ -1,9 +1,13 @@
 import {memo} from "react"
 
+import {formatLabel} from "@agenta/editor/drill-in"
 import type {EntitySchemaProperty} from "@agenta/entities/shared"
-import {formatLabel} from "@agenta/ui/drill-in"
+import {useT} from "@agenta/i18n"
+import playgroundConfigCatalog from "@agenta/i18n/catalogs/entityUi.playgroundConfig"
+import {Button} from "@agenta/ui/ui"
 import {CaretRight, X} from "@phosphor-icons/react"
-import {Button, Select, Tooltip, Typography} from "antd"
+
+import {ConfigSelect, HintTooltip} from "./configPopoverControls"
 
 interface PolicyOption {
     label: string
@@ -38,110 +42,113 @@ export const FallbackConfigTab = memo(function FallbackConfigTab({
     onRemoveFallbackModel,
     disabled,
 }: FallbackConfigTabProps) {
+    const t = useT(playgroundConfigCatalog)
     const policyTitle = formatLabel(fallbackPolicySchema?.title || "fallback_policy")
     const policyDescription =
         fallbackPolicySchema?.description ||
-        "Choose which failure types should try the fallback model list."
+        t("entityUi.playgroundConfig.fallbackPolicyDescription")
     const fallbackConfigsTitle = formatLabel(
         fallbackConfigsSchema?.title?.replace("Configs", "Models") || "fallback_models",
     )
     const fallbackConfigsDescription =
-        fallbackConfigsSchema?.description || "Add fallback models for the selected policy."
+        fallbackConfigsSchema?.description ||
+        t("entityUi.playgroundConfig.fallbackConfigsDescription")
     const isModelSelectionEnabled = !disabled && Boolean(fallbackPolicy)
-    const policyRequiredMessage = "Select a fallback policy first."
+    const policyRequiredMessage = t("entityUi.playgroundConfig.fallbackPolicyRequired")
 
     return (
         <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-1">
                 <div className="flex flex-col gap-0.5">
-                    <Typography.Text>{policyTitle}</Typography.Text>
-                    <Typography.Text type="secondary">{policyDescription}</Typography.Text>
+                    <span className="font-medium text-label">{policyTitle}</span>
+                    <span className="text-meta leading-snug text-muted-foreground">
+                        {policyDescription}
+                    </span>
                 </div>
-                <Select
-                    size="small"
+                <ConfigSelect
+                    size="sm"
                     allowClear
-                    value={fallbackPolicy ?? undefined}
-                    onChange={(nextValue) => onPolicyChange(nextValue ?? null)}
+                    value={fallbackPolicy ?? null}
+                    onChange={onPolicyChange}
                     options={fallbackPolicyOptions}
-                    placeholder="Select one"
+                    placeholder={t("entityUi.playgroundConfig.selectOne")}
                     disabled={disabled}
-                    optionRender={(option) => {
-                        const description = (option.data as {description?: string}).description
-                        return (
-                            <div className="flex items-center justify-between gap-3">
-                                <span>{option.label}</span>
-                                {description && (
-                                    <Typography.Text type="secondary">
-                                        {description}
-                                    </Typography.Text>
-                                )}
-                            </div>
-                        )
-                    }}
+                    // The visible title above; the shared "Select one" placeholder names nothing.
+                    aria-label={policyTitle}
                 />
             </div>
             <div className="flex flex-col gap-2">
                 <div className="flex flex-col gap-0.5">
-                    <Typography.Text>{fallbackConfigsTitle}</Typography.Text>
-                    <Typography.Text type="secondary" className="leading-snug">
+                    <span className="font-medium text-label">{fallbackConfigsTitle}</span>
+                    <span className="text-meta leading-snug text-muted-foreground">
                         {fallbackConfigsDescription}{" "}
                         <a
                             href="https://agenta.ai/docs/prompt-engineering/integrating-prompts/fallback-models-and-retry"
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-gray-500"
+                            className="text-muted-foreground underline decoration-dotted underline-offset-2"
                         >
-                            Learn more
+                            {t("entityUi.playgroundConfig.learnMore")}
                         </a>
-                    </Typography.Text>
+                    </span>
                 </div>
                 {fallbackConfigs.map((config, index) => (
                     <div
                         key={fallbackConfigKeys[index] ?? `fallback-config-${index}`}
                         className="flex min-w-0 items-center gap-2"
                     >
-                        <Tooltip
-                            title={!isModelSelectionEnabled ? policyRequiredMessage : undefined}
+                        <HintTooltip
+                            hint={!isModelSelectionEnabled ? policyRequiredMessage : undefined}
                         >
                             <span className="min-w-0 flex-1">
                                 <Button
-                                    size="small"
-                                    type="default"
+                                    size="sm"
+                                    variant="outline"
                                     disabled={!isModelSelectionEnabled}
                                     className="flex w-full min-w-0 items-center justify-between overflow-hidden"
                                     onClick={() => onEditFallbackModel(index)}
-                                    title={(config.model as string) || "Select model"}
+                                    title={
+                                        (config.model as string) ||
+                                        t("entityUi.playgroundConfig.selectModel")
+                                    }
                                 >
                                     <span className="min-w-0 flex-1 truncate text-left">
-                                        {(config.model as string) || "Select model"}
+                                        {(config.model as string) ||
+                                            t("entityUi.playgroundConfig.selectModel")}
                                     </span>
                                     <CaretRight size={12} className="shrink-0" />
                                 </Button>
                             </span>
-                        </Tooltip>
+                        </HintTooltip>
                         <Button
-                            size="small"
-                            type="text"
-                            icon={<X size={14} />}
+                            size="icon-sm"
+                            variant="ghost"
                             onClick={() => onRemoveFallbackModel(index)}
                             disabled={!isModelSelectionEnabled}
                             className="shrink-0"
-                            aria-label="Remove fallback model"
-                        />
+                            aria-label={t("entityUi.playgroundConfig.removeFallbackModel")}
+                        >
+                            <X size={14} />
+                        </Button>
                     </div>
                 ))}
-                <Tooltip title={!isModelSelectionEnabled ? policyRequiredMessage : undefined}>
+                <HintTooltip hint={!isModelSelectionEnabled ? policyRequiredMessage : undefined}>
                     <span>
                         <Button
-                            size="small"
+                            size="sm"
+                            variant="outline"
                             onClick={onAddFallbackModel}
                             disabled={!isModelSelectionEnabled}
-                            block
+                            className="w-full"
                         >
-                            + Add model
+                            {t("entityUi.playgroundConfig.addModel")}
                         </Button>
                     </span>
-                </Tooltip>
+                </HintTooltip>
+                {/* The reason shows on screen too: a disabled button gives no hover hint on touch. */}
+                {!disabled && !fallbackPolicy ? (
+                    <span className="text-meta text-muted-foreground">{policyRequiredMessage}</span>
+                ) : null}
             </div>
         </div>
     )

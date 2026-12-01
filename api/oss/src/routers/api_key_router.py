@@ -90,6 +90,15 @@ async def create_api_key(
             status_code=403,
         )
 
+    from ee.src.core.fraud.service import check_api_key_creation  # noqa: PLC0415
+
+    # Never raises and never blocks the key: a flagged account keeps the key and
+    # loses its free credits.
+    await check_api_key_creation(
+        user_id=request.state.user_id,
+        project_id=request.state.project_id,
+    )
+
     api_key = await api_key_service.create_api_key(
         user_id=request.state.user_id,
         project_id=request.state.project_id,

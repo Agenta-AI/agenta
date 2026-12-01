@@ -10,21 +10,38 @@ translates them to and from its engine's own shapes at its edge.
 
 from __future__ import annotations
 
+import json
 from enum import Enum
-from typing import Any, Callable, ClassVar, Dict, List, Literal, Optional, Tuple, Union
+from typing import (
+    Any,
+    Callable,
+    ClassVar,
+    Dict,
+    FrozenSet,
+    List,
+    Literal,
+    Optional,
+    Sequence,
+    Tuple,
+    Union,
+    get_args,
+)
 
 from pydantic import (
     AliasChoices,
     BaseModel,
     ConfigDict,
     Field,
+    ValidationError,
     field_validator,
     model_validator,
 )
 
 from agenta.sdk.engines.running.errors import ERRORS_BASE_URL, ErrorStatus
+from agenta.sdk.utils.logging import get_module_logger
 
-from .connections import ModelRef, ResolvedConnection
+from .accounts import AccountSource
+from .connections import EnvironmentCredentialBinding, ModelRef, ResolvedConnection
 from .mcp import (
     MCPServerConfig,
     ResolvedMCPServer,
@@ -32,10 +49,39 @@ from .mcp import (
     parse_mcp_server_configs,
 )
 from .pi_builtins import PI_BUILTIN_TOOL_NAMES
+from .sandbox_providers import run_default_sandbox_provider
 from .skills import SkillTemplate, parse_skill_templates, skills_to_wire
 from .permission_rules import wire_author_permission_rules
-from .tools import ToolCallback, ToolConfig, ToolSpec, coerce_tool_configs
-from .tools.models import PermissionMode, coerce_tool_spec
+from .tools import (
+    ToolCallback,
+    ToolConfig,
+    ToolConfigurationError,
+    ToolSpec,
+    coerce_tool_configs,
+)
+from .tools.models import PermissionMode, ResolvedGatewayPolicy, coerce_tool_spec
+
+log = get_module_logger(__name__)
+
+
+def _is_legacy_gateway_entry(entry: Any) -> bool:
+    """Whether an entry is the pre-rework one-action gateway shape.
+
+    The tag alone does not say so. A current-format ``gateway`` entry is still authored
+    today, and a malformed one is a mistake its author must see, so the entry has to carry a
+    positive mark of its age before it may be dropped:
+
+    * ``provider_action``, the field name the pre-2026-08-27 writer used, or
+    * neither ``action`` nor ``connection``, which no current-format entry can be missing.
+
+    ``composio`` is the same shape under its older name: ``coerce_tool_config`` renames it
+    before it parses, so a refusal for either spelling names the same legacy entry.
+    """
+    if not isinstance(entry, dict) or entry.get("type") not in ("gateway", "composio"):
+        return False
+    if entry.get("provider_action"):
+        return True
+    return not entry.get("action") and not entry.get("connection")
 
 
 # ---------------------------------------------------------------------------
@@ -46,21 +92,64 @@ from .tools.models import PermissionMode, coerce_tool_spec
 class HarnessKind(str, Enum):
     """The coding agent program a run drives. A backend declares which it supports.
 
-    ``pi_core`` is plain Pi; ``pi_agenta`` is Pi with Agenta's forced skills, prompt, and
-    policy. Both drive the same ``pi`` ACP agent in the runner; ``claude`` drives Claude Code.
+    ``pi_core`` is Pi; ``claude`` drives Claude Code; ``codex`` drives Codex.
+    ``mock`` drives no real coding agent at all: it is a deterministic, LLM-free, network-free
+    stand-in for testing, selecting a named behavior the runner resolves in-process.
     """
 
     PI = "pi_core"
     CLAUDE = "claude"
-    AGENTA = "pi_agenta"
     CODEX = "codex"
+    MOCK = "mock"
 
     @classmethod
     def coerce(cls, value: "HarnessKind | str") -> "HarnessKind":
-        """Accept either an enum or a loose string (the playground sends a string)."""
+        """Accept either an enum or a loose string (the playground sends a string).
+
+        Raises :class:`InvalidHarnessKindError` for anything else, so a value the runtime
+        cannot read fails as a named 400 rather than the enum's bare ``ValueError``.
+        """
         if isinstance(value, cls):
             return value
-        return cls(str(value).lower())
+        normalized = str(value).lower()
+        # ``pi_agenta`` was a short-lived experiment (Pi plus a forced Agenta overlay), removed
+        # 2026-08-29. Revisions saved while it existed still carry the value, so reading maps it
+        # to plain Pi instead of refusing to load the config.
+        if normalized == "pi_agenta":
+            normalized = "pi_core"
+        try:
+            return cls(normalized)
+        except ValueError as exc:
+            raise InvalidHarnessKindError(value) from exc
+
+
+class InvalidHarnessKindError(ErrorStatus, ValueError):
+    """``harness.kind`` names a harness this runtime does not have.
+
+    Maps to HTTP 400 so the caller is told the field, the value it sent, and the values that
+    exist. Before this, a malformed kind reached ``make_harness`` as the enum's bare
+    ``ValueError`` and surfaced as an unhandled 500 whose body was the Python repr, and the
+    commit that stored it answered 200 (finding F4).
+
+    It is also a ``ValueError``, because the enum has always raised one here and callers
+    (and tests) guard ``coerce`` on that type. Inheriting both keeps those guards working
+    while the middleware renders the coded status.
+    """
+
+    code: int = 400
+    type: str = f"{ERRORS_BASE_URL}#v0:agent:invalid-harness-kind"
+
+    def __init__(self, value: Any) -> None:
+        allowed = ", ".join(sorted(kind.value for kind in HarnessKind))
+        super().__init__(
+            code=self.code,
+            type=self.type,
+            message=(
+                f"invalid harness.kind ({type(value).__name__}) {value!r}; "
+                f"expected one of {allowed}"
+            ),
+        )
+        self.value = value
 
 
 # ---------------------------------------------------------------------------
@@ -72,7 +161,7 @@ class HarnessKind(str, Enum):
 # ``engines/running/interfaces.py``). The namespace is ``harness`` and the trailing ``v0`` is
 # bumped only when the harness contract shape breaks. This is purely the INTERFACE identity the
 # agent_template schema advertises; the stored/wire harness VALUE stays the bare enum string
-# (``pi_core`` / ``pi_agenta`` / ``claude``), which the runner reads as the runtime selector.
+# (``pi_core`` / ``claude`` / ``codex``), which the runner reads as the runtime selector.
 
 
 class HarnessIdentity(BaseModel):
@@ -98,11 +187,6 @@ HARNESS_IDENTITIES: List[HarnessIdentity] = [
         name="Pi",
     ),
     HarnessIdentity(
-        value=HarnessKind.AGENTA.value,
-        slug=f"agenta:harness:{HarnessKind.AGENTA.value}:v0",
-        name="Pi (Agenta)",
-    ),
-    HarnessIdentity(
         value=HarnessKind.CLAUDE.value,
         slug=f"agenta:harness:{HarnessKind.CLAUDE.value}:v0",
         name="Claude Code",
@@ -112,7 +196,16 @@ HARNESS_IDENTITIES: List[HarnessIdentity] = [
         slug=f"agenta:harness:{HarnessKind.CODEX.value}:v0",
         name="Codex",
     ),
+    HarnessIdentity(
+        value=HarnessKind.MOCK.value,
+        slug=f"agenta:harness:{HarnessKind.MOCK.value}:v0",
+        name="Mock",
+    ),
 ]
+
+# Harnesses that run when a config names them but that no list shown to users offers. ``mock`` is
+# the LLM-free test stand-in; tests select it by setting ``harness.kind`` explicitly.
+UNLISTED_HARNESS_KINDS: FrozenSet[str] = frozenset({HarnessKind.MOCK.value})
 
 
 PERMISSION_MODES = frozenset({"allow", "ask", "deny", "allow_reads"})
@@ -143,6 +236,58 @@ class AgentTemplateShapeError(ErrorStatus):
 
     def __init__(self, message: str) -> None:
         super().__init__(code=self.code, type=self.type, message=message)
+
+
+AGENT_INSTRUCTIONS_SHAPE_HINT = (
+    'instructions must be an object with an agents_md string, e.g. {"agents_md": "..."}. '
+    "Write the full AGENTS.md text in instructions.agents_md."
+)
+
+
+class InvalidAgentInstructionsError(ErrorStatus, ValueError):
+    """``parameters.agent.instructions`` is present but is not ``{"agents_md": "<text>"}``.
+
+    The runtime reads the prompt ONLY from ``instructions.agents_md``. Any other shape (a bare
+    string, a list, an object without a string ``agents_md``) was read as "no instructions",
+    so the agent ran with an empty prompt and nothing reported it.
+    """
+
+    code: int = 400
+    type: str = f"{ERRORS_BASE_URL}#v0:agent:invalid-instructions"
+
+    def __init__(self, value: Any) -> None:
+        super().__init__(
+            code=self.code,
+            type=self.type,
+            message=(
+                f"{AGENT_INSTRUCTIONS_SHAPE_HINT} Got {_describe_instructions(value)}."
+            ),
+        )
+        self.value = value
+
+
+def _describe_instructions(value: Any) -> str:
+    if isinstance(value, dict):
+        if "agents_md" not in value:
+            return "an object without agents_md"
+        return f"agents_md of type {type(value['agents_md']).__name__}"
+    return f"a {type(value).__name__}"
+
+
+def validate_agent_instructions(instructions: Any) -> None:
+    """Refuse an ``instructions`` value the runtime cannot read a prompt from.
+
+    ``None`` (absent or explicit null) passes: an agent with no instructions is a valid
+    configuration and many stored agents have none. Anything else must be an object whose
+    ``agents_md`` is a string (empty allowed); other keys on the object are left alone.
+    """
+    if instructions is None:
+        return
+    if isinstance(instructions, dict) and isinstance(
+        instructions.get("agents_md"), str
+    ):
+        return
+    raise InvalidAgentInstructionsError(instructions)
 
 
 # ---------------------------------------------------------------------------
@@ -180,6 +325,195 @@ class SandboxPermission(BaseModel):
         """The nested camelCase ``sandboxPermission`` object for the ``/run`` payload. ``filesystem``
         is dropped when unset (it is declared, not enforced) so an unset field never rides the wire."""
         return self.model_dump(mode="json", by_alias=True, exclude_none=True)
+
+
+# ---------------------------------------------------------------------------
+# Drives (the durable folders an agent mounts)
+# ---------------------------------------------------------------------------
+
+AgentDriveAccess = Literal["read-write", "read"]
+AGENT_DRIVE_ACCESS_VALUES: Tuple[str, ...] = get_args(AgentDriveAccess)
+MAX_AGENT_DRIVES = 8
+_DRIVE_ENTRY_KEYS = ("slug", "access")
+
+
+class InvalidAgentDrivesError(AgentTemplateShapeError):
+    """``parameters.agent.drives`` breaks a drive rule.
+
+    ``field`` is the path inside the agent configuration (``drives[1].slug``), so the commit
+    route can name it in its envelope; ``value`` is the offending value, safe to echo.
+    """
+
+    type: str = f"{ERRORS_BASE_URL}#v0:agent:invalid-drive-entry"
+
+    def __init__(self, *, field: str, value: Any, reason: str) -> None:
+        super().__init__(f"agent template {field}: {reason}")
+        self.field = field
+        self.value = value
+        self.reason = reason
+
+
+class InvalidHomeDriveError(AgentTemplateShapeError):
+    """``parameters.agent.home_drive`` names no read-write entry of ``drives``."""
+
+    type: str = f"{ERRORS_BASE_URL}#v0:agent:invalid-home-drive"
+
+    def __init__(self, *, value: Any, reason: str) -> None:
+        super().__init__(f"agent template home_drive: {reason}")
+        self.field = "home_drive"
+        self.value = value
+        self.reason = reason
+
+
+class InvalidSessionDriveError(AgentTemplateShapeError):
+    """``parameters.agent.has_session_drive`` is not a boolean."""
+
+    type: str = f"{ERRORS_BASE_URL}#v0:agent:invalid-session-drive"
+
+    def __init__(self, value: Any) -> None:
+        super().__init__("agent template has_session_drive must be true or false")
+        self.value = value
+
+
+# The platform writes `drives/README.md` at every start, so no drive may take that name.
+RESERVED_DRIVES_README = "README.md"
+
+
+def _check_drive_entry(entry: Dict[str, Any], where: str) -> None:
+    """The rules of one entry; :func:`validate_agent_drives` adds the rules across entries."""
+    unknown = sorted(set(entry) - set(_DRIVE_ENTRY_KEYS))
+    if unknown:
+        raise InvalidAgentDrivesError(
+            field=f"{where}.{unknown[0]}",
+            value=unknown[0],
+            reason="is not a drive field; allowed: slug, access",
+        )
+    slug = entry.get("slug")
+    if (
+        not isinstance(slug, str)
+        or not slug.strip()
+        or slug in (".", "..")
+        or any(char in slug for char in ("/", "\\", "\0"))
+    ):
+        raise InvalidAgentDrivesError(
+            field=f"{where}.slug",
+            value=str(slug),
+            reason="must be the slug of a drive: one folder name, without / or \\",
+        )
+    if slug.lower() == RESERVED_DRIVES_README.lower():
+        # `drives/README.md` is the file the platform writes at every start.
+        raise InvalidAgentDrivesError(
+            field=f"{where}.slug",
+            value=slug,
+            reason=f"{RESERVED_DRIVES_README!r} is reserved for the drives README",
+        )
+    access = entry.get("access")
+    if access is not None and access not in AGENT_DRIVE_ACCESS_VALUES:
+        raise InvalidAgentDrivesError(
+            field=f"{where}.access",
+            value=str(access),
+            reason=f"must be one of {list(AGENT_DRIVE_ACCESS_VALUES)}",
+        )
+
+
+class AgentDrive(BaseModel):
+    """One entry of ``parameters.agent.drives``: a drive of the project, named by its slug.
+
+    ``access`` is ``"read-write"`` (the default) or ``"read"``. Every attached drive appears
+    at ``drives/<slug>/``. :func:`validate_agent_drives` owns the rules.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    slug: str
+    access: AgentDriveAccess = "read-write"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _check_entry(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            _check_drive_entry(data, "drives[]")
+        return data
+
+    def to_wire(self) -> Dict[str, Any]:
+        return {"slug": self.slug, "access": self.access}
+
+
+def validate_agent_drives(drives: Any) -> Optional[List[AgentDrive]]:
+    """Parse ``parameters.agent.drives``, the one owner of the drive entry rules.
+
+    ``None`` (absent or null) stays ``None``: the legacy configuration, whose run keeps
+    today's agent drive found by the agent's id. Otherwise: a list of at most 8 entries; each
+    has a ``slug`` that is one path segment, each slug at most once, and ``access`` ``read``
+    or ``read-write``. An empty list means no drive at all.
+    """
+    if drives is None:
+        return None
+    if not isinstance(drives, list):
+        raise InvalidAgentDrivesError(
+            field="drives", value=type(drives).__name__, reason="must be a list"
+        )
+    if len(drives) > MAX_AGENT_DRIVES:
+        raise InvalidAgentDrivesError(
+            field="drives",
+            value=len(drives),
+            reason=f"has {len(drives)} entries; at most {MAX_AGENT_DRIVES} are allowed",
+        )
+    parsed: List[AgentDrive] = []
+    seen_slugs: set = set()
+    for index, entry in enumerate(drives):
+        where = f"drives[{index}]"
+        if isinstance(entry, AgentDrive):
+            entry = entry.model_dump()
+        if not isinstance(entry, dict):
+            raise InvalidAgentDrivesError(
+                field=where,
+                value=type(entry).__name__,
+                reason='must be an object, e.g. {"slug": "team-notes"}',
+            )
+        _check_drive_entry(entry, where)
+        slug = entry["slug"]
+        if slug in seen_slugs:
+            raise InvalidAgentDrivesError(
+                field=f"{where}.slug",
+                value=slug,
+                reason=f"the drive {slug!r} is listed more than once",
+            )
+        seen_slugs.add(slug)
+        parsed.append(AgentDrive(slug=slug, access=entry.get("access") or "read-write"))
+    return parsed
+
+
+def validate_home_drive(
+    home_drive: Any, drives: Optional[Sequence[AgentDrive]]
+) -> Optional[str]:
+    """Parse ``parameters.agent.home_drive``: ``None``, or the slug of a read-write entry."""
+    if home_drive is None:
+        return None
+    if not isinstance(home_drive, str):
+        raise InvalidHomeDriveError(
+            value=type(home_drive).__name__, reason="must be a slug or null"
+        )
+    entry = next((drive for drive in drives or () if drive.slug == home_drive), None)
+    if entry is None:
+        raise InvalidHomeDriveError(
+            value=home_drive, reason=f"names {home_drive!r}, which drives does not list"
+        )
+    if entry.access != "read-write":
+        raise InvalidHomeDriveError(
+            value=home_drive,
+            reason=f"names {home_drive!r}, which is read only; a home drive is read-write",
+        )
+    return home_drive
+
+
+def validate_has_session_drive(value: Any) -> bool:
+    """Parse ``parameters.agent.has_session_drive``; ``None`` (absent or null) reads as ``True``."""
+    if value is None:
+        return True
+    if not isinstance(value, bool):
+        raise InvalidSessionDriveError(str(value))
+    return value
 
 
 # ---------------------------------------------------------------------------
@@ -340,13 +674,18 @@ class Message(BaseModel):
 
     role: str
     content: MessageContent = ""
+    display_content: Optional[str] = None
 
     def to_wire(self) -> Dict[str, Any]:
         if isinstance(self.content, str):
             content: Any = self.content
         else:
             content = [block.to_wire() for block in self.content]
-        return {"role": self.role, "content": content}
+        result = {"role": self.role, "content": content}
+        # Absence keeps legacy display; explicit null hides the message.
+        if "display_content" in self.model_fields_set:
+            result["display_content"] = self.display_content
+        return result
 
     @classmethod
     def from_raw(cls, raw: Any) -> Optional["Message"]:
@@ -358,7 +697,12 @@ class Message(BaseModel):
         content = raw.get("content", "")
         if isinstance(content, list):
             content = [ContentBlock.from_raw(block) for block in content]
-        return cls(role=str(raw["role"]), content=content)
+        display = (
+            {"display_content": raw["display_content"]}
+            if "display_content" in raw
+            else {}
+        )
+        return cls(role=str(raw["role"]), content=content, **display)
 
 
 def to_messages(raw: Optional[List[Any]]) -> List[Message]:
@@ -516,9 +860,9 @@ class RunContext(BaseModel):
 
     The inner keys are deliberately snake_case (``workflow.variant.id``, ``trace.trace_id``): they
     are the binding NAMESPACE that a catalog entry's ``$ctx.<dotted.path>`` token addresses, so
-    they match those tokens exactly rather than the wire's camelCase convention. The conversation
-    id is NOT carried here — it rides the top-level ``sessionId`` field, and the runner owns the
-    live id across turns; duplicating it in run context would only let it go stale. ``to_wire``
+    they match those tokens exactly rather than the wire's camelCase convention. The service sends
+    the conversation id through the top-level ``sessionId`` field; the runner adds the live
+    ``$ctx.session.id`` token to its internal dispatch blob, never through this model. ``to_wire``
     emits only the sub-objects/fields that are set, so a run with no identity yields an empty blob
     (and the serializer omits the key entirely)."""
 
@@ -563,6 +907,25 @@ class RunContext(BaseModel):
         return out
 
 
+class SessionContext(BaseModel):
+    """API-supplied facts rendered by the SDK for the current turn.
+
+    The name and turn facts are prompt inputs, not tool bindings or environment configuration.
+    The runner receives only the rendered text as ``turnContext``.
+
+    ``runner_address`` is not a prompt input. It is the runner pod that ran the session's last
+    turn, a routing hint the transport prefers over the Service URL. ``runner_replica_id`` is
+    that pod's replica id: the transport uses the address only when the pod there answers with
+    it. Neither is rendered and neither rides the ``/run`` body.
+    """
+
+    agent_name: Optional[str] = None
+    session_name: Optional[str] = None
+    first_turn: Optional[bool] = None
+    runner_address: Optional[str] = None
+    runner_replica_id: Optional[str] = None
+
+
 # ---------------------------------------------------------------------------
 # Run result
 # ---------------------------------------------------------------------------
@@ -582,6 +945,55 @@ class AgentResult(BaseModel):
     session_id: Optional[str] = None
     model: Optional[str] = None
     trace_id: Optional[str] = None
+    # The sandbox provider the run executed on, after the runner's harness routing.
+    sandbox: Optional[str] = None
+
+
+class SandboxSecretReference(BaseModel):
+    """The secret a sandbox variable gets. An ``agent`` reference names a slug, in the
+    project's list or, with ``namespace: "organization"``, the organization's. A ``user``
+    reference names nothing: the secret the run person chose for this agent fills it."""
+
+    model_config = ConfigDict(extra="forbid")
+    slug: Optional[str] = None
+    # Left out of the dump when unset, so a saved reference keeps its shape.
+    namespace: Optional[Literal["organization"]] = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    account_source: Optional[AccountSource] = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+    @model_validator(mode="after")
+    def _slug_matches_account_source(self) -> "SandboxSecretReference":
+        if self.account_source == "user":
+            if self.slug is not None or self.namespace is not None:
+                raise ValueError("a 'user' secret names no slug and no namespace")
+        elif not self.slug:
+            raise ValueError("a secret reference needs a slug")
+        return self
+
+
+class SandboxEnvironmentBinding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["env"] = "env"
+    name: str
+
+
+class SandboxCredentialConfig(BaseModel):
+    # The input can hold an inline secret value; errors must not echo it.
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    secret: SandboxSecretReference
+    binding: SandboxEnvironmentBinding
+
+
+class ResolvedSandboxCredential(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    binding: EnvironmentCredentialBinding
+    value: str = Field(repr=False, min_length=1)
+
+    def to_wire(self) -> Dict[str, Any]:
+        return {"binding": self.binding.to_wire(), "value": self.value}
 
 
 # ---------------------------------------------------------------------------
@@ -628,10 +1040,35 @@ class AgentTemplate(BaseModel):
     harness_permissions: Dict[str, Any] = Field(default_factory=dict)
     harness_extras: Dict[str, Any] = Field(default_factory=dict)
     sandbox_permission: Optional[SandboxPermission] = None
+    sandbox_credentials: List[SandboxCredentialConfig] = Field(default_factory=list)
+    # The drives the agent attaches, the one that holds its tools and app files, and whether
+    # its session keeps a working folder in the store. ``drives`` None is the legacy
+    # configuration: the run keeps today's agent drive found by the agent's id.
+    drives: Optional[List[AgentDrive]] = None
+    home_drive: Optional[str] = None
+    has_session_drive: bool = True
+
+    @field_validator("drives", mode="before")
+    @classmethod
+    def _check_drives(cls, value: Any) -> Optional[List[AgentDrive]]:
+        return validate_agent_drives(value)
+
+    @field_validator("has_session_drive", mode="before")
+    @classmethod
+    def _check_has_session_drive(cls, value: Any) -> bool:
+        return validate_has_session_drive(value)
+
+    @model_validator(mode="after")
+    def _check_home_drive(self) -> "AgentTemplate":
+        validate_home_drive(self.home_drive, self.drives)
+        return self
+
     # The execution selectors: the coding agent to drive, where it runs, and the runner-enforced
     # default permission mode (sourced from ``runner.permissions.default``).
     harness: str = "pi_core"
-    sandbox: str = "local"
+    # A template that names no sandbox runs on the deployment's default provider, not always
+    # on ``local`` (which a hardened deployment does not enable).
+    sandbox: str = Field(default_factory=run_default_sandbox_provider)
     permission_default: PermissionMode = "allow_reads"
 
     @model_validator(mode="before")
@@ -642,7 +1079,34 @@ class AgentTemplate(BaseModel):
     @field_validator("tools", mode="before")
     @classmethod
     def _coerce_tools(cls, value: Any) -> List[ToolConfig]:
-        return coerce_tool_configs(_as_list(value)).tool_configs
+        # Tolerance is deliberately narrow. A legacy ``gateway`` entry predates the rework
+        # and no migration ever rewrote one, so an unrepairable one is dropped rather than
+        # allowed to fail every run of an agent nobody can edit back into shape.
+        #
+        # Every OTHER refusal still fails the run, loudly and unchanged: a typo in a tool
+        # name, a malformed connection entry, and two conflicting policies for the same
+        # integration are all real misconfigurations the author must see. Dropping those
+        # would take a tool the author believes is configured and make it vanish in silence.
+        entries = _as_list(value)
+        result = coerce_tool_configs(entries, on_error="collect")
+        for diagnostic in result.diagnostics:
+            entry = (
+                entries[diagnostic.index]
+                if 0 <= diagnostic.index < len(entries)
+                else None
+            )
+            if not _is_legacy_gateway_entry(entry):
+                raise ToolConfigurationError(
+                    diagnostic.message,
+                    index=diagnostic.index,
+                    value=entry,
+                    issues=diagnostic.issues,
+                )
+            log.warning(
+                "agent: dropped an unrepairable legacy gateway tool entry: %s",
+                diagnostic.message,
+            )
+        return result.tool_configs
 
     @field_validator("mcp_servers", mode="before")
     @classmethod
@@ -675,22 +1139,47 @@ class AgentTemplate(BaseModel):
         # stale caller gets a named 400 instead of silently running defaults (finding F-016).
         _validate_agent_template_shape(params)
         base = defaults or cls()
-        instructions, model, tools = _parse_agent_fields(params, base)
-        harness, sandbox, permission_default = _parse_run_selection(params, base)
-        harness_permissions, harness_extras = _parse_harness_slice(params, base)
-        return cls(
-            instructions=instructions,
-            model=model,
-            tools=_as_list(tools),
-            mcp_servers=_parse_mcp_servers_raw(params, base),
-            skills=_parse_skills_raw(params, base),
-            harness_permissions=harness_permissions,
-            harness_extras=harness_extras,
-            sandbox_permission=_parse_sandbox_permission(params, base),
-            harness=harness,
-            sandbox=sandbox,
-            permission_default=permission_default,
-        )
+        try:
+            instructions, model, tools = _parse_agent_fields(params, base)
+            harness, sandbox, permission_default = _parse_run_selection(params, base)
+            harness_permissions, harness_extras = _parse_harness_slice(params, base)
+        except (AttributeError, TypeError) as error:
+            # The field readers expect objects and lists where the template has them; a
+            # value of another type (``prompt.llm_config`` as a string, say) is the
+            # caller's configuration, not a server fault: answer 400.
+            raise AgentTemplateShapeError(
+                f"a field of the agent template has the wrong type: {error}"
+            ) from error
+        try:
+            return cls(
+                instructions=instructions,
+                model=model,
+                tools=_as_list(tools),
+                mcp_servers=_parse_mcp_servers_raw(params, base),
+                skills=_parse_skills_raw(params, base),
+                harness_permissions=harness_permissions,
+                harness_extras=harness_extras,
+                sandbox_permission=_parse_sandbox_permission(params, base),
+                sandbox_credentials=_parse_sandbox_credentials(params, base),
+                drives=_drive_field(params, "drives", base.drives),
+                home_drive=_drive_field(params, "home_drive", base.home_drive),
+                has_session_drive=_drive_field(
+                    params, "has_session_drive", base.has_session_drive
+                ),
+                harness=harness,
+                sandbox=sandbox,
+                permission_default=permission_default,
+            )
+        except ValidationError as error:
+            # A field value the template does not accept (a `connection.mode` it does not
+            # know, say) is the caller's configuration, not a server fault: answer 400. Name
+            # each field and the rule only; the raw input values may hold credentials.
+            raise AgentTemplateShapeError(
+                "; ".join(
+                    f"{'.'.join(str(part) for part in issue['loc'])}: {issue['msg']}"
+                    for issue in error.errors()
+                )
+            ) from error
 
 
 # ---------------------------------------------------------------------------
@@ -714,28 +1203,47 @@ class HarnessAgentTemplate(BaseModel):
     harness: ClassVar[HarnessKind]
 
     agents_md: Optional[str] = None
-    # ``model`` stays the back-compat plain string the adapter hands to the harness.
-    # ``model_ref`` carries the structured ref when one is supplied; it is populated only from
-    # structured input (a dict / a ``ModelRef``), so a plain-string ``model`` leaves it
-    # ``None`` and the wire is unchanged. See :meth:`wire_model_ref`.
+    # ``model`` stays the plain string handed to the harness. ``model_ref`` carries author
+    # intent for resolution; only the resolved connection crosses the runner boundary.
     model: Optional[str] = None
     model_ref: Optional[ModelRef] = None
-    # ``resolved_connection`` carries the least-privilege output of a ``ConnectionResolver``
-    # (threaded down from ``SessionConfig``). It is the authoritative source of the non-secret
-    # provider/model descriptor on the wire when present; unset leaves the wire unchanged (the
-    # golden contract). Its ``env`` is the secret channel and never reaches the wire here (it
-    # rides ``secrets``). See :meth:`wire_resolved_connection`.
+    # ``resolved_connection`` carries the route and typed credential bindings produced by the
+    # resolver. It serializes as one consumer-owned ``modelConnection`` object.
     resolved_connection: Optional[ResolvedConnection] = None
     tool_callback: Optional[ToolCallback] = None
     mcp_servers: List[ResolvedMCPServer] = Field(default_factory=list)
     skills: List[SkillTemplate] = Field(default_factory=list)
     sandbox_permission: Optional[SandboxPermission] = None
+    sandbox_credentials: List[ResolvedSandboxCredential] = Field(
+        default_factory=list, repr=False
+    )
     permission_default: PermissionMode = "allow_reads"
     # The selected harness's first-class allow/ask/deny posture, carried verbatim from
     # ``AgentTemplate.harness_permissions`` by the harness adapter. A gating harness's CONFIG renders
     # it into files for the wire (see :meth:`wire_harness_files`); the raw slice does not ride the
     # wire.
     harness_permissions: Dict[str, Any] = Field(default_factory=dict)
+    # Agenta-owned static and configuration-derived guidance. The runner chooses the existing
+    # delivery channel from the harness and keeps this value outside lifecycle fingerprints.
+    platform_instructions: Optional[str] = None
+    drives: Optional[List[AgentDrive]] = None
+    home_drive: Optional[str] = None
+    has_session_drive: bool = True
+
+    @field_validator("drives", mode="before")
+    @classmethod
+    def _check_drives(cls, value: Any) -> Optional[List[AgentDrive]]:
+        return validate_agent_drives(value)
+
+    @field_validator("has_session_drive", mode="before")
+    @classmethod
+    def _check_has_session_drive(cls, value: Any) -> bool:
+        return validate_has_session_drive(value)
+
+    @model_validator(mode="after")
+    def _check_home_drive(self) -> "HarnessAgentTemplate":
+        validate_home_drive(self.home_drive, self.drives)
+        return self
 
     @model_validator(mode="before")
     @classmethod
@@ -779,6 +1287,12 @@ class HarnessAgentTemplate(BaseModel):
         by default; a harness that exposes prompt overrides (Pi) emits them here."""
         return {}
 
+    def wire_platform_instructions(self) -> Dict[str, Any]:
+        """The internal ``platformInstructions`` field for the ``/run`` payload."""
+        if not self.platform_instructions:
+            return {}
+        return {"platformInstructions": self.platform_instructions}
+
     def wire_mcp(self) -> Dict[str, Any]:
         """The ``mcpServers`` field for the ``/run`` payload. Omitted when none are declared so
         a tool-free run's payload is unchanged (the golden wire contract)."""
@@ -803,6 +1317,25 @@ class HarnessAgentTemplate(BaseModel):
             return {}
         return {"sandboxPermission": self.sandbox_permission.to_wire()}
 
+    def wire_drives(self) -> Dict[str, Any]:
+        """The ``drives``, ``homeDrive`` and ``hasSessionDrive`` fields for the ``/run`` payload.
+        A legacy configuration (no ``drives``) sends only ``hasSessionDrive``, so the runner
+        keeps today's agent drive; otherwise the runner mounts exactly what it names."""
+        if self.drives is None:
+            return {"hasSessionDrive": self.has_session_drive}
+        return {
+            "drives": [drive.to_wire() for drive in self.drives],
+            "homeDrive": self.home_drive,
+            "hasSessionDrive": self.has_session_drive,
+        }
+
+    def wire_sandbox_credentials(self) -> Dict[str, Any]:
+        if not self.sandbox_credentials:
+            return {}
+        return {
+            "sandboxCredentials": [item.to_wire() for item in self.sandbox_credentials]
+        }
+
     def wire_harness_files(self) -> Dict[str, Any]:
         """The generic ``harnessFiles`` field for the ``/run`` payload: files this harness's config
         renders to drop in the session cwd before the session starts. Empty by default (Pi/Agenta
@@ -819,48 +1352,48 @@ class HarnessAgentTemplate(BaseModel):
         """The harness-specific ACP session mode override for the ``/run`` payload."""
         return {}
 
-    def wire_model_ref(self) -> Dict[str, Any]:
-        """The non-secret provider/connection fields for the ``/run`` payload.
+    def wire_connection_ref(self) -> Dict[str, Any]:
+        """The author's connection CHOICE for the ``/run`` payload, not its resolved contents.
 
-        Empty when ``model_ref`` is unset, so a string-only config's payload is byte-identical
-        to before (the golden wire contract). When a structured ref is present this emits only
-        the fields known at config-build time: ``provider`` (when set) and ``connection`` (when
-        it carries non-default info). ``deployment`` / ``endpoint`` / ``credentialMode`` come
-        from a :class:`ResolvedConnection`, which Slice 1 does not yet thread, so they are not
-        emitted here. The plain ``model`` string still rides the wire separately for back-compat.
+        This is the reference the author picked in the config (``self_managed``, or an Agenta
+        connection named by slug). It stays separate from ``modelConnection`` because the two
+        answer different questions: this one is "which connection did the author select", which
+        the runner reads to route a named OpenAI-compatible Pi run through its models.json path
+        (``pi-model-config.ts``); ``modelConnection`` is "what did that connection resolve to",
+        which is credential material.
+
+        Empty when ``model_ref`` is unset, and empty for the project default (``agenta`` with no
+        slug) because that carries no information beyond the model itself, so a default run's
+        payload stays byte-identical.
         """
         if self.model_ref is None:
             return {}
-        out: Dict[str, Any] = {}
-        if self.model_ref.provider:
-            out["provider"] = self.model_ref.provider
         connection = self.model_ref.connection
-        # Two modes only: the project default is ``agenta`` with no slug and carries no info
-        # beyond the model, so it is omitted (byte-identical wire). Emit the connection only when
-        # it is ``self_managed`` or names a slug.
-        is_default = connection.mode == "agenta" and connection.slug is None
-        if not is_default:
-            wire_connection: Dict[str, Any] = {"mode": connection.mode}
-            if connection.slug is not None:
-                wire_connection["slug"] = connection.slug
-            out["connection"] = wire_connection
-        return out
+        if connection.mode == "agenta" and connection.slug is None:
+            return {}
+        wire: Dict[str, Any] = {"mode": connection.mode}
+        if connection.slug is not None:
+            wire["slug"] = connection.slug
+        if connection.is_organization:
+            wire["scope"] = connection.scope
+        return {"connection": wire}
 
-    def wire_resolved_connection(self) -> Dict[str, Any]:
-        """The non-secret resolved-connection descriptor for the ``/run`` payload.
+    def wire_model_connection(self) -> Dict[str, Any]:
+        """The resolved model route and credentials, grouped under their consumer.
 
-        Empty when ``resolved_connection`` is unset, so a config without a resolved connection
-        is byte-identical to before (the golden wire contract). When a resolved connection is
-        present this is the AUTHORITATIVE source of the provider/model descriptor: it emits
-        ``provider``, ``model`` (the resolved exact model), ``deployment``, ``credentialMode``,
-        and ``endpoint`` (via :meth:`ResolvedConnection.to_wire`, which NEVER emits ``env``). It
-        is spread AFTER the base ``model`` and after :meth:`wire_model_ref` in
-        ``request_to_wire``, so the resolved ``provider``/``model`` win over the config-build
-        values while ``connection`` (the author's ``{mode, slug}`` intent) is preserved. The
-        secret ``env`` rides the existing ``secrets`` wire field, never here."""
+        ``modelCapabilities`` (resolved input modalities) is hoisted to the top level of the
+        request: the runner's attachment-delivery chain reads ``request.modelCapabilities``,
+        not the connection object.
+        """
         if self.resolved_connection is None:
             return {}
-        return self.resolved_connection.to_wire()
+        connection_wire = self.resolved_connection.to_wire()
+        out: Dict[str, Any] = {"model": self.resolved_connection.model}
+        capabilities = connection_wire.pop("modelCapabilities", None)
+        if capabilities is not None:
+            out["modelCapabilities"] = capabilities
+        out["modelConnection"] = connection_wire
+        return out
 
 
 class PiAgentTemplate(HarnessAgentTemplate):
@@ -878,6 +1411,23 @@ class PiAgentTemplate(HarnessAgentTemplate):
     only for changing or extending Pi's base persona."""
 
     harness: ClassVar[HarnessKind] = HarnessKind.PI
+
+    def wire_model_connection(self) -> Dict[str, Any]:
+        """Keep Pi's selector provider-qualified so equal model suffixes cannot misroute.
+
+        ``modelConnection.provider`` describes credential ownership, but Pi routes on the
+        top-level model string. Agenta inherits this behavior; Claude keeps its bare aliases.
+        """
+        wire = super().wire_model_connection()
+        if not wire or self.resolved_connection is None:
+            return wire
+        provider = self.resolved_connection.provider
+        model = self.resolved_connection.model
+        prefix = f"{provider}/" if provider else ""
+        wire["model"] = (
+            model if not prefix or model.startswith(prefix) else f"{prefix}{model}"
+        )
+        return wire
 
     tool_specs: List[ToolSpec] = Field(
         default_factory=list,
@@ -1005,15 +1555,15 @@ class CodexAgentTemplate(HarnessAgentTemplate):
         """The author's Codex ACP session-mode override, from the ``permissions.mode`` option.
 
         One of ``agent`` / ``read-only`` / ``agent-full-access``; absent means the platform default
-        ``agent-full-access`` (D-008). Every mode now raises Codex's own permission gate for a tool
-        call: the runner image patches codex-acp's full-access preset from ``approvalPolicy:
-        "never"`` to ``on-request`` (D-008 amendment, 2026-07-31), so tool approvals park warm on
-        the runner's keep-alive path instead of resuming cold on a follow-up turn. Texture caveat
-        for ``agent`` mode, unchanged: Codex's own bubblewrap sandbox fails to initialize in our
-        containers, so SHELL-command approvals under ``agent`` are noisy and nondeterministic (a
-        gate phrased "the sandbox failed, may I rerun?", sometimes the bwrap error returned instead
-        of a prompt). Full access keeps shell gate-free, because Codex only asks for exec approval
-        when the filesystem sandbox is restricted. Tool-level approvals are unaffected either way.
+        ``agent-full-access`` (D-008). The runner image patches codex-acp's full-access preset from
+        ``approvalPolicy: "never"`` to ``untrusted``, so Codex asks before every file patch and
+        every shell command it does not know to be safe, and the run's ``permissions`` policy
+        answers each request (``allow`` approves it, ``allow_reads`` approves a read-hinted request
+        and parks a card for any other, and ``ask`` parks a card for every request).
+        ``read-only`` keeps ``on-request``. ``agent`` is codex-acp's "Auto review" preset, where a
+        reviewer model inside Codex answers its own requests, so the run's policy does not see
+        them. Codex's own bubblewrap sandbox fails to initialize in our containers, so shell under
+        ``agent`` and ``read-only`` is noisy; full access avoids that.
         An invalid value emits nothing (byte-identical wire; the golden contract)."""
         mode = self.harness_permissions.get("mode")
         if mode not in {"agent", "read-only", "agent-full-access"}:
@@ -1042,8 +1592,18 @@ class CodexAgentTemplate(HarnessAgentTemplate):
         # connection intent so an explicit ``self_managed`` (subscription) is still excluded;
         # everything else defaults to managed, matching the runner's ``isManagedCodexRun``.
         credential_mode: Optional[str] = None
+        gateway_base_url: Optional[str] = None
+        gateway_header: Optional[str] = None
+        gateway_model: Optional[str] = None
         if self.resolved_connection is not None:
             credential_mode = self.resolved_connection.credential_mode
+            if self.resolved_connection.gateway_credentials is not None:
+                gateway_header = self.resolved_connection.gateway_credentials.header
+                if self.resolved_connection.endpoint is not None:
+                    gateway_base_url = self.resolved_connection.endpoint.base_url
+                    # The SAME id `wire_model_connection` puts on the wire, so the model the
+                    # config declares and the model the runner would ask for are one string.
+                    gateway_model = self.resolved_connection.model
         elif (
             self.model_ref is not None
             and self.model_ref.connection is not None
@@ -1058,18 +1618,37 @@ class CodexAgentTemplate(HarnessAgentTemplate):
             self.tool_specs,
             self.permission_default,
             credential_mode=credential_mode,
+            gateway_base_url=gateway_base_url,
+            gateway_header=gateway_header,
+            model=gateway_model,
         )
         if not files:
             return {}
         return {"harnessFiles": files}
 
 
-class AgentaAgentTemplate(PiAgentTemplate):
-    """The Agenta harness's config. It *is* a Pi config (same engine, same tool delivery and
-    system-prompt layers). ``skills`` ride the inherited :meth:`wire_skills` seam as resolved
-    inline packages, not through ``wire_tools`` (skills are not tools)."""
+class MockAgentTemplate(HarnessAgentTemplate):
+    """The mock harness's config. No real coding agent, no tools, no network. ``behavior``
+    names the deterministic behavior the runner resolves in-process; ``behavior_kwargs`` is a
+    free-form bag passed through verbatim. Neither is validated or privileged here: resolving
+    the name is the runner's job, matching the ``mock_v0`` service-level selector pattern."""
 
-    harness: ClassVar[HarnessKind] = HarnessKind.AGENTA
+    harness: ClassVar[HarnessKind] = HarnessKind.MOCK
+
+    behavior: Optional[str] = None
+    behavior_kwargs: Dict[str, Any] = Field(default_factory=dict)
+
+    def wire_tools(self) -> Dict[str, Any]:
+        return {}
+
+    def wire_harness_files(self) -> Dict[str, Any]:
+        """Render the behavior selection into a ``.agenta/mock.json`` file the runner drops in
+        the cwd; the mock reads its own config from its cwd, the same generic mechanism as the
+        Claude and Codex settings files."""
+        content = json.dumps(
+            {"behavior": self.behavior, "kwargs": self.behavior_kwargs}
+        )
+        return {"harnessFiles": [{"path": ".agenta/mock.json", "content": content}]}
 
 
 # ---------------------------------------------------------------------------
@@ -1080,8 +1659,8 @@ class AgentaAgentTemplate(PiAgentTemplate):
 class SessionConfig(BaseModel):
     """Everything one run needs except where it runs.
 
-    ``agent`` is the agent definition. ``secrets`` are provider keys injected as harness
-    env, never written to the agent filesystem. The ``custom_tools`` / ``tool_callback`` pair
+    ``agent`` is the agent definition. Model routing and credentials are carried by
+    ``resolved_connection``. The ``custom_tools`` / ``tool_callback`` pair
     is the resolved tool delivery (Agenta produces it server-side; empty for a bare standalone
     run); built-in tools are not part of it, the runner activates them. The agent config's
     ``sandbox`` field is a
@@ -1091,10 +1670,7 @@ class SessionConfig(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     agent: AgentTemplate
-    secrets: Dict[str, str] = Field(default_factory=dict, repr=False)
-    # ``resolved_connection`` carries the least-privilege output of a ``ConnectionResolver``.
-    # ``secrets`` is the compatibility alias for ``resolved_connection.env`` during the
-    # transition: Slice 1 still ships the credential through ``secrets`` on the wire.
+    # ``resolved_connection`` is the single source of model routing and credentials.
     resolved_connection: Optional[ResolvedConnection] = None
     permission_default: PermissionMode = "allow_reads"
     trace: Optional[TraceContext] = None
@@ -1102,13 +1678,38 @@ class SessionConfig(BaseModel):
     # tool's ``call.context`` binding at dispatch (direct-call tools, Phase 3a). Omitted from the
     # wire when unset, so a run that needs no binding is byte-identical to before.
     run_context: Optional[RunContext] = None
+    # Refreshed per invoke and rendered as turn context before reaching the backend.
+    session_context: Optional[SessionContext] = None
     session_id: Optional[str] = None
+    # Explicit per-invoke ownership handoff. False preserves request-owned cancellation.
+    detached: bool = False
+    # Coordination identities supplied by the workflow service in request.meta. They remain
+    # per-turn transport metadata: the harness never consumes them, but the runner uses turn_id as
+    # the fresh execution guard and control_command_id to deduplicate durable continuation delivery.
+    turn_id: Optional[str] = None
+    # The session turn this execution belongs to, when it differs from turn_id: an approval
+    # resume runs as a new execution of the turn that paused. The runner writes it as ag.turn.id.
+    session_turn_id: Optional[str] = None
+    project_id: Optional[str] = None
+    control_command_id: Optional[str] = None
+    # The post-hydration config this turn runs, carried verbatim so the runner can stamp it on
+    # the interaction row of any HITL gate the turn parks (see
+    # ``agents/utils/effective_config.py``). Wire-emitted only for a session run; never consumed
+    # by a harness, so it changes nothing about how the turn executes.
+    effective_parameters: Optional[Dict[str, Any]] = Field(default=None, repr=False)
     tool_specs: List[ToolSpec] = Field(
         default_factory=list,
         validation_alias=AliasChoices("tool_specs", "custom_tools"),
     )
     tool_callback: Optional[ToolCallback] = None
+    # The compiled gateway connection policy the tool resolver produced. It is runner policy,
+    # not harness configuration: the environment carries it directly to the backend and the
+    # /run serializer. ``None`` when the agent has no connection entry.
+    gateway_policy: Optional[ResolvedGatewayPolicy] = None
     mcp_servers: List[ResolvedMCPServer] = Field(default_factory=list)
+    sandbox_credentials: List[ResolvedSandboxCredential] = Field(
+        default_factory=list, repr=False
+    )
 
     @field_validator("tool_specs", mode="before")
     @classmethod
@@ -1128,6 +1729,13 @@ class SessionConfig(BaseModel):
     @property
     def custom_tools(self) -> List[Dict[str, Any]]:
         return [tool_spec.to_wire() for tool_spec in self.tool_specs]
+
+    @property
+    def gateway_integration_names(self) -> List[str]:
+        """Configured integration names for model guidance, without exposing runner policy."""
+        if self.gateway_policy is None:
+            return []
+        return sorted(self.gateway_policy.integrations)
 
 
 # ---------------------------------------------------------------------------
@@ -1195,6 +1803,19 @@ def _section(params: Dict[str, Any], key: str) -> Dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+# The keys that mark a bare template (no `agent` wrapper) as an agent template.
+BARE_TEMPLATE_KEYS = (
+    "instructions",
+    "llm",
+    "tools",
+    "mcps",
+    "skills",
+    "drives",
+    "home_drive",
+    "has_session_drive",
+)
+
+
 def _has_agent_template(params: Dict[str, Any]) -> bool:
     """True when the request carries an agent template (wrapped at ``agent``, or a bare template
     with definition fields), as opposed to the ``prompt`` chat fallback.
@@ -1202,7 +1823,7 @@ def _has_agent_template(params: Dict[str, Any]) -> bool:
     Mirrors the ``has_template`` branch in :func:`_parse_agent_fields` so shape validation and
     field parsing agree on which requests own an agent template."""
     return isinstance(params.get("agent"), dict) or any(
-        key in params for key in ("instructions", "llm", "tools", "mcps", "skills")
+        key in params for key in BARE_TEMPLATE_KEYS
     )
 
 
@@ -1220,7 +1841,7 @@ _LEGACY_FLAT_TEMPLATE_KEYS: Dict[str, str] = {
 # for forward-compat; only these three objects are locked down.
 _SELECTOR_ALLOWED_KEYS: Dict[str, frozenset] = {
     "harness": frozenset({"kind", "permissions", "extras"}),
-    "sandbox": frozenset({"kind", "permissions"}),
+    "sandbox": frozenset({"kind", "permissions", "credentials"}),
     "runner": frozenset({"kind", "permissions"}),
 }
 
@@ -1238,6 +1859,16 @@ def _validate_agent_template_shape(params: Dict[str, Any]) -> None:
     element = _template(params)
     if not isinstance(element, dict):
         return
+
+    if element is not params:
+        # A selector beside the wrapped template is never read, so an `ask` posture there
+        # would run under the default and let a write through without an approval.
+        for section in _SELECTOR_ALLOWED_KEYS:
+            if section in params:
+                raise AgentTemplateShapeError(
+                    f"{section!r} sits beside the agent template and is ignored; "
+                    f"put it under agent.{section}"
+                )
 
     for legacy_key, moved_to in _LEGACY_FLAT_TEMPLATE_KEYS.items():
         if legacy_key in element:
@@ -1326,7 +1957,26 @@ def _parse_run_selection(
     ``harness`` from ``harness.kind``, ``sandbox`` from ``sandbox.kind``, and the runner policy
     from ``runner.permissions.default``. The kinds and permission mode are lower-cased so
     playground-supplied values match the bare runtime selectors."""
-    harness = str(_section(params, "harness").get("kind") or defaults.harness).lower()
+    # An absent, null, or blank kind means "use the default", which is what every config that
+    # never set a harness relies on. Anything else must name a harness this runtime has, and a
+    # kind it cannot read is refused HERE, where the template is parsed, rather than travelling
+    # to `make_harness` and surfacing as an unhandled 500 (finding F4). The returned value keeps
+    # its stored spelling, so a legacy value still normalizes where it always did.
+    raw_harness = _section(params, "harness").get("kind")
+    if raw_harness is None or not str(raw_harness).strip():
+        harness = str(defaults.harness).lower()
+    else:
+        resolved = HarnessKind.coerce(raw_harness)
+        # A STRING keeps its stored spelling, so a legacy value still normalizes exactly where
+        # it always did (`make_harness` maps `pi_agenta` to Pi; collapsing it here would change
+        # the harness identity a stored revision carries). A MEMBER has no spelling to keep, so
+        # it becomes its wire value: `str()` on one gives "HarnessKind.CLAUDE", which lower-cased
+        # to "harnesskind.claude" and made the SDK's own enum unusable as input.
+        harness = (
+            str(raw_harness).lower()
+            if not isinstance(raw_harness, HarnessKind)
+            else resolved.value
+        )
     sandbox = str(_section(params, "sandbox").get("kind") or defaults.sandbox).lower()
     permissions = _section(params, "runner").get("permissions")
     raw_default = permissions.get("default") if isinstance(permissions, dict) else None
@@ -1401,6 +2051,40 @@ def _model_from_llm(llm: Dict[str, Any]) -> Any:
     return ref
 
 
+def _parse_sandbox_credentials(
+    params: Dict[str, Any], defaults: AgentTemplate
+) -> List[SandboxCredentialConfig]:
+    sandbox = _section(params, "sandbox")
+    if "credentials" not in sandbox:
+        return list(defaults.sandbox_credentials)
+    raw = sandbox.get("credentials")
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise AgentTemplateShapeError(
+            "agent template sandbox.credentials must be a list"
+        )
+    try:
+        return [SandboxCredentialConfig.model_validate(item) for item in raw]
+    except Exception as exc:
+        raise AgentTemplateShapeError(
+            f"agent template sandbox.credentials is invalid: {exc}"
+        ) from exc
+
+
+def _drive_field(params: Dict[str, Any], key: str, default: Any) -> Any:
+    """The raw ``drives`` / ``home_drive`` / ``has_session_drive`` value; the model's
+    validators apply the rules. A null reads as absent, except a stated
+    ``home_drive: null``, which means no home drive."""
+    if not _has_agent_template(params):
+        return default
+    template = _template(params)
+    if key == "home_drive" and key in template:
+        return template[key]
+    value = template.get(key)
+    return default if value is None else value
+
+
 def _parse_agent_fields(
     params: Dict[str, Any],
     defaults: AgentTemplate,
@@ -1411,7 +2095,7 @@ def _parse_agent_fields(
     ``tools`` flat on it), and the ``prompt`` prompt-template for a bare chat run. The agent-template
     shape wins when present; the prompt fallback applies only when there is no agent template."""
     has_template = isinstance(params.get("agent"), dict) or any(
-        key in params for key in ("instructions", "llm", "tools", "mcps", "skills")
+        key in params for key in BARE_TEMPLATE_KEYS
     )
     if has_template:
         agent = _template(params)

@@ -25,7 +25,7 @@ pnpm run run:cli          # one JSON request on stdin -> one result on stdout
 pnpm test                 # vitest: all unit tests
 pnpm run test:watch       # vitest watch
 pnpm run test:coverage    # vitest + v8 coverage
-pnpm run typecheck        # tsc --noEmit (src + tests + vitest.config)
+pnpm run typecheck        # tsgo --noEmit (src + tests + vitest.config)
 ```
 
 ## Where code and tests go
@@ -69,7 +69,7 @@ fixtures in `sdks/python/oss/tests/pytest/unit/agents/golden/`. Both sides asser
 fixtures: Python in `test_wire_contract.py`, TypeScript in `tests/unit/wire-contract.test.ts`.
 If you add, rename, or remove a wire field, update the golden, then `protocol.ts` AND
 `wire.py` AND both contract tests, deliberately. The TS test has a compile-time key guard, so
-a drifted `protocol.ts` fails `tsc`.
+a drifted `protocol.ts` fails `tsgo`.
 
 ## Testing seams
 
@@ -78,7 +78,27 @@ and CLI behavior can be tested with a fake engine (no live Pi/Claude/sandbox-age
 through those seams over importing the real engines. Engine-internal logic that is pure
 (`tracing/otel.ts` state machine, `tools/*`, `engines/skills.ts`) is unit-tested directly.
 
+## Bumping Pi
+
+When you bump `@earendil-works/pi-coding-agent` or `pi-ai`, re-check
+`src/tools/pi-provider-cost-patch.json` against the new Pi: the file name of the CLI's bundled
+chunk (`cli.bundlePath`) and both anchors. Then update `piVersion`, and rebuild the runner image
+and the Daytona snapshot. `tests/unit/pi-provider-cost-patch-pi-version.test.ts` fails until you do.
+Also move `patches/@earendil-works__pi-coding-agent@<version>.patch` to the new version (it adds
+the `authContext` option to `ModelRuntime.create`, which in-process sessions need), or drop it
+once upstream Pi has that option.
+
+## Changing the Daytona snapshot recipe
+
+Any change to a pinned harness version (Pi, Pi ACP, Codex ACP, Claude ACP) or to any snapshot build
+input (`images/sandbox/daytona/build_snapshot.py`, the shared tool recipe it embeds) needs, in the
+same commit, a bump of `config/sandbox-recipe.json` `version` and a regenerated
+`images/sandbox/daytona/sandbox-recipe-fingerprint.json`. Then run the fingerprint test. The
+steps are in `images/sandbox/daytona/README.md` ("Recipe version"). A new version means a new
+snapshot name (`agenta-agent-sandbox-v<N>`), and it must be built in every Daytona account before
+the runner that asks for it deploys.
+
 ## Before committing
 
-There is no eslint here yet (deferred); `tsc --strict` + the repo-wide prettier hook are the
+There is no eslint here yet (deferred); `tsgo` (strict) + the repo-wide prettier hook are the
 floor. Run `pnpm test` and `pnpm run typecheck` before pushing.

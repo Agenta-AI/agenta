@@ -6,14 +6,18 @@
  * permission plan; adapters decide how to express each verdict on their own wire.
  */
 
+import { createHash } from "node:crypto";
+
 import type { AgentRunRequest, ContentBlock } from "./protocol.ts";
 import {
   APPROVED_EXECUTION_RESULT_UNKNOWN,
   DEFERRED_NOT_EXECUTED_PREFIX,
 } from "./tracing/otel.ts";
 import {
+  clientToolPermission,
   decide,
   effectivePermission,
+  operatorDenyActive,
   storedDecisionKeyShape,
   type GateDescriptor,
   type PermissionPlan,
@@ -21,6 +25,10 @@ import {
   type StoredPermissionDecisions,
   type Verdict,
 } from "./permission-plan.ts";
+import {
+  APPROVAL_CHOICE_BASIS,
+  type GateAnswerFetcher,
+} from "./tools/gate-answer.ts";
 
 export type PermissionDecision = "allow" | "deny";
 
@@ -30,6 +38,15 @@ export type ClientToolOutcome =
 /** A permission gate raised by the harness, normalized from the ACP request. */
 export interface PermissionGateRequest {
   id: string;
+  /** The harness's id for the gated call, when the gate knows it. */
+  toolCallId?: string;
+  /**
+   * Spends an approval that an earlier gate of this same call left (an execution grant), and
+   * says whether there was one. Called only when the configuration would show a card, before
+   * the server is asked, so a call that a person or the server already allowed runs once and
+   * the server is not asked a second time.
+   */
+  takeGrant?: () => boolean;
   availableReplies: string[];
   gate: GateDescriptor;
   raw?: unknown;
@@ -78,6 +95,40 @@ export function approvedCallKey(
   const hash = stableArgsHash(args);
   if (hash === undefined) return undefined;
   return `${shape.toolName}#${hash}`;
+}
+
+/**
+ * The log-safe stand-in for an approval key.
+ *
+ * `approvedCallKey` embeds the FULL canonical arguments, so logging it put message bodies,
+ * recipient addresses and anything else a caller passed into the runner log — content the
+ * run's own deny-set never touches, because that set holds credentials and not user data.
+ *
+ * A digest keeps the whole diagnostic the key was logged for: the question is only ever
+ * whether the gate's key equals a stored one, and two digests differ exactly when the keys
+ * do. Both sides MUST digest through this one helper — a second implementation that drifts
+ * would report a mismatch that is an artifact of the logging rather than a real one.
+ */
+export function approvalKeyDigest(key: string | undefined): string {
+  if (!key) return "none";
+  return createHash("sha256").update(key).digest("hex").slice(0, 12);
+}
+
+/**
+ * The top-level argument names of a gated call, sorted, with no values.
+ *
+ * Narrow on purpose. The failure this is here to separate is identity drift — a stored key
+ * built from the INNER arguments while the gate asks with the OUTER ones — which a bare
+ * digest cannot distinguish from an ordinary miss. `integration,tool,arguments` against
+ * `body,recipient_email,subject` says which world each side is in at a glance. It does NOT
+ * recurse: deeper names are provider parameters and carry no diagnostic value here.
+ */
+export function topLevelArgNames(input: unknown): string[] {
+  const shape = storedDecisionKeyShape(undefined, input);
+  const args = shape.args;
+  if (args === null || typeof args !== "object" || Array.isArray(args))
+    return [];
+  return Object.keys(args as Record<string, unknown>).sort();
 }
 
 /**
@@ -231,8 +282,8 @@ function canonicalJsonValue(value: unknown): string {
 export type ClientToolOutputs = ReadonlyMap<string, readonly unknown[]>;
 
 /**
- * Consume-once store of approvals/denials and client-tool outputs carried in the replayed
- * conversation.
+ * Consume-once store of approvals/denials (from the session's claimed interaction rows) and
+ * client-tool outputs (from the replayed conversation).
  *
  * Client-tool outputs are consume-once per fulfillment: the ACP gate only peeks to prove an
  * output exists, and the relay consumes when it actually serves that output to the tool child.
@@ -311,11 +362,23 @@ export class ApprovalResponder implements Responder {
     private readonly plan: PermissionPlan,
     private readonly decisions: ConversationDecisions,
     private readonly log: (msg: string) => void = () => {},
+    private readonly fetchGateAnswer?: GateAnswerFetcher,
   ) {}
 
   async onPermission(request: PermissionGateRequest): Promise<Verdict> {
     const permission = effectivePermission(request.gate, this.plan);
-    const verdict = decide(request.gate, this.plan, this.decisions);
+    let verdict = decide(request.gate, this.plan, this.decisions);
+    // Only a call that would show a card spends a grant or asks the server, and only for a
+    // runner-executed tool: the answer can remove that card or refuse the call, never skip a
+    // policy decision. A grant that an earlier gate of this call left answers first.
+    if (
+      verdict.kind === "pendingApproval" &&
+      request.gate.executor === "relay"
+    ) {
+      verdict = request.takeGrant?.()
+        ? { kind: "allow" }
+        : await this.serverVerdict(request);
+    }
     this.log(
       `[HITL] gate toolName=${JSON.stringify(request.gate.toolName)} ` +
         `permission=${permission} outcome=${verdict.kind}`,
@@ -323,10 +386,38 @@ export class ApprovalResponder implements Responder {
     return verdict;
   }
 
+  private async serverVerdict(
+    request: PermissionGateRequest,
+  ): Promise<Verdict> {
+    const { gate } = request;
+    const answer = await this.fetchGateAnswer?.({
+      toolName: gate.toolName,
+      callId: request.toolCallId ?? request.id,
+      args: gate.args,
+    });
+    if (!answer || answer.permission === "ask") {
+      return { kind: "pendingApproval" };
+    }
+    return {
+      kind: answer.permission,
+      byGateAnswer: true,
+      ...(answer.permission === "allow" &&
+      answer.basis === APPROVAL_CHOICE_BASIS
+        ? { autoApproved: true as const }
+        : {}),
+    };
+  }
+
   async onClientTool(
     request: ClientToolGateRequest,
     opts: { consume?: boolean } = {},
   ): Promise<ClientToolVerdict> {
+    // The operator kill-switch, and ONLY it, before the stored-output peek. A stored output is
+    // work the browser already did, so policy does not retract it — but an incident switch is
+    // not policy, and must stop a replayed output too. The rest of the ladder runs after the
+    // peek, below, exactly as it did before.
+    if (operatorDenyActive()) return { kind: "deny" };
+
     const storedOutput = opts.consume
       ? this.decisions.takeClientOutput(request.gate)
       : this.decisions.peekClientOutput(request.gate);
@@ -334,9 +425,7 @@ export class ApprovalResponder implements Responder {
       return { kind: "fulfilled", output: storedOutput.output };
     }
 
-    const permission =
-      request.gate.specPermission ??
-      (this.plan.default === "deny" ? "deny" : "allow");
+    const permission = clientToolPermission(request.gate, this.plan);
     if (permission === "deny") return { kind: "deny" };
 
     if (permission === "ask") {
@@ -352,37 +441,6 @@ export class ApprovalResponder implements Responder {
 }
 
 /**
- * Build the approval-decision lookup from the inbound run request's message history.
- *
- * The signal is the converted approval reply that the Vercel adapter produces: a
- * `tool_result` content block keyed by `toolCallId` whose `output` is an `{ approved:
- * boolean }` envelope. Each decision is indexed only by `approvedCallKey(name, args)` - the
- * cold-replay anchor. The name/args are recovered from the matching `tool_call` block (same
- * `toolCallId`) the egress folds into the transcript. An unbindable approval envelope is
- * dropped; the gate re-raises and re-prompts, never guessed.
- *
- * ONLY approval-envelope (`{approved}`) results land here; a client-tool's raw browser output
- * goes to the separate `extractClientToolOutputs` store (so a client output literally
- * `"allow"`/`"deny"` can never be mis-read as a permission decision).
- */
-export function extractApprovalDecisions(
-  request: AgentRunRequest,
-): Map<string, unknown[]> {
-  const decisions = new Map<string, unknown[]>();
-  const callShapeById = buildCallShapeIndex(request);
-  for (const block of toolResultBlocks(request)) {
-    const decision = storedApprovalDecisionOf(block);
-    if (decision === undefined) continue;
-    const argsKey = coldReplayKey(block, callShapeById);
-    if (!argsKey) continue;
-    const list = decisions.get(argsKey) ?? [];
-    list.push(decision);
-    decisions.set(argsKey, list);
-  }
-  return decisions;
-}
-
-/**
  * Build the client-tool output store from the inbound history: every NON-approval `tool_result`
  * is a browser-fulfilled client-tool output. Keyed by the cold-replay anchor
  * `approvedCallKey(name, args)`, with a FIFO LIST per key so two identical calls each resolve
@@ -392,7 +450,8 @@ export function extractApprovalDecisions(
  * Scoped to the CURRENT turn (results at/after the latest user message). A prior turn's answer
  * is already resolved-in-transcript, so a new identical-args call in a later turn must pause for
  * a fresh answer rather than silently reuse it — the store only fulfills the current turn's own
- * paused call. (Approvals deliberately stay full-history: a grant is idempotent across turns.)
+ * paused call. (Approval decisions do not come from the history at all: the runner takes them
+ * only from the session's answered interaction rows, see `TurnApprovalRows`.)
  *
  * (A normal callback/code tool result also lands here, but is harmless: `onClientTool` only
  * fires for `kind: "client"` tools, and a resolved callback tool is not re-called as a client
@@ -402,7 +461,7 @@ export function extractClientToolOutputs(
   request: AgentRunRequest,
 ): Map<string, unknown[]> {
   const outputs = new Map<string, unknown[]>();
-  const callShapeById = buildCallShapeIndex(request);
+  const callShapeById = buildCallShapeIndex(request.messages);
   for (const block of currentTurnToolResultBlocks(request)) {
     if (approvalDecisionOf(block) !== undefined) continue; // an approval, not a client output
     // Pause terminalization sentinels are not client outputs: deferred work may re-park, while
@@ -419,11 +478,11 @@ export function extractClientToolOutputs(
 
 /** Recover each tool call's name + args keyed by its id, so a reply that carries only the id
  * (e.g. an `{approved}` envelope) can be bound to the cold-replay name+args anchor. */
-function buildCallShapeIndex(
-  request: AgentRunRequest,
+export function buildCallShapeIndex(
+  messages: readonly { content?: string | ContentBlock[] }[] | undefined,
 ): Map<string, { name?: string; input?: unknown }> {
   const index = new Map<string, { name?: string; input?: unknown }>();
-  for (const message of request.messages ?? []) {
+  for (const message of messages ?? []) {
     const content = message?.content;
     if (!Array.isArray(content)) continue;
     for (const block of content) {
@@ -436,17 +495,6 @@ function buildCallShapeIndex(
     }
   }
   return index;
-}
-
-/** Every `tool_result` content block across the run's message history. */
-function* toolResultBlocks(request: AgentRunRequest): Generator<ContentBlock> {
-  for (const message of request.messages ?? []) {
-    const content = message?.content;
-    if (!Array.isArray(content)) continue;
-    for (const block of content) {
-      if (block?.type === "tool_result") yield block;
-    }
-  }
 }
 
 /** Index where the current turn starts: the latest `user`-role message. 0 when there is no user
@@ -476,7 +524,7 @@ function* currentTurnToolResultBlocks(
 
 /** The cold-replay name+args key for a tool_result, recovering name/args from the correlated
  * tool_call block when the result block itself carries only an id. Never a bare name or an id. */
-function coldReplayKey(
+export function coldReplayKey(
   block: ContentBlock,
   callShapeById: Map<string, { name?: string; input?: unknown }>,
 ): string | undefined {
@@ -497,9 +545,7 @@ function isStoredPermissionDecision(
 ): value is PermissionDecision | StoredPermissionDecision {
   if (isPermissionDecision(value)) return true;
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  return isPermissionDecision(
-    (value as { decision?: unknown }).decision,
-  );
+  return isPermissionDecision((value as { decision?: unknown }).decision);
 }
 
 /**
@@ -515,11 +561,13 @@ function isPauseSyntheticResult(block: ContentBlock): boolean {
 }
 
 /**
- * Approval envelopes are the only tool results treated as permission decisions. Preserve their
- * interaction token so a cold responder can resolve the original row after replying successfully;
- * real browser/client outputs remain outside this path.
+ * The approval envelope a tool result carries (`{approved, interactionToken?}`), or undefined.
+ *
+ * This only PARSES the message text. It is not a decision: a gate takes a verdict only from the
+ * session's answered interaction row (`TurnApprovalRows`). The envelope still tells a request
+ * that it is a resume, names the row it answers, and renders the transcript for a cold model.
  */
-function storedApprovalDecisionOf(
+export function approvalEnvelopeOf(
   block: ContentBlock,
 ): StoredPermissionDecision | undefined {
   if (!block || block.type !== "tool_result") return undefined;
@@ -534,7 +582,8 @@ function storedApprovalDecisionOf(
   if (typeof envelope.approved !== "boolean") return undefined;
   return {
     decision: envelope.approved ? "allow" : "deny",
-    ...(typeof envelope.interactionToken === "string" && envelope.interactionToken
+    ...(typeof envelope.interactionToken === "string" &&
+    envelope.interactionToken
       ? { interactionToken: envelope.interactionToken }
       : {}),
   };
@@ -543,7 +592,7 @@ function storedApprovalDecisionOf(
 export function approvalDecisionOf(
   block: ContentBlock,
 ): PermissionDecision | undefined {
-  return storedApprovalDecisionOf(block)?.decision;
+  return approvalEnvelopeOf(block)?.decision;
 }
 
 /**

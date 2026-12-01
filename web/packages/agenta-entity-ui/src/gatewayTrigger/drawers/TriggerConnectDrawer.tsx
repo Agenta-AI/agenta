@@ -1,13 +1,43 @@
-import {useCallback, useRef, useState} from "react"
+import {useCallback, useEffect, useRef, useState} from "react"
 
-import {createTriggerConnection, fetchTriggerConnection} from "@agenta/entities/gatewayTrigger"
-import {getAgentaApiUrl, getAgentaWebUrl, queryClient} from "@agenta/shared/api"
-import {generateDefaultSlug, randomAlphanumeric} from "@agenta/shared/utils"
-import {EnhancedModal, ModalContent, ModalFooter} from "@agenta/ui"
-import {Divider, Form, Input, message, Select, Tooltip, Typography} from "antd"
+import {
+    createTriggerConnection,
+    fetchTriggerConnection,
+    useTriggerConnectionsQuery,
+} from "@agenta/entities/gatewayTrigger"
+import {createT, useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import triggerConnectCatalog from "@agenta/i18n/catalogs/entityUi.triggerConnect"
+import {getAgentaApiUrl, getAgentaWebUrl, getHostQueryClient} from "@agenta/shared/api"
+import {defaultConnectionName, generateDefaultSlug, randomAlphanumeric} from "@agenta/shared/utils"
+import {message} from "@agenta/ui/app-message"
+import {Divider, LoadingButton} from "@agenta/ui/composed"
+import {
+    Button,
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    Field,
+    Input,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from "@agenta/ui/ui"
 import Image from "next/image"
 
+import {consentPopupFeatures} from "../../shared/consentPopupFeatures"
+
 const DEFAULT_PROVIDER = "composio"
+
+// The popup warning fires from the submit handler, outside render.
+const tNow = createT(triggerConnectCatalog)
 
 type AuthMode = "oauth" | "api_key"
 
@@ -20,6 +50,8 @@ interface Props {
     authSchemes: string[]
     onClose: () => void
     onSuccess?: () => void
+    /** A drawer panel to open inside, masking only that drawer. Absent = the page. */
+    container?: HTMLElement | null
 }
 
 function resolveAvailableModes(authSchemes: string[]): AuthMode[] {
@@ -39,9 +71,24 @@ function resolveAvailableModes(authSchemes: string[]): AuthMode[] {
 // `gateway_connections` rows; invalidate both lists so a connection made from
 // triggers shows up on the tools list and vice-versa.
 function invalidateConnections() {
+    const queryClient = getHostQueryClient()
     queryClient.invalidateQueries({queryKey: ["triggers", "connections"]})
     queryClient.invalidateQueries({queryKey: ["tools", "connections"]})
     queryClient.invalidateQueries({queryKey: ["triggers", "catalog"]})
+}
+
+/** Label with an antd-style hover tooltip (no info icon — the label itself is the trigger). */
+function LabelTooltip({label, tip}: {label: string; tip: string}) {
+    return (
+        <TooltipProvider>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <span>{label}</span>
+                </TooltipTrigger>
+                <TooltipContent>{tip}</TooltipContent>
+            </Tooltip>
+        </TooltipProvider>
+    )
 }
 
 export default function TriggerConnectDrawer({
@@ -53,36 +100,65 @@ export default function TriggerConnectDrawer({
     authSchemes,
     onClose,
     onSuccess,
+    container = null,
 }: Props) {
+    const t = useT(triggerConnectCatalog)
+    const tCommon = useT(commonCatalog)
     const [loading, setLoading] = useState(false)
-    const [form] = Form.useForm()
-    const slugTouchedRef = useRef(false)
+    const nameTouchedRef = useRef(false)
     const slugSuffixRef = useRef(randomAlphanumeric(3))
+
+    // The slug is derived, not authored. Still sent: the API 500s on a null one.
+    const {connections} = useTriggerConnectionsQuery()
+    const existingCount = connections.filter(
+        (connection) => connection.integration_key === integrationKey,
+    ).length
+    const seedName = defaultConnectionName(integrationName, existingCount)
+
+    const [name, setName] = useState(seedName)
+    // A flag, not the message: the text is translated where it renders.
+    const [nameMissing, setNameMissing] = useState(false)
+    const slug = generateDefaultSlug(
+        name || integrationName || integrationKey,
+        slugSuffixRef.current,
+    )
 
     const availableModes = resolveAvailableModes(authSchemes)
     const [selectedMode, setSelectedMode] = useState<AuthMode>(availableModes[0] || "oauth")
 
+    // Re-seed per open and when the count lands, but never over something the author typed.
+    useEffect(() => {
+        if (!open) return
+        nameTouchedRef.current = false
+        setNameMissing(false)
+    }, [open, integrationKey])
+    useEffect(() => {
+        if (!nameTouchedRef.current) setName(seedName)
+    }, [seedName])
+
     const handleClose = useCallback(() => {
-        form.resetFields()
-        slugTouchedRef.current = false
+        nameTouchedRef.current = false
         slugSuffixRef.current = randomAlphanumeric(3)
+        setName(seedName)
+        setNameMissing(false)
         setLoading(false)
         onClose()
-    }, [form, onClose])
-
-    const buildDefaultSlug = useCallback((name: string) => {
-        return generateDefaultSlug(name, slugSuffixRef.current)
-    }, [])
+    }, [seedName, onClose])
 
     const handleSubmit = useCallback(async () => {
+        // The name is now the only authored field, so it carries the validation the slug used to.
+        if (!name.trim() || !slug.trim()) {
+            setNameMissing(true)
+            return
+        }
+        setNameMissing(false)
         try {
-            const values = await form.validateFields()
             setLoading(true)
 
             const result = await createTriggerConnection({
                 connection: {
-                    slug: values.slug,
-                    name: values.name || values.slug,
+                    slug,
+                    name: name || slug,
                     provider_key: DEFAULT_PROVIDER,
                     integration_key: integrationKey,
                     data: {auth_scheme: selectedMode},
@@ -101,11 +177,11 @@ export default function TriggerConnectDrawer({
                 const popup = window.open(
                     redirectUrl,
                     "triggers_oauth",
-                    "width=600,height=700,popup=yes",
+                    consentPopupFeatures(window),
                 )
                 if (!popup) {
                     setLoading(false)
-                    message.warning("Popup blocked. Redirecting in this tab.")
+                    message.warning(tNow("entityUi.triggerConnect.popupBlocked"))
                     window.location.assign(redirectUrl)
                     return
                 }
@@ -161,18 +237,21 @@ export default function TriggerConnectDrawer({
         } catch {
             setLoading(false)
         }
-    }, [form, selectedMode, integrationKey, handleClose, onSuccess])
+    }, [slug, name, selectedMode, integrationKey, handleClose, onSuccess])
 
     return (
-        <EnhancedModal
-            open={open}
-            onCancel={handleClose}
-            title={`Connect to ${integrationName}`}
-            footer={null}
-            width={480}
-            destroyOnClose
-        >
-            <ModalContent>
+        // Contained runs non-modal: the host drawer already traps focus.
+        <Dialog open={open} onOpenChange={(next) => !next && handleClose()} modal={!container}>
+            <DialogContent
+                container={container ?? undefined}
+                contained={!!container}
+                className="max-w-[480px]"
+            >
+                <DialogHeader>
+                    <DialogTitle>
+                        {t("entityUi.triggerConnect.connectTo", {name: integrationName})}
+                    </DialogTitle>
+                </DialogHeader>
                 <div className="flex items-center gap-3">
                     {integrationLogo && (
                         <Image
@@ -185,97 +264,78 @@ export default function TriggerConnectDrawer({
                         />
                     )}
                     <div className="flex flex-col min-w-0">
-                        <Typography.Text strong className="leading-snug">
-                            {integrationName}
-                        </Typography.Text>
+                        <span className="font-semibold leading-snug">{integrationName}</span>
                         {integrationDescription && (
-                            <Typography.Text type="secondary" className="!text-xs line-clamp-2">
+                            <span className="text-meta line-clamp-2 text-muted-foreground">
                                 {integrationDescription}
-                            </Typography.Text>
+                            </span>
                         )}
                     </div>
                 </div>
 
-                <Divider className="!m-0" />
+                <Divider className="m-0" />
 
-                <Form
-                    form={form}
-                    layout="vertical"
-                    className="!mb-0"
-                    initialValues={{
-                        name: integrationName,
-                        slug: buildDefaultSlug(integrationName || ""),
-                    }}
-                    requiredMark={(label, {required}) => (
-                        <>
-                            {label}
-                            {required && <span className="text-red-500 ml-1">*</span>}
-                        </>
-                    )}
-                >
-                    <Form.Item
-                        name="name"
+                <div className="flex flex-col gap-4">
+                    <Field
                         label={
-                            <Tooltip title="Display name for this connection">
-                                <span>Name</span>
-                            </Tooltip>
+                            <LabelTooltip
+                                label={t("entityUi.triggerConnect.name")}
+                                tip={t("entityUi.triggerConnect.nameTip")}
+                            />
                         }
-                        className="!mb-4"
+                        required
+                        error={nameMissing ? t("entityUi.triggerConnect.required") : null}
                     >
                         <Input
-                            placeholder={`e.g. My ${integrationName} Account`}
+                            placeholder={t("entityUi.triggerConnect.namePlaceholder", {
+                                name: integrationName,
+                            })}
+                            value={name}
+                            aria-invalid={nameMissing ? true : undefined}
                             onChange={(e) => {
-                                if (!slugTouchedRef.current) {
-                                    form.setFieldValue(
-                                        "slug",
-                                        buildDefaultSlug(e.target.value || integrationName || ""),
-                                    )
-                                }
+                                nameTouchedRef.current = true
+                                setName(e.target.value)
+                                if (nameMissing && e.target.value.trim()) setNameMissing(false)
                             }}
                         />
-                    </Form.Item>
-
-                    <Form.Item
-                        name="slug"
-                        label={
-                            <Tooltip title="Unique identifier — lowercase letters, numbers, and hyphens only">
-                                <span>Slug</span>
-                            </Tooltip>
-                        }
-                        rules={[{required: true, message: "Required"}]}
-                        className={availableModes.length > 1 ? "!mb-4" : "!mb-0"}
-                    >
-                        <Input
-                            placeholder={`e.g. my-${integrationKey}`}
-                            onChange={() => {
-                                slugTouchedRef.current = true
-                            }}
-                        />
-                    </Form.Item>
+                    </Field>
 
                     {availableModes.length > 1 && (
-                        <Form.Item label="Auth Method" className="!mb-0">
+                        <Field label={t("entityUi.triggerConnect.authMethod")}>
                             <Select
                                 value={selectedMode}
-                                onChange={setSelectedMode}
-                                options={availableModes.map((m) => ({
-                                    value: m,
-                                    label: m === "oauth" ? "OAuth" : "API Key",
-                                }))}
-                            />
-                        </Form.Item>
+                                onValueChange={(v) => setSelectedMode(v as AuthMode)}
+                            >
+                                <SelectTrigger>
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {availableModes.map((m) => (
+                                        <SelectItem key={m} value={m}>
+                                            {/* "OAuth" is the protocol name, the same in every language. */}
+                                            {/* eslint-disable-next-line agenta-i18n/no-hardcoded-text */}
+                                            {m === "oauth"
+                                                ? "OAuth"
+                                                : t("entityUi.triggerConnect.apiKey")}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </Field>
                     )}
-                </Form>
+                </div>
 
-                <Divider className="!m-0" />
+                <Divider className="m-0" />
 
-                <ModalFooter
-                    onCancel={handleClose}
-                    onConfirm={handleSubmit}
-                    confirmLabel="Connect"
-                    isLoading={loading}
-                />
-            </ModalContent>
-        </EnhancedModal>
+                <div className="flex w-full items-center justify-end gap-2">
+                    <Button variant="outline" onClick={handleClose} disabled={loading}>
+                        {tCommon("common.cancel")}
+                    </Button>
+                    <LoadingButton loading={loading} onClick={handleSubmit}>
+                        {t("entityUi.triggerConnect.connect")}
+                    </LoadingButton>
+                </div>
+            </DialogContent>
+        </Dialog>
     )
 }

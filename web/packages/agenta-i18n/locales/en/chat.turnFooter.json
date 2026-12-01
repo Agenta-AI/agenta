@@ -1,0 +1,14 @@
+{
+    "badAnswer": "Bad answer",
+    "copied": "Copied",
+    "copy": "Copy",
+    "editAndRerun": "Edit and re-run",
+    "goodAnswer": "Good answer",
+    "rerunTurn": "Re-run this turn",
+    "saveFailed": "Could not save your feedback. Try again.",
+    "send": "Send",
+    "skip": "Skip",
+    "tryAgain": "Try again",
+    "viewTrace": "View trace",
+    "whyPrompt": "Want to say why? (optional)"
+}

@@ -9,10 +9,12 @@
 
 import {useCallback, useState} from "react"
 
-import {ModalFooter} from "@agenta/ui/components/modal"
-import {cn, textColors} from "@agenta/ui/styles"
+import {richText, useT} from "@agenta/i18n"
+import commitModalCatalog from "@agenta/i18n/catalogs/entityUi.commitModal"
+import {LoadingButton} from "@agenta/ui/composed"
+import {cn} from "@agenta/ui/styles"
+import {Button, Checkbox, Popover, PopoverContent, PopoverTrigger, Textarea} from "@agenta/ui/ui"
 import {CaretUp} from "@phosphor-icons/react"
-import {Button, Checkbox, Dropdown, Input, Space} from "antd"
 
 import type {CommitDeployOption} from "../../types"
 
@@ -44,51 +46,65 @@ function DeployForm({
     canProceed: boolean
     onDeploy: (envs: string[], message?: string) => void
 }) {
+    const t = useT(commitModalCatalog)
     const [envs, setEnvs] = useState<string[]>([])
     const [deployMessage, setDeployMessage] = useState("")
 
     return (
-        <div
-            className="w-[300px] rounded-lg border border-[var(--ag-colorBorder)] bg-[var(--ag-colorBgElevated)] p-3"
-            style={{boxShadow: "0 10px 32px rgba(0, 0, 0, 0.55)"}}
-        >
-            <div className={cn("mb-2 text-xs font-medium", textColors.secondary)}>Deploy to</div>
-            <Checkbox.Group
-                className="flex flex-col gap-2"
-                value={envs}
-                onChange={(v) => setEnvs(v as string[])}
-                options={options.map((o) => ({
-                    label: o.hint ? (
-                        <span className="flex items-center gap-2">
-                            {o.label}
-                            <span className={cn("text-[11px]", textColors.tertiary)}>{o.hint}</span>
-                        </span>
-                    ) : (
-                        o.label
-                    ),
-                    value: o.key,
-                    disabled: o.disabled,
-                }))}
-            />
-            <div className={cn("mb-1.5 mt-4 text-xs font-medium", textColors.secondary)}>
-                Deployment message <span className={textColors.tertiary}>(optional)</span>
+        <div className="w-[300px] rounded-lg border border-solid border-border bg-popover p-3 shadow-overlay">
+            <div className="mb-2 text-label font-medium text-muted-foreground">
+                {t("entityUi.commitModal.deployTo")}
             </div>
-            <Input.TextArea
+            <div className="flex flex-col gap-2">
+                {options.map((o) => (
+                    <label
+                        key={o.key}
+                        className={cn(
+                            "flex items-center gap-2 text-meta",
+                            o.disabled ? "cursor-not-allowed text-disabled" : "cursor-pointer",
+                        )}
+                    >
+                        <Checkbox
+                            checked={envs.includes(o.key)}
+                            disabled={o.disabled}
+                            onCheckedChange={(next) =>
+                                setEnvs((prev) =>
+                                    next === true
+                                        ? [...prev, o.key]
+                                        : prev.filter((k) => k !== o.key),
+                                )
+                            }
+                        />
+                        {o.hint ? (
+                            <span className="flex items-center gap-2">
+                                {o.label}
+                                <span className="text-meta text-muted-foreground">{o.hint}</span>
+                            </span>
+                        ) : (
+                            o.label
+                        )}
+                    </label>
+                ))}
+            </div>
+            <div className="mb-1.5 mt-4 text-label font-medium text-muted-foreground">
+                {richText(t("entityUi.commitModal.deploymentMessage"), {
+                    muted: (text) => <span className="text-muted-foreground">{text}</span>,
+                })}
+            </div>
+            <Textarea
                 value={deployMessage}
                 onChange={(e) => setDeployMessage(e.target.value)}
                 rows={2}
-                placeholder="Describe this deployment…"
+                placeholder={t("entityUi.commitModal.deploymentPlaceholder")}
             />
-            <Button
-                type="primary"
-                block
-                className="mt-3"
+            <LoadingButton
+                className="mt-3 w-full"
                 loading={isLoading}
                 disabled={!canProceed || envs.length === 0}
                 onClick={() => onDeploy(envs, deployMessage.trim() || undefined)}
             >
-                {confirmLabel} &amp; deploy
-            </Button>
+                {t("entityUi.commitModal.actionAndDeploy", {action: confirmLabel})}
+            </LoadingButton>
         </div>
     )
 }
@@ -98,9 +114,11 @@ export function EntityCommitFooter({
     onConfirm,
     isLoading,
     canProceed,
-    confirmLabel = "Commit",
+    confirmLabel: confirmLabelProp,
     deployOptions,
 }: EntityCommitFooterProps) {
+    const t = useT(commitModalCatalog)
+    const confirmLabel = confirmLabelProp ?? t("entityUi.commitModal.commit")
     const [deployOpen, setDeployOpen] = useState(false)
 
     const handleCommit = useCallback(async () => {
@@ -110,23 +128,36 @@ export function EntityCommitFooter({
     if (deployOptions && deployOptions.length > 0) {
         return (
             <div className="flex items-center justify-end gap-2">
-                <Button onClick={onClose}>Cancel</Button>
-                <Space.Compact>
-                    <Button
-                        type="primary"
+                <Button variant="outline" onClick={onClose}>
+                    {t("entityUi.commitModal.cancel")}
+                </Button>
+                {/* Split button (was antd Space.Compact): flex + -ml-px + rounded joins. */}
+                <div className="flex">
+                    <LoadingButton
+                        className="rounded-r-none"
                         loading={isLoading}
                         disabled={!canProceed}
                         onClick={handleCommit}
                     >
                         {confirmLabel}
-                    </Button>
-                    <Dropdown
-                        open={deployOpen}
-                        onOpenChange={setDeployOpen}
-                        trigger={["click"]}
-                        placement="topRight"
-                        disabled={!canProceed}
-                        dropdownRender={() => (
+                    </LoadingButton>
+                    <Popover open={deployOpen} onOpenChange={setDeployOpen}>
+                        <PopoverTrigger asChild>
+                            <Button
+                                size="icon"
+                                className="-ml-px rounded-l-none"
+                                disabled={!canProceed}
+                                aria-label={t("entityUi.commitModal.deployOptions")}
+                            >
+                                <CaretUp size={12} />
+                            </Button>
+                        </PopoverTrigger>
+                        {/* The DeployForm carries its own panel chrome; neutralize the default. */}
+                        <PopoverContent
+                            side="top"
+                            align="end"
+                            className="w-auto bg-transparent p-0 shadow-none"
+                        >
                             <DeployForm
                                 options={deployOptions}
                                 confirmLabel={confirmLabel}
@@ -137,27 +168,21 @@ export function EntityCommitFooter({
                                     onConfirm(envs, message)
                                 }}
                             />
-                        )}
-                    >
-                        <Button
-                            type="primary"
-                            disabled={!canProceed}
-                            aria-label="Commit and deploy options"
-                            icon={<CaretUp size={12} />}
-                        />
-                    </Dropdown>
-                </Space.Compact>
+                        </PopoverContent>
+                    </Popover>
+                </div>
             </div>
         )
     }
 
     return (
-        <ModalFooter
-            onCancel={onClose}
-            onConfirm={handleCommit}
-            confirmLabel={confirmLabel}
-            isLoading={isLoading}
-            canConfirm={canProceed}
-        />
+        <div className="flex w-full items-center justify-end gap-2">
+            <Button variant="outline" onClick={onClose} disabled={isLoading}>
+                {t("entityUi.commitModal.cancel")}
+            </Button>
+            <LoadingButton loading={isLoading} disabled={!canProceed} onClick={handleCommit}>
+                {confirmLabel}
+            </LoadingButton>
+        </div>
     )
 }

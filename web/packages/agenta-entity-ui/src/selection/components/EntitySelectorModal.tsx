@@ -5,10 +5,19 @@
  * Integrates with the entitySelectorController for promise-based selection.
  */
 
-import React, {useMemo, useCallback} from "react"
+import React, {useMemo, useCallback, useEffect, useState} from "react"
 
-import {EnhancedModal} from "@agenta/ui/components/modal"
-import {Tabs} from "antd"
+import {
+    Dialog,
+    DialogContent,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+    Tabs,
+    TabsContent,
+    TabsList,
+    TabsTrigger,
+} from "@agenta/ui/ui"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {resolveAdapter} from "../adapters/createAdapter"
@@ -21,6 +30,7 @@ import {
     closeEntitySelectorAtom,
     setEntitySelectorActiveTypeAtom,
 } from "../state/modalState"
+import {tSelection} from "../text"
 import type {EntitySelectionResult, SelectableEntityType} from "../types"
 
 import {EntityPicker} from "./UnifiedEntityPicker"
@@ -104,9 +114,7 @@ export interface EntitySelectorModalProps {
 export function EntitySelectorModal({
     width = 600,
     zIndex,
-    mask = true,
     maskClosable = true,
-    centered = true,
     className,
     footer = null,
 }: EntitySelectorModalProps) {
@@ -156,6 +164,17 @@ export function EntitySelectorModal({
         [setActiveType],
     )
 
+    const activeTabKey = activeType ?? tabItems[0]?.key
+
+    // antd mounts a pane on first activation and keeps it mounted; Radix unmounts inactive
+    // panes. Force-mounting the panes visited so far reproduces antd exactly (Radix marks a
+    // force-mounted inactive pane `hidden`), so picker state survives a tab round-trip.
+    const [visitedTabs, setVisitedTabs] = useState<string[]>([])
+    useEffect(() => {
+        if (!activeTabKey) return
+        setVisitedTabs((prev) => (prev.includes(activeTabKey) ? prev : [...prev, activeTabKey]))
+    }, [activeTabKey])
+
     // Handle cancel
     const handleCancel = useCallback(() => {
         close()
@@ -167,28 +186,45 @@ export function EntitySelectorModal({
     }
 
     return (
-        <EnhancedModal
-            open={isOpen}
-            title={title}
-            onCancel={handleCancel}
-            width={width}
-            zIndex={zIndex}
-            mask={mask}
-            maskClosable={maskClosable}
-            centered={centered}
-            className={className}
-            footer={footer}
-        >
-            {tabItems.length > 1 ? (
-                <Tabs
-                    activeKey={activeType ?? tabItems[0]?.key}
-                    onChange={handleTabChange}
-                    items={tabItems}
-                />
-            ) : tabItems.length === 1 ? (
-                tabItems[0].children
-            ) : null}
-        </EnhancedModal>
+        <Dialog open={isOpen} onOpenChange={(next) => !next && handleCancel()}>
+            <DialogContent
+                className={className}
+                style={{maxWidth: width, ...(zIndex != null ? {zIndex} : {})}}
+                onPointerDownOutside={(e) => {
+                    if (!maskClosable) e.preventDefault()
+                }}
+                onInteractOutside={(e) => {
+                    if (!maskClosable) e.preventDefault()
+                }}
+            >
+                <DialogHeader>
+                    <DialogTitle>{title}</DialogTitle>
+                </DialogHeader>
+                {tabItems.length > 1 ? (
+                    <Tabs value={activeTabKey} onValueChange={handleTabChange}>
+                        <TabsList>
+                            {tabItems.map((tab) => (
+                                <TabsTrigger key={tab.key} value={tab.key}>
+                                    {tab.label}
+                                </TabsTrigger>
+                            ))}
+                        </TabsList>
+                        {tabItems.map((tab) => (
+                            <TabsContent
+                                key={tab.key}
+                                value={tab.key}
+                                forceMount={visitedTabs.includes(tab.key) || undefined}
+                            >
+                                {tab.children}
+                            </TabsContent>
+                        ))}
+                    </Tabs>
+                ) : tabItems.length === 1 ? (
+                    tabItems[0].children
+                ) : null}
+                {footer != null ? <DialogFooter>{footer}</DialogFooter> : null}
+            </DialogContent>
+        </Dialog>
     )
 }
 
@@ -200,19 +236,20 @@ export function EntitySelectorModal({
  * Format entity type as human-readable label
  */
 function formatEntityTypeLabel(type: SelectableEntityType): string {
-    const labels: Record<SelectableEntityType, string> = {
-        testset: "Testset",
-        revision: "Revision",
-        app: "App",
-        variant: "Variant",
-        appRevision: "App Revision",
-        evaluator: "Evaluator",
-        evaluatorVariant: "Evaluator Variant",
-        evaluatorRevision: "Evaluator Revision",
-        workflow: "Workflow",
-        workflowVariant: "Workflow Variant",
-        workflowRevision: "Workflow Revision",
-    }
+    const keys = {
+        testset: "entityUi.selection.typeTestset",
+        revision: "entityUi.selection.typeRevision",
+        app: "entityUi.selection.typeApp",
+        variant: "entityUi.selection.typeVariant",
+        appRevision: "entityUi.selection.typeAppRevision",
+        evaluator: "entityUi.selection.typeEvaluator",
+        evaluatorVariant: "entityUi.selection.typeEvaluatorVariant",
+        evaluatorRevision: "entityUi.selection.typeEvaluatorRevision",
+        workflow: "entityUi.selection.typeWorkflow",
+        workflowVariant: "entityUi.selection.typeWorkflowVariant",
+        workflowRevision: "entityUi.selection.typeWorkflowRevision",
+    } as const satisfies Record<SelectableEntityType, string>
 
-    return labels[type] ?? type
+    const key = keys[type] as (typeof keys)[SelectableEntityType] | undefined
+    return key ? tSelection(key) : type
 }

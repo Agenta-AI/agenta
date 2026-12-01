@@ -4,7 +4,8 @@
  * builderToCron is always deterministic; cronToBuilder only reflects back the
  * cron subset the builder can draw (and reports `representable: false`
  * otherwise). These tests pin the generation, the representability boundary,
- * round-trips, the multi-time grid guard, and the human-readable summary.
+ * round-trips and the multi-time grid guard. The English summary is pinned in
+ * @agenta/entity-ui (tests/unit/scheduleText.test.ts), which owns the words.
  */
 
 import {describe, expect, it} from "vitest"
@@ -13,7 +14,6 @@ import {
     builderToCron,
     cronToBuilder,
     defaultBuilderState,
-    describeBuilder,
     timesFormCleanGrid,
     type ScheduleBuilderState,
 } from "../../src/gatewayTrigger/core/scheduleBuilder"
@@ -166,52 +166,5 @@ describe("timesFormCleanGrid", () => {
                 {hour: 21, minute: 30},
             ]),
         ).toBe(false)
-    })
-})
-
-describe("describeBuilder", () => {
-    it("summarizes each cadence in plain language", () => {
-        expect(
-            describeBuilder(
-                state({cadence: "hourly", everyNHours: 1, times: [{hour: 0, minute: 0}]}),
-            ),
-        ).toBe("Every hour (UTC)")
-        expect(
-            describeBuilder(
-                state({
-                    cadence: "daily",
-                    times: [
-                        {hour: 9, minute: 0},
-                        {hour: 21, minute: 0},
-                    ],
-                }),
-            ),
-        ).toBe("Every day at 09:00 and 21:00 (UTC)")
-        expect(
-            describeBuilder(
-                state({
-                    cadence: "weekly",
-                    weekdays: [1, 3, 5],
-                    times: [
-                        {hour: 9, minute: 0},
-                        {hour: 21, minute: 0},
-                    ],
-                }),
-            ),
-        ).toBe("Mon, Wed and Fri at 09:00 and 21:00 (UTC)")
-        expect(
-            describeBuilder(
-                state({
-                    cadence: "weekly",
-                    weekdays: [1, 2, 3, 4, 5],
-                    times: [{hour: 9, minute: 0}],
-                }),
-            ),
-        ).toBe("Every weekday at 09:00 (UTC)")
-        expect(
-            describeBuilder(
-                state({cadence: "monthly", daysOfMonth: [1, 15], times: [{hour: 0, minute: 0}]}),
-            ),
-        ).toBe("Monthly on the 1st and 15th at 00:00 (UTC)")
     })
 })

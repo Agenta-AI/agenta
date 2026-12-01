@@ -30,9 +30,16 @@
  * so it is uniform across every harness and always nests under the caller's /invoke
  * span. stdout is reserved for the JSON result (see cli.ts); logs go to stderr.
  */
-import { mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 
 import { apiBase } from "../../apiBase.ts";
+import {
+  observeSubscription,
+  thrownFields,
+} from "../../subscription-events.ts";
+import { abortableSandboxProvider } from "../../environment/abortable-sandbox-provider.ts";
+import { throwIfAcquireAborted } from "../../environment/acquire-abort.ts";
 
 import {
   InMemorySessionPersistDriver,
@@ -41,9 +48,14 @@ import {
   type SessionPermissionRequest,
 } from "sandbox-agent";
 
-import { resolveRunSessionId, type AgentRunRequest } from "../../protocol.ts";
+import {
+  resolveRunSessionId,
+  type AgentRunRequest,
+  type EmitEvent,
+} from "../../protocol.ts";
 import { advertisedToolSpecs } from "../../tools/public-spec.ts";
 import { createAcpFetch } from "./acp-fetch.ts";
+import { createSandboxGoneLatch } from "./sandbox-gone.ts";
 import {
   assert,
   assertRequiredCapabilities,
@@ -56,8 +68,29 @@ import {
   prepareDaytonaPiAssets,
 } from "./daytona.ts";
 import { applyCodexMode, resolveCodexMode } from "./codex-mode.ts";
-import { conciseError } from "./errors.ts";
-import { buildSessionMcpServers } from "./mcp.ts";
+import { classifyRunError, conciseError, type RunErrorCode } from "./errors.ts";
+import { startSubscriptionPublisher } from "./subscription-login/publisher.ts";
+import { holdSubscriptionHome } from "./subscription-login/retention.ts";
+import { recoverSubscriptionAuthFailure } from "./subscription-recovery.ts";
+import {
+  awaitCredentialSubstitution,
+  buildCredentialPreflightInput,
+  deliversModelSecretOnCreate,
+  STUCK_ACQUIRE_ATTEMPTS,
+  SubstitutionStuckError,
+} from "./credential-preflight.ts";
+import { PI_MODEL_PROVIDER_OVERRIDE_ENV } from "../../extensions/model-provider-override.ts";
+import {
+  daytonaCredentialDeliveryPort,
+  materializeDaytonaMcpServers,
+  retainDaytonaSecretsOnDestroy,
+  takeDaytonaSecretLease,
+} from "./daytona-secret-provider.ts";
+import type { DaytonaSecretLease } from "./daytona-secrets.ts";
+import { errorEventWithDetail } from "../../gateway-error.ts";
+import { codexConfigPinnedModel } from "./codex-assets.ts";
+import { probeMcpServerHandshakes } from "./mcp-handshake.ts";
+import { buildSessionMcpServers, validateUserMcpServers } from "./mcp.ts";
 import { applyModel } from "./model.ts";
 import {
   discoverTunnelEndpoint,
@@ -71,28 +104,45 @@ import {
   type MountCredentials,
 } from "./mount.ts";
 import {
+  PI_AGENT_DIR_UNWRITABLE_MESSAGE,
   PI_MODEL_CONFIG_WRITE_FAILED_MESSAGE,
+  PI_PROMPT_CHANNEL_UNAVAILABLE_MESSAGE,
+  PI_MODEL_OVERRIDE_EXTENSION_UNAVAILABLE_MESSAGE,
   PI_PERMISSION_EXTENSION_UNAVAILABLE_MESSAGE,
+  piToolSpecsFilePath,
   prepareLocalPiAssets,
   uploadSystemPromptToSandbox,
   writeSystemPromptLocal,
 } from "./pi-assets.ts";
+import { isPiModelRegistrationPlan, piModelsJsonProviderId } from "./pi-model-config.ts";
 import {
-  AGENT_MOUNT_ENV_VAR,
-  agentMountPath,
-  linkAgentFiles,
-  linkAgentFilesRemote,
-  seedAgentReadme,
-  seedAgentReadmeRemote,
-} from "./agent-mount.ts";
-import {
-  AGENT_MOUNT_SYSTEM_PROMPT_SEGMENT,
-  claudeMountSystemPromptMeta,
-  combineAppendSystemPrompt,
-  type ClaudeSystemPromptMeta,
+  agentMountAppendix,
+  agentMountUnavailableAppendix,
 } from "./agent-mount-guidance.ts";
-import { claudeThinkingMeta } from "./claude-thinking.ts";
+import { agentToolsCacheFor } from "./agent-tools-cache.ts";
 import {
+  AGENT_TOOLS_DIR_NAME,
+  agentToolsLocalDir,
+  localAgentToolsExec,
+  remoteAgentToolsExec,
+  removeAgentToolsLocalDir,
+  runAgentToolsSetup,
+  type AgentToolsSetupExec,
+} from "./agent-tools-setup.ts";
+import {
+  appendPlatformGuidance,
+  appendToSystemPrompt,
+  claudeSystemPromptMeta,
+  composeSystemPromptAppendix,
+  type ClaudeSystemPromptMeta,
+} from "./system-prompt-appendix.ts";
+import { platformGuidanceAppendix } from "./platform-guidance.ts";
+import {
+  CLAUDE_INITIAL_CONFIG_OPTIONS,
+  claudeSessionOptionsMeta,
+} from "./claude-session-options.ts";
+import {
+  describeCodexSubscriptionAuthFault,
   isSubscriptionCodexRun,
   symlinkCodexSubscriptionAuthFile,
 } from "./codex-assets.ts";
@@ -100,10 +150,15 @@ import {
   routePermissionRequestToActiveTurn,
   routeSessionEventToActiveTurn,
 } from "./session-events.ts";
-import { buildSandboxProvider } from "./provider.ts";
-import { readStoredSandboxPointer } from "./sandbox-reconnect.ts";
+import { buildSandboxProvider, daytonaNetworkFields } from "./provider.ts";
+import { sessionSandboxLabels } from "./sandbox-labels.ts";
+import { loadRunnerConfig, sandboxProviderTraits } from "../../config/runner-config.ts";
+import { readDaytonaSandboxResources } from "./daytona-provider.ts";
+import { sandboxUsageContext, startLeasedSandboxMeter } from "../../metering/sandbox-usage.ts";
 import type {
   AcquireEnvironmentResult,
+  InRunnerRunFacts,
+  InRunnerSandboxHandle,
   SandboxAgentDeps,
   SessionEnvironment,
 } from "./runtime-contracts.ts";
@@ -117,11 +172,61 @@ import {
   eligibleAgentSessionId,
   sessionContinuityStore,
 } from "./session-continuity.ts";
-import { mountExpiryMs, projectScopeFor } from "./session-identity.ts";
-import { teardownDisposition, type TeardownReason } from "./teardown.ts";
+import { driveIdentity, mountExpiryMs, projectScopeFor } from "./session-identity.ts";
+import {
+  driveAvailable,
+  driveSubject,
+  drivesListedEmpty,
+  drivesReadme,
+  homeDrive,
+  homeDriveStatus,
+  keptLinks,
+  linkRunDriveRemote,
+  pruneDriveLinks,
+  pruneDriveLinksRemote,
+  runDriveMountPath,
+  seedHomeReadmeRemote,
+  writeDrivesReadme,
+  writeDrivesReadmeRemote,
+} from "./run-drives.ts";
+import {
+  commandSandboxDisposition,
+  teardownDisposition,
+  type TeardownReason,
+} from "./teardown.ts";
+import {
+  cleanup as cleanupWorkspace,
+  materialize as materializeWorkspace,
+} from "../../environment/workspace-manager.ts";
+import {
+  acquire as acquireSandbox,
+  teardown as teardownSandbox,
+} from "../../environment/sandbox-lifecycle.ts";
+import { createAcquireContext } from "../../environment/acquire-context-impl.ts";
+import {
+  removeRuntimeFiles,
+  teardownInFlight as teardownRuntimeInFlight,
+} from "../../environment/runtime-lifecycle.ts";
+import {
+  openSession as openHarnessSession,
+  capabilityProbeCacheKey,
+  probe as probeHarness,
+  reopen as reopenHarnessSession,
+  teardown as teardownHarnessSession,
+} from "../../environment/harness-session-lifecycle.ts";
+import { recordSandboxDrives, sandboxSnapshotOf } from "./created-sandboxes.ts";
+import {
+  activateHomeDriveGuidance as activateHomeDriveGuidanceUnit,
+  mountLocalDrive as mountLocalDriveUnit,
+  mountLocalDurableCwd as mountLocalDurableCwdUnit,
+  reSignAndRemountLocalCwd as reSignAndRemountLocalCwdUnit,
+  remountLocalCwdAfterRuntimeEnotconn as remountLocalCwdAfterRuntimeEnotconnUnit,
+  type MountDeps,
+} from "../../environment/mount-lifecycle.ts";
 import { uploadToolMcpAssets, type ToolMcpAssets } from "./tool-mcp-assets.ts";
 import { prepareWorkspace } from "./workspace.ts";
 import { prepareEnvironmentSetup } from "./environment-setup.ts";
+import { wrapMockSandbox } from "./mock-session.ts";
 
 function log(message: string): void {
   process.stderr.write(`[sandbox-agent] ${message}\n`);
@@ -220,7 +325,7 @@ export async function resolveKeepaliveMount(
   const logger = deps.log ?? log;
   const sessionForMount = request.sessionId?.trim();
   const runCred = runCredential(request);
-  if (!sessionForMount || !runCred) return null;
+  if (!sessionForMount || !runCred || request.hasSessionDrive === false) return null;
   const signMount =
     deps.signSessionMountCredentials ?? signSessionMountCredentials;
   return signMount(sessionForMount, {
@@ -247,12 +352,140 @@ export async function acquireEnvironment(
   deps: SandboxAgentDeps = {},
   signal?: AbortSignal,
   presignedMount?: MountCredentials | null,
+  emit?: EmitEvent,
 ): Promise<AcquireEnvironmentResult> {
-  const setup = await prepareEnvironmentSetup(request, deps, presignedMount);
+  // A sandbox the preflight convicts as stuck (no Secret substitution wiring, a permanent
+  // per-sandbox fault) is already destroyed by the failure path.
+  //
+  // THE REBUILD KEEPS THE SECRET (production runner logs, 2026-09-01..02). Daytona support
+  // confirmed that a new sandbox on the SAME Secret works. The runner used to delete the stuck
+  // sandbox's Secret and allocate a new one within a second, so every rebuild tested a brand-new
+  // Secret instead, and 4 of 7 observed rebuilds were stuck again. The convicted sandbox's
+  // allocation is therefore kept as a LEASE and handed to the next attempt, which mounts it.
+  //
+  // Ownership lives in the lease state, not here (see `DaytonaSecretLease`). This loop only holds
+  // the lease and releases it once on the way out. The release deletes when the lease is still
+  // detached, does nothing when a live sandbox attached it, and refuses when a create failed
+  // without proving the remote sandbox is absent.
+  let lease: DaytonaSecretLease | undefined;
+  try {
+    for (let attempt = 1; ; attempt++) {
+      const result = await acquireEnvironmentOnce(
+        request,
+        deps,
+        signal,
+        presignedMount,
+        emit,
+        lease,
+      );
+      if (!result.ok && result.lease) lease = result.lease;
+      if (
+        result.ok ||
+        !result.stuckSubstitution ||
+        attempt >= STUCK_ACQUIRE_ATTEMPTS ||
+        signal?.aborted
+      ) {
+        return publishAcquireResult(result, emit);
+      }
+      process.stderr.write(
+        `[sandbox-agent] stuck-substitution sandbox destroyed; rebuilding fresh ` +
+          `on the same Secret (attempt ${attempt + 1}/${STUCK_ACQUIRE_ATTEMPTS})\n`,
+      );
+    }
+  } finally {
+    // Never throws: a failed Secret delete must not replace the acquire's own answer. The lease
+    // stays releasable after a failed delete, so nothing is silently marked done.
+    await lease?.release().catch((error: unknown) => {
+      process.stderr.write(
+        `[sandbox-agent] retained Daytona Secret cleanup failed: ` +
+          `${String(error instanceof Error ? error.message : error).slice(0, 200)}\n`,
+      );
+    });
+  }
+}
+
+/**
+ * One attempt's answer, including the Secret lease the loop threads between attempts.
+ *
+ * PRIVATE ON PURPOSE. The lease is an ownership token: whoever holds it may delete a live
+ * sandbox's credentials. Only the loop above holds one, and `publishAcquireResult` strips it
+ * before the result reaches any caller, so no consumer of `acquireEnvironment` can reach it.
+ */
+type AcquireAttemptResult =
+  | { ok: true; env: SessionEnvironment }
+  | {
+      ok: false;
+      error: string;
+      /** The failure class, for the error event the loop emits. See `publishAcquireResult`. */
+      errorCode?: RunErrorCode;
+      stuckSubstitution?: boolean;
+      lease?: DaytonaSecretLease;
+    };
+
+/**
+ * Build the caller-facing result, and tell the client what class of failure this was.
+ *
+ * ACQUIRE IS A USER-FACING FAILURE SURFACE, and it used to be a silent one. A turn that fails
+ * inside `runTurn` emits a typed `error` event, so the client can offer the right next step. A
+ * turn that never got an environment emitted nothing, so the same failure reached the person as
+ * the SDK's generic `agent_run_failed` with whatever internal sentence the runner raised. The
+ * doubly stuck sandbox is the case that made this visible: a credential-delivery failure the
+ * client already knows how to offer a retry for, arriving with no code to recognize it by.
+ *
+ * The event is emitted only for a NAMED class. A generic `runner_error` keeps today's behavior
+ * exactly, so this widens what the client can act on without changing what it already sees.
+ * Emitted here rather than per attempt, because a stuck attempt that is rebuilt successfully is
+ * not a failure the user should ever hear about.
+ *
+ * The result itself stays minimal: `ok`, `error`, and `stuckSubstitution`. The code rides the
+ * event, and the lease never leaves the loop.
+ */
+function publishAcquireResult(
+  result: AcquireAttemptResult,
+  emit?: EmitEvent,
+): AcquireEnvironmentResult {
+  if (result.ok) return result;
+  if (result.errorCode && result.errorCode !== "runner_error") {
+    emit?.(errorEventWithDetail(result.error, result.errorCode));
+  }
+  return {
+    ok: false,
+    error: result.error,
+    ...(result.stuckSubstitution ? { stuckSubstitution: true } : {}),
+  };
+}
+
+/** Runs `log` once `promises` have all settled, so a timing stage covers only their own work. */
+function timeSettled(promises: Promise<unknown>[], log: () => void): Promise<void> | undefined {
+  return promises.length > 0 ? Promise.allSettled(promises).then(log) : undefined;
+}
+
+async function acquireEnvironmentOnce(
+  request: AgentRunRequest,
+  deps: SandboxAgentDeps = {},
+  signal?: AbortSignal,
+  presignedMount?: MountCredentials | null,
+  emit?: EmitEvent,
+  /** A detached lease from a sandbox the preflight convicted. See `acquireEnvironment`. */
+  inheritedLease?: DaytonaSecretLease,
+): Promise<AcquireAttemptResult> {
+  emit?.({
+    type: "data",
+    name: "agent-status",
+    data: { phase: "environment_starting" },
+    transient: true,
+  });
+  throwIfAcquireAborted(signal);
+  const setup = await prepareEnvironmentSetup(
+    request,
+    deps,
+    presignedMount,
+    signal,
+  );
+  throwIfAcquireAborted(signal);
   if (!setup.ok) return setup;
   const {
     acquireStartedAt,
-    agentMountDir,
     artifactId,
     binaryPath,
     deferredClientToolRelay,
@@ -261,6 +494,10 @@ export async function acquireEnvironment(
     environment,
     localBuiltinGatingUnenforceable,
     localModelConfigUnwritable,
+    localModelOverrideUnenforceable,
+    localPiAgentDirUnwritable,
+    localPiPromptChannelUnavailable,
+    localSubscriptionError,
     logger,
     mcpAbort,
     piExtEnv,
@@ -273,306 +510,201 @@ export async function acquireEnvironment(
     sessionForMount,
     signAgentMount,
     signMount,
+    signMountBySlug,
     strictModel,
     timingLog,
   } = setup;
   let runAgentDir = setup.runAgentDir;
 
+  // The credential preflight is kicked off mid-acquire and awaited at the very end, so an
+  // acquire that fails in between would leave it running with nothing observing it. This is
+  // how the failure path ends it; see the kickoff and the catch below.
+  const preflightAbort = new AbortController();
+
+  // ---- MountLifecycle ------------------------------------------------------------------ //
+  // The six mount helpers moved to `environment/mount-lifecycle.ts`. They used to be mutually
+  // recursive closures over this scope; they now take `ctx` and capture nothing. `ctx` is the
+  // only thing that carries the shared state, and it exposes the environment as a read-only
+  // projection so a unit cannot reach a field it does not own. See `environment/acquire-context.ts`.
+  const { context: ctx } = createAcquireContext({
+    environment,
+    plan,
+    env,
+    piExtEnv,
+    sessionForMount,
+    artifactId,
+    runCred,
+    log: logger,
+    timingLog,
+    remountLimit: LOCAL_DURABLE_CWD_ENOTCONN_REMOUNT_LIMIT,
+    combineAppendSystemPrompt: appendToSystemPrompt,
+    // Needs the raw daemon env map, which units must not see, so it is injected here.
+    reprepareLocalPiAssets: () =>
+      prepareLocalPiAssets({ plan, env, log: logger }).dir,
+  });
+  // `ctx` is built BEFORE `destroy` is assigned, and the order is load-bearing. `destroy` calls
+  // `ctx.recordCwdUnmountResult`, and a `const` stays in the temporal dead zone until its own
+  // declaration runs. With the context created later, a throw from `createAcquireContext` left
+  // `acquireEnvironment` rejecting with no `destroy` ever called, so the skills temp root leaked;
+  // and any future call to `destroy()` from between the two points raised a ReferenceError
+  // instead of tearing the environment down.
   // The one complete, idempotent teardown — the same steps the old per-run `finally` ran, in the
   // same order. Every resource is null-checked, so it is safe after a partial acquire and safe to
   // call twice (the guard returns on a second call). It must never throw.
   environment.destroy = async (opts?: { reason?: TeardownReason }) => {
     if (environment.destroyed) return;
     environment.destroyed = true;
-    await environment.runtimeRemount?.catch(() => {});
+    // RuntimeLifecycle quiesces everything that could still be running. This must come FIRST:
+    // an in-flight remount or a live `tools/call` would otherwise land against freed state.
+    await teardownRuntimeInFlight({
+      runtimeRemount: environment.runtimeRemount,
+      toolRelay: environment.currentTurn?.toolRelay,
+      mcpAbort: environment.mcpAbort,
+      closeToolMcp: environment.closeToolMcp,
+    });
+    // Session end, and the LAST moment a Daytona sandbox is still reachable. The drain awaits the
+    // pass in flight and takes one final sample, so a token Pi wrote after the last interval still
+    // reaches the API before the sandbox goes.
+    await environment.subscriptionPublisher?.stop();
+    environment.subscriptionPublisher = undefined;
+    environment.releaseSubscriptionHome?.();
+    environment.releaseSubscriptionHome = undefined;
     inFlightSandboxes.delete(environment);
-    await environment.currentTurn?.toolRelay?.stop().catch(() => {});
-    // Teardown backstop: destroy any in-flight loopback `tools/call` before closing the server.
-    environment.mcpAbort.abort();
-    await environment.closeToolMcp?.().catch(() => {});
     // Graceful `session/cancel` BEFORE tearing down the daemon, or the ACP adapter subprocess
     // reparents to PID 1 and never exits. Skip if the pause path already sent it.
-    if (environment.session && !environment.sessionDestroyRequested)
-      await environment.sandbox
-        ?.destroySession?.(environment.session.id)
-        .catch(() => {});
-    const disposition = teardownDisposition(opts?.reason ?? "failed-turn");
-    let parked = false;
-    if (
-      disposition === "stop" &&
-      plan.isDaytona &&
-      environment.sandbox?.pauseSandbox
-    ) {
-      const sandboxLogId = environment.sandbox.sandboxId ?? plan.sandboxId;
+    await teardownHarnessSession({
+      sandbox: environment.sandbox,
+      session: environment.session,
+      alreadyRequested: !!environment.sessionDestroyRequested,
+    });
+    // Pi may have retained the original prompt's telemetry channel across an approval park.
+    // The harness is now quiescent and `agent_settled` has had a chance to publish its partial trace;
+    // drain it before the filesystem disappears. `finish` includes bounded teardown/sweeping.
+    const piTraceExport = environment.piTraceExport;
+    if (piTraceExport) {
+      let pickedUpBatches = 0;
       try {
-        await environment.sandbox.pauseSandbox();
-        parked = true;
-        logger(`parked sandbox=${sandboxLogId}`);
-      } catch (err) {
-        logger(
-          `pause failed sandbox=${sandboxLogId}: ${conciseError(err, plan.harness)}`,
-        );
+        pickedUpBatches = (await piTraceExport.finish()).pickedUpBatches;
+      } catch {}
+      if (pickedUpBatches === 0) {
+        await piTraceExport
+          .emitMissingBatchFallback(
+            "Pi session ended before publishing a valid trace batch",
+          )
+          .catch(() => {});
       }
     }
-    if (!parked) await environment.sandbox?.destroySandbox().catch(() => {});
-    await environment.sandbox?.dispose().catch(() => {});
+    environment.piTraceExport = undefined;
+    // SandboxLifecycle owns park-versus-delete. It returns `parked` because the mount teardown
+    // below is gated on it: a parked Daytona sandbox keeps its agent mount.
+    const traits = sandboxProviderTraits(plan.sandboxId);
+    // The last interval ends as the stop begins: Daytona's stop latency is not running time.
+    // Awaited after the teardown, so a slow report never delays it.
+    const meterStopped = environment.sandboxMeter?.stop();
+    environment.sandboxMeter = undefined;
+    const { parked } = await teardownSandbox({
+      sandbox: environment.sandbox,
+      plannedSandboxId: plan.sandboxId,
+      isDaytona: traits.commandsInRemoteSandbox,
+      harness: plan.harness,
+      reason: opts?.reason,
+      log: logger,
+      ...(plan.harnessInRunner
+        ? { disposition: commandSandboxDisposition(opts?.reason) }
+        : {}),
+    });
+    await meterStopped;
+    // A parked remote sandbox keeps its own mounts; runner-host mounts always come down here.
+    const sandboxKeepsMounts = parked && !traits.filesOnRunner;
     // Unmount the durable cwd BEFORE removing the dir: data lives in the store, only the host
     // mountpoint is torn down. If unmount is not CONFIRMED gone, skip the delete: rmSync must
     // never run against a possibly-live FUSE mount into the durable store.
     if (environment.mountedCwd) {
-      environment.durableCwdSafeToDelete = await (
-        environment.deps.unmountStorage ?? unmountStorage
-      )(environment.mountedCwd, { log }).catch(() => false);
+      // One of `durableCwdSafeToDelete`'s three named transitions. A wrong `true` here runs a
+      // recursive delete against a possibly-live FUSE mount into the durable store.
+      ctx.recordCwdUnmountResult(
+        await (environment.deps.unmountStorage ?? unmountStorage)(
+          environment.mountedCwd,
+          { log },
+        ).catch(() => false),
+      );
     }
-    if (!parked && !plan.isDaytona && environment.agentMountedPath) {
-      const agentMountSafeToDelete = await (
-        environment.deps.unmountStorage ?? unmountStorage
-      )(environment.agentMountedPath, { log }).catch(() => false);
-      if (agentMountSafeToDelete) {
+    if (!sandboxKeepsMounts && !plan.isDaytona) {
+      // The per-session tools dir on local disk dies with the environment (`agent-tools-setup.ts`).
+      await removeAgentToolsLocalDir(
+        agentToolsLocalDir(plan.workspace.cwd, false),
+        { log },
+      );
+    }
+    if (!sandboxKeepsMounts && plan.driveOnRunner) {
+      for (const drive of environment.drives) {
+        const mountedPath = drive.mountedPath;
+        if (!mountedPath) continue;
+        const unmounted = await (environment.deps.unmountStorage ?? unmountStorage)(
+          mountedPath,
+          { log },
+        ).catch(() => false);
+        if (!unmounted) continue;
+        drive.mountedPath = undefined;
         try {
-          rmSync(environment.agentMountedPath, {
-            recursive: true,
-            force: true,
-          });
+          // Not recursive: once unmounted, the mount point is an empty folder.
+          rmdirSync(mountedPath);
         } catch (err) {
           logger(
-            `agent mountpoint cleanup failed path=${environment.agentMountedPath}: ${conciseError(err, plan.harness)}`,
+            `drive mountpoint cleanup failed path=${mountedPath}: ${conciseError(err, plan.harness)}`,
           );
         }
       }
     }
     if (!environment.durableCwdSafeToDelete) {
       logger(
-        `durable cwd unmount not confirmed, skipping workspace cleanup cwd=${plan.cwd}`,
+        `durable cwd unmount not confirmed, skipping workspace cleanup cwd=${plan.workspace.cwd}`,
       );
     } else {
-      await environment.workspace?.cleanup().catch(() => {});
+      await cleanupWorkspace(environment.workspace);
     }
-    // The per-run Agenta agent dir (skills isolation) is throwaway; remove it too. This is only
-    // ever a temp dir: a subscription run leaves `runAgentDir` undefined precisely so that the
-    // operator's mounted login (which the harness runs out of directly) is never deleted here.
-    if (environment.runAgentDir)
-      rmSync(environment.runAgentDir, { recursive: true, force: true });
-    // Backstop: the extension deletes this on read; remove it here too in case the harness never
-    // started (or crashed before reading it), so the bearer never lingers.
-    if (environment.otlpAuthFilePath)
-      rmSync(environment.otlpAuthFilePath, { force: true });
-    // No Codex auth.json backstop: managed auth is file-free (no file exists), and the subscription
-    // symlink is intentionally left in the runner-owned home (a symlink to the operator's mount, not
-    // a secret; correct for the next resume). The old managed-file backstop was also ordering-buggy
-    // (it ran AFTER unmountStorage, so on a local durable session it deleted nothing and stranded the
-    // key in the store — the bug the file-free design removes entirely; D-002 research Q2a).
-    // Best-effort: remove the local off-mount CODEX_SQLITE_HOME dir. The SQLite state is
-    // disposable (native resume rides the sessions/ rollouts on CODEX_HOME), so a failure here is
-    // harmless.
-    if (environment.codexSqliteHome)
-      rmSync(environment.codexSqliteHome, { recursive: true, force: true });
-    // Remove the per-run skills temp root the materializer created (success or error).
-    plan.skillsCleanup();
-  };
-
-  let agentMountGuidanceActive = false;
-  const activateAgentMountGuidance = async (): Promise<void> => {
-    const mountedPath = environment.agentMountedPath;
-    if (!mountedPath || agentMountGuidanceActive) return;
-    agentMountGuidanceActive = true;
-
-    // Only advertise durable storage after the mount is confirmed active. Local daemon env is
-    // still mutable here because local mounts run before SandboxAgent.start below. Daytona cannot
-    // change daemon env after sandbox creation, so its harness discovers the mount through the
-    // post-mount system-prompt channel and the cwd-local agent-files symlink instead.
-    if (!plan.isDaytona) {
-      env[AGENT_MOUNT_ENV_VAR] = mountedPath;
-      piExtEnv[AGENT_MOUNT_ENV_VAR] = mountedPath;
-    }
-    if (!plan.isPi) return;
-
-    plan.appendSystemPrompt = combineAppendSystemPrompt(
-      plan.appendSystemPrompt,
-      AGENT_MOUNT_SYSTEM_PROMPT_SEGMENT,
-    );
-    plan.hasSystemPrompt = true;
-    if (plan.isDaytona) {
-      await uploadSystemPromptToSandbox(
-        environment.sandbox,
-        DAYTONA_PI_DIR,
-        plan.systemPrompt,
-        plan.appendSystemPrompt,
-        logger,
-      );
-      return;
-    }
-    if (environment.runAgentDir) {
-      writeSystemPromptLocal(
-        environment.runAgentDir,
-        plan.systemPrompt,
-        plan.appendSystemPrompt,
-        logger,
-      );
-      return;
-    }
-    // Discarding `.extensionInstalled` here is safe, and a fail-closed throw here would be
-    // unsound anyway (both callers wrap this in a mount try/catch that logs and continues, so a
-    // throw could not stop the run). Reachability: managed/none local Pi runs always created a
-    // throwaway dir in the first prepareLocalPiAssets call, so `environment.runAgentDir` is set
-    // for them and they returned above — only the subscription (runtime_provided) path reaches
-    // this re-prep. That path installs into the SAME operator mount the first call already
-    // installed into, and the fail-closed gating check right after that first call stopped the
-    // run when the install was required but failed. So by the time this runs, either enforcement
-    // is not needed (policy allows everything) or the extension file is already on disk from the
-    // verified first install; a transient failure here cannot remove it.
-    runAgentDir = prepareLocalPiAssets({ plan, env, log: logger }).dir;
-    environment.runAgentDir = runAgentDir;
-  };
-
-  // --- local durable cwd mount helpers (session-scoped, close over environment) ------ //
-  const mountLocalDurableCwd = async (reason: string): Promise<boolean> => {
-    if (!environment.mountCreds || plan.isDaytona) return false;
-    logger(
-      `local durable cwd mount (${reason}) session=${sessionForMount} cwd=${plan.cwd}`,
-    );
-    environment.durableCwdSafeToDelete = false;
-    const mounted = await (deps.mountStorage ?? mountStorage)(
-      plan.cwd,
-      environment.mountCreds,
-      {
-        log: logger,
-      },
-    );
-    if (mounted) {
-      environment.mountedCwd = plan.cwd;
-      environment.installedMountExpiries.cwd = mountExpiryMs(
-        environment.mountCreds.expiresAt,
-      );
-      return true;
-    }
-    // A false result means mountStorage stopped the attempt and confirmed the path detached.
-    environment.durableCwdSafeToDelete = true;
-    return false;
-  };
-  const mountLocalAgentCwd = async (): Promise<boolean> => {
-    if (!environment.agentMountCreds || plan.isDaytona) return false;
-    const mountPath = agentMountPath(plan.cwd);
-    if (environment.agentMountedPath === mountPath) return true;
-    try {
-      mkdirSync(mountPath, { recursive: true });
-      if (
-        !(await (deps.mountStorage ?? mountStorage)(
-          mountPath,
-          environment.agentMountCreds,
-          { log: logger },
-        ))
-      ) {
-        // false means mountStorage confirmed detach is safe. This path is a sibling of the
-        // session cwd, so workspace cleanup cannot remove the failed mountpoint stub.
-        rmSync(mountPath, { recursive: true, force: true });
-        return false;
+    // RuntimeLifecycle owns the runner-written files. The reasoning for each — and for the
+    // Codex auth.json backstop that deliberately does NOT exist — lives with the unit.
+    removeRuntimeFiles({
+      runAgentDir: environment.runAgentDir,
+      piPromptDir: environment.piPromptDir,
+      codexSqliteHome: environment.codexSqliteHome,
+    });
+    // The runner-host tool relay folder is this session's own (`workspace.ts`); the relay loop was
+    // stopped above, so it goes with the environment, and so does the tool-specs file beside it.
+    if (!plan.isDaytona && plan.tools.useToolRelay) {
+      try {
+        rmSync(plan.workspace.relayDir, { recursive: true, force: true });
+        rmSync(piToolSpecsFilePath(plan.workspace.relayDir), { force: true });
+      } catch (err) {
+        logger(`tool relay folder cleanup failed: ${conciseError(err, plan.harness)}`);
       }
-      environment.agentMountedPath = mountPath;
-      environment.installedMountExpiries.agent = mountExpiryMs(
-        environment.agentMountCreds.expiresAt,
-      );
-      await seedAgentReadme(mountPath, { log: logger });
-      await linkAgentFiles(plan.cwd, mountPath, { log: logger });
-      await activateAgentMountGuidance();
-      return true;
-    } catch (err) {
-      logger(
-        `local agent mount failed artifact=${artifactId}: ${conciseError(err, plan.harness)}`,
-      );
-      return false;
     }
+    // Remove the per-run skills temp root the materializer created (success or error).
+    plan.workspace.skillsCleanup();
   };
-  let localAgentMountEnotconnRemounts = 0;
-  const reSignAndRemountLocalAgentMount = async (): Promise<boolean> => {
-    if (!artifactId || !runCred || plan.isDaytona) return false;
-    if (
-      localAgentMountEnotconnRemounts >=
-      LOCAL_DURABLE_CWD_ENOTCONN_REMOUNT_LIMIT
-    ) {
-      logger(
-        `local agent mount ENOTCONN remount limit reached artifact=${artifactId} path=${agentMountPath(plan.cwd)}`,
-      );
-      return false;
-    }
-    localAgentMountEnotconnRemounts += 1;
-    logger(
-      `local agent mount ENOTCONN artifact=${artifactId}; re-signing and remounting`,
-    );
-    const fresh = await signAgentMount(artifactId, {
-      apiBase: apiBase(),
-      authorization: runCred,
-      log: logger,
-    });
-    if (!fresh) {
-      logger(
-        `local agent mount re-sign returned no credentials artifact=${artifactId}`,
-      );
-      return false;
-    }
-    environment.agentMountCreds = fresh;
-    // Clear the marker so mountLocalAgentCwd remounts instead of short-circuiting.
-    environment.agentMountedPath = undefined;
-    return mountLocalAgentCwd();
+
+  const mountDeps: MountDeps = {
+    ...(deps.mountStorage ? { mountStorage: deps.mountStorage } : {}),
+    ...(deps.unmountStorage ? { unmountStorage: deps.unmountStorage } : {}),
+    signMount,
+    signAgentMount,
+    signMountBySlug,
+    daytonaPiDir: DAYTONA_PI_DIR,
+    signal,
   };
-  let localDurableCwdEnotconnRemounts = 0;
-  const reSignAndRemountLocalCwd = async (): Promise<boolean> => {
-    if (!sessionForMount || !runCred || plan.isDaytona) return false;
-    if (
-      localDurableCwdEnotconnRemounts >=
-      LOCAL_DURABLE_CWD_ENOTCONN_REMOUNT_LIMIT
-    ) {
-      logger(
-        `local durable cwd ENOTCONN remount limit reached session=${sessionForMount} cwd=${plan.cwd}`,
-      );
-      return false;
-    }
-    localDurableCwdEnotconnRemounts += 1;
-    logger(
-      `local durable cwd ENOTCONN session=${sessionForMount} cwd=${plan.cwd}; re-signing and remounting`,
-    );
-    const fresh = await signMount(sessionForMount, {
-      apiBase: apiBase(),
-      authorization: runCred,
-      log: logger,
-    });
-    if (!fresh) {
-      logger(
-        `local durable cwd re-sign returned no credentials session=${sessionForMount}`,
-      );
-      return false;
-    }
-    environment.mountCreds = fresh;
-    return mountLocalDurableCwd("enotconn-retry");
-  };
-  const remountLocalCwdAfterRuntimeEnotconn = (event: unknown): void => {
-    if (plan.isDaytona) return;
-    // The event cannot say which mount broke; remount every eligible one (alive mounts no-op).
-    const cwdEligible = !!environment.mountCreds && !!environment.mountedCwd;
-    const agentEligible =
-      !!environment.agentMountCreds && !!environment.agentMountedPath;
-    if (!cwdEligible && !agentEligible) return;
-    if (
-      environment.runtimeRemount ||
-      !containsTransportEndpointDisconnected(event)
-    )
-      return;
-    logger(
-      `local durable mount ENOTCONN observed in ACP event session=${sessionForMount} cwd=${plan.cwd}; re-signing and remounting`,
-    );
-    environment.runtimeRemount = (async () => {
-      const cwdOk = cwdEligible ? await reSignAndRemountLocalCwd() : true;
-      const agentOk = agentEligible
-        ? await reSignAndRemountLocalAgentMount()
-        : true;
-      return cwdOk && agentOk;
-    })().catch((err) => {
-      logger(
-        `local durable mount runtime remount failed session=${sessionForMount}: ${conciseError(err, plan.harness)}`,
-      );
-      return false;
-    });
-  };
+  const mountLocalDurableCwd = (reason: string) =>
+    mountLocalDurableCwdUnit(ctx, mountDeps, reason);
+  const reSignAndRemountLocalCwd = () =>
+    reSignAndRemountLocalCwdUnit(ctx, mountDeps);
+  const activateHomeDriveGuidance = () =>
+    activateHomeDriveGuidanceUnit(ctx, mountDeps, homeDriveStatus(environment.drives));
+  const remountLocalCwdAfterRuntimeEnotconn = (event: unknown) =>
+    remountLocalCwdAfterRuntimeEnotconnUnit(ctx, mountDeps, event);
+
+  // Declared out here so the catch below can read the Secrets a stuck sandbox kept. The provider
+  // is opaque on purpose (local or Daytona), and the two Secret helpers duck-type it.
+  let sandboxProvider: unknown;
 
   try {
     // Fail loud before any sandbox/mount infra spins up: an applicable-but-incomplete
@@ -580,6 +712,41 @@ export async function acquireEnvironment(
     if (piModelConfigError) {
       throw piModelConfigError;
     }
+    // Surface the root cause before extension-derived gates: an unwritable subscription mount can
+    // also prevent extension installation, but rebuilding the image cannot repair mount ownership.
+    if (localPiAgentDirUnwritable) {
+      throw new Error(PI_AGENT_DIR_UNWRITABLE_MESSAGE);
+    }
+    // Fail closed before the harness starts: a hosted subscription run whose login could not be
+    // written would come up unauthenticated, and Pi never re-reads the file once it is running.
+    if (localSubscriptionError) {
+      throw localSubscriptionError;
+    }
+    // Fail closed: without its own prompt dir the run would read, or write, the system prompts
+    // of the other sessions on this connection.
+    if (localPiPromptChannelUnavailable) {
+      throw new Error(PI_PROMPT_CHANNEL_UNAVAILABLE_MESSAGE);
+    }
+    // The one publisher for this session, started as soon as the login is on disk and
+    // BEFORE the remaining fail-closed gates, so an acquire that fails later still publishes
+    // through the teardown drain. Its first pass repairs a publication a
+    // previous session lost: the agent dir can already hold a login newer than the delivered one,
+    // whose push never reached the API. The sandbox is read at each pass because a Daytona run
+    // acquires one further down.
+    // The login folder on the runner host is this session's while it lives: the retention sweep
+    // never deletes it meanwhile.
+    if (plan.credentials.subscriptionHome && !plan.isDaytona) {
+      environment.releaseSubscriptionHome = holdSubscriptionHome(plan.credentials.subscriptionHome);
+    }
+    environment.subscriptionPublisher = startSubscriptionPublisher({
+      plan,
+      state: environment.subscriptionPublish,
+      sandbox: () => environment.sandbox,
+      apiBase: apiBase(),
+      authorization: runCred,
+      log: logger,
+    });
+
     // Fail closed before any sandbox/mount infra spins up: a local Pi run whose policy could gate a
     // built-in tool cannot proceed without the permission extension installed (Decision 2).
     if (localBuiltinGatingUnenforceable) {
@@ -590,6 +757,15 @@ export async function acquireEnvironment(
     if (localModelConfigUnwritable) {
       throw new Error(PI_MODEL_CONFIG_WRITE_FAILED_MESSAGE);
     }
+    // Fail closed: a Pi run that routes its provider through the extension's model endpoint
+    // override cannot run without the extension — the model would silently hit the default
+    // endpoint with the wrong credentials.
+    if (localModelOverrideUnenforceable) {
+      throw new Error(PI_MODEL_OVERRIDE_EXTENSION_UNAVAILABLE_MESSAGE);
+    }
+    // Structural + SSRF validation of user MCP servers BEFORE any sandbox (or Daytona Secret) is
+    // created, so an invalid credentialed server never triggers remote side effects.
+    await validateUserMcpServers(request.mcpServers);
     // Persist events in-process so a follow-up turn can resume by session id.
     const persist =
       deps.createPersist?.() ?? new InMemorySessionPersistDriver();
@@ -600,20 +776,108 @@ export async function acquireEnvironment(
     // Local geesefs runs on the host, so mount before spawning the daemon. This lets the
     // mount-success path add guidance/env atomically, while a failed mount starts a normal
     // scratch-only harness with no false durable-storage signal.
-    if (environment.mountCreds && !plan.isDaytona) {
-      await mountLocalDurableCwd("initial");
-    }
-    if (environment.agentMountCreds && !plan.isDaytona) {
-      await mountLocalAgentCwd();
-    }
-    const sandboxProvider = (deps.buildSandboxProvider ?? buildSandboxProvider)(
-      plan.sandboxId,
-      env,
-      binaryPath,
-      piExtEnv,
-      plan.secrets,
-      plan.sandboxPermission,
+    // The session folder and every drive mount at the same time: each drive is a sibling of the
+    // cwd, not inside it, so no mount waits on another. Only a drive's links, which live in the
+    // cwd, wait for the cwd mount (see `cwdReady`). All are settled before any error is rethrown,
+    // so a failure in one never leaves another still attaching behind the teardown.
+    const cwdMount =
+      environment.mountCreds && plan.driveOnRunner
+        ? mountLocalDurableCwd("initial")
+        : undefined;
+    const localDrives = plan.driveOnRunner
+      ? environment.drives.filter((d) => d.credentials)
+      : [];
+    const driveMountsStartedAt = Date.now();
+    const driveMounts = localDrives.map((drive) =>
+      mountLocalDriveUnit(ctx, mountDeps, drive, cwdMount ? { cwdReady: cwdMount } : {}),
     );
+    const driveMountsTimed = timeSettled(driveMounts, () => timingLog("drive_mounts", driveMountsStartedAt));
+    const localMountsStartedAt = Date.now();
+    const [cwdResult, ...driveResults] = await Promise.allSettled([
+      cwdMount,
+      ...driveMounts,
+    ]);
+    const anyLocalMount = !!cwdMount || driveMounts.length > 0;
+    if (anyLocalMount) timingLog("local_mounts", localMountsStartedAt);
+    await driveMountsTimed;
+    if (cwdResult.status === "rejected") throw cwdResult.reason;
+    for (const result of driveResults) if (result.status === "rejected") throw result.reason;
+    if (cwdResult.value && piSessionDir) environment.nativeHistoryDurable = true;
+    if (anyLocalMount) throwIfAcquireAborted(signal);
+    if (plan.driveOnRunner) {
+      // Only a session drive keeps entries between runs; a throwaway folder has nothing stale.
+      if (environment.mountedCwd) {
+        await pruneDriveLinks(plan.workspace.cwd, keptLinks(environment.drives, request.drives !== undefined), { log: logger });
+      }
+      if (request.drives !== undefined) {
+        await writeDrivesReadme(plan.workspace.cwd, drivesReadme(environment.drives), { log: logger });
+      }
+      await activateHomeDriveGuidance();
+    }
+    // A harness in the runner (`inprocess`) mounts the drives in its own command sandbox when a
+    // tool first needs them, so nothing is mounted here. The credentials' expiry bounds this
+    // environment as a remote mount's does; the harness keeps the conversation file in the drive
+    // itself; and the model is told about its home drive, which will be at this path.
+    if (plan.harnessInRunner) {
+      if (environment.mountCreds) {
+        environment.installedMountExpiries.cwd = mountExpiryMs(environment.mountCreds.expiresAt);
+        if (piSessionDir) environment.nativeHistoryDurable = true;
+      }
+      for (const drive of environment.drives) {
+        if (drive.credentials) {
+          ctx.commitDriveMount(drive, runDriveMountPath(plan.workspace.cwd, drive), drive.credentials);
+        }
+      }
+      await activateHomeDriveGuidance();
+      throwIfAcquireAborted(signal);
+    }
+    // INVARIANT 1: the provider takes `env` and `piExtEnv` BY REFERENCE and hands them to the
+    // daemon, after which the daemon environment is fixed. Every local mount had to land above
+    // this line. From here a `writeDaemonEnv` is a programming-order bug and throws.
+    ctx.freezeDaemonEnv();
+    // A harness that runs in this process has no daemon, so no sandbox provider is built for it.
+    const inRunnerHarness = plan.harnessInRunner ? deps.inRunnerHarness : undefined;
+    if (plan.harnessInRunner && !inRunnerHarness) throw new Error(`The ${plan.sandboxId} sandbox is not available on this agent service.`);
+    sandboxProvider = inRunnerHarness
+      ? undefined
+      : abortableSandboxProvider(
+          (deps.buildSandboxProvider ?? buildSandboxProvider)(
+            plan.sandboxId,
+            env,
+            binaryPath,
+            piExtEnv,
+            plan.credentials.modelEnvironment,
+            plan.sandboxPermission,
+            plan.credentials.daytonaSecretPlan,
+            {
+              ...(inheritedLease ? { inheritedLease } : {}),
+              sessionLabels: sessionSandboxLabels(
+                environment.projectScopeId,
+                sessionForMount,
+              ),
+            },
+          ),
+          signal,
+          logger,
+        );
+    // The turn's own socket is the first thing to learn that a remote sandbox was deleted, and it
+    // cannot end a turn by itself (the ACP transport swallows the failure and the pending prompt
+    // never settles). It notes the death here; `run-turn.ts` hands this latch to the liveness
+    // probe, which ends the turn. See `sandbox-gone.ts`.
+    //
+    // ARMED ONLY AFTER ACQUIRE. The same fetch also carries the SDK's health wait, which polls a
+    // sandbox that is still coming up and tolerates a provider error by design. On a warm resume
+    // the provider's proxy can lag its own control plane and answer for a sandbox it has not
+    // finished re-exposing. A report during acquire would latch a HEALTHY sandbox as dead and kill
+    // its first turn, and the latch is one-way, so the window has to be closed before it rather
+    // than reasoned about after. Acquire already has its own failure path for a sandbox that
+    // genuinely never comes up.
+    const sandboxGone = createSandboxGoneLatch();
+    environment.sandboxGone = sandboxGone;
+    const acpFetchOptions = {
+      onSandboxGone: (reason: string) => sandboxGone.note(reason),
+    };
+    const providerTraits = sandboxProviderTraits(plan.sandboxId);
     const startOptions = {
       sandbox: sandboxProvider,
       persist,
@@ -623,58 +887,209 @@ export async function acquireEnvironment(
       // Long-timeout undici dispatcher so a paused HITL turn is not reaped by undici's default
       // headersTimeout; Daytona additionally carries the per-sandbox auth cookie.
       fetch: plan.isDaytona
-        ? (deps.createCookieFetch ?? createCookieFetch)()
-        : (deps.createAcpFetch ?? createAcpFetch)(),
-    };
-    // A stored sandbox id is trusted: reconnect it by id and let reconnect converge its network
-    // policy to this run's plan. Any reconnect failure falls through to a fresh create. Snapshot
-    // and image drift are accepted as per-conversation version pinning, not grounds for a rebuild.
-    const storedSandboxPointer =
-      plan.isDaytona && sessionForMount && runCred
-        ? await (deps.readStoredSandboxPointer ?? readStoredSandboxPointer)(
-            sessionForMount,
-            { authorization: runCred, log: logger },
+        ? (deps.createCookieFetch ?? createCookieFetch)(
+            undefined,
+            acpFetchOptions,
           )
-        : undefined;
-    if (storedSandboxPointer) {
-      const sandboxStartStartedAt = Date.now();
-      try {
-        environment.sandbox = await startSandboxAgent({
-          ...startOptions,
-          sandboxId: storedSandboxPointer.sandboxId,
-        });
-        logger(
-          `reconnected sandbox=${storedSandboxPointer.sandboxId} session=${sessionForMount}`,
-        );
-      } catch (err) {
-        logger(
-          `reconnect failed sandbox=${storedSandboxPointer.sandboxId}, creating fresh: ${conciseError(err, plan.harness)}`,
-        );
-        // No explicit pointer clear needed: turns are append-only, so the fresh sandbox this
-        // turn creates below gets its own turn row at completion, and that row's higher
-        // turn_index naturally supersedes the dead one on the next `latest_turn` read — the
-        // staleness guard the old states model needed dissolves with the ordering.
-        if (err instanceof DaytonaReconnectTerminalError) {
-          logger(
-            `terminal Daytona state '${err.state}' for sandbox=${storedSandboxPointer.sandboxId}, not retrying reconnect`,
-          );
-        }
-      } finally {
-        timingLog("sandbox_start", sandboxStartStartedAt, " mode=reconnect");
-      }
+        : (deps.createAcpFetch ?? createAcpFetch)(undefined, acpFetchOptions),
+    };
+    // The run facts a harness in this process reads instead of a daemon environment.
+    const inRunnerRunFacts = (): InRunnerRunFacts => {
+      // The session folder on the drive, signed for the harness's command sandbox to mount.
+      const sessionDriveRoot = environment.mountCreds ? plan.workspace.cwd : undefined;
+      const network = daytonaNetworkFields(plan.sandboxPermission);
+      const customProvider =
+        piModelConfig && !isPiModelRegistrationPlan(piModelConfig)
+          ? { providerId: piModelConfig.providerId, keyEnv: piModelConfig.apiKeyEnv }
+          : undefined;
+      const usage = sandboxUsageContext(request, sessionForMount, environment.projectScopeId);
+      return {
+        conversationId: sessionForMount,
+        projectId: environment.projectScopeId,
+        credentialMode: plan.credentials.credentialMode,
+        systemPrompt: plan.prompt.systemPrompt,
+        appendSystemPrompt: plan.prompt.appendSystemPrompt,
+        sandboxEnvironment: plan.credentials.sandboxEnvironment,
+        network: {
+          networkBlockAll: "networkBlockAll" in network,
+          ...("networkAllowList" in network ? { networkAllowList: network.networkAllowList } : {}),
+        },
+        skillSources: plan.workspace.skillDirs.map((s) => ({ name: s.name, dir: s.dir })),
+        roots: [
+          ...(sessionDriveRoot ? [{ root: sessionDriveRoot, credentials: () => environment.mountCreds ?? null }] : []),
+          ...environment.drives.flatMap((drive) =>
+            drive.mountedPath
+              ? [
+                  {
+                    root: drive.mountedPath,
+                    credentials: () => drive.credentials,
+                    link: { ...(drive.slug ? { slug: drive.slug } : {}), home: drive.isHome },
+                    readOnly: drive.access === "read",
+                  },
+                ]
+              : [],
+          ),
+        ],
+        ...(sessionForMount && runCred
+          ? {
+              signTranscriptMount: () =>
+                (deps.signSessionMountCredentials ?? signSessionMountCredentials)(
+                  sessionForMount,
+                  { apiBase: apiBase(), authorization: runCred, log: logger },
+                  "pi-sessions",
+                ),
+            }
+          : {}),
+        ...(request.drives !== undefined ? { drivesReadme: drivesReadme(environment.drives) } : {}),
+        harnessEnv: env,
+        extensionEnv: piExtEnv,
+        modelEnvironment: plan.credentials.modelEnvironment,
+        throughGateway: plan.credentials.throughGateway,
+        ...(customProvider ? { customProvider } : {}),
+        ...(usage ? { usage } : {}),
+      };
+    };
+    // SandboxLifecycle owns the reconnect ladder, the fresh-create fallback, and both
+    // `sandbox_start` timing marks. See `environment/sandbox-lifecycle.ts`.
+    const acquiredSandbox = await acquireSandbox(
+      {
+        startOptions,
+        isDaytona: providerTraits.commandsInRemoteSandbox,
+        harness: plan.harness,
+        sessionForMount,
+        runCred,
+        // `inprocess` keeps its command sandbox in its own registry; nothing is reconnected by id.
+        ...(plan.harnessInRunner ? {} : { driveIdentity: driveIdentity(request) }),
+        unsignedDrives: environment.drives.some((d) => d.slug && !d.credentials),
+        log: logger,
+        timingLog,
+      },
+      {
+        startSandboxAgent: inRunnerHarness
+          ? () => inRunnerHarness.start({ facts: inRunnerRunFacts(), persist })
+          : (startSandboxAgent as unknown as (
+              options: Record<string, unknown>,
+            ) => Promise<unknown>),
+        ...(deps.readStoredSandboxPointer
+          ? { readStoredSandboxPointer: deps.readStoredSandboxPointer }
+          : {}),
+      },
+    );
+    environment.sandbox = acquiredSandbox.sandbox;
+    if (!plan.harnessInRunner) {
+      recordSandboxDrives((environment.sandbox as { sandboxId?: string } | undefined)?.sandboxId, driveIdentity(request));
     }
-    if (!environment.sandbox) {
-      const sandboxStartStartedAt = Date.now();
-      try {
-        environment.sandbox = await startSandboxAgent(startOptions);
-      } finally {
-        timingLog("sandbox_start", sandboxStartStartedAt, " mode=create");
-      }
+    throwIfAcquireAborted(signal);
+    // "mock" runs in-process on the real sandbox: only createSession is replaced.
+    if (plan.acpAgent === "mock" && environment.sandbox) {
+      environment.sandbox = wrapMockSandbox(environment.sandbox, plan.isDaytona);
     }
-    environment.resumable = Boolean(plan.isDaytona && sessionForMount);
+    environment.resumable = acquiredSandbox.resumable;
+    // The sandbox is up and the reconnect ladder is done, so a "sandbox not found" from here on is
+    // a real death rather than a proxy that has not caught up. See the latch above.
+    sandboxGone.arm();
+    // Read AFTER the sandbox is acquired, because the port is bound to a sandbox: the provider has
+    // no allocation to deliver against until create (or reconnect) has settled. Undefined for
+    // every provider that cannot deliver a credential to a live sandbox, which is what routes a
+    // rotation there back to a rebuild. See `daytonaCredentialDeliveryPort`.
+    environment.credentialDelivery =
+      daytonaCredentialDeliveryPort(sandboxProvider);
     // Track the live handle so a shutdown signal handler can delete it if `destroy` is skipped by
     // a process KILL; removed in `destroy` on every normal exit so it is never double-deleted.
     if (environment.sandbox) inFlightSandboxes.add(environment);
+    // Sandbox seconds on the platform's Daytona account, from the moment the sandbox is up: waits,
+    // pointer reads and a failed reconnect before it are not running time.
+    // The in-process provider holds no sandbox here: it meters its own command sandbox.
+    const meteredSandboxId = (environment.sandbox as { sandboxId?: string } | undefined)?.sandboxId;
+    const meterUsage = sandboxUsageContext(request, sessionForMount, environment.projectScopeId);
+    if (
+      meteredSandboxId &&
+      meterUsage &&
+      providerTraits.commandsInRemoteSandbox &&
+      !providerTraits.harnessInRunner
+    ) {
+      const daytonaSandboxId = meteredSandboxId.replace(/^daytona\//, "");
+      environment.sandboxMeter = startLeasedSandboxMeter({
+        ...meterUsage,
+        ...(deps.startSandboxMeter ? { startMeter: deps.startSandboxMeter } : {}),
+        provider: "daytona",
+        sandboxId: daytonaSandboxId,
+        resources: () => readDaytonaSandboxResources(loadRunnerConfig().daytona, daytonaSandboxId),
+      });
+    }
+
+    // CREDENTIAL PREFLIGHT (fresh Daytona sandboxes with an opaque model key and a declared
+    // endpoint). Kicked off HERE, right after the sandbox exists, and awaited at the very end of
+    // acquire, so it runs concurrently with the mounts/workspace/session work below and the
+    // common case pays nothing. See `credential-preflight.ts` for the race it closes.
+    const modelSecretCandidate =
+      plan.credentials.daytonaSecretPlan?.candidates.find(
+        (candidate) => candidate.consumer.kind === "model",
+      );
+    const preflightBaseUrl = request.modelConnection?.endpoint?.baseUrl?.trim();
+    // Record the delivery moment for the 401 classifier. Same condition as the preflight below,
+    // minus the endpoint: the race exists wherever a model key rides a Secret on a fresh sandbox,
+    // but the preflight can only SEE it on a provider whose request shape it knows. Gemini is
+    // not one of those, so on that path the classifier is still the only guard.
+    // The gateway credential counts here and not for the preflight: a refused gateway credential
+    // is the same delivery race, but the gateway has no auth-only endpoint for a probe to read.
+    if (
+      deliversModelSecretOnCreate({
+        isDaytona: plan.isDaytona,
+        sandboxMode: acquiredSandbox.mode,
+        // A gateway credential counts only when a Secret actually holds it: with no delivery
+        // port the allocation is empty and the credential stayed a plain value.
+        hasModelSecretCandidate:
+          Boolean(modelSecretCandidate) ||
+          (environment.credentialDelivery !== undefined &&
+            Boolean(
+              plan.credentials.daytonaSecretPlan?.candidates.some(
+                (candidate) => candidate.consumer.kind === "gateway",
+              ),
+            )),
+      })
+    ) {
+      environment.modelSecretDeliveredAt = Date.now();
+    }
+    const credentialPreflight =
+      plan.isDaytona &&
+      acquiredSandbox.mode === "create" &&
+      modelSecretCandidate &&
+      preflightBaseUrl
+        ? (deps.awaitCredentialSubstitution ?? awaitCredentialSubstitution)({
+            sandbox: environment.sandbox,
+            // The candidate's real value rides in as the credential for the runner's own
+            // auth call and nowhere else. See `buildCredentialPreflightInput`.
+            ...buildCredentialPreflightInput({
+              baseUrl: preflightBaseUrl,
+              candidate: modelSecretCandidate,
+              ...(request.modelConnection?.provider
+                ? { provider: request.modelConnection.provider }
+                : {}),
+              ...(request.modelConnection?.deployment
+                ? { deployment: request.modelConnection.deployment }
+                : {}),
+            }),
+            // Cancel the runner's own auth call with the run, and with an acquire that fails
+            // before the await below ever runs.
+            signal: signal
+              ? AbortSignal.any([signal, preflightAbort.signal])
+              : preflightAbort.signal,
+            log: logger,
+          }).catch((error: unknown) => {
+            // `awaitCredentialSubstitution` is written not to throw. If it ever does, the
+            // acquire must not inherit the rejection from a promise nobody is awaiting yet.
+            // The error's name only: nothing from a credential path is interpolated here.
+            logger(
+              `[credential-preflight] preflight itself failed (` +
+                `${error instanceof Error ? error.name : "unknown"}); proceeding`,
+            );
+            return "ok" as const;
+          })
+        : undefined;
+    // The preflight runs concurrently with the rest of acquire. Attach a rejection observer now
+    // so an early Stop cannot become an unhandled rejection before the final await reaches it.
+    void credentialPreflight?.catch(() => {});
 
     // On Daytona, push the harness login, the extension, and AGENTS.md into the remote sandbox.
     // For a non-Pi harness with executable tools, also push the in-sandbox stdio MCP shim
@@ -691,24 +1106,37 @@ export async function acquireEnvironment(
         deps.prepareDaytonaPiAssets ?? prepareDaytonaPiAssets
       )({
         sandbox: environment.sandbox,
-        plan: { ...plan, skillDirs: [] },
+        plan: { ...plan, workspace: { ...plan.workspace, skillDirs: [] } },
         piModelConfig,
         log: logger,
       });
       // Fail closed (Decision 2): same guarantee as the local path. A genuine upload failure on the
       // Daytona sandbox stops the run rather than running Pi's built-in tools unprotected.
-      if (plan.isPi && plan.builtinGatingActive && !daytonaExtensionInstalled) {
+      if (
+        plan.isPi &&
+        plan.tools.builtinGatingActive &&
+        !daytonaExtensionInstalled
+      ) {
         throw new Error(PI_PERMISSION_EXTENSION_UNAVAILABLE_MESSAGE);
       }
-      if (!plan.isPi && plan.toolSpecs.length > 0) {
+      // Fail closed: the Pi model endpoint override rides the extension; without it the model
+      // would silently hit the default endpoint with the wrong credentials.
+      if (
+        plan.isPi &&
+        piExtEnv[PI_MODEL_PROVIDER_OVERRIDE_ENV] !== undefined &&
+        !daytonaExtensionInstalled
+      ) {
+        throw new Error(PI_MODEL_OVERRIDE_EXTENSION_UNAVAILABLE_MESSAGE);
+      }
+      if (!plan.isPi && plan.tools.toolSpecs.length > 0) {
         // Advertise the FULL tool set to the shim, client tools included: a parked client tool
         // resolves through the relay's paused answer (see startToolRelay / tool-mcp-stdio.ts).
         internalToolMcp = await (
           deps.uploadToolMcpAssets ?? uploadToolMcpAssets
         )(
           environment.sandbox,
-          plan.toolMcpDir,
-          advertisedToolSpecs(plan.toolSpecs),
+          plan.workspace.toolMcpDir,
+          advertisedToolSpecs(plan.tools.toolSpecs),
           logger,
         );
       }
@@ -717,121 +1145,350 @@ export async function acquireEnvironment(
       // to the durable <cwd>/.codex and CODEX_SQLITE_HOME off-mount). Nothing to write here.
     }
 
+    /**
+     * Why a durable mount could not be attempted, or undefined when it could.
+     *
+     * The two causes need different fixes, so the operator line must name which one: an absent
+     * tunnel is an infrastructure seat to claim, while an unreachable store is a networking or
+     * endpoint problem. A warning that says only "mounts skipped" sends the reader back into this
+     * file to find out which.
+     */
+    const mountRefusal = (
+      endpoint: string | undefined,
+      tunnel: string | undefined,
+    ): "store-unreachable-and-no-tunnel" | undefined =>
+      storeReachableFromSandbox(endpoint) || tunnel
+        ? undefined
+        : "store-unreachable-and-no-tunnel";
+    /** How the sandbox reaches the store: directly (no endpoint), through the tunnel, or refused. */
+    const sandboxStoreRoute = async (storeEndpoint: string | undefined) => {
+      const endpoint = storeReachableFromSandbox(storeEndpoint)
+        ? undefined
+        : ((await (deps.discoverTunnelEndpoint ?? discoverTunnelEndpoint)({
+            storeEndpoint,
+            log: logger,
+            signal,
+          })) ?? undefined);
+      return { endpoint, refusal: mountRefusal(storeEndpoint, endpoint) };
+    };
     // Durable cwd: mount BEFORE createSession (so the session opens inside it) and BEFORE
     // workspace materialization (so AGENTS.md, harness files, and skills land in the durable
     // prefix instead of being hidden under the FUSE mount).
-    if (environment.mountCreds && plan.isDaytona) {
-      const mountsStartedAt = Date.now();
-      try {
-        // Mount against the store's own endpoint when the sandbox can reach it (public S3); fall
-        // back to the tunnel only for an in-network store. No tunnel + in-network store => skip.
-        const storeEndpoint = environment.mountCreds.endpoint;
-        const endpoint = storeReachableFromSandbox(storeEndpoint)
-          ? undefined
-          : ((await (deps.discoverTunnelEndpoint ?? discoverTunnelEndpoint)({
-              log: logger,
-            })) ?? undefined);
-        const canMount = storeReachableFromSandbox(storeEndpoint) || !!endpoint;
-        if (
-          canMount &&
-          (await (deps.mountStorageRemote ?? mountStorageRemote)(
-            environment.sandbox,
-            plan.cwd,
-            environment.mountCreds,
-            {
-              endpoint,
-              log: logger,
-            },
-          ))
-        ) {
-          environment.installedMountExpiries.cwd = mountExpiryMs(
-            environment.mountCreds.expiresAt,
-          );
-          logger(`remote durable cwd active for session=${sessionForMount}`);
+    // The cwd mount (with the harness session dirs) and the drive mounts run at the same time. The
+    // paths are siblings (`<cwd>`, `<cwd>-drive-<slug>`, `/home/sandbox/...`), never one inside
+    // another, so no mount waits on another. Only the drives' links wait for the cwd mount. All are
+    // settled before any error is rethrown, the cwd error first, so a failure in one never leaves
+    // another still attaching behind the teardown.
+    const daytonaCwdMount = (async () => {
+      if (environment.mountCreds && plan.isDaytona) {
+        const mountsStartedAt = Date.now();
+        try {
+          // Mount against the store's own endpoint when the sandbox can reach it (public S3); fall
+          // back to the tunnel only for an in-network store. No tunnel + in-network store => the
+          // mount is REFUSED, and the refusal is announced rather than silent. It used to be
+          // silent, and the cost was not theoretical: the run continued on an empty directory, the
+          // model went looking for the user's saved files because its own history showed an earlier
+          // session where they were there, found nothing, and told the user their work was missing.
+          // Both surfaces now say so, the operator through the WARN below and the model through
+          // `agentMountUnavailableGuidance`.
+          const { endpoint, refusal } = await sandboxStoreRoute(environment.mountCreds.endpoint);
+          const canMount = !refusal;
+          if (refusal) {
+            // WARN, not debug, and once per acquire rather than once per day: a run whose durable
+            // cwd is missing behaves differently for the whole session, and the operator needs the
+            // cause named to know which thing to fix.
+            logger(
+              `WARN durable cwd mount SKIPPED for session=${sessionForMount}: ${refusal}. ` +
+                "The run continues on throwaway storage; nothing the agent writes to the working " +
+                "directory survives this session.",
+            );
+          }
+          // Per-harness session/transcript-dir mounts, remote-only by construction (this whole
+          // branch is `plan.isDaytona`) — local runs never reach here, so they stay mount-free/
+          // byte-identical. Transcript mounts derive from the session contract (a durable cwd mount
+          // is active), with no separate public switch or credential/session-id path. They live
+          // under `/home/sandbox`, outside the cwd, so they mount at the same time as the cwd.
+          const sessionDirsMount =
+            canMount && sessionForMount && runCred
+              ? (deps.mountHarnessSessionDirs ?? mountHarnessSessionDirs)(
+                  environment.sandbox,
+                  sessionForMount,
+                  harnessSessionMounts(
+                    plan.acpAgent,
+                    "/home/sandbox",
+                    DAYTONA_PI_DIR,
+                  ),
+                  endpoint,
+                  {
+                    apiBase: apiBase(),
+                    authorization: runCred,
+                    log: logger,
+                    signal,
+                  },
+                )
+              : undefined;
+          const cwdMount = canMount
+            ? (deps.mountStorageRemote ?? mountStorageRemote)(
+                environment.sandbox,
+                plan.workspace.cwd,
+                environment.mountCreds,
+                {
+                  endpoint,
+                  log: logger,
+                  signal,
+                },
+              )
+            : undefined;
+          const [cwdResult, sessionDirsResult] = await Promise.allSettled([
+            cwdMount,
+            sessionDirsMount,
+          ]);
+          if (cwdResult.status === "rejected") throw cwdResult.reason;
+          if (cwdResult.value) {
+            environment.installedMountExpiries.cwd = mountExpiryMs(
+              environment.mountCreds.expiresAt,
+            );
+            logger(`remote durable cwd active for session=${sessionForMount}`);
+          }
+          if (sessionDirsResult.status === "rejected") {
+            throw sessionDirsResult.reason;
+          }
+        } finally {
+          timingLog("mounts", mountsStartedAt);
         }
-        // Per-harness session/transcript-dir mounts, remote-only by construction (this whole
-        // branch is `plan.isDaytona`) — local runs never reach here, so they stay mount-free/
-        // byte-identical. Transcript mounts derive from the session contract (a durable cwd mount
-        // is active), with no separate public switch or credential/session-id path.
-        if (canMount && sessionForMount && runCred) {
-          const dirs = harnessSessionMounts(
-            plan.acpAgent,
-            "/home/sandbox",
-            DAYTONA_PI_DIR,
-          );
-          await (deps.mountHarnessSessionDirs ?? mountHarnessSessionDirs)(
-            environment.sandbox,
-            sessionForMount,
-            dirs,
-            endpoint,
-            {
-              apiBase: apiBase(),
-              authorization: runCred,
-              log: logger,
-            },
-          );
-        }
-      } finally {
-        timingLog("mounts", mountsStartedAt);
-      }
-    }
-    if (
-      environment.agentMountCreds &&
-      agentMountDir &&
-      plan.isDaytona &&
-      !environment.agentMountedPath
-    ) {
-      const agentMountStartedAt = Date.now();
-      try {
-        const storeEndpoint = environment.agentMountCreds.endpoint;
-        const endpoint = storeReachableFromSandbox(storeEndpoint)
-          ? undefined
-          : ((await (deps.discoverTunnelEndpoint ?? discoverTunnelEndpoint)({
-              log: logger,
-            })) ?? undefined);
-        const canMount = storeReachableFromSandbox(storeEndpoint) || !!endpoint;
-        const mountPath = agentMountDir;
-        if (
-          canMount &&
-          (await (deps.mountStorageRemote ?? mountStorageRemote)(
-            environment.sandbox,
-            mountPath,
-            environment.agentMountCreds,
-            { endpoint, log: logger },
-          ))
-        ) {
-          environment.agentMountedPath = mountPath;
-          environment.installedMountExpiries.agent = mountExpiryMs(
-            environment.agentMountCreds.expiresAt,
-          );
-          await seedAgentReadmeRemote(environment.sandbox, mountPath, {
+      } else if (
+        plan.isDaytona &&
+        request.hasSessionDrive === false &&
+        sessionForMount &&
+        runCred
+      ) {
+        // No session drive: the working folder is throwaway, but the harness's own transcript
+        // folders still keep the conversation going between turns, and bound the lease.
+        const transcriptExpiries = await (deps.mountHarnessSessionDirs ?? mountHarnessSessionDirs)(
+          environment.sandbox,
+          sessionForMount,
+          harnessSessionMounts(plan.acpAgent, "/home/sandbox", DAYTONA_PI_DIR),
+          undefined,
+          {
+            apiBase: apiBase(),
+            authorization: runCred,
             log: logger,
-          });
-          await linkAgentFilesRemote(environment.sandbox, plan.cwd, mountPath, {
-            log: logger,
-          });
-          await activateAgentMountGuidance();
-          logger(`remote agent mount active for artifact=${artifactId}`);
-        }
-      } catch (err) {
-        logger(
-          `remote agent mount failed artifact=${artifactId}: ${conciseError(err, plan.harness)}`,
+            signal,
+            endpointFor: async (creds) => {
+              const { endpoint, refusal } = await sandboxStoreRoute(creds.endpoint);
+              if (refusal) logger(`WARN harness transcript mount SKIPPED for session=${sessionForMount}: ${refusal}.`);
+              return refusal ? null : endpoint;
+            },
+          },
         );
-      } finally {
-        timingLog("agent_mount", agentMountStartedAt);
+        const earliest = Math.min(
+          ...(transcriptExpiries ?? []).map((at) => mountExpiryMs(at) ?? Number.POSITIVE_INFINITY),
+        );
+        if (Number.isFinite(earliest)) environment.installedMountExpiries.transcripts = earliest;
       }
+    })();
+    // Each signed drive mounts beside the others; a refused or failed one is skipped, and the
+    // prompt says it is not available.
+    const daytonaDrives = plan.isDaytona
+      ? environment.drives.filter((d) => d.credentials)
+      : [];
+    const daytonaDriveMountsStartedAt = Date.now();
+    const daytonaDriveMounts = daytonaDrives.map((drive) =>
+      (async () => {
+        const creds = drive.credentials!;
+        const mountPath = runDriveMountPath(plan.workspace.cwd, drive);
+        try {
+          const { endpoint, refusal } = await sandboxStoreRoute(creds.endpoint);
+          if (refusal) {
+            logger(`WARN drive mount SKIPPED ${driveSubject(drive)}: ${refusal}.`);
+            return;
+          }
+          if (
+            await (deps.mountStorageRemote ?? mountStorageRemote)(
+              environment.sandbox,
+              mountPath,
+              creds,
+              {
+                endpoint,
+                log: logger,
+                signal,
+                geesefs: { readOnly: drive.access === "read" },
+              },
+            )
+          ) {
+            ctx.commitDriveMount(drive, mountPath, creds);
+            if (drive.isHome) await seedHomeReadmeRemote(environment.sandbox, mountPath, { log: logger });
+            // The links live in the cwd, so they wait for the cwd mount.
+            if (!(await daytonaCwdMount.then(() => true, () => false))) return;
+            ctx.recordDriveLink(
+              drive,
+              await linkRunDriveRemote(environment.sandbox, plan.workspace.cwd, drive, mountPath, { log: logger }),
+            );
+          }
+        } catch (err) {
+          throwIfAcquireAborted(signal);
+          logger(
+            `remote drive mount failed ${driveSubject(drive)}: ${conciseError(err, plan.harness)}`,
+          );
+        }
+      })(),
+    );
+    const daytonaDriveMountsTimed = timeSettled(daytonaDriveMounts, () =>
+      timingLog("drive_mounts", daytonaDriveMountsStartedAt),
+    );
+    const [daytonaCwdResult, ...daytonaDriveResults] = await Promise.allSettled([
+      daytonaCwdMount,
+      ...daytonaDriveMounts,
+    ]);
+    await daytonaDriveMountsTimed;
+    if (daytonaCwdResult.status === "rejected") throw daytonaCwdResult.reason;
+    for (const result of daytonaDriveResults)
+      if (result.status === "rejected") throw result.reason;
+    if (plan.isDaytona) {
+      if (environment.installedMountExpiries.cwd !== undefined) {
+        await pruneDriveLinksRemote(
+          environment.sandbox,
+          plan.workspace.cwd,
+          keptLinks(environment.drives, request.drives !== undefined),
+          { log: logger },
+        );
+      }
+      if (request.drives !== undefined) {
+        await writeDrivesReadmeRemote(environment.sandbox, plan.workspace.cwd, drivesReadme(environment.drives), { log: logger });
+      }
+      await activateHomeDriveGuidance();
+    }
+
+    // Restore the agent's own tools (`.tools/` of the home drive) now that the drive mounts have
+    // settled and before the session opens, so a venv or a binary the model saved in an earlier
+    // session is ready on local disk when this one starts. A home drive that is not available
+    // restores nothing. Never fails the turn; see `agent-tools-setup.ts` for the convention, the
+    // permission guard, and why the mount itself cannot hold a venv.
+    const homeStatus = homeDriveStatus(environment.drives);
+    const home = typeof homeStatus === "object" ? homeStatus : undefined;
+    if (home && plan.harnessInRunner) {
+      // `inprocess` never runs owner code on the runner host. The restore runs in the command
+      // sandbox right before its first command, after the workspace sync has pushed `.tools/`.
+      const mountPath = home.path;
+      (environment.sandbox as InRunnerSandboxHandle | undefined)?.onFirstCommand((exec: AgentToolsSetupExec, commandSignal?: AbortSignal) =>
+        runAgentToolsSetup(
+          {
+            mountPath,
+            cwd: plan.workspace.cwd,
+            localDir: agentToolsLocalDir(plan.workspace.cwd, true),
+            runSetup: plan.tools.permissionDefault === "allow",
+          },
+          exec,
+          { log: logger, hostEnv: {}, ...(commandSignal ? { signal: commandSignal } : {}) },
+        ),
+      );
+    } else if (home) {
+      const agentToolsStartedAt = Date.now();
+      const mountPath = home.path;
+      await runAgentToolsSetup(
+        {
+          mountPath,
+          cwd: plan.workspace.cwd,
+          localDir: agentToolsLocalDir(plan.workspace.cwd, plan.isDaytona),
+          // Owner-authored startup code runs unattended only under the posture that also lets
+          // a model shell call run unattended.
+          runSetup: plan.tools.permissionDefault === "allow",
+          // Local only: a Daytona sandbox is fresh, so there is no local disk to reuse.
+          ...(plan.isDaytona
+            ? {}
+            : { cache: agentToolsCacheFor(environment.projectScopeId, homeDrive(environment.drives)?.credentials?.mountId) }),
+        },
+        plan.isDaytona
+          ? remoteAgentToolsExec(environment.sandbox)
+          : localAgentToolsExec,
+        {
+          log: logger,
+          signal,
+          hostEnv: process.env,
+          // Local: a stat is cheaper than a shell. Remote: the script's own `[ -d ]` is the check.
+          ...(plan.isDaytona
+            ? {}
+            : {
+                hasToolsDir: async () =>
+                  existsSync(join(mountPath, AGENT_TOOLS_DIR_NAME)),
+              }),
+        },
+      );
+      timingLog("agent_tools_setup", agentToolsStartedAt);
+      // The restore can wait up to its timeout; a Stop that landed meanwhile must not let the
+      // acquire continue into workspace and session setup.
+      throwIfAcquireAborted(signal);
     }
 
     const prepareWorkspaceStartedAt = Date.now();
+    emit?.({
+      type: "data",
+      name: "agent-status",
+      data: { phase: "preparing_workspace" },
+      transient: true,
+    });
+    // The instructions file is the fourth guidance channel, and the only one every harness reads.
+    // It is composed HERE rather than in `run-plan.ts` because the mount arm needs mount state:
+    // the drive mounts above have settled, so the home drive's state is known and the file can
+    // state what is true instead of what was hoped for.
+    //
+    // The guidance rides a COPY of the plan. `plan.prompt.agentsMd` is the author's text, and the
+    // rest of the run should keep seeing it that way; only the write wants the rendered form.
+    const guidance = platformGuidanceAppendix({
+      acpAgent: plan.acpAgent,
+      isPi: plan.isPi,
+      homeDrive: homeStatus,
+      // Mirrors prepareWorkspace's materialization split: Pi reads the immutable snapshot dir
+      // (`resolvePiSkillSnapshot`); other harnesses read `.{acpAgent}/skills/<name>`.
+      skillsPath: plan.workspace.skillDirs.length
+        ? plan.isPi
+          ? piSkillSnapshot?.dir
+          : join(plan.workspace.cwd, `.${plan.acpAgent}`, "skills")
+        : undefined,
+      toolNames: plan.tools.toolSpecs.map((spec) => spec.name),
+      drives: environment.drives.flatMap((drive) =>
+        drive.slug
+          ? [
+              {
+                slug: drive.slug,
+                access: drive.access,
+                mountedPath: driveAvailable(drive) ? drive.mountedPath : undefined,
+              },
+            ]
+          : [],
+      ),
+      ...(drivesListedEmpty(request)
+        ? {
+            noDrives: {
+              sessionDurable:
+                !!environment.mountedCwd ||
+                environment.installedMountExpiries.cwd !== undefined,
+            },
+          }
+        : {}),
+    });
+    const guidedPlan = guidance
+      ? {
+          ...plan,
+          prompt: {
+            ...plan.prompt,
+            agentsMd: appendPlatformGuidance(plan.prompt.agentsMd, guidance),
+          },
+        }
+      : plan;
+    // WorkspaceManager owns the write; the retry stays here because it re-signs a MOUNT, which is
+    // the mount unit's concern, not the workspace's.
+    const workspaceInput = {
+      sandbox: environment.sandbox,
+      plan: guidedPlan,
+      piSkillSnapshot,
+      log: logger,
+    };
     try {
-      environment.workspace = await (deps.prepareWorkspace ?? prepareWorkspace)(
-        {
-          sandbox: environment.sandbox,
-          plan,
-          piSkillSnapshot,
-          log: logger,
-        },
-      );
+      const materialized = await materializeWorkspace(workspaceInput, deps);
+      environment.workspace = materialized;
+      // The record a later in-place refresh needs to know what to DELETE.
+      environment.workspaceInventory = materialized.inventory;
     } catch (err) {
       if (
         !plan.isDaytona &&
@@ -842,14 +1499,9 @@ export async function acquireEnvironment(
         logger(
           `retrying workspace preparation after local durable cwd remount`,
         );
-        environment.workspace = await (
-          deps.prepareWorkspace ?? prepareWorkspace
-        )({
-          sandbox: environment.sandbox,
-          plan,
-          piSkillSnapshot,
-          log: logger,
-        });
+        const retried = await materializeWorkspace(workspaceInput, deps);
+        environment.workspace = retried;
+        environment.workspaceInventory = retried.inventory;
       } else {
         throw err;
       }
@@ -861,9 +1513,17 @@ export async function acquireEnvironment(
     // <cwd>/.codex/config.toml; codex reads the key from the daemon env at request time), so there is
     // nothing to write. A local subscription run still needs the operator's OAuth token file, so
     // symlink <cwd>/.codex/auth.json to the mounted login now, after the durable cwd mount (linking
-    // before it would be shadowed). Non-Codex runs, managed runs, and Daytona are no-ops.
+    // before it would be shadowed). `mountLocalDurableCwd` links on every mount, so this covers the
+    // run that has no durable mount at all (object store unconfigured) and is a no-op otherwise.
+    // Non-Codex runs, managed runs, and Daytona are no-ops.
     if (isSubscriptionCodexRun(plan))
-      symlinkCodexSubscriptionAuthFile(plan, logger);
+      await symlinkCodexSubscriptionAuthFile(plan, logger);
+
+    // Every drive above was mounted by this acquire, seconds ago, so the first turn skips the
+    // refresh of their views (see `refreshDriveViewsAtTurnStart`). A Daytona mount always detaches
+    // and mounts again. A local mount is reused only when an earlier environment failed to unmount
+    // it. With no mount, the refresh has nothing to do anyway. A mid-run remount never sets this.
+    environment.driveViewsFresh = true;
 
     // Pi native transcripts belong to the conversation workspace, not the temporary agent
     // directory that holds credentials, settings, extensions, skills, and system prompts.
@@ -884,16 +1544,26 @@ export async function acquireEnvironment(
     );
 
     // Probe what this harness supports and branch on capabilities, not on the harness name.
-    const probeCapabilitiesStartedAt = Date.now();
-    let probed;
-    try {
-      probed = await (deps.probeCapabilities ?? probeCapabilities)(
-        environment.sandbox,
-        plan.acpAgent,
-      );
-    } finally {
-      timingLog("probe_capabilities", probeCapabilitiesStartedAt);
-    }
+    // HarnessSessionLifecycle owns the stage and its timing mark.
+    const probeCacheKey = capabilityProbeCacheKey(
+      plan.sandboxId,
+      plan.acpAgent,
+      binaryPath,
+      sandboxSnapshotOf(environment.sandbox.sandboxId),
+    );
+    const probed = await probeHarness(
+      {
+        sandbox: environment.sandbox,
+        acpAgent: plan.acpAgent,
+        timingLog,
+        ...(probeCacheKey ? { cacheKey: probeCacheKey } : {}),
+      },
+      {
+        ...(deps.probeCapabilities
+          ? { probeCapabilities: deps.probeCapabilities }
+          : {}),
+      },
+    );
     const capabilities = probed.capabilities;
     environment.capabilities = capabilities;
 
@@ -903,7 +1573,7 @@ export async function acquireEnvironment(
       harness: plan.harness,
       isPi: plan.isPi,
       probed,
-      toolSpecs: plan.toolSpecs,
+      toolSpecs: plan.tools.toolSpecs,
       log: logger,
     });
 
@@ -912,9 +1582,14 @@ export async function acquireEnvironment(
       capabilities,
       harness: plan.harness,
       isDaytona: plan.isDaytona,
-      toolSpecs: plan.toolSpecs,
-      userMcpServers: request.mcpServers,
-      relayDir: plan.relayDir,
+      toolSpecs: plan.tools.toolSpecs,
+      // On a Daytona Secrets run the provider swaps each MCP credential value for its Daytona
+      // Secret placeholder, so no plaintext secret rides the sandbox-bound session config.
+      userMcpServers: materializeDaytonaMcpServers(
+        sandboxProvider,
+        request.mcpServers,
+      ),
+      relayDir: plan.workspace.relayDir,
       clientToolRelay: deferredClientToolRelay,
       executableToolGate:
         !plan.isPi && !plan.isDaytona ? deferredExecutableToolGate : undefined,
@@ -929,30 +1604,58 @@ export async function acquireEnvironment(
     // Close the internal gateway-tool MCP server (if one started) when the session is destroyed.
     environment.closeToolMcp = sessionMcp.close;
 
+    // Preflight each configured MCP server's handshake, so a server that cannot connect is a
+    // reported server rather than a silently absent one (see `mcp-handshake.ts`). Probes the
+    // REQUEST's servers, not the materialized list: on a Daytona Secrets run the materialized
+    // credentials are placeholders the gateway would rightly refuse, and the probe would then
+    // report a failure that the run does not have.
+    environment.mcpHandshakeFailures = await probeMcpServerHandshakes(
+      request.mcpServers,
+      { signal: mcpAbort.signal, log: logger },
+    );
+
     // Shared session-init payload for both the createSession and continuity-resume paths below.
     // Built as a plain variable (not an inline object literal at the call site) so the extra
     // `_meta` key survives the daemon SDK's narrow `Omit<NewSessionRequest, "_meta">` types —
     // the daemon's own runtime forwards `_meta` unconditionally (`normalizeSessionInit` /
     // `buildLoadSessionParams` in the vendored `sandbox-agent` patch), only the published types
     // are stricter than the wire protocol they describe.
-    const claudeSystemPromptMeta: ClaudeSystemPromptMeta | undefined =
-      environment.agentMountedPath && plan.acpAgent === "claude"
-        ? claudeMountSystemPromptMeta(AGENT_MOUNT_SYSTEM_PROMPT_SEGMENT)
+    // Three states, not two. A mount that WORKED advertises its resolved absolute path; a mount
+    // that was attempted and SKIPPED says so, because the model's history may show an earlier
+    // session where the folder worked and only a statement in this turn can contradict it; a run
+    // with no durable storage configured says nothing, so a permanently tunnel-less stack does not
+    // carry the caveat as eternal noise.
+    // One ordered composition, so a contributor added later is placed here deliberately rather
+    // than appended by whichever call site happens to run last. The mount is the only contributor
+    // today; the delivery below is unchanged.
+    const claudeAppendix =
+      plan.acpAgent === "claude"
+        ? composeSystemPromptAppendix([
+            homeStatus === "unavailable"
+              ? agentMountUnavailableAppendix()
+              : homeStatus
+                ? agentMountAppendix(homeStatus.path)
+                : undefined,
+          ])
         : undefined;
-    // Claude-only: request visible ("summarized") extended-thinking display so the model's
-    // reasoning reaches the runner (and the playground). Without it, recent Claude models
-    // return signature-only thinking and no reasoning surfaces. See `claude-thinking.ts`.
-    const claudeThinking =
-      plan.acpAgent === "claude" ? claudeThinkingMeta() : undefined;
+    const claudeAppendixMeta: ClaudeSystemPromptMeta | undefined =
+      claudeAppendix ? claudeSystemPromptMeta(claudeAppendix) : undefined;
+    // Claude-only SDK options: visible ("summarized") extended thinking, the built-in tools an
+    // Agenta run turns off, and no claude.ai connectors. See `claude-session-options.ts`.
+    const claudeOptions =
+      plan.acpAgent === "claude" ? claudeSessionOptionsMeta() : undefined;
     // Disjoint `_meta` keys (`systemPrompt` vs `claudeCode`), so a shallow merge keeps both.
-    // A future second `claudeCode` producer would need a deep merge here.
+    // `claudeSessionOptionsMeta` is the one `claudeCode` producer; add new options there.
     const claudeMeta =
-      claudeSystemPromptMeta || claudeThinking
-        ? { ...(claudeSystemPromptMeta ?? {}), ...(claudeThinking ?? {}) }
+      claudeAppendixMeta || claudeOptions
+        ? { ...(claudeAppendixMeta ?? {}), ...(claudeOptions ?? {}) }
         : undefined;
     const sessionInit = {
-      cwd: plan.cwd,
+      cwd: plan.workspace.cwd,
       mcpServers: sessionMcp.servers,
+      ...(plan.acpAgent === "claude"
+        ? { configOptions: CLAUDE_INITIAL_CONFIG_OPTIONS.map((option) => ({ ...option })) }
+        : {}),
       ...(claudeMeta ? { _meta: claudeMeta } : {}),
     };
 
@@ -991,49 +1694,59 @@ export async function acquireEnvironment(
     // The live sandbox id rides forward as a field on the turn-append row written at turn end
     // (see `appendSessionTurn` call in `runTurn`), not a separate pre-turn pointer PUT: the
     // turns table is append-only, so there is nothing to overwrite mid-conversation.
-    let loadedFromContinuity = false;
-    if (priorAgentSessionId && localSessionId) {
-      await persist.updateSession({
-        id: localSessionId,
-        agent: plan.acpAgent,
-        agentSessionId: priorAgentSessionId,
-        lastConnectionId: "",
-        createdAt: Date.now(),
+    // HarnessSessionLifecycle owns both open modes and both `create_session` timing marks.
+
+    // Longest stage of a cold acquire by far (19.2s of 24.5s), so it gets its own phase.
+    emit?.({
+      type: "data",
+      name: "agent-status",
+      data: { phase: "opening_session" },
+      transient: true,
+    });
+    const opened = await openHarnessSession({
+      sandbox: environment.sandbox,
+      persist,
+      acpAgent: plan.acpAgent,
+      harness: plan.harness,
+      cwd: plan.workspace.cwd,
+      sessionInit,
+      priorAgentSessionId,
+      nativeHistoryDurable: environment.nativeHistoryDurable,
+      localSessionId,
+      continuitySessionKey,
+      log: logger,
+      timingLog,
+    });
+    environment.session = opened.session;
+    environment.loadedFromContinuity = opened.loadedFromContinuity;
+    environment.nativeHistoryVerified = opened.nativeHistoryVerified;
+    // The reopen capability, captured here because this is the only scope holding the persist
+    // driver, the session-init payload and the local session key together. Same pattern as
+    // `destroy`: the environment carries a closure rather than the ingredients.
+    environment.reopenSession = async ({ transcriptReplayable }) => {
+      const result = await reopenHarnessSession({
+        sandbox: environment.sandbox,
+        persist,
+        acpAgent: plan.acpAgent,
+        harness: plan.harness,
+        cwd: plan.workspace.cwd,
         sessionInit,
+        priorAgentSessionId: environment.session?.agentSessionId,
+        nativeHistoryDurable: environment.nativeHistoryDurable,
+        localSessionId,
+        continuitySessionKey,
+        log: logger,
+        timingLog,
+        current: environment.session,
+        transcriptReplayable,
       });
-      const createSessionStartedAt = Date.now();
-      try {
-        environment.session =
-          await environment.sandbox.resumeSession(localSessionId);
-        loadedFromContinuity =
-          environment.session.agentSessionId === priorAgentSessionId;
-        logger(
-          `[continuity] session/load attempted session=${continuitySessionKey} ` +
-            `harness=${plan.harness} loaded=${loadedFromContinuity}`,
-        );
-      } catch (err) {
-        logger(
-          `[continuity] resumeSession failed, falling back to cold createSession: ` +
-            `${conciseError(err, plan.harness)}`,
-        );
-      } finally {
-        timingLog("create_session", createSessionStartedAt, " mode=load");
+      if (result.ok) {
+        environment.session = result.session;
+        environment.loadedFromContinuity = result.loadedFromContinuity;
+        environment.nativeHistoryVerified = result.nativeHistoryVerified;
       }
-    }
-    environment.loadedFromContinuity = loadedFromContinuity;
-    if (!environment.session) {
-      const createSessionStartedAt = Date.now();
-      try {
-        environment.session = await environment.sandbox.createSession({
-          ...(localSessionId ? { id: localSessionId } : {}),
-          agent: plan.acpAgent,
-          cwd: plan.cwd,
-          sessionInit,
-        });
-      } finally {
-        timingLog("create_session", createSessionStartedAt, " mode=create");
-      }
-    }
+      return result;
+    };
     environment.sessionId = resolveRunSessionId(
       request,
       environment.session.id,
@@ -1050,16 +1763,37 @@ export async function acquireEnvironment(
     // openai provider live) would be selected ahead of the custom `<slug>/<model>` when both share
     // the model id. That would silently route to api.openai.com instead of the user's endpoint.
     // The qualified id is an EXACT match, so it always wins over any bare-suffix collision.
+    //
+    // A model-registration plan reaches the same qualified id from the other direction: it was
+    // DERIVED by splitting the wire model on its provider prefix, so re-joining reproduces
+    // `request.model` with the prefix in Pi's naming (`gemini/x` becomes `google/x`). Going
+    // through the plan either way keeps one rule — ask for the id that was registered.
     const wantedModel =
       piModelConfig && piModelConfig.models.length > 0
-        ? `${piModelConfig.providerId}/${piModelConfig.models[0].id}`
+        ? `${piModelsJsonProviderId(piModelConfig)}/${piModelConfig.models[0].id}`
         : request.model;
-    environment.model = await (deps.applyModel ?? applyModel)(
-      environment.session,
-      wantedModel,
-      logger,
-      { strict: strictModel },
-    );
+    // A Codex run whose config DECLARES the model has already selected it: codex-acp took the
+    // config's id as the thread's model and advertised it as the session's first option, so the
+    // change `applyModel` would ask for is a no-op against a catalogue check that used to refuse
+    // it outright (OR31d). Skipping the call is the smaller edit than relying on that no-op, and
+    // the span is still labelled, with the id the config pinned rather than one nobody applied.
+    const pinnedCodexModel =
+      plan.acpAgent === "codex"
+        ? codexConfigPinnedModel(plan.workspace.harnessFiles)
+        : undefined;
+    if (pinnedCodexModel) {
+      environment.model = pinnedCodexModel;
+      logger(
+        `[codex] model pinned by config, skipping model change: ${pinnedCodexModel}`,
+      );
+    } else {
+      environment.model = await (deps.applyModel ?? applyModel)(
+        environment.session,
+        wantedModel,
+        logger,
+        { strict: strictModel },
+      );
+    }
     if (plan.acpAgent === "codex") {
       const mode = resolveCodexMode(request.harnessMode);
       await (deps.applyCodexMode ?? applyCodexMode)(
@@ -1082,14 +1816,119 @@ export async function acquireEnvironment(
       routePermissionRequestToActiveTurn(environment, req),
     );
 
+    if (credentialPreflight) {
+      const preflightAwaitStartedAt = Date.now();
+      const verdict = await credentialPreflight;
+      timingLog("credential_preflight", preflightAwaitStartedAt);
+      if (verdict === "stuck") {
+        // Keep the Secrets. The teardown below destroys the sandbox, and the next attempt
+        // creates its sandbox against this same allocation, which is the case Daytona support
+        // confirmed works. The destroy runs through the sandbox-agent handle, so the intent has
+        // to be set on the provider here rather than passed to the destroy call. It is keyed by
+        // THIS sandbox's id, so it cannot change what any other cleanup does.
+        const convictedSandboxId = environment.sandbox?.sandboxId;
+        if (convictedSandboxId) {
+          retainDaytonaSecretsOnDestroy(sandboxProvider, convictedSandboxId);
+        }
+        throw new SubstitutionStuckError();
+      }
+    }
+
+    throwIfAcquireAborted(signal);
+
     timingLog("acquire_total", acquireStartedAt);
+    emit?.({
+      type: "data",
+      name: "agent-status",
+      data: { phase: "environment_ready" },
+      transient: true,
+    });
     return { ok: true, env: environment };
   } catch (err) {
-    const error = conciseError(err, plan.harness, request.provider);
+    // End the preflight first. Acquire failed somewhere between its kickoff and its await, so
+    // nothing downstream will ever read it, and its runner-side auth call must not outlive the
+    // acquire that started it.
+    preflightAbort.abort();
+    // DELIBERATELY WITHOUT `daytonaCredentialFresh`, unlike the two call sites in `run-turn.ts`.
+    // Acquire INSTALLS the model credential but never exercises it: the first model call belongs
+    // to the turn. The one credential-shaped failure this path can raise is the preflight's
+    // `SubstitutionStuckError`, which already has its own honest answer below (rebuild once).
+    // Wiring the predicate here would also need the once-per-session counter, which lives in the
+    // turn path — without it a genuinely bad key could loop. If a model-touching step is ever
+    // added to acquire, this site needs BOTH the predicate and that counter.
+    // The CLASS as well as the line, because acquire is now a user-facing failure surface: the
+    // loop turns a classified code into the error event the client renders a retry state from.
+    let classified = classifyRunError(
+      err,
+      plan.harness,
+      request.modelConnection?.provider,
+      {
+        authFault: () => describeCodexSubscriptionAuthFault(plan),
+        modelConnection: request.modelConnection,
+        unknownText: plan.unknownErrorText,
+      },
+    );
+    // Same substitution as the turn path: a hosted subscription run must never be told to add a
+    // vault key. Acquire itself makes no model call, but the harness starts here and a dead login
+    // can surface as a startup failure.
+    //
+    // `replayable: false` on purpose. There is no turn to replay at acquire, and the automatic
+    // retry of amendment A1 belongs to the turn path. The recovery still runs its provider check
+    // and its failure report, so the connection's own state ends up correct and the user gets the
+    // retry copy rather than a sign-in prompt whenever a newer login already exists.
+    const subscriptionForError = plan.credentials.subscription;
+    const subscriptionHomeForError = plan.credentials.subscriptionHome;
+    if (
+      subscriptionForError &&
+      subscriptionHomeForError &&
+      environment.subscriptionPublish
+    ) {
+      const publisher = environment.subscriptionPublisher;
+      try {
+        const recovery = await recoverSubscriptionAuthFailure({
+          err,
+          subscription: subscriptionForError,
+          state: environment.subscriptionPublish,
+          home: subscriptionHomeForError,
+          isDaytona: plan.isDaytona,
+          sandbox: environment.sandbox as never,
+          api: { apiBase: apiBase(), authorization: runCred, log: logger },
+          ...(publisher ? { publish: publisher.reconcile } : {}),
+          log: logger,
+        });
+        if (recovery?.action === "fail") classified = recovery.classified;
+      } catch (recoveryError) {
+        // Recovery is best effort. The original acquire failure still has to reach the caller,
+        // and every resource registered so far still has to be destroyed below.
+        observeSubscription(logger, "subscription.recovery", {
+          connection: subscriptionForError.id,
+          trigger: "acquire",
+          verdict: "threw",
+          ...thrownFields(recoveryError),
+        });
+      }
+    }
+    const error = classified.message;
     // Mirror today's shared teardown: no otel exists yet during acquire, so there is no partial
     // trace to flush — just run the incrementally-registered finalizers and surface the error.
     await environment.destroy({ reason: "failed-turn" });
-    return { ok: false, error };
+    if (err instanceof SubstitutionStuckError) {
+      // The internal sentence names probes and placeholders. It belongs in the operator log, and
+      // the user reads the standard credential-delivery copy instead.
+      logger(`acquire failed: ${err.message}`);
+      // Read AFTER the destroy above: the lease is only handed back once Daytona has confirmed
+      // the sandbox is absent, which keeps the delete-order invariant intact. A destroy that
+      // failed for any other reason hands back nothing, so the next attempt allocates fresh.
+      const retainedLease = takeDaytonaSecretLease(sandboxProvider);
+      return {
+        ok: false,
+        error,
+        errorCode: classified.code,
+        stuckSubstitution: true,
+        ...(retainedLease ? { lease: retainedLease } : {}),
+      };
+    }
+    return { ok: false, error, errorCode: classified.code };
   }
 }
 

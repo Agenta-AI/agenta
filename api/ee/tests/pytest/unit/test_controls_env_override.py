@@ -164,7 +164,8 @@ class TestPlansOverride:
             env_extra=self._CONSISTENT_OVERRIDE,
         )
         lines = out.splitlines()
-        assert lines[0] == "only_plan"
+        # Without Stripe the free self-hosted plans are always in the map.
+        assert lines[0] == "only_plan,self_hosted_community,self_hosted_registered"
         assert lines[1] == "Test"
         assert lines[2] == "1"
         assert lines[3] == "only_plan"
@@ -199,7 +200,7 @@ class TestPlansOverride:
             env_extra={"AGENTA_ACCESS_PLANS": '{"x":{"description":"y"}}'},
         )
         lines = out.splitlines()
-        assert lines[0] == "['x']"
+        assert lines[0] == "['self_hosted_community', 'self_hosted_registered', 'x']"
         assert lines[1] == "{}"
 
 
@@ -415,14 +416,14 @@ class TestTrialPricingEntry:
         )
         assert out.splitlines() == ["cloud_v0_business", "30", "True"]
 
-    def test_no_trial_entry_falls_back_to_pro_trial_when_stripe_enabled(self):
+    def test_no_trial_entry_means_no_trial_even_when_stripe_enabled(self):
         out = _ok(
             "from ee.src.core.subscriptions.settings import "
             "get_trial_plan, get_trial_days, trial_enabled; "
             "print(get_trial_plan()); print(get_trial_days()); print(trial_enabled())",
             env_extra={"STRIPE_API_KEY": "sk_test_dummy"},
         )
-        assert out.splitlines() == ["cloud_v0_pro", "14", "True"]
+        assert out.splitlines() == ["None", "None", "False"]
 
     def test_no_trial_entry_stays_disabled_when_stripe_disabled(self):
         out = _ok(
@@ -532,7 +533,7 @@ class TestRolesOverride:
         )
         lines = out.splitlines()
         # owner + viewer minima first, custom role last.
-        assert lines[0] == "owner,admin,viewer,reviewer"
+        assert lines[0] == "owner,admin,member,viewer,reviewer"
         assert lines[1] == "view_workflows"
 
     def test_project_override_is_mirrored_to_workspace_today(self):
@@ -553,7 +554,7 @@ class TestRolesOverride:
                 )
             },
         )
-        assert out.strip() == "owner,admin,viewer,reviewer"
+        assert out.strip() == "owner,admin,member,viewer,reviewer"
 
     def test_unknown_permission_fails_startup(self):
         _fails(
@@ -772,15 +773,45 @@ class TestDefaultPlanEnv:
             "print(get_default_plan())",
             env_extra={"STRIPE_API_KEY": ""},
         )
-        assert out.strip() == "self_hosted_enterprise"
+        assert out.strip() == "self_hosted_community"
 
-    def test_unset_falls_back_to_hobby_when_stripe_on(self):
+    def test_unset_falls_back_to_hobby_on_cloud(self):
+        # Cloud is a cloud license key (signed here by a throwaway key pair), not Stripe.
         out = _ok(
-            "from ee.src.core.subscriptions.types import get_default_plan; "
+            "import base64, json, uuid, datetime\n"
+            "from cryptography.hazmat.primitives import serialization\n"
+            "from cryptography.hazmat.primitives.asymmetric.ed25519 import "
+            "Ed25519PrivateKey\n"
+            "from oss.src.utils.env import env\n"
+            "from ee.src.core.licenses import keys\n"
+            "from ee.src.core.licenses.cloud import is_cloud\n"
+            "from ee.src.core.subscriptions.types import get_default_plan\n"
+            "k = Ed25519PrivateKey.generate()\n"
+            "keys.SIGNING_KEYS['release-1'] = keys.SigningKey(public_key="
+            "base64.b64encode(k.public_key().public_bytes("
+            "serialization.Encoding.DER, "
+            "serialization.PublicFormat.SubjectPublicKeyInfo)).decode())\n"
+            "b64 = lambda d: base64.urlsafe_b64encode(d).rstrip(b'=').decode()\n"
+            "body = b64(json.dumps({'key_id': str(uuid.uuid4()), "
+            "'signing_key_id': 'release-1', 'plan': 'cloud', "
+            "'customer': 'Agenta cloud', "
+            "'issued_at': datetime.datetime.now(datetime.timezone.utc).isoformat()"
+            "}).encode())\n"
+            "env.license.key = 'agenta_license_v1.' + body + '.' + "
+            "b64(k.sign(body.encode()))\n"
+            "is_cloud.cache_clear()\n"
             "print(get_default_plan())",
             env_extra={"STRIPE_API_KEY": "sk_test_dummy"},
         )
         assert out.strip() == "cloud_v0_hobby"
+
+    def test_stripe_alone_does_not_pick_the_cloud_default_plan(self):
+        out = _ok(
+            "from ee.src.core.subscriptions.types import get_default_plan; "
+            "print(get_default_plan())",
+            env_extra={"STRIPE_API_KEY": "sk_test_dummy", "AGENTA_LICENSE_KEY": ""},
+        )
+        assert out.strip() == "self_hosted_community"
 
     def test_default_plan_not_in_effective_set_fails_startup(self):
         _fails(
@@ -854,7 +885,7 @@ class TestRolesOverlay:
                 )
             },
         )
-        assert out.strip() == "owner,admin,viewer"
+        assert out.strip() == "owner,admin,member,viewer"
 
     def test_overlay_non_project_scope_fails_startup(self):
         _fails(

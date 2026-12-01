@@ -8,14 +8,22 @@
  * Slider below spanning full width.
  */
 
-import {memo, useCallback, useEffect, useState} from "react"
+import {memo, useCallback, useEffect, useId, useState} from "react"
 
 import type {SchemaProperty} from "@agenta/entities/shared"
-import {cn, flexLayouts, gapClasses, textColors} from "@agenta/ui/styles"
+import {useT} from "@agenta/i18n"
+import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
+import {InputNumber} from "@agenta/ui/composed"
+import {cn} from "@agenta/ui/styles"
+import {
+    Button,
+    Slider,
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from "@agenta/ui/ui"
 import {X} from "@phosphor-icons/react"
-import {Button, InputNumber, Slider, Tooltip, Typography} from "antd"
-
-const {Text} = Typography
 
 export interface NumberSliderControlProps {
     /** The schema property defining constraints (min, max, type) */
@@ -91,18 +99,21 @@ export const NumberSliderControl = memo(function NumberSliderControl({
     disabled = false,
     disabledReason,
     allowClear = true,
+    // An unset value runs with the model's default: say so instead of an empty box.
     placeholder,
     className,
     min: overrideMin,
     max: overrideMax,
     step: overrideStep,
 }: NumberSliderControlProps) {
+    const t = useT(schemaControlsCatalog)
     // Extract constraints from schema, with overrides
     const constraints = getNumericConstraints(schema)
     const min = overrideMin ?? constraints.min
     const max = overrideMax ?? constraints.max
     const step = overrideStep ?? constraints.step
-    const precision = schema?.type === "integer" ? 0 : undefined
+    // antd's `precision` is deferred on the @agenta/ui InputNumber; `step` does the constraining.
+    const labelId = useId()
 
     // Get description from schema or prop
     const tooltipText =
@@ -127,50 +138,59 @@ export const NumberSliderControl = memo(function NumberSliderControl({
     )
 
     const content = (
-        <div className={cn(flexLayouts.column, gapClasses.xs, className)}>
-            <div className={cn(flexLayouts.rowCenter, "justify-between")}>
-                <Text className={cn("font-medium", textColors.primary)}>{label}</Text>
-                <div className={cn(flexLayouts.rowCenter, gapClasses.xs)}>
+        <div className={cn("flex flex-col gap-1", className)}>
+            <div className="flex items-center justify-between">
+                <span id={labelId} className="font-medium text-label text-foreground">
+                    {label}
+                </span>
+                <div className="flex items-center gap-1">
                     <InputNumber
                         min={min}
                         max={max}
                         step={step}
-                        precision={precision}
                         value={localValue}
                         onChange={handleValueChange}
                         disabled={disabled}
-                        style={{width: 70}}
-                        placeholder={placeholder}
+                        aria-labelledby={labelId}
+                        className="w-[70px]"
+                        placeholder={placeholder ?? t("entityUi.schemaControls.defaultValue")}
                     />
                     {allowClear && localValue !== null && (
                         <Button
-                            icon={<X size={14} />}
-                            type="text"
-                            size="small"
+                            variant="ghost"
+                            size="icon-sm"
                             onClick={() => handleValueChange(null)}
                             disabled={disabled}
-                            aria-label={`Reset ${label}`}
-                        />
+                            aria-label={t("entityUi.schemaControls.resetField", {field: label})}
+                        >
+                            <X size={14} />
+                        </Button>
                     )}
                 </div>
             </div>
+            {/* Radix reports an array of thumb values; this control has exactly one thumb. */}
             <Slider
                 min={min}
                 max={max}
                 step={step}
-                value={localValue ?? min}
-                onChange={handleValueChange}
+                value={[localValue ?? min]}
+                onValueChange={(next) => handleValueChange(next[0])}
                 disabled={disabled}
-                className="!my-0"
+                aria-labelledby={labelId}
+                // Unset: the thumb rests at the start, dimmed, so it does not read as a set 0.
+                className={cn("my-0", localValue === null && "opacity-40")}
             />
         </div>
     )
 
     if (withTooltip && tooltipText && label) {
         return (
-            <Tooltip title={tooltipText} placement="right">
-                {content}
-            </Tooltip>
+            <TooltipProvider>
+                <Tooltip>
+                    <TooltipTrigger asChild>{content}</TooltipTrigger>
+                    <TooltipContent side="right">{tooltipText}</TooltipContent>
+                </Tooltip>
+            </TooltipProvider>
         )
     }
 

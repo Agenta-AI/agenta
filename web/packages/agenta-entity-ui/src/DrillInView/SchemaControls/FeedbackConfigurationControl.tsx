@@ -8,12 +8,29 @@
  * This mirrors the Feedback Configuration UI from the debug section.
  */
 
-import {memo, useCallback, useEffect, useMemo, useRef, useState} from "react"
+import {memo, useCallback, useEffect, useId, useMemo, useRef, useState} from "react"
 
-import {LabeledField} from "@agenta/ui/components/presentational"
-import {SharedEditor} from "@agenta/ui/shared-editor"
+import {SharedEditor} from "@agenta/editor/shared-editor"
+import {useT, type CatalogKey} from "@agenta/i18n"
+import feedbackConfigCatalog from "@agenta/i18n/catalogs/entityUi.feedbackConfig"
+import {InputNumber} from "@agenta/ui/composed"
+import {
+    Alert,
+    Button,
+    Field,
+    Input,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+    Switch,
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from "@agenta/ui/ui"
 import {Info, Plus, Trash} from "@phosphor-icons/react"
-import {Alert, Button, Input, InputNumber, Modal, Select, Switch, Tooltip, Typography} from "antd"
 import {useAtomValue} from "jotai"
 import {atom} from "jotai"
 import {atomFamily} from "jotai-family"
@@ -35,6 +52,15 @@ export const feedbackConfigModeAtomFamily = atomFamily((_entityId: string) =>
 // ============================================================================
 
 export type ResponseFormatType = "continuous" | "boolean" | "categorical"
+
+const RESPONSE_FORMAT_OPTIONS: {
+    value: ResponseFormatType
+    label: CatalogKey<typeof feedbackConfigCatalog>
+}[] = [
+    {value: "boolean", label: "entityUi.feedbackConfig.formatBoolean"},
+    {value: "continuous", label: "entityUi.feedbackConfig.formatContinuous"},
+    {value: "categorical", label: "entityUi.feedbackConfig.formatCategorical"},
+]
 
 export interface CategoricalOption {
     name: string
@@ -215,6 +241,10 @@ export const FeedbackConfigurationControl = memo(function FeedbackConfigurationC
     originalValue,
     entityId,
 }: FeedbackConfigurationControlProps) {
+    const t = useT(feedbackConfigCatalog)
+    // Names the reasoning Switch from its adjacent visible text (axe button-name).
+    const reasoningLabelId = useId()
+
     // Parse value prop to config
     const parsedConfig = useMemo(() => parseJSONSchema(value), [value])
 
@@ -245,7 +275,6 @@ export const FeedbackConfigurationControl = memo(function FeedbackConfigurationC
         if (!value) return ""
         return typeof value === "string" ? value : JSON.stringify(value, null, 2)
     })
-    const [, contextHolder] = Modal.useModal()
 
     // Track the previous value to detect external changes (e.g., discard)
     const prevValueRef = useRef(value)
@@ -483,10 +512,10 @@ export const FeedbackConfigurationControl = memo(function FeedbackConfigurationC
     if (mode === "advanced") {
         return (
             <div className={className}>
-                <div className="border border-solid border-gray-200 rounded overflow-hidden">
+                <div className="border border-solid border-border rounded-md overflow-hidden">
                     <SharedEditor
                         editorType="border"
-                        placeholder="Enter JSON schema..."
+                        placeholder={t("entityUi.feedbackConfig.enterJsonSchema")}
                         initialValue={rawSchema}
                         value={rawSchema}
                         handleChange={handleRawSchemaChange}
@@ -498,7 +527,6 @@ export const FeedbackConfigurationControl = memo(function FeedbackConfigurationC
                         syncWithInitialValueChanges={true}
                     />
                 </div>
-                {contextHolder}
             </div>
         )
     }
@@ -508,29 +536,38 @@ export const FeedbackConfigurationControl = memo(function FeedbackConfigurationC
         <div className={className}>
             {/* Response Format */}
             <div className="mb-4">
-                <LabeledField
-                    label="Response Format"
-                    description="Choose the format for your evaluation results"
+                <Field
+                    label={t("entityUi.feedbackConfig.responseFormat")}
+                    tooltip={t("entityUi.feedbackConfig.responseFormatTooltip")}
                 >
                     <Select
-                        style={{width: "100%"}}
                         value={responseFormat}
-                        onChange={handleResponseFormatChange}
+                        onValueChange={(v) => handleResponseFormatChange(v as ResponseFormatType)}
                         disabled={disabled}
-                        size="small"
-                        options={[
-                            {label: "Boolean (True/False)", value: "boolean"},
-                            {label: "Continuous (Numeric Range)", value: "continuous"},
-                            {label: "Categorical (Predefined Options)", value: "categorical"},
-                        ]}
-                    />
-                </LabeledField>
+                    >
+                        {/* Field's htmlFor lands on the Radix Root, not this button. */}
+                        <SelectTrigger
+                            size="sm"
+                            className="w-full"
+                            aria-label={t("entityUi.feedbackConfig.responseFormat")}
+                        >
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {RESPONSE_FORMAT_OPTIONS.map((o) => (
+                                <SelectItem key={o.value} value={o.value}>
+                                    {t(o.label)}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </Field>
             </div>
 
             {/* Boolean info */}
             {responseFormat === "boolean" && (
                 <Alert
-                    title="The evaluator will provide a true (1) or false (0) response based on the feedback criteria."
+                    message={t("entityUi.feedbackConfig.booleanInfo")}
                     type="info"
                     showIcon
                     className="mb-4"
@@ -540,28 +577,28 @@ export const FeedbackConfigurationControl = memo(function FeedbackConfigurationC
             {/* Continuous fields */}
             {responseFormat === "continuous" && (
                 <div className="mb-4 flex flex-col gap-3">
-                    <LabeledField
-                        label="Minimum"
-                        description="The minimum value for the numeric score range"
+                    <Field
+                        label={t("entityUi.feedbackConfig.minimum")}
+                        tooltip={t("entityUi.feedbackConfig.minimumTooltip")}
                     >
                         <InputNumber
-                            style={{width: "100%"}}
+                            className="w-full"
                             value={minimum}
                             onChange={handleMinimumChange}
                             disabled={disabled}
                         />
-                    </LabeledField>
-                    <LabeledField
-                        label="Maximum"
-                        description="The maximum value for the numeric score range"
+                    </Field>
+                    <Field
+                        label={t("entityUi.feedbackConfig.maximum")}
+                        tooltip={t("entityUi.feedbackConfig.maximumTooltip")}
                     >
                         <InputNumber
-                            style={{width: "100%"}}
+                            className="w-full"
                             value={maximum}
                             onChange={handleMaximumChange}
                             disabled={disabled}
                         />
-                    </LabeledField>
+                    </Field>
                 </div>
             )}
 
@@ -570,39 +607,51 @@ export const FeedbackConfigurationControl = memo(function FeedbackConfigurationC
                 <div className="mb-4">
                     <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-1">
-                            <Typography.Text className="font-medium text-xs">
-                                Categories
-                            </Typography.Text>
-                            <Tooltip title="Define the possible category values for the evaluation">
-                                <Info
-                                    size={12}
-                                    className="text-gray-400 cursor-help"
-                                    aria-hidden="true"
-                                />
-                            </Tooltip>
+                            <span className="text-label font-medium">
+                                {t("entityUi.feedbackConfig.categories")}
+                            </span>
+                            <TooltipProvider>
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <Info
+                                            size={12}
+                                            className="cursor-help text-muted-foreground"
+                                        />
+                                    </TooltipTrigger>
+                                    <TooltipContent>
+                                        {t("entityUi.feedbackConfig.categoriesTooltip")}
+                                    </TooltipContent>
+                                </Tooltip>
+                            </TooltipProvider>
                         </div>
                         <Button
-                            size="small"
-                            type="dashed"
-                            icon={<Plus size={14} />}
+                            size="sm"
+                            variant="outline"
                             onClick={addCategory}
                             disabled={disabled}
                         >
-                            Add
+                            <Plus size={14} />
+                            {t("entityUi.feedbackConfig.add")}
                         </Button>
                     </div>
                     <div className="flex flex-col gap-2">
                         {categories.map((cat, index) => (
                             <div key={index} className="flex gap-2 items-start">
                                 <Input
-                                    placeholder="Name"
+                                    placeholder={t("entityUi.feedbackConfig.name")}
+                                    aria-label={t("entityUi.feedbackConfig.categoryName", {
+                                        number: index + 1,
+                                    })}
                                     value={cat.name}
                                     onChange={(e) => updateCategory(index, "name", e.target.value)}
                                     disabled={disabled}
                                     className="flex-1"
                                 />
                                 <Input
-                                    placeholder="Description"
+                                    placeholder={t("entityUi.feedbackConfig.description")}
+                                    aria-label={t("entityUi.feedbackConfig.categoryDescription", {
+                                        number: index + 1,
+                                    })}
                                     value={cat.description}
                                     onChange={(e) =>
                                         updateCategory(index, "description", e.target.value)
@@ -611,12 +660,16 @@ export const FeedbackConfigurationControl = memo(function FeedbackConfigurationC
                                     className="flex-[2]"
                                 />
                                 <Button
-                                    type="text"
-                                    danger
-                                    icon={<Trash size={14} />}
+                                    variant="destructive-ghost"
+                                    size="icon"
+                                    aria-label={t("entityUi.feedbackConfig.removeCategory", {
+                                        number: index + 1,
+                                    })}
                                     onClick={() => removeCategory(index)}
                                     disabled={disabled || categories.length <= 1}
-                                />
+                                >
+                                    <Trash size={14} />
+                                </Button>
                             </div>
                         ))}
                     </div>
@@ -626,23 +679,29 @@ export const FeedbackConfigurationControl = memo(function FeedbackConfigurationC
             {/* Include reasoning */}
             <div className="flex items-center justify-between gap-3 mb-4">
                 <div className="flex items-center gap-1">
-                    <Typography.Text className="font-medium text-xs">
-                        Include reasoning
-                    </Typography.Text>
-                    <Tooltip title="When enabled, the evaluator will also provide a comment explaining the score">
-                        <Info size={12} className="text-gray-400 cursor-help" aria-hidden="true" />
-                    </Tooltip>
+                    <span className="text-label font-medium" id={reasoningLabelId}>
+                        {t("entityUi.feedbackConfig.includeReasoning")}
+                    </span>
+                    <TooltipProvider>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Info size={12} className="cursor-help text-muted-foreground" />
+                            </TooltipTrigger>
+                            <TooltipContent>
+                                {t("entityUi.feedbackConfig.includeReasoningTooltip")}
+                            </TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
                 </div>
                 <Switch
                     checked={includeReasoning}
-                    onChange={(checked) => handleIncludeReasoningChange(checked)}
+                    onCheckedChange={(checked) => handleIncludeReasoningChange(checked)}
                     disabled={disabled}
-                    size="small"
+                    size="sm"
+                    aria-labelledby={reasoningLabelId}
                     className="flex-shrink-0"
                 />
             </div>
-
-            {contextHolder}
         </div>
     )
 })

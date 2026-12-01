@@ -23,7 +23,7 @@ import {
   type FetchedAttachment,
 } from "../../sessions/attachments.ts";
 import { attachmentDeliveryUnsupportedMessage } from "./capabilities.ts";
-import type { RunPlan } from "./run-plan.ts";
+import type { RunPlan, RunPlanWorkspace } from "./run-plan.ts";
 import { COLD_FRAME_USER_LABEL } from "./transcript.ts";
 
 export type AttachmentDeliveryOutcome =
@@ -72,7 +72,14 @@ export type AcpPromptBlock =
   | { type: "image"; data: string; mimeType: string }
   | { type: "text"; text: string };
 
+/** The filesystem the model's tools see, when it differs from the harness host. */
+export interface AttachmentFiles {
+  exists(path: AttachmentPath): Promise<boolean>;
+  materialize(path: AttachmentPath, bytes: Uint8Array): Promise<"written" | "exists">;
+}
+
 export interface AttachmentSandbox {
+  attachmentFiles?: AttachmentFiles;
   statFs?: (query: { path: string }) => Promise<unknown>;
   mkdirFs?: (query: { path: string }) => Promise<unknown>;
   writeFsFile?: (query: { path: string }, body: Uint8Array) => Promise<unknown>;
@@ -83,8 +90,10 @@ export interface AttachmentSandbox {
   }) => Promise<{ exitCode?: number } | undefined>;
 }
 
-type MaterializePlan = Pick<RunPlan, "cwd" | "isDaytona">;
-type DeliveryPlan = Pick<RunPlan, "cwd" | "isDaytona" | "acpAgent" | "harness">;
+type MaterializePlan = Pick<RunPlan, "isDaytona"> & {
+  workspace: Pick<RunPlanWorkspace, "cwd">;
+};
+type DeliveryPlan = MaterializePlan & Pick<RunPlan, "acpAgent" | "harness">;
 type Auth = () => string;
 type Log = (message: string) => void;
 
@@ -102,7 +111,7 @@ export const CODEX_INLINE_BASE64_MAX_BYTES = 10 * 1024 * 1024;
 const DEFAULT_RESTORE_CONCURRENCY = 4;
 const DEFAULT_RESTORE_TIMEOUT_MS = 15_000;
 
-// Adapter fidelity at the pinned versions: claude-agent-acp 0.58.1, codex-acp 1.1.7, and
+// Adapter fidelity at the pinned versions: claude-agent-acp 0.70.0, codex-acp 1.7.0, and
 // pi-acp 0.0.29.
 const ADAPTER_NATIVE_SUPPORT = {
   claude: { image: true, audio: false, document: false },
@@ -398,7 +407,8 @@ export async function materializeWorkingCopy(
   ref: AttachmentRef,
   bytes: Uint8Array,
 ): Promise<"written" | "exists"> {
-  const path = attachmentWorkingPath(plan.cwd, ref);
+  const path = attachmentWorkingPath(plan.workspace.cwd, ref);
+  if (sandbox.attachmentFiles) return sandbox.attachmentFiles.materialize(path, bytes);
   return plan.isDaytona
     ? daytonaMaterialize(sandbox, path, bytes)
     : localMaterialize(path, bytes);
@@ -637,7 +647,8 @@ async function workingCopyExists(
   plan: MaterializePlan,
   ref: AttachmentRef,
 ): Promise<boolean> {
-  const path = attachmentWorkingPath(plan.cwd, ref);
+  const path = attachmentWorkingPath(plan.workspace.cwd, ref);
+  if (sandbox.attachmentFiles) return sandbox.attachmentFiles.exists(path);
   if (plan.isDaytona) {
     if (typeof sandbox.statFs !== "function") return false;
     await rejectDaytonaSymlinks(sandbox, [
@@ -839,7 +850,7 @@ export async function resolveCurrentTurnAttachments(input: {
     const authoritative = verifiedRef(ref, fetched);
     let path: AttachmentPath;
     try {
-      path = attachmentWorkingPath(input.plan.cwd, authoritative);
+      path = attachmentWorkingPath(input.plan.workspace.cwd, authoritative);
       await materializeWorkingCopy(
         input.sandbox,
         input.plan,

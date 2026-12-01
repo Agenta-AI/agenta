@@ -12,10 +12,11 @@
 
 import {memo, useCallback, useMemo} from "react"
 
+import {ChatMessageList} from "@agenta/editor/chat-message"
 import type {SchemaProperty} from "@agenta/entities/shared"
+import {useT} from "@agenta/i18n"
+import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
 import type {SimpleChatMessage} from "@agenta/shared/types"
-import {ChatMessageList} from "@agenta/ui/chat-message"
-import {Typography} from "antd"
 import clsx from "clsx"
 
 export interface MessagesSchemaControlProps {
@@ -160,6 +161,7 @@ export const MessagesSchemaControl = memo(function MessagesSchemaControl({
     showControls = true,
     allowFileUpload = false,
 }: MessagesSchemaControlProps) {
+    const t = useT(schemaControlsCatalog)
     // Normalize messages to SimpleChatMessage format
     const normalizedMessages = useMemo(() => normalizeMessages(value), [value])
 
@@ -175,31 +177,25 @@ export const MessagesSchemaControl = memo(function MessagesSchemaControl({
     if (disabled && (!value || (Array.isArray(value) && value.length === 0))) {
         return (
             <div className={clsx("flex flex-col gap-1", className)}>
-                {label && (
-                    <Typography.Text className="text-sm font-medium">{label}</Typography.Text>
-                )}
-                <Typography.Text type="secondary" className="text-xs">
-                    No messages
-                </Typography.Text>
+                {label && <span className="text-label font-medium text-foreground">{label}</span>}
+                <span className="text-meta text-muted-foreground">
+                    {t("entityUi.schemaControls.noMessages")}
+                </span>
             </div>
         )
     }
 
     return (
         <div className={clsx("flex flex-col gap-2", className)}>
-            {label && <Typography.Text className="text-sm font-medium">{label}</Typography.Text>}
-            {description && (
-                <Typography.Text type="secondary" className="text-xs">
-                    {description}
-                </Typography.Text>
-            )}
+            {label && <span className="text-label font-medium text-foreground">{label}</span>}
+            {description && <span className="text-meta text-muted-foreground">{description}</span>}
             <ChatMessageList
                 messages={normalizedMessages}
                 onChange={handleChange}
                 disabled={disabled}
                 showControls={showControls}
                 allowFileUpload={allowFileUpload}
-                placeholder="Enter message..."
+                placeholder={t("entityUi.schemaControls.enterMessage")}
                 enableTokens={true}
                 templateFormat="curly"
                 defaultMinimized={disabled}

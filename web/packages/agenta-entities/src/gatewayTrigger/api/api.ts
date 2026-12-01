@@ -11,6 +11,7 @@
  * gatewayTool so the two lists stay byte-compatible.
  */
 
+import {getTriggersClient} from "@agenta/sdk/resources"
 import {lowPriorityWhenCached} from "@agenta/shared/api"
 
 import {safeParseWithLogging} from "../../shared"
@@ -40,6 +41,7 @@ import {
     type TriggerConnectionsResponse,
     type TriggerDeliveriesResponse,
     type TriggerDeliveryQuery,
+    type TriggerDeliveryWindowing,
     type TriggerDeliveryResponse,
     type TriggerScheduleCreate,
     type TriggerScheduleEdit,
@@ -538,10 +540,11 @@ export const stopTriggerSchedule = async (scheduleId: string): Promise<TriggerSc
 
 export const queryTriggerDeliveries = async (
     delivery?: TriggerDeliveryQuery,
+    windowing?: TriggerDeliveryWindowing,
 ): Promise<TriggerDeliveriesResponse> => {
     const {data} = await axios.post(
         `${triggersBaseUrl()}/deliveries/query`,
-        {delivery: delivery ?? null},
+        {delivery: delivery ?? null, ...(windowing ? {windowing} : {})},
         projectScopedParams(),
     )
     return (
@@ -552,12 +555,18 @@ export const queryTriggerDeliveries = async (
     )
 }
 
-export const fetchTriggerDelivery = async (
-    deliveryId: string,
-): Promise<TriggerDeliveryResponse> => {
-    const {data} = await axios.get(
-        `${triggersBaseUrl()}/deliveries/${deliveryId}`,
-        projectScopedParams(),
+export const fetchTriggerDelivery = async ({
+    projectId,
+    deliveryId,
+}: {
+    projectId: string
+    deliveryId: string
+}): Promise<TriggerDeliveryResponse> => {
+    if (!projectId || !deliveryId) return {count: 0, delivery: null}
+
+    const data = await getTriggersClient().fetchTriggerDelivery(
+        {delivery_id: deliveryId},
+        {queryParams: {project_id: projectId}},
     )
     return (
         safeParseWithLogging(triggerDeliveryResponseSchema, data, "[fetchTriggerDelivery]") ?? {

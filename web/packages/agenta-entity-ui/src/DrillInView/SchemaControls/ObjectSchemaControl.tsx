@@ -13,12 +13,13 @@
  * - Recursive rendering of nested objects
  */
 
-import {memo, useMemo, useState} from "react"
+import {memo, useMemo} from "react"
 
+import {formatLabel} from "@agenta/editor/drill-in"
 import type {SchemaProperty} from "@agenta/entities/shared"
-import {formatLabel} from "@agenta/ui/drill-in"
-import {CaretDown, CaretRight} from "@phosphor-icons/react"
-import {Button, Tooltip, Typography} from "antd"
+import {useT} from "@agenta/i18n"
+import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
+import {Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
 import clsx from "clsx"
 
 // Forward declaration - actual component imported to avoid circular deps
@@ -45,8 +46,6 @@ export interface ObjectSchemaControlProps {
     path?: string[]
     /** Whether to show header with label (default: true) */
     showHeader?: boolean
-    /** Whether object is initially collapsed (default: false) */
-    defaultCollapsed?: boolean
     /** Callback to update a specific property within the object */
     onPropertyChange?: (propertyPath: string[], value: unknown) => void
     /** SchemaPropertyRenderer component (passed to avoid circular imports) */
@@ -107,6 +106,7 @@ export const ObjectSchemaControl = memo(function ObjectSchemaControl({
     onPropertyChange,
     SchemaPropertyRenderer,
 }: ObjectSchemaControlProps) {
+    const t = useT(schemaControlsCatalog)
     // Get description from schema or prop
     const tooltipText = description ?? (schema?.description as string | undefined) ?? ""
 
@@ -147,11 +147,11 @@ export const ObjectSchemaControl = memo(function ObjectSchemaControl({
         return (
             <div className={clsx("flex flex-col gap-1", className)}>
                 {showHeader && (
-                    <Typography.Text className="text-sm font-medium">{label}</Typography.Text>
+                    <span className="text-label font-medium text-foreground">{label}</span>
                 )}
-                <Typography.Text type="secondary" className="text-xs">
-                    No properties defined
-                </Typography.Text>
+                <span className="text-meta text-muted-foreground">
+                    {t("entityUi.schemaControls.noProperties")}
+                </span>
             </div>
         )
     }
@@ -161,13 +161,13 @@ export const ObjectSchemaControl = memo(function ObjectSchemaControl({
         return (
             <div className={clsx("flex flex-col gap-2", className)}>
                 {showHeader && (
-                    <Typography.Text className="text-sm font-medium">{label}</Typography.Text>
+                    <span className="text-label font-medium text-foreground">{label}</span>
                 )}
-                <div className="bg-gray-50 p-3 rounded-md border border-gray-200">
-                    <Typography.Text type="secondary" className="text-xs">
-                        Tool Configuration (JSON Editor)
-                    </Typography.Text>
-                    <pre className="text-xs mt-2 overflow-auto max-h-[200px]">
+                <div className="bg-muted p-3 rounded-md border border-border">
+                    <span className="text-meta text-muted-foreground">
+                        {t("entityUi.schemaControls.toolConfigurationJson")}
+                    </span>
+                    <pre className="text-meta mt-2 overflow-auto max-h-50">
                         {JSON.stringify(value, null, 2)}
                     </pre>
                 </div>
@@ -180,9 +180,9 @@ export const ObjectSchemaControl = memo(function ObjectSchemaControl({
         return (
             <div className={clsx("flex flex-col gap-2", className)}>
                 {showHeader && (
-                    <Typography.Text className="text-sm font-medium">{label}</Typography.Text>
+                    <span className="text-label font-medium text-foreground">{label}</span>
                 )}
-                <pre className="text-xs bg-gray-50 p-2 rounded overflow-auto max-h-[200px]">
+                <pre className="text-meta bg-muted p-2 rounded overflow-auto max-h-50">
                     {JSON.stringify(value, null, 2)}
                 </pre>
             </div>
@@ -219,16 +219,19 @@ export const ObjectSchemaControl = memo(function ObjectSchemaControl({
     if (showHeader) {
         const headerContent = (
             <div className="flex items-center gap-2 mb-2">
-                <Typography.Text className="text-sm font-medium">{label}</Typography.Text>
+                <span className="text-label font-medium text-foreground">{label}</span>
             </div>
         )
 
         return (
             <div className={clsx("flex flex-col", className)}>
                 {withTooltip && tooltipText ? (
-                    <Tooltip title={tooltipText} placement="right">
-                        {headerContent}
-                    </Tooltip>
+                    <TooltipProvider>
+                        <Tooltip>
+                            <TooltipTrigger asChild>{headerContent}</TooltipTrigger>
+                            <TooltipContent side="right">{tooltipText}</TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
                 ) : (
                     headerContent
                 )}
@@ -238,63 +241,4 @@ export const ObjectSchemaControl = memo(function ObjectSchemaControl({
     }
 
     return <div className={className}>{content}</div>
-})
-
-/**
- * Collapsible variant of ObjectSchemaControl
- * Used when objects are displayed in a list and should be collapsible
- */
-export const CollapsibleObjectControl = memo(function CollapsibleObjectControl({
-    schema,
-    label,
-    value,
-    onChange,
-    description,
-    withTooltip = true,
-    disabled = false,
-    className,
-    path = [],
-    defaultCollapsed = true,
-    onPropertyChange,
-    SchemaPropertyRenderer,
-}: ObjectSchemaControlProps) {
-    const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed)
-
-    const tooltipText = description ?? (schema?.description as string | undefined) ?? ""
-
-    return (
-        <div className={clsx("flex flex-col gap-2", className)}>
-            <Tooltip
-                title={tooltipText}
-                placement="right"
-                open={withTooltip && tooltipText ? undefined : false}
-            >
-                <Button
-                    type="text"
-                    className="flex items-center gap-1.5 px-0 h-auto"
-                    onClick={() => setIsCollapsed(!isCollapsed)}
-                >
-                    <span className="text-[var(--ag-rgba-051729-45)] flex items-center">
-                        {isCollapsed ? <CaretRight size={14} /> : <CaretDown size={14} />}
-                    </span>
-                    <Typography.Text className="text-sm font-medium">{label}</Typography.Text>
-                </Button>
-            </Tooltip>
-
-            {!isCollapsed && (
-                <ObjectSchemaControl
-                    schema={schema}
-                    label=""
-                    value={value}
-                    onChange={onChange}
-                    disabled={disabled}
-                    withTooltip={withTooltip}
-                    path={path}
-                    showHeader={false}
-                    onPropertyChange={onPropertyChange}
-                    SchemaPropertyRenderer={SchemaPropertyRenderer}
-                />
-            )}
-        </div>
-    )
 })

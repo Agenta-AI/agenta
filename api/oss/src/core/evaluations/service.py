@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from genson import SchemaBuilder
 
+from oss.src.core.access.dtos import PrincipalRef
 from oss.src.utils.logging import get_module_logger
 
 from oss.src.core.shared.dtos import Reference, Windowing, Tags, Meta
@@ -81,10 +82,12 @@ from oss.src.core.evaluations.types import EvaluationClosedConflict
 from oss.src.core.tracing.dtos import (
     TracingQuery,
     Filtering,
+    FilteringException,
     Condition,
     ListOperator,
     MetricSpec,
     MetricType,
+    ScoreMetricSpec,
 )
 from oss.src.core.tracing.service import TracingService
 
@@ -114,6 +117,12 @@ from oss.src.core.evaluations.runtime.runner import TaskiqEvaluationTaskRunner
 from oss.src.core.evaluations.runtime.types import RunSlice
 from oss.src.core.evaluations.runtime.operations import SliceOperations
 
+from oss.src.core.access.principals import (
+    access_denied_error,
+    missing_principal_error,
+)
+from oss.src.core.access.types import AccessDenied, MissingPrincipal
+from oss.src.core.evaluations.run_access import require_evaluation_run_access
 
 log = get_module_logger(__name__)
 
@@ -162,6 +171,22 @@ METRICS_STEP_TYPES = {"invocation", "annotation"}
 DEFAULT_REFRESH_INTERVAL = 1  # minute(s)
 
 
+def _metric_spec(metric: Dict[str, Any]) -> MetricSpec:
+    """A continuous evaluator score gets the fixed-range bin rule; the rest do not."""
+    path = metric.get("path") or "*"
+    if (
+        metric.get("score")
+        and metric.get("type") == MetricType.NUMERIC_CONTINUOUS.value
+    ):
+        return ScoreMetricSpec(
+            type=MetricType.NUMERIC_CONTINUOUS,
+            path=path,
+            declared_min=metric.get("minimum"),
+            declared_max=metric.get("maximum"),
+        )
+    return MetricSpec(type=MetricType(metric.get("type")), path=path)
+
+
 def _first_reference_id(
     references: dict[str, Reference],
     *keys: str,
@@ -198,6 +223,26 @@ def _is_invocation_query(data: Any) -> bool:
             return True
 
     return False
+
+
+def _is_human_run(run: EvaluationRun) -> bool:
+    """A run is human when it has a human annotation step, unless it also has
+    an invocation step whose origin is not human and at least one annotation
+    step whose origin is not human. Such a run calls an application and scores
+    it with machine evaluators, so it is automatic and gets no default queue,
+    even after a person adds a human evaluator. A run without an invocation
+    step, or with only human evaluators, stays human."""
+    if not (run.flags and run.flags.has_human):
+        return False
+
+    steps = (run.data.steps if run.data else None) or []
+    has_machine_invocation = any(
+        step.type == "invocation" and step.origin != "human" for step in steps
+    )
+    has_machine_annotation = any(
+        step.type == "annotation" and step.origin != "human" for step in steps
+    )
+    return not (has_machine_invocation and has_machine_annotation)
 
 
 class EvaluationsService:
@@ -290,7 +335,7 @@ class EvaluationsService:
                     run=run,
                 ):
                     log.warning(
-                        "[LIVE] Closing invalid live run (null data or non-invocation trace_type).",
+                        "[LIVE] Closing invalid live run (null data, non-invocation trace_type, or a filter that cannot be applied).",
                         project_id=project_id,
                         run_id=run.id,
                     )
@@ -298,6 +343,39 @@ class EvaluationsService:
                         project_id=project_id,
                         user_id=user_id,
                         run=run,
+                    )
+                    continue
+
+                # Each tick rechecks the run's principal. A run without one, or whose
+                # principal lost access, is closed: it never runs again.
+                try:
+                    await require_evaluation_run_access(project_id=project_id, run=run)
+                except (MissingPrincipal, AccessDenied) as refusal:
+                    log.info(
+                        "[LIVE] Closing live run: access refused.",
+                        project_id=project_id,
+                        run_id=run.id,
+                        code=(
+                            "missing_principal"
+                            if isinstance(refusal, MissingPrincipal)
+                            else "access_denied"
+                        ),
+                    )
+                    await self._close_live_run(
+                        project_id=project_id,
+                        user_id=user_id,
+                        run=run,
+                        refusal=(
+                            missing_principal_error(
+                                next_step="Start the evaluation again."
+                            )
+                            if isinstance(refusal, MissingPrincipal)
+                            else access_denied_error(
+                                decision=refusal.decision,
+                                principal_kind=run.principal.kind,
+                                project_id=project_id,
+                            )
+                        ),
                     )
                     continue
 
@@ -341,7 +419,8 @@ class EvaluationsService:
         project_id: UUID,
         run: EvaluationRun,
     ) -> bool:
-        """Every query step must reference a revision with data targeting invocation traces."""
+        """Every query step must reference a revision with data targeting invocation
+        traces and a filter that the tracing query can apply."""
         if not run.data or not run.data.steps:
             return False
 
@@ -367,6 +446,18 @@ class EvaluationsService:
             if not _is_invocation_query(query_revision.data):
                 return False
 
+            try:
+                QueriesService.validate_query_revision_filtering(query_revision.data)
+            except FilteringException as e:
+                log.warning(
+                    "[LIVE] Live query filter cannot be applied.",
+                    project_id=project_id,
+                    run_id=run.id,
+                    query_revision_id=query_revision_id,
+                    error=str(e),
+                )
+                return False
+
         return True
 
     async def _close_live_run(
@@ -375,10 +466,20 @@ class EvaluationsService:
         project_id: UUID,
         user_id: UUID,
         run: EvaluationRun,
+        refusal: Optional[Any] = None,  # an AgentError
     ) -> None:
+        """Close a live run. A run closed because its principal may no longer run it
+        (`refusal`) also ends FAILURE, with the refusal in `meta.closed_reason`."""
+
         flags = run.flags.model_copy() if run.flags else EvaluationRunFlags()
         flags.is_active = False
         flags.is_closed = True
+        meta = run.meta
+        if refusal is not None:
+            meta = {
+                **(dict(run.meta) if run.meta else {}),
+                "closed_reason": refusal.model_dump(exclude_none=True),
+            }
 
         await self.edit_run(
             project_id=project_id,
@@ -392,9 +493,9 @@ class EvaluationsService:
                 #
                 flags=flags,
                 tags=run.tags,
-                meta=run.meta,
+                meta=meta,
                 #
-                status=run.status,
+                status=EvaluationStatus.FAILURE if refusal is not None else run.status,
                 #
                 data=run.data,
             ),
@@ -440,8 +541,8 @@ class EvaluationsService:
         if not run.id:
             return run
 
-        has_human = bool(run.flags and run.flags.has_human)
-        should_exist = EVALUATIONS_DEFAULT_QUEUES_FOR_ALL_RUNS or has_human
+        is_human_run = _is_human_run(run)
+        should_exist = EVALUATIONS_DEFAULT_QUEUES_FOR_ALL_RUNS or is_human_run
         default_queue = await self.fetch_default_queue(
             project_id=project_id,
             run_id=run.id,
@@ -477,7 +578,9 @@ class EvaluationsService:
             )
 
         is_queue = bool(
-            has_human and default_queue is not None and default_queue.deleted_at is None
+            is_human_run
+            and default_queue is not None
+            and default_queue.deleted_at is None
         )
         if run.flags and run.flags.is_queue == is_queue:
             return run
@@ -573,7 +676,7 @@ class EvaluationsService:
         Steps:
           1. prune run cells (and input-only scenarios + their metrics) for
              any step that existed before but is gone from the current graph,
-             per `docs/designs/unified-eval-loops/step-removal-semantics.md`.
+             per `docs/design/unified-eval-loops/step-removal-semantics.md`.
           2. reconcile the default queue + `is_queue` from the current graph.
         """
         await self._prune_removed_steps(
@@ -670,7 +773,9 @@ class EvaluationsService:
         user_id: UUID,
         #
         run: EvaluationRunCreate,
+        principal: PrincipalRef,
     ) -> Optional[EvaluationRun]:
+        """`principal` is the caller: the run executes as it."""
         run.version = CURRENT_VERSION
 
         created_run = await self.evaluations_dao.create_run(
@@ -678,6 +783,7 @@ class EvaluationsService:
             user_id=user_id,
             #
             run=run,
+            principal=principal,
         )
         if created_run:
             # Create is edit from an empty graph: no prior steps to prune.
@@ -696,6 +802,7 @@ class EvaluationsService:
         user_id: UUID,
         #
         runs: List[EvaluationRunCreate],
+        principal: PrincipalRef,
     ) -> List[EvaluationRun]:
         for run in runs:
             run.version = CURRENT_VERSION
@@ -705,6 +812,7 @@ class EvaluationsService:
             user_id=user_id,
             #
             runs=runs,
+            principal=principal,
         )
         return [
             await self._reconcile_run(
@@ -715,6 +823,26 @@ class EvaluationsService:
             )
             for created_run in created_runs
         ]
+
+    async def set_run_principal(
+        self,
+        *,
+        project_id: UUID,
+        run_id: UUID,
+        principal: PrincipalRef,
+        user_id: Optional[UUID] = None,
+        open_only: bool = False,
+    ) -> bool:
+        """An explicit start or rerun, or a step save that changes no step: the run
+        executes as the caller from now on. With `open_only`, a closed run is left as
+        it is. Returns whether the run changed."""
+        return await self.evaluations_dao.set_run_principal(
+            project_id=project_id,
+            run_id=run_id,
+            principal=principal,
+            user_id=user_id,
+            open_only=open_only,
+        )
 
     async def fetch_run(
         self,
@@ -749,6 +877,7 @@ class EvaluationsService:
         user_id: UUID,
         #
         run: EvaluationRunEdit,
+        principal: Optional[PrincipalRef] = None,
     ) -> Optional[EvaluationRun]:
         run.version = CURRENT_VERSION
 
@@ -762,6 +891,7 @@ class EvaluationsService:
             user_id=user_id,
             #
             run=run,
+            **({"principal": principal} if principal is not None else {}),
         )
         if edited_run:
             edited_run = await self._reconcile_run(
@@ -779,7 +909,10 @@ class EvaluationsService:
         user_id: UUID,
         #
         runs: List[EvaluationRunEdit],
+        principal: PrincipalRef,
     ) -> List[EvaluationRun]:
+        """The editor (`principal`) becomes each run's executing principal in the same
+        write."""
         for run in runs:
             run.version = CURRENT_VERSION
 
@@ -796,6 +929,7 @@ class EvaluationsService:
             user_id=user_id,
             #
             runs=runs,
+            principal=principal,
         )
         return [
             await self._reconcile_run(
@@ -1363,7 +1497,7 @@ class EvaluationsService:
             step.key: step.type for step in refreshable_steps
         }
 
-        steps_metrics_keys: Dict[str, List[Dict[str, str]]] = {
+        steps_metrics_keys: Dict[str, List[Dict[str, Any]]] = {
             step_key: [] for step_key in step_types_by_key
         }
 
@@ -1428,7 +1562,7 @@ class EvaluationsService:
 
         # Resolved metric keys per step (declared schema, else trace-inferred);
         # become the run's `mappings`. Rewrite only when something was inferred.
-        metrics_keys_by_step: Dict[str, List[Dict[str, str]]] = {}
+        metrics_keys_by_step: Dict[str, List[Dict[str, Any]]] = {}
         # Trace-inferred outputs schema per step, persisted onto the run step so
         # the UI can type filter columns for schema-less evaluators.
         inferred_schemas_by_step: Dict[str, Dict[str, Any]] = {}
@@ -1498,11 +1632,16 @@ class EvaluationsService:
                 if metrics_keys:
                     metrics_keys_by_step[step.key] = metrics_keys
 
+                # Evaluator outputs are scores and carry the declared range (or
+                # None); DEFAULT_METRICS (cost, duration, tokens, errors) are not.
                 steps_metrics_keys[step.key] += [
                     {
                         "path": "attributes.ag.data.outputs."
                         + metric_key.get("path", ""),
                         "type": metric_key.get("type", ""),
+                        "score": True,
+                        "minimum": metric_key.get("minimum"),
+                        "maximum": metric_key.get("maximum"),
                     }
                     for metric_key in metrics_keys
                 ]
@@ -1562,13 +1701,7 @@ class EvaluationsService:
                     ),
                 )
 
-                specs = [
-                    MetricSpec(
-                        type=MetricType(metric.get("type")),
-                        path=metric.get("path") or "*",
-                    )
-                    for metric in step_metrics_keys
-                ]
+                specs = [_metric_spec(metric) for metric in step_metrics_keys]
 
                 # log.info(f"[METRICS] Step '{step_key}': {len(specs)} metric specs")
                 steps_specs[step_key] = specs
@@ -1712,7 +1845,7 @@ class EvaluationsService:
         project_id: UUID,
         user_id: UUID,
         run: EvaluationRun,
-        inferred_metrics_keys_by_step: Dict[str, List[Dict[str, str]]],
+        inferred_metrics_keys_by_step: Dict[str, List[Dict[str, Any]]],
         inferred_schemas_by_step: Optional[Dict[str, Dict[str, Any]]] = None,
     ) -> None:
         existing_mappings = list(run.data.mappings or [])
@@ -2003,8 +2136,7 @@ class EvaluationsService:
         run = await self.fetch_run(project_id=project_id, run_id=queue.run_id)
         if not run:
             return
-        has_human = bool(run.flags and run.flags.has_human)
-        is_queue = bool(has_human and queue.deleted_at is None)
+        is_queue = bool(_is_human_run(run) and queue.deleted_at is None)
         if run.flags and run.flags.is_queue == is_queue:
             return
         flags = run.flags.model_copy() if run.flags else EvaluationRunFlags()
@@ -2269,6 +2401,7 @@ class SimpleEvaluationsService:
         user_id: UUID,
         #
         evaluation: SimpleEvaluationCreate,
+        principal: PrincipalRef,
     ) -> Optional[SimpleEvaluation]:
         evaluation.flags = evaluation.flags or SimpleEvaluationFlags(
             is_closed=False,
@@ -2344,6 +2477,7 @@ class SimpleEvaluationsService:
                 user_id=user_id,
                 #
                 run=run_create,
+                principal=principal,
             )
 
             if not run or not run.id:
@@ -2400,7 +2534,10 @@ class SimpleEvaluationsService:
         user_id: UUID,
         #
         evaluation: SimpleEvaluationEdit,
+        principal: PrincipalRef,
     ) -> Optional[SimpleEvaluation]:
+        """The editor (`principal`) becomes the run's executing principal in the
+        same write; the restart of an active run keeps it."""
         evaluation.flags = evaluation.flags or SimpleEvaluationFlags(
             is_closed=False,
             is_live=False,
@@ -2519,6 +2656,7 @@ class SimpleEvaluationsService:
                 user_id=user_id,
                 #
                 run=run_edit,
+                principal=principal,
             )
 
             if not run:
@@ -2637,7 +2775,10 @@ class SimpleEvaluationsService:
         evaluation_id: UUID,
         #
         just_created: Optional[bool] = None,
+        principal: Optional[PrincipalRef] = None,
     ) -> Optional[SimpleEvaluation]:
+        """`principal` is set by an explicit start (the route passes the caller); an
+        edit's internal restart passes None, which keeps the stored principal."""
         try:
             _evaluation = await self.fetch(
                 project_id=project_id,
@@ -2654,6 +2795,19 @@ class SimpleEvaluationsService:
             if not _evaluation.data:
                 _evaluation.data = SimpleEvaluationData()
 
+            # An explicit start sets the principal in the activation UPDATE below. A
+            # start that activates nothing (a live run without query steps) sets it
+            # with its own UPDATE.
+            if principal is not None and not (
+                not _evaluation.flags.is_live or _evaluation.data.query_steps
+            ):
+                await self.evaluations_service.set_run_principal(
+                    project_id=project_id,
+                    run_id=evaluation_id,
+                    principal=principal,
+                    user_id=user_id,
+                )
+
             if _evaluation.flags.is_live and _evaluation.data.query_steps:
                 run = await self._activate_evaluation_run(
                     project_id=project_id,
@@ -2662,6 +2816,7 @@ class SimpleEvaluationsService:
                     run_id=_evaluation.id,
                     #
                     just_created=just_created,
+                    principal=principal,
                 )
 
                 if not run or not run.id:
@@ -2680,6 +2835,7 @@ class SimpleEvaluationsService:
                     run_id=_evaluation.id,
                     #
                     just_created=just_created,
+                    principal=principal,
                 )
 
                 if not run or not run.id:
@@ -2905,7 +3061,10 @@ class SimpleEvaluationsService:
         step_keys: Optional[List[str]] = None,
         repeat_idxs: Optional[List[int]] = None,
         overwrite: bool = False,
+        principal: PrincipalRef,
     ) -> bool:
+        """An explicit rerun: the run executes as `principal` (the caller) from now
+        on."""
         if self.evaluations_task_runner is None:
             log.warning(
                 "[EVAL] Taskiq client missing; cannot dispatch run slice",
@@ -2949,6 +3108,8 @@ class SimpleEvaluationsService:
                 #
                 data=run.data,
             ),
+            # The rerun's principal, in this same UPDATE.
+            principal=principal,
         )
 
         # Mirror the re-activation at the scenario level so per-scenario status indicators
@@ -3118,11 +3279,14 @@ class SimpleEvaluationsService:
         #
         run: EvaluationRun,
         new_data: EvaluationRunData,
+        principal: PrincipalRef,
     ) -> Optional[EvaluationRun]:
-        """Persist a new `data` payload for `run`, preserving every other field."""
+        """Persist a new `data` payload for `run`, preserving every other field. The
+        editor (`principal`) becomes the run's executing principal in the same write."""
         return await self.evaluations_service.edit_run(
             project_id=project_id,
             user_id=user_id,
+            principal=principal,
             run=EvaluationRunEdit(
                 id=run.id,
                 name=run.name,
@@ -3133,6 +3297,31 @@ class SimpleEvaluationsService:
                 flags=run.flags,
                 data=new_data,
             ),
+        )
+
+    async def _set_editor(
+        self,
+        *,
+        project_id: UUID,
+        user_id: UUID,
+        #
+        run: EvaluationRun,
+        principal: PrincipalRef,
+    ) -> EvaluationRun:
+        """A save that changes no step still makes the editor the run's executing
+        principal. Only the principal is written, never the fetched snapshot, so a
+        concurrent save's steps stay. A closed run refuses the save, as an edit does.
+        Returns the run as stored after the write."""
+        if not await self.evaluations_service.set_run_principal(
+            project_id=project_id,
+            run_id=run.id,
+            principal=principal,
+            user_id=user_id,
+            open_only=True,
+        ):
+            raise EvaluationClosedConflict(run_id=run.id)
+        return await self.evaluations_service.fetch_run(
+            project_id=project_id, run_id=run.id
         )
 
     async def add_scenarios(
@@ -3213,6 +3402,7 @@ class SimpleEvaluationsService:
         #
         run_id: UUID,
         steps: List[EvaluationRunDataStep],
+        principal: PrincipalRef,
     ) -> Optional[EvaluationRun]:
         """Append steps to the run (width dimension).
 
@@ -3227,14 +3417,14 @@ class SimpleEvaluationsService:
         )
         if not run or not run.data:
             return None
-        if not steps:
-            return run
 
         existing = list(run.data.steps or [])
         existing_keys = {step.key for step in existing}
         fresh = [step for step in steps if step.key not in existing_keys]
         if not fresh:
-            return run
+            return await self._set_editor(
+                project_id=project_id, user_id=user_id, run=run, principal=principal
+            )
 
         new_data = run.data.model_copy(update={"steps": existing + fresh})
         return await self._edit_run_data(
@@ -3242,6 +3432,7 @@ class SimpleEvaluationsService:
             user_id=user_id,
             run=run,
             new_data=new_data,
+            principal=principal,
         )
 
     async def remove_steps(
@@ -3252,6 +3443,7 @@ class SimpleEvaluationsService:
         #
         run_id: UUID,
         step_keys: List[str],
+        principal: PrincipalRef,
     ) -> Optional[EvaluationRun]:
         """Drop steps from the run by key (width dimension).
 
@@ -3265,13 +3457,13 @@ class SimpleEvaluationsService:
         )
         if not run or not run.data:
             return None
-        if not step_keys:
-            return run
 
         drop = set(step_keys)
         kept = [step for step in (run.data.steps or []) if step.key not in drop]
         if len(kept) == len(run.data.steps or []):
-            return run
+            return await self._set_editor(
+                project_id=project_id, user_id=user_id, run=run, principal=principal
+            )
 
         new_data = run.data.model_copy(update={"steps": kept})
         return await self._edit_run_data(
@@ -3279,6 +3471,7 @@ class SimpleEvaluationsService:
             user_id=user_id,
             run=run,
             new_data=new_data,
+            principal=principal,
         )
 
     async def set_repeats(
@@ -3289,6 +3482,7 @@ class SimpleEvaluationsService:
         #
         run_id: UUID,
         repeats: int,
+        principal: PrincipalRef,
     ) -> Optional[EvaluationRun]:
         """Set the run's repeat (depth) dimension.
 
@@ -3309,6 +3503,7 @@ class SimpleEvaluationsService:
             user_id=user_id,
             run=run,
             new_data=new_data,
+            principal=principal,
         )
 
     async def close(
@@ -4021,6 +4216,7 @@ class SimpleEvaluationsService:
         run_id: UUID,
         #
         just_created: Optional[bool] = None,
+        principal: Optional[PrincipalRef] = None,
     ) -> Optional[EvaluationRun]:
         run = await self.evaluations_service.fetch_run(
             project_id=project_id,
@@ -4060,6 +4256,7 @@ class SimpleEvaluationsService:
                 #
                 data=run.data,
             ),
+            **({"principal": principal} if principal is not None else {}),
         )
 
         return run
@@ -4294,6 +4491,7 @@ class SimpleQueuesService:
         user_id: UUID,
         #
         queue: SimpleQueueCreate,
+        principal: PrincipalRef,
     ) -> Optional[SimpleQueue]:
         if not queue.data:
             return None
@@ -4347,6 +4545,7 @@ class SimpleQueuesService:
         run = await self.evaluations_service.create_run(
             project_id=project_id,
             user_id=user_id,
+            principal=principal,
             #
             run=EvaluationRunCreate(
                 name=queue.name,

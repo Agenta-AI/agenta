@@ -1,7 +1,7 @@
 import {catalogPersister} from "@agenta/shared/api/persist"
 import type {QueryKey} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
-import {atomFamily} from "jotai/utils"
+import {atomFamily} from "jotai-family"
 import {atomWithQuery} from "jotai-tanstack-query"
 
 import {fetchTriggerEvent} from "../api"
@@ -38,5 +38,6 @@ export const useTriggerEvent = (integrationKey: string, eventKey: string) => {
         // gate on actual in-flight fetching to avoid a perpetual spinner.
         isLoading: query.isFetching,
         error: query.error,
+        refetch: query.refetch,
     }
 }

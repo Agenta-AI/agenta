@@ -50,6 +50,67 @@ Harness choice (`pi`, `claude`, or experimental `agenta`) and sandbox (`local` o
 `daytona`, where supported) are per-run config from the Python service, carried on the
 request's `harness` / `sandbox` fields.
 
+## The server answer at the approval gate
+
+When the run's permissions say `ask` for `start_session`, `send_session_message`,
+`cancel_session`, `create_agent` or `edit_agent_config`, the runner first asks the API
+(`tools.agenta.resolve_gate`, in `tools/gate-answer.ts`). The API knows facts the runner does
+not: which agent a session id names, whether a person sent the turn, and whether the person
+chose to always approve a builder tool. `allow` runs the call with no card, `deny` refuses
+it with no card, and `ask` shows the card. A fault, an unknown op or no answer within 5 seconds
+reads as `ask`, so the card shows as before. The runner logs each answer as
+`[HITL] resolve_gate toolName=... permission=... basis=... ms=...`. Other tools never ask the
+API. On Claude and Codex the harness gate asks the API, and an `allow` leaves an execution
+grant that the runner's tool seam spends, so the API is asked once per call. A `deny` at the
+harness gate replies `reject` to the harness, as a configured `deny` does today, so the model
+reads the harness's own refusal; the `agent_not_allowed` text reaches the model only when the
+runner's tool seam gets the `deny`.
+
+An `allow` takes the step that a card takes before the call runs: the runner resolves the
+call's `@ag.file` markers and mints their records, so the commit check holds. An `allow` with
+`basis: approval_choice` (the person's "always approve" for a builder tool) also emits a `data`
+event named `auto-approved`, `{toolCallId, toolName}`, and the chat shows the call's card as
+approved automatically.
+
+## Output and ingest limits
+
+The runner limits provider output per step and per turn. A step is one model reply (all
+updates until the next tool call) or one tool call. Each step admits at most 16 MiB of
+serialized provider updates and 50,000 updates. The whole turn admits at most 64 MiB and
+500,000 updates. A breach stops the turn with `output_limit_exceeded` and logs which limit
+tripped (`[output-budget] stopped turn: ...`). Admission happens before tool correlation,
+pause buffers, tracing, record coalescing and live delivery retain the update. The update
+that crosses a limit and later provider updates are rejected. Cleanup can still write the
+terminal error and close accepted message prefixes.
+
+- `AGENTA_RUNNER_OUTPUT_MAX_BYTES`: per step, default `16777216`, range `1024` to `268435456`.
+- `AGENTA_RUNNER_OUTPUT_MAX_EVENTS`: per step, default `50000`, range `1` to `1000000`.
+- `AGENTA_RUNNER_OUTPUT_MAX_TURN_BYTES`: per turn, default `67108864`, range `1024` to `1073741824`.
+- `AGENTA_RUNNER_OUTPUT_MAX_TURN_EVENTS`: per turn, default `500000`, range `1` to `10000000`.
+- `AGENTA_RECORDS_INGEST_TIMEOUT_MS`: default `30000`, range `1000` to `120000` per attempt.
+- `AGENTA_RECORDS_INGEST_RETRY_BUDGET_MS`: default `180000`, range `0` to `600000`. How long
+  one session record retries a 5xx, 429, 408, network error or timeout before it is lost.
+  The wait between attempts doubles from 100 ms up to 5 s. Any other 4xx is not retried.
+
+A running tool resends its whole output so far on every progress update, and the runner keeps
+only the final result. So a tool progress update is charged only for the bytes it adds over
+the largest earlier update for the same tool call. The update that completes or fails the call,
+an update with tool arguments, model text and other updates are charged in full, including
+metadata. The budget bounds admitted output and its downstream backlog, not total
+heap use or concurrency. A single transport frame has already been decoded before admission.
+Container memory limits and restart monitoring remain separate operational safeguards.
+
+Ingest retries reuse a record ID and timestamp, including after an ambiguous timeout.
+A record that does not land within the budget, or fails with any other 4xx, is lost. The
+session is then marked incomplete, the api is told at the end of the turn, and every later
+record of the session on that runner gets one attempt only. A report that fails is sent again at the start of
+the session's next turn on the same runner. A turn that must rebuild the conversation from an
+incomplete log is refused with `session_records_incomplete`. Each lost record logs
+`[sessions/persist] RECORD_DROPPED` at ERROR level; alert on that tag.
+If a runner execution is lost, cold replay retains persisted tool results and marks calls
+without results as having unknown outcomes. It must not tell the model to repeat those
+calls. This recovers persisted history only, not bytes lost when the process died.
+
 ## Result
 
 ```json
@@ -89,8 +150,8 @@ through an INTERNAL loopback HTTP MCP channel the runner serves (`tools/mcp-brid
 `tools/tool-mcp-http.ts`) — this channel is live and is how Claude runs take custom tools.
 
 This internal channel is different from external user MCP servers in `mcpServers`. The public
-contract accepts HTTP only. Pi currently refuses external MCP because it delivers tools through
-its bundled extension rather than ACP MCP; Claude accepts the HTTP entries.
+contract accepts HTTP only. Claude and Codex receive those entries over ACP; Pi's bundled
+extension discovers registered Agenta gateway MCP routes and registers their tools natively.
 
 ## The extension bundle
 
@@ -105,9 +166,54 @@ pnpm run build:extension
 
 ## Auth
 
-Provider keys arrive as `request.secrets` (resolved from the project vault) or fall back to
-the harness's own login: Pi reads `~/.pi/agent/auth.json` (`pnpm exec pi` then `/login`),
-Claude Code reads `~/.claude`. Set `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` to override.
+Credentials arrive grouped by the consumer that owns them, not as one flat map. The model's
+key and route ride `request.modelConnection`; each MCP server's key rides its own
+`mcpServers[].connection.credentials`. That grouping is what lets the runner know which host a
+given key is allowed to reach, which the section below depends on. A request that still sends
+the retired flat fields (`secrets`, `provider`, `deployment`, `credentialMode`, `endpoint`) is
+rejected outright rather than run without the credential it meant to supply.
+
+A run can also carry no key and fall back to the harness's own login: Pi reads
+`~/.pi/agent/auth.json` (`pnpm exec pi` then `/login`), Claude Code reads `~/.claude`, Codex
+reads `CODEX_HOME`. Set `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` to override locally.
+
+### Hiding keys from the sandbox
+
+A key would otherwise reach the sandbox as an ordinary environment variable or HTTP header, where
+the agent running there can read it. That matters because an agent writes and runs its own code: a
+prompt injection that convinces it to print its environment prints the key.
+
+So on Daytona the runner hides them, by default. It stores each key as a Daytona Secret restricted
+to the one hostname that key authenticates against, and puts a placeholder in the sandbox. Daytona
+substitutes the real value into outbound requests to that host, so the model call and the MCP call
+still work while the agent only ever holds a placeholder. A request to any other host carries the
+placeholder, which is what makes exfiltration fail.
+
+Set `AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS=off` to turn it off and go back to plain environment
+variables. Anything the runner does not recognize as an off value leaves hiding on, so a typo
+cannot silently remove the protection.
+
+Three things to know:
+
+- The runner's Daytona API key needs permission to manage Secrets. A key that can create
+  sandboxes does not automatically have it. Because hiding is on by default, a key without that
+  permission fails every run carrying a model or MCP key, at sandbox creation. The runner never
+  quietly falls back to plaintext. The error names the variable and the permission
+  (`DAYTONA_SECRETS_PERMISSION_MESSAGE` in `daytona-secrets.ts`).
+- `process_local` names the guarantee, and setting it is the same as leaving the variable unset:
+  the runner tracks the Secret records it created in its own memory and deletes them when the
+  sandbox goes away. Restart the runner while sandboxes are live and those records are orphaned
+  until someone removes them. A future mode will add durable tracking, which is why the setting
+  takes a mode name rather than a plain `on`.
+- Keys a provider SDK signs with locally instead of sending, which today means the AWS keys behind
+  Bedrock, cannot be hidden this way. There is no outbound request to substitute them into, so the
+  sandbox holds the real value. They are marked `usage: "local_use"` and the set of names allowed
+  to claim that is a short explicit allowlist in `daytona-secret-plan.ts`.
+
+The local sandbox is unaffected: the harness runs inside the runner container, so its keys never
+leave the deployment. See
+[the configuration reference](../../docs/docs/self-host/reference/01-configuration.mdx) for the
+operator-facing version.
 
 ## config/
 

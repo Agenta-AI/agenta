@@ -3,85 +3,113 @@ import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 
 import {
     builderToCron,
     cronToBuilder,
-    describeBuilder,
-    nextCronRuns,
+    describeSchedule,
+    formatNextRun,
+    summarizeSchedule,
     timesFormCleanGrid,
-    validateCron,
+    validateSchedule,
     type CronCadence,
     type CronTimeOfDay,
     type ScheduleBuilderState,
 } from "@agenta/entities/gatewayTrigger"
-import {dayjs} from "@agenta/shared/utils"
-import {Plus, X} from "@phosphor-icons/react"
+import {createT, useT} from "@agenta/i18n"
+import scheduleCatalog from "@agenta/i18n/catalogs/entityUi.scheduleBuilder"
+import scheduleTextCatalog from "@agenta/i18n/catalogs/entityUi.scheduleText"
+import {message} from "@agenta/ui/app-message"
+import {TimePicker} from "@agenta/ui/composed"
 import {
-    Alert,
     Button,
-    Form,
+    cn,
+    Field,
     Input,
-    InputNumber,
-    Modal,
-    Select,
-    TimePicker,
-    Typography,
-    message,
-} from "antd"
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+    selectTriggerVariants,
+} from "@agenta/ui/ui"
+import {CalendarBlank, CaretDownIcon, Plus, X} from "@phosphor-icons/react"
 
-const CADENCES: {value: CronCadence; label: string}[] = [
-    {value: "hourly", label: "Hourly"},
-    {value: "daily", label: "Daily"},
-    {value: "weekly", label: "Weekly"},
-    {value: "monthly", label: "Monthly"},
-    {value: "custom", label: "Custom"},
-]
+import {scheduleTextNow} from "../scheduleText"
+
+// ---------------------------------------------------------------------------
+// ScheduleBuilderField — the collapsed "Schedule" row and the popover behind it.
+//
+// The cron string (the `value` prop) stays the source of truth: the builder edits a
+// representable subset and the "Cron" preset is the raw editor for anything it can't draw.
+// The row shows the schedule in words plus the next run; everything editable lives in the
+// popover, so the form reads as five short fields rather than an open control panel.
+// ---------------------------------------------------------------------------
+
+const tNow = createT(scheduleCatalog)
+
+const CADENCES = [
+    {value: "hourly", label: "entityUi.scheduleBuilder.cadenceHourly"},
+    {value: "daily", label: "entityUi.scheduleBuilder.cadenceDaily"},
+    {value: "weekly", label: "entityUi.scheduleBuilder.cadenceWeekly"},
+    {value: "monthly", label: "entityUi.scheduleBuilder.cadenceMonthly"},
+    {value: "custom", label: "entityUi.scheduleBuilder.cadenceCron"},
+] as const satisfies readonly {value: CronCadence; label: string}[]
 
 // Mon-first display order; values follow the cron convention (0 = Sunday).
-const WEEKDAYS: {value: number; label: string}[] = [
-    {value: 1, label: "Mon"},
-    {value: 2, label: "Tue"},
-    {value: 3, label: "Wed"},
-    {value: 4, label: "Thu"},
-    {value: 5, label: "Fri"},
-    {value: 6, label: "Sat"},
-    {value: 0, label: "Sun"},
-]
+const WEEKDAYS = [
+    {value: 1, label: "entityUi.scheduleBuilder.dayMon"},
+    {value: 2, label: "entityUi.scheduleBuilder.dayTue"},
+    {value: 3, label: "entityUi.scheduleBuilder.dayWed"},
+    {value: 4, label: "entityUi.scheduleBuilder.dayThu"},
+    {value: 5, label: "entityUi.scheduleBuilder.dayFri"},
+    {value: 6, label: "entityUi.scheduleBuilder.daySat"},
+    {value: 0, label: "entityUi.scheduleBuilder.daySun"},
+] as const
 
-const DOM_OPTIONS = Array.from({length: 31}, (_, i) => ({value: i + 1, label: String(i + 1)}))
-
-function cadenceLabel(cadence: CronCadence): string {
-    return CADENCES.find((c) => c.value === cadence)?.label ?? cadence
-}
+// Common intervals as chips. An expression outside this set stays selected and joins the row
+// (see `intervalOptions`), so a stored `*/5` is never silently rounded to a neighbouring chip.
+const INTERVALS = [1, 2, 3, 4, 6, 8, 12]
+const MINUTES = [0, 15, 30, 45]
+const DAYS_OF_MONTH = Array.from({length: 31}, (_, i) => i + 1)
 
 function fmtTime(t: CronTimeOfDay): string {
     return `${String(t.hour).padStart(2, "0")}:${String(t.minute).padStart(2, "0")}`
+}
+
+function parseTime(v: string): CronTimeOfDay | null {
+    const m = /^(\d{2}):(\d{2})$/.exec(v)
+    if (!m) return null
+    const hour = Number(m[1])
+    const minute = Number(m[2])
+    // "99:99" matches the shape but is not a time; a bad cron field would reach the backend.
+    if (hour > 23 || minute > 59) return null
+    return {hour, minute}
 }
 
 function sortTimes(times: CronTimeOfDay[]): CronTimeOfDay[] {
     return [...times].sort((a, b) => a.hour - b.hour || a.minute - b.minute)
 }
 
-function fmtRun(d: Date): string {
-    return d.toISOString().replace("T", " ").replace(":00.000Z", " UTC")
+export interface ScheduleBuilderControls {
+    builder: ScheduleBuilderState
+    /** The collapsed row's words for the current expression — "Weekdays at 09:00 UTC". */
+    summary: string
+    /** "Next run …", or "" while the expression is invalid. */
+    nextLine: string
+    validation: ReturnType<typeof validateSchedule>
+    emit: (next: ScheduleBuilderState) => void
+    setCronText: (text: string) => void
+    selectCadence: (cadence: CronCadence) => void
 }
 
-// ---------------------------------------------------------------------------
-// ScheduleBuilderField — friendly two-pane schedule builder over a cron string.
-// The cron string (the `value` prop) stays the source of truth: the builder
-// edits a representable subset; the "Custom" cadence is the raw-cron editor for
-// anything the visual builder can't draw.
-// ---------------------------------------------------------------------------
-
-export function ScheduleBuilderField({
-    value,
-    onChange,
-}: {
-    value: string
-    onChange: (cron: string) => void
-}) {
+/**
+ * The builder state behind the field.
+ *
+ * Exported so a host with its own trigger and overlay (the mobile "Runs when" control, which
+ * has to sit beside an event picker in one popover) drives {@link ScheduleBuilderPanel} from
+ * the same state this field does, rather than reimplementing the cron round-trip.
+ */
+export function useScheduleBuilder(
+    value: string,
+    onChange: (cron: string) => void,
+): ScheduleBuilderControls {
     const [builder, setBuilder] = useState<ScheduleBuilderState>(() => cronToBuilder(value).state)
     const lastEmitted = useRef(value)
-    // Hook form so the confirm renders inside the theme context (static Modal.confirm
-    // escapes ConfigProvider → unstyled in dark mode).
-    const [modal, modalContextHolder] = Modal.useModal()
 
     // External cron change (edit-mode prefill, or a value set elsewhere) — re-derive
     // the builder. Skipped when we ourselves emitted it, so local state isn't clobbered.
@@ -101,9 +129,9 @@ export function ScheduleBuilderField({
         [onChange],
     )
 
-    // Raw cron typed in the Custom editor — stays in Custom (the user chose it);
-    // re-deriving cadence per keystroke would yank the editor out from under them.
-    const onCronText = useCallback(
+    // Raw cron typed in the Cron editor — stays in Cron (the user chose it); re-deriving
+    // the cadence per keystroke would yank the editor out from under them.
+    const setCronText = useCallback(
         (text: string) => {
             lastEmitted.current = text
             setBuilder((b) => ({...b, cadence: "custom", cron: text}))
@@ -120,258 +148,226 @@ export function ScheduleBuilderField({
                 return
             }
             if (builder.cadence === "custom") {
-                // Lossless when the custom expression already maps to that cadence.
+                // Lossless when the raw expression already maps to that cadence; otherwise the
+                // switch replaces it, which the Cron chip reverses by re-showing the generated one.
                 const parsed = cronToBuilder(builder.cron)
                 if (parsed.representable && parsed.state.cadence === cadence) {
                     emit(parsed.state)
                     return
                 }
-                modal.confirm({
-                    title: `Switch to ${cadenceLabel(cadence)}?`,
-                    content: "This replaces your custom cron expression.",
-                    okText: "Switch",
-                    cancelText: "Cancel",
-                    onOk: () => emit({...builder, cadence}),
-                })
-                return
             }
             emit({...builder, cadence})
         },
-        [builder, emit, modal],
+        [builder, emit],
     )
 
-    const validation = useMemo(() => validateCron(value), [value])
-    const summary = validation.valid ? describeBuilder(builder) : null
-    const nextRun = useMemo(
-        () => (validation.valid ? nextCronRuns(value, 1)[0] : undefined),
-        [validation.valid, value],
+    // Cadence, not just field shape: the backend refuses anything tighter than its
+    // frequency floor, so catch it here instead of on submit.
+    const validation = useMemo(() => validateSchedule(value), [value])
+    // `textT` changes when the language or its catalog does; it only re-words these two lines.
+    const textT = useT(scheduleTextCatalog)
+    // A raw expression the builder cannot show ("*/15 * * * *") is described the way the
+    // automation rows describe it ("Every 15 minutes (UTC)"), so the field and the row agree.
+    const summary = !validation.valid
+        ? value
+        : builder.cadence === "custom"
+          ? describeSchedule(value, scheduleTextNow())
+          : summarizeSchedule(builder, scheduleTextNow())
+    const nextLine = useMemo(
+        () => (validation.valid ? formatNextRun(value, scheduleTextNow(), builder) : ""),
+        [validation.valid, value, builder, textT],
     )
 
-    // In Custom: if the expression is actually a builder shape, offer to switch.
-    const customMatch = useMemo(() => {
-        if (builder.cadence !== "custom") return null
-        const parsed = cronToBuilder(value)
-        return parsed.representable ? parsed.state.cadence : null
-    }, [builder.cadence, value])
-
-    return (
-        <Form.Item
-            className="!mb-0"
-            validateStatus={validation.valid ? undefined : "error"}
-            help={validation.valid ? undefined : validation.error}
-        >
-            {modalContextHolder}
-            <div className="flex gap-3">
-                <div className="flex w-[116px] shrink-0 flex-col gap-0.5">
-                    {CADENCES.map((c) => {
-                        const active = c.value === builder.cadence
-                        return (
-                            <Button
-                                key={c.value}
-                                type="text"
-                                block
-                                onClick={() => selectCadence(c.value)}
-                                className={`!h-8 !justify-start !px-2.5 !text-xs ${
-                                    active
-                                        ? "!bg-[var(--ag-colorPrimaryBg)] !font-medium !text-[var(--ag-colorPrimary)]"
-                                        : "!text-[var(--ag-colorTextSecondary)]"
-                                }`}
-                            >
-                                {c.label}
-                            </Button>
-                        )
-                    })}
-                </div>
-
-                <div className="min-w-0 flex-1 border-0 border-l border-solid border-[var(--ag-colorBorderSecondary)] pl-3">
-                    {builder.cadence === "custom" ? (
-                        <CronEditor
-                            value={value}
-                            onChange={onCronText}
-                            valid={validation.valid}
-                            match={customMatch}
-                            onUseBuilder={selectCadence}
-                        />
-                    ) : (
-                        <CadenceDetails builder={builder} onChange={emit} />
-                    )}
-                </div>
-            </div>
-
-            {summary && (
-                <Alert
-                    type="success"
-                    showIcon
-                    className="!mt-3 !py-1.5"
-                    message={
-                        <span className="text-xs leading-snug">
-                            <span className="font-medium">{summary}</span>
-                            {nextRun ? <> · next {fmtRun(nextRun)}</> : null}
-                        </span>
-                    }
-                />
-            )}
-        </Form.Item>
-    )
+    return {builder, summary, nextLine, validation, emit, setCronText, selectCadence}
 }
 
-// ---------------------------------------------------------------------------
-// CadenceDetails — the right pane for a visual cadence; fields depend on it.
-// ---------------------------------------------------------------------------
-
-function CadenceDetails({
-    builder,
-    onChange,
-}: {
-    builder: ScheduleBuilderState
-    onChange: (next: ScheduleBuilderState) => void
-}) {
-    if (builder.cadence === "hourly") {
-        const minute = builder.times[0]?.minute ?? 0
-        return (
-            <div className="flex flex-col gap-2">
-                <FieldLabel>Run every</FieldLabel>
-                <div className="flex items-center gap-2">
-                    <InputNumber
-                        min={1}
-                        max={23}
-                        value={builder.everyNHours}
-                        onChange={(n) =>
-                            onChange({...builder, everyNHours: Math.max(1, Number(n) || 1)})
-                        }
-                        className="w-20"
-                    />
-                    <span className="text-xs text-[var(--ag-colorTextSecondary)]">
-                        hours, at minute
-                    </span>
-                    <InputNumber
-                        min={0}
-                        max={59}
-                        value={minute}
-                        onChange={(m) =>
-                            onChange({
-                                ...builder,
-                                times: [{hour: 0, minute: clamp(Number(m) || 0, 0, 59)}],
-                            })
-                        }
-                        className="w-16"
-                    />
-                </div>
-            </div>
-        )
-    }
-
-    if (builder.cadence === "weekly") {
-        return (
-            <div className="flex flex-col gap-3">
-                <div>
-                    <FieldLabel>On these days</FieldLabel>
-                    <div className="mt-1.5 flex gap-1">
-                        {WEEKDAYS.map((d) => (
-                            <Button
-                                key={d.value}
-                                type={builder.weekdays.includes(d.value) ? "primary" : "default"}
-                                onClick={() =>
-                                    onChange({
-                                        ...builder,
-                                        weekdays: toggle(builder.weekdays, d.value),
-                                    })
-                                }
-                                className="flex-1 !px-1"
-                            >
-                                {d.label}
-                            </Button>
-                        ))}
-                    </div>
-                </div>
-                <TimesField
-                    times={builder.times}
-                    onChange={(times) => onChange({...builder, times})}
-                />
-            </div>
-        )
-    }
-
-    if (builder.cadence === "monthly") {
-        return (
-            <div className="flex flex-col gap-3">
-                <div>
-                    <FieldLabel>On day(s) of the month</FieldLabel>
-                    <Select
-                        mode="multiple"
-                        className="mt-1.5 w-full"
-                        value={builder.daysOfMonth}
-                        options={DOM_OPTIONS}
-                        onChange={(days: number[]) =>
-                            onChange({
-                                ...builder,
-                                daysOfMonth: days.length ? days : builder.daysOfMonth,
-                            })
-                        }
-                        maxTagCount="responsive"
-                    />
-                </div>
-                <TimesField
-                    times={builder.times}
-                    onChange={(times) => onChange({...builder, times})}
-                />
-            </div>
-        )
-    }
-
-    // daily
-    return <TimesField times={builder.times} onChange={(times) => onChange({...builder, times})} />
-}
-
-// ---------------------------------------------------------------------------
-// CronEditor — the Custom cadence's detail pane: raw 5-field cron input with a
-// hint to jump back to the visual builder when the expression maps to one.
-// ---------------------------------------------------------------------------
-
-function CronEditor({
+/**
+ * Everything editable about a schedule — the cadence chips, the cadence's own controls, and the
+ * next-run footer. The panel only, with no trigger and no overlay of its own, so it can be
+ * dropped into this field's popover or into a host's (see {@link useScheduleBuilder}).
+ */
+export function ScheduleBuilderPanel({
     value,
-    onChange,
-    valid,
-    match,
-    onUseBuilder,
+    controls,
 }: {
     value: string
-    onChange: (next: string) => void
-    valid: boolean
-    match: CronCadence | null
-    onUseBuilder: (cadence: CronCadence) => void
+    controls: ScheduleBuilderControls
 }) {
+    const {builder, nextLine, validation, emit, setCronText, selectCadence} = controls
+    const t = useT(scheduleCatalog)
+
     return (
-        <div className="flex flex-col gap-1.5">
-            <Input
-                placeholder="minute hour day month weekday (UTC)"
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-                status={valid ? undefined : "error"}
-            />
-            <Typography.Text type="secondary" className="!text-[11px] leading-snug">
-                5-field cron in UTC (e.g. <code>0 9 * * *</code> = every day at 09:00 UTC).
-            </Typography.Text>
-            {match && (
-                <Typography.Link className="!text-[11px]" onClick={() => onUseBuilder(match)}>
-                    This is a {cadenceLabel(match)} schedule — use the builder
-                </Typography.Link>
+        <div className="flex flex-col gap-3.5">
+            <ChipRow label={t("entityUi.scheduleBuilder.cadence")}>
+                {CADENCES.map((c) => (
+                    <Chip
+                        key={c.value}
+                        active={c.value === builder.cadence}
+                        onClick={() => selectCadence(c.value)}
+                    >
+                        {t(c.label)}
+                    </Chip>
+                ))}
+            </ChipRow>
+
+            {builder.cadence === "weekly" && (
+                <ChipRow label={t("entityUi.scheduleBuilder.days")}>
+                    {WEEKDAYS.map((d) => (
+                        <Chip
+                            key={d.value}
+                            active={builder.weekdays.includes(d.value)}
+                            onClick={() =>
+                                emit({
+                                    ...builder,
+                                    weekdays: toggle(builder.weekdays, d.value),
+                                })
+                            }
+                        >
+                            {t(d.label)}
+                        </Chip>
+                    ))}
+                </ChipRow>
             )}
+
+            {builder.cadence === "monthly" && (
+                <div className="flex flex-col gap-1.5">
+                    <FieldLabel>{t("entityUi.scheduleBuilder.daysOfMonth")}</FieldLabel>
+                    <div className="grid grid-cols-7 gap-1">
+                        {DAYS_OF_MONTH.map((d) => {
+                            const active = builder.daysOfMonth.includes(d)
+                            return (
+                                <Button
+                                    key={d}
+                                    variant="outline"
+                                    aria-pressed={active}
+                                    onClick={() =>
+                                        emit({
+                                            ...builder,
+                                            daysOfMonth: toggle(builder.daysOfMonth, d),
+                                        })
+                                    }
+                                    className={cn(
+                                        "w-full px-0 tabular-nums",
+                                        active && "bg-selected hover:bg-selected",
+                                    )}
+                                >
+                                    {d}
+                                </Button>
+                            )
+                        })}
+                    </div>
+                </div>
+            )}
+
+            {builder.cadence === "hourly" && (
+                <>
+                    <ChipRow label={t("entityUi.scheduleBuilder.every")}>
+                        {intervalOptions(builder.everyNHours).map((n) => (
+                            <Chip
+                                key={n}
+                                active={n === builder.everyNHours}
+                                onClick={() => emit({...builder, everyNHours: n})}
+                            >
+                                {t("entityUi.scheduleBuilder.hoursChip", {hours: n})}
+                            </Chip>
+                        ))}
+                    </ChipRow>
+                    <ChipRow label={t("entityUi.scheduleBuilder.atMinute")}>
+                        {minuteOptions(builder.times[0]?.minute ?? 0).map((m) => (
+                            <Chip
+                                key={m}
+                                active={m === (builder.times[0]?.minute ?? 0)}
+                                onClick={() => emit({...builder, times: [{hour: 0, minute: m}]})}
+                            >
+                                :{String(m).padStart(2, "0")}
+                            </Chip>
+                        ))}
+                    </ChipRow>
+                </>
+            )}
+
+            {builder.cadence === "custom" && (
+                <div className="flex flex-col gap-1.5">
+                    <FieldLabel>{t("entityUi.scheduleBuilder.expression")}</FieldLabel>
+                    <Input
+                        placeholder={t("entityUi.scheduleBuilder.cronPlaceholder")}
+                        value={value}
+                        onChange={(e) => setCronText(e.target.value)}
+                        aria-invalid={validation.valid ? undefined : true}
+                        aria-label={t("entityUi.scheduleBuilder.cronAria")}
+                        className="font-mono"
+                    />
+                    <span className="text-meta leading-snug text-muted-foreground">
+                        {t("entityUi.scheduleBuilder.cronHelp")}
+                    </span>
+                </div>
+            )}
+
+            {builder.cadence !== "custom" && builder.cadence !== "hourly" && (
+                <TimesField times={builder.times} onChange={(times) => emit({...builder, times})} />
+            )}
+
+            {nextLine ? <span className="text-meta text-muted-foreground">{nextLine}</span> : null}
         </div>
     )
 }
 
-// ---------------------------------------------------------------------------
-// TimesField — one or more run times, each a live time input so "this is
-// editable" needs no discovering. The last one can't be removed, so the list is
-// never empty (an empty list would emit `0 0 * * *` and silently reschedule to
-// midnight). Cron's minute and hour fields are independent, so a time that
-// would force cross-product runs is refused with a hint to use a second
-// schedule.
-// ---------------------------------------------------------------------------
+export function ScheduleBuilderField({
+    value,
+    onChange,
+}: {
+    value: string
+    onChange: (cron: string) => void
+}) {
+    const controls = useScheduleBuilder(value, onChange)
+    const {summary, nextLine, validation} = controls
+    const [open, setOpen] = useState(false)
 
-const GRID_WARNING =
-    "Cron can't combine these times in one schedule — they'd trigger extra runs. Add a second schedule instead."
+    return (
+        <Field error={validation.valid ? undefined : validation.error}>
+            <div className="flex flex-col gap-1.5">
+                <Popover open={open} onOpenChange={setOpen}>
+                    <PopoverTrigger asChild>
+                        {/* Styled as a Select trigger, not a Button: this reads as a field, and
+                            must line up with the Name input and the Agent select beside it. The
+                            height derives from padding + line-height, as Input's does. */}
+                        <button
+                            type="button"
+                            className={cn(selectTriggerVariants(), "h-auto py-input-y")}
+                        >
+                            <span className="flex min-w-0 items-center gap-2">
+                                <CalendarBlank
+                                    size={14}
+                                    className="shrink-0 text-muted-foreground"
+                                />
+                                <span className="min-w-0 truncate">{summary}</span>
+                            </span>
+                            {/* Same glyph SelectTrigger renders, so the two fields match. */}
+                            <CaretDownIcon className="size-3 shrink-0 text-muted-foreground" />
+                        </button>
+                    </PopoverTrigger>
+                    <PopoverContent
+                        align="start"
+                        className="w-[var(--radix-popover-trigger-width)] p-4"
+                    >
+                        <ScheduleBuilderPanel value={value} controls={controls} />
+                    </PopoverContent>
+                </Popover>
+
+                {nextLine ? (
+                    <span className="text-meta leading-snug text-muted-foreground">{nextLine}</span>
+                ) : null}
+            </div>
+        </Field>
+    )
+}
+
+// ---------------------------------------------------------------------------
+// TimesField — one or more run times. The last one can't be removed, so the list is never
+// empty (an empty list would emit `0 0 * * *` and silently reschedule to midnight). Cron's
+// minute and hour fields are independent, so a time that would force cross-product runs is
+// refused with a hint to use a second schedule.
+// ---------------------------------------------------------------------------
 
 function TimesField({
     times,
@@ -380,97 +376,134 @@ function TimesField({
     times: CronTimeOfDay[]
     onChange: (times: CronTimeOfDay[]) => void
 }) {
-    const [adding, setAdding] = useState(false)
+    const t = useT(scheduleCatalog)
     const sorted = sortTimes(times)
 
     const commit = (next: CronTimeOfDay[]) => {
-        setAdding(false)
         if (!timesFormCleanGrid(next)) {
-            message.warning(GRID_WARNING)
+            message.warning(tNow("entityUi.scheduleBuilder.gridWarning"))
             return
         }
         onChange(sortTimes(next))
     }
 
-    const addTime = (t: CronTimeOfDay) => {
-        if (sorted.some((x) => sameTime(x, t))) {
-            setAdding(false)
-            return
+    // Appends the first free 5-minute slot from 09:00; the new field is immediately editable.
+    const addTime = () => {
+        const slot: CronTimeOfDay = {hour: 9, minute: 0}
+        while (sorted.some((x) => sameTime(x, slot))) {
+            slot.minute += 5
+            if (slot.minute >= 60) {
+                slot.minute = 0
+                slot.hour = (slot.hour + 1) % 24
+            }
         }
-        commit([...sorted, t])
+        commit([...sorted, slot])
     }
 
     // Rejected edits keep the old value: the input is controlled off `times`.
-    const setTimeAt = (index: number, t: CronTimeOfDay) => {
+    const setTimeAt = (index: number, next: string) => {
+        const t = parseTime(next)
+        if (!t) return
         if (sorted.some((x, i) => i !== index && sameTime(x, t))) return
         commit(sorted.map((x, i) => (i === index ? t : x)))
     }
 
-    const removeTimeAt = (index: number) => {
-        if (sorted.length <= 1) return
-        onChange(sorted.filter((_, i) => i !== index))
-    }
-
     return (
-        <div>
-            <FieldLabel>At these times (UTC)</FieldLabel>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                {sorted.map((t, i) => (
-                    <div key={fmtTime(t)} className="flex items-center">
+        <div className="flex flex-col gap-1.5">
+            <FieldLabel>{t("entityUi.scheduleBuilder.timeUtc")}</FieldLabel>
+            <div className="flex flex-wrap items-center gap-1.5">
+                {/* Keyed by index, not by the time: a value key remounts the picker on every
+                    accepted edit, which drops focus mid-typing. */}
+                {sorted.map((time, i) => (
+                    <span key={i} className="flex items-center">
                         <TimePicker
-                            value={dayjs().hour(t.hour).minute(t.minute)}
-                            format="HH:mm"
-                            minuteStep={5}
-                            needConfirm={false}
-                            allowClear={false}
-                            className="w-[104px]"
-                            onChange={(d) =>
-                                d && setTimeAt(i, {hour: d.hour(), minute: d.minute()})
-                            }
+                            step={300}
+                            value={fmtTime(time)}
+                            onChange={(next) => setTimeAt(i, next)}
+                            aria-label={t("entityUi.scheduleBuilder.runTimeAria", {
+                                time: fmtTime(time),
+                            })}
+                            // The canvas time field: control-md, mono 13 px, radius 6, no clock glyph
+                            // (the label above already says "Time (UTC)"). 44 px on touch.
+                            className="h-control w-[61px] justify-center rounded-md px-2.5 font-mono text-label [&>svg]:hidden"
                         />
                         {sorted.length > 1 && (
                             <Button
-                                type="text"
-                                size="small"
-                                aria-label={`Remove ${fmtTime(t)}`}
-                                icon={<X size={12} />}
-                                onClick={() => removeTimeAt(i)}
-                            />
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t("entityUi.scheduleBuilder.removeTime", {
+                                    time: fmtTime(time),
+                                })}
+                                onClick={() => onChange(sorted.filter((_, j) => j !== i))}
+                            >
+                                <X size={12} />
+                            </Button>
                         )}
-                    </div>
+                    </span>
                 ))}
-                {adding ? (
-                    <TimePicker
-                        autoFocus
-                        open
-                        format="HH:mm"
-                        minuteStep={5}
-                        needConfirm={false}
-                        className="w-[104px]"
-                        defaultValue={dayjs().hour(9).minute(0)}
-                        onChange={(d) => d && addTime({hour: d.hour(), minute: d.minute()})}
-                        onOpenChange={(o) => !o && setAdding(false)}
-                    />
-                ) : (
-                    <Button icon={<Plus size={13} />} onClick={() => setAdding(true)}>
-                        Add time
-                    </Button>
-                )}
+                <Button variant="outline" size="compact" onClick={addTime} className="">
+                    <Plus className="size-3.5" />
+                    {t("entityUi.scheduleBuilder.add")}
+                </Button>
             </div>
         </div>
     )
 }
 
-function sameTime(a: CronTimeOfDay, b: CronTimeOfDay): boolean {
-    return a.hour === b.hour && a.minute === b.minute
+// ---------------------------------------------------------------------------
+// Bits
+// ---------------------------------------------------------------------------
+
+function Chip({
+    active,
+    onClick,
+    children,
+}: {
+    active: boolean
+    onClick: () => void
+    children: ReactNode
+}) {
+    // Selection is a tone, not an ink fill: one highlight per screen (LOUD-05).
+    return (
+        <button
+            type="button"
+            aria-pressed={active}
+            onClick={onClick}
+            className={cn(
+                "flex h-control-sm cursor-pointer items-center justify-center rounded-md border border-solid border-border-muted px-2.5 py-0 font-[inherit] text-label text-foreground outline-none transition-colors",
+                "focus-ring",
+                active ? "bg-selected" : "bg-background hover:bg-accent",
+            )}
+        >
+            {children}
+        </button>
+    )
+}
+
+function ChipRow({label, children}: {label: string; children: ReactNode}) {
+    return (
+        <div className="flex flex-col gap-1">
+            <FieldLabel>{label}</FieldLabel>
+            <div className="flex flex-wrap gap-1">{children}</div>
+        </div>
+    )
 }
 
 function FieldLabel({children}: {children: ReactNode}) {
-    return (
-        <Typography.Text type="secondary" className="!text-xs">
-            {children}
-        </Typography.Text>
-    )
+    return <span className="text-label text-foreground">{children}</span>
+}
+
+// The chip set, widened to include a stored value the presets don't cover (e.g. a 5-hour step).
+function intervalOptions(current: number): number[] {
+    return INTERVALS.includes(current) ? INTERVALS : [...INTERVALS, current].sort((a, b) => a - b)
+}
+
+function minuteOptions(current: number): number[] {
+    return MINUTES.includes(current) ? MINUTES : [...MINUTES, current].sort((a, b) => a - b)
+}
+
+function sameTime(a: CronTimeOfDay, b: CronTimeOfDay): boolean {
+    return a.hour === b.hour && a.minute === b.minute
 }
 
 function toggle(list: number[], value: number): number[] {
@@ -479,10 +512,6 @@ function toggle(list: number[], value: number): number[] {
         return list.length > 1 ? list.filter((v) => v !== value) : list
     }
     return [...list, value]
-}
-
-function clamp(n: number, lo: number, hi: number): number {
-    return Math.min(hi, Math.max(lo, n))
 }
 
 export default ScheduleBuilderField

@@ -1,38 +1,58 @@
+# Commit runs only the staged gitleaks scan. All other checks run on push, only on the files the pushed commits change. CI runs the full checks.
+default_stages: [pre-push]
 repos:
   - repo: local
     hooks:
-      - id: ruff-format
-        name: ruff format
-        entry: ruff format
+      - id: ruff-format-check
+        name: ruff format --check (changed .py files)
+        entry: ruff format --check
         language: system
         types: [python]
         exclude: ^clients/
       - id: ruff-check
-        name: ruff check
+        name: ruff check (changed .py files)
         entry: ruff check
         language: system
         types: [python]
         exclude: ^clients/
-      - id: prettier-format
-        name: prettier --write (web)
-        entry: bash -c 'cd web && pnpm exec prettier --write --cache --log-level warn "**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts,mdx}" --ignore-path ./.prettierignore --ignore-path ./ee/.gitignore --ignore-path ./oss/.gitignore'
+      - id: prettier-check
+        name: prettier --check (changed web files)
+        entry: bash -c 'cd web && pnpm exec prettier --check --cache --log-level warn --ignore-path ./.prettierignore --ignore-path ../.gitignore -- "${@#web/}"' --
         language: system
         files: ^web/(?!packages/agenta-api-client/).*\.(js|jsx|cjs|mjs|ts|tsx|cts|mts|mdx)$
-        pass_filenames: false
-      - id: turbo-lint
-        name: turbo lint (web)
-        entry: bash -c 'cd web && if [ "$(sysctl -in hw.optional.arm64 2>/dev/null || echo 0)" = "1" ] && [ "$(node -p "process.arch")" = "x64" ]; then arch -arm64 pnpm exec turbo run lint; else pnpm exec turbo run lint; fi'
+      - id: web-lint
+        name: eslint (changed web files)
+        entry: node web/scripts/hooks/check-changed.mjs lint
         language: system
-        files: ^web/.*\.(js|jsx|cjs|mjs|ts|tsx|cts|mts|mdx)$
-        pass_filenames: false
-      - id: gitleaks-pre-commit
-        name: gitleaks git (staged only)
-        entry: bash -c 'gitleaks --config .gitleaks.toml --exit-code 1 --verbose git --staged'
+        files: ^web/.*\.(js|jsx|cjs|mjs|ts|tsx|cts|mts)$
+        require_serial: true
+        verbose: true
+      - id: web-types
+        name: types:check (changed web packages)
+        entry: node web/scripts/hooks/check-changed.mjs types
+        language: system
+        files: ^web/.*\.(ts|tsx|cts|mts)$
+        require_serial: true
+      - id: i18n-check
+        name: i18n catalogs (changed locale files)
+        # Uses git diff, not the file list, so a push that only deletes a locale or script file still runs it.
+        entry: bash -c 'range="${PRE_COMMIT_FROM_REF:+$PRE_COMMIT_FROM_REF..$PRE_COMMIT_TO_REF}"; [ -z "$range" ] || [ -n "$(git diff --name-only "$range" -- web/packages/agenta-i18n/locales web/packages/agenta-i18n/scripts)" ] || exit 0; cd web/packages/agenta-i18n && node scripts/check.ts'
         language: system
         pass_filenames: false
-      - id: gitleaks-pre-push
-        name: gitleaks git (pre-push, scan diff)
-        entry: bash -c 'gitleaks --config .gitleaks.toml --exit-code 1 --verbose git --log-opts "$(git merge-base HEAD "origin/$(git rev-parse --abbrev-ref HEAD)" 2>/dev/null || git merge-base HEAD origin/main)..HEAD"'
+        always_run: true
+      - id: gitleaks-staged
+        name: gitleaks (staged changes)
+        # The only commit hook: it blocks a secret before it lands in a commit, so no history rewrite is needed. Scans only the staged diff (~0.05s).
+        entry: gitleaks --config .gitleaks.toml git --pre-commit --staged --no-banner --redact --exit-code 1
         language: system
-        stages: [pre-push]
         pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+      - id: gitleaks
+        name: gitleaks (pushed commits)
+        # Also on push: `but commit --no-hooks` and linked-worktree commits skip the commit hook.
+        # pre-commit sets PRE_COMMIT_FROM_REF/TO_REF to the pushed range; HEAD is wrong when GitButler pushes a lane.
+        entry: bash -c 'range="${PRE_COMMIT_FROM_REF:+$PRE_COMMIT_FROM_REF..$PRE_COMMIT_TO_REF}"; [ -n "$range" ] || range="$(git merge-base HEAD "origin/$(git rev-parse --abbrev-ref HEAD)" 2>/dev/null || git merge-base HEAD origin/main)..HEAD"; gitleaks --config .gitleaks.toml --exit-code 1 --verbose git --log-opts "$range"'
+        language: system
+        pass_filenames: false
+        always_run: true

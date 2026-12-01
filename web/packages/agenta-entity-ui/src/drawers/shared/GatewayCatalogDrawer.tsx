@@ -7,11 +7,17 @@
  * inline connect. Surfaces differ only in data + leaf, supplied via `adapter` + `config`.
  *
  * Tools and triggers share the same `gateway_connections` rows, so this drawer is genuinely the
- * same component pointed at different catalog hooks. Dark-safe (`--ag-color*` tokens + antd).
+ * same component pointed at different catalog hooks. Dark-safe (`--ag-color*` tokens).
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from "react"
 
-import {ScrollSentinel, ScrollToTopButton} from "@agenta/ui"
+import {useT} from "@agenta/i18n"
+import gatewayCatalogCatalog from "@agenta/i18n/catalogs/entityUi.gatewayCatalog"
+import {DropdownButton} from "@agenta/ui/components"
+import {Tag} from "@agenta/ui/components/presentational"
+import {Divider, EmptyState, InputAffix} from "@agenta/ui/composed"
+import {ScrollSentinel, ScrollToTopButton} from "@agenta/ui/layout"
+import {Button, Sheet, SheetContent, SheetHeader, SheetTitle, Spinner} from "@agenta/ui/ui"
 import {
     ArrowLeft,
     CaretDown,
@@ -21,11 +27,9 @@ import {
     MagnifyingGlass,
     Plus,
 } from "@phosphor-icons/react"
-import type {MenuProps} from "antd"
-import {Button, Card, Divider, Drawer, Dropdown, Empty, Input, Spin, Tag, Typography} from "antd"
 import Image from "next/image"
 
-import {AppCard} from "./CatalogAppCard"
+import {AppCard, AppLogo} from "./CatalogAppCard"
 
 interface InfiniteList<X> {
     total: number
@@ -92,31 +96,46 @@ export interface CatalogConfig<I, T, C> {
     /** Render the connect flow (ConnectDrawer / TriggerConnectDrawer) for the chosen integration. */
     renderConnect: (
         integration: I,
-        handlers: {onClose: () => void; onSuccess: () => void},
+        handlers: {onClose: () => void; onSuccess: () => void; container: HTMLElement | null},
     ) => ReactNode
 }
 
+// Composed replacement for antd `Typography.Paragraph ellipsis={{expandable: "collapsible"}}`:
+// a 3-line clamp with a "see more"/"see less" toggle shown only when the text overflows.
 function ExpandableText({text}: {text: string}) {
+    const t = useT(gatewayCatalogCatalog)
+    const [expanded, setExpanded] = useState(false)
+    const [overflows, setOverflows] = useState(false)
+    const clampRef = useRef<HTMLSpanElement | null>(null)
+    useEffect(() => {
+        const el = clampRef.current
+        if (!el) return
+        setOverflows(el.scrollHeight > el.clientHeight + 1)
+    }, [text])
     return (
-        <Typography.Paragraph
-            type="secondary"
-            className="!mb-0 !text-xs"
-            ellipsis={{
-                rows: 3,
-                expandable: "collapsible",
-                symbol: (expanded) => (expanded ? "see less" : "see more"),
-            }}
-        >
-            {text}
-        </Typography.Paragraph>
+        <p className="m-0 text-meta text-muted-foreground">
+            <span ref={clampRef} className={expanded ? "block" : "line-clamp-3 block"}>
+                {text}
+            </span>
+            {(overflows || expanded) && (
+                <button
+                    type="button"
+                    onClick={() => setExpanded((v) => !v)}
+                    className="cursor-pointer border-0 bg-transparent p-0 text-meta text-primary hover:underline"
+                >
+                    {expanded
+                        ? t("entityUi.gatewayCatalog.seeLess")
+                        : t("entityUi.gatewayCatalog.seeMore")}
+                </button>
+            )}
+        </p>
     )
 }
 
 function ItemTrailingIcon({state}: {state: ItemTrailing}) {
-    if (state === "pending") return <Spin size="small" />
-    if (state === "selected")
-        return <Check size={13} className="shrink-0 text-[var(--ag-colorPrimary)]" />
-    return <Plus size={13} className="shrink-0 text-[var(--ag-colorTextTertiary)]" />
+    if (state === "pending") return <Spinner size="small" />
+    if (state === "selected") return <Check size={13} className="shrink-0 text-primary" />
+    return <Plus size={13} className="shrink-0 text-muted-foreground" />
 }
 
 // Lazy-loaded items for one connection's integration (mounted only when its rail row is expanded).
@@ -131,6 +150,7 @@ function ConnectionItemsList<I, T, C>({
     config: CatalogConfig<I, T, C>
     onViewAll: () => void
 }) {
+    const t = useT(gatewayCatalogCatalog)
     const {items, isLoading, hasNextPage} = adapter.useItems(
         adapter.connection.integrationKey(connection),
     )
@@ -138,15 +158,13 @@ function ConnectionItemsList<I, T, C>({
     if (isLoading && items.length === 0) {
         return (
             <div className="flex justify-center py-3">
-                <Spin size="small" />
+                <Spinner size="small" />
             </div>
         )
     }
     if (items.length === 0) {
         return (
-            <div className="px-3 py-2 text-[11px] text-[var(--ag-colorTextTertiary)]">
-                {config.emptyItemsText}
-            </div>
+            <div className="px-3 py-2 text-meta text-muted-foreground">{config.emptyItemsText}</div>
         )
     }
     return (
@@ -160,13 +178,10 @@ function ConnectionItemsList<I, T, C>({
                         onClick={() =>
                             state !== "pending" && config.onPickItem(connection, it, null)
                         }
-                        className="flex w-full cursor-pointer items-center gap-2 rounded border-0 bg-transparent px-2 py-1.5 text-left hover:bg-[var(--ag-colorFillSecondary)]"
+                        className="flex w-full cursor-pointer items-center gap-2 rounded border-0 bg-transparent px-2 py-1.5 text-left hover:bg-accent"
                     >
-                        <Lightning
-                            size={13}
-                            className="shrink-0 text-[var(--ag-colorTextTertiary)]"
-                        />
-                        <span className="min-w-0 flex-1 truncate text-[12.5px]">
+                        <Lightning size={13} className="shrink-0 text-muted-foreground" />
+                        <span className="min-w-0 flex-1 truncate text-meta">
                             {adapter.item.name(it) || adapter.item.key(it)}
                         </span>
                         <ItemTrailingIcon state={state} />
@@ -177,9 +192,9 @@ function ConnectionItemsList<I, T, C>({
                 <button
                     type="button"
                     onClick={onViewAll}
-                    className="flex w-full cursor-pointer border-0 bg-transparent px-2 py-1.5 text-left text-[12px] text-[var(--ag-colorTextSecondary)] hover:bg-[var(--ag-colorFillSecondary)]"
+                    className="flex w-full cursor-pointer border-0 bg-transparent px-2 py-1.5 text-left text-meta text-muted-foreground hover:bg-accent"
                 >
-                    View all…
+                    {t("entityUi.gatewayCatalog.viewAll")}
                 </button>
             )}
         </div>
@@ -195,6 +210,7 @@ function IntegrationsView<I, T, C>({
     config: CatalogConfig<I, T, C>
     onSelect: (integration: I) => void
 }) {
+    const t = useT(gatewayCatalogCatalog)
     const scrollRef = useRef<HTMLDivElement>(null)
     const [searchValue, setSearchValue] = useState("")
     const {connections} = adapter.useConnections()
@@ -227,16 +243,28 @@ function IntegrationsView<I, T, C>({
         [integrations.length, prefetchThreshold],
     )
 
+    // A connection carries only its integration key, so the rail's logos come from the catalog
+    // list. Accumulated across pages/searches: the grid narrows as the user types, and a rail
+    // logo must not blank out because its app fell out of the current results.
+    const logoByKeyRef = useRef(new Map<string, string>())
+    const logoByKey = useMemo(() => {
+        integrations.forEach((i) => {
+            const logo = adapter.integration.logo(i)
+            if (logo) logoByKeyRef.current.set(adapter.integration.key(i), logo)
+        })
+        return new Map(logoByKeyRef.current)
+    }, [integrations, adapter])
+
     const hasConnections = connections.length > 0
 
     return (
         <div className="flex h-full min-h-0 overflow-hidden">
             {hasConnections && (
-                <div className="flex w-[280px] shrink-0 flex-col overflow-hidden border-0 border-r border-solid border-[var(--ag-colorBorderSecondary)]">
+                <div className="flex w-[168px] shrink-0 flex-col overflow-hidden border-0 border-r border-solid border-border-muted sm:w-[280px]">
                     <div className="shrink-0 px-4 pb-2 pt-4">
-                        <Typography.Text type="secondary" className="text-xs">
-                            Your connections
-                        </Typography.Text>
+                        <span className="text-meta text-muted-foreground">
+                            {t("entityUi.gatewayCatalog.yourConnections")}
+                        </span>
                     </div>
                     <div className="flex flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain px-3 pb-2">
                         {connections.map((conn) => {
@@ -248,40 +276,49 @@ function IntegrationsView<I, T, C>({
                             return (
                                 <div
                                     key={cid}
-                                    className="overflow-hidden rounded border border-solid border-[var(--ag-colorBorderSecondary)]"
+                                    // shrink-0: in a scrolling flex column the default is to
+                                    // compress siblings, so expanding one app squeezed the rest
+                                    // instead of scrolling the rail.
+                                    className="shrink-0 overflow-hidden rounded border border-solid border-border-muted"
                                 >
                                     <button
                                         type="button"
                                         onClick={() => setExpanded(isOpen ? null : cid)}
-                                        className="flex w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-2.5 py-2 text-left hover:bg-[var(--ag-colorFillSecondary)]"
+                                        className="flex w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-2.5 py-2 text-left hover:bg-accent"
                                     >
                                         {isOpen ? (
                                             <CaretDown
                                                 size={12}
-                                                className="shrink-0 text-[var(--ag-colorTextTertiary)]"
+                                                className="shrink-0 text-muted-foreground"
                                             />
                                         ) : (
                                             <CaretRight
                                                 size={12}
-                                                className="shrink-0 text-[var(--ag-colorTextTertiary)]"
+                                                className="shrink-0 text-muted-foreground"
                                             />
                                         )}
+                                        <AppLogo
+                                            logo={logoByKey.get(
+                                                adapter.connection.integrationKey(conn),
+                                            )}
+                                            size={16}
+                                        />
                                         <div className="min-w-0 flex-1">
-                                            <div className="truncate text-xs font-medium">
+                                            <div className="truncate text-label font-medium">
                                                 {adapter.connection.name(conn) ||
                                                     adapter.connection.slug(conn) ||
                                                     adapter.connection.integrationKey(conn)}
                                             </div>
-                                            <div className="truncate text-[11px] text-[var(--ag-colorTextTertiary)]">
+                                            <div className="truncate text-meta text-muted-foreground">
                                                 {adapter.connection.integrationKey(conn)}
                                             </div>
                                         </div>
                                         {adapter.isConnectionActive(conn) && (
-                                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ag-colorSuccess)]" />
+                                            <span className="h-1.5 w-1.5 shrink-0 rounded-round bg-success" />
                                         )}
                                     </button>
                                     {isOpen && (
-                                        <div className="border-0 border-t border-solid border-[var(--ag-colorBorderSecondary)]">
+                                        <div className="border-0 border-t border-solid border-border-muted">
                                             <ConnectionItemsList
                                                 connection={conn}
                                                 adapter={adapter}
@@ -298,7 +335,7 @@ function IntegrationsView<I, T, C>({
                             )
                         })}
                     </div>
-                    <div className="mt-auto flex shrink-0 items-start gap-1.5 border-0 border-t border-solid border-[var(--ag-colorBorderSecondary)] px-4 py-3 text-[11px] leading-snug text-[var(--ag-colorTextTertiary)]">
+                    <div className="mt-auto flex shrink-0 items-start gap-1.5 border-0 border-t border-solid border-border-muted px-4 py-3 text-meta leading-snug text-muted-foreground">
                         <Lightning size={13} className="mt-[1px] shrink-0" />
                         <span>{config.connectionsHint}</span>
                     </div>
@@ -307,23 +344,25 @@ function IntegrationsView<I, T, C>({
 
             <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
                 <div className="flex shrink-0 flex-col gap-2 px-6 pb-3 pt-4">
-                    <Typography.Text type="secondary" className="text-xs">
-                        {hasConnections ? "Or connect a new app" : "Connect an app"}
-                    </Typography.Text>
-                    <Input
+                    <span className="text-meta text-muted-foreground">
+                        {hasConnections
+                            ? t("entityUi.gatewayCatalog.orConnectNew")
+                            : t("entityUi.gatewayCatalog.connectApp")}
+                    </span>
+                    <InputAffix
                         placeholder={config.appsSearchPlaceholder}
                         prefix={<MagnifyingGlass size={16} />}
                         value={searchValue}
-                        onChange={(e) => onSearch(e.target.value)}
+                        onValueChange={onSearch}
                         allowClear
                         onClear={() => onSearch("")}
                     />
-                    <Typography.Text type="secondary" className="text-xs">
-                        {total} integration{total !== 1 ? "s" : ""}
-                    </Typography.Text>
+                    <span className="text-meta text-muted-foreground">
+                        {t("entityUi.gatewayCatalog.integrationCount", {count: total})}
+                    </span>
                 </div>
 
-                <Divider className="!m-0" />
+                <Divider className="m-0" />
 
                 <div
                     ref={scrollRef}
@@ -331,12 +370,12 @@ function IntegrationsView<I, T, C>({
                 >
                     {isLoading && integrations.length === 0 ? (
                         <div className="flex items-center justify-center py-12">
-                            <Spin />
+                            <Spinner />
                         </div>
                     ) : integrations.length === 0 ? (
-                        <Empty description="No integrations found" />
+                        <EmptyState description={t("entityUi.gatewayCatalog.noIntegrations")} />
                     ) : (
-                        <div className="grid auto-rows-min gap-2 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]">
+                        <div className="grid auto-rows-min gap-2 [grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr))]">
                             {integrations.map((integration, i) => (
                                 <React.Fragment key={adapter.integration.key(integration)}>
                                     {i === sentinelIndex && (
@@ -370,7 +409,7 @@ function IntegrationsView<I, T, C>({
                                 />
                                 {isFetchingNextPage && (
                                     <div className="flex items-center justify-center py-4">
-                                        <Spin size="small" />
+                                        <Spinner size="small" />
                                     </div>
                                 )}
                             </div>
@@ -397,6 +436,7 @@ function ItemsView<I, T, C>({
     onBack: () => void
     onConnect: () => void
 }) {
+    const t = useT(gatewayCatalogCatalog)
     const scrollRef = useRef<HTMLDivElement>(null)
     const [searchValue, setSearchValue] = useState("")
     const {connections} = adapter.useIntegrationConnections(adapter.integration.key(integration))
@@ -423,7 +463,8 @@ function ItemsView<I, T, C>({
         [activeConn, config, integration],
     )
 
-    const connectionMenu = useMemo<MenuProps["items"]>(
+    // Split-button menu: one option per existing connection; picking one opens its detail.
+    const connectionMenu = useMemo(
         () =>
             config.onConnectionMenu
                 ? connections.map((conn) => ({
@@ -434,14 +475,22 @@ function ItemsView<I, T, C>({
                                   {adapter.connection.name(conn) || adapter.connection.slug(conn)}
                               </span>
                               {adapter.isConnectionActive(conn) && (
-                                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ag-colorSuccess)]" />
+                                  <span className="h-1.5 w-1.5 shrink-0 rounded-round bg-success" />
                               )}
                           </div>
                       ),
-                      onClick: () => config.onConnectionMenu?.(conn),
+                      connection: conn,
                   }))
                 : undefined,
         [connections, adapter, config],
+    )
+
+    const handleConnectionMenuPick = useCallback(
+        (key: string) => {
+            const entry = connectionMenu?.find((option) => option.key === key)
+            if (entry) config.onConnectionMenu?.(entry.connection)
+        },
+        [connectionMenu, config],
     )
 
     const {
@@ -467,12 +516,14 @@ function ItemsView<I, T, C>({
             <div className="flex shrink-0 flex-col gap-3 px-6 pb-3 pt-4">
                 <div className="flex items-center gap-3">
                     <Button
-                        type="text"
-                        aria-label="Go back"
-                        icon={<ArrowLeft size={16} />}
+                        variant="ghost"
+                        size="icon"
+                        aria-label={t("entityUi.gatewayCatalog.goBack")}
                         onClick={onBack}
                         className="shrink-0"
-                    />
+                    >
+                        <ArrowLeft size={16} />
+                    </Button>
                     {logo && (
                         <Image
                             src={logo}
@@ -483,45 +534,45 @@ function ItemsView<I, T, C>({
                             unoptimized
                         />
                     )}
-                    <Typography.Text strong className="flex-1 truncate">
+                    <span className="flex-1 truncate font-semibold text-foreground">
                         {adapter.integration.name(integration)}
-                    </Typography.Text>
+                    </span>
                     <div className="shrink-0">
                         {connectionMenu && connections.length > 0 ? (
-                            <Dropdown.Button
-                                type="primary"
-                                trigger={["click"]}
-                                menu={{items: connectionMenu}}
-                                icon={<CaretDown size={12} />}
+                            <DropdownButton
+                                variant="default"
+                                label={t("entityUi.gatewayCatalog.connect")}
+                                icon={<Plus size={14} />}
+                                dropdownIcon={<CaretDown size={12} />}
+                                options={connectionMenu.map(({key, label}) => ({key, label}))}
                                 onClick={onConnect}
-                            >
-                                <Plus size={14} />
-                                Connect
-                            </Dropdown.Button>
+                                onOptionSelect={handleConnectionMenuPick}
+                            />
                         ) : (
-                            <Button type="primary" icon={<Plus size={14} />} onClick={onConnect}>
-                                Connect
+                            <Button variant="default" onClick={onConnect}>
+                                <Plus size={14} />
+                                {t("entityUi.gatewayCatalog.connect")}
                             </Button>
                         )}
                     </div>
                 </div>
                 {description && <ExpandableText text={description} />}
 
-                <Input
+                <InputAffix
                     placeholder={config.itemsSearchPlaceholder}
                     prefix={<MagnifyingGlass size={16} />}
                     value={searchValue}
-                    onChange={(e) => onSearch(e.target.value)}
+                    onValueChange={onSearch}
                     allowClear
                     onClear={() => onSearch("")}
                 />
 
-                <Typography.Text type="secondary" className="text-xs">
-                    {total} item{total !== 1 ? "s" : ""}
-                </Typography.Text>
+                <span className="text-meta text-muted-foreground">
+                    {t("entityUi.gatewayCatalog.itemCount", {count: total})}
+                </span>
             </div>
 
-            <Divider className="!m-0" />
+            <Divider className="m-0" />
 
             <div
                 ref={scrollRef}
@@ -529,13 +580,10 @@ function ItemsView<I, T, C>({
             >
                 {isLoading && items.length === 0 ? (
                     <div className="flex items-center justify-center py-8">
-                        <Spin />
+                        <Spinner />
                     </div>
                 ) : items.length === 0 ? (
-                    <Empty
-                        image={Empty.PRESENTED_IMAGE_SIMPLE}
-                        description={config.emptyItemsText}
-                    />
+                    <EmptyState image="simple" description={config.emptyItemsText} />
                 ) : (
                     <div className="flex flex-col gap-2">
                         {items.map((item, i) => {
@@ -553,41 +601,40 @@ function ItemsView<I, T, C>({
                                             isFetching={isFetchingNextPage}
                                         />
                                     )}
-                                    <Card
-                                        hoverable={!pickDisabled}
-                                        className={
-                                            pickDisabled ? "cursor-not-allowed" : "cursor-pointer"
-                                        }
-                                        size="small"
+                                    {/* A card: 1px border-muted edge, 8px radius, 12px padding; accent on hover (SURF-04). */}
+                                    <div
+                                        role={pickDisabled ? undefined : "button"}
+                                        className={`box-border rounded-lg border border-solid border-border-muted bg-background p-3 ${
+                                            pickDisabled
+                                                ? "cursor-not-allowed"
+                                                : "cursor-pointer transition-colors hover:bg-[image:linear-gradient(var(--accent),var(--accent))]"
+                                        }`}
                                         onClick={pickDisabled ? undefined : () => handlePick(item)}
                                     >
                                         <div className="flex items-start gap-2">
                                             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                                                 <div className="flex items-center gap-2">
-                                                    <Typography.Text strong className="truncate">
+                                                    <span className="truncate font-semibold text-foreground">
                                                         {adapter.item.name(item) ||
                                                             adapter.item.key(item)}
-                                                    </Typography.Text>
+                                                    </span>
                                                     {categories?.slice(0, 2).map((c) => (
-                                                        <Tag key={c} className="text-xs">
+                                                        <Tag key={c} className="text-meta">
                                                             {c}
                                                         </Tag>
                                                     ))}
                                                 </div>
                                                 {itemDescription && (
-                                                    <Typography.Text
-                                                        type="secondary"
-                                                        className="text-xs"
-                                                    >
+                                                    <span className="text-meta text-muted-foreground">
                                                         {itemDescription}
-                                                    </Typography.Text>
+                                                    </span>
                                                 )}
                                             </div>
                                             <span className="mt-0.5">
                                                 <ItemTrailingIcon state={state} />
                                             </span>
                                         </div>
-                                    </Card>
+                                    </div>
                                 </React.Fragment>
                             )
                         })}
@@ -599,7 +646,7 @@ function ItemsView<I, T, C>({
                         />
                         {isFetchingNextPage && (
                             <div className="flex items-center justify-center py-4">
-                                <Spin size="small" />
+                                <Spinner size="small" />
                             </div>
                         )}
                     </div>
@@ -624,6 +671,7 @@ export function GatewayCatalogDrawer<I, T, C>({
 }) {
     const [selected, setSelected] = useState<I | null>(null)
     const [connectFor, setConnectFor] = useState<I | null>(null)
+    const [panel, setPanel] = useState<HTMLDivElement | null>(null)
 
     // Reset navigation AND the shared searches when closed externally (e.g. picking an item closes
     // the drawer from the host), matching handleClose so the next open starts clean.
@@ -651,38 +699,45 @@ export function GatewayCatalogDrawer<I, T, C>({
 
     return (
         <>
-            <Drawer
+            <Sheet
                 open={open}
-                onClose={handleClose}
-                title={config.title(selected)}
-                size="large"
-                destroyOnClose
-                styles={{
-                    body: {
-                        padding: 0,
-                        display: "flex",
-                        flexDirection: "column",
-                        overflow: "hidden",
-                    },
+                onOpenChange={(next) => {
+                    if (!next) handleClose()
                 }}
             >
-                {selected ? (
-                    <ItemsView
-                        integration={selected}
-                        adapter={adapter}
-                        config={config}
-                        onBack={handleBack}
-                        onConnect={() => setConnectFor(selected)}
-                    />
-                ) : (
-                    <IntegrationsView adapter={adapter} config={config} onSelect={setSelected} />
-                )}
-            </Drawer>
+                <SheetContent
+                    ref={setPanel}
+                    side="right"
+                    style={{width: 736, maxWidth: "calc(100% - 1rem)"}}
+                >
+                    <SheetHeader>
+                        <SheetTitle className="min-w-0">{config.title(selected)}</SheetTitle>
+                    </SheetHeader>
+                    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-[inherit] text-field-md text-foreground">
+                        {selected ? (
+                            <ItemsView
+                                integration={selected}
+                                adapter={adapter}
+                                config={config}
+                                onBack={handleBack}
+                                onConnect={() => setConnectFor(selected)}
+                            />
+                        ) : (
+                            <IntegrationsView
+                                adapter={adapter}
+                                config={config}
+                                onSelect={setSelected}
+                            />
+                        )}
+                    </div>
+                </SheetContent>
+            </Sheet>
 
             {connectFor &&
                 config.renderConnect(connectFor, {
                     onClose: () => setConnectFor(null),
                     onSuccess: () => setConnectFor(null),
+                    container: panel,
                 })}
         </>
     )

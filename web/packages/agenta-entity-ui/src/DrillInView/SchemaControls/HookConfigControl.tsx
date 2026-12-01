@@ -2,9 +2,10 @@
 
 import {memo, useCallback, useMemo} from "react"
 
-import {LabeledField} from "@agenta/ui/components/presentational"
+import {useT} from "@agenta/i18n"
+import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
+import {Button, Field, Input} from "@agenta/ui/ui"
 import {Plus, Trash} from "@phosphor-icons/react"
-import {Button, Input} from "antd"
 import clsx from "clsx"
 
 type HeadersValue = Record<string, unknown>
@@ -21,6 +22,7 @@ const HeadersControl = memo(function HeadersControl({
     onChange,
     disabled,
 }: HeadersControlProps) {
+    const t = useT(schemaControlsCatalog)
     const rows = useMemo(() => Object.entries(value ?? {}), [value])
 
     const setRow = useCallback(
@@ -53,46 +55,49 @@ const HeadersControl = memo(function HeadersControl({
     }, [value, onChange])
 
     return (
-        <LabeledField label="Headers" direction="vertical">
+        <Field label={t("entityUi.schemaControls.headers")} direction="vertical">
             <div className="flex flex-col gap-2">
                 {rows.map(([key, val], index) => (
                     <div key={index} className="flex items-center gap-2">
                         <Input
-                            placeholder="Key"
+                            placeholder={t("entityUi.schemaControls.key")}
+                            aria-label={t("entityUi.schemaControls.headerKey")}
                             className="basis-1/3 font-mono"
                             value={key}
                             disabled={disabled}
                             onChange={(e) => setRow(index, e.target.value, String(val ?? ""))}
                         />
                         <Input
-                            placeholder="Value"
+                            placeholder={t("entityUi.schemaControls.value")}
+                            aria-label={t("entityUi.schemaControls.headerValue")}
                             className="basis-2/3 font-mono"
                             value={String(val ?? "")}
                             disabled={disabled}
                             onChange={(e) => setRow(index, key, e.target.value)}
                         />
                         <Button
-                            type="text"
-                            size="small"
-                            icon={<Trash size={14} />}
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={t("entityUi.schemaControls.removeHeader")}
                             disabled={disabled}
                             onClick={() => removeRow(index)}
-                        />
+                        >
+                            <Trash size={14} />
+                        </Button>
                     </div>
                 ))}
                 <Button
-                    variant="outlined"
-                    color="default"
-                    size="small"
-                    icon={<Plus size={14} />}
+                    variant="outline"
+                    size="sm"
                     disabled={disabled}
                     onClick={addRow}
                     className="self-start"
                 >
-                    Header
+                    <Plus size={14} />
+                    {t("entityUi.schemaControls.header")}
                 </Button>
             </div>
-        </LabeledField>
+        </Field>
     )
 })
 
@@ -112,6 +117,7 @@ export const HookConfigControl = memo(function HookConfigControl({
     disabled = false,
     className,
 }: HookConfigControlProps) {
+    const t = useT(schemaControlsCatalog)
     const group = (value ?? {}) as Record<string, unknown>
 
     const patch = useCallback(
@@ -123,7 +129,7 @@ export const HookConfigControl = memo(function HookConfigControl({
 
     return (
         <div className={clsx("flex flex-col gap-4", className)}>
-            <LabeledField label="URL" direction="vertical">
+            <Field label={t("entityUi.schemaControls.url")} direction="vertical">
                 <Input
                     placeholder="https://your-service"
                     className="font-mono"
@@ -131,7 +137,7 @@ export const HookConfigControl = memo(function HookConfigControl({
                     disabled={disabled}
                     onChange={(e) => patch("url", e.target.value)}
                 />
-            </LabeledField>
+            </Field>
             <HeadersControl
                 value={(group.headers as HeadersValue) ?? {}}
                 onChange={(next) => patch("headers", next)}

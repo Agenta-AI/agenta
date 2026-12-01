@@ -1,93 +1,187 @@
-/** One subscription row rendered under its provider group in the Triggers section. */
-import {type ReactNode} from "react"
+/** One subscription row under its provider group: provider icon + status, "⋯" actions (run included). */
+import {useState, type ReactNode} from "react"
 
-import {MoreOutlined} from "@ant-design/icons"
-import {Button, Dropdown, Tooltip} from "antd"
-import type {MenuProps} from "antd"
+import {useT} from "@agenta/i18n"
+import triggersCatalog from "@agenta/i18n/catalogs/entityUi.triggers"
+import {DropdownMenuItem, DropdownMenuSeparator, TooltipProvider} from "@agenta/ui/ui"
+import {Lightning, Play} from "@phosphor-icons/react"
 
-/** A subscription rendered as a child under its provider group: dot + event + actions. */
+import {EventSourcePicker} from "../../../gatewayTrigger/drawers/shared/EventSourcePicker"
+import {ProviderLogo} from "../sectionGroups"
+
+import {PHONE_LINE_CLASS, PHONE_NAME_CLASS, PHONE_ROW_CLASS, PhoneRowSwitch} from "./phoneRow"
+import {LINE_CLASS, NAME_CLASS, ROW_CLASS, ROW_LEAD_GAP, RowStatusDot, RowTile} from "./rowParts"
+import {TriggerActionsMenu} from "./TriggerActionsMenu"
+import {useSubscriptionRun} from "./useSubscriptionRun"
+
+/** A subscription rendered as a child under its provider group: icon box + status dot + actions. */
 export function SubscriptionChildRow({
+    logo,
     primary,
     primaryMuted,
     secondary,
     active,
     disabled,
-    runSlot,
+    subscriptionId,
+    runLabel,
+    eventKey,
+    playgroundEntityId,
+    runDisabled,
     onOpen,
-    menuItems,
+    menu,
+    menuOpen,
+    menuContainer,
+    phone,
+    onToggle,
 }: {
+    logo?: string | null
     primary: string
     primaryMuted?: boolean
     secondary?: string
     active: boolean
     disabled?: boolean
-    /** The "Run in playground" affordance (an event-source picker), supplied by the parent. */
-    runSlot: ReactNode
+    subscriptionId: string
+    /** Human label for the event source ("Message reaction added"), used in run previews. */
+    runLabel: string
+    eventKey?: string
+    playgroundEntityId: string | null
+    runDisabled?: boolean
     onOpen: () => void
-    menuItems: MenuProps["items"]
+    /** Composed "⋯" menu body (`DropdownMenuItem` JSX); the run action is prepended here. */
+    menu: ReactNode
+    /** Force the "⋯" menu open (forced-open parity stories). */
+    menuOpen?: boolean
+    /** Portal target for the "⋯" menu; defaults to document.body. */
+    menuContainer?: HTMLElement | null
+    /** The phone shape (M10): a flat row, the line wraps, 44 px controls. */
+    phone?: boolean
+    /** Phone only: the row's switch turns the automation on or off. Absent, no switch. */
+    onToggle?: (next: boolean) => void
 }) {
+    const t = useT(triggersCatalog)
     const open = disabled ? undefined : onOpen
-    return (
-        <div
-            role="button"
-            tabIndex={disabled ? -1 : 0}
-            aria-disabled={disabled || undefined}
-            onClick={open}
-            onKeyDown={(e) => {
-                if (e.target !== e.currentTarget || !open) return
-                if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault()
-                    open()
-                }
-            }}
-            className={`group flex items-center gap-2.5 rounded px-2.5 py-1.5 transition-colors ${
-                disabled
-                    ? "cursor-default"
-                    : "cursor-pointer hover:bg-[var(--ag-colorFillSecondary)]"
-            }`}
-        >
-            <Tooltip title={active ? "Active" : "Paused"}>
-                <span
-                    className={`h-2 w-2 shrink-0 rounded-full ${
-                        active
-                            ? "bg-[var(--ag-colorSuccess)]"
-                            : "bg-[var(--ag-colorTextQuaternary)]"
-                    }`}
-                />
-            </Tooltip>
-            <div className="min-w-0 flex-1">
-                <div
-                    className={`truncate text-xs font-medium ${
-                        primaryMuted ? "italic text-[var(--ag-colorTextTertiary)]" : ""
-                    }`}
-                >
-                    {primary}
-                </div>
-                {secondary ? (
-                    <div className="truncate text-[11px] leading-snug text-[var(--ag-colorTextTertiary)]">
-                        {secondary}
-                    </div>
-                ) : null}
-            </div>
-            <div
-                className="flex shrink-0 items-center gap-1"
-                onClick={(e) => e.stopPropagation()}
-                role="presentation"
+    const [runOpen, setRunOpen] = useState(false)
+    const {recent, refresh, waitForEvent, run} = useSubscriptionRun({
+        subscriptionId,
+        label: runLabel,
+        eventKey,
+        playgroundEntityId,
+    })
+
+    // The run action lives in the "⋯" menu; selecting it opens the event picker anchored below.
+    // A read-only row (a viewer) has no run action.
+    const composedMenu = disabled ? (
+        menu
+    ) : (
+        <>
+            <DropdownMenuItem
+                disabled={runDisabled}
+                onSelect={() => {
+                    void refresh()
+                    setRunOpen(true)
+                }}
             >
-                {runSlot}
-                <Dropdown
-                    trigger={["click"]}
-                    styles={{root: {width: 180}}}
-                    menu={{items: menuItems}}
+                <Play size={16} />
+                {t("entityUi.triggers.runNow")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            {menu}
+        </>
+    )
+
+    return (
+        <TooltipProvider>
+            {/* Same split as TriggerRow: the `role="button"` region is a SIBLING of the ⋯ menu,
+                never its ancestor (axe nested-interactive). */}
+            <div
+                className={
+                    phone
+                        ? `${PHONE_ROW_CLASS} ${disabled ? "cursor-default" : "cursor-pointer"}`
+                        : `${ROW_CLASS} ${
+                              disabled ? "cursor-default" : "cursor-pointer hover:border-border"
+                          }`
+                }
+            >
+                <div
+                    role="button"
+                    tabIndex={disabled ? -1 : 0}
+                    aria-disabled={disabled || undefined}
+                    onClick={open}
+                    onKeyDown={(e) => {
+                        if (!open) return
+                        if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault()
+                            open()
+                        }
+                    }}
+                    className={`focus-ring flex min-w-0 flex-1 items-center rounded-sm ${phone ? "gap-3 self-stretch" : ROW_LEAD_GAP}`}
                 >
-                    <Button
-                        type="text"
-                        icon={<MoreOutlined />}
-                        aria-label="Open trigger actions"
-                        onClick={(e) => e.stopPropagation()}
+                    {/* The app's logo when the catalog has one; else a dark tile with a white
+                        lightning glyph, as the canvas draws an app trigger. */}
+                    {logo ? (
+                        <RowTile className="border border-solid border-border-muted bg-background [&_img]:size-4">
+                            <ProviderLogo logo={logo} size={16} />
+                        </RowTile>
+                    ) : (
+                        <RowTile>
+                            <Lightning />
+                        </RowTile>
+                    )}
+                    <div className="min-w-0 flex-1">
+                        <div
+                            className={`${phone ? PHONE_NAME_CLASS : NAME_CLASS} ${
+                                primaryMuted ? "italic text-muted-foreground" : ""
+                            }`}
+                        >
+                            {primary}
+                        </div>
+                        {secondary ? (
+                            <div className={phone ? PHONE_LINE_CLASS : LINE_CLASS}>{secondary}</div>
+                        ) : null}
+                    </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1" role="presentation">
+                    {runOpen ? (
+                        <EventSourcePicker
+                            defaultOpen
+                            placement="bottomRight"
+                            // Focusable and named, not an aria-hidden span: Radix restores focus
+                            // by calling .focus() on the trigger, which a hidden span can't take.
+                            trigger={
+                                <button
+                                    type="button"
+                                    className="sr-only"
+                                    aria-label={t("entityUi.triggers.eventSource")}
+                                >
+                                    {t("entityUi.triggers.eventSource")}
+                                </button>
+                            }
+                            recentEvents={recent}
+                            onPick={(event) => {
+                                run(event)
+                                setRunOpen(false)
+                            }}
+                            onWaitForEvent={waitForEvent}
+                            onOpenChange={(next) => {
+                                if (!next) setRunOpen(false)
+                            }}
+                            waitHint={t("entityUi.triggers.triggerFromApp")}
+                        />
+                    ) : null}
+                    {onToggle ? (
+                        <PhoneRowSwitch name={primary} active={active} onToggle={onToggle} />
+                    ) : (
+                        <RowStatusDot active={active} />
+                    )}
+                    <TriggerActionsMenu
+                        name={primary}
+                        menu={composedMenu}
+                        open={menuOpen}
+                        container={menuContainer}
+                        phone={phone}
                     />
-                </Dropdown>
+                </div>
             </div>
-        </div>
+        </TooltipProvider>
     )
 }

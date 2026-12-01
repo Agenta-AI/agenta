@@ -1,5 +1,8 @@
+import asyncio
 from typing import Dict, Any, List, Optional, Union
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlunparse
+
+import httpx
 
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.lazy import _load_posthog
@@ -46,7 +49,7 @@ from supertokens_python.recipe.session import SessionContainer
 from supertokens_python.types import RecipeUserId, AccountInfo
 
 
-from oss.src.utils.common import is_ee
+from oss.src.utils.common import is_cloud
 from oss.src.utils.env import env
 from oss.src.utils.validators import is_input_email
 from oss.src.core.auth.helper import (
@@ -55,8 +58,19 @@ from oss.src.core.auth.helper import (
     parse_auth_info,
 )
 from oss.src.core.auth.service import AuthService
+from oss.src.core.telemetry.service import (
+    cloud_event_properties,
+    cloud_region,
+    deployment_url,
+    distinct_id_for,
+    instance_groups,
+    self_hosted_event_properties,
+)
+from oss.src.utils.version import get_agenta_version
+from oss.src.core.webhooks.utils import resolve_validated_webhook_ip
 from oss.src.dbs.postgres.users.dao import IdentitiesDAO
 from oss.src.core.users.types import UserIdentityCreate
+from oss.src.core.auth.rate_limit import enforce_auth_code_rate_limit
 from oss.src.core.auth.turnstile import (
     get_client_ip,
     has_turnstile_token,
@@ -71,50 +85,17 @@ log = get_module_logger(__name__)
 # DAOs for accessing user identities (always available)
 identities_dao = IdentitiesDAO()
 
-# Organization providers DAO (EE only)
-if is_ee():
-    from oss.src.services.commoners import create_accounts
-    from ee.src.dbs.postgres.organizations.dao import OrganizationProvidersDAO
-    from oss.src.core.secrets.services import VaultService
-    from oss.src.dbs.postgres.secrets.dao import SecretsDAO
+# Organization providers DAO (EE). These imports stay below the module setup above
+# to keep the import order they had under the old edition check.
+from oss.src.services.commoners import create_accounts  # noqa: E402
+from ee.src.dbs.postgres.organizations.dao import OrganizationProvidersDAO  # noqa: E402
+from oss.src.core.secrets.services import VaultService  # noqa: E402
+from oss.src.dbs.postgres.secrets.dao import SecretsDAO  # noqa: E402
 
-    providers_dao = OrganizationProvidersDAO()
-else:
-    from oss.src.services.commoners import create_accounts
-
-    providers_dao = None
+providers_dao = OrganizationProvidersDAO()
 
 # Auth service for domain policy enforcement
 auth_service = AuthService()
-
-
-def _get_signup_cloud_url() -> str:
-    return env.agenta.web_url or env.agenta.api_url
-
-
-def _get_signup_cloud_region(cloud_url: str) -> str:
-    try:
-        parsed = urlparse(cloud_url if "://" in cloud_url else f"https://{cloud_url}")
-        hostname = (parsed.hostname or "").lower()
-    except Exception:
-        hostname = ""
-
-    if (
-        hostname == "cloud.agenta.ai"
-        or hostname == "eu.cloud.agenta.ai"
-        or hostname.endswith(".eu.cloud.agenta.ai")
-        or hostname == "staging.preview.agenta.dev"
-    ):
-        return "EU"
-
-    if (
-        hostname == "us.cloud.agenta.ai"
-        or hostname.endswith(".us.cloud.agenta.ai")
-        or hostname == "testing.preview.agenta.dev"
-    ):
-        return "US"
-
-    return "Other"
 
 
 def _get_email_domain(email: Optional[str]) -> Optional[str]:
@@ -193,21 +174,28 @@ async def _create_account(email: str, uid: str) -> bool:
     # Both editions: create_accounts creates the user and, when the
     # allowlist permits, a personal organization. Users not allowed to
     # create an organization sign in org-less and join via invitation.
-    await create_accounts(payload)
+    user = await create_accounts(payload)
 
-    posthog = _load_posthog()
+    posthog = await _load_posthog()
     if posthog is not None:
         try:
+            properties = {
+                "source": "auth",
+                "is_cloud": is_cloud(),
+                "cloud_region": cloud_region(deployment_url()),
+                "agenta_version": get_agenta_version(),
+                **self_hosted_event_properties(),
+            }
+            # Self-hosted events carry no email and no instance URL.
+            if env.stripe.enabled:
+                properties.update(cloud_event_properties())
+                properties["$set"] = {"email": auth_info.email}
+            else:
+                properties["$groups"] = await instance_groups()
             posthog.capture(
-                distinct_id=auth_info.email,
+                distinct_id=await distinct_id_for(user.id),
                 event="user_signed_up_v1",
-                properties={
-                    "source": "auth",
-                    "is_ee": is_ee(),
-                    "cloud_region": _get_signup_cloud_region(_get_signup_cloud_url()),
-                    "cloud_url": _get_signup_cloud_url(),
-                    "$set": {"email": auth_info.email},
-                },
+                properties=properties,
             )
         except Exception as exc:
             log.warning(
@@ -256,17 +244,58 @@ async def _get_identities_for_user(
     return [fallback_method]
 
 
+_OIDC_ENDPOINT_FIELDS = (
+    "authorization_endpoint",
+    "token_endpoint",
+    "userinfo_endpoint",
+    "jwks_uri",
+)
+
+
+async def _fetch_checked_oidc_endpoints(issuer_url: str) -> Optional[Dict[str, str]]:
+    """Read the issuer's discovery document and check every endpoint it names.
+
+    SuperTokens would otherwise fetch the document itself and then call the endpoints in
+    it with no egress check. The issuer is pinned to the checked address, as in
+    `test_oidc_connection`, and each endpoint must pass the same check.
+    """
+    # The resolver is blocking DNS, so it runs off the event loop.
+    resolved_ip = await asyncio.to_thread(resolve_validated_webhook_ip, issuer_url)
+    parsed = urlparse(issuer_url)
+    host_literal = f"[{resolved_ip}]" if ":" in resolved_ip else resolved_ip
+    pinned_netloc = f"{host_literal}:{parsed.port}" if parsed.port else host_literal
+    pinned_issuer_url = urlunparse(parsed._replace(netloc=pinned_netloc))
+
+    async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
+        response = await client.get(
+            f"{pinned_issuer_url.rstrip('/')}/.well-known/openid-configuration",
+            headers={"Host": parsed.hostname or ""},
+            extensions={"sni_hostname": parsed.hostname or ""},
+        )
+    if response.status_code != 200:
+        return None
+    document = response.json()
+    if not isinstance(document, dict):
+        return None
+
+    endpoints: Dict[str, str] = {}
+    for field in _OIDC_ENDPOINT_FIELDS:
+        url = document.get(field)
+        if not isinstance(url, str) or not url:
+            if field == "jwks_uri":
+                continue
+            return None
+        await asyncio.to_thread(resolve_validated_webhook_ip, url)
+        endpoints[field] = url
+    return endpoints
+
+
 async def _get_dynamic_oidc_provider(third_party_id: str) -> Optional[ProviderInput]:
     """
-    Fetch dynamic OIDC provider configuration from database (EE only).
+    Fetch dynamic OIDC provider configuration from database.
 
     third_party_id format: "sso:{organization_slug}:{provider_slug}"
     """
-    # OIDC providers require EE
-    if not is_ee() or providers_dao is None:
-        log.error(f"SSO provider {third_party_id} requested but EE not enabled")
-        return None
-
     try:
         # Parse third_party_id: "sso:{organization_slug}:{provider_slug}"
         if not third_party_id.startswith("sso:"):
@@ -286,7 +315,8 @@ async def _get_dynamic_oidc_provider(third_party_id: str) -> Optional[ProviderIn
         provider = await providers_dao.get_by_slug(
             slug=provider_slug, organization_id=str(organization.id)
         )
-        if not provider or not (provider.flags and provider.flags.get("is_active")):
+        flags = (provider.flags or {}) if provider else {}
+        if not flags.get("is_active") or not flags.get("is_valid"):
             return None
 
         # Extract OIDC config
@@ -318,6 +348,11 @@ async def _get_dynamic_oidc_provider(third_party_id: str) -> Optional[ProviderIn
         if not issuer_url or not client_id or not client_secret:
             return None
 
+        endpoints = await _fetch_checked_oidc_endpoints(issuer_url)
+        if endpoints is None:
+            log.warning(f"OIDC discovery failed for provider id={provider.id}")
+            return None
+
         # Build ProviderInput for SuperTokens
         return ProviderInput(
             config=ProviderConfig(
@@ -329,7 +364,10 @@ async def _get_dynamic_oidc_provider(third_party_id: str) -> Optional[ProviderIn
                         scope=scopes,
                     )
                 ],
-                oidc_discovery_endpoint=f"{issuer_url}/.well-known/openid-configuration",
+                authorization_endpoint=endpoints["authorization_endpoint"],
+                token_endpoint=endpoints["token_endpoint"],
+                user_info_endpoint=endpoints["userinfo_endpoint"],
+                jwks_uri=endpoints.get("jwks_uri"),
             )
         )
     except Exception:
@@ -438,6 +476,10 @@ def override_emailpassword_apis(
             email=email,
             tenant_id=tenant_id,
         )
+        await enforce_auth_code_rate_limit(
+            request=api_options.request,
+            api_name="sign_up_post",
+        )
         await verify_turnstile(
             api_options=api_options,
             user_context=user_context,
@@ -530,6 +572,10 @@ def override_passwordless_apis(
             email=email,
             tenant_id=tenant_id,
         )
+        await enforce_auth_code_rate_limit(
+            request=api_options.request,
+            api_name="create_code_post",
+        )
         await verify_turnstile(
             api_options=api_options,
             user_context=user_context,
@@ -560,6 +606,10 @@ def override_passwordless_apis(
             api_name="resend_code_post",
             api_options=api_options,
             tenant_id=tenant_id,
+        )
+        await enforce_auth_code_rate_limit(
+            request=api_options.request,
+            api_name="resend_code_post",
         )
         # await verify_turnstile(
         #     api_options=api_options,
@@ -694,6 +744,17 @@ def override_thirdparty_functions(
         assert auth_info is not None
 
         if await is_auth_info_blocked(auth_info):
+            return SignInUpNotAllowed("Access Denied.")
+
+        # An org SSO provider may sign in only emails in that org's verified domains.
+        if third_party_id.startswith("sso:") and not (
+            await auth_service.is_sso_email_allowed(third_party_id, auth_info.email)
+        ):
+            log.info(
+                "[AUTH] SSO sign-in refused for unverified domain",
+                third_party_id=third_party_id,
+                email_domain=_get_email_domain(auth_info.email),
+            )
             return SignInUpNotAllowed("Access Denied.")
 
         internal_user = None

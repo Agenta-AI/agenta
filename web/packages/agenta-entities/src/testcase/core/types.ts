@@ -50,6 +50,11 @@ export interface Column {
     label?: string
     /** Parent column key (for grouped/expanded columns) */
     parentKey?: string
+    /**
+     * The keys from the row down to this column, when read from row data. Unlike `key`, a key
+     * that holds a dot stays one segment.
+     */
+    path?: string[]
     /** Column width in pixels */
     width?: number
     /** Whether column is sortable */
@@ -106,55 +111,4 @@ export interface TestcasesPage {
     count: number
     nextCursor: string | null
     hasMore: boolean
-}
-
-// ============================================================================
-// TESTSET METADATA TYPES
-// ============================================================================
-
-/**
- * Testset metadata for display
- */
-export interface TestsetMetadataInfo {
-    testsetId: string
-    testsetName: string
-    testsetSlug?: string
-    revisionSlug?: string
-    revisionVersion?: number
-    description?: string
-    commitMessage?: string
-    author?: string
-    createdAt?: string
-    updatedAt?: string
-}
-
-// ============================================================================
-// INTERNAL TYPES
-// ============================================================================
-
-/**
- * Cell accessor key
- */
-export interface CellKey {
-    id: string
-    column: string
-}
-
-/**
- * Batch update entry
- *
- * Note: Updates are applied to the nested `data` property of a Testcase.
- */
-export interface BatchUpdateEntry {
-    id: string
-    updates: {data?: Record<string, unknown>}
-}
-
-/**
- * Column rename operation
- */
-export interface ColumnRenameOperation {
-    oldKey: string
-    newKey: string
-    rowDataMap?: Map<string, Record<string, unknown>>
 }

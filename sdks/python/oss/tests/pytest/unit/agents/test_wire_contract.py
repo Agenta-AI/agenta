@@ -10,7 +10,7 @@ purpose. Regenerate the golden deliberately, and update ``protocol.ts`` and ``KN
 to match.
 
 There is no engine selector on the wire: the runner drives one engine (the sandbox-agent ACP
-path) and ``harness`` (``pi_core`` / ``pi_agenta`` / ``claude``) picks the agent.
+path) and ``harness`` (``pi_core`` / ``claude`` / ``codex``) picks the agent.
 """
 
 from __future__ import annotations
@@ -19,8 +19,12 @@ import json
 
 import pytest
 
+from agenta.sdk.redaction.context import redaction_context
+from agenta.sdk.redaction.redactor import Redactor
+
 from agenta.sdk.agents import (
-    AgentaAgentTemplate,
+    AgentDrive,
+    AgentRunFailed,
     AgentTemplate,
     ClaudeAgentTemplate,
     CodexAgentTemplate,
@@ -43,32 +47,51 @@ from agenta.sdk.agents import (
     ToolResolver,
     TraceContext,
 )
+from agenta.sdk.agents.platform_instructions import compose_platform_instructions
+from agenta.sdk.agents.connections import EnvironmentCredentialBinding
+from agenta.sdk.agents.dtos import ResolvedSandboxCredential
+from agenta.sdk.agents.platform.gateway import _derived_tool_specs
+from agenta.sdk.agents.tools import (
+    CallbackToolSpec,
+    CompiledTool,
+    ResolvedGatewayIntegration,
+    ResolvedGatewayPolicy,
+    coerce_tool_configs,
+)
+from agenta.sdk.agents.tools.resolver import gate_session_writes
+from agenta.sdk.agents.utils.effective_config import MAX_STAMPED_BYTES
 from agenta.sdk.agents.utils.wire import (
+    _ERROR_MAX_LEN,
     request_to_wire,
     result_from_wire,
     sanitize_runner_error,
 )
+from agenta.sdk.agents.wire_models import WireRunRequest
 from agenta.sdk.agents.pi_builtins import PI_BUILTIN_TOOL_NAMES
 from agenta.sdk.utils.types import build_agent_v0_default
 
-# The full set of top-level keys ``request_to_wire`` may emit. The TS ``AgentRunRequest``
-# interface must declare a superset of these. Adding a key here without adding it to
-# protocol.ts is exactly the drift this set exists to catch.
+# The full set of top-level keys ``request_to_wire`` may emit. THREE things must agree on it:
+# this set, the ``WireRunRequest`` schema, and the TS ``AgentRunRequest`` interface. Adding a key
+# to the producer without adding it here, or here without adding it to protocol.ts, is exactly
+# the drift this set exists to catch.
+#
+# The schema half is checked structurally by ``test_known_request_keys_match_the_wire_schema``
+# below, because a payload-validation test cannot catch it: ``_WireModel`` sets
+# ``extra="allow"``, so a payload carrying a field the schema forgot still validates cleanly and
+# the field silently becomes an extra. A generated client built from that schema would then drop
+# it. That is how ``connection`` went missing once already.
 KNOWN_REQUEST_KEYS = {
     "harness",
     "sandbox",
     "sessionId",
     "agentsMd",
     "model",
+    "connection",
     "harnessMode",
     "modelCapabilities",
-    "provider",
-    "connection",
-    "deployment",
-    "endpoint",
-    "credentialMode",
+    "modelConnection",
+    "sandboxCredentials",
     "messages",
-    "secrets",
     "context",
     "telemetry",
     "runContext",
@@ -77,13 +100,33 @@ KNOWN_REQUEST_KEYS = {
     "mcpServers",
     "toolCallback",
     "permissions",
+    "gatewayPolicy",
+    "platformInstructions",
+    "turnContext",
     "systemPrompt",
     "appendSystemPrompt",
     "skills",
     "sandboxPermission",
     "harnessFiles",
+    "drives",
+    "homeDrive",
+    "hasSessionDrive",
     "turnId",
+    "sessionTurnId",
+    "detached",
     "projectId",
+    "controlCommandId",
+    "effectiveParameters",
+}
+
+# The post-hydration config a session turn runs. Stamped on the wire so the runner can echo it
+# onto a parked gate's interaction row (effective-turn-config plan, T1/T3).
+_EFFECTIVE_PARAMETERS = {
+    "agent": {
+        "instructions": "You are a helpful assistant.",
+        "llm": {"model": "openai-codex/gpt-5.5", "provider": "openai"},
+        "runner": {"permissions": {"default": "allow_reads"}},
+    }
 }
 
 _CUSTOM_TOOL = {
@@ -111,9 +154,36 @@ _DIRECT_CALL_TOOL = {
         "args_into": "data.inputs",
     },
 }
+
+
+def _session_write_tool() -> dict:
+    """A session write as the resolver sends it: `ask`, with the two policy fields the
+    runner forwards to `resolve_gate`. Built by the producer, so the golden pins what a
+    real resolve emits."""
+    [spec] = gate_session_writes(
+        [
+            CallbackToolSpec(
+                name="start_session",
+                description="Start a session with another agent.",
+                call_ref="tools.agenta.start_session",
+            )
+        ],
+        coerce_tool_configs(
+            [{"type": "reference", "slug": "email-writer", "permission": "ask"}]
+        ).tool_configs,
+        permission_default="allow",
+    )
+    return spec.to_wire()
+
+
 _CALLBACK = ToolCallback(
     endpoint="https://api.example/tools/call", authorization="Access tok-123"
 )
+# The other tool fixtures in this file are hand-written because the API produces them. The two
+# derived gateway tools are OURS — `_derived_tool_specs()` is their only producer — so the
+# golden is built from that function rather than from a copy of it. A hand-written copy would
+# pin a payload production never sends, and the one artifact meant to anchor Python-to-
+# TypeScript drift could then not catch a change to the real specifications.
 # One resolved inline skill package (the post-embed shape that rides the wire). A bundled
 # file is included so the `files[]` wire shape (camelCase `executable`) is exercised too.
 _SKILL = {
@@ -132,10 +202,34 @@ def _pi_payload():
     config = PiAgentTemplate(
         agents_md="You are a helpful assistant.",
         model="openai-codex/gpt-5.5",
-        custom_tools=[dict(_CUSTOM_TOOL), dict(_DIRECT_CALL_TOOL)],
+        resolved_connection=ResolvedConnection(
+            provider="openai-codex",
+            model="gpt-5.5",
+            deployment="direct",
+            credential_mode="env",
+            credentials=[
+                {
+                    "binding": {"kind": "environment", "name": "OPENAI_API_KEY"},
+                    "value": "sk-test",
+                    "usage": "opaque_http",
+                }
+            ],
+            endpoint=Endpoint(base_url="https://api.openai.com/v1"),
+        ),
+        custom_tools=[
+            dict(_CUSTOM_TOOL),
+            dict(_DIRECT_CALL_TOOL),
+            _session_write_tool(),
+        ],
         tool_callback=_CALLBACK,
         skills=[dict(_SKILL)],
         sandbox_permission=SandboxPermission(network={"mode": "off"}),
+        drives=[
+            AgentDrive(slug="quote-agent-files"),
+            AgentDrive(slug="price-lists", access="read"),
+            AgentDrive(slug="team-notes"),
+        ],
+        home_drive="quote-agent-files",
         system="You are Pi.",
         append_system="Be terse.",
     )
@@ -144,7 +238,7 @@ def _pi_payload():
         sandbox="local",
         config=config,
         messages=[Message(role="user", content="hi")],
-        secrets={"OPENAI_API_KEY": "sk-test"},
+        turn_context='## This session\n\nThis session is named "Q3 notes".',
         trace=TraceContext(
             traceparent="00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01",
             endpoint="https://otlp.example/v1/traces",
@@ -170,6 +264,7 @@ def _pi_payload():
             ),
         ),
         session_id="sess-1",
+        effective_parameters=dict(_EFFECTIVE_PARAMETERS),
     )
 
 
@@ -177,6 +272,23 @@ def _claude_payload():
     config = ClaudeAgentTemplate(
         agents_md="You are a helpful assistant.",
         model="claude-sonnet-4-6",
+        resolved_connection=ResolvedConnection(
+            provider="anthropic",
+            model="claude-sonnet-4-6",
+            deployment="direct",
+            credential_mode="env",
+            credentials=[
+                {
+                    "binding": {
+                        "kind": "environment",
+                        "name": "ANTHROPIC_API_KEY",
+                    },
+                    "value": "sk-ant",
+                    "usage": "opaque_http",
+                }
+            ],
+            endpoint=Endpoint(base_url="https://api.anthropic.com"),
+        ),
         custom_tools=[dict(_CUSTOM_TOOL)],
         tool_callback=_CALLBACK,
         permission_default="deny",
@@ -192,10 +304,13 @@ def _claude_payload():
         sandbox="local",
         config=config,
         messages=[Message(role="user", content="hi")],
-        secrets={"ANTHROPIC_API_KEY": "sk-ant"},
         trace=None,
         run_context=RunContext(run=RunContextRun(kind="test")),
         session_id=None,
+        # Deliberately supplied on a NON-session run: the gate is `session_id`, so this golden
+        # pins that an ad-hoc run's payload carries no `effectiveParameters` (nothing will ever
+        # park a gate against it, and the wire stays byte-identical to the pre-change contract).
+        effective_parameters=dict(_EFFECTIVE_PARAMETERS),
     )
 
 
@@ -203,33 +318,82 @@ def _codex_payload():
     config = CodexAgentTemplate(
         agents_md="You are a helpful assistant.",
         model="gpt-5.6-luna",
+        resolved_connection=ResolvedConnection(
+            provider="openai",
+            model="gpt-5.6-luna",
+            deployment="direct",
+            credential_mode="env",
+            credentials=[
+                {
+                    "binding": {"kind": "environment", "name": "OPENAI_API_KEY"},
+                    "value": "sk-openai",
+                    "usage": "opaque_http",
+                }
+            ],
+            endpoint=Endpoint(base_url="https://api.openai.com/v1"),
+        ),
+        sandbox_credentials=[
+            ResolvedSandboxCredential(
+                binding=EnvironmentCredentialBinding(name="GITHUB_TOKEN"),
+                value="github-secret",
+            )
+        ],
+        # An agent with no drive and no session drive.
+        drives=[],
+        has_session_drive=False,
     )
     return request_to_wire(
         harness=HarnessKind.CODEX,
         sandbox="local",
         config=config,
         messages=[Message(role="user", content="hi")],
-        secrets={"OPENAI_API_KEY": "sk-openai"},
         trace=None,
         run_context=RunContext(run=RunContextRun(kind="test")),
         session_id=None,
     )
 
 
-def _agenta_payload():
-    config = AgentaAgentTemplate(
-        agents_md="Agenta preamble + project rules.",
+def _gateway_connection_payload():
+    """A Pi run whose agent configures one gateway connection.
+
+    The smallest config that exercises the new field: the two derived tools the resolver
+    builds, and the private policy they read. ``RUN_WORKFLOW`` carries no catalog read-only
+    hint, so it pins the tri-state null form on the wire (qa.md case C27).
+    """
+    gateway_policy = ResolvedGatewayPolicy(
+        integrations={
+            "github": ResolvedGatewayIntegration(
+                provider="composio",
+                connection="github-work",
+                toolkit_version="20250827_00",
+                tools={
+                    "GET_ISSUE": CompiledTool(permission="allow", read_only=True),
+                    "CREATE_ISSUE": CompiledTool(permission="ask", read_only=False),
+                    "RUN_WORKFLOW": CompiledTool(permission="deny"),
+                },
+            )
+        }
+    )
+    config = PiAgentTemplate(
+        agents_md="You are a helpful assistant.",
         model="gpt-5.5",
-        custom_tools=[dict(_CUSTOM_TOOL)],
+        # Straight from the producer, so the golden records what a real resolve emits.
+        custom_tools=_derived_tool_specs(list(gateway_policy.integrations)),
         tool_callback=_CALLBACK,
-        append_system="You are an Agenta agent.",
-        skills=[dict(_SKILL)],
+        # Straight from the same producer path the adapters use, so the golden pins the
+        # separate-field form (the guidance is spliced runner-side at environment build).
+        platform_instructions=compose_platform_instructions(
+            list(gateway_policy.integrations)
+        ),
     )
     return request_to_wire(
-        harness=HarnessKind.AGENTA,
+        harness=HarnessKind.PI,
         sandbox="local",
         config=config,
-        messages=[Message(role="user", content="hi")],
+        messages=[Message(role="user", content="close issue 12")],
+        trace=None,
+        session_id=None,
+        gateway_policy=gateway_policy,
     )
 
 
@@ -267,16 +431,114 @@ def _attachment_payload():
     )
 
 
-def test_request_to_wire_agenta_carries_skills_and_pi_shape():
-    payload = _agenta_payload()
+#: The login the hosted-subscription golden carries. Not a credential: every value is a literal.
+_SUBSCRIPTION_LOGIN = {
+    "type": "oauth",
+    "access": "access-token",
+    "refresh": "refresh-token",
+    "expires": 1789000000000,
+    "accountId": "acct-1",
+}
+
+
+def _subscription_connection_payload():
+    """A Pi run authenticated by a hosted subscription instead of an API key.
+
+    The harness still owns authentication (``runtime_provided``, no credentials), and Agenta
+    delivers the login it signs in with. This is the only wire shape that carries a login, so
+    the golden is the anchor the runner's own mirror is asserted against.
+    """
+    from agenta.sdk.agents.connections import Connection, ResolvedSubscription
+    from agenta.sdk.agents.dtos import ModelRef
+
+    config = PiAgentTemplate(
+        agents_md="You are a helpful assistant.",
+        model="openai-codex/gpt-5.5",
+        model_ref=ModelRef(
+            model="gpt-5.5",
+            provider="openai-codex",
+            connection=Connection(mode="self_managed", slug="chatgpt"),
+        ),
+        resolved_connection=ResolvedConnection(
+            provider="openai-codex",
+            model="gpt-5.5",
+            credential_mode="runtime_provided",
+            subscription=ResolvedSubscription(
+                id="0199-secret-id",
+                slug="chatgpt",
+                provider="chatgpt",
+                version=3,
+                generation=1,
+                login=dict(_SUBSCRIPTION_LOGIN),
+            ),
+        ),
+    )
+    return request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=config,
+        messages=[Message(role="user", content="hi")],
+        session_id=None,
+    )
+
+
+def test_request_to_wire_subscription_connection_matches_golden(golden):
+    """The hosted-subscription run's whole payload, login included (contracts section 1)."""
+    payload = _subscription_connection_payload()
+    assert payload == golden("run_request.subscription_connection.json")
     assert set(payload) <= KNOWN_REQUEST_KEYS
-    # Agenta is a Pi config: same tool shape and shared permission plan, plus prompt overrides.
-    assert payload["permissions"] == {"default": "allow_reads"}
-    assert payload["tools"] == list(PI_BUILTIN_TOOL_NAMES)
-    assert payload["appendSystemPrompt"] == "You are an Agenta agent."
-    # ...plus the resolved inline skill packages, on their own seam (not in `wire_tools`).
-    assert payload["skills"][0]["name"] == "release-notes"
-    assert payload["skills"][0]["files"][0]["path"] == "scripts/draft.py"
+
+
+def test_request_to_wire_gateway_connection_matches_golden(golden):
+    """The connection run's whole payload, including ``gatewayPolicy`` (contracts section 5)."""
+    payload = _gateway_connection_payload()
+    assert payload == golden("run_request.gateway_connection.json")
+    assert set(payload) <= KNOWN_REQUEST_KEYS
+
+
+def test_gateway_policy_read_only_null_survives_the_round_trip(golden):
+    """qa.md case C27, the Python half.
+
+    An unknown read-only hint must ride the wire as an explicit null, not as a dropped key: a
+    missing key and a null value would otherwise come to mean different things to the runner,
+    whose mirror declares ``boolean | null``. The golden file is read back from disk, so this
+    also proves the null survives JSON serialization rather than only the in-memory dict.
+    """
+    fixture = golden("run_request.gateway_connection.json")
+    tools = fixture["gatewayPolicy"]["integrations"]["github"]["tools"]
+    assert "readOnly" in tools["RUN_WORKFLOW"]
+    assert tools["RUN_WORKFLOW"]["readOnly"] is None
+    # And the model accepts the same object back, tri-state intact.
+    parsed = WireRunRequest.model_validate(fixture)
+    assert (
+        parsed.gateway_policy.integrations["github"].tools["RUN_WORKFLOW"].read_only
+        is None
+    )
+    assert (
+        parsed.gateway_policy.integrations["github"].tools["GET_ISSUE"].read_only
+        is True
+    )
+
+
+def test_request_to_wire_omits_gateway_policy_without_a_connection(golden):
+    """A run with no connection entry keeps its exact payload — the four goldens prove it.
+
+    The subset guard cannot catch a field that is emitted as null, so assert the key's
+    absence directly on every existing golden and on the producer output.
+    """
+    for name, payload in (
+        ("run_request.pi_core.json", _pi_payload()),
+        ("run_request.claude.json", _claude_payload()),
+        ("run_request.codex.json", _codex_payload()),
+        ("run_request.attachment.json", _attachment_payload()),
+        (
+            "run_request.subscription_connection.json",
+            _subscription_connection_payload(),
+        ),
+    ):
+        assert "gatewayPolicy" not in payload
+        assert "gatewayPolicy" not in golden(name)
+        assert payload == golden(name)
 
 
 def test_request_to_wire_skills_ride_their_own_seam_not_tools():
@@ -314,6 +576,13 @@ def test_request_to_wire_pi_matches_golden(golden):
     direct = payload["customTools"][1]
     assert direct["kind"] == "callback"
     assert "callRef" not in direct
+    # A session write rides as `ask`, with the tool's own permission and the Subagent
+    # entry permissions by slug, camelCase like the other spec fields.
+    session_write = payload["customTools"][2]
+    assert session_write["callRef"] == "tools.agenta.start_session"
+    assert session_write["permission"] == "ask"
+    assert session_write["configuredPermission"] == "allow"
+    assert session_write["targetPermissions"] == {"email-writer": "ask"}
     assert direct["call"] == {
         "method": "POST",
         "path": "/api/workflows/invoke",
@@ -387,14 +656,19 @@ async def test_default_template_carries_no_tool_entries_and_still_names_every_bu
 ):
     """Two guarantees at once, both of which a future edit could silently break.
 
-    The shipped default template carries NO tool entries: built-ins are activated by the
+    The shipped default template carries no built-in tool entries, only the Agenta tools: built-ins are activated by the
     runner, never configured. And the wire's deprecated ``tools`` field still names every
     built-in, so an older runner that reads it as a grant list activates the same set instead
     of the empty list that caused issue #5590. This starts from the SHIPPED default rather than
     a hand-written template, and it runs the real chain (template parse, tool resolution, the Pi
     harness adapter, the wire serializer).
     """
-    assert build_agent_v0_default()["tools"] == []
+    assert build_agent_v0_default()["tools"] == [
+        {
+            "type": "agenta_tools",
+            "tools": {"get_current_session": "allow", "rename_session": "allow"},
+        }
+    ]
 
     template = AgentTemplate.from_params({"agent": build_agent_v0_default()})
     resolved = await ToolResolver().resolve(template.tools)
@@ -463,6 +737,54 @@ def test_request_to_wire_omits_turn_id_when_none():
     assert "turnId" not in payload
 
 
+def test_request_to_wire_carries_session_turn_id_when_set():
+    # An approval resume runs as a new execution (turnId) of the turn that paused
+    # (sessionTurnId).
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(),
+        messages=[Message(role="user", content="hi")],
+        turn_id="resume-1",
+        session_turn_id="turn-start",
+    )
+    assert payload["turnId"] == "resume-1"
+    assert payload["sessionTurnId"] == "turn-start"
+    assert set(payload) <= KNOWN_REQUEST_KEYS
+
+
+def test_request_to_wire_omits_session_turn_id_when_none():
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(),
+        messages=[Message(role="user", content="hi")],
+        turn_id="turn-abc123",
+    )
+    assert "sessionTurnId" not in payload
+
+
+def test_request_to_wire_carries_detached_only_for_a_session():
+    detached = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(model="openai/gpt-5"),
+        messages=[],
+        session_id="sess-1",
+        detached=True,
+    )
+    ad_hoc = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(model="openai/gpt-5"),
+        messages=[],
+        detached=True,
+    )
+
+    assert detached["detached"] is True
+    assert "detached" not in ad_hoc
+
+
 def test_request_to_wire_carries_project_id_when_set():
     payload = request_to_wire(
         harness=HarnessKind.PI,
@@ -483,6 +805,175 @@ def test_request_to_wire_omits_project_id_when_none():
         messages=[Message(role="user", content="hi")],
     )
     assert "projectId" not in payload
+
+
+def test_request_to_wire_carries_effective_parameters_on_a_session_run():
+    # The post-hydration config the turn runs, stamped so the runner can echo it onto a parked
+    # gate's interaction row (effective-turn-config plan, T1).
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(),
+        messages=[Message(role="user", content="hi")],
+        session_id="sess-1",
+        effective_parameters=dict(_EFFECTIVE_PARAMETERS),
+    )
+    assert payload["effectiveParameters"] == _EFFECTIVE_PARAMETERS
+    assert set(payload) <= KNOWN_REQUEST_KEYS
+
+
+def test_request_to_wire_omits_effective_parameters_without_a_session():
+    # A non-session run can never park a gate, so the field is not emitted and the ad-hoc wire
+    # stays byte-identical to the pre-change contract.
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(),
+        messages=[Message(role="user", content="hi")],
+        session_id=None,
+        effective_parameters=dict(_EFFECTIVE_PARAMETERS),
+    )
+    assert "effectiveParameters" not in payload
+
+
+def test_request_to_wire_omits_effective_parameters_when_empty():
+    # Nothing to stamp -> no key (never a noise `"effectiveParameters": {}`).
+    for empty in (None, {}):
+        payload = request_to_wire(
+            harness=HarnessKind.PI,
+            sandbox="local",
+            config=PiAgentTemplate(),
+            messages=[Message(role="user", content="hi")],
+            session_id="sess-1",
+            effective_parameters=empty,
+        )
+        assert "effectiveParameters" not in payload
+
+
+def test_effective_parameters_equal_the_post_hydration_config_either_way():
+    """The stamped blob is whatever the handler ran with, on both invoke shapes.
+
+    The resolver decides hydration purely from what the caller sent
+    (``_caller_supplied_configuration``): a references-only invoke gets the hydrated revision's
+    parameters, an inline-parameters invoke keeps the caller's. Either way the handler is
+    handed ONE ``data.parameters`` dict, and that is exactly what reaches the wire — which is
+    what makes a resume replaying the blob reproduce the turn.
+    """
+    hydrated = {"agent": {"llm": {"model": "anthropic/claude-haiku-4-5"}}}
+    inline_draft = {"agent": {"llm": {"model": "anthropic/claude-sonnet-4-5"}}}
+
+    for post_hydration in (hydrated, inline_draft):
+        payload = request_to_wire(
+            harness=HarnessKind.PI,
+            sandbox="local",
+            config=PiAgentTemplate(),
+            messages=[Message(role="user", content="hi")],
+            session_id="sess-1",
+            effective_parameters=post_hydration,
+        )
+        assert payload["effectiveParameters"] == post_hydration
+
+
+def test_effective_parameters_drop_mcp_connection_headers():
+    # The one place the config schema permits a raw credential VALUE is an MCP server's static
+    # `connection.headers`; the vault-key REFS under `credentials` survive so the replayed run
+    # re-resolves the same secret.
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(),
+        messages=[Message(role="user", content="hi")],
+        session_id="sess-1",
+        effective_parameters={
+            "agent": {
+                "mcps": [
+                    {
+                        "name": "notion",
+                        "connection": {
+                            "type": "http",
+                            "url": "https://mcp.example/sse",
+                            "headers": {"authorization": "Bearer sk-live-1234"},
+                            "credentials": {
+                                "type": "header_secret_refs",
+                                "headers": {"authorization": "NOTION_TOKEN"},
+                            },
+                        },
+                    }
+                ]
+            }
+        },
+    )
+    connection = payload["effectiveParameters"]["agent"]["mcps"][0]["connection"]
+    assert "headers" not in connection
+    assert connection["url"] == "https://mcp.example/sse"
+    assert connection["credentials"]["headers"] == {"authorization": "NOTION_TOKEN"}
+
+
+def test_effective_parameters_preserve_tool_input_schema_properties():
+    # Redaction is scoped to connection descriptors: a tool's JSON-Schema may legitimately
+    # declare a property named `headers`, and mangling it would change the tool contract the
+    # replayed run exposes to the model.
+    tool = {
+        "name": "http_get",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"headers": {"type": "object"}},
+        },
+    }
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(),
+        messages=[Message(role="user", content="hi")],
+        session_id="sess-1",
+        effective_parameters={"agent": {"tools": [tool]}},
+    )
+    assert payload["effectiveParameters"]["agent"]["tools"][0] == tool
+
+
+def test_effective_parameters_preserve_builder_sized_configuration():
+    # The normal playground builder measured 147,209 bytes with 18 tools. Dropping
+    # that config silently resumes against the saved agent, which has no builder tools.
+    parameters = {
+        "agent": {
+            "instructions": {"agents_md": "Build and update the current agent."},
+            "tools": [
+                {
+                    "name": "commit_revision"
+                    if index == 0
+                    else f"builder_tool_{index}",
+                    "description": "Builder operation schema documentation. " * 210,
+                    "inputSchema": {"type": "object", "properties": {}},
+                }
+                for index in range(18)
+            ],
+        }
+    }
+    assert 147_209 <= len(json.dumps(parameters).encode("utf-8")) <= 160_000
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(),
+        messages=[Message(role="user", content="Configure this agent")],
+        session_id="sess-builder",
+        effective_parameters=parameters,
+    )
+    assert payload["effectiveParameters"] == parameters
+
+
+def test_effective_parameters_over_the_cap_are_dropped_whole():
+    # A truncated config is invalid JSON and a silently-truncated one is worse than none, so an
+    # oversize blob is not stamped at all (the resume degrades to reference hydration).
+    oversize = {"agent": {"instructions": "x" * (MAX_STAMPED_BYTES + 1)}}
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(),
+        messages=[Message(role="user", content="hi")],
+        session_id="sess-1",
+        effective_parameters=oversize,
+    )
+    assert "effectiveParameters" not in payload
 
 
 def test_request_to_wire_claude_matches_golden(golden):
@@ -552,9 +1043,9 @@ def test_request_to_wire_codex_matches_golden(golden):
     assert "permissionPolicy" not in payload
     assert "systemPrompt" not in payload  # Codex exposes no prompt overrides
     assert "appendSystemPrompt" not in payload
-    # A managed codex run (this default, unresolved => managed) renders config.toml carrying the
-    # file-free auth provider block (env_key OPENAI_API_KEY), even with no authored options. The
-    # secret never appears in the file; it rides `secrets` (D-002 final ruling).
+    # A managed codex run (credential_mode "env") renders config.toml carrying the file-free auth
+    # provider block (env_key OPENAI_API_KEY), even with no authored options. The secret never
+    # appears in the file; it rides `modelConnection.credentials` (D-002 final ruling).
     assert payload["harnessFiles"] == [
         {
             "path": ".codex/config.toml",
@@ -566,15 +1057,20 @@ def test_request_to_wire_codex_matches_golden(golden):
             ),
         }
     ]
-    assert payload["secrets"] == {"OPENAI_API_KEY": "sk-openai"}
+    assert payload["modelConnection"]["credentials"] == [
+        {
+            "binding": {"kind": "environment", "name": "OPENAI_API_KEY"},
+            "value": "sk-openai",
+            "usage": "opaque_http",
+        }
+    ]
     assert payload["context"] is None
     assert payload["telemetry"] is None
     assert "trace" not in payload
 
 
 def test_request_to_wire_codex_renders_config_toml_from_authored_options():
-    # The Milestone 1 authoring schema does not yet carry these keys. That support lands in the
-    # permissions milestone, so this test drives the pass-through directly to pin the rendering.
+    # This test drives the pass-through directly to pin the rendering.
     # No resolved connection is threaded here, so the run defaults to MANAGED (file-free auth): the
     # config gains the `model_provider` pointer + the custom provider table (env_key OPENAI_API_KEY)
     # around the authored scalars (D-002 final ruling).
@@ -615,7 +1111,6 @@ def test_request_to_wire_codex_managed_is_file_free_provider_block():
         sandbox="local",
         config=config,
         messages=[Message(role="user", content="hi")],
-        secrets={"OPENAI_API_KEY": "sk-openai"},
     )
     assert payload["harnessFiles"] == [
         {
@@ -628,7 +1123,7 @@ def test_request_to_wire_codex_managed_is_file_free_provider_block():
             ),
         }
     ]
-    # The secret rides the `secrets` wire field, never the file.
+    # No credential value ever appears in the file.
     assert "sk-openai" not in payload["harnessFiles"][0]["content"]
 
 
@@ -650,7 +1145,6 @@ def test_request_to_wire_codex_subscription_renders_no_provider_block():
             provider="openai",
             model="gpt-5.6-luna",
             credential_mode="runtime_provided",
-            env={},
         ),
     )
     payload = request_to_wire(
@@ -660,6 +1154,43 @@ def test_request_to_wire_codex_subscription_renders_no_provider_block():
         messages=[Message(role="user", content="hi")],
     )
     assert "harnessFiles" not in payload
+
+
+def test_request_to_wire_codex_gateway_route_renders_base_url_and_headers():
+    # A gateway-routed resolved connection threads endpoint.base_url and the gateway
+    # credential's HEADER NAME (never its value) onto config.toml.
+    from agenta.sdk.agents.connections.models import GatewayCredentials
+
+    config = CodexAgentTemplate(
+        model="openai/gpt-5.5",
+        resolved_connection=ResolvedConnection(
+            provider="openai",
+            model="gpt-5.5",
+            deployment="custom",
+            credential_mode="none",
+            endpoint=Endpoint(
+                base_url="https://gw.example.com/gateways/llms/standard/openai"
+            ),
+            gateway_credentials=GatewayCredentials(
+                header="X-AG-Credentials", value="ApiKey mock-gateway-credentials"
+            ),
+        ),
+    )
+    payload = request_to_wire(
+        harness=HarnessKind.CODEX,
+        sandbox="local",
+        config=config,
+        messages=[Message(role="user", content="hi")],
+    )
+    content = payload["harnessFiles"][0]["content"]
+    assert (
+        'base_url = "https://gw.example.com/gateways/llms/standard/openai"' in content
+    )
+    assert (
+        'env_http_headers = { "X-AG-Credentials" = "AGENTA_GATEWAY_CREDENTIALS_VALUE" }'
+        in content
+    )
+    assert "ApiKey mock-gateway-credentials" not in content
 
 
 def test_author_permission_rules_exclude_mcp_from_wire_but_keep_settings():
@@ -721,19 +1252,94 @@ def test_request_to_wire_emits_only_known_keys():
     assert {"systemPrompt", "appendSystemPrompt"} <= set(pi)
 
 
-def test_request_to_wire_carries_resolved_connection_non_secret_descriptor():
-    # A threaded resolved connection is the authoritative provider/model descriptor: the
-    # resolved `model` overrides the config-build `model`, `provider`/`deployment`/
-    # `credentialMode`/`endpoint.baseUrl` ride the wire, and the secret `key` NEVER does (it
-    # rides `secrets`; `env` is masked from the wire by `ResolvedConnection.to_wire`).
+def test_known_request_keys_match_the_wire_schema():
+    """``WireRunRequest`` must declare exactly the keys the producer may emit.
+
+    The subset guard above cannot catch a field the SCHEMA forgot, for two reasons. It only sees
+    the keys the three sample payloads happen to carry, and ``_WireModel`` sets ``extra="allow"``,
+    so even a payload that does carry the field validates cleanly with the field demoted to an
+    extra. The schema is what generated clients are built from, so a field missing here is a
+    field those clients drop.
+
+    Equality, not a subset, in both directions: a key the schema declares and the producer never
+    emits is dead contract surface that readers will assume is real.
+    """
+    declared = {
+        field.alias or name for name, field in WireRunRequest.model_fields.items()
+    }
+    assert declared == KNOWN_REQUEST_KEYS
+
+
+def test_request_to_wire_carries_durable_continuation_coordination_ids():
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(model="openai/gpt-5.5"),
+        messages=[Message(role="user", content="approved")],
+        session_id="session-1",
+        turn_id="turn-continuation-1",
+        project_id="project-1",
+        control_command_id="command-1",
+    )
+
+    assert payload["sessionId"] == "session-1"
+    assert payload["turnId"] == "turn-continuation-1"
+    assert payload["projectId"] == "project-1"
+    assert payload["controlCommandId"] == "command-1"
+    assert set(payload) <= KNOWN_REQUEST_KEYS
+
+    parsed = WireRunRequest.model_validate(payload)
+    assert parsed.control_command_id == "command-1"
+
+
+def test_named_connection_choice_is_a_declared_schema_field():
+    """A named Agenta connection reaches the runner as a first-class field, not as an extra.
+
+    The runner registers a custom OpenAI-compatible Pi run in Pi's ``models.json`` under a
+    provider named after this slug (``pi-model-config.ts``), so a client that dropped the field
+    would silently misroute those runs to the generic provider path.
+    """
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(
+            model={
+                "provider": "openai",
+                "model": "gpt-5.5",
+                "connection": {"mode": "agenta", "slug": "openrouter-prod"},
+            }
+        ),
+        messages=[Message(role="user", content="hi")],
+    )
+    assert payload["connection"] == {"mode": "agenta", "slug": "openrouter-prod"}
+    assert set(payload) <= KNOWN_REQUEST_KEYS
+
+    parsed = WireRunRequest.model_validate(payload)
+    assert parsed.connection is not None
+    assert parsed.connection.slug == "openrouter-prod"
+    # The point of the assertion: `connection` is a MODELLED field, so it survives a schema
+    # round-trip. An extra would be dropped by `model_dump` without `serialize_as_any`.
+    assert parsed.model_dump(by_alias=True, exclude_none=True)["connection"] == {
+        "mode": "agenta",
+        "slug": "openrouter-prod",
+    }
+
+
+def test_request_to_wire_carries_consumer_owned_model_connection():
     config = PiAgentTemplate(
-        model="openai/gpt-5.5",  # the config-build model
+        model="openai/gpt-5.5",
         resolved_connection=ResolvedConnection(
             provider="openai",
-            model="gpt-5.5-2026",  # the resolved EXACT model, wins over `model`
+            model="gpt-5.5-2026",
             deployment="custom",
             credential_mode="env",
-            env={"OPENAI_API_KEY": "sk-secret"},  # secret channel; never on the wire
+            credentials=[
+                {
+                    "binding": {"kind": "environment", "name": "OPENAI_API_KEY"},
+                    "value": "sk-secret",
+                    "usage": "opaque_http",
+                }
+            ],
             endpoint=Endpoint(base_url="https://gw.example/v1"),
         ),
     )
@@ -742,21 +1348,112 @@ def test_request_to_wire_carries_resolved_connection_non_secret_descriptor():
         sandbox="local",
         config=config,
         messages=[Message(role="user", content="hi")],
-        secrets={"OPENAI_API_KEY": "sk-secret"},  # the secret rides here, by design
     )
     assert set(payload) <= KNOWN_REQUEST_KEYS
-    assert payload["provider"] == "openai"
-    assert payload["credentialMode"] == "env"
-    assert payload["deployment"] == "custom"
-    assert payload["endpoint"] == {"baseUrl": "https://gw.example/v1"}
-    # Exactly one `model` key, and it is the resolved exact model (last spread wins).
-    assert payload["model"] == "gpt-5.5-2026"
-    # The secret only rides `secrets`; `env` is never serialized onto the wire.
-    assert payload["secrets"] == {"OPENAI_API_KEY": "sk-secret"}
-    assert "env" not in payload
-    assert (
-        "sk-secret" not in {k: v for k, v in payload.items() if k != "secrets"}.values()
+    assert payload["model"] == "openai/gpt-5.5-2026"
+    assert payload["modelConnection"] == {
+        "provider": "openai",
+        "deployment": "custom",
+        "credentialMode": "env",
+        "credentials": [
+            {
+                "binding": {"kind": "environment", "name": "OPENAI_API_KEY"},
+                "value": "sk-secret",
+                "usage": "opaque_http",
+            }
+        ],
+        "endpoint": {"baseUrl": "https://gw.example/v1"},
+    }
+    for removed in (
+        "secrets",
+        "provider",
+        "connection",
+        "deployment",
+        "endpoint",
+        "credentialMode",
+    ):
+        assert removed not in payload
+
+
+def test_request_to_wire_carries_the_hosted_subscription_block():
+    # A hosted subscription run: the harness still owns authentication (runtime_provided, no
+    # credentials), and Agenta delivers the login the harness signs in with.
+    login = dict(_SUBSCRIPTION_LOGIN)
+    payload = _subscription_connection_payload()
+
+    assert set(payload) <= KNOWN_REQUEST_KEYS
+    assert payload["model"] == "openai-codex/gpt-5.5"
+    # The author's choice still rides `connection`; the resolved login rides `modelConnection`.
+    assert payload["connection"] == {"mode": "self_managed", "slug": "chatgpt"}
+    assert payload["modelConnection"] == {
+        "provider": "openai-codex",
+        "deployment": "direct",
+        "credentialMode": "runtime_provided",
+        "credentials": [],
+        "subscription": {
+            "id": "0199-secret-id",
+            "slug": "chatgpt",
+            "provider": "chatgpt",
+            "version": 3,
+            "generation": 1,
+            "login": login,
+        },
+    }
+    # The schema must describe what the producer emits, or the runner mirror drifts. The login is
+    # a typed model, so a producer that dropped one of its four required fields fails right here.
+    parsed = WireRunRequest.model_validate(payload)
+    assert parsed.model_connection is not None
+    subscription = parsed.model_connection.subscription
+    assert subscription is not None
+    assert subscription.version == 3
+    assert subscription.generation == 1
+    assert subscription.login.model_dump(by_alias=True) == login
+
+
+@pytest.mark.parametrize(
+    ("provider", "model", "expected"),
+    [
+        ("openai", "shared-model", "openai/shared-model"),
+        ("openrouter", "shared-model", "openrouter/shared-model"),
+        ("openrouter", "meta-llama/llama-3", "openrouter/meta-llama/llama-3"),
+    ],
+)
+def test_pi_wire_model_preserves_resolved_provider(provider, model, expected):
+    config = PiAgentTemplate(
+        model=model,
+        resolved_connection=ResolvedConnection(
+            provider=provider,
+            model=model,
+            deployment="direct",
+            credential_mode="runtime_provided",
+        ),
     )
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=config,
+        messages=[Message(role="user", content="hi")],
+    )
+    assert payload["model"] == expected
+
+
+def test_claude_wire_model_keeps_bare_alias():
+    config = ClaudeAgentTemplate(
+        model="sonnet",
+        resolved_connection=ResolvedConnection(
+            provider="anthropic",
+            model="sonnet",
+            deployment="direct",
+            credential_mode="runtime_provided",
+        ),
+    )
+    payload = request_to_wire(
+        harness=HarnessKind.CLAUDE,
+        sandbox="local",
+        config=config,
+        messages=[Message(role="user", content="hi")],
+    )
+    assert payload["model"] == "sonnet"
 
 
 def test_request_to_wire_omits_resolved_connection_when_none():
@@ -769,11 +1466,8 @@ def test_request_to_wire_omits_resolved_connection_when_none():
         config=config,
         messages=[Message(role="user", content="hi")],
     )
-    assert config.wire_resolved_connection() == {}
-    assert "provider" not in payload
-    assert "credentialMode" not in payload
-    assert "deployment" not in payload
-    assert "endpoint" not in payload
+    assert config.wire_model_connection() == {}
+    assert "modelConnection" not in payload
     assert payload["model"] == "gpt-5.5"
 
 
@@ -804,6 +1498,8 @@ def test_result_from_wire_parses_ok(golden):
     assert result.session_id == "sess-42"
     assert result.model == "gpt-5.5"
     assert result.trace_id == "trace-abc"
+    # The provider that ran, after the runner's harness routing.
+    assert result.sandbox == "inprocess"
     # Capabilities come back camelCase and map onto snake_case flags.
     assert result.capabilities is not None
     assert result.capabilities.mcp_tools is True
@@ -814,6 +1510,54 @@ def test_result_from_wire_parses_ok(golden):
 def test_result_from_wire_raises_on_failure(golden):
     with pytest.raises(RuntimeError, match="model exploded"):
         result_from_wire(golden("run_result.error.json"))
+
+
+def test_result_from_wire_carries_gateway_error_detail(golden):
+    # A gateway refusal survives on AgentRunFailed as structured data, not only as a string.
+    with pytest.raises(AgentRunFailed) as excinfo:
+        result_from_wire(golden("run_result.error_detail.json"))
+    exc = excinfo.value
+    assert exc.error_detail is not None
+    assert exc.error_detail["code"] == "model_not_allowed"
+    assert exc.error_detail["retryable"] is False
+    assert exc.error_detail["next_step"] == "choose a model the connection allows"
+    # failure_code takes the specific cause, not the generic default.
+    assert exc.failure_code == "model_not_allowed"
+
+
+def test_result_from_wire_error_detail_absent_for_a_plain_failure(golden):
+    with pytest.raises(AgentRunFailed) as excinfo:
+        result_from_wire(golden("run_result.error.json"))
+    exc = excinfo.value
+    assert exc.error_detail is None
+    assert exc.failure_code == "agent_run_failed"
+
+
+@pytest.mark.parametrize(
+    "error_detail", ["not an envelope", ["not", "an", "envelope"], 1]
+)
+def test_result_from_wire_ignores_malformed_gateway_error_detail(error_detail):
+    with pytest.raises(AgentRunFailed) as excinfo:
+        result_from_wire(
+            {
+                "ok": False,
+                "error": "gateway failed",
+                "errorDetail": error_detail,
+            }
+        )
+
+    assert excinfo.value.error_detail is None
+    assert excinfo.value.failure_code == "agent_run_failed"
+
+
+@pytest.mark.parametrize(
+    "error_detail", ["not an envelope", ["not", "an", "envelope"], 1]
+)
+def test_agent_run_failed_ignores_malformed_error_detail(error_detail):
+    error = AgentRunFailed("runner failed", error_detail=error_detail)  # type: ignore[arg-type]
+
+    assert error.error_detail is None
+    assert error.failure_code == "agent_run_failed"
 
 
 def test_sanitize_runner_error_passes_clean_message_through():
@@ -838,10 +1582,64 @@ def test_sanitize_runner_error_falls_back_when_first_line_is_a_stack_frame():
 
 
 def test_sanitize_runner_error_caps_length():
-    raw = "x" * 1000
+    # Reads the constant instead of a literal: the cap is a size bound that may be retuned, and a
+    # hardcoded number here silently pins it (this test asserted 300 until the cap was raised).
+    raw = "x" * (_ERROR_MAX_LEN + 700)
     result = sanitize_runner_error(raw)
-    assert len(result) <= 300
+    assert len(result) <= _ERROR_MAX_LEN
     assert result.endswith("…")
+
+
+def test_sanitize_runner_error_keeps_a_long_actionable_message_whole():
+    """A real runner error must arrive complete, because nothing downstream can recover the rest.
+
+    The full text goes to the server log only. It is not on the trace and not on the wire, so a
+    message cut here is unreadable for the user whatever the UI does (the error card already
+    reveals everything it is given).
+    """
+    message = (
+        "The runner refused the request: the Daytona API key cannot manage Secrets. "
+        + "Grant that permission to the key in AGENTA_RUNNER_DAYTONA_API_KEY. " * 12
+    ).strip()
+    assert 300 < len(message) <= _ERROR_MAX_LEN
+
+    result = sanitize_runner_error(message)
+
+    assert result == message
+    assert "…" not in result
+
+
+def test_sanitize_runner_error_still_drops_a_stack_dump_after_the_first_line():
+    # A long first line must not let the stack behind it through.
+    raw = (
+        "ValueError: "
+        + "boom " * 200
+        + '\n  File "/abs/secret/path.py", line 12, in run'
+    )
+    result = sanitize_runner_error(raw)
+
+    assert "/abs/secret/path.py" not in result
+    assert "File " not in result
+
+
+def test_sanitize_runner_error_still_falls_back_on_a_long_stack_frame_first_line():
+    raw = 'File "/abs/secret/path.py", line 12, in run - ' + "detail " * 200
+    assert sanitize_runner_error(raw) == "agent run failed"
+
+
+def test_sanitize_runner_error_still_redacts_a_known_secret_in_a_long_message():
+    # The redactor runs last, so a secret cannot ride out inside the extra room the cap now allows.
+    secret = "sk-runner-fake-secret-cccc3333cccc3333"
+    message = (
+        "The runner rejected the credential " + secret + ". Rotate it and retry. " * 40
+    ).strip()
+    assert len(message) <= _ERROR_MAX_LEN
+
+    with redaction_context(Redactor().with_known_secrets([secret])):
+        result = sanitize_runner_error(message)
+
+    assert secret not in result
+    assert "The runner rejected the credential" in result
 
 
 def test_sanitize_runner_error_handles_none_and_empty():
@@ -1044,3 +1842,74 @@ def test_permission_policy_absent_from_serialized_session_config():
     claude_payload = _claude_payload()
     assert "permissionPolicy" not in json.dumps(pi_payload)
     assert "permissionPolicy" not in json.dumps(claude_payload)
+
+
+def test_result_from_wire_redacts_seeded_credential_from_output_events_and_errors():
+    marker = "sk-live-marker-12345678"
+    redactor = Redactor().with_known_secrets([marker])
+    with redaction_context(redactor):
+        result = result_from_wire(
+            {
+                "ok": True,
+                "output": f"echo {marker}",
+                "messages": [{"role": "assistant", "content": marker}],
+                "events": [{"type": "message", "content": marker}],
+            }
+        )
+        assert marker not in result.output
+        assert marker not in repr(result.messages)
+        assert marker not in repr(result.events)
+        with pytest.raises(RuntimeError) as exc:
+            result_from_wire({"ok": False, "error": f"provider rejected {marker}"})
+        assert marker not in str(exc.value)
+
+
+def test_request_to_wire_omits_turn_context_when_unset():
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(),
+        messages=[Message(role="user", content="hi")],
+    )
+    assert "turnContext" not in payload
+    assert "sessionContext" not in payload
+
+
+def test_request_to_wire_carries_only_rendered_turn_context():
+    context = '## This session\n\nThis session is named "Q3 notes".'
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(),
+        messages=[Message(role="user", content="hi")],
+        session_id="sess_abc",
+        turn_context=context,
+    )
+    assert set(payload) <= KNOWN_REQUEST_KEYS
+    assert payload["turnContext"] == context
+    assert "sessionContext" not in payload
+    assert payload["messages"] == [{"role": "user", "content": "hi"}]
+
+
+def test_display_content_survives_sdk_and_wire_conversion(golden):
+    from agenta.sdk.agents.adapters.vercel.messages import (
+        message_to_vercel_ui_message,
+        vercel_messages_to_agenta_messages,
+    )
+
+    cases = golden("message_display.json")
+    messages = [Message.from_raw(raw) for raw in cases]
+    payload = request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(),
+        messages=messages,
+    )
+    assert payload["messages"] == cases
+    for raw, message in zip(cases, messages):
+        ui = message_to_vercel_ui_message(message)
+        restored = vercel_messages_to_agenta_messages([ui])[0]
+        assert restored.to_wire() == raw
+    from agenta.sdk.agents.wire_models import WireChatMessage
+
+    assert "display_content" in WireChatMessage.model_fields

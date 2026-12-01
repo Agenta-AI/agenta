@@ -116,7 +116,6 @@ import uuid_utils.compat as uuid_compat
 from oss.src.core.events.dtos import Event
 from oss.src.core.events.streaming import publish_event
 from oss.src.core.events.types import EventType, RequestType
-from oss.src.utils.common import is_ee
 from oss.src.utils.context import AuthContextMissing, get_auth_scope
 from oss.src.utils.logging import get_module_logger
 
@@ -134,10 +133,10 @@ class _Scope:
     """Resolved scope for event publication.
 
     Carries the fullest scope available at emit time so downstream
-    consumers (L1 / L2 entitlements, retention flush, future workspace-
-    granularity reporting) never have to re-resolve identity from a
-    `project_id`. `AuthScope` always populates all four UUIDs when set,
-    and `request.state` populates them on authenticated requests.
+    consumers (L1 / L2 entitlements, retention flush) never have to
+    re-resolve identity from a `project_id`. `AuthScope` always populates
+    the three UUIDs (organization, project, user) when set, and
+    `request.state` populates them on authenticated requests.
 
     `enabled` is True only when the scope carries at minimum a usable
     `project_id` and `user_id`. Callers should pass scope to a publish
@@ -146,7 +145,6 @@ class _Scope:
 
     __slots__ = (
         "organization_id",
-        "workspace_id",
         "project_id",
         "user_id",
         "enabled",
@@ -156,12 +154,10 @@ class _Scope:
         self,
         *,
         organization_id: Optional[UUID],
-        workspace_id: Optional[UUID] = None,
         project_id: Optional[UUID],
         user_id: Optional[UUID],
     ) -> None:
         self.organization_id = organization_id
-        self.workspace_id = workspace_id
         self.project_id = project_id
         self.user_id = user_id
         self.enabled = project_id is not None and user_id is not None
@@ -183,8 +179,8 @@ def _scope_from_auth_context() -> Optional[_Scope]:
 
     Returns `None` when no auth context is set (admin/Access endpoints,
     public endpoints, background tasks without explicit setup). Returns
-    a populated `_Scope` otherwise — `AuthScope` always carries all four
-    UUIDs (organization, workspace, project, user) when present.
+    a populated `_Scope` otherwise — `AuthScope` always carries the three
+    UUIDs (organization, project, user) when present.
     """
     try:
         auth_scope = get_auth_scope()
@@ -192,7 +188,6 @@ def _scope_from_auth_context() -> Optional[_Scope]:
         return None
     return _Scope(
         organization_id=auth_scope.organization_id,
-        workspace_id=auth_scope.workspace_id,
         project_id=auth_scope.project_id,
         user_id=auth_scope.user_id,
     )
@@ -221,7 +216,6 @@ def request_scope(request: Any) -> _Scope:
 
     return _Scope(
         organization_id=_parse_uuid(getattr(state, "organization_id", None)),
-        workspace_id=_parse_uuid(getattr(state, "workspace_id", None)),
         project_id=_parse_uuid(getattr(state, "project_id", None)),
         user_id=_parse_uuid(getattr(state, "user_id", None)),
     )
@@ -258,13 +252,9 @@ async def _check_l1_events_quota(
     at trace-ingest call sites, but never raises so the caller's response
     is unaffected by an entitlements glitch.
 
-    No-ops on OSS (no EE entitlements stack) and when `organization_id`
-    is unknown (cannot scope the check). Authoritative consumption
+    No-ops when `organization_id` is unknown (cannot scope the check). Authoritative consumption
     happens in the events worker's L2 check.
     """
-    if not is_ee():
-        return True
-
     if organization_id is None:
         # Without an org we cannot scope the soft check. The events worker
         # still gets a chance to perform the authoritative L2 check using

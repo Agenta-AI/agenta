@@ -17,6 +17,7 @@ import { resetRunnerConfigCache } from "../../src/config/runner-config.ts";
 
 const previousPiDir = process.env.PI_CODING_AGENT_DIR;
 const previousDenyPermissions = process.env.SANDBOX_AGENT_DENY_PERMISSIONS;
+const previousOpaqueSecrets = process.env.AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS;
 
 // These cases exercise Daytona runs, so enable it (with a provisioning credential) on top of the
 // hermetic scrub, then drop the memoized config so buildRunPlan reads the enabled set.
@@ -32,6 +33,9 @@ afterEach(() => {
   if (previousDenyPermissions === undefined)
     delete process.env.SANDBOX_AGENT_DENY_PERMISSIONS;
   else process.env.SANDBOX_AGENT_DENY_PERMISSIONS = previousDenyPermissions;
+  if (previousOpaqueSecrets === undefined)
+    delete process.env.AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS;
+  else process.env.AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS = previousOpaqueSecrets;
 });
 
 describe("buildRunPlan", () => {
@@ -55,6 +59,20 @@ describe("buildRunPlan", () => {
     assert.equal(created, false);
   });
 
+  it("refuses a non-string harness instead of running it as Pi", () => {
+    // `/stream` decodes with an unchecked JSON.parse, so `null`/`0`/`false` can land here. The
+    // lifecycle router classifies those `unknown` (fail closed); the plan must not quietly
+    // default them to Pi and diverge (Codex review of the harness-normalizer change).
+    for (const junk of [null, 0, false, {}]) {
+      const result = buildRunPlan({
+        harness: junk,
+        messages: [{ role: "user", content: "hi" }],
+      } as never);
+      assert.equal(result.ok, false, JSON.stringify(junk));
+      if (!result.ok) assert.match(result.error, /harness/i);
+    }
+  });
+
   it("accepts an attachment-only current user turn", () => {
     const result = buildRunPlan(
       {
@@ -74,7 +92,7 @@ describe("buildRunPlan", () => {
     );
 
     assert.equal(result.ok, true);
-    assert.equal(result.ok && result.plan.prompt, "");
+    assert.equal(result.ok && result.plan.prompt.text, "");
   });
 
   it("accepts both legacy image-only current user turn shapes", () => {
@@ -90,7 +108,7 @@ describe("buildRunPlan", () => {
       );
 
       assert.equal(result.ok, true);
-      assert.equal(result.ok && result.plan.prompt, "");
+      assert.equal(result.ok && result.plan.prompt.text, "");
     }
   });
 
@@ -211,9 +229,9 @@ describe("buildRunPlan", () => {
     );
 
     assert.equal(result.ok, true);
-    assert.equal(result.ok && result.plan.prompt, "");
+    assert.equal(result.ok && result.plan.prompt.text, "");
     assert.ok(
-      result.ok && result.plan.turnText.includes("user APPROVED Write"),
+      result.ok && result.plan.prompt.turnText.includes("user APPROVED Write"),
       "the plan's turn text carries the approval-resume frame",
     );
   });
@@ -319,7 +337,19 @@ describe("buildRunPlan", () => {
         skills: [
           { name: "alpha", description: "Alpha skill.", body: "Do alpha." },
         ],
-        secrets: { OPENAI_API_KEY: "key" },
+        modelConnection: {
+          provider: "openai",
+          deployment: "direct",
+          endpoint: { baseUrl: "https://api.openai.com/v1" },
+          credentialMode: "env",
+          credentials: [
+            {
+              binding: { kind: "environment", name: "OPENAI_API_KEY" },
+              value: "key",
+              usage: "opaque_http",
+            },
+          ],
+        },
       } as AgentRunRequest,
       {
         createLocalCwd: () => "/tmp/local-cwd",
@@ -327,6 +357,7 @@ describe("buildRunPlan", () => {
           (log ?? (() => {}))("resolved alpha");
           return {
             skills: [{ name: "alpha", dir: "/skills/alpha" }],
+            dropped: [],
             cleanup: () => {},
           };
         },
@@ -339,32 +370,43 @@ describe("buildRunPlan", () => {
     assert.equal(result.plan.harness, "pi_agenta");
     assert.equal(result.plan.acpAgent, "pi");
     assert.equal(result.plan.sandboxId, "local");
-    assert.equal(result.plan.cwd, "/tmp/local-cwd");
-    // The relay dir + usage capture are ephemeral runner files kept OFF the (possibly geesefs)
-    // cwd: an ephemeral sibling whose leaf is the cwd basename.
-    assert.ok(!result.plan.relayDir.startsWith(result.plan.cwd));
-    assert.ok(result.plan.relayDir.endsWith("/agenta/relay/local-cwd"));
-    assert.equal(
-      result.plan.usageOutPath,
-      `${result.plan.relayDir}/.agenta-usage.json`,
+    assert.equal(result.plan.workspace.cwd, "/tmp/local-cwd");
+    // Relay and telemetry are ephemeral runner files kept OFF the (possibly geesefs) cwd.
+    assert.ok(
+      !result.plan.workspace.relayDir.startsWith(result.plan.workspace.cwd),
     );
-    assert.equal(result.plan.prompt, " ship it ");
-    assert.equal(result.plan.agentsMd, "instructions");
-    assert.equal(result.plan.systemPrompt, "system");
-    assert.equal(result.plan.appendSystemPrompt, "append");
-    assert.equal(result.plan.hasSystemPrompt, true);
-    assert.equal(result.plan.hasApiKey, true);
-    assert.equal(result.plan.sourcePiAgentDir, "/tmp/pi-agent");
+    assert.ok(
+      result.plan.workspace.relayDir.endsWith("/agenta/relay/local-cwd"),
+    );
+    assert.ok(
+      result.plan.workspace.telemetryDir.endsWith(
+        "/agenta/telemetry/local-cwd",
+      ),
+    );
+    assert.equal(
+      result.plan.workspace.usageOutPath,
+      `${result.plan.workspace.telemetryDir}/.agenta-usage.json`,
+    );
+    assert.equal(result.plan.prompt.text, " ship it ");
+    assert.equal(result.plan.prompt.agentsMd, "instructions");
+    assert.equal(result.plan.prompt.systemPrompt, "system");
+    assert.equal(result.plan.prompt.appendSystemPrompt, "append");
+    assert.equal(result.plan.prompt.hasSystemPrompt, true);
+    assert.equal(result.plan.credentials.hasApiKey, true);
+    assert.deepEqual(result.plan.credentials.modelEnvironment, {
+      OPENAI_API_KEY: "key",
+    });
+    assert.equal(result.plan.workspace.sourcePiAgentDir, "/tmp/pi-agent");
     assert.deepEqual(
-      result.plan.executableToolSpecs.map((tool) => tool.name),
+      result.plan.tools.executableToolSpecs.map((tool) => tool.name),
       ["server_tool"],
     );
     assert.deepEqual(
-      result.plan.toolSpecs.map((tool) => tool.name),
+      result.plan.tools.toolSpecs.map((tool) => tool.name),
       ["server_tool", "client_tool"],
     );
-    assert.equal(result.plan.useToolRelay, true);
-    assert.deepEqual(result.plan.skillDirs, [
+    assert.equal(result.plan.tools.useToolRelay, true);
+    assert.deepEqual(result.plan.workspace.skillDirs, [
       { name: "alpha", dir: "/skills/alpha" },
     ]);
     assert.deepEqual(logs, ["resolved alpha", "skills: alpha"]);
@@ -379,8 +421,8 @@ describe("buildRunPlan", () => {
 
     assert.equal(result.ok, true);
     if (!result.ok) return;
-    assert.deepEqual(result.plan.executableToolSpecs, []);
-    assert.equal(result.plan.useToolRelay, true);
+    assert.deepEqual(result.plan.tools.executableToolSpecs, []);
+    assert.equal(result.plan.tools.useToolRelay, true);
   });
 
   it("leaves builtin gating off under a blanket allow with no builtin rules", () => {
@@ -395,9 +437,9 @@ describe("buildRunPlan", () => {
 
     assert.equal(result.ok, true);
     if (!result.ok) return;
-    assert.equal(result.plan.builtinGatingActive, false);
+    assert.equal(result.plan.tools.builtinGatingActive, false);
     // Builtin gating rides the ACP dialog plane, not the relay: no custom tools, no relay.
-    assert.equal(result.plan.useToolRelay, false);
+    assert.equal(result.plan.tools.useToolRelay, false);
   });
 
   it("turns builtin gating on under the default allow_reads mode", () => {
@@ -414,7 +456,7 @@ describe("buildRunPlan", () => {
 
     assert.equal(result.ok, true);
     if (!result.ok) return;
-    assert.equal(result.plan.builtinGatingActive, true);
+    assert.equal(result.plan.tools.builtinGatingActive, true);
   });
 
   it("turns builtin gating on when the permission kill switch is set", () => {
@@ -431,8 +473,8 @@ describe("buildRunPlan", () => {
 
     assert.equal(result.ok, true);
     if (!result.ok) return;
-    assert.equal(result.plan.builtinGatingActive, true);
-    assert.equal(result.plan.useToolRelay, false);
+    assert.equal(result.plan.tools.builtinGatingActive, true);
+    assert.equal(result.plan.tools.useToolRelay, false);
   });
 
   it("turns builtin gating on when an all-allow policy has a builtin rule", () => {
@@ -450,7 +492,7 @@ describe("buildRunPlan", () => {
 
     assert.equal(result.ok, true);
     if (!result.ok) return;
-    assert.equal(result.plan.builtinGatingActive, true);
+    assert.equal(result.plan.tools.builtinGatingActive, true);
   });
 
   it("carries the sandbox permission onto the plan and leaves an unrestricted run alone", () => {
@@ -665,10 +707,39 @@ describe("buildRunPlan", () => {
     assert.equal(result.error, RESERVED_MCP_SERVER_NAME_MESSAGE);
   });
 
-  it("errors LOUD on a Pi run carrying a user HTTP MCP server (F-032 silent-drop fix)", () => {
-    // The core of F-032: an http user MCP on Pi previously passed the stdio gate, then
-    // buildSessionMcpServers returned [] for Pi -> the server was dropped with NO log and an
-    // HTTP 200. It must now fail loud, not silently succeed. Fails before any cwd is created.
+  it.each(["__proto__", "constructor", "prototype"])(
+    "refuses a user MCP server named '%s'",
+    (name) => {
+      const result = buildRunPlan(
+        {
+          harness: "claude",
+          sandbox: "local",
+          messages: [{ role: "user", content: "hello" }],
+          mcpServers: [
+            {
+              name,
+              connection: {
+                type: "http",
+                url: "https://mcp.example.com/mcp",
+                headers: { "X-Probe-Header": "value" },
+              },
+              policy: { tools: { mode: "all" } },
+            },
+          ],
+        } as AgentRunRequest,
+        { createLocalCwd: () => "/tmp/local-cwd" },
+      );
+      assert.equal(result.ok, false);
+      if (result.ok) return;
+      assert.match(result.error, new RegExp(`MCP server name '${name}' is reserved`));
+      assert.equal(
+        (({}) as Record<string, unknown>)["X-Probe-Header"],
+        undefined,
+      );
+    },
+  );
+
+  it("accepts a Pi run carrying a registered gateway HTTP MCP server", () => {
     let created = false;
     const result = buildRunPlan(
       {
@@ -677,8 +748,18 @@ describe("buildRunPlan", () => {
         messages: [{ role: "user", content: "hello" }],
         mcpServers: [
           {
-            name: "linear",
-            connection: { type: "http", url: "https://mcp.linear.app/sse" },
+            name: "mock",
+            connection: {
+              type: "http",
+              url: "https://api.example.test/gateways/mcps/standard/mock",
+              credentials: [
+                {
+                  binding: { kind: "header", name: "X-AG-Credentials" },
+                  value: "short-lived-gateway-token",
+                  usage: "opaque_http",
+                },
+              ],
+            },
             policy: { tools: { mode: "all" } },
           },
         ],
@@ -691,14 +772,46 @@ describe("buildRunPlan", () => {
       },
     );
 
+    assert.equal(result.ok, true);
+    assert.equal(created, true);
+  });
+
+  it("rejects a direct Pi MCP URL before creating a cwd", () => {
+    let created = false;
+    const result = buildRunPlan(
+      {
+        harness: "pi_agenta",
+        sandbox: "local",
+        messages: [{ role: "user", content: "hello" }],
+        mcpServers: [
+          {
+            name: "direct",
+            connection: {
+              type: "http",
+              url: "https://mcp.example.test/mcp",
+              credentials: [
+                {
+                  binding: { kind: "header", name: "X-AG-Credentials" },
+                  value: "short-lived-gateway-token",
+                  usage: "opaque_http",
+                },
+              ],
+            },
+            policy: { tools: { mode: "all" } },
+          },
+        ],
+      } as AgentRunRequest,
+      {
+        createLocalCwd: () => {
+          created = true;
+          return "/tmp/local-cwd";
+        },
+      },
+    );
     assert.equal(result.ok, false);
     if (result.ok) return;
-    assert.match(result.error, /not supported on the Pi harness/);
-    assert.equal(
-      created,
-      false,
-      "fails before any cwd is created (up-front gate)",
-    );
+    assert.match(result.error, /registered Agenta gateway route/);
+    assert.equal(created, false);
   });
 
   it("allows a non-Pi (claude) run with a user HTTP MCP server (Pi gate is Pi-only)", () => {
@@ -740,16 +853,21 @@ describe("buildRunPlan", () => {
       assert.equal(result.ok, true);
       if (!result.ok) return;
       assert.equal(
-        result.plan.toolMcpDir,
+        result.plan.workspace.toolMcpDir,
         "/home/sandbox/agenta/tool-mcp/agenta-fixed",
       );
-      assert.notEqual(result.plan.toolMcpDir, result.plan.relayDir);
+      assert.notEqual(
+        result.plan.workspace.toolMcpDir,
+        result.plan.workspace.relayDir,
+      );
       assert.ok(
-        !result.plan.toolMcpDir.startsWith(`${result.plan.relayDir}/`),
+        !result.plan.workspace.toolMcpDir.startsWith(
+          `${result.plan.workspace.relayDir}/`,
+        ),
         "the shim dir is never nested inside the relay dir (the relay loop sweeps it)",
       );
       assert.equal(
-        result.plan.useToolRelay,
+        result.plan.tools.useToolRelay,
         true,
         "the relay loop still starts (it executes the shim's requests)",
       );
@@ -870,15 +988,15 @@ describe("buildRunPlan", () => {
       assert.equal(result.ok, true);
       if (!result.ok) return;
       assert.deepEqual(
-        result.plan.toolSpecs.map((tool) => tool.name),
+        result.plan.tools.toolSpecs.map((tool) => tool.name),
         ["server_tool", "request_connection"],
       );
       assert.deepEqual(
-        result.plan.executableToolSpecs.map((tool) => tool.name),
+        result.plan.tools.executableToolSpecs.map((tool) => tool.name),
         ["server_tool"],
       );
       assert.equal(
-        result.plan.clientToolPauseDisposition,
+        result.plan.tools.clientToolPauseDisposition,
         "cold-acknowledge",
       );
     });
@@ -903,17 +1021,17 @@ describe("buildRunPlan", () => {
       assert.equal(result.ok, true);
       if (!result.ok) return;
       assert.deepEqual(
-        result.plan.toolSpecs.map((tool) => tool.name),
+        result.plan.tools.toolSpecs.map((tool) => tool.name),
         ["request_connection"],
       );
       // No executable tool remains, but the run is no longer refused.
-      assert.deepEqual(result.plan.executableToolSpecs, []);
+      assert.deepEqual(result.plan.tools.executableToolSpecs, []);
       assert.equal(
-        result.plan.clientToolPauseDisposition,
+        result.plan.tools.clientToolPauseDisposition,
         "cold-acknowledge",
         "non-Pi shim path acknowledges a parked client tool with a paused answer",
       );
-      assert.equal(result.plan.useToolRelay, true);
+      assert.equal(result.plan.tools.useToolRelay, true);
     });
 
     it("allows pi x daytona x client-only tools (Pi's extension + file relay deliver them)", () => {
@@ -930,7 +1048,7 @@ describe("buildRunPlan", () => {
       assert.equal(result.ok, true);
       if (!result.ok) return;
       // Pi parks through its own extension, so its disposition is "pi-native" (no paused answer).
-      assert.equal(result.plan.clientToolPauseDisposition, "pi-native");
+      assert.equal(result.plan.tools.clientToolPauseDisposition, "pi-native");
     });
 
     it("still refuses claude x daytona x executable tools under strict restricted network", () => {
@@ -1088,6 +1206,7 @@ describe("buildRunPlan", () => {
         resolveSkillDirs: (_skills, log) => {
           (log ?? (() => {}))("resolved claude skills");
           return {
+            dropped: [],
             skills: [
               { name: "alpha", dir: "/skills/alpha" },
               { name: "beta", dir: "/skills/beta" },
@@ -1101,7 +1220,7 @@ describe("buildRunPlan", () => {
 
     assert.equal(result.ok, true);
     if (!result.ok) return;
-    assert.deepEqual(result.plan.skillDirs, [
+    assert.deepEqual(result.plan.workspace.skillDirs, [
       { name: "alpha", dir: "/skills/alpha" },
       { name: "beta", dir: "/skills/beta" },
     ]);
@@ -1131,13 +1250,25 @@ describe("buildRunPlan", () => {
   });
 
   it("normalizes a Daytona Claude run without Pi-only state", () => {
+    process.env.AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS = "process_local";
     const result = buildRunPlan(
       {
         harness: "claude",
         sandbox: "daytona",
         messages: [{ role: "user", content: "hello" }],
-        secrets: { ANTHROPIC_API_KEY: "anthropic" },
-        credentialMode: "env",
+        modelConnection: {
+          provider: "anthropic",
+          deployment: "direct",
+          endpoint: { baseUrl: "https://api.anthropic.com" },
+          credentialMode: "env",
+          credentials: [
+            {
+              binding: { kind: "environment", name: "ANTHROPIC_API_KEY" },
+              value: "anthropic",
+              usage: "opaque_http",
+            },
+          ],
+        },
         systemPrompt: "ignored for non-pi",
       },
       {
@@ -1150,15 +1281,88 @@ describe("buildRunPlan", () => {
     assert.equal(result.plan.acpAgent, "claude");
     assert.equal(result.plan.isPi, false);
     assert.equal(result.plan.isDaytona, true);
-    assert.equal(result.plan.cwd, "/home/sandbox/agenta-fixed");
-    assert.equal(result.plan.usageOutPath, undefined);
-    assert.equal(result.plan.legacyHarnessApiKeyVar, "ANTHROPIC_API_KEY");
-    assert.equal(result.plan.hasApiKey, true);
+    assert.equal(result.plan.workspace.cwd, "/home/sandbox/agenta-fixed");
+    assert.equal(result.plan.workspace.usageOutPath, undefined);
+    assert.equal(result.plan.credentials.harnessApiKeyVar, "ANTHROPIC_API_KEY");
+    // The FULL materialized environment sets hasApiKey: on a Daytona Secrets run the opaque key
+    // leaves the plaintext env for the secret plan, but the harness still receives its binding.
+    assert.equal(result.plan.credentials.hasApiKey, true);
+    assert.equal(
+      result.plan.credentials.modelEnvironment.ANTHROPIC_API_KEY,
+      undefined,
+    );
+    assert.equal(
+      result.plan.credentials.daytonaSecretPlan?.candidates.length,
+      1,
+    );
     // The resolved credentialMode is carried onto the plan (drives clear-then-apply).
-    assert.equal(result.plan.credentialMode, "env");
-    assert.equal(result.plan.systemPrompt, undefined);
-    assert.equal(result.plan.hasSystemPrompt, false);
-    assert.deepEqual(result.plan.skillDirs, []);
+    assert.equal(result.plan.credentials.credentialMode, "env");
+    assert.equal(result.plan.prompt.systemPrompt, undefined);
+    assert.equal(result.plan.prompt.hasSystemPrompt, false);
+    assert.deepEqual(result.plan.workspace.skillDirs, []);
+  });
+
+  it("keeps a zero-candidate secret plan by default, and none when switched off", () => {
+    // A run with only local_use credentials produces ZERO opaque candidates. The plan must
+    // still ride the run plan while hiding is on: provider.ts applies the Secret wrapper off
+    // plan PRESENCE, and only the wrapper's create-fingerprint check forces a rebuild (instead
+    // of a stale plaintext reconnect) after the local_use credentials rotate.
+    const localUseRequest = {
+      harness: "claude",
+      sandbox: "daytona",
+      messages: [{ role: "user", content: "hello" }],
+      modelConnection: {
+        provider: "bedrock",
+        deployment: "bedrock",
+        credentialMode: "env",
+        credentials: [
+          {
+            binding: { kind: "environment", name: "AWS_ACCESS_KEY_ID" },
+            value: "AKIA-local-use",
+            usage: "local_use",
+          },
+          {
+            binding: { kind: "environment", name: "AWS_SECRET_ACCESS_KEY" },
+            value: "aws-secret-local-use",
+            usage: "local_use",
+          },
+        ],
+      },
+    } as AgentRunRequest;
+    const deps = { createDaytonaCwd: () => "/home/sandbox/agenta-fixed" };
+
+    process.env.AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS = "process_local";
+    const flagOn = buildRunPlan(localUseRequest, deps);
+    assert.equal(flagOn.ok, true);
+    if (!flagOn.ok) return;
+    assert.ok(
+      flagOn.plan.credentials.daytonaSecretPlan,
+      "flag on keeps the empty plan",
+    );
+    assert.equal(
+      flagOn.plan.credentials.daytonaSecretPlan.candidates.length,
+      0,
+    );
+    // local_use values still reach sandbox create as plaintext env (by design).
+    assert.equal(
+      flagOn.plan.credentials.modelEnvironment.AWS_ACCESS_KEY_ID,
+      "AKIA-local-use",
+    );
+    assert.equal(
+      flagOn.plan.credentials.modelEnvironment.AWS_SECRET_ACCESS_KEY,
+      "aws-secret-local-use",
+    );
+
+    // Switched OFF stays exactly the pre-feature behavior: no plan, so no wrapper is applied.
+    process.env.AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS = "off";
+    const flagOff = buildRunPlan(localUseRequest, deps);
+    assert.equal(flagOff.ok, true);
+    if (!flagOff.ok) return;
+    assert.equal(flagOff.plan.credentials.daytonaSecretPlan, undefined);
+    assert.equal(
+      flagOff.plan.credentials.modelEnvironment.AWS_ACCESS_KEY_ID,
+      "AKIA-local-use",
+    );
   });
 
   it("normalizes a local managed Codex run", () => {
@@ -1167,8 +1371,19 @@ describe("buildRunPlan", () => {
         harness: "codex",
         sandbox: "local",
         messages: [{ role: "user", content: "hello" }],
-        secrets: { OPENAI_API_KEY: "sk-openai" },
-        credentialMode: "env",
+        modelConnection: {
+          provider: "openai",
+          deployment: "direct",
+          endpoint: { baseUrl: "https://api.openai.com/v1" },
+          credentialMode: "env",
+          credentials: [
+            {
+              binding: { kind: "environment", name: "OPENAI_API_KEY" },
+              value: "sk-openai",
+              usage: "opaque_http",
+            },
+          ],
+        },
       },
       {
         createLocalCwd: () => "/tmp/local-cwd",
@@ -1180,9 +1395,9 @@ describe("buildRunPlan", () => {
     assert.equal(result.plan.acpAgent, "codex");
     assert.equal(result.plan.isPi, false);
     assert.equal(result.plan.isDaytona, false);
-    assert.equal(result.plan.legacyHarnessApiKeyVar, "OPENAI_API_KEY");
-    assert.equal(result.plan.hasApiKey, true);
-    assert.equal(result.plan.credentialMode, "env");
+    assert.equal(result.plan.credentials.harnessApiKeyVar, "OPENAI_API_KEY");
+    assert.equal(result.plan.credentials.hasApiKey, true);
+    assert.equal(result.plan.credentials.credentialMode, "env");
   });
 });
 
@@ -1207,10 +1422,17 @@ describe("buildRunPlan durableCwd (prefix-derived cwd)", () => {
 
     assert.equal(result.ok, true);
     if (!result.ok) return;
-    assert.equal(result.plan.cwd, "/tmp/agenta/mounts/proj-1/mount-abc");
+    assert.equal(
+      result.plan.workspace.cwd,
+      "/tmp/agenta/mounts/proj-1/mount-abc",
+    );
     // Relay dir is an ephemeral sibling (leaf = cwd basename), NOT inside the durable mount.
-    assert.ok(!result.plan.relayDir.startsWith(result.plan.cwd));
-    assert.ok(result.plan.relayDir.endsWith("/agenta/relay/mount-abc"));
+    assert.ok(
+      !result.plan.workspace.relayDir.startsWith(result.plan.workspace.cwd),
+    );
+    assert.ok(
+      result.plan.workspace.relayDir.endsWith("/agenta/relay/mount-abc"),
+    );
     // createLocalCwd received the durableCwd value.
     assert.deepEqual(localCwdCalls, ["/tmp/agenta/mounts/proj-1/mount-abc"]);
   });
@@ -1235,7 +1457,7 @@ describe("buildRunPlan durableCwd (prefix-derived cwd)", () => {
     assert.equal(result.ok, true);
     if (!result.ok) return;
     assert.equal(
-      result.plan.cwd,
+      result.plan.workspace.cwd,
       "/home/sandbox/agenta/mounts/proj-1/mount-abc",
     );
     assert.deepEqual(daytonaCwdCalls, [
@@ -1262,7 +1484,10 @@ describe("buildRunPlan durableCwd (prefix-derived cwd)", () => {
 
     assert.equal(result.ok, true);
     if (!result.ok) return;
-    assert.equal(result.plan.cwd, "/tmp/agenta-sandbox-agent-ephemeral");
+    assert.equal(
+      result.plan.workspace.cwd,
+      "/tmp/agenta-sandbox-agent-ephemeral",
+    );
     assert.deepEqual(localCwdCalls, [undefined]);
   });
 
@@ -1291,8 +1516,8 @@ describe("buildRunPlan durableCwd (prefix-derived cwd)", () => {
     assert.equal(r2.ok, true);
     if (!r1.ok || !r2.ok) return;
     // Same prefix -> same cwd across turns.
-    assert.equal(r1.plan.cwd, r2.plan.cwd);
-    assert.equal(r1.plan.cwd, localPath);
+    assert.equal(r1.plan.workspace.cwd, r2.plan.workspace.cwd);
+    assert.equal(r1.plan.workspace.cwd, localPath);
   });
 });
 
@@ -1324,7 +1549,12 @@ describe("buildRunPlan runtime_provided (subscription) gates", () => {
         harness: "pi_core",
         sandbox: "daytona",
         messages: [{ role: "user", content: "hello" }],
-        credentialMode: "runtime_provided",
+        modelConnection: {
+          provider: "openai",
+          deployment: "direct",
+          credentialMode: "runtime_provided",
+          credentials: [],
+        },
       },
       {
         createDaytonaCwd: () => {
@@ -1345,7 +1575,12 @@ describe("buildRunPlan runtime_provided (subscription) gates", () => {
         harness: "codex",
         sandbox: "local",
         messages: [{ role: "user", content: "hello" }],
-        credentialMode: "runtime_provided",
+        modelConnection: {
+          provider: "openai",
+          deployment: "direct",
+          credentialMode: "runtime_provided",
+          credentials: [],
+        },
       });
 
       assert.equal(result.ok, false);
@@ -1354,18 +1589,48 @@ describe("buildRunPlan runtime_provided (subscription) gates", () => {
     });
   });
 
+  it("accepts a local mock runtime_provided run with no subscription mount", () => {
+    withEnv(
+      {
+        PI_CODING_AGENT_DIR: undefined,
+        CLAUDE_CONFIG_DIR: undefined,
+        CODEX_HOME: undefined,
+      },
+      () => {
+        const result = buildRunPlan({
+          harness: "mock",
+          sandbox: "local",
+          messages: [{ role: "user", content: "hello" }],
+          modelConnection: {
+            provider: "mock",
+            deployment: "direct",
+            credentialMode: "runtime_provided",
+            credentials: [],
+          },
+        });
+
+        assert.equal(result.ok, true, result.ok ? "" : result.error);
+      },
+    );
+  });
+
   it("accepts a local Codex runtime_provided run when CODEX_HOME names a mount", () => {
     withEnv({ CODEX_HOME: "/agenta/harness/codex" }, () => {
       const result = buildRunPlan({
         harness: "codex",
         sandbox: "local",
         messages: [{ role: "user", content: "hello" }],
-        credentialMode: "runtime_provided",
+        modelConnection: {
+          provider: "openai",
+          deployment: "direct",
+          credentialMode: "runtime_provided",
+          credentials: [],
+        },
       });
 
       assert.equal(result.ok, true);
       if (!result.ok) return;
-      assert.equal(result.plan.credentialMode, "runtime_provided");
+      assert.equal(result.plan.credentials.credentialMode, "runtime_provided");
       assert.equal(result.plan.acpAgent, "codex");
     });
   });
@@ -1377,7 +1642,12 @@ describe("buildRunPlan runtime_provided (subscription) gates", () => {
         harness: "codex",
         sandbox: "daytona",
         messages: [{ role: "user", content: "hello" }],
-        credentialMode: "runtime_provided",
+        modelConnection: {
+          provider: "openai",
+          deployment: "direct",
+          credentialMode: "runtime_provided",
+          credentials: [],
+        },
       },
       {
         createDaytonaCwd: () => {
@@ -1399,7 +1669,12 @@ describe("buildRunPlan runtime_provided (subscription) gates", () => {
         harness: "pi_core",
         sandbox: "local",
         messages: [{ role: "user", content: "hello" }],
-        credentialMode: "runtime_provided",
+        modelConnection: {
+          provider: "openai",
+          deployment: "direct",
+          credentialMode: "runtime_provided",
+          credentials: [],
+        },
       });
       assert.equal(result.ok, false);
       if (result.ok) return;
@@ -1413,7 +1688,12 @@ describe("buildRunPlan runtime_provided (subscription) gates", () => {
         harness: "claude",
         sandbox: "local",
         messages: [{ role: "user", content: "hello" }],
-        credentialMode: "runtime_provided",
+        modelConnection: {
+          provider: "anthropic",
+          deployment: "direct",
+          credentialMode: "runtime_provided",
+          credentials: [],
+        },
       });
       assert.equal(result.ok, false);
       if (result.ok) return;
@@ -1427,12 +1707,20 @@ describe("buildRunPlan runtime_provided (subscription) gates", () => {
         harness: "pi_core",
         sandbox: "local",
         messages: [{ role: "user", content: "hello" }],
-        credentialMode: "runtime_provided",
+        modelConnection: {
+          provider: "openai",
+          deployment: "direct",
+          credentialMode: "runtime_provided",
+          credentials: [],
+        },
       });
       assert.equal(result.ok, true);
       if (!result.ok) return;
-      assert.equal(result.plan.credentialMode, "runtime_provided");
-      assert.equal(result.plan.sourcePiAgentDir, "/agenta/harness/pi");
+      assert.equal(result.plan.credentials.credentialMode, "runtime_provided");
+      assert.equal(
+        result.plan.workspace.sourcePiAgentDir,
+        "/agenta/harness/pi",
+      );
     });
   });
 
@@ -1442,10 +1730,360 @@ describe("buildRunPlan runtime_provided (subscription) gates", () => {
         harness: "pi_core",
         sandbox: "local",
         messages: [{ role: "user", content: "hello" }],
-        secrets: { OPENAI_API_KEY: "sk-test" },
-        credentialMode: "env",
+        modelConnection: {
+          provider: "openai",
+          deployment: "direct",
+          endpoint: { baseUrl: "https://api.openai.com/v1" },
+          credentialMode: "env",
+          credentials: [
+            {
+              binding: { kind: "environment", name: "OPENAI_API_KEY" },
+              value: "sk-test",
+              usage: "opaque_http",
+            },
+          ],
+        },
       });
       assert.equal(result.ok, true);
     });
+  });
+});
+
+describe("modelConnection validation", () => {
+  const base = {
+    harness: "pi_core",
+    messages: [{ role: "user", content: "hi" }],
+  } satisfies AgentRunRequest;
+
+  const connection = (overrides: Record<string, unknown> = {}) => ({
+    provider: "openai",
+    deployment: "direct",
+    endpoint: { baseUrl: "https://api.openai.com/v1" },
+    credentialMode: "env",
+    credentials: [
+      {
+        binding: { kind: "environment", name: "OPENAI_API_KEY" },
+        value: "key",
+        usage: "opaque_http",
+      },
+    ],
+    ...overrides,
+  });
+
+  for (const [name, modelConnection, error] of [
+    [
+      "rejects an empty binding name",
+      connection({
+        credentials: [
+          {
+            binding: { kind: "environment", name: "" },
+            value: "key",
+            usage: "opaque_http",
+          },
+        ],
+      }),
+      "modelConnection credential binding and value must be non-empty",
+    ],
+    [
+      "rejects an empty credential value",
+      connection({
+        credentials: [
+          {
+            binding: { kind: "environment", name: "OPENAI_API_KEY" },
+            value: "",
+            usage: "opaque_http",
+          },
+        ],
+      }),
+      "modelConnection credential binding and value must be non-empty",
+    ],
+    [
+      "rejects opaque HTTP credentials without an endpoint",
+      connection({ endpoint: undefined }),
+      "opaque_http model credentials require an effective HTTPS endpoint",
+    ],
+    [
+      "rejects non-HTTPS opaque HTTP routes",
+      connection({ endpoint: { baseUrl: "http://api.openai.com/v1" } }),
+      "opaque_http model credentials require an effective HTTPS endpoint",
+    ],
+    [
+      "rejects credentials under runtime-provided mode",
+      connection({ credentialMode: "runtime_provided" }),
+      "modelConnection credentials require credentialMode env",
+    ],
+    [
+      "rejects env mode without credentials",
+      connection({ credentials: [] }),
+      "modelConnection credentialMode env requires credentials",
+    ],
+  ] as const) {
+    it(name, () => {
+      // The local runtime_provided mount gate runs before credential validation; satisfy it so
+      // the runtime_provided case reaches the validation under test (afterEach restores this).
+      process.env.PI_CODING_AGENT_DIR = "/agenta/harness/pi";
+      let created = false;
+      const result = buildRunPlan(
+        { ...base, modelConnection } as AgentRunRequest,
+        {
+          createLocalCwd: () => {
+            created = true;
+            return "/tmp/unused";
+          },
+        },
+      );
+      assert.deepEqual(result, { ok: false, error });
+      assert.equal(created, false);
+    });
+  }
+
+  it("materializes local_use credentials and non-secret config only after validation", () => {
+    const result = buildRunPlan({
+      ...base,
+      modelConnection: connection({
+        provider: "anthropic",
+        deployment: "bedrock",
+        endpoint: {
+          baseUrl: "https://bedrock-runtime.us-east-1.amazonaws.com",
+          region: "us-east-1",
+        },
+        environment: { AWS_REGION: "us-east-1" },
+        credentials: [
+          {
+            binding: { kind: "environment", name: "AWS_ACCESS_KEY_ID" },
+            value: "AKIA",
+            usage: "local_use",
+          },
+        ],
+      }),
+    } as AgentRunRequest);
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.deepEqual(result.plan.credentials.modelEnvironment, {
+      AWS_REGION: "us-east-1",
+      AWS_ACCESS_KEY_ID: "AKIA",
+    });
+  });
+
+  it("does not require an HTTP endpoint for local_use credentials", () => {
+    const result = buildRunPlan({
+      ...base,
+      modelConnection: connection({
+        provider: "anthropic",
+        deployment: "vertex_ai",
+        endpoint: undefined,
+        credentials: [
+          {
+            binding: {
+              kind: "environment",
+              name: "GOOGLE_APPLICATION_CREDENTIALS",
+            },
+            value: "/tmp/adc.json",
+            usage: "local_use",
+          },
+        ],
+      }),
+    } as AgentRunRequest);
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.equal(
+      result.plan.credentials.modelEnvironment.GOOGLE_APPLICATION_CREDENTIALS,
+      "/tmp/adc.json",
+    );
+  });
+
+  it("fails legacy top-level credential fields instead of treating the run as unmanaged", () => {
+    // `connection` ({mode, slug}) is NOT legacy: it stays tolerated on the wire for the
+    // models.json Pi custom-provider path.
+    for (const field of [
+      "secrets",
+      "provider",
+      "deployment",
+      "credentialMode",
+      "endpoint",
+    ]) {
+      let created = false;
+      const result = buildRunPlan(
+        {
+          ...base,
+          [field]:
+            field === "secrets" ? { OPENAI_API_KEY: "legacy" } : "legacy",
+        } as AgentRunRequest,
+        {
+          createLocalCwd: () => {
+            created = true;
+            return "/unused";
+          },
+        },
+      );
+      assert.equal(result.ok, false, field);
+      if (!result.ok) assert.match(result.error, /modelConnection object/);
+      assert.equal(created, false, field);
+    }
+  });
+
+  it("rejects a legacy field even when modelConnection is also present", () => {
+    // A caller mixing the retired flat fields with the resolved object is ambiguous about which
+    // credential set governs the run; fail loudly instead of silently preferring one.
+    const result = buildRunPlan(
+      {
+        ...base,
+        modelConnection: connection(),
+        secrets: { OPENAI_API_KEY: "legacy" },
+      } as AgentRunRequest,
+      { createLocalCwd: () => "/tmp/unused" },
+    );
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.match(result.error, /modelConnection object/);
+  });
+});
+
+describe("platform instructions splice", () => {
+  const base = {
+    harness: "pi_core",
+    messages: [{ role: "user", content: "hi" }],
+  } as unknown as AgentRunRequest;
+  const deps = { createLocalCwd: () => "local-cwd" };
+
+  it("rejects a non-string platform instructions value", () => {
+    const result = buildRunPlan(
+      { ...base, platformInstructions: null } as unknown as AgentRunRequest,
+      deps,
+    );
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.match(result.error, /must be a string/);
+  });
+
+  it("splices platform instructions ahead of the authored append prompt for Pi", () => {
+    const result = buildRunPlan(
+      {
+        ...base,
+        appendSystemPrompt: "Be terse.",
+        platformInstructions: "## Connected integrations\nuse search_tools",
+      },
+      deps,
+    );
+    assert.equal(result.ok, true);
+    assert.equal(
+      result.ok && result.plan.prompt.appendSystemPrompt,
+      "## Connected integrations\nuse search_tools\n\nBe terse.",
+    );
+  });
+
+  it("carries platform instructions alone when Pi has no authored append prompt", () => {
+    const result = buildRunPlan(
+      {
+        ...base,
+        platformInstructions: "guide",
+      },
+      deps,
+    );
+    assert.equal(result.ok, true);
+    assert.equal(result.ok && result.plan.prompt.appendSystemPrompt, "guide");
+    assert.equal(result.ok && result.plan.prompt.hasSystemPrompt, true);
+  });
+
+  for (const harness of ["claude", "codex"]) {
+    it(`splices into authored instructions for ${harness}`, () => {
+      const result = buildRunPlan(
+        {
+          ...base,
+          harness,
+          agentsMd: "My rules.",
+          appendSystemPrompt: "Pi only.",
+          platformInstructions: "guide",
+        },
+        deps,
+      );
+      assert.equal(result.ok, true);
+      assert.equal(
+        result.ok && result.plan.prompt.agentsMd,
+        "guide\n\nMy rules.",
+      );
+      assert.equal(
+        result.ok && result.plan.prompt.appendSystemPrompt,
+        undefined,
+      );
+    });
+  }
+
+  it("prefers the new field over legacy guidance without duplicating it", () => {
+    const result = buildRunPlan(
+      {
+        ...base,
+        appendSystemPrompt: "Author text.",
+        platformInstructions: "new platform text",
+        gatewayGuidance: {
+          text: "legacy gateway text",
+          carrier: "appendSystemPrompt",
+        },
+      },
+      deps,
+    );
+    assert.equal(result.ok, true);
+    assert.equal(
+      result.ok && result.plan.prompt.appendSystemPrompt,
+      "new platform text\n\nAuthor text.",
+    );
+  });
+
+  it("treats an explicitly empty new field as authoritative over legacy guidance", () => {
+    const result = buildRunPlan(
+      {
+        ...base,
+        appendSystemPrompt: "Author text.",
+        platformInstructions: "   ",
+        gatewayGuidance: {
+          text: "legacy gateway text",
+          carrier: "appendSystemPrompt",
+        },
+      },
+      deps,
+    );
+    assert.equal(result.ok, true);
+    assert.equal(
+      result.ok && result.plan.prompt.appendSystemPrompt,
+      "Author text.",
+    );
+  });
+
+  for (const [harness, legacyCarrier, effectiveCarrier] of [
+    ["pi_core", "agentsMd", "appendSystemPrompt"],
+    ["claude", "appendSystemPrompt", "agentsMd"],
+  ] as const) {
+    it(`accepts legacy guidance but infers the carrier for ${harness}`, () => {
+      const result = buildRunPlan(
+        {
+          ...base,
+          harness,
+          gatewayGuidance: { text: "legacy", carrier: legacyCarrier },
+        },
+        deps,
+      );
+      assert.equal(result.ok, true);
+      assert.equal(result.ok && result.plan.prompt[effectiveCarrier], "legacy");
+      assert.equal(
+        result.ok &&
+          result.plan.prompt[
+            effectiveCarrier === "agentsMd" ? "appendSystemPrompt" : "agentsMd"
+          ],
+        undefined,
+      );
+    });
+  }
+
+  it("leaves prompts untouched without platform instructions", () => {
+    const result = buildRunPlan(
+      {
+        ...base,
+        appendSystemPrompt: "Be terse.",
+      } as unknown as AgentRunRequest,
+      deps,
+    );
+    assert.equal(result.ok, true);
+    assert.equal(
+      result.ok && result.plan.prompt.appendSystemPrompt,
+      "Be terse.",
+    );
   });
 });

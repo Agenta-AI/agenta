@@ -25,6 +25,7 @@ import {z} from "zod"
 
 import {parseRevisionUri, safeParseWithLogging} from "../../shared"
 import {extractAllEndpointSchemas, type OpenAPISpec} from "../../shared/openapi"
+import type {Visibility} from "../../sharing/core/schema"
 import {
     workflowSchema,
     workflowResponseSchema,
@@ -45,41 +46,6 @@ import {
     type WorkflowQueryFlags,
 } from "../core"
 import type {WorkflowDetailParams, WorkflowListParams, WorkflowData} from "../core"
-
-const toUnixMs = (value: string | null | undefined): number => {
-    if (!value) return 0
-    const timestamp = new Date(value).getTime()
-    return Number.isFinite(timestamp) ? timestamp : 0
-}
-
-const getWorkflowRecencyScore = (workflow: Workflow | null | undefined): number => {
-    if (!workflow) return 0
-    return (
-        toUnixMs(workflow.created_at) ||
-        toUnixMs(workflow.updated_at) ||
-        Number(workflow.version ?? 0)
-    )
-}
-
-const selectMostRecentWorkflowRevision = (
-    workflows: (Workflow | null | undefined)[],
-): Workflow | undefined => {
-    let latest: Workflow | undefined
-    let latestScore = -1
-
-    for (const workflow of workflows) {
-        if (!workflow) continue
-        // Skip v0 revisions (auto-created initial revisions with no useful data)
-        if ((workflow.version ?? 0) === 0) continue
-        const score = getWorkflowRecencyScore(workflow)
-        if (!latest || score > latestScore) {
-            latest = workflow
-            latestScore = score
-        }
-    }
-
-    return latest
-}
 
 // ============================================================================
 // QUERY / LIST (Workflows)
@@ -304,12 +270,17 @@ export async function retrieveWorkflowRevision({
     workflowRef,
     workflowVariantRef,
     workflowRevisionRef,
+    environmentRef,
+    key,
     lowPriority,
 }: {
     projectId: string
     workflowRef?: {id?: string; slug?: string; version?: string}
     workflowVariantRef?: {id?: string; slug?: string; version?: string}
     workflowRevisionRef?: {id?: string; slug?: string; version?: string}
+    /** The environment to read the deployed revision from, with `key` into its reference map. */
+    environmentRef?: {id?: string; slug?: string; version?: string}
+    key?: string
     /** Send with the `priority: "low"` fetch hint (secondary/background load). */
     lowPriority?: boolean
 }): Promise<Workflow | null> {
@@ -321,7 +292,9 @@ export async function retrieveWorkflowRevision({
     const hasWorkflowIdent = !!(workflowRef?.id || workflowRef?.slug)
     const hasVariantIdent = !!(workflowVariantRef?.id || workflowVariantRef?.slug)
     const hasRevisionIdent = !!(workflowRevisionRef?.id || workflowRevisionRef?.slug)
-    const hasNoIdentifyingRef = !hasWorkflowIdent && !hasVariantIdent && !hasRevisionIdent
+    const hasEnvironmentIdent = !!(environmentRef?.id || environmentRef?.slug)
+    const hasNoIdentifyingRef =
+        !hasWorkflowIdent && !hasVariantIdent && !hasRevisionIdent && !hasEnvironmentIdent
     if (hasNoIdentifyingRef) return null
 
     // Use the Fern-generated client (single source of truth for the
@@ -332,6 +305,8 @@ export async function retrieveWorkflowRevision({
             ...(workflowRef ? {workflow_ref: workflowRef} : {}),
             ...(workflowVariantRef ? {workflow_variant_ref: workflowVariantRef} : {}),
             ...(workflowRevisionRef ? {workflow_revision_ref: workflowRevisionRef} : {}),
+            ...(environmentRef ? {environment_ref: environmentRef} : {}),
+            ...(key ? {key} : {}),
         },
         {queryParams: {project_id: projectId}},
     )
@@ -352,6 +327,8 @@ export async function retrieveWorkflowRevision({
 // ============================================================================
 
 export const AGENT_BUILD_KIT_WORKFLOW_SLUG = "__ag__build_kit"
+
+const buildKitAccessSchema = z.record(z.string(), z.enum(["read", "write"]))
 
 const agentBuildKitOverlaySchema = z
     .object({
@@ -385,7 +362,23 @@ export async function fetchAgentBuildKitOverlay(
     )
     if (!validated || Object.keys(validated).length === 0) return null
 
-    return validated
+    const access = buildKitAccessSchema.safeParse(revision?.data?.parameters?.op_access)
+    return {...validated, op_access: access.success ? access.data : {}}
+}
+
+export const AGENTA_TOOLS_WORKFLOW_SLUG = "__ag__agenta_tools"
+
+/** Every Agenta tool an agent can turn on, each marked "read" or "write". */
+export async function fetchAgentaToolsAccess(
+    projectId: string,
+): Promise<Record<string, "read" | "write">> {
+    const revision = await retrieveWorkflowRevision({
+        projectId,
+        workflowRef: {slug: AGENTA_TOOLS_WORKFLOW_SLUG},
+        lowPriority: true,
+    })
+    // Unreadable data is an error, not an empty list, so the section says it failed to load.
+    return buildKitAccessSchema.parse(revision?.data?.parameters?.op_access)
 }
 
 /**
@@ -396,12 +389,15 @@ export async function fetchAgentBuildKitOverlay(
  * @param variantId - The workflow variant ID
  * @param projectId - Project ID
  * @param flags - Optional query flags for filtering
+ * @param opts.includeArchived - Also return archived revisions
+ * @param opts.windowing - Page the revisions, newest first
  * @returns Revisions response with workflow_revisions array
  */
 export async function queryWorkflowRevisions(
     variantId: string,
     projectId: string,
     flags?: WorkflowQueryFlags,
+    opts?: {includeArchived?: boolean; windowing?: WorkflowRevisionWindowing},
 ): Promise<WorkflowRevisionsResponse> {
     if (!projectId || !variantId) {
         return {count: 0, workflow_revisions: []}
@@ -412,6 +408,8 @@ export async function queryWorkflowRevisions(
         {
             workflow_variant_refs: [{id: variantId}],
             workflow_revision: flags ? {flags} : undefined,
+            ...(opts?.includeArchived ? {include_archived: true} : {}),
+            ...(opts?.windowing ? {windowing: opts.windowing} : {}),
         },
         {params: {project_id: projectId}},
     )
@@ -556,6 +554,7 @@ export interface SimpleApplicationFetchResponse {
     additional_context?: {
         playground_build_kit?: {
             agent_template_overlay?: Record<string, unknown> | null
+            op_access?: Record<string, "read" | "write">
         } | null
     } | null
 }
@@ -571,6 +570,7 @@ const simpleApplicationFetchResponseSchema = z.object({
             playground_build_kit: z
                 .object({
                     agent_template_overlay: z.record(z.string(), z.unknown()).nullable().optional(),
+                    op_access: buildKitAccessSchema.optional(),
                 })
                 .nullable()
                 .optional(),
@@ -610,61 +610,6 @@ export async function fetchSimpleApplication(
         "[fetchSimpleApplication]",
     )
     return (validated ?? null) as SimpleApplicationFetchResponse | null
-}
-
-// ============================================================================
-// INTERFACE SCHEMAS FETCH (for builtin workflows)
-// ============================================================================
-
-/**
- * Response shape from the interface schemas endpoint.
- * Returns schemas for a builtin workflow URI.
- */
-export interface InterfaceSchemasResponse {
-    uri?: string | null
-    schemas?: {
-        parameters?: Record<string, unknown> | null
-        inputs?: Record<string, unknown> | null
-        outputs?: Record<string, unknown> | null
-    } | null
-}
-
-/**
- * Fetch interface schemas for a builtin workflow URI.
- *
- * This endpoint returns the parameters, inputs, and outputs schemas
- * for builtin workflow URIs (e.g., "agenta:builtin:auto_ai_critique:v0").
- *
- * This is useful as a fallback when revision data doesn't contain
- * the full schemas, allowing the frontend to dynamically render
- * configuration forms and validate inputs.
- *
- * Endpoint: `POST /workflows/interfaces/schemas`
- *
- * @param uri - The workflow URI (e.g., "agenta:builtin:auto_exact_match:v0")
- * @param projectId - Project ID
- * @returns Interface schemas response with parameters, inputs, outputs
- */
-export async function fetchInterfaceSchemas(
-    uri: string,
-    projectId: string,
-): Promise<InterfaceSchemasResponse | null> {
-    if (!projectId || !uri) {
-        return null
-    }
-
-    try {
-        const response = await axios.post(
-            `${getAgentaApiUrl()}/workflows/interfaces/schemas`,
-            {uri},
-            {params: {project_id: projectId}},
-        )
-
-        return response.data ?? null
-    } catch (error) {
-        console.error("[fetchInterfaceSchemas] Failed to fetch schemas", {uri, error})
-        return null
-    }
 }
 
 // ============================================================================
@@ -802,11 +747,18 @@ export interface CreateWorkflowPayload {
     name: string
     description?: string | null
     flags?: WorkflowRoleFlags
-    tags?: string[] | null
+    tags?: Workflow["tags"]
     meta?: Record<string, unknown> | null
+    /** The folder the workflow is created in. */
+    folderId?: string | null
     /** Commit message for the initial revision */
     message?: string | null
     data?: WorkflowData | null
+    /** Overrides the URI-inferred flags on the v1 commit (e.g. `{is_skill: true}`). */
+    revisionFlags?: Record<string, boolean> | null
+    /** Sharing (M3): `private` makes the creator the only one who sees the new agent.
+     * Omitted, the server keeps its default. */
+    visibility?: Visibility
 }
 
 /**
@@ -857,6 +809,8 @@ export async function createWorkflow(
                 flags: payload.flags,
                 tags: payload.tags,
                 meta: payload.meta,
+                ...(payload.folderId ? {folder_id: payload.folderId} : {}),
+                ...(payload.visibility ? {visibility: payload.visibility} : {}),
             },
         },
         {params: {project_id: projectId}},
@@ -922,7 +876,7 @@ export async function createWorkflow(
         )
 
         // Step 4: Commit actual data revision (v1) with full parameters
-        const revisionFlags = inferRevisionFlagsFromUri(payload.data?.uri)
+        const revisionFlags = payload.revisionFlags ?? inferRevisionFlagsFromUri(payload.data?.uri)
         const commitResponse = await axios.post(
             `${getAgentaApiUrl()}/workflows/revisions/commit`,
             {
@@ -1018,7 +972,7 @@ export interface UpdateWorkflowPayload {
     name?: string | null
     description?: string | null
     flags?: WorkflowRoleFlags
-    tags?: string[] | null
+    tags?: Workflow["tags"]
     meta?: Record<string, unknown> | null
     /** Commit message for the new revision */
     message?: string | null
@@ -1033,14 +987,22 @@ export interface UpdateWorkflowPayload {
  *
  * @param projectId - Project ID
  * @param payload - Workflow update data (must include `id` = workflow ID)
- * @returns The updated workflow (revision with data)
+ * @returns The updated revision, or `null` when a write succeeded but the revision could not be
+ * read back. A failed read-back after a successful write is not an error: the caller must refresh
+ * its own caches.
  */
 export async function updateWorkflow(
     projectId: string,
     payload: UpdateWorkflowPayload,
-): Promise<Workflow> {
-    // Update workflow metadata if non-data fields changed
-    const hasMetadataChanges = payload.name || payload.description || payload.flags || payload.tags
+): Promise<Workflow | null> {
+    // Update workflow metadata if non-data fields changed. Description and tags are checked for
+    // presence, not truth: an empty string clears a description, `null` clears the tags.
+    const hasMetadataChanges =
+        payload.name ||
+        payload.description !== undefined ||
+        payload.flags ||
+        payload.tags !== undefined
+    let wrote = false
     if (hasMetadataChanges) {
         await axios.put(
             `${getAgentaApiUrl()}/workflows/${payload.id}`,
@@ -1056,6 +1018,7 @@ export async function updateWorkflow(
             },
             {params: {project_id: projectId}},
         )
+        wrote = true
     }
 
     // Commit a new revision if data changed
@@ -1076,6 +1039,7 @@ export async function updateWorkflow(
             },
             {params: {project_id: projectId}},
         )
+        wrote = true
 
         const validatedRevision = safeParseWithLogging(
             workflowRevisionResponseSchema,
@@ -1087,8 +1051,15 @@ export async function updateWorkflow(
         }
     }
 
-    // Fall back to fetching the latest revision
-    return fetchWorkflow({id: payload.id, projectId})
+    // Fall back to fetching the latest revision. The write is already saved at this point, so a
+    // failed read must not turn it into an error.
+    if (!wrote) return fetchWorkflow({id: payload.id, projectId})
+    try {
+        return await fetchWorkflow({id: payload.id, projectId})
+    } catch (error) {
+        console.warn("[updateWorkflow] Saved, but reading the revision back failed", error)
+        return null
+    }
 }
 
 // ============================================================================
@@ -1111,6 +1082,9 @@ export interface CommitWorkflowRevisionPayload {
     name?: string
     data: NonNullable<UpdateWorkflowPayload["data"]>
     message?: string | null
+    /** The revision the change was made on. The server refuses the commit (409) when the
+     *  variant's head has moved since. */
+    baseRevisionId?: string
 }
 
 export async function commitWorkflowRevisionApi(
@@ -1129,6 +1103,7 @@ export async function commitWorkflowRevisionApi(
                 data: payload.data,
                 flags: revisionFlags,
                 message: payload.message ?? undefined,
+                base_revision_id: payload.baseRevisionId ?? undefined,
             },
         },
         {params: {project_id: projectId}},
@@ -1267,7 +1242,7 @@ export async function unarchiveWorkflow(
 /**
  * Batch fetch workflow revisions by workflow IDs.
  *
- * Uses the revision query endpoint with workflow_refs to fetch latest revisions.
+ * Groups by artifact so the server returns one row per workflow, its latest revision.
  *
  * Endpoint: `POST /workflows/revisions/query`
  *
@@ -1281,7 +1256,6 @@ export async function fetchWorkflowsBatch(
     opts?: {lowPriority?: boolean},
 ): Promise<Map<string, Workflow>> {
     const results = new Map<string, Workflow>()
-    const groupedByWorkflowId = new Map<string, Workflow[]>()
 
     if (!projectId || workflowIds.length === 0) return results
 
@@ -1289,9 +1263,7 @@ export async function fetchWorkflowsBatch(
         `${getAgentaApiUrl()}/workflows/revisions/query`,
         {
             workflow_refs: workflowIds.map((id) => ({id})),
-            // When fetching for a single workflow, limit to 1 (latest) to reduce payload.
-            // With multiple workflows the global limit would cut across all, so skip it.
-            ...(workflowIds.length === 1 ? {windowing: {limit: 1, order: "descending"}} : {}),
+            grouping: {by: "artifact", get: "latest"},
         },
         {params: {project_id: projectId}, ...lowPriorityWhenCached(opts?.lowPriority)},
     )
@@ -1308,24 +1280,75 @@ export async function fetchWorkflowsBatch(
             const workflow = safeParseWithLogging(workflowSchema, raw, "[fetchWorkflowsBatch:item]")
             if (workflow) {
                 // Key by workflow_id so callers can look up by the workflow ID they passed in
-                const key = workflow.workflow_id ?? workflow.id
-                const current = groupedByWorkflowId.get(key) ?? []
-                groupedByWorkflowId.set(key, [...current, workflow])
+                results.set(workflow.workflow_id ?? workflow.id, workflow)
             }
         } catch (e) {
             console.error("[fetchWorkflowsBatch] Failed to parse workflow:", e, raw)
         }
     }
 
-    for (const workflowId of workflowIds) {
-        const candidates = groupedByWorkflowId.get(workflowId) ?? []
-        const mostRecent = selectMostRecentWorkflowRevision(candidates)
-        if (mostRecent) {
-            results.set(workflowId, mostRecent)
-        }
+    return results
+}
+
+/**
+ * Classify workflows as agent / not-agent, in ONE bounded request.
+ *
+ * `is_agent` lives on the revision, never on the artifact, so the artifact list cannot answer
+ * this. Asking the revision query to group by artifact and get the latest revision returns one row
+ * per workflow — its real head, placeholder revisions skipped — instead of the entire history of
+ * each, which is what this used to cost through `fetchWorkflowsBatch`.
+ *
+ * Returns booleans, not revisions: a caller that wants the revision object wants a different
+ * cache entry, and mixing the two is what spread this fetch across six uncoordinated call sites.
+ *
+ * Endpoint: `POST /workflows/revisions/query`
+ *
+ * Raw axios rather than the Fern client this file's newer functions prefer: revision grouping
+ * ships in the same stack as this call, so the generated client does not carry it until the OpenAPI
+ * spec is regenerated. Migrate with the rest of this file once it does.
+ *
+ * @param projectId - Project ID
+ * @param workflowIds - Workflow IDs to classify
+ * @returns Map of workflow ID → whether its latest revision is an agent
+ */
+export async function fetchWorkflowAgentFlags(
+    projectId: string,
+    workflowIds: string[],
+    opts?: {lowPriority?: boolean},
+): Promise<Map<string, boolean>> {
+    const flags = new Map<string, boolean>()
+
+    if (!projectId || workflowIds.length === 0) return flags
+
+    const response = await axios.post(
+        `${getAgentaApiUrl()}/workflows/revisions/query`,
+        {
+            workflow_refs: workflowIds.map((id) => ({id})),
+            grouping: {by: "artifact", get: "latest"},
+            // Archived workflows are classified too: the archived Agents tab needs them split the
+            // same way, and their revisions are not themselves archived.
+            include_archived: true,
+            // Only the flags are read, and `data` is most of each row.
+            include_data: false,
+        },
+        {params: {project_id: projectId}, ...lowPriorityWhenCached(opts?.lowPriority)},
+    )
+
+    const validated = safeParseWithLogging(
+        workflowRevisionsResponseSchema,
+        response.data,
+        "[fetchWorkflowAgentFlags]",
+    )
+    if (!validated) return flags
+
+    // `workflowRevisionsResponseSchema` already parsed every row; re-parsing each one item by item
+    // (as `fetchWorkflowsBatch` does) just doubles the work on a payload we are here to shrink.
+    for (const revision of validated.workflow_revisions) {
+        const key = revision.workflow_id ?? revision.id
+        if (key) flags.set(key, revision.flags?.is_agent === true)
     }
 
-    return results
+    return flags
 }
 
 /**
@@ -1338,11 +1361,13 @@ export async function fetchWorkflowsBatch(
  *
  * @param projectId - Project ID
  * @param revisionIds - Array of revision IDs to fetch
+ * @param opts.includeArchived - Also return revisions of archived workflows
  * @returns Map of revision ID → Workflow
  */
 export async function fetchWorkflowRevisionsByIdsBatch(
     projectId: string,
     revisionIds: string[],
+    opts?: {includeArchived?: boolean},
 ): Promise<Map<string, Workflow>> {
     const results = new Map<string, Workflow>()
 
@@ -1352,6 +1377,8 @@ export async function fetchWorkflowRevisionsByIdsBatch(
         `${getAgentaApiUrl()}/workflows/revisions/query`,
         {
             workflow_revision_refs: revisionIds.map((id) => ({id})),
+            // Sent only when asked: an archived evaluator opened cold must still resolve.
+            ...(opts?.includeArchived ? {include_archived: true} : {}),
         },
         {params: {project_id: projectId}},
     )
@@ -1433,6 +1460,33 @@ export async function fetchHarnessCapabilities(opts?: {
         }
     }
     return byHarness
+}
+
+/**
+ * The platform-funded (`builtin`) LLM gateway endpoints this deployment serves, with their models.
+ * An organization outside the LLM gateway rollout is refused the whole listing, so it is offered
+ * none. A failure rejects rather than reading as none, so the query cache does not keep an empty
+ * list for its stale window.
+ */
+export async function fetchBuiltinModelEndpoints(
+    projectId: string,
+): Promise<{slug: string; models: string[]; deploymentKind: string | null}[]> {
+    const response = await axios.get(`${getAgentaApiUrl()}/gateways/llms/endpoints/`, {
+        params: {project_id: projectId},
+    })
+    const endpoints = (response.data?.endpoints ?? []) as {
+        namespace?: string
+        slug?: string
+        deployment_kind?: string | null
+        data?: {models?: {allowlist?: string[] | null}}
+    }[]
+    return endpoints
+        .filter((endpoint) => endpoint.namespace === "builtin" && endpoint.slug)
+        .map((endpoint) => ({
+            slug: endpoint.slug as string,
+            models: endpoint.data?.models?.allowlist ?? [],
+            deploymentKind: endpoint.deployment_kind ?? null,
+        }))
 }
 
 // ============================================================================

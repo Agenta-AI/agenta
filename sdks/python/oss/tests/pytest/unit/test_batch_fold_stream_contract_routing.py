@@ -2,7 +2,7 @@
 CONTRACT (now HARD — specs.md "The fold") — batch = fold(stream), over the real
 `/invoke` route, against the REAL `agenta:builtin:agent:v0` handler.
 
-Pins the fold contract from docs/designs/invoke-negotiations/specs.md: the SAME
+Pins the fold contract from docs/design/invoke-negotiations/specs.md: the SAME
 request against `/invoke` (mounting the real `agent_v0`, via `make_agent_handler` +
 a fake `Backend`/`Session` pair over a multi-message turn -- assistant text, a
 tool_call/tool_result pair, then more assistant text), driven once with a stream
@@ -122,9 +122,7 @@ class _FakeSession(Session):
 
 
 class _FakeBackend(Backend):
-    supported_harnesses = frozenset(
-        {HarnessKind.PI, HarnessKind.CLAUDE, HarnessKind.AGENTA}
-    )
+    supported_harnesses = frozenset({HarnessKind.PI, HarnessKind.CLAUDE})
 
     def __init__(self, *, events: List[Event]) -> None:
         self._events = events
@@ -141,7 +139,17 @@ class _FakeBackend(Backend):
         secrets=None,
         trace=None,
         run_context=None,
+        turn_context=None,
         session_id=None,
+        detached=False,
+        turn_id=None,
+        session_turn_id=None,
+        project_id=None,
+        control_command_id=None,
+        effective_parameters=None,
+        gateway_policy=None,
+        runner_address=None,
+        runner_replica_id=None,
     ) -> _FakeSession:
         # Fresh session per call: stream and batch requests each get their own iterator.
         return _FakeSession(AgentResult(output="here you go", events=self._events))

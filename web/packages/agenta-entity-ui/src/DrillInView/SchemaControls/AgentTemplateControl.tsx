@@ -2,17 +2,17 @@
  * AgentTemplateControl
  *
  * The agent playground's left config panel. It renders the whole agent config as a set
- * of collapsible accordion sections (Model & harness, Instructions, Tools, MCP servers,
- * Advanced), built on the reusable {@link ConfigAccordionSection} primitive so the same
- * pattern can roll out to other config surfaces.
+ * of collapsible accordion sections (Model, Instructions, Integrations, Subagents,
+ * MCP servers, Skills, Secrets, Permissions, Advanced), built on the reusable {@link ConfigAccordionSection} primitive
+ * so the same pattern can roll out to other config surfaces.
  *
  * Dispatched from `x-ag-type: "agent-template"` / `x-ag-type-ref: "agent-template"` (see
  * SchemaPropertyRenderer). Its `value` IS the agent template (the `parameters.agent` object,
  * just as the prompt control's value is the prompt template): the portable definition
  * (instructions/llm/tools/mcps/skills) is FLAT on it, and the execution parts
  * (harness/runner/sandbox) are nested sub-objects. It reuses the existing schema controls rather
- * than inventing new ones: the model selector (GroupedChoiceControl), the agent tool picker
- * (AgentToolSelectorPopover + ToolItemControl), the MCP server editor (McpServerItemControl), enum
+ * than inventing new ones: the model selector (GroupedChoiceControl), the integration and
+ * subagent lists (ToolManagementList + SubagentList), the MCP server editor (McpServerItemControl), enum
  * selects (harness, sandbox, permission policy), and a textarea (agents_md). The shape is the
  * `agent-template` catalog type generated from the SDK model (AgentTemplateSchema in
  * agenta.sdk.utils.types); the agent service ships a thin `x-ag-type-ref` the playground resolves
@@ -21,84 +21,125 @@
  * Sections are schema-driven: each renders only when its field exists in the resolved
  * schema, so the panel tracks the backend contract instead of hard-coding fields.
  */
-import {memo, useCallback, useEffect, useMemo, useRef, useState} from "react"
+import {memo, useCallback, useContext, useEffect, useMemo, useRef, useState} from "react"
 
-import {toolActionAvailabilityKey, useToolActionAvailability} from "@agenta/entities/gatewayTool"
+import {useDrillInUI} from "@agenta/editor/drill-in"
+import {
+    toolActionAvailabilityKey,
+    useToolActionAvailability,
+    useToolIntegrationDetail,
+} from "@agenta/entities/gatewayTool"
 import type {SchemaProperty} from "@agenta/entities/shared"
-import {agentCreationPrefsAtom, workflowBuildKitEnabledAtomFamily} from "@agenta/entities/workflow"
+import {
+    agentRequirementsAtomFamily,
+    isPersonalRequirement,
+    modelRequirement,
+    requirementAtPath,
+    requirementForItem,
+} from "@agenta/entities/workflow"
 import {agentItemIdentity, stableStringify} from "@agenta/entities/workflow/commitDiff"
+import {createT, getActiveLanguage, useT, type CatalogKey} from "@agenta/i18n"
+import agentTemplateCatalog from "@agenta/i18n/catalogs/entityUi.agentTemplate"
+import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import {draftConfigChangeSignalAtom, openAgentConfigSectionAtom} from "@agenta/shared/state"
 import {stripAgentaMetadataDeep} from "@agenta/shared/utils"
-import {HeightCollapse} from "@agenta/ui/components"
-import {
-    ConfigAccordionSection,
-    useRecentFlag,
-    type SectionIndicatorTone,
-} from "@agenta/ui/components/presentational"
-import {useDrillInUI} from "@agenta/ui/drill-in"
+import {useRecentFlag, type SectionIndicatorTone} from "@agenta/ui/components/presentational"
 import {cn} from "@agenta/ui/styles"
 import {
-    Cpu,
-    FileText,
-    GraduationCap,
-    Plugs,
-    Plus,
-    SlidersHorizontal,
-    Wrench,
-} from "@phosphor-icons/react"
-import {Button, Tooltip, Typography} from "antd"
-import deepEqual from "fast-deep-equal"
-import {useAtom, useAtomValue, useStore} from "jotai"
+    useViewOpener,
+    type ConfigItemRef,
+    type ViewDef,
+    type ViewTarget,
+} from "@agenta/ui/view-stack"
+import {useAtom, useAtomValue} from "jotai"
 
-import {ChangedPathsProvider} from "../../drawers/shared"
+import {readSecretBindings} from "../../secret/secretBindings"
+import {secretAttachView} from "../../secret/views/secretAttachView"
 import {useOptionalDrillIn} from "../components/MoleculeDrillInContext"
 
-import {AddTextLink} from "./AddTextLink"
 import {useAutoExpandOnPopulate} from "./agentSectionAutoExpand"
-import {AgentIntegrationDrawer} from "./agentTemplate/AgentIntegrationDrawer"
-import {countSummary} from "./agentTemplate/agentTemplateUtils"
-import {AgentToolSelectorPopover} from "./agentTemplate/AgentToolSelectorPopover"
-import {ConfigItemList} from "./agentTemplate/ConfigItemList"
+import {
+    AgentTemplateSectionList,
+    type AgentTemplateSectionDescriptor,
+} from "./agentTemplate/AgentTemplateSectionList"
+import {
+    embedRevisionVersion,
+    isEmbedRefSkill,
+    isStaticSkill,
+    staticEmbedSlug,
+} from "./agentTemplate/itemDescriptors"
 import {ITEM_KINDS, type ItemKind} from "./agentTemplate/itemKinds"
-import {InstructionsFileRow, type ItemRowStatus} from "./agentTemplate/ItemRow"
+import {integrationItemRef, removeIntegrationByRef} from "./agentTemplate/itemKinds/tool"
+import type {ItemRowStatus} from "./agentTemplate/ItemRow"
+import {removeMcpByRef} from "./agentTemplate/mcpRail"
+import {needsSetupStatus} from "./agentTemplate/needsSetup"
+import {modelNeedsSetupMessage, needsSetupLabel} from "./agentTemplate/needsSetupText"
 import {SectionChangeBody} from "./agentTemplate/SectionChangeBody"
 import {
     revertPathsTo,
     useAgentSectionChanges,
     type PanelSectionKey,
 } from "./agentTemplate/sectionChanges"
-import {ToolManagementList} from "./agentTemplate/ToolManagementList"
+import {advancedSection} from "./agentTemplate/sections/AdvancedSection"
+import {agentMcpSection} from "./agentTemplate/sections/AgentMcpSection"
+import {instructionsSection} from "./agentTemplate/sections/InstructionsSection"
+import {integrationsSection} from "./agentTemplate/sections/IntegrationsSection"
+import {ModelHarnessSectionBody} from "./agentTemplate/sections/ModelHarnessSectionBody"
+import {modelSection} from "./agentTemplate/sections/ModelSection"
+import {permissionsSection} from "./agentTemplate/sections/PermissionsSection"
+import {secretsSection} from "./agentTemplate/sections/SecretsSection"
+import {skillsSection} from "./agentTemplate/sections/SkillsSection"
+import {subagentsSection} from "./agentTemplate/sections/SubagentsSection"
+import {removeSubagentByRef} from "./agentTemplate/subagentReference"
+import {selectSubagentTools} from "./agentTemplate/ToolManagementList"
+import {AgentEditorContext, type AgentEditor} from "./agentTemplate/useAgentConfigWriter"
 import {useAgentTools} from "./agentTemplate/useAgentTools"
 import {useConfigItemDrawer} from "./agentTemplate/useConfigItemDrawer"
 import {useModelHarness} from "./agentTemplate/useModelHarness"
+import {advancedView, type AdvancedViewParams} from "./agentTemplate/views/advancedViews"
+import {instructionsView} from "./agentTemplate/views/instructionsView"
+import {integrationAddView} from "./agentTemplate/views/integrationAddView"
+import {integrationView} from "./agentTemplate/views/integrationView"
+import {mcpAddView} from "./agentTemplate/views/mcpAddView"
+import {mcpServerView} from "./agentTemplate/views/mcpServerView"
+import {modelView} from "./agentTemplate/views/modelView"
+import {RemoveFromAgentDialog} from "./agentTemplate/views/RemoveFromAgentDialog"
+import {skillAddView} from "./agentTemplate/views/skillAddView"
+import {skillItemRef, skillView} from "./agentTemplate/views/skillView"
+import {subagentAddView} from "./agentTemplate/views/subagentAddView"
+import {subagentView} from "./agentTemplate/views/subagentView"
 import {ConfigItemDrawer} from "./ConfigItemDrawer"
-import {connectionFromConfig, modelIdFromConfig} from "./connectionUtils"
-import {InstructionsDrawer} from "./InstructionsDrawer"
+import {modelIdFromConfig} from "./connectionUtils"
+import {SkillFormSkeleton} from "./DrawerSkeletons"
 import {JsonObjectEditor} from "./JsonObjectEditor"
-import {SectionDrawer} from "./SectionDrawer"
-import {SectionQuickAction} from "./SectionQuickAction"
+import {useSectionMarks} from "./sectionMarks"
 import {
-    isHarnessBuiltinTool,
-    parseGatewayTool,
-    type ParsedGatewayTool,
-    type ToolObj,
+    integrationRowIndices,
+    parseGatewayEntry,
+    type GatewayEntry,
+    type IntegrationRow,
 } from "./toolUtils"
 import {useAgentTriggers} from "./TriggerManagementSection"
-import {WorkflowReferenceSelector} from "./WorkflowReferenceSelector"
+
+const tNow = createT(agentTemplateCatalog)
 
 // Tooltip copy for the config-panel draft/validation indicators.
-const INVALID_ITEM_TIP: Record<ItemKind, string> = {
-    tool: "This tool is missing its name.",
-    mcp: "This server is missing its name or URL.",
-    skill: "This skill is missing its name.",
+type AgentTemplateKey = CatalogKey<typeof agentTemplateCatalog>
+
+const INVALID_ITEM_TIP: Record<ItemKind, AgentTemplateKey> = {
+    tool: "entityUi.agentTemplate.toolMissingName",
+    mcp: "entityUi.agentTemplate.serverMissingName",
+    skill: "entityUi.agentTemplate.skillMissingName",
 }
-const DRAFT_TIP: Record<string, string> = {
-    "model-harness": "Unsaved model or harness changes.",
-    instructions: "Unsaved instruction changes.",
-    tools: "Unsaved tool changes.",
-    mcp: "Unsaved MCP server changes.",
-    skills: "Unsaved skill changes.",
-    advanced: "Unsaved advanced-setting changes.",
+const DRAFT_TIP: Record<string, AgentTemplateKey> = {
+    "model-harness": "entityUi.agentTemplate.draftModelHarness",
+    instructions: "entityUi.agentTemplate.draftInstructions",
+    tools: "entityUi.agentTemplate.draftTools",
+    subagents: "entityUi.agentTemplate.draftSubagents",
+    mcp: "entityUi.agentTemplate.draftMcp",
+    skills: "entityUi.agentTemplate.draftSkills",
+    advanced: "entityUi.agentTemplate.draftAdvanced",
+    permissions: "entityUi.agentTemplate.draftPermissions",
 }
 
 export interface AgentTemplateControlProps {
@@ -112,32 +153,15 @@ export interface AgentTemplateControlProps {
     className?: string
 }
 
-// A section's body, in its own component so `useModelHarness` runs HERE rather than in the parent.
-// Two reasons, both load-bearing:
-//  1. Context. The hook itself reads the changed-paths / focus filters (to mark rows, open the group
-//     that changed, and narrow to it). React resolves context at the READER's position, so the hook
-//     must run BELOW the providers — wrapping its output in them does nothing. A body rendered from
-//     the parent's `mh` silently ignores both filters.
-//  2. Cost. `useModelHarness` carries harness-catalog + vault-secrets + build-kit-overlay
-//     subscriptions; mounting it per body keeps them scoped to a body that is actually on screen
-//     (`SectionDrawer` uses `destroyOnClose`; the inline body mounts only while a section has
-//     uncommitted changes).
-const ModelHarnessSectionBody = ({
-    section,
-    ...params
-}: {
-    section: "model-harness" | "advanced"
-} & Parameters<typeof useModelHarness>[0]) => {
-    const mh = useModelHarness(params)
-    if (section === "advanced") {
-        return <>{mh.advancedDrawerBody}</>
-    }
-    return <>{mh.modelHarnessDrawerBody}</>
-}
-
 // The four list sections whose open-state is controlled so the accordion can auto-expand when
 // the agent populates them (see `useAutoExpandOnPopulate`).
-const CONTROLLED_SECTION_KEYS = new Set(["tools", "mcp", "skills", "triggers"])
+/** Stable no-op stand-in when no skills bridge is wired (hook order must not depend on data). */
+const useNoHeadVersions = (): Record<string, string> => EMPTY_HEAD_VERSIONS
+const NO_ARCHIVED_SLUGS: ReadonlySet<string> = new Set()
+const useNoArchivedSlugs = (): ReadonlySet<string> => NO_ARCHIVED_SLUGS
+const EMPTY_HEAD_VERSIONS: Record<string, string> = {}
+
+const CONTROLLED_SECTION_KEYS = new Set(["tools", "subagents", "mcp", "skills", "triggers"])
 
 export const AgentTemplateControl = memo(function AgentTemplateControl({
     schema,
@@ -147,8 +171,17 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     disabled,
     className,
 }: AgentTemplateControlProps) {
-    const {gatewayTools, workflowReference} = useDrillInUI()
+    const t = useT(agentTemplateCatalog)
+    const {
+        gatewayTools,
+        workflowReference,
+        skills: skillsBridge,
+        permissions,
+        onWorkflowRevisionCommitted,
+    } = useDrillInUI()
     const config = (value ?? {}) as Record<string, unknown>
+    // The agent's secret attachments (`sandbox.credentials`), for the Secrets section.
+    const secretBindings = useMemo(() => readSecretBindings(config), [config])
 
     // Latest config, so an async write (e.g. after a schema lookup) doesn't clobber concurrent edits.
     const configRef = useRef(config)
@@ -156,150 +189,118 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
         configRef.current = config
     }, [config])
 
-    const [referenceSelectorOpen, setReferenceSelectorOpen] = useState(false)
-    const [integrationDrawerOpen, setIntegrationDrawerOpen] = useState(false)
-    // Preselected app for the integration drawer: set when a provider group's "Add {app} tool" opens
-    // it (jump to that app's actions), cleared for the header + (open on the app grid).
-    const [integrationDefaultKey, setIntegrationDefaultKey] = useState<string | undefined>(
-        undefined,
+    // The open revision id (from drill-in context): the views' target, harness-capability
+    // inspection (inside useModelHarness) and bound-trigger scoping all key off it.
+    const drillIn = useOptionalDrillIn<unknown>()
+    const revisionId = drillIn?.entityId ?? null
+    // Rows and "+" open views: in the container's stack, or, in a host with none, in a drawer.
+    const views = useViewOpener()
+    const openView = views.open
+    // The host's editor says whether the agent answers in a channel; a view in this drawer reads
+    // it the same way as a view in the host's own stack.
+    const hasChannel = useContext(AgentEditorContext)?.hasChannel
+    const editor = useMemo<AgentEditor | null>(
+        () => (revisionId ? {revisionId, readOnly: Boolean(disabled), hasChannel} : null),
+        [revisionId, disabled, hasChannel],
     )
-    const openIntegration = useCallback((integrationKey?: string) => {
-        setIntegrationDefaultKey(integrationKey)
-        setIntegrationDrawerOpen(true)
-    }, [])
+    const viewTarget = useMemo<ViewTarget | null>(
+        () => (revisionId ? {kind: "agent_draft", revisionId} : null),
+        [revisionId],
+    )
+
+    const openAddIntegration = useCallback(() => {
+        if (viewTarget) void openView(integrationAddView, {}, viewTarget)
+    }, [openView, viewTarget])
+    const openModel = useCallback(() => {
+        if (viewTarget) void openView(modelView, {}, viewTarget)
+    }, [openView, viewTarget, disabled])
+    // The integration whose remove dialog is open (F06 f2).
+    const [removingIntegration, setRemovingIntegration] = useState<IntegrationRow | null>(null)
+    const tViews = useT(integrationViewsCatalog)
+    const {integration: removingDetail} = useToolIntegrationDetail(
+        removingIntegration?.integration ?? "",
+    )
     // Shared draft-then-save drawer for tools, MCP servers, and skills (writes via ITEM_KINDS).
+    // Nothing is registered at save any more. An MCP item names a connection that already
+    // exists, created by the connect journey, so committing one writes the reference and
+    // nothing else.
+    const prepareItemCommit = useCallback(
+        async (_kind: ItemKind, item: Record<string, unknown>) => item,
+        [],
+    )
     const {
         editing,
         draft,
         setDraft,
-        drawerView,
-        setDrawerView,
         jsonInvalid,
         setJsonInvalid,
         openCreate,
         openEdit,
         closeEditor,
         commitDraft,
+        commitError,
+        committing,
         removeItem,
         draftInvalid,
-    } = useConfigItemDrawer({config, onChange})
+        draftUnchanged,
+    } = useConfigItemDrawer({config, onChange, prepareCommit: prepareItemCommit})
 
-    // Instructions file editor (a file list — one AGENTS.md today). Draft + Save like the item drawer.
-    const [editingInstruction, setEditingInstruction] = useState<{filename: string} | null>(null)
-    const [instructionDraft, setInstructionDraft] = useState("")
-    const openInstruction = useCallback((filename: string, content: string) => {
-        setInstructionDraft(content)
-        setEditingInstruction({filename})
-    }, [])
+    // The instructions file list (one AGENTS.md today): a row opens the editor view.
+    const openInstruction = useCallback(() => {
+        if (viewTarget) void openView(instructionsView, {file: "AGENTS.md" as const}, viewTarget)
+    }, [openView, viewTarget, disabled])
 
-    // Section drawers (Model & harness, Advanced) use a SCOPED draft: edits are buffered locally and
-    // relayed to the entity only on Save (Cancel discards; Save is gated on a real diff vs. the value
-    // we opened with). The build-kit enable toggle lives OUTSIDE the config (a persisted atom), so it
-    // is buffered alongside the config draft and committed to the atom on Save.
-    const [openSection, setOpenSection] = useState<null | "model-harness" | "advanced">(null)
-    const [draftConfig, setDraftConfig] = useState<Record<string, unknown> | null>(null)
-    const [draftBuildKit, setDraftBuildKit] = useState<boolean | null>(null)
-    const sectionBaseline = useRef<{config: Record<string, unknown>; buildKit: boolean} | null>(
-        null,
-    )
-    const store = useStore()
-    const revisionIdRef = useRef<string | null>(null)
-    const applyDraftConfig = useCallback(
-        (next: Record<string, unknown>) => setDraftConfig(next),
-        [],
-    )
-    // Single source of truth for "the currently open section has unsaved edits" — shared by the
-    // open-a-new-section guard below and the Save-button gate (`sectionDirty`) so they can't drift.
-    const isCurrentSectionDirty = useCallback(
-        () =>
-            openSection !== null &&
-            sectionBaseline.current !== null &&
-            (!deepEqual(draftConfig, sectionBaseline.current.config) ||
-                draftBuildKit !== sectionBaseline.current.buildKit),
-        [openSection, draftConfig, draftBuildKit],
-    )
-    const openSectionDrawer = useCallback(
-        (key: "model-harness" | "advanced") => {
-            // Same section already open: never re-snapshot over a live draft.
-            if (openSection === key) return
-            // Another section is open with unsaved edits: drop the request rather than clobber it.
-            if (isCurrentSectionDirty()) return
-            const snapshotConfig = (value ?? {}) as Record<string, unknown>
-            const snapshotBuildKit = store.get(
-                workflowBuildKitEnabledAtomFamily(revisionIdRef.current ?? ""),
-            )
-            setDraftConfig(snapshotConfig)
-            setDraftBuildKit(snapshotBuildKit)
-            sectionBaseline.current = {config: snapshotConfig, buildKit: snapshotBuildKit}
-            setOpenSection(key)
+    // Advanced, or one of its parts, opens its view: in the container's stack, or in a drawer of
+    // its own.
+    const openAdvanced = useCallback(
+        (view: ViewDef<AdvancedViewParams>) => {
+            if (viewTarget) void openView(view, {}, viewTarget)
         },
-        [value, store, openSection, isCurrentSectionDirty],
+        [openView, viewTarget],
     )
-    const closeSectionDraft = useCallback(() => {
-        setOpenSection(null)
-        setDraftConfig(null)
-        setDraftBuildKit(null)
-        sectionBaseline.current = null
-    }, [])
+    const openSection = useCallback(
+        (key: "model-harness" | "advanced") => {
+            if (key === "model-harness") openModel()
+            else openAdvanced(advancedView)
+        },
+        [openModel, openAdvanced],
+    )
+    // A secret row and the Secrets "+" open "Attach a secret".
+    const openSecretAttach = useCallback(
+        (envVar?: string) => {
+            if (viewTarget) void openView(secretAttachView, {envVar}, viewTarget)
+        },
+        [openView, viewTarget],
+    )
 
-    // Remote request to open a section drawer (e.g. the chat's connect-a-model banner → Model & harness).
+    // Remote request to open a section's view (e.g. the chat's connect-a-model banner → the Model view).
     const [openSectionRequest, setOpenSectionRequest] = useAtom(openAgentConfigSectionAtom)
     useEffect(() => {
         if (!openSectionRequest) return
-        // Always clears the request, even when openSectionDrawer no-ops on a dirty open section —
-        // the request is intentionally dropped rather than queued.
-        openSectionDrawer(openSectionRequest)
+        // Always clears the request: it opens the view once and is never queued.
+        openSection(openSectionRequest)
         setOpenSectionRequest(null)
-    }, [openSectionRequest, openSectionDrawer, setOpenSectionRequest])
-    // Cancel: nothing was written live, so just drop the draft.
-    const cancelSection = closeSectionDraft
-    const saveSection = useCallback(() => {
-        if (draftConfig !== null) {
-            onChange(draftConfig)
-            // Remember the harness/model/connection pick for future agent creations — only on an
-            // explicit Model & harness save, not on every keystroke or the Advanced section.
-            if (openSection === "model-harness") {
-                const harness = draftConfig.harness
-                const harnessKind =
-                    harness && typeof harness === "object" && !Array.isArray(harness)
-                        ? (harness as Record<string, unknown>).kind
-                        : undefined
-                const modelId = modelIdFromConfig(draftConfig.llm)
-                const connection = connectionFromConfig(draftConfig.llm)
-                store.set(agentCreationPrefsAtom, (prev) => ({
-                    version: 1,
-                    harness: typeof harnessKind === "string" ? harnessKind : prev.harness,
-                    model: modelId ?? prev.model,
-                    provider: connection.provider ?? prev.provider,
-                    connectionMode: connection.mode ?? prev.connectionMode,
-                }))
-            }
-        }
-        if (draftBuildKit !== null) {
-            store.set(workflowBuildKitEnabledAtomFamily(revisionIdRef.current ?? ""), draftBuildKit)
-        }
-        closeSectionDraft()
-    }, [draftConfig, draftBuildKit, openSection, onChange, store, closeSectionDraft])
-    // Enable Save only when the draft actually differs from what we opened with (config or build-kit).
-    const sectionDirty = isCurrentSectionDirty()
-
+    }, [openSectionRequest, openSection, setOpenSectionRequest])
     // `config` IS the agent template (`parameters.agent`); `schema` is the `agent-template` type and
     // decides which sections exist. Portable fields (instructions / llm / tools / mcps / skills) are
     // FLAT; execution parts (harness / runner / sandbox) are nested sub-objects (see useModelHarness).
     const props = (schema?.properties ?? {}) as Record<string, SchemaProperty>
 
-    // Set one flat field of the agent definition (instructions / tools / mcps / skills).
-    const setAgentField = useCallback(
-        (key: string, fieldValue: unknown) => onChange({...config, [key]: fieldValue}),
-        [config, onChange],
+    // The server's needs-setup check for this saved revision; null until it answers.
+    // A personal requirement belongs to each person who runs the agent, so the editor skips it.
+    // The path and item lookups skip it themselves; the section summaries below filter it here.
+    const requirements = useAtomValue(agentRequirementsAtomFamily(revisionId ?? ""))
+    const editorRequirements = useMemo(
+        () => requirements?.filter((r) => !isPersonalRequirement(r)) ?? null,
+        [requirements],
     )
-
-    // The open revision id (from drill-in context): harness-capability inspection (inside
-    // useModelHarness) and bound-trigger scoping both key off it.
-    const drillIn = useOptionalDrillIn<unknown>()
-    const revisionId = drillIn?.entityId ?? null
-    revisionIdRef.current = revisionId
-
+    const modelReq = editorRequirements ? modelRequirement(editorRequirements) : undefined
+    const secretReq = requirements
+        ? requirementAtPath(requirements, "sandbox.credentials")
+        : undefined
+    const mcpNeedsSetup = Boolean(
+        editorRequirements?.some((r) => r.kind === "mcp_server" || r.kind === "mcp_sign_in"),
+    )
     // Trigger count for the section auto-expand/summary state (the Triggers UI itself now lives in
     // the sibling AgentOperationsSections; this shares the same deduped query).
     const {count: triggerCount} = useAgentTriggers(revisionId)
@@ -321,7 +322,9 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             const version = sectionChanges.agentVersion
             return {
                 tone: "agent" as const,
-                tooltip: `Updated by the agent${version ? ` in ${version}` : ""}`,
+                tooltip: version
+                    ? tNow("entityUi.agentTemplate.updatedByAgentIn", {version})
+                    : tNow("entityUi.agentTemplate.updatedByAgent"),
             }
         },
         [agentChangedKeys, sectionChanges.agentVersion],
@@ -348,7 +351,9 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             if (base) return {...base, pulse: true}
             return {
                 tone: "draft",
-                tooltip: `${draftSignal!.summary ?? "Changed here"} — pending, applies on the next run`,
+                tooltip: tNow("entityUi.agentTemplate.changedHerePending", {
+                    summary: draftSignal!.summary ?? tNow("entityUi.agentTemplate.changedHere"),
+                }),
                 pulse: true,
             }
         },
@@ -359,51 +364,76 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     // feeds both sections), so they live in their own hook that returns the summaries + bodies.
     //
     // TWO instances, on purpose:
-    //  - `mh` is bound to the LIVE entity — it drives the accordion header summaries. Keeping it live
-    //    means a section header NEVER reflects the drawer's unsaved draft
-    //    (the reported bug: editing in the open drawer updated the background summary).
-    //  - The DRAFT instance (config + build-kit buffer) that drives the OPEN section drawer's body
-    //    now lives inside `ModelHarnessSectionBody`, mounted only while a drawer/inline body is on screen, so
-    //    its harness/vault/overlay subscriptions don't run in the background.
-    const mh = useModelHarness({schema, config, onChange, disabled, withTooltip, revisionId})
-    const draftBuildKitOverride = useMemo(
-        () =>
-            draftBuildKit !== null ? {value: draftBuildKit, onChange: setDraftBuildKit} : undefined,
-        [draftBuildKit],
-    )
-    // "Current" marks the SAVED harness (from the live entity), not the draft pick.
-    const savedHarnessValue =
-        ((config.harness as Record<string, unknown> | undefined)?.kind as string | undefined) ??
-        null
+    //  - `mh` is bound to the live entity — it drives the section header summaries.
+    //  - A second one runs inside `ModelHarnessSectionBody` for the inline change bodies, below the
+    //    changed-paths and focus providers it reads, and only while such a body is on screen.
+    const mh = useModelHarness({
+        schema,
+        config,
+        onChange,
+        disabled,
+        withTooltip,
+        revisionId,
+        normalizeSandbox: true,
+    })
 
     // Tool add/remove (inline function, builtin, gateway, workflow reference) lives in its own hook.
-    const {
-        tools,
-        handleAddTool,
-        handleAddWorkflowReference,
-        handleRemoveToolByName,
-        handleRemoveBuiltinTool,
-        selectedToolNames,
-        selectedGatewayIds,
-        removeGatewayToolByIdentity,
-        referenceableWorkflows,
-    } = useAgentTools({config, onChange, configRef, openCreate, workflowReference})
+    const {tools, integrationRows, migrateIntegrationEntries} = useAgentTools({
+        config,
+        onChange,
+        openCreate,
+    })
 
-    // Legacy harness built-in entries render nowhere (ToolManagementList drops them), so the
-    // header count and the section's open state must ignore them too.
-    const visibleToolCount = useMemo(
-        () => tools.filter((tool) => !isHarnessBuiltinTool(tool)).length,
-        [tools],
+    /**
+     * Open one integration's view. Migration runs HERE, on the click, and never on a page load:
+     * viewing an untouched agent must not rewrite it. An integration whose legacy entries name two
+     * or more connections is left alone and the view says why.
+     */
+    const openIntegrationPermissions = useCallback(
+        (row: IntegrationRow) => {
+            migrateIntegrationEntries({provider: row.provider, integration: row.integration})
+            if (viewTarget)
+                void openView(integrationView, {item: integrationItemRef(row)}, viewTarget)
+        },
+        [migrateIntegrationEntries, openView, viewTarget, disabled],
     )
+
+    // The subagents, each keeping its index in `tools`: edit and remove address it by index.
+    const subagentTools = useMemo(
+        () => selectSubagentTools(tools, integrationRows),
+        [tools, integrationRows],
+    )
+    // Each section counts only the kind it renders; what renders nowhere is counted nowhere.
+    const integrationCount = integrationRows.length
+    const subagentCount = subagentTools.length
 
     // External HTTP MCP servers from the saved agent template.
     const mcpServers = useMemo(
         () => (Array.isArray(config.mcps) ? (config.mcps as unknown[]) : []),
         [config.mcps],
     )
-    const handleAddMcpServer = useCallback(
-        () => openCreate("mcp", ITEM_KINDS.mcp.createSeed(), "form"),
-        [openCreate],
+    // "+" and a server row open views, as Integrations does.
+    const openAddMcpServer = viewTarget
+        ? () => void openView(mcpAddView, {}, viewTarget)
+        : undefined
+    const openMcpServer = useCallback(
+        (item: ConfigItemRef) => {
+            if (viewTarget) void openView(mcpServerView, {item}, viewTarget)
+        },
+        [openView, viewTarget],
+    )
+    const removeMcpServer = useCallback(
+        (item: ConfigItemRef) => {
+            const latest = configRef.current
+            onChange({
+                ...latest,
+                mcps: removeMcpByRef(
+                    Array.isArray(latest.mcps) ? (latest.mcps as unknown[]) : [],
+                    item,
+                ),
+            })
+        },
+        [onChange],
     )
 
     // Skills: a flat array of inline SKILL.md packages or `@ag.embed` references the backend inlines.
@@ -411,17 +441,34 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
         () => (Array.isArray(config.skills) ? (config.skills as unknown[]) : []),
         [config.skills],
     )
-    const handleAddSkill = useCallback(
-        () => openCreate("skill", ITEM_KINDS.skill.createSeed(), "form"),
-        [openCreate],
+    // A skill row opens the skill view: an agent-only skill by its name, a registry skill by its
+    // embed slug. A host with no registry body keeps the JSON round-trip for an embed.
+    const openSkillItem = useCallback(
+        (kind: ItemKind, index: number, item: unknown) => {
+            const ref = skillItemRef(item)
+            if (ref && viewTarget && (!isEmbedRefSkill(item) || skillsBridge?.RegistrySkillBody)) {
+                void openView(skillView, {item: ref}, viewTarget)
+                return
+            }
+            openEdit(kind, index, item)
+        },
+        [openEdit, openView, skillsBridge, viewTarget],
     )
+    // "+" opens "Add skills"; a host with no skills bridge keeps the inline editor.
+    const handleAddSkill = useCallback(() => {
+        if (skillsBridge?.enabled && viewTarget) void openView(skillAddView, {}, viewTarget)
+        else openCreate("skill", ITEM_KINDS.skill.createSeed())
+    }, [openCreate, openView, skillsBridge, viewTarget])
 
-    // Controlled open-state for the four list sections so the accordion can react to the agent
+    // Controlled open-state for the list sections so the accordion can react to the agent
     // populating a section. Seeded once from the initial counts; the edge hook below flips it.
     const [sectionOpen, setSectionOpen] = useState<Record<string, boolean>>(() => ({
-        tools: visibleToolCount > 0,
+        // Integrations open also when empty: its "No integrations yet" line shows (canvas F02).
+        tools: true,
+        subagents: subagentCount > 0,
         mcp: mcpServers.length > 0,
-        skills: skills.length > 0,
+        // Skills start closed (canvas S02 opens Instructions and Integrations only).
+        skills: false,
         triggers: triggerCount > 0,
     }))
     const setSectionOpenByKey = useCallback(
@@ -431,12 +478,13 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     )
     const sectionCounts = useMemo(
         () => ({
-            tools: visibleToolCount,
+            tools: integrationCount,
+            subagents: subagentCount,
             mcp: mcpServers.length,
             skills: skills.length,
             triggers: triggerCount,
         }),
-        [visibleToolCount, mcpServers.length, skills.length, triggerCount],
+        [integrationCount, subagentCount, mcpServers.length, skills.length, triggerCount],
     )
     useAutoExpandOnPopulate(sectionCounts, setSectionOpenByKey)
 
@@ -462,8 +510,12 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     // back to the literal. List fields (tools/mcps/skills) carry real titles and pass through.
     const fieldTitle = useCallback(
         (field: string, fallback: string): string => {
-            const t = (props[field] as {title?: unknown} | undefined)?.title
-            return typeof t === "string" && t.trim() && !t.startsWith("_") ? t : fallback
+            // The schema's titles are English; in another language the translated label wins.
+            if (getActiveLanguage() !== "en") return fallback
+            const title = (props[field] as {title?: unknown} | undefined)?.title
+            return typeof title === "string" && title.trim() && !title.startsWith("_")
+                ? title
+                : fallback
         },
         [props],
     )
@@ -480,27 +532,16 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     // and the indicators, the drawers' property marks, and any summary can never disagree.
     const draftSectionKeys = sectionChanges.draft.panelKeys
 
-    // Revert for the SECTION DRAWERS: restore the given paths to their committed values through the
-    // drawer's scoped draft (`applyDraftConfig`), never straight to the entity — so an undo behaves
-    // like any other edit in there and Cancel/Save still mean what they say.
-    const drawerChangedPaths = useMemo(
-        () => ({
-            ...sectionChanges.draft,
-            revert: (paths: string[]) =>
-                applyDraftConfig(revertPathsTo(draftConfig ?? config, committed, paths)),
-        }),
-        [sectionChanges.draft, applyDraftConfig, committed, draftConfig, config],
-    )
-
     // Revert for the PANEL's own inline bodies: writes the entity draft straight through `onChange`,
-    // matching how the panel's other inline sections (Tools, Instructions) already behave. Distinct
-    // from `drawerChangedPaths` above — the drawer has a scoped draft to respect, the panel doesn't.
+    // matching how the panel's other inline sections (Tools, Instructions) already behave.
     const panelChangedPaths = useMemo(
         () => ({
             ...sectionChanges.draft,
-            revert: (paths: string[]) => onChange(revertPathsTo(config, committed, paths)),
+            revert: disabled
+                ? undefined
+                : (paths: string[]) => onChange(revertPathsTo(config, committed, paths)),
         }),
-        [sectionChanges.draft, onChange, config, committed],
+        [sectionChanges.draft, onChange, config, committed, disabled],
     )
     // The inline body for a drawer-backed section: its own controls, narrowed to what changed — the
     // same affordance as the Connect-key field, with a different filter (see SectionChangeBody).
@@ -511,12 +552,17 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             // The classifier already assigns each changed path to its own section bucket; read this
             // section's paths from there so Advanced never picks up an instructions/tools/mcp/skills edit.
             const section = sectionChanges.draft.sectionsByKey.get(key)
-            const sectionPaths = (section?.scalarChanges ?? []).map((c) => c.key)
+            const sectionPaths = (section?.scalarChanges ?? [])
+                .map((c) => c.key)
+                .filter(
+                    (path) =>
+                        key !== "advanced" || (mh.hasExecutionGroup && path === "sandbox.kind"),
+                )
             if (!sectionPaths.length) return null
             return (
                 <SectionChangeBody
                     paths={sectionPaths}
-                    onOpenDetails={() => openSectionDrawer(key as "model-harness" | "advanced")}
+                    onOpenDetails={() => openSection(key as "model-harness" | "advanced")}
                     disabled={disabled}
                     changes={panelChangedPaths}
                 >
@@ -528,14 +574,13 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                         disabled={disabled}
                         withTooltip={withTooltip}
                         revisionId={revisionId}
-                        savedHarnessValue={savedHarnessValue}
                     />
                 </SectionChangeBody>
             )
         },
         [
             sectionChanges.draft,
-            openSectionDrawer,
+            openSection,
             panelChangedPaths,
             disabled,
             schema,
@@ -543,7 +588,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             onChange,
             withTooltip,
             revisionId,
-            savedHarnessValue,
+            mh.hasExecutionGroup,
         ],
     )
 
@@ -567,15 +612,27 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
         (kind: ItemKind) =>
             (item: unknown, index: number): ItemRowStatus | undefined => {
                 if (ITEM_KINDS[kind].draftInvalid(item as Record<string, unknown>)) {
-                    return {tone: "invalid", label: "Incomplete", tooltip: INVALID_ITEM_TIP[kind]}
+                    return {
+                        tone: "invalid",
+                        label: tNow("entityUi.agentTemplate.incomplete"),
+                        tooltip: tNow(INVALID_ITEM_TIP[kind]),
+                    }
                 }
                 if (!committed) return undefined
                 const currentValue = stableStringify(stripAgentaMetadataDeep(item))
                 if ([...baseMaps[kind].values()].includes(currentValue)) return undefined
                 const prev = baseMaps[kind].get(agentItemIdentity(kind, item, index))
                 if (prev === undefined)
-                    return {tone: "new", label: "New", tooltip: "Added since the last commit."}
-                return {tone: "edited", label: "Edited", tooltip: "Edited — not yet committed."}
+                    return {
+                        tone: "new",
+                        label: tNow("entityUi.agentTemplate.new"),
+                        tooltip: tNow("entityUi.agentTemplate.addedSinceLastVersion"),
+                    }
+                return {
+                    tone: "edited",
+                    label: tNow("entityUi.agentTemplate.edited"),
+                    tooltip: tNow("entityUi.agentTemplate.editedNotSaved"),
+                }
             },
         [committed, baseMaps],
     )
@@ -585,83 +642,64 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     // shows the raw-JSON warning) so the row is marked BEFORE the drawer is opened. The probe
     // reuses the drawer's query family (low-priority fetch, 5-min cache), and the connection
     // registry is already loaded by the provider — no extra render-critical requests.
+    // Both kinds of gateway entry name a connection, so both get the connection checks below. Only
+    // an action entry names an action, which is what the availability probe needs.
     const gatewayToolViews = useMemo(() => {
-        const views = new Map<number, ParsedGatewayTool>()
+        const views = new Map<number, GatewayEntry>()
         tools.forEach((item, index) => {
-            const gw = parseGatewayTool(item)
-            if (gw) views.set(index, gw)
+            const entry = parseGatewayEntry(item)
+            if (entry) views.set(index, entry)
         })
         return views
     }, [tools])
     const actionProbePairs = useMemo(
         () =>
             gatewayTools?.enabled
-                ? [...gatewayToolViews.values()]
-                      .filter((v) => v.encoding === "canonical")
-                      .map((v) => ({integrationKey: v.integration, actionKey: v.action}))
+                ? [...gatewayToolViews.values()].flatMap((v) =>
+                      v.kind === "action" && v.action.encoding === "canonical"
+                          ? [{integrationKey: v.action.integration, actionKey: v.action.action}]
+                          : [],
+                  )
                 : [],
         [gatewayToolViews, gatewayTools?.enabled],
     )
     const actionAvailability = useToolActionAvailability(actionProbePairs)
-    // Connection lookup by slug and id (tools persist the slug; index both to be safe).
-    // Null while loading or after a failed fetch — an empty list must not read as "all removed".
-    const connectionLookup = useMemo(() => {
-        if (!gatewayTools?.enabled || gatewayTools.connectionsLoading) return null
-        if (gatewayTools.connectionsErrored) return null
-        const lookup = new Map<string, (typeof gatewayTools.connections)[number]>()
-        for (const c of gatewayTools.connections) {
-            lookup.set(c.slug, c)
-            lookup.set(c.id, c)
-        }
-        return lookup
-    }, [gatewayTools])
     const toolResolutionStatus = useCallback(
         (index: number): ItemRowStatus | undefined => {
-            const gw = gatewayToolViews.get(index)
-            if (!gw) return undefined
+            const entry = gatewayToolViews.get(index)
+            if (!entry) return undefined
             if (
-                gw.encoding === "canonical" &&
-                actionAvailability[toolActionAvailabilityKey(gw.integration, gw.action)] ===
-                    "missing"
+                entry.kind === "action" &&
+                entry.action.encoding === "canonical" &&
+                actionAvailability[
+                    toolActionAvailabilityKey(entry.action.integration, entry.action.action)
+                ] === "missing"
             ) {
                 return {
                     tone: "invalid",
-                    label: "Unresolved",
-                    tooltip:
-                        "Couldn't resolve this tool — the action may have been renamed or removed. Open it to inspect the raw definition.",
+                    label: tNow("entityUi.agentTemplate.unresolved"),
+                    tooltip: tNow("entityUi.agentTemplate.unresolvedTip"),
                 }
             }
-            // Null while connections are still loading: never flash "Unresolved" on a slow load.
-            if (!connectionLookup) return undefined
-            const connection = connectionLookup.get(gw.connection)
-            if (!connection) {
-                return {
-                    tone: "invalid",
-                    label: "Unresolved",
-                    tooltip: `The "${gw.connection}" connection no longer exists in this project. Reconnect the app or remove the tool.`,
-                }
-            }
-            if (connection.flags?.is_valid === false) {
-                return {
-                    tone: "incomplete",
-                    label: "Reconnect",
-                    tooltip: `The ${connection.name || gw.connection} connection needs to be re-authenticated.`,
-                }
-            }
-            return undefined
+            // A missing, turned-off or signed-out connection is the server's needs-setup check.
+            if (!requirements) return undefined
+            const ref = entry.kind === "connection" ? entry.connection : entry.action
+            const req = requirementForItem(requirements, {
+                kinds: ["app_connection"],
+                slug: ref.connection,
+                integration: ref.integration,
+            })
+            return req ? needsSetupStatus(req) : undefined
         },
-        [gatewayToolViews, actionAvailability, connectionLookup],
+        [gatewayToolViews, actionAvailability, requirements],
     )
     // Section rollup counts for the header indicator/tooltips.
     const toolResolutionSummary = useMemo(() => {
         let unresolved = 0
-        let reconnect = 0
         for (const index of gatewayToolViews.keys()) {
-            const s = toolResolutionStatus(index)
-            if (s?.tone === "invalid") unresolved += 1
-            else if (s?.tone === "incomplete") reconnect += 1
+            if (toolResolutionStatus(index)?.tone === "invalid") unresolved += 1
         }
-        return {unresolved, reconnect}
+        return {unresolved}
     }, [gatewayToolViews, toolResolutionStatus])
 
     // A blocking resolution problem outranks draft markers; structural invalid stays first.
@@ -674,334 +712,239 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
         }
     }, [statusForKind, toolResolutionStatus])
     const mcpStatusFor = useMemo(() => statusForKind("mcp"), [statusForKind])
-    const skillStatusFor = useMemo(() => statusForKind("skill"), [statusForKind])
+    // Registry head versions for the pinned-row nudge. The bridge's presence is host-stable,
+    // so the conditional hook resolution keeps a stable hook order in practice.
+    const useHeadVersions = skillsBridge?.useHeadVersions ?? useNoHeadVersions
+    const skillHeadVersions = useHeadVersions()
+    const useArchivedSlugs = skillsBridge?.useArchivedSlugs ?? useNoArchivedSlugs
+    const archivedSkillSlugs = useArchivedSlugs()
+    const skillStatusFor = useMemo(() => {
+        const base = statusForKind("skill")
+        return (item: unknown, index: number) => {
+            const status = base(item, index)
+            if (status) return status
+            // Gold nudge on pinned embeds the registry has moved past.
+            if (!isEmbedRefSkill(item) || isStaticSkill(item)) return undefined
+            const record = item as Record<string, unknown>
+            // An archived registry skill no longer runs for this agent: mark the row.
+            const embedSlug = staticEmbedSlug(record)
+            if (embedSlug && archivedSkillSlugs.has(embedSlug))
+                return {
+                    tone: "invalid" as const,
+                    label: tNow("entityUi.agentTemplate.skillArchived"),
+                    tooltip: tNow("entityUi.agentTemplate.skillArchivedTip"),
+                }
+            const pinned = embedRevisionVersion(record)
+            if (!pinned) return undefined
+            const slug = staticEmbedSlug(record)
+            const head = slug ? skillHeadVersions[slug] : undefined
+            if (!head || Number(pinned) >= Number(head)) return undefined
+            return {
+                tone: "incomplete" as const,
+                label: tNow("entityUi.agentTemplate.updateAvailable"),
+                tooltip: tNow("entityUi.agentTemplate.updateAvailableTip"),
+            }
+        }
+    }, [statusForKind, skillHeadVersions, archivedSkillSlugs])
 
     // Section headers: a blocking problem (invalid) outranks unsaved edits (draft).
     const sectionInvalidTip = (key: string): string | null => {
         if (key === "model-harness") {
             if (mh.hasModelOrHarness && !modelIdFromConfig(config.llm))
-                return "No model is selected."
-            if (mh.modelUnsupported) return "The selected model isn't available on this harness."
+                return t("entityUi.agentTemplate.noModelSelected")
             return null
         }
+        if (key === "subagents") {
+            return subagentTools.some(({item}) =>
+                ITEM_KINDS.tool.draftInvalid(item as Record<string, unknown>),
+            )
+                ? t("entityUi.agentTemplate.subagentMissingName")
+                : null
+        }
         if (key === "tools") {
-            if (tools.some((t) => ITEM_KINDS.tool.draftInvalid(t as Record<string, unknown>)))
-                return "A tool is missing its name."
+            // Integration entries only: anything else has its own header or renders nowhere.
+            const owned = new Set(integrationRows.flatMap(integrationRowIndices))
+            if (
+                tools.some(
+                    (tool, i) =>
+                        owned.has(i) &&
+                        ITEM_KINDS.tool.draftInvalid(tool as Record<string, unknown>),
+                )
+            )
+                return t("entityUi.agentTemplate.integrationMissingName")
             if (toolResolutionSummary.unresolved > 0)
-                return "A connected-app tool couldn't be resolved — its action or connection may have been renamed or removed."
+                return t("entityUi.agentTemplate.toolUnresolved")
             return null
         }
         if (key === "mcp")
             return mcpServers.some((m) => ITEM_KINDS.mcp.draftInvalid(m as Record<string, unknown>))
-                ? "An MCP server is missing its name or URL."
+                ? t("entityUi.agentTemplate.mcpMissingName")
                 : null
         if (key === "skills")
             return skills.some((s) => ITEM_KINDS.skill.draftInvalid(s as Record<string, unknown>))
-                ? "A skill is missing its name."
+                ? t("entityUi.agentTemplate.aSkillMissingName")
                 : null
         return null
     }
     // Structurally valid but missing setup the section needs to run (amber, ranks below invalid).
     const sectionIncompleteTip = (key: string): string | null => {
-        if (key === "model-harness" && mh.needsProviderKey)
-            return "Connect the model's provider key to run this agent."
-        if (key === "tools" && toolResolutionSummary.reconnect > 0)
-            return "A connected app needs to be re-authenticated."
+        if (key === "model-harness" && modelReq) return modelNeedsSetupMessage()
+        // Integrations: no needs-setup dot on the header; the row's "Needs setup" tag says it
+        // (canvas F01, F02).
+        if (key === "mcp" && mcpNeedsSetup) return needsSetupLabel()
+        if (key === "secrets" && secretReq) return needsSetupLabel()
         return null
     }
     const headerIndicator = (
         key: string,
     ): {tone: "draft" | "invalid" | "incomplete"; tooltip?: string} | undefined => {
         const invalid = sectionInvalidTip(key)
-        if (invalid) return {tone: "invalid", tooltip: invalid}
+        if (invalid !== null) return {tone: "invalid", tooltip: invalid}
         const incomplete = sectionIncompleteTip(key)
-        if (incomplete) return {tone: "incomplete", tooltip: incomplete}
+        if (incomplete !== null) return {tone: "incomplete", tooltip: incomplete}
         if (draftSectionKeys.has(key as PanelSectionKey))
             return {
                 tone: "draft",
-                tooltip: DRAFT_TIP[key] ?? "Unsaved changes — not yet committed.",
+                tooltip: t(DRAFT_TIP[key] ?? "entityUi.agentTemplate.unsavedChanges"),
             }
         return undefined
     }
-    // A short pill rendered next to a section title for the blocking cases the user must resolve,
-    // matching the header indicator's tone. Kept terse so it never crowds the title (the section
-    // shell truncates the title and keeps the pill `shrink-0`).
-    const sectionBadge = (key: string): React.ReactNode => {
-        if (key !== "model-harness") return null
-        const pill = (label: string, tone: "warning" | "error") => (
-            <span
-                className={cn(
-                    "whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-medium leading-none",
-                    tone === "error"
-                        ? "bg-[var(--ag-colorErrorBg)] text-[var(--ag-colorError)]"
-                        : "bg-[var(--ag-colorWarningBg)] text-[var(--ag-colorWarning)]",
-                )}
-            >
-                {label}
-            </span>
-        )
-        if (mh.hasModelOrHarness && !modelIdFromConfig(config.llm)) return pill("No model", "error")
-        if (mh.modelUnsupported) return pill("Unavailable", "error")
-        if (mh.needsProviderKey) return pill("Connect key", "warning")
-        return null
-    }
+    // Final header indicator for a section: validation/draft state, falling back to the agent's
+    // self-commit mark, with the cross-pane draft pulse layered on. One place so the drawers, the
+    // marks, and the header can never disagree.
+    const sectionIndicator = (key: string) =>
+        withDraftPulse(key, headerIndicator(key) ?? agentChangeIndicator(key))
 
-    const instructionsStatus: ItemRowStatus | undefined = draftSectionKeys.has("instructions")
-        ? {tone: "edited", label: "Edited", tooltip: "Edited — not yet committed."}
-        : undefined
-
-    // Shared props for the tool picker, so the in-body popover and the header quick-add trigger
-    // drive the same add flow.
-    const toolSelectorProps = {
-        onAddTool: handleAddTool,
-        onRemoveTool: handleRemoveToolByName,
-        onRemoveBuiltinTool: handleRemoveBuiltinTool,
-        selectedToolNames,
-        selectedTools: tools as ToolObj[],
-        existingToolCount: tools.length,
-        gatewayTools,
-        onReferenceWorkflow: workflowReference?.enabled
-            ? () => {
-                  // Opening the picker is the point the workflow list is actually needed — activate
-                  // the (lazy) bridge so it resolves now instead of on every playground load.
-                  workflowReference.activate?.()
-                  setReferenceSelectorOpen(true)
-              }
-            : undefined,
-        // Route the integration row to the agent-scoped drawer instead of the shared global catalog.
-        onOpenIntegration: gatewayTools?.enabled ? openIntegration : undefined,
-    }
-
-    // Compact "+" for a section header's `extra` slot (stops propagation, so it never toggles open).
-    // The header keeps a uniform height regardless of this button — ConfigAccordionSection collapses
-    // the extra slot's vertical footprint (see its `-my-2`), so no per-button sizing is needed here.
-    const headerAddButton = (label: string, onClick: () => void) => (
-        <Tooltip title={label}>
-            <Button type="text" icon={<Plus size={16} />} onClick={onClick} aria-label={label} />
-        </Tooltip>
+    // "Add subagents" and a subagent row open views, as Integrations does.
+    const openAddSubagents =
+        workflowReference?.enabled && viewTarget
+            ? () => void openView(subagentAddView, {}, viewTarget)
+            : undefined
+    const openSubagent = useCallback(
+        (item: ConfigItemRef) => {
+            if (viewTarget) void openView(subagentView, {item}, viewTarget)
+        },
+        [openView, viewTarget],
     )
+    const removeSubagent = useCallback(
+        (item: ConfigItemRef) => {
+            const latest = configRef.current
+            onChange({
+                ...latest,
+                tools: removeSubagentByRef(
+                    Array.isArray(latest.tools) ? (latest.tools as unknown[]) : [],
+                    item,
+                ),
+            })
+        },
+        [onChange],
+    )
+    // The Integrations add button: the agent's "Add integration" view, not the shared catalog.
+    const addIntegration = gatewayTools?.enabled ? openAddIntegration : undefined
 
-    // The inline "what changed" bodies for the two drawer-backed sections. Null when the section is
-    // clean (or the variant is off), which is what keeps it a plain drawer-opening row.
-    const modelChangeBody = changeBodyFor("model-harness")
+    // The inline "what changed" body for the drawer-backed Advanced section. Null when the section
+    // is clean, which is what keeps it a plain drawer-opening row.
     const advancedChangeBody = changeBodyFor("advanced")
 
-    /**
-     * Only a BLOCKING problem opens a section by itself. "Can't run without a provider key" is a
-     * demand and earns the interruption; "you changed something" is an answer to a question the
-     * reader may not be asking — the header indicator already says a change is there, and expanding
-     * every changed section on mount would greet them with an unfolded panel every edit. So the
-     * change body is what the section shows WHEN OPENED, not a reason to open it.
-     */
-    const needsProviderKeyInline = Boolean(mh.needsProviderKey && mh.providerCredentialsInline)
-
-    // Graceful exit: when the key lands, `needsProviderKeyInline` flips false and the section would
-    // swap straight to its resolved (drawer-opening) row — the inline pane vanishing in one frame.
-    // Hold the inline branch mounted for one collapse cycle so the pane can animate closed instead.
-    // The transition is detected during render (not in an effect) so there's never an un-held frame
-    // where the pane has already been replaced by the resolved row.
-    const KEY_PANE_EXIT_MS = 320
-    const prevNeedsKeyInlineRef = useRef(needsProviderKeyInline)
-    const [keyPaneExiting, setKeyPaneExiting] = useState(false)
-    if (prevNeedsKeyInlineRef.current !== needsProviderKeyInline) {
-        if (prevNeedsKeyInlineRef.current && !needsProviderKeyInline) setKeyPaneExiting(true)
-        prevNeedsKeyInlineRef.current = needsProviderKeyInline
-    }
-    useEffect(() => {
-        if (!keyPaneExiting) return
-        const t = window.setTimeout(() => setKeyPaneExiting(false), KEY_PANE_EXIT_MS)
-        return () => window.clearTimeout(t)
-    }, [keyPaneExiting])
-    // Show (and keep mounting) the inline pane while it's needed OR animating out.
-    const showKeyPane =
-        (needsProviderKeyInline || keyPaneExiting) && Boolean(mh.providerCredentialsInline)
+    // The props the Model and Permissions section bodies pass on: the live config.
+    const bodyProps = {schema, config, onChange, disabled, withTooltip, revisionId}
 
     // Each config section as a descriptor, so it can be rendered in any layout (accordion /
-    // tabs / cards) without duplicating the content. Schema-gated, like before.
+    // tabs / cards) without duplicating the content. Schema-gated, like before. Each section's
+    // header and body live in its own file under `agentTemplate/sections/`.
     const sections = [
-        mh.hasModelOrHarness && {
-            key: "model-harness",
-            icon: <Cpu size={16} />,
-            title: "Model & harness",
-            summary: mh.modelSummary,
-            indicator: headerIndicator("model-harness"),
-            defaultOpen: needsProviderKeyInline,
-            // What the section surfaces inline, in precedence order. Dropping `onOpen` is what makes
-            // a section expand inline instead of routing to the drawer.
-            //   1. Required info missing (no provider key) — BLOCKING, so it wins: the same key field
-            //      the drawer uses, right here.
-            //   2. Uncommitted changes — informational: what changed (see `changeBodyFor`).
-            //   3. Neither — the plain drawer row it has always been.
-            ...(showKeyPane
-                ? {
-                      // The body owns its padding (inside the collapse) so it can collapse to zero
-                      // height with no residual — the section body wrapper adds none.
-                      bodyClassName: "",
-                      content: (
-                          <HeightCollapse open={needsProviderKeyInline} fade>
-                              <div className="flex flex-col gap-3 pb-4 pt-1">
-                                  <SectionQuickAction
-                                      onOpenDetails={() => openSectionDrawer("model-harness")}
-                                      disabled={disabled}
-                                  >
-                                      {mh.providerCredentialsInline}
-                                  </SectionQuickAction>
-                              </div>
-                          </HeightCollapse>
-                      ),
-                  }
-                : modelChangeBody
-                  ? {content: modelChangeBody}
-                  : {
-                        onOpen: () => openSectionDrawer("model-harness"),
-                        content: mh.modelHarnessDrawerBody,
-                    }),
-        },
-        hasInstructions && {
-            key: "instructions",
-            icon: <FileText size={16} />,
-            title: fieldTitle("instructions", "Instructions"),
-            summary: countSummary(1, "file"),
-            indicator: headerIndicator("instructions"),
-            // The + is inert until the backend stores multiple instruction files; the section is
-            // already a list so it lights up with no rework when that lands.
-            extra: !disabled ? (
-                <Tooltip title="Multiple instruction files coming soon">
-                    <span>
-                        <Button
-                            type="text"
-                            icon={<Plus size={16} />}
-                            disabled
-                            aria-label="Add instruction file"
-                        />
-                    </span>
-                </Tooltip>
-            ) : undefined,
-            defaultOpen: true,
-            content: (
-                <div className="flex flex-col gap-2">
-                    <InstructionsFileRow
-                        filename="AGENTS.md"
-                        content={agentsMd ?? ""}
-                        onOpen={() => openInstruction("AGENTS.md", agentsMd ?? "")}
-                        status={instructionsStatus}
-                    />
-                </div>
-            ),
-        },
-        hasTools && {
-            key: "tools",
-            icon: <Wrench size={16} />,
-            title: fieldTitle("tools", "Tools"),
-            summary: countSummary(visibleToolCount, "tool"),
-            indicator: headerIndicator("tools"),
-            extra: !disabled ? (
-                <AgentToolSelectorPopover
-                    {...toolSelectorProps}
-                    trigger={
-                        <Tooltip title="Add tool">
-                            <Button
-                                type="text"
-                                icon={<Plus size={16} />}
-                                disabled={disabled}
-                                aria-label="Add tool"
-                            />
-                        </Tooltip>
-                    }
-                />
-            ) : undefined,
-            defaultOpen: visibleToolCount > 0,
-            content: (
-                <ToolManagementList
-                    tools={tools}
-                    entityId={revisionId}
-                    openEdit={openEdit}
-                    removeItem={removeItem}
-                    closeEditor={closeEditor}
-                    disabled={disabled}
-                    statusFor={toolStatusFor}
-                    onOpenIntegration={gatewayTools?.enabled ? openIntegration : undefined}
-                    // The empty-state add is the same popover as the header +.
-                    emptyAdd={
-                        <AgentToolSelectorPopover
-                            {...toolSelectorProps}
-                            trigger={<AddTextLink label="add a tool" />}
-                        />
-                    }
-                />
-            ),
-        },
-        hasMcp && {
-            key: "mcp",
-            icon: <Plugs size={16} />,
-            title: fieldTitle("mcps", "MCPs"),
-            summary: countSummary(mcpServers.length, "server"),
-            indicator: headerIndicator("mcp"),
-            extra: !disabled ? headerAddButton("Add MCP server", handleAddMcpServer) : undefined,
-            defaultOpen: mcpServers.length > 0,
-            content: (
-                <ConfigItemList
-                    kind="mcp"
-                    items={mcpServers}
-                    openEdit={openEdit}
-                    removeItem={removeItem}
-                    closeEditor={closeEditor}
-                    disabled={disabled}
-                    statusFor={mcpStatusFor}
-                    emptyAdd={<AddTextLink label="add a server" onClick={handleAddMcpServer} />}
-                />
-            ),
-        },
-        hasSkills && {
-            key: "skills",
-            icon: <GraduationCap size={16} />,
-            title: fieldTitle("skills", "Skills"),
-            summary: countSummary(skills.length, "skill"),
-            indicator: headerIndicator("skills"),
-            extra: !disabled ? headerAddButton("Add skill", handleAddSkill) : undefined,
-            defaultOpen: skills.length > 0,
-            content: (
-                <ConfigItemList
-                    kind="skill"
-                    items={skills}
-                    openEdit={openEdit}
-                    removeItem={removeItem}
-                    closeEditor={closeEditor}
-                    disabled={disabled}
-                    statusFor={skillStatusFor}
-                    emptyAdd={<AddTextLink label="add a skill" onClick={handleAddSkill} />}
-                />
-            ),
-        },
-        mh.hasAdvanced && {
-            key: "advanced",
-            icon: <SlidersHorizontal size={16} />,
-            title: "Advanced",
-            indicator: headerIndicator("advanced"),
-            // Never self-opening: nothing in Advanced blocks a run (see `needsProviderKeyInline`).
-            defaultOpen: false,
-            summary: mh.advancedSummary,
-            // Uncommitted changes → show them inline (dropping `onOpen` is what expands a section
-            // instead of routing to the drawer). Nothing changed → the plain drawer row.
-            ...(advancedChangeBody
-                ? {content: advancedChangeBody}
-                : {
-                      onOpen: () => openSectionDrawer("advanced"),
-                      content: mh.advancedDrawerBody,
-                  }),
-        },
-    ].filter(Boolean) as {
-        key: string
-        icon: React.ReactNode
-        title: React.ReactNode
-        summary?: React.ReactNode
-        extra?: React.ReactNode
-        indicator?: {tone: SectionIndicatorTone; tooltip?: string}
-        defaultOpen?: boolean
-        onOpen?: () => void
-        bodyClassName?: string
-        content: React.ReactNode
-    }[]
+        modelSection({
+            t,
+            mh,
+            sectionIndicator,
+            config,
+            modelReq,
+            openModel,
+        }),
+        instructionsSection({
+            t,
+            hasInstructions,
+            fieldTitle,
+            sectionIndicator,
+            draftSectionKeys,
+            agentsMd,
+            openInstruction,
+        }),
+        integrationsSection({
+            t,
+            hasTools,
+            sectionIndicator,
+            disabled,
+            openAddIntegration: addIntegration,
+            integrationCount,
+            tools,
+            integrationRows,
+            toolStatusFor,
+            gatewayToolsEnabled: Boolean(gatewayTools?.enabled),
+            openIntegrationRow: openIntegrationPermissions,
+            askRemoveIntegration: setRemovingIntegration,
+        }),
+        subagentsSection({
+            t,
+            hasTools,
+            sectionIndicator,
+            disabled,
+            openAddSubagents,
+            subagentCount,
+            workflowReference,
+            subagentTools,
+            openSubagent,
+            removeSubagent,
+            removeSubagentAt: (index: number) => removeItem("tool", index),
+            toolStatusFor,
+        }),
+        agentMcpSection({
+            t,
+            hasMcp,
+            fieldTitle,
+            sectionIndicator,
+            disabled,
+            mcpServers,
+            openAddMcpServer,
+            openMcpServer,
+            removeMcpServer,
+            removeMcpServerAt: (index: number) => removeItem("mcp", index),
+            openForm: (index: number, item: unknown) => openEdit("mcp", index, item),
+            mcpStatusFor,
+        }),
+        skillsSection({
+            t,
+            hasSkills,
+            fieldTitle,
+            sectionIndicator,
+            disabled,
+            skills,
+            handleAddSkill,
+            openSkillItem,
+            removeItem,
+            closeEditor,
+            skillStatusFor,
+        }),
+        secretsSection({
+            sectionIndicator,
+            bindings: secretBindings,
+            revisionId,
+            disabled,
+            canEditSecrets: permissions?.canEditSecrets ?? false,
+            openAttach: openSecretAttach,
+            onRevisionCommitted: onWorkflowRevisionCommitted,
+        }),
+        permissionsSection({t, mh, sectionIndicator, panelChangedPaths, bodyProps}),
+        advancedSection({
+            t,
+            mh,
+            sectionIndicator,
+            advancedChangeBody,
+            openAdvanced,
+        }),
+    ].filter(Boolean) as AgentTemplateSectionDescriptor[]
+    // A container's marks on sections (the builder page's "Changed by the builder").
+    const marked = useSectionMarks(sections)
 
     // Keep the item + instruction drawers MOUNTED while they animate closed. Their editing state
     // goes null on close; retaining the last value and driving `open` off the live state lets the
@@ -1009,54 +952,15 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     const lastEditingRef = useRef(editing)
     if (editing) lastEditingRef.current = editing
     const shownEditing = editing ?? lastEditingRef.current
-    const lastInstructionRef = useRef(editingInstruction)
-    if (editingInstruction) lastInstructionRef.current = editingInstruction
-    const shownInstruction = editingInstruction ?? lastInstructionRef.current
 
     return (
-        <div className={cn("flex flex-col", className)}>
-            {sections.length === 0 ? (
-                <Typography.Text type="secondary" className="text-xs">
-                    No agent configuration fields are available for this schema.
-                </Typography.Text>
-            ) : (
-                sections.map((s, index) => {
-                    // Controlled keys drive `open`/`onOpenChange` so the agent can auto-expand them;
-                    // everything else keeps the mount-collapsed-then-unfold `defaultOpen` behaviour.
-                    const controlled = CONTROLLED_SECTION_KEYS.has(s.key)
-                    return (
-                        <ConfigAccordionSection
-                            key={s.key}
-                            icon={s.icon}
-                            title={s.title}
-                            titleBadge={sectionBadge(s.key)}
-                            summary={s.summary}
-                            extra={s.extra}
-                            indicator={withDraftPulse(
-                                s.key,
-                                s.indicator ?? agentChangeIndicator(s.key),
-                            )}
-                            onOpen={s.onOpen}
-                            bodyClassName={s.bodyClassName}
-                            // The panel body sits in the config section's `px-4` field wrapper
-                            // (PlaygroundConfigSection), so the expanded header's fill bleeds 16px
-                            // each side to the panel edges while its text stays aligned with the
-                            // content below.
-                            headerBand="-mx-4 px-4"
-                            noDivider={index === sections.length - 1}
-                            {...(controlled
-                                ? {
-                                      open: sectionOpen[s.key] ?? s.defaultOpen ?? false,
-                                      onOpenChange: (open: boolean) =>
-                                          setSectionOpenByKey(s.key, open),
-                                  }
-                                : {defaultOpen: s.defaultOpen, animateInitialOpen: true})}
-                        >
-                            {s.content}
-                        </ConfigAccordionSection>
-                    )
-                })
-            )}
+        <div className={cn("flex flex-col", className)} {...marked.handlers}>
+            <AgentTemplateSectionList
+                sections={marked.sections}
+                controlledKeys={CONTROLLED_SECTION_KEYS}
+                openByKey={sectionOpen}
+                onOpenChange={setSectionOpenByKey}
+            />
 
             {shownEditing
                 ? (() => {
@@ -1067,22 +971,41 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                       const readOnly = disabled || def.isReadOnly(draft)
                       const Form = def.FormView
                       const itemKey = `${shownEditing.kind}-${shownEditing.mode}-${shownEditing.index}`
+                      // Skills state their identity in their own form, and an MCP server's title
+                      // already says what it is; both drawers drop the badge and subtitle.
+                      const bareChrome =
+                          shownEditing.kind === "skill" || shownEditing.kind === "mcp"
                       return (
                           <ConfigItemDrawer
                               open={!!editing}
                               mode={shownEditing.mode}
-                              icon={def.icon}
                               title={def.drawerTitle(draft)}
-                              badge={{text: desc.typeLabel, color: desc.typeColor}}
-                              subtitle={desc.subtitle}
-                              footerNote="Changes apply to this agent configuration"
-                              width={def.drawerWidth}
-                              contentFlush={def.formFlush}
-                              view={drawerView}
-                              onViewChange={setDrawerView}
+                              badge={
+                                  bareChrome
+                                      ? undefined
+                                      : {text: desc.typeLabel, color: desc.typeColor}
+                              }
+                              subtitle={bareChrome ? undefined : desc.subtitle}
+                              // Skill and MCP drawers have no note; every other kind keeps it.
+                              footerNote={
+                                  shownEditing.kind === "skill" || shownEditing.kind === "mcp"
+                                      ? undefined
+                                      : t("entityUi.agentTemplate.changesApply")
+                              }
+                              error={commitError}
+                              saving={committing}
+                              width={def.drawerWidth?.(draft)}
+                              contentFlush={Boolean(def.formFlush?.(draft))}
+                              loadingBody={
+                                  shownEditing.kind === "skill" ? <SkillFormSkeleton /> : undefined
+                              }
                               onCancel={closeEditor}
                               onSave={commitDraft}
-                              saveDisabled={draftInvalid || (drawerView === "json" && jsonInvalid)}
+                              saveDisabled={
+                                  draftInvalid ||
+                                  draftUnchanged ||
+                                  (def.jsonOnly(draft) && jsonInvalid)
+                              }
                               jsonOnly={def.jsonOnly(draft)}
                               disabled={readOnly}
                               form={
@@ -1091,6 +1014,10 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                                       value={draft}
                                       onChange={(v) => setDraft(v)}
                                       disabled={readOnly}
+                                      // Save is inert while the draft is invalid, so there is
+                                      // no press to wait for: an edited draft that is missing
+                                      // a required field says so in the fields.
+                                      showMissing={!draftUnchanged && draftInvalid}
                                   />
                               }
                               json={
@@ -1107,105 +1034,31 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                   })()
                 : null}
 
-            {shownInstruction && (
-                <InstructionsDrawer
-                    open={!!editingInstruction}
-                    filename={shownInstruction.filename}
-                    value={instructionDraft}
-                    onChange={setInstructionDraft}
-                    onCancel={() => setEditingInstruction(null)}
-                    onSave={() => {
-                        setAgentField("instructions", {
-                            ...instructions,
-                            agents_md: instructionDraft,
-                        })
-                        setEditingInstruction(null)
-                    }}
-                    disabled={disabled}
-                />
-            )}
-
-            <SectionDrawer
-                open={openSection === "model-harness"}
-                title="Model & harness"
-                icon={<Cpu size={16} />}
-                onCancel={cancelSection}
-                onSave={saveSection}
-                disabled={disabled || !sectionDirty}
-                dirty={sectionDirty}
-                width={mh.modelHarnessDrawerWidth}
-            >
-                {/* Marks the exact properties that changed since the commit (and opens the
-                    sub-sections holding them). Must sit ABOVE the body: `useModelHarness` reads the
-                    context at its own position, so a provider rendered *by* the body wouldn't reach
-                    it. Scoped to the draft diff — the drawer's own unsaved edits are its Save gate's
-                    business, not "what changed since the commit". */}
-                <ChangedPathsProvider changes={drawerChangedPaths}>
-                    <ModelHarnessSectionBody
-                        section="model-harness"
-                        schema={schema}
-                        config={draftConfig ?? config}
-                        onChange={applyDraftConfig}
-                        disabled={disabled}
-                        withTooltip={withTooltip}
-                        revisionId={revisionId}
-                        buildKitEnabledOverride={draftBuildKitOverride}
-                        savedHarnessValue={savedHarnessValue}
-                    />
-                </ChangedPathsProvider>
-            </SectionDrawer>
-
-            <SectionDrawer
-                open={openSection === "advanced"}
-                title="Advanced"
-                icon={<SlidersHorizontal size={16} />}
-                onCancel={cancelSection}
-                onSave={saveSection}
-                disabled={disabled || !sectionDirty}
-                dirty={sectionDirty}
-                width={880}
-            >
-                <ChangedPathsProvider changes={drawerChangedPaths}>
-                    <ModelHarnessSectionBody
-                        section="advanced"
-                        schema={schema}
-                        config={draftConfig ?? config}
-                        onChange={applyDraftConfig}
-                        disabled={disabled}
-                        withTooltip={withTooltip}
-                        revisionId={revisionId}
-                        buildKitEnabledOverride={draftBuildKitOverride}
-                        savedHarnessValue={savedHarnessValue}
-                    />
-                </ChangedPathsProvider>
-            </SectionDrawer>
-
-            {workflowReference?.enabled && (
-                <WorkflowReferenceSelector
-                    open={referenceSelectorOpen}
-                    onClose={() => setReferenceSelectorOpen(false)}
-                    workflows={referenceableWorkflows}
-                    bridge={workflowReference}
-                    onSelect={(payload) => {
-                        void handleAddWorkflowReference(payload)
-                        setReferenceSelectorOpen(false)
-                    }}
-                />
-            )}
-
-            {gatewayTools?.enabled && (
-                <AgentIntegrationDrawer
-                    open={integrationDrawerOpen}
-                    onClose={() => {
-                        setIntegrationDrawerOpen(false)
-                        setIntegrationDefaultKey(undefined)
-                    }}
-                    onAddTool={handleAddTool}
-                    onRemoveToolByIdentity={removeGatewayToolByIdentity}
-                    selectedGatewayIds={selectedGatewayIds}
-                    defaultIntegrationKey={integrationDefaultKey}
-                />
-            )}
+            {/* A view in this drawer follows the revision on screen and the edit right. */}
+            <AgentEditorContext.Provider value={editor}>{views.drawer}</AgentEditorContext.Provider>
+            <RemoveFromAgentDialog
+                open={removingIntegration !== null}
+                name={removingDetail?.name || removingIntegration?.integration || ""}
+                // A per-person entry names no project connection.
+                body={
+                    removingIntegration?.entry?.accountSource === "user"
+                        ? tViews("entityUi.integrationViews.accountsStay")
+                        : tViews("entityUi.integrationViews.connectionStays")
+                }
+                onConfirm={() => {
+                    if (!removingIntegration) return
+                    const latest = configRef.current
+                    onChange({
+                        ...latest,
+                        tools: removeIntegrationByRef(
+                            Array.isArray(latest.tools) ? (latest.tools as unknown[]) : [],
+                            integrationItemRef(removingIntegration),
+                        ),
+                    })
+                    setRemovingIntegration(null)
+                }}
+                onCancel={() => setRemovingIntegration(null)}
+            />
         </div>
     )
 })

@@ -34,17 +34,23 @@ cd agenta
 git sparse-checkout set hosting/docker-compose api/oss/databases/postgres api/ee/databases/postgres
 ```
 
-2. Copy configuration and, optionally, edit it:
+2. Copy configuration:
 ```bash
 cp hosting/docker-compose/oss/env.oss.gh.example hosting/docker-compose/oss/.env.oss.gh
 ```
 
-3. Start Agenta:
+3. Set `AGENTA_SERVICES_INTERNAL_KEY` in `hosting/docker-compose/oss/.env.oss.gh`. The example file sets it to `replace-me`, and the API refuses to start with that value. Create a value and replace `replace-me` with it:
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-web --profile with-traefik up -d
+openssl rand -hex 32
+```
+See [Configuration](/self-host/configuration#agenta-core) for what the key does.
+
+4. Start Agenta:
+```bash
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans
 ```
 
-4. Access Agenta at `http://localhost`.
+5. Access Agenta at `http://localhost`.
 
 :::info Sign-ups are open by default
 Anyone who can reach your instance can sign up and gets their own organization. If people you do not fully trust can reach it, see [Restrict Sign-ups and Organization Creation](/self-host/guides/restrict-organization-creation).
@@ -54,7 +60,7 @@ Anyone who can reach your instance can sign up and gets their own organization. 
 
 To use a different port (e.g., 90):
 
-Change the following variables in the environment file `/hosting/docker-compose/oss/.env.oss.gh` then restart the services:
+1. Change the following variables in `hosting/docker-compose/oss/.env.oss.gh`:
 ```bash
 TRAEFIK_PORT=90
 AGENTA_SERVICES_URL=http://localhost:90/services
@@ -62,16 +68,28 @@ AGENTA_API_URL=http://localhost:90/api
 AGENTA_WEB_URL=http://localhost:90
 ```
 
+2. Run the start command again. Docker Compose recreates the containers whose settings changed:
+```bash
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans
+```
+
+3. Open Agenta at `http://localhost:90`.
+
 ## Upgrading to the Latest Version of Agenta
 
 Updating your local Agenta installation to the latest version, requires pulling the latest version with `--pull always` and running migrations if any.
 
-1. Pull the latest version:
+1. In the folder where you cloned Agenta, get the newest compose files. A release can change them:
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh  --profile with-web --profile with-traefik up -d --pull always
+git pull
 ```
 
-2. Run migrations if needed:
+2. Pull the latest version:
+```bash
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans --pull always
+```
+
+3. Run migrations if needed:
 ```bash
 docker exec -e PYTHONPATH=/app -w /app/oss/databases/postgres/migrations/core agenta-oss-gh-api-1 alembic -c alembic.ini upgrade head
 ```
@@ -86,8 +104,8 @@ If Agenta doesn't start properly, check these common issues:
 2. Container status: Run `docker ps` to check if all Agenta containers are running
 3. Logs: Examine container logs with:
    ```bash
-   docker logs agenta-oss-gh-web
-   docker logs agenta-oss-gh-api
+   docker logs agenta-oss-gh-web-1
+   docker logs agenta-oss-gh-api-1
    ```
 4. SDK connectivity issues: If you're using the Agenta SDK from outside Docker to connect to your localhost Agenta instance and experiencing connection failures, ensure the `DOCKER_NETWORK_MODE` environment variable is unset (this is the default behavior).
 5. Docker network layout: The Docker networks are defined in the compose files. See `hosting/docker-compose/oss/docker-compose.gh.yml` (OSS) or `hosting/docker-compose/ee/docker-compose.dev.yml` (EE) for the network names and service attachments.

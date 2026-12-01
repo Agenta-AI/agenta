@@ -18,12 +18,14 @@
 
 import {memo, useCallback, useEffect, useMemo, useRef, useState} from "react"
 
+import {useDrillInUI} from "@agenta/editor/drill-in"
+import {useT} from "@agenta/i18n"
+import toolFormCatalog from "@agenta/i18n/catalogs/entityUi.toolForm"
 import {safeStringify} from "@agenta/shared/utils"
 import {CollapseToggleButton, getCollapseStyle} from "@agenta/ui/components/presentational"
-import {useDrillInUI} from "@agenta/ui/drill-in"
 import {getProviderIcon} from "@agenta/ui/select-llm-provider"
+import {Button, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
 import {CopySimple, GraphIcon, MinusCircle} from "@phosphor-icons/react"
-import {Button, Tooltip, Typography} from "antd"
 import clsx from "clsx"
 
 import {TOOL_PROVIDERS_META, TOOL_SPECS, parseGatewayFunctionName, type ToolObj} from "./toolUtils"
@@ -320,9 +322,9 @@ function GatewayToolHeaderIdentity({
                     className="h-6 w-6 rounded object-contain shrink-0"
                 />
             ) : null}
-            <Typography.Text className="truncate">
+            <span className="truncate">
                 {integrationKey} / {actionLabel} / {connectionLabel}
-            </Typography.Text>
+            </span>
         </div>
     )
 }
@@ -389,6 +391,7 @@ const ToolHeader = memo(function ToolHeader({
     referenceSlug,
     containerRef,
 }: ToolHeaderProps) {
+    const t = useT(toolFormCatalog)
     return (
         <div className="w-full flex items-start justify-between py-1">
             <div className="grow min-w-0">
@@ -397,85 +400,89 @@ const ToolHeader = memo(function ToolHeader({
                 ) : isReferenceTool ? (
                     <div className="flex flex-col gap-0.5">
                         <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-full bg-[var(--ag-c-F8FAFC)]">
+                            <span className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-md bg-secondary">
                                 <GraphIcon size={14} />
                             </span>
-                            <Typography.Text strong className="text-sm truncate">
-                                {name || referenceSlug || "Workflow tool"}
-                            </Typography.Text>
+                            <span className="text-label truncate">
+                                {name || referenceSlug || t("entityUi.toolForm.workflowTool")}
+                            </span>
                             {referenceSlug && (
-                                <Typography.Text type="secondary" className="text-xs truncate">
+                                <span className="text-meta truncate text-muted-foreground">
                                     / {referenceSlug}
-                                </Typography.Text>
+                                </span>
                             )}
                         </div>
                         {desc ? (
-                            <Typography.Text type="secondary" className="text-xs">
-                                {desc}
-                            </Typography.Text>
+                            <span className="text-meta text-muted-foreground">{desc}</span>
                         ) : null}
                     </div>
                 ) : isBuiltinTool ? (
                     <div className="flex items-center gap-1">
                         <div className="flex items-center">
                             {builtinIcon && (
-                                <span className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-full bg-[var(--ag-c-F8FAFC)]">
+                                <span className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-md bg-secondary">
                                     {builtinIcon}
                                 </span>
                             )}
-                            {builtinProviderLabel && (
-                                <Typography.Text>{builtinProviderLabel}</Typography.Text>
-                            )}
+                            {builtinProviderLabel && <span>{builtinProviderLabel}</span>}
                         </div>
 
                         {builtinToolLabel && (
                             <>
-                                {builtinProviderLabel && <Typography.Text>/</Typography.Text>}
-                                <Typography.Text type="secondary">
-                                    {builtinToolLabel}
-                                </Typography.Text>
+                                {builtinProviderLabel && <span>/</span>}
+                                <span className="text-muted-foreground">{builtinToolLabel}</span>
                             </>
                         )}
                     </div>
                 ) : (
                     <div className="flex flex-col gap-0.5">
-                        <Typography.Text strong className="text-sm truncate">
-                            {name || "Function Name"}
-                        </Typography.Text>
+                        <span className="text-label truncate">
+                            {name || t("entityUi.toolForm.functionName")}
+                        </span>
                         {desc ? (
-                            <Typography.Text type="secondary" className="text-xs">
-                                {desc}
-                            </Typography.Text>
+                            <span className="text-meta text-muted-foreground">{desc}</span>
                         ) : (
-                            <Typography.Text type="secondary" className="text-xs opacity-50">
-                                Function Description
-                            </Typography.Text>
+                            <span className="text-meta opacity-50 text-muted-foreground">
+                                {t("entityUi.toolForm.functionDescription")}
+                            </span>
                         )}
                     </div>
                 )}
             </div>
 
             <div className="flex items-center gap-1 invisible group-hover/tool:visible shrink-0">
-                {!isReadOnly && onDuplicate && (
-                    <Tooltip title="Duplicate">
-                        <Button
-                            icon={<CopySimple size={14} />}
-                            type="text"
-                            onClick={onDuplicate}
-                            size="small"
-                        />
-                    </Tooltip>
-                )}
-                {!isReadOnly && onDelete && (
-                    <Tooltip title="Remove">
-                        <Button
-                            icon={<MinusCircle size={14} />}
-                            type="text"
-                            onClick={onDelete}
-                            size="small"
-                        />
-                    </Tooltip>
-                )}
+                <TooltipProvider>
+                    {!isReadOnly && onDuplicate && (
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={t("entityUi.toolForm.duplicate")}
+                                    onClick={onDuplicate}
+                                >
+                                    <CopySimple size={14} />
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>{t("entityUi.toolForm.duplicate")}</TooltipContent>
+                        </Tooltip>
+                    )}
+                    {!isReadOnly && onDelete && (
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={t("entityUi.toolForm.remove")}
+                                    onClick={onDelete}
+                                >
+                                    <MinusCircle size={14} />
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>{t("entityUi.toolForm.remove")}</TooltipContent>
+                        </Tooltip>
+                    )}
+                </TooltipProvider>
                 <CollapseToggleButton
                     collapsed={minimized}
                     onToggle={onToggleMinimize}
@@ -525,6 +532,7 @@ export const ToolItemControl = memo(function ToolItemControl({
     className,
     renderProviderIcon,
 }: ToolItemControlProps) {
+    const t = useT(toolFormCatalog)
     const {SharedEditor, gatewayTools} = useDrillInUI()
 
     // Use prop if provided, otherwise use default
@@ -726,7 +734,8 @@ export const ToolItemControl = memo(function ToolItemControl({
                 />
                 {!minimized && (
                     <textarea
-                        className="font-mono text-xs p-2 border rounded min-h-[120px] resize-y w-full"
+                        aria-label={t("entityUi.toolForm.toolConfiguration")}
+                        className=" text-code-sm p-2 border rounded min-h-30 resize-y w-full"
                         value={editorText}
                         onChange={(e) => onEditorChange(e.target.value)}
                         readOnly={isReadOnly}

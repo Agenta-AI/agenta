@@ -46,10 +46,11 @@ show_usage() {
     echo "  --no-cache              Build with --no-cache (requires --build)"
     echo ""
     echo "Web:"
-    echo "  --no-web                Alias for --web-mode none"
+    echo "  --no-web                Alias for --web-mode none; starts no web app"
     echo "  --web-local             Alias for --web-mode local"
     echo "  --web-mode <mode>       Web mode: docker|local|none (default: docker)"
     echo "  --web-url <URL>         Override AGENTA_WEB_URL"
+    echo "  --with-mobile           Deprecated no-op: /m starts by default now."
     echo ""
     echo "Environment:"
     echo "  -e, --env <path>        Use explicit env file (otherwise stage default)"
@@ -253,6 +254,10 @@ while [[ "$#" -gt 0 ]]; do
         --no-tunnel)
             WITH_TUNNEL=false
             ;;
+        --with-mobile)
+            # Deprecated: /m is on by default. Kept so old commands and scripts still run.
+            :
+            ;;
         --no-local-overrides)
             LOCAL_OVERRIDES=false
             ;;
@@ -418,14 +423,33 @@ Refusing to start: Docker Compose would silently fall back to its built-in defau
 Pass an existing --env-file (e.g. --env-file .env.$LICENSE.$STAGE.local) or create the file."
 fi
 
+# Optional license keys for local stacks, from a file outside the repo (never commit a
+# key). An env file can then set, for example, AGENTA_LICENSE_KEY=${AGENTA_LICENSE_KEY_EE_DEV}:
+# Compose fills it from these exported variables. Nothing happens when the file is absent.
+AGENTA_DEV_LICENSES_FILE="${AGENTA_DEV_LICENSES_FILE:-${HOME:+$HOME/.agenta-dev-licenses.env}}"
+if [[ -f "$AGENTA_DEV_LICENSES_FILE" ]]; then
+    set -a
+    . "$AGENTA_DEV_LICENSES_FILE"
+    set +a
+fi
+
 # Export the ENV_FILE to the environment
 export ENV_FILE="$ENV_FILE"
 
 # Always append --env-file flag to COMPOSE_CMD
 COMPOSE_CMD+=" --env-file $ENV_FILE_PATH"
 
-if [[ "$WEB_MODE" == "docker" ]]; then
-    COMPOSE_CMD+=" --profile with-web"
+# The dev web-mobile container (uid 10001) writes __env.js into the bind-mounted public dir.
+if [[ "$IMAGE_MODE" == "dev" && "$WEB_MODE" == "docker" ]]; then
+    for _public_dir in ./web/mobile/public; do
+        [[ -d "$_public_dir" ]] || continue
+        chmod o+rwx "$_public_dir" 2>/dev/null ||
+            echo "Warning: could not make $_public_dir writable by the web container (uid 10001)." >&2
+        # A host-side `pnpm dev` may have left __env.js owned by the host user.
+        if [[ -f "$_public_dir/__env.js" ]]; then
+            chmod o+rw "$_public_dir/__env.js" 2>/dev/null || true
+        fi
+    done
 fi
 
 if $WITH_NGINX; then
@@ -436,6 +460,19 @@ fi
 
 if $WITH_TUNNEL; then
     COMPOSE_CMD+=" --profile with-tunnel"
+fi
+
+# web-mode none/local: list every service except web-mobile, since it has no profile to skip.
+declare -a STACK_SERVICES=()
+if [[ "$WEB_MODE" != "docker" ]]; then
+    _all_services="$($COMPOSE_CMD config --services)" \
+        || error_exit "Failed to read compose services for the assembled file set."
+    while IFS= read -r _svc; do
+        if [[ -n "$_svc" && "$_svc" != "web-mobile" ]]; then
+            STACK_SERVICES+=("$_svc")
+        fi
+    done <<< "$_all_services"
+    echo "Web mode $WEB_MODE: leaving out web-mobile."
 fi
 
 # --------------------------------------------------------------------------------------------
@@ -470,7 +507,7 @@ if [[ ${#RECREATE_SERVICES[@]} -gt 0 || ${#REBUILD_SERVICES[@]} -gt 0 ]]; then
     }
 
     # --rebuild: build (optionally --no-cache) then recreate. A service with no build config of
-    # its own uses its `.<name>` build anchor when one exists (dev images build via `.web`,
+    # its own uses its `.<name>` build anchor when one exists (dev images build via `.api`,
     # `.runner`, etc. behind profiles; the runtime service only references the built image).
     for _svc in ${REBUILD_SERVICES[@]+"${REBUILD_SERVICES[@]}"}; do
         validate_service "$_svc"
@@ -509,21 +546,21 @@ fi
 
 if $NO_CACHE; then
     echo "Building containers with no cache..."
-    $COMPOSE_CMD build --parallel --no-cache || error_exit "Build failed"
+    $COMPOSE_CMD build --parallel --no-cache ${STACK_SERVICES[@]+"${STACK_SERVICES[@]}"} || error_exit "Build failed"
 elif $BUILD; then
     echo "Building containers..."
-    $COMPOSE_CMD build --parallel || error_exit "Build failed"
+    $COMPOSE_CMD build --parallel ${STACK_SERVICES[@]+"${STACK_SERVICES[@]}"} || error_exit "Build failed"
 elif $PULL_ENABLED; then
     # Pull non-built images for all stages unless disabled
     echo "Pulling latest images..."
-    $COMPOSE_CMD pull --ignore-buildable || error_exit "Pull failed"
+    $COMPOSE_CMD pull --ignore-buildable ${STACK_SERVICES[@]+"${STACK_SERVICES[@]}"} || error_exit "Pull failed"
 fi
 
 # Shutdown with optional nuke
 echo "Stopping existing Docker containers..."
 
 # Include all profiles to ensure clean shutdown
-SHUTDOWN_CMD="$COMPOSE_CMD --profile with-web --profile with-nginx --profile with-traefik --profile with-tunnel down"
+SHUTDOWN_CMD="$COMPOSE_CMD --profile with-nginx --profile with-traefik --profile with-tunnel down --remove-orphans"
 
 if $NUKE; then
     SHUTDOWN_CMD+=" --volumes"
@@ -537,7 +574,7 @@ if $DOWN; then
 fi
 
 echo "Starting Docker containers with domain: $AGENTA_WEB_URL ..."
-AGENTA_WEB_URL="$AGENTA_WEB_URL" $COMPOSE_CMD up -d --remove-orphans || error_exit "Failed to start Docker containers."
+AGENTA_WEB_URL="$AGENTA_WEB_URL" $COMPOSE_CMD up -d --remove-orphans ${STACK_SERVICES[@]+"${STACK_SERVICES[@]}"} || error_exit "Failed to start Docker containers."
 
 echo "✅ Setup complete!"
 
@@ -558,15 +595,11 @@ if [[ "$WEB_MODE" == "local" ]]; then
     cd web
     pnpm install || error_exit "Failed to install dependencies in web."
 
-    if [[ ! -d "$LICENSE" ]]; then
-        error_exit "$LICENSE directory not found inside web!"
-    fi
-
-    echo "Starting development server for $LICENSE..."
+    echo "Starting the web-mobile development server ($LICENSE)..."
 
     export AGENTA_WEB_URL
     sh -c "AGENTA_LICENSE=${LICENSE} ENTRYPOINT_DIR=. sh ./entrypoint.sh"
 
-    cd $LICENSE
+    cd mobile
     pnpm dev || error_exit "Failed to start development server."
 fi

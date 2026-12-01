@@ -1,11 +1,11 @@
 /**
  * SectionChangeBody
  *
- * What a drawer-backed config section (Model & harness / Advanced) shows INLINE when it has
- * uncommitted changes: **its own controls, narrowed to the properties that changed**, plus a link to
- * the drawer for everything else.
+ * What a drawer-backed config section (Advanced) shows INLINE when it has uncommitted changes:
+ * **its own controls, narrowed to the properties that changed**, plus a link to the drawer for
+ * everything else.
  *
- * This is the same affordance as the Model & harness "Connect key" state — show the control that
+ * This is the same affordance as the Model section's "Connect key" state — show the control that
  * owns the thing needing attention, not a description of it, and not the whole drawer. "Needs a key"
  * and "changed since the commit" are one pattern with different filters; only the filter differs.
  *
@@ -20,6 +20,9 @@
  * position — so it has to run beneath these providers or it silently ignores them.
  */
 import type {ReactNode} from "react"
+
+import {useT} from "@agenta/i18n"
+import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 
 import {ChangedPathsProvider, type ChangedPaths} from "../../../drawers/shared/ChangedPathsContext"
 import {FocusPathsProvider} from "../../../drawers/shared/FocusPathsContext"
@@ -44,10 +47,11 @@ export function SectionChangeBody({
     changes,
     disabled,
 }: SectionChangeBodyProps) {
+    const t = useT(configItemsCatalog)
     return (
         <SectionQuickAction
             onOpenDetails={onOpenDetails}
-            detailsLabel="Detailed configuration"
+            detailsLabel={t("entityUi.configItems.detailedConfiguration")}
             disabled={disabled}
         >
             <ChangedPathsProvider changes={changes}>

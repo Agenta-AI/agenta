@@ -33,6 +33,7 @@ export type {
     TriggerDeliveriesResponse,
     TriggerDeliveryData,
     TriggerDeliveryQuery,
+    TriggerDeliveryWindowing,
     TriggerDeliveryResponse,
     TriggerProviderKind,
     TriggerReference,
@@ -55,32 +56,69 @@ export type {
     TriggerSubscriptionResponse,
     TriggerSubscriptionsResponse,
 } from "./core"
-export {isConnectionActive, isConnectionValid, isEntityActive, isEntityValid} from "./core"
-export {describeCron, nextCronRuns, validateCron} from "./core/cron"
+export {
+    isConnectionActive,
+    isConnectionValid,
+    isEntityActive,
+    isEntityValid,
+    triggerApplicationArtifactId,
+    triggerBoundAgentId,
+} from "./core"
+// The boundary schemas — exported so Storybook fixtures build their payloads through the
+// SAME validation the API layer uses and cannot drift from the contract silently.
+export {
+    triggerCatalogIntegrationsResponseSchema,
+    triggerConnectionsResponseSchema,
+    triggerSchedulesResponseSchema,
+    triggerSubscriptionsResponseSchema,
+} from "./core"
+export {
+    describeCron,
+    MIN_CRON_INTERVAL_MINUTES,
+    nextCronRuns,
+    smallestCronGapMinutes,
+    validateCron,
+    validateSchedule,
+} from "./core/cron"
 export type {CronValidationResult} from "./core/cron"
 export {
     builderToCron,
     cronToBuilder,
+    describeSchedule,
     defaultBuilderState,
-    describeBuilder,
+    describeCadence,
+    formatNextRun,
+    suggestScheduleName,
+    summarizeSchedule,
     timesFormCleanGrid,
     DEFAULT_TIME,
 } from "./core/scheduleBuilder"
 export type {CronCadence, CronTimeOfDay, ScheduleBuilderState} from "./core/scheduleBuilder"
+export type {ScheduleText} from "./core/scheduleText"
 export {
+    FALLBACK_MESSAGE_SHAPE,
     getScheduleMessage,
     getScheduleMessagePreview,
     messageContentText,
     parseInputsFields,
+    misplacedMessageShape,
+    remapMessageShape,
     setScheduleMessage,
 } from "./core/messageInputs"
 export {
     compileMessageTemplate,
     parseMessageTemplate,
+    remapMessageTemplate,
     splitTemplate,
+    templateSelectors,
 } from "./core/eventMessageTemplate"
+export {eventFieldsFromSchema, selectorLabel} from "./core/eventFields"
+export type {EventField} from "./core/eventFields"
+export {addsEventText, includesEvent, renderMessagePreview} from "./core/eventPreview"
+export {latestDeliveryEvent} from "./core/latestDeliveryEvent"
 export {localFaceToUtcIso, utcIsoToLocalFace} from "./core/window"
 export {previewValue, resolveSelectorPreview} from "./core/selectorPreview"
+export {normalizeRepoFilters} from "./core/repoFilter"
 
 // ---------------------------------------------------------------------------
 // API — HTTP wrappers (axios + zod boundary validation)
@@ -128,6 +166,8 @@ export {
 export {
     applyScheduleActiveOptimistic,
     applySubscriptionActiveOptimistic,
+    invalidateTriggerSchedules,
+    invalidateTriggerSubscriptions,
     triggerCatalogDrawerOpenAtom,
     triggerDeliveriesDrawerAtom,
     triggerEventsDrawerAtom,
@@ -135,16 +175,13 @@ export {
     triggerScheduleDrawerAtom,
     triggerSelectedCatalogEventAtom,
     triggerSubscriptionDrawerAtom,
-    triggerDeliveriesPaginatedStore,
-    triggerDeliveriesOwnerAtom,
 } from "./state"
 export type {
     DeliveriesDrawerState,
-    DeliveriesOwner,
+    ExactDeliveryDrawerState,
     EventsDrawerState,
     ScheduleDrawerState,
     SubscriptionDrawerState,
-    TriggerDeliveryRow,
 } from "./state"
 
 // ---------------------------------------------------------------------------
@@ -156,7 +193,13 @@ export {
     triggerCatalogIntegrationsInfiniteAtom,
     triggerConnectionsQueryAtom,
     triggerConnectionSubscriptionsAtomFamily,
+    triggerDeliveryQueryAtomFamily,
     triggerDeliveriesAtomFamily,
+    triggerDeliveryPagesAtomFamily,
+    triggerRecentDeliveriesAtomFamily,
+    nextDeliveriesWindowing,
+    TRIGGER_DELIVERIES_PAGE_SIZE,
+    RECENT_TRIGGER_DELIVERIES_LIMIT,
     triggerEventDetailQueryFamily,
     triggerEventsSearchAtom,
     triggerIntegrationConnectionsAtomFamily,
@@ -167,10 +210,11 @@ export {
     triggerSubscriptionsQueryAtom,
     useTriggerCatalogEvents,
     useTriggerCatalogIntegrations,
-    useTriggerConnectionActions,
     useTriggerConnectionsQuery,
     useTriggerConnectionSubscriptions,
+    useTriggerDelivery,
     useTriggerDeliveries,
+    useTriggerDeliveryPages,
     useTriggerEvent,
     useTriggerIntegrationConnections,
     useTriggerSchedule,

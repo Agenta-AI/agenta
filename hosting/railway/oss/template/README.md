@@ -5,7 +5,7 @@ environment** (design: issue #5650; live proof:
 `docs/design/railway-preview-clone-spike/`). This directory makes that template
 code in the repo:
 
-- `template.json` — the full definition of the template environment: 13
+- `template.json` — the full definition of the template environment: 14
   services with images (tags parameterized), startCommands, restart policies,
   volumes, healthcheck policy, deploy-ordering constraints, and every managed
   variable by NAME. It contains **no secret values**.
@@ -38,6 +38,12 @@ the same additive-first discipline:
    service lands in the template *before* the code that requires it (old code
    ignores the extra config); removal lands *after* no supported code path
    needs it. This keeps every open PR's clone deployable throughout.
+
+   A service added here does not reach existing clones until step 4 runs, so
+   `preview-clone-create.sh` treats the names in its `OPTIONAL_SERVICES` list
+   as skippable: a clone made from the not-yet-converged template deploys
+   without them instead of failing on a missing `serviceId`. Add a new service
+   to that list in the same PR, and drop it once the template is applied.
 3. **Test on a clone first.** Create a scratch clone of `pr-template` (or reuse
    a preview clone), then converge *it* against your edited definition:
 
@@ -82,10 +88,13 @@ variables query per service) against the token's 1000/hour Hobby budget.
 
 Four tag parameters in `template.json`:
 
-- `app_tag` — the four Agenta app images (`agenta-api`, `agenta-web`,
-  `agenta-services`, `agenta-runner`), pinned to a release tag. Clones patch
-  these to `pr-<n>-<sha>` tags per PR via `environmentPatchCommit`.
-  Overridable via `--app-tag` or `AGENTA_TEMPLATE_APP_TAG`.
+- `app_tag` — the four Agenta app images (`agenta-api`,
+  `agenta-web-mobile`, `agenta-services`, `agenta-runner`), pinned to a release
+  tag. Clones patch these to `pr-<n>-<sha>` tags per PR via
+  `environmentPatchCommit`. Overridable via `--app-tag` or
+  `AGENTA_TEMPLATE_APP_TAG`. **`agenta-web-mobile` was first published at
+  `v0.111.0`**, so an `app_tag` older than that leaves `web-mobile` unable to
+  pull its image; keep the parameter on a release that shipped all four.
 - `gateway_tag` / `redis_tag` / `seaweedfs_tag` — one content-addressed tag
   per preview wrapper image
   (`ghcr.io/agenta-ai/agenta-preview-{gateway,redis,seaweedfs}`, built by
@@ -157,6 +166,13 @@ declares `RAILWAY_RUN_UID/GID` on redis and
 | Missing volume | reported | `volumeCreate` (check-then-act) |
 | **Extra service / extra volume** | reported | **never deleted** — destructive; remove manually via a documented PR, then re-run |
 
+Removing the `web` service (the retired desktop app): after `apply.sh` converges
+the template, the drift report keeps `DRIFT service-extra service=web` and the
+drift workflow (47) fails until the service is gone. Delete `web` from the
+template environment by hand once no open PR still needs it. A PR branched
+before the removal lists `web` in `APP_SERVICES` of its own
+`preview-clone-create.sh`, so its preview fails on the missing service.
+
 Apply changes **configuration only**; it never triggers deployments (template
 deployments are irrelevant to clones — clones copy config, not deployments).
 
@@ -167,11 +183,25 @@ deployments are irrelevant to clones — clones copy config, not deployments).
   eight app services carry explicit startCommands because one image backs
   several services (`agenta-api` alone backs api, worker-streams,
   worker-queues, cron, alembic).
-- **Healthchecks:** unset on all services, matching the live-proven template
-  (10/10 green clone cycles). The standalone deployment path
-  (`../scripts/configure.sh`) sets healthchecks on gateway/api/services/runner;
-  adding them to the template is a deliberate change to `template.json`, not
-  silent drift.
+- **Web app:** `web-mobile` is the only frontend. The gateway routes every path
+  that `/api` and `/services` do not claim to it with **no** prefix strip,
+  because the Next app is built with `basePath: "/m"` and owns the prefix. It
+  redirects `/` to `/m` and old desktop URLs (`/w/...`, `/auth/...`) to their
+  `/m` pages. The service is part of every environment.
+- **Healthchecks:** set only on `api` and `services`, which both serve
+  `/health`. Two services have none on purpose, and `../scripts/configure.sh`
+  clears the same two.
+  - `gateway`: it proxies `/` to `web-mobile`, which answers `/` with a 307
+    redirect to `/m` (`web/mobile/next.config.ts`). Railway counts a 307 as a
+    failed probe, so a healthcheck on `/` never goes green and the gateway
+    deployment of every clone ends FAILED. The gateway can carry a healthcheck
+    again once the wrapper image serves its own 200 endpoint (for example
+    `location = /healthz`), which needs a new `gateway_tag`.
+  - `runner`: it serves `/health`, but on `AGENTA_RUNNER_PORT` (8765), not on
+    the port Railway probes, so Railway cannot reach it. Dropped in 9fcbcec9d6.
+
+  Adding a healthcheck to any other service is a deliberate change to
+  `template.json`, not silent drift.
 - **Deploy order** (for anything deploying a fresh clone): infra
   (Postgres/redis/seaweedfs) → alembic → everything else; supertokens must not
   start before alembic has created its database. A single Postgres

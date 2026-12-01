@@ -1,131 +1,271 @@
 /**
  * SkillFormView
  *
- * Structured form view for one inline skill, the Form side of {@link ConfigItemDrawer}. Mirrors
- * the inline `SkillTemplateSchema` shape (sdk/utils/types.py, `__ag_type__ = "skill-template"`): a
- * kebab `name`, a `description` (the trigger the model matches), the `body` (SKILL.md Markdown),
- * the supporting `files[]`, and two behaviour flags.
+ * The form of the one skill view (F07 f1 to f10): a file button that opens the file menu, then the
+ * open file. SKILL.md shows Name, Description, the SKILL.md editor and Advanced; another file shows
+ * its path, "Mark executable" and a code editor. The menu adds, renames, deletes and uploads files.
  *
- * Laid out as a folder (matching the design): a left Files sidebar — SKILL.md pinned first, the
- * bundled files below, and a drop zone — beside a right editor pane for the selected file, with the
- * skill-level Name/Description and behaviour toggles. Author a skill by dropping/browsing a folder,
- * `.zip`, or `.skill` (parsed into the fields) or editing inline. `@ag.embed` reference entries are
- * NOT edited here — the host renders the drawer JSON-only for those so their markers round-trip.
+ * Mirrors the inline `SkillTemplateSchema` shape (sdk/utils/types.py, `__ag_type__ =
+ * "skill-template"`): a kebab `name`, a `description`, the `body` (SKILL.md Markdown), the bundled
+ * `files[]`, and two switches. Controlled: the host owns the value and saves it.
  */
-import {useEffect, useRef, useState} from "react"
+import {useEffect, useMemo, useRef, useState} from "react"
 
-import {LabeledField} from "@agenta/ui/components/presentational"
+import {createT, useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import commitDiffCatalog from "@agenta/i18n/catalogs/entityUi.commitDiff"
+import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
+import skillCatalog from "@agenta/i18n/catalogs/entityUi.skillForm"
+import skillViewCatalog from "@agenta/i18n/catalogs/entityUi.skillView"
+import skillsGalleryCatalog from "@agenta/i18n/catalogs/skills.gallery"
+import {message} from "@agenta/ui/app-message"
+import {AutosizeTextarea, SimpleTooltip} from "@agenta/ui/composed"
+import {HeightCollapse} from "@agenta/ui/layout"
+import {BottomSheet, useIsPhone} from "@agenta/ui/phone"
 import {cn} from "@agenta/ui/styles"
-import {File as FileIcon, Info, Plus, Trash} from "@phosphor-icons/react"
-import {App, Input, Switch, Tooltip, Typography} from "antd"
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    Button,
+    CollapseCaret,
+    Field,
+    Input,
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+    Switch,
+} from "@agenta/ui/ui"
+import {
+    ArrowsInSimple,
+    ArrowsOutSimple,
+    CaretUpDown,
+    File as FileIcon,
+    SlidersHorizontal,
+    Trash,
+} from "@phosphor-icons/react"
 
 import {CodeEditor, codeLanguageFromPath} from "./CodeEditor"
 import {MarkdownEditor} from "./MarkdownEditor"
-import {mergePastedSkill, type ParsedSkill, type SkillFileEntry} from "./skillUpload"
-import {SkillUploadZone} from "./SkillUploadZone"
+import {downloadSkill, skillDownloadKind} from "./skillDownload"
+import {SkillFileMenu, type SkillFileSelection} from "./SkillFileMenu"
+import {
+    editedFileCount,
+    fileEdited,
+    fileName,
+    filePathProblem,
+    pathOf,
+    skillFilesOf,
+    skillMdEdited,
+    type FilePathProblem,
+} from "./skillFiles"
+import {
+    NOT_TEXT,
+    SKILL_BODY_MAX,
+    SKILL_DESCRIPTION_MAX,
+    SKILL_NAME_MAX,
+    SKILL_NAME_PATTERN,
+    skillNameError,
+    slugifySkillName,
+} from "./skillName"
+import {applySkillUpload, mergePastedSkill, type SkillFileEntry} from "./skillUpload"
+import {SkillUploadStep, type SkillUploadControl} from "./SkillUploadStep"
 
 export interface SkillFormViewProps {
     value: Record<string, unknown>
     onChange: (next: Record<string, unknown>) => void
     disabled?: boolean
+    /**
+     * The saved skill, for the unsaved dots and the edited count. Defaults to the value the form
+     * mounted with.
+     */
+    baseline?: Record<string, unknown>
+    /**
+     * The Name field takes the caret on mount, a frame late so a drawer's own focus has landed.
+     * For a form that opens empty, where the name is the first thing to type.
+     */
+    autoFocusName?: boolean
+    /**
+     * Paint the empty required fields red. Off until the host's Create or Save is pressed: a
+     * field that reddens the moment the caret leaves it scolds a reader who has not tried to submit.
+     */
+    showMissing?: boolean
+    /** Offer a download of the skill as SKILL.md or a .zip. Off for a draft not yet created. */
+    downloadable?: boolean
+    /**
+     * A read-only view (a phone): Name, Description, a file's path and the switches show as text
+     * rows, and the editors show their text without a toolbar. Pass `disabled` with it.
+     */
+    valuesAsText?: boolean
+    /**
+     * The upload step reports here and leaves Cancel and Upload to the view's action row. Pass
+     * `onUploadControl` from `useSkillViewForm`. Left out, the step draws its own two buttons.
+     */
+    onUploadControl?: (control: SkillUploadControl | null) => void
+    /** The Advanced row under SKILL.md. Off for a skill being written (F07 f13). @default true */
+    advanced?: boolean
 }
 
-/** Which file the right pane is editing: the pinned SKILL.md body, or a `files[]` entry by index. */
-type Selection = "skill" | number
+const tNow = createT(skillCatalog)
 
-/** A compact label-left / switch-right toggle row (the switch keeps its natural width). */
-function ToggleRow({
+type MarkdownView = "source" | "rendered"
+
+/** The editors keep this height at least, so about 14 lines show; the form scrolls under them. */
+const EDITOR_MIN = "min-h-75"
+
+/** A long path cut in the middle, so the file name stays readable on the file button. */
+const middleCut = (text: string, max = 44): string =>
+    text.length <= max
+        ? text
+        : `${text.slice(0, Math.ceil((max - 1) / 2))}…${text.slice(-Math.floor((max - 1) / 2))}`
+
+const PATH_PROBLEM_KEY = {
+    empty: "entityUi.skillView.pathRequired",
+    skillMd: "entityUi.skillView.pathSkillMd",
+    invalid: "entityUi.skillView.pathInvalid",
+    duplicate: "entityUi.skillView.pathDuplicate",
+} as const satisfies Record<FilePathProblem, string>
+
+/** A switch with its label and its line under it. */
+function SwitchRow({
     label,
-    description,
+    hint,
     checked,
     onChange,
     disabled,
+    valuesAsText,
 }: {
     label: string
-    description: string
+    hint: string
     checked: boolean
     onChange: (value: boolean) => void
     disabled?: boolean
+    /** The value as text ("On" or "Off"), with no switch. */
+    valuesAsText?: boolean
 }) {
+    const t = useT(commitDiffCatalog)
     return (
-        <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-1">
-                <Typography.Text className="text-xs font-medium">{label}</Typography.Text>
-                <Tooltip title={description}>
-                    <Info size={13} className="shrink-0 text-[var(--ag-c-97A4B0,#97a4b0)]" />
-                </Tooltip>
-            </div>
-            <Switch
-                checked={checked}
-                onChange={onChange}
-                disabled={disabled}
-                className="shrink-0"
-            />
+        <div className="flex items-start justify-between gap-3">
+            <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-label leading-5 text-foreground">{label}</span>
+                <span className="text-meta text-muted-foreground">{hint}</span>
+            </span>
+            {valuesAsText ? (
+                <span className="shrink-0 text-label text-foreground">
+                    {checked ? t("entityUi.commitDiff.on") : t("entityUi.commitDiff.off")}
+                </span>
+            ) : (
+                <Switch
+                    checked={checked}
+                    onCheckedChange={onChange}
+                    disabled={disabled}
+                    aria-label={label}
+                    className="shrink-0"
+                />
+            )}
         </div>
     )
 }
 
-/** One row in the left Files list. */
-function FileRow({
-    label,
-    active,
-    onSelect,
-    onRemove,
-    disabled,
-}: {
-    label: string
-    active: boolean
-    onSelect: () => void
-    onRemove?: () => void
-    disabled?: boolean
-}) {
+/** A field's value as a text row, for a read-only view; "None" when it is empty. */
+function ReadOnlyText({text, mono = false}: {text: string; mono?: boolean}) {
+    const t = useT(commonCatalog)
     return (
-        <div
-            role="button"
-            tabIndex={0}
-            onClick={onSelect}
-            onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault()
-                    onSelect()
-                }
-            }}
+        <span
             className={cn(
-                "group/file flex cursor-pointer items-center gap-1.5 rounded px-2 py-1",
-                // The list panel is the elevated/item colour; the selected row gets a fill overlay
-                // (distinct in both light and dark, where EAEFF5 and F5F7FA collapse to one value).
-                active
-                    ? "bg-[var(--ant-color-fill-secondary)]"
-                    : "hover:bg-[var(--ant-color-fill-tertiary)]",
+                "whitespace-pre-line break-words text-body",
+                text.trim() ? "text-foreground" : "text-muted-foreground",
+                mono && "font-mono",
             )}
         >
-            <FileIcon size={13} className="shrink-0 text-[var(--ag-c-97A4B0,#97a4b0)]" />
-            <span className="min-w-0 flex-1 truncate font-mono text-xs">{label}</span>
-            {onRemove && !disabled ? (
-                <button
-                    type="button"
-                    aria-label="Remove file"
-                    onClick={(e) => {
-                        e.stopPropagation()
-                        onRemove()
-                    }}
-                    className="flex shrink-0 cursor-pointer items-center border-0 bg-transparent p-0 text-[var(--ag-c-97A4B0,#97a4b0)] opacity-0 transition-opacity hover:text-[var(--ag-c-FF4D4F,#ff4d4f)] group-hover/file:opacity-100"
-                >
-                    <Trash size={13} />
-                </button>
-            ) : null}
-        </div>
+            {text.trim() ? text : t("common.none")}
+        </span>
     )
 }
 
-export function SkillFormView({value, onChange, disabled}: SkillFormViewProps) {
-    const skill = (value ?? {}) as Record<string, unknown>
-    const files: SkillFileEntry[] = Array.isArray(skill.files)
-        ? (skill.files as SkillFileEntry[])
-        : []
+/** A field label at the panel scale (F07): 12/16, medium, secondary. */
+const fieldLabel = (text: string) => <span className="text-meta text-muted-foreground">{text}</span>
 
-    const [selected, setSelected] = useState<Selection>("skill")
-    const {message} = App.useApp()
+export function SkillFormView({
+    value,
+    onChange,
+    disabled,
+    valuesAsText = false,
+    baseline: baselineProp,
+    autoFocusName = false,
+    showMissing = false,
+    downloadable = false,
+    onUploadControl,
+    advanced = true,
+}: SkillFormViewProps) {
+    const t = useT(skillCatalog, skillViewCatalog, skillsGalleryCatalog, schemaControlsCatalog)
+    const skill = (value ?? {}) as Record<string, unknown>
+    const [mountValue] = useState(skill)
+    const baseline = baselineProp ?? mountValue
+    const files = skillFilesOf(skill)
+    const baselineFiles = useMemo(() => skillFilesOf(baseline), [baseline])
+
+    const nameInput = useRef<HTMLInputElement>(null)
+    useEffect(() => {
+        if (!autoFocusName) return
+        const frame = requestAnimationFrame(() => nameInput.current?.focus())
+        return () => cancelAnimationFrame(frame)
+    }, [autoFocusName])
+
+    const [selected, setSelected] = useState<SkillFileSelection>("skill")
+    const [menuOpen, setMenuOpen] = useState(false)
+    // Folded folders stay folded while this skill stays open.
+    const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set())
+    const [uploading, setUploading] = useState(false)
+    const [skipped, setSkipped] = useState<{path: string; reason: string}[]>([])
+    const [expandedState, setExpanded] = useState(false)
+    const [deleting, setDeleting] = useState<number | null>(null)
+    // A new or renamed file takes the caret in its path field.
+    const pathInput = useRef<HTMLInputElement>(null)
+    const [focusPath, setFocusPath] = useState(0)
+    // The file "Add a file" just made: its empty path is the starting point, not a mistake (F07 f6).
+    const [freshFile, setFreshFile] = useState<number | null>(null)
+    useEffect(() => {
+        if (!focusPath) return
+        const frame = requestAnimationFrame(() => pathInput.current?.focus())
+        return () => cancelAnimationFrame(frame)
+    }, [focusPath])
+    // The name's format check is quiet on a pristine draft; on once the user or an upload touches it.
+    const [nameTouched, setNameTouched] = useState(() => Boolean(String(skill.name ?? "").trim()))
+    // Open when a switch is already on, so an existing skill never hides a set switch.
+    const [advancedOpen, setAdvancedOpen] = useState(
+        () => Boolean(skill.disable_model_invocation) || Boolean(skill.allow_executable_files),
+    )
+
+    // The JSON view can put any type here, and a cast alone would let `.trim()` throw.
+    const asText = (raw: unknown) => (typeof raw === "string" ? raw : "")
+    const notText = (raw: unknown) => raw != null && typeof raw !== "string"
+    const name = asText(skill.name)
+    const description = asText(skill.description)
+    const body = asText(skill.body)
+    const missing = (raw: unknown, text: string) => !notText(raw) && showMissing && !text.trim()
+
+    const rawNameError = skillNameError(skill.name, {touched: nameTouched})
+    const nameMissing = missing(skill.name, name)
+    const nameError = nameMissing ? undefined : rawNameError
+    const nameSuggestion = nameError && name.trim() ? slugifySkillName(name) : ""
+    const showNameSuggestion = Boolean(nameSuggestion) && nameSuggestion !== name
+    const descriptionMissing = missing(skill.description, description)
+    const descriptionError = notText(skill.description)
+        ? NOT_TEXT
+        : [...description].length > SKILL_DESCRIPTION_MAX
+          ? t("entityUi.skillForm.maxCharacters", {count: SKILL_DESCRIPTION_MAX})
+          : undefined
+    const bodyMissing = missing(skill.body, body)
+    const bodyError = notText(skill.body)
+        ? NOT_TEXT
+        : [...body].length > SKILL_BODY_MAX
+          ? t("entityUi.skillForm.maxCharacters", {count: SKILL_BODY_MAX})
+          : undefined
 
     const set = (key: string, fieldValue: unknown) => {
         const next = {...skill}
@@ -134,14 +274,11 @@ export function SkillFormView({value, onChange, disabled}: SkillFormViewProps) {
             fieldValue === null ||
             fieldValue === "" ||
             fieldValue === false
-        ) {
+        )
             delete next[key]
-        } else {
-            next[key] = fieldValue
-        }
+        else next[key] = fieldValue
         onChange(next)
     }
-
     const setFiles = (next: SkillFileEntry[]) => {
         const updated = {...skill}
         if (next.length) updated.files = next
@@ -149,43 +286,41 @@ export function SkillFormView({value, onChange, disabled}: SkillFormViewProps) {
         onChange(updated)
     }
     const updateFile = (index: number, patch: Partial<SkillFileEntry>) =>
-        setFiles(files.map((f, i) => (i === index ? {...f, ...patch} : f)))
+        setFiles(files.map((file, i) => (i === index ? {...file, ...patch} : file)))
+
+    const open = (entry: SkillFileSelection) => {
+        setSelected(entry)
+        setUploading(false)
+        setMenuOpen(false)
+    }
     const addFile = () => {
         setFiles([...files, {path: "", content: ""}])
-        setSelected(files.length) // the new entry's index
+        setFreshFile(files.length)
+        open(files.length)
+        setFocusPath((n) => n + 1)
+    }
+    const rename = (index: number) => {
+        open(index)
+        setFocusPath((n) => n + 1)
     }
     const removeFile = (index: number) => {
+        setFreshFile(null)
         setFiles(files.filter((_, i) => i !== index))
-        setSelected((cur) => {
-            if (cur === "skill") return cur
-            if (cur === index) return "skill"
-            return cur > index ? cur - 1 : cur
+        setSelected((current) => {
+            if (current === "skill" || current === index) return "skill"
+            return current > index ? current - 1 : current
         })
     }
 
-    // Merge an uploaded/parsed skill into the draft (only overwrite what the upload provides).
-    const applyParsed = (parsed: ParsedSkill) => {
-        const next = {...skill}
-        if (parsed.name) next.name = parsed.name
-        if (parsed.description) next.description = parsed.description
-        // body/files are always present on a parsed upload; assign unconditionally so a
-        // replacement with an empty body or no bundled files clears the previous draft.
-        next.body = parsed.body
-        if (parsed.files.length) next.files = parsed.files
-        else delete next.files
-        onChange(next)
-        setSelected("skill")
-    }
-
-    // Drawer-wide SKILL.md paste: refs keep the once-registered listener reading the latest draft.
+    // A SKILL.md pasted outside a field fills the form (production behavior).
     const skillRef = useRef(skill)
     skillRef.current = skill
     const onChangeRef = useRef(onChange)
     onChangeRef.current = onChange
     useEffect(() => {
         if (disabled) return
-        const onPaste = (e: ClipboardEvent) => {
-            const el = e.target as HTMLElement | null
+        const onPaste = (event: ClipboardEvent) => {
+            const el = event.target as HTMLElement | null
             if (
                 el &&
                 (el.tagName === "INPUT" ||
@@ -194,178 +329,531 @@ export function SkillFormView({value, onChange, disabled}: SkillFormViewProps) {
                     el.closest('[contenteditable="true"]'))
             )
                 return
-            const text = e.clipboardData?.getData("text/plain") ?? ""
-            // Only claim a paste that opens with a metadata block, so arbitrary pastes fall through.
+            const text = event.clipboardData?.getData("text/plain") ?? ""
+            // Only claim a paste that opens with a metadata block, so other pastes fall through.
             if (!/^\uFEFF?---\r?\n/.test(text)) return
-            e.preventDefault()
+            event.preventDefault()
             onChangeRef.current(mergePastedSkill(skillRef.current, text))
             setSelected("skill")
-            message.success("Filled from the pasted skill")
+            message.success(tNow("entityUi.skillForm.filledFromPaste"))
         }
         document.addEventListener("paste", onPaste)
         return () => document.removeEventListener("paste", onPaste)
-    }, [disabled, message])
+    }, [disabled])
 
-    // The selected entry: SKILL.md (body) unless a valid file index is active.
     const activeFile = typeof selected === "number" ? files[selected] : undefined
     const showSkill = selected === "skill" || !activeFile
+    const activeIndex = showSkill ? null : (selected as number)
+    // Only SKILL.md expands; a bundled file keeps its fixed box (F07 f4).
+    const expanded = expandedState && activeIndex === null
+    const pathProblem = activeIndex === null ? undefined : filePathProblem(files, activeIndex)
+    // An empty path waits for a submit before it says so, like an empty name.
+    const shownPathProblem =
+        pathProblem === "empty" && (!showMissing || activeIndex === freshFile)
+            ? undefined
+            : pathProblem
+    const activePath = pathOf(activeFile)
+    const newFile = activeIndex !== null && !baselineFiles.some((f) => pathOf(f) === activePath)
+
+    const edited = (entry: SkillFileSelection) =>
+        entry === "skill" ? skillMdEdited(skill, baseline) : fileEdited(files, entry, baselineFiles)
+    // A file just added and still empty is not an edit yet (canvas F07 f6: "15 files").
+    // Only while that file is still there, unnamed and empty: an upload can replace the files.
+    const freshEntry = freshFile !== null ? files[freshFile] : undefined
+    const freshUntouched = Boolean(freshEntry) && !pathOf(freshEntry) && !freshEntry?.content
+    const editedCount = Math.max(0, editedFileCount(skill, baseline) - (freshUntouched ? 1 : 0))
+    const fileCount = files.length + 1
+    const countLine = editedCount
+        ? `${t("entityUi.skillView.files", {count: fileCount})} · ${t("entityUi.skillView.edited", {count: editedCount})}`
+        : t("entityUi.skillView.files", {count: fileCount})
+    const downloadKind = downloadable ? skillDownloadKind(skill) : null
+    const deletingName = deleting === null ? "" : fileName(pathOf(files[deleting]))
+
+    const expandLabel = expanded
+        ? t("entityUi.skillView.shrinkEditor")
+        : t("entityUi.skillView.expandEditor")
+    const expandButton = (
+        <SimpleTooltip title={expandLabel}>
+            <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={expandLabel}
+                onClick={() => setExpanded((prev) => !prev)}
+                className="shrink-0 text-muted-foreground hover:text-foreground"
+            >
+                {expanded ? <ArrowsInSimple aria-hidden /> : <ArrowsOutSimple aria-hidden />}
+            </Button>
+        </SimpleTooltip>
+    )
+    // The toolbar sits in this view's own row, beside the Source switch and the expand button.
+    const [toolbarHost, setToolbarHost] = useState<HTMLDivElement | null>(null)
+    const [bodyView, setBodyView] = useState<MarkdownView>("rendered")
+
+    // Menus render inside the form, so a modal drawer around it keeps their lists scrollable.
+    const [formRoot, setFormRoot] = useState<HTMLDivElement | null>(null)
+    // A compact window opens the file menu as a bottom sheet (COMPACT-04).
+    const phone = useIsPhone()
+    const fileTrigger = (
+        <Button
+            variant="outline"
+            size="compact"
+            title={activeFile ? activePath : "SKILL.md"}
+            aria-haspopup="dialog"
+            className="min-w-0 max-w-[70%] justify-start"
+        >
+            <FileIcon aria-hidden className="text-muted-foreground" />
+            <span className="min-w-0 truncate font-mono text-meta leading-5">
+                {uploading
+                    ? "SKILL.md"
+                    : activeFile
+                      ? middleCut(activePath || t("entityUi.skillForm.untitled"))
+                      : "SKILL.md"}
+            </span>
+            <CaretUpDown aria-hidden className="text-muted-foreground" />
+        </Button>
+    )
+    const fileMenu = (
+        <SkillFileMenu
+            files={files}
+            selected={selected}
+            edited={edited}
+            folded={folded}
+            onToggleFolder={(folder) =>
+                setFolded((prev) => {
+                    const next = new Set(prev)
+                    if (next.has(folder)) next.delete(folder)
+                    else next.add(folder)
+                    return next
+                })
+            }
+            onOpen={open}
+            onRename={rename}
+            onDelete={(index) => {
+                setMenuOpen(false)
+                setDeleting(index)
+            }}
+            onAddFile={addFile}
+            onUpload={() => {
+                setMenuOpen(false)
+                setUploading(true)
+            }}
+            download={
+                downloadKind
+                    ? {
+                          label: t("entityUi.skillForm.download"),
+                          onDownload: () => {
+                              setMenuOpen(false)
+                              downloadSkill(skill)
+                          },
+                      }
+                    : undefined
+            }
+            disabled={disabled}
+            inSheet={phone}
+        />
+    )
 
     return (
-        <div className="flex h-full gap-3">
-            {/* Left: full-height file list (SKILL.md pinned) with the drop zone pinned to the bottom. */}
-            <div className="ag-drawer-rail flex h-full w-44 shrink-0 flex-col gap-2 border-0 border-r border-solid border-[var(--ag-c-EAEFF5,#eaeff5)] pr-3">
-                <div className="flex shrink-0 items-center justify-between gap-1">
-                    <Typography.Text className="text-xs font-medium">Files</Typography.Text>
-                    {!disabled ? (
-                        <Tooltip title="Add a file">
-                            <button
-                                type="button"
-                                aria-label="Add file"
-                                onClick={addFile}
-                                className="flex cursor-pointer items-center border-0 bg-transparent p-0 text-[var(--ag-c-586673,#586673)] hover:text-[var(--ag-c-1C2C3D,#1c2c3d)]"
-                            >
-                                <Plus size={14} />
-                            </button>
-                        </Tooltip>
-                    ) : null}
-                </div>
+        <div ref={setFormRoot} className="flex h-full min-h-0 flex-col">
+            {/* The file bar: a full-width band under the header (F07 f1). */}
+            <div className="flex h-row-double shrink-0 items-center gap-2 border-0 border-y border-solid border-border-muted bg-muted px-4">
+                {phone ? (
+                    <BottomSheet
+                        open={menuOpen}
+                        onOpenChange={setMenuOpen}
+                        title={t("entityUi.skillView.findFile")}
+                        showTitle={false}
+                        keepKeyboardClosed
+                        hideClose
+                        trigger={fileTrigger}
+                    >
+                        {fileMenu}
+                    </BottomSheet>
+                ) : (
+                    <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+                        <PopoverTrigger asChild>{fileTrigger}</PopoverTrigger>
+                        <PopoverContent
+                            align="start"
+                            alignOffset={-1}
+                            sideOffset={4}
+                            container={formRoot}
+                            className="w-popover-md p-0"
+                        >
+                            {fileMenu}
+                        </PopoverContent>
+                    </Popover>
+                )}
+                {/* A file just added has no bin yet (canvas F07 f6). */}
+                {activeIndex !== null && activeIndex !== freshFile && !disabled && !uploading ? (
+                    <SimpleTooltip title={t("entityUi.skillView.deleteFile")}>
+                        <Button
+                            variant="ghost"
+                            size="icon-compact"
+                            aria-label={t("entityUi.skillView.deleteFile")}
+                            onClick={() => setDeleting(activeIndex)}
+                            className="shrink-0 hover:text-destructive"
+                        >
+                            <Trash aria-hidden />
+                        </Button>
+                    </SimpleTooltip>
+                ) : null}
+                <span className="ml-auto shrink-0 text-meta text-muted-foreground">
+                    {countLine}
+                </span>
+            </div>
 
-                {/* The list grows to fill the column so the drop zone sits at the bottom. Filled
-                    with the elevated/item colour so it reads as one panel, not a lone highlighted row. */}
-                <div className="ag-rail-filelist flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto rounded-lg bg-[var(--ag-c-EAEFF5,#eaeff5)] p-1">
-                    <FileRow
-                        label="SKILL.md"
-                        active={showSkill}
-                        onSelect={() => setSelected("skill")}
-                        disabled={disabled}
-                    />
-                    {files.map((file, index) => (
-                        <FileRow
-                            key={index}
-                            label={file.path || "untitled"}
-                            active={selected === index}
-                            onSelect={() => setSelected(index)}
-                            onRemove={() => removeFile(index)}
-                            disabled={disabled}
-                        />
-                    ))}
-                </div>
-
-                {!disabled ? (
-                    <div className="flex shrink-0 flex-col gap-1.5">
-                        <SkillUploadZone onParsed={applyParsed} disabled={disabled} />
-                        <Typography.Text type="secondary" className="!text-[11px] leading-snug">
-                            …or paste a SKILL.md anywhere here to fill the fields
-                        </Typography.Text>
+            <div
+                className={cn(
+                    "flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4 pt-3",
+                    expanded ? "overflow-hidden" : "overflow-y-auto",
+                )}
+            >
+                {skipped.length ? (
+                    <div className="flex shrink-0 flex-col gap-1 rounded-md border border-solid border-warning/30 bg-warning/10 px-3 py-2 text-meta text-warning">
+                        <span className="font-medium">
+                            {t("skills.gallery.skippedCount", {count: skipped.length})}
+                        </span>
+                        {skipped.map((file) => (
+                            <span key={file.path} className="truncate font-mono" title={file.path}>
+                                {file.path} · {file.reason}
+                            </span>
+                        ))}
                     </div>
                 ) : null}
-            </div>
 
-            {/* Right: skill-level fields + the selected file's editor + behaviour toggles. */}
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
-                <LabeledField label="Name">
-                    <Input
-                        value={(skill.name as string | undefined) ?? ""}
-                        onChange={(e) => set("name", e.target.value)}
-                        placeholder="my-skill"
-                        disabled={disabled}
-                    />
-                </LabeledField>
-
-                <LabeledField
-                    label="Description"
-                    description="The trigger the model matches when deciding to use this skill"
-                    withTooltip
-                >
-                    <Input.TextArea
-                        value={(skill.description as string | undefined) ?? ""}
-                        onChange={(e) => set("description", e.target.value)}
-                        autoSize={{minRows: 2, maxRows: 4}}
-                        placeholder="When the agent should reach for this skill"
-                        disabled={disabled}
-                    />
-                </LabeledField>
-
-                {showSkill ? (
-                    <LabeledField
-                        label="SKILL.md"
-                        description="The Markdown body the harness reads, written after the composed frontmatter"
-                        withTooltip
-                    >
-                        <MarkdownEditor
-                            value={(skill.body as string | undefined) ?? ""}
-                            onChange={(v) => set("body", v)}
-                            placeholder={
-                                "# My skill\n\nStep-by-step instructions the agent follows…"
+                {uploading ? (
+                    <SkillUploadStep
+                        fileCount={fileCount}
+                        onControl={onUploadControl}
+                        onCancel={() => setUploading(false)}
+                        onUpload={(upload, mode) => {
+                            const result = applySkillUpload(skill, upload, mode)
+                            if ("error" in result) {
+                                if (result.error === "duplicatePath")
+                                    return t("skills.gallery.duplicateUploadPath", {
+                                        path: result.path,
+                                    })
+                                return result.error === "manySkills"
+                                    ? t("skills.gallery.manySkillMdFound")
+                                    : t("skills.gallery.noSkillMdFound")
                             }
-                            disabled={disabled}
-                            showToolbar
-                            defaultView="rendered"
-                            // Viewport-relative, not a fixed 360px: the SKILL.md body is the point of
-                            // this form, so let it use most of the drawer height (scrolls internally
-                            // past that). Full parent-fill for consistency with the instructions
-                            // editor is a larger cross-package layout change (LabeledField in @agenta/ui).
-                            maxHeight="60vh"
-                        />
-                    </LabeledField>
-                ) : (
-                    <div className="flex flex-col gap-2">
-                        <div className="flex items-center gap-2">
-                            <Input
-                                value={activeFile?.path ?? ""}
-                                onChange={(e) =>
-                                    updateFile(selected as number, {path: e.target.value})
-                                }
-                                placeholder="scripts/foo.py"
-                                disabled={disabled}
-                                className="font-mono"
-                            />
-                            <Tooltip title="Mark executable (sandbox policy must also allow it)">
-                                <span className="flex shrink-0 items-center gap-1">
-                                    <Typography.Text type="secondary" className="font-mono text-xs">
-                                        +x
-                                    </Typography.Text>
-                                    <Switch
-                                        checked={Boolean(activeFile?.executable)}
-                                        onChange={(v) =>
-                                            updateFile(selected as number, {
-                                                executable: v || undefined,
-                                            })
+                            onChange(result.skill)
+                            setSkipped(upload.skipped)
+                            setUploading(false)
+                            setSelected("skill")
+                            // The upload rewrote the files, so no placeholder file is left.
+                            setFreshFile(null)
+                            if (mode === "replace") {
+                                setNameTouched(true)
+                                if (result.skill.disable_model_invocation) setAdvancedOpen(true)
+                            }
+                            return null
+                        }}
+                    />
+                ) : showSkill ? (
+                    <>
+                        {!expanded ? (
+                            <>
+                                <Field
+                                    className="shrink-0"
+                                    tooltip={
+                                        valuesAsText
+                                            ? undefined
+                                            : t("entityUi.skillForm.nameTooltip")
+                                    }
+                                    invalid={nameMissing}
+                                    label={fieldLabel(t("entityUi.skillForm.name"))}
+                                    error={
+                                        nameError ? (
+                                            <span>
+                                                {nameError}
+                                                {showNameSuggestion ? (
+                                                    <>
+                                                        {" "}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setNameTouched(true)
+                                                                set("name", nameSuggestion)
+                                                            }}
+                                                            disabled={disabled}
+                                                            className="cursor-pointer rounded-sm border-0 bg-transparent p-0 font-[inherit] text-meta text-destructive underline underline-offset-2 hover:no-underline disabled:cursor-not-allowed"
+                                                        >
+                                                            {t("entityUi.skillForm.useSuggestion", {
+                                                                name: nameSuggestion,
+                                                            })}
+                                                        </button>
+                                                    </>
+                                                ) : null}
+                                            </span>
+                                        ) : undefined
+                                    }
+                                >
+                                    {valuesAsText ? (
+                                        <ReadOnlyText text={name} mono />
+                                    ) : (
+                                        <Input
+                                            ref={nameInput}
+                                            value={name}
+                                            onChange={(event) => {
+                                                setNameTouched(true)
+                                                set("name", event.target.value)
+                                            }}
+                                            maxLength={SKILL_NAME_MAX}
+                                            aria-invalid={
+                                                nameMissing || nameError ? true : undefined
+                                            }
+                                            placeholder="my-skill"
+                                            disabled={disabled}
+                                            size="compact"
+                                            className="font-mono"
+                                        />
+                                    )}
+                                </Field>
+                                <Field
+                                    className="shrink-0"
+                                    tooltip={
+                                        valuesAsText
+                                            ? undefined
+                                            : t("entityUi.skillForm.descriptionTooltip")
+                                    }
+                                    invalid={descriptionMissing}
+                                    label={fieldLabel(t("entityUi.skillForm.description"))}
+                                    error={descriptionError}
+                                >
+                                    {valuesAsText ? (
+                                        <ReadOnlyText text={description} />
+                                    ) : (
+                                        <AutosizeTextarea
+                                            value={description}
+                                            onChange={(event) =>
+                                                set("description", event.target.value)
+                                            }
+                                            // Grows with the text up to six whole lines.
+                                            autoSize={{minRows: 3, maxRows: 6}}
+                                            size="compact"
+                                            aria-invalid={
+                                                descriptionMissing || descriptionError
+                                                    ? true
+                                                    : undefined
+                                            }
+                                            placeholder={t(
+                                                "entityUi.skillForm.descriptionPlaceholder",
+                                            )}
+                                            disabled={disabled}
+                                        />
+                                    )}
+                                </Field>
+                            </>
+                        ) : null}
+                        <Field
+                            className={cn(
+                                "flex flex-col",
+                                expanded ? "min-h-0 flex-1" : EDITOR_MIN,
+                            )}
+                            invalid={bodyMissing}
+                            error={bodyError}
+                        >
+                            <div
+                                className={cn(
+                                    "flex flex-col overflow-hidden rounded-md border border-solid border-border",
+                                    expanded ? "min-h-0 flex-1" : `${EDITOR_MIN} flex-1`,
+                                )}
+                            >
+                                <div className="flex shrink-0 items-center gap-1 border-0 border-b border-solid border-border-muted bg-muted py-1 pl-1.5 pr-1">
+                                    <div ref={setToolbarHost} className="min-w-0 flex-1" />
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setBodyView((v) =>
+                                                v === "source" ? "rendered" : "source",
+                                            )
                                         }
+                                        className="shrink-0 cursor-pointer rounded-md border-0 bg-transparent px-1.5 py-0.5 font-[inherit] text-meta font-medium text-foreground underline underline-offset-2 transition-colors duration-[var(--duration-fast)] hover:bg-accent motion-reduce:transition-none"
+                                    >
+                                        {bodyView === "source"
+                                            ? t("entityUi.schemaControls.richText")
+                                            : t("entityUi.schemaControls.source")}
+                                    </button>
+                                    {expandButton}
+                                </div>
+                                <div className="md-prose-panel flex min-h-0 flex-1 flex-col">
+                                    <MarkdownEditor
+                                        value={body}
+                                        onChange={(next) => set("body", next)}
+                                        placeholder={t("entityUi.skillForm.bodyPlaceholder")}
                                         disabled={disabled}
+                                        showToolbar={!valuesAsText}
+                                        toolbarContainer={toolbarHost}
+                                        view={bodyView}
+                                        onViewChange={setBodyView}
+                                        hideHeader
+                                        bordered={false}
+                                        grow
                                     />
-                                </span>
-                            </Tooltip>
+                                </div>
+                            </div>
+                        </Field>
+                        {!expanded && advanced ? (
+                            <div className="flex shrink-0 flex-col">
+                                <button
+                                    type="button"
+                                    onClick={() => setAdvancedOpen((prev) => !prev)}
+                                    // Not disabled when read only: the switches stay readable.
+                                    aria-expanded={advancedOpen}
+                                    className="flex cursor-pointer items-center justify-between border-0 bg-transparent px-0 py-1.5 font-[inherit]"
+                                >
+                                    <span className="flex items-center gap-2">
+                                        <SlidersHorizontal
+                                            size={14}
+                                            className="text-muted-foreground"
+                                        />
+                                        <span className="text-meta font-medium text-foreground">
+                                            {t("entityUi.skillForm.advanced")}
+                                        </span>
+                                    </span>
+                                    <CollapseCaret
+                                        open={advancedOpen}
+                                        size={10}
+                                        className="text-muted-foreground"
+                                    />
+                                </button>
+                                <HeightCollapse open={advancedOpen}>
+                                    <div className="flex flex-col gap-3 pb-2 pt-1">
+                                        <SwitchRow
+                                            label={t("entityUi.skillForm.hideFromPrompt")}
+                                            hint={t("entityUi.skillForm.hideFromPromptHint", {
+                                                // The command a person types (F07 f8): the skill's own name.
+                                                name: SKILL_NAME_PATTERN.test(name) ? name : "name",
+                                            })}
+                                            checked={Boolean(skill.disable_model_invocation)}
+                                            onChange={(on) => set("disable_model_invocation", on)}
+                                            disabled={disabled}
+                                            valuesAsText={valuesAsText}
+                                        />
+                                        <SwitchRow
+                                            label={t("entityUi.skillForm.allowExecutable")}
+                                            hint={t("entityUi.skillForm.allowExecutableHint")}
+                                            checked={Boolean(skill.allow_executable_files)}
+                                            onChange={(on) => set("allow_executable_files", on)}
+                                            disabled={disabled}
+                                            valuesAsText={valuesAsText}
+                                        />
+                                    </div>
+                                </HeightCollapse>
+                            </div>
+                        ) : null}
+                    </>
+                ) : (
+                    <>
+                        {!expanded ? (
+                            <>
+                                <Field
+                                    className="shrink-0"
+                                    tooltip={
+                                        valuesAsText
+                                            ? undefined
+                                            : newFile
+                                              ? t("entityUi.skillView.newPathHint")
+                                              : t("entityUi.skillView.pathHint")
+                                    }
+                                    label={fieldLabel(t("entityUi.skillView.filePath"))}
+                                    error={
+                                        shownPathProblem
+                                            ? t(PATH_PROBLEM_KEY[shownPathProblem])
+                                            : undefined
+                                    }
+                                >
+                                    {valuesAsText ? (
+                                        <ReadOnlyText text={activePath} mono />
+                                    ) : (
+                                        <Input
+                                            ref={pathInput}
+                                            value={activePath}
+                                            onChange={(event) => {
+                                                setFreshFile(null)
+                                                updateFile(activeIndex as number, {
+                                                    path: event.target.value,
+                                                })
+                                            }}
+                                            placeholder="scripts/foo.py"
+                                            aria-invalid={shownPathProblem ? true : undefined}
+                                            disabled={disabled}
+                                            size="compact"
+                                            className="font-mono"
+                                        />
+                                    )}
+                                </Field>
+                                <SwitchRow
+                                    label={t("entityUi.skillForm.markExecutable")}
+                                    hint={t("entityUi.skillView.markExecutableHint")}
+                                    checked={Boolean(activeFile?.executable)}
+                                    onChange={(on) =>
+                                        updateFile(activeIndex as number, {
+                                            executable: on || undefined,
+                                        })
+                                    }
+                                    // A file runs only when the skill allows executable files.
+                                    disabled={disabled || !skill.allow_executable_files}
+                                    valuesAsText={valuesAsText}
+                                />
+                            </>
+                        ) : null}
+                        {/* Plain text in one fixed box, with no toolbar row and no expand
+                            button (F07 f4, f6). */}
+                        <div className="flex h-75 shrink-0 flex-col overflow-hidden rounded-md border border-solid border-border">
+                            <div className="flex min-h-0 flex-1 flex-col">
+                                {/* Keyed by index (paths are editable) for a fresh editor per file;
+                                    no debounce, so a file switch cannot drop a pending edit. */}
+                                <CodeEditor
+                                    key={`skill-file-${activeIndex}`}
+                                    value={activeFile?.content ?? ""}
+                                    onChange={(next) =>
+                                        updateFile(activeIndex as number, {content: next})
+                                    }
+                                    language={codeLanguageFromPath(activePath)}
+                                    placeholder={t("entityUi.skillForm.fileContent")}
+                                    disabled={disabled}
+                                    disableDebounce
+                                    grow
+                                    plain
+                                />
+                            </div>
                         </div>
-                        {/* Keyed by index (paths are editable) for a fresh editor per file; debounce off so a file switch cannot cancel a pending edit. */}
-                        <CodeEditor
-                            key={`skill-file-${selected}`}
-                            value={activeFile?.content ?? ""}
-                            onChange={(v) => updateFile(selected as number, {content: v})}
-                            language={codeLanguageFromPath(activeFile?.path)}
-                            placeholder="File content"
-                            disabled={disabled}
-                            disableDebounce
-                        />
-                    </div>
+                    </>
                 )}
-
-                <ToggleRow
-                    label="Hide from prompt"
-                    description="Don't list this skill in the prompt — invoke only via /skill:name (Pi / Claude)"
-                    checked={Boolean(skill.disable_model_invocation)}
-                    onChange={(v) => set("disable_model_invocation", v)}
-                    disabled={disabled}
-                />
-
-                <ToggleRow
-                    label="Allow executable files"
-                    description="Permit executable bundled files (the sandbox policy must also allow execution)"
-                    checked={Boolean(skill.allow_executable_files)}
-                    onChange={(v) => set("allow_executable_files", v)}
-                    disabled={disabled}
-                />
             </div>
+
+            <AlertDialog
+                open={deleting !== null}
+                onOpenChange={(next) => {
+                    if (!next) setDeleting(null)
+                }}
+            >
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>
+                            {t("entityUi.skillView.deleteTitle", {name: deletingName})}
+                        </AlertDialogTitle>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel asChild>
+                            <Button variant="outline">{t("entityUi.skillView.cancel")}</Button>
+                        </AlertDialogCancel>
+                        <AlertDialogAction asChild>
+                            <Button
+                                variant="destructive"
+                                onClick={() => {
+                                    if (deleting !== null) removeFile(deleting)
+                                    setDeleting(null)
+                                }}
+                            >
+                                {t("entityUi.skillView.delete")}
+                            </Button>
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     )
 }

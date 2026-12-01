@@ -1,0 +1,107 @@
+/**
+ * What the selected version would change, against the configuration currently on screen.
+ *
+ * Renders `ChangeSummary` (`@agenta/entity-ui/changes`): each section with a plain status and
+ * its changed lines in one box (S06), rather than `AgentChangesSummary`, which statically imports
+ * `DiffView` and the Lexical editor behind it. This drawer runs on mobile too.
+ *
+ * The sections are computed by the drawer, not here: the footer has to know whether there is
+ * anything to restore before it can enable Revert, and one diff should be computed once.
+ */
+import type {ChangeSection} from "@agenta/entities/workflow/commitDiff"
+import {ChangeSummary} from "@agenta/entity-ui/changes"
+import {useT} from "@agenta/i18n"
+import versionCatalog from "@agenta/i18n/catalogs/playground.versionHistory"
+import {cn} from "@agenta/ui/styles"
+
+/** The pane's own inset. Section bands fill it edge to edge and pad their content inward. */
+const PANE_PAD = "px-5"
+/** What a band pads inward, so text sits on one line with the heading above it. */
+const BAND_PAD = "px-2"
+
+const SKELETON_SECTIONS = [
+    {title: "112px", tag: "56px", body: "34px"},
+    {title: "78px", tag: "42px", body: "72px"},
+    {title: "88px", tag: "60px", body: "34px"},
+]
+
+const Centered = ({children}: {children: React.ReactNode}) => (
+    <div className="mx-auto flex max-w-[340px] flex-1 items-center justify-center p-8 text-center text-label leading-relaxed text-muted-foreground">
+        {children}
+    </div>
+)
+
+const Skeleton = () => (
+    <div className={cn("flex-1 overflow-hidden pb-4 pt-3.5", PANE_PAD)}>
+        {/* ml-2 literal: it mirrors BAND_PAD, but Tailwind only sees classes written out. */}
+        <div className="mb-4 ml-2 h-3.5 w-[132px] animate-pulse rounded-sm bg-secondary" />
+        {SKELETON_SECTIONS.map((section, i) => (
+            <div key={i} className="mb-3.5">
+                <div className="flex items-center gap-2 px-2 py-2">
+                    <div className="size-4 animate-pulse rounded-sm bg-secondary" />
+                    <div
+                        className="h-3 animate-pulse rounded-sm bg-secondary"
+                        style={{width: section.title}}
+                    />
+                    <div
+                        className="ml-auto h-2.5 animate-pulse rounded-sm bg-secondary"
+                        style={{width: section.tag}}
+                    />
+                </div>
+                <div
+                    className="animate-pulse rounded bg-secondary"
+                    style={{height: section.body}}
+                />
+            </div>
+        ))}
+    </div>
+)
+
+export interface ChangesPaneProps {
+    sections: ChangeSection[]
+    /** The selected version, named in the pane heading. */
+    version: number | null
+    /** That version's commit message, under the heading. */
+    message?: string | null
+    /** The version list is still loading, or the selected version's config has not resolved. */
+    isLoading: boolean
+    /** Shown instead of a diff when there is nothing to select yet (empty list, load error). */
+    placeholder?: string
+    /** Why there are no sections — the caller knows whether the configs actually match. */
+    emptyText?: string
+}
+
+export const ChangesPane = ({
+    sections,
+    version,
+    message,
+    isLoading,
+    placeholder,
+    emptyText,
+}: ChangesPaneProps) => {
+    const t = useT(versionCatalog)
+
+    if (isLoading) return <Skeleton />
+    if (placeholder) return <Centered>{placeholder}</Centered>
+
+    return (
+        <div className={cn("min-h-0 flex-1 overflow-y-auto pb-4 pt-3.5", PANE_PAD)}>
+            <div className={cn("mb-3 flex flex-col gap-0.5", BAND_PAD)}>
+                {/* The title carries the tense: these rows are the version's own change. */}
+                <span className="text-label font-medium text-foreground">
+                    {t("playground.versionHistory.whatVersionChanged", {version: version ?? "—"})}
+                </span>
+                {message ? (
+                    <span className="text-meta text-muted-foreground">{message}</span>
+                ) : null}
+            </div>
+            {sections.length === 0 ? (
+                <div className="mx-auto max-w-[340px] px-6 py-14 text-center text-label leading-relaxed text-muted-foreground">
+                    {emptyText ?? t("playground.versionHistory.currentNothingToCompare")}
+                </div>
+            ) : (
+                <ChangeSummary sections={sections} />
+            )}
+        </div>
+    )
+}

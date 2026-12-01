@@ -1,0 +1,9 @@
+/* The /m app's real global stylesheet: Tailwind v4, the palette tokens (light + .dark), the
+ * --ag-* token layer and the shared package styles. Its @source lines already cover the
+ * workspace packages; the lines below add what only Storybook renders. */
+@import "../../mobile/src/styles/globals.css";
+
+@source "../../mobile/src";
+@source "../stories";
+@source "../fixtures";
+@source "./";

@@ -13,10 +13,24 @@
  */
 import {useEffect, useState} from "react"
 
+import {useT} from "@agenta/i18n"
+import parameterEditorCatalog from "@agenta/i18n/catalogs/entityUi.parameterEditor"
+import {AutosizeTextarea} from "@agenta/ui/composed"
+import {
+    Button,
+    Combobox,
+    Input,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+    Switch,
+} from "@agenta/ui/ui"
 import {Plus} from "@phosphor-icons/react"
-import {Button, Input, Select, Switch} from "antd"
 
 import {RailField} from "../../../drawers/shared/RailField"
+import {ChipsInput} from "../../../gatewayTool/components/schemaFormControls"
 
 import {
     defType,
@@ -72,6 +86,7 @@ export function ParameterNodeEditor({
     onAddChild,
     disabled,
 }: ParameterNodeEditorProps) {
+    const t = useT(parameterEditorCatalog)
     const def = getNodeAt(schema, path) ?? {type: "string"}
     const key = leafKey(path) ?? ""
     const parent = parentPath(path)
@@ -130,11 +145,13 @@ export function ParameterNodeEditor({
     // drops the constraint; a `default` no longer in the set is dropped too.
     const changeEnum = (values: string[]) => {
         const nextDef = {...def}
-        // antd tag tokens keep the separator's whitespace ("a, b" → ["a", " b"]), so trim, drop
+        // `ChipsInput` has no `tokenSeparators`, so antd's `[",", "\n"]` split happens here;
+        // the tokens keep the separator's whitespace ("a, b" → ["a", " b"]), so trim, drop
         // blanks, coerce, and dedupe before storing.
         const coerced = Array.from(
             new Set(
                 values
+                    .flatMap((v) => v.split(/[,\n]/))
                     .map((v) => v.trim())
                     .filter((v) => v.length > 0)
                     .map((v) => coerceTo(v, type))
@@ -192,84 +209,109 @@ export function ParameterNodeEditor({
 
     const hint =
         type === "array"
-            ? "Set item type to object to nest properties one level deeper."
+            ? t("entityUi.parameterEditor.hintArray")
             : type === "object"
-              ? "This object groups nested properties."
-              : "The value the model provides for this parameter."
+              ? t("entityUi.parameterEditor.hintObject")
+              : t("entityUi.parameterEditor.hintValue")
 
     return (
         <div className="flex flex-col gap-4">
-            <div className="text-[11px] font-medium uppercase tracking-wide text-[var(--ag-colorTextTertiary)]">
-                Editing · {pathLabel(path)}
+            <div className="text-meta font-medium text-muted-foreground">
+                {t("entityUi.parameterEditor.editingPath", {path: pathLabel(path)})}
             </div>
 
             <div className="flex flex-col gap-3">
-                <RailField label="Name" align="center">
+                <RailField label={t("entityUi.parameterEditor.name")} align="center">
                     <Input
                         className="font-mono"
+                        aria-label={t("entityUi.parameterEditor.parameterName")}
                         value={nameLocal}
                         onChange={(e) => setNameLocal(e.target.value)}
                         onBlur={commitName}
-                        onPressEnter={commitName}
+                        onKeyDown={(e) => {
+                            // antd `onPressEnter`.
+                            if (e.key === "Enter") commitName()
+                        }}
                         placeholder="parameter_name"
                         disabled={disabled}
                     />
                 </RailField>
 
-                <RailField label="Type" align="center">
+                <RailField label={t("entityUi.parameterEditor.type")} align="center">
                     <div className={type === "array" ? "grid grid-cols-2 gap-2" : ""}>
-                        <Select
-                            className="w-full"
-                            value={type}
-                            options={TYPE_OPTIONS}
-                            onChange={changeType}
-                            disabled={disabled}
-                        />
+                        {/* A Radix Select trigger is `role="combobox"`, which is NOT named from
+                            its contents — every trigger needs an explicit `aria-label`. */}
+                        <Select value={type} onValueChange={changeType} disabled={disabled}>
+                            <SelectTrigger
+                                className="w-full"
+                                aria-label={t("entityUi.parameterEditor.type")}
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {TYPE_OPTIONS.map((o) => (
+                                    <SelectItem key={o.value} value={o.value}>
+                                        {o.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                         {type === "array" ? (
                             <Select
-                                className="w-full"
                                 value={itemType}
-                                options={ITEM_TYPE_OPTIONS}
-                                onChange={changeItemType}
+                                onValueChange={changeItemType}
                                 disabled={disabled}
-                            />
+                            >
+                                <SelectTrigger
+                                    className="w-full"
+                                    aria-label={t("entityUi.parameterEditor.itemType")}
+                                >
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {ITEM_TYPE_OPTIONS.map((o) => (
+                                        <SelectItem key={o.value} value={o.value}>
+                                            {o.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                         ) : null}
                     </div>
                 </RailField>
 
                 {isScalar ? (
                     <>
-                        <RailField label="Allowed values">
-                            <Select
-                                mode="tags"
-                                className="w-full"
+                        <RailField label={t("entityUi.parameterEditor.allowedValues")}>
+                            <ChipsInput
                                 value={enumValues}
-                                onChange={changeEnum}
-                                tokenSeparators={[",", "\n"]}
-                                placeholder="Any value — add to restrict"
-                                open={false}
-                                suffixIcon={null}
+                                onChange={(v) => changeEnum(v ?? [])}
+                                placeholder={t("entityUi.parameterEditor.anyValue")}
                                 disabled={disabled}
                             />
                         </RailField>
 
-                        <RailField label="Default" align="center">
+                        <RailField label={t("entityUi.parameterEditor.default")} align="center">
                             {enumValues.length ? (
-                                <Select
-                                    className="w-full"
+                                // Combobox, not Select: this knob is clearable (antd `allowClear`)
+                                // and Radix Select has no clear — same call as the sandbox form.
+                                <Combobox
                                     value={defaultValue != null ? String(defaultValue) : undefined}
                                     onChange={(v) => changeDefault(v)}
                                     options={enumValues.map((v) => ({value: v, label: v}))}
-                                    placeholder="No default"
+                                    placeholder={t("entityUi.parameterEditor.noDefault")}
                                     allowClear
                                     disabled={disabled}
+                                    aria-label={t("entityUi.parameterEditor.defaultValue")}
+                                    className="w-full"
                                 />
                             ) : (
                                 <Input
+                                    aria-label={t("entityUi.parameterEditor.defaultValue")}
                                     value={defaultValue != null ? String(defaultValue) : ""}
                                     onChange={(e) => changeDefault(e.target.value)}
                                     inputMode={type === "string" ? undefined : "decimal"}
-                                    placeholder="No default"
+                                    placeholder={t("entityUi.parameterEditor.noDefault")}
                                     disabled={disabled}
                                 />
                             )}
@@ -277,58 +319,61 @@ export function ParameterNodeEditor({
                     </>
                 ) : null}
 
-                <RailField label="Description">
-                    <Input.TextArea
+                <RailField label={t("entityUi.parameterEditor.description")}>
+                    <AutosizeTextarea
+                        aria-label={t("entityUi.parameterEditor.parameterDescription")}
                         value={description}
                         onChange={(e) => changeDescription(e.target.value)}
                         autoSize={{minRows: 2, maxRows: 5}}
-                        placeholder="What this parameter is for"
+                        placeholder={t("entityUi.parameterEditor.whatParameterIsFor")}
                         disabled={disabled}
                     />
                 </RailField>
 
-                <RailField label="Required" align="center">
+                <RailField label={t("entityUi.parameterEditor.required")} align="center">
                     <div className="flex items-center gap-2">
                         <Switch
+                            aria-label={t("entityUi.parameterEditor.required")}
                             checked={required}
-                            onChange={(on) => onChange(toggleRequiredAt(schema, parent, key, on))}
+                            onCheckedChange={(on) =>
+                                onChange(toggleRequiredAt(schema, parent, key, on))
+                            }
                             disabled={disabled}
                         />
-                        <span className="text-[11px] text-[var(--ag-colorTextTertiary)]">
-                            The model must provide this parameter on every call.
+                        <span className="text-meta text-muted-foreground">
+                            {t("entityUi.parameterEditor.requiredHint")}
                         </span>
                     </div>
                 </RailField>
 
                 {childContainerPath ? (
-                    <RailField label="Properties" align="center">
+                    <RailField label={t("entityUi.parameterEditor.properties")} align="center">
                         <div className="flex items-center gap-2">
                             <Button
-                                icon={<Plus size={13} />}
+                                variant="outline"
                                 onClick={() => onAddChild(childContainerPath)}
                                 disabled={disabled}
                             >
-                                Add property
+                                <Plus />
+                                {t("entityUi.parameterEditor.addProperty")}
                             </Button>
-                            <span className="text-[11px] text-[var(--ag-colorTextTertiary)]">
+                            <span className="text-meta text-muted-foreground">
                                 {childCount === 0
-                                    ? "No nested properties yet."
-                                    : `${childCount} nested ${
-                                          childCount === 1 ? "property" : "properties"
-                                      } — edit them in the tree.`}
+                                    ? t("entityUi.parameterEditor.noNestedProperties")
+                                    : t("entityUi.parameterEditor.nestedProperties", {
+                                          count: childCount,
+                                      })}
                             </span>
                         </div>
                     </RailField>
                 ) : null}
             </div>
 
-            <p className="m-0 text-[11px] leading-snug text-[var(--ag-colorTextTertiary)]">
-                {hint}
-            </p>
+            <p className="m-0 text-meta leading-snug text-muted-foreground">{hint}</p>
 
             {path.length > 3 ? (
-                <p className="m-0 text-[11px] leading-snug text-[var(--ag-colorTextTertiary)]">
-                    Deeply nested — switch to JSON for full control over this structure.
+                <p className="m-0 text-meta leading-snug text-muted-foreground">
+                    {t("entityUi.parameterEditor.deeplyNested")}
                 </p>
             ) : null}
         </div>

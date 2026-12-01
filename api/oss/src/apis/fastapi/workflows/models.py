@@ -1,6 +1,9 @@
-from typing import Optional, List
+from typing import Any, Literal, Optional, List
+from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from oss.src.core.git.dtos import RevisionGrouping, validate_revision_grouping
 
 from oss.src.core.shared.dtos import (
     Windowing,
@@ -8,6 +11,8 @@ from oss.src.core.shared.dtos import (
 )
 from oss.src.core.git.dtos import RetrievalInfo
 from oss.src.core.workflows.dtos import (
+    #
+    CommitWarning,
     #
     WorkflowCatalogType,
     WorkflowCatalogHarness,
@@ -227,6 +232,35 @@ class WorkflowRevisionEditRequest(BaseModel):
     )
 
 
+class WorkflowRevisionRequirementsQueryRequest(BaseModel):
+    """One agent configuration to check: a saved revision, or an unsaved draft."""
+
+    workflow_revision_ref: Optional[Reference] = Field(
+        default=None,
+        description="The saved revision to check.",
+    )
+    workflow_id: Optional[UUID] = Field(
+        default=None,
+        description=(
+            'The agent an unsaved draft belongs to. With it, the draft\'s `"user"` '
+            "items read the caller's account choices for that agent."
+        ),
+    )
+    parameters: Optional[dict] = Field(
+        default=None,
+        description=(
+            "An unsaved draft's parameters (`{agent: {...}}`), checked instead of a "
+            "saved revision."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _one_source(self) -> "WorkflowRevisionRequirementsQueryRequest":
+        if (self.workflow_revision_ref is None) == (self.parameters is None):
+            raise ValueError("send either workflow_revision_ref or parameters")
+        return self
+
+
 class WorkflowRevisionQueryRequest(BaseModel):
     workflow_revision: Optional[WorkflowRevisionQuery] = Field(
         default=None,
@@ -250,11 +284,36 @@ class WorkflowRevisionQueryRequest(BaseModel):
         default=None,
         description="When true, include archived revisions.",
     )
+    include_data: Optional[bool] = Field(
+        default=None,
+        description="When false, omit each revision's `data` from the response.",
+    )
+    #
+    grouping: Optional[RevisionGrouping] = Field(
+        default=None,
+        description=(
+            "Divide matching revisions by artifact or variant and select one "
+            "revision from each group."
+        ),
+    )
     #
     windowing: Optional[Windowing] = Field(
         default=None,
         description="Cursor-based pagination controls.",
     )
+
+    @model_validator(mode="after")
+    def _validate_grouping(self):
+        validate_revision_grouping(
+            grouping=self.grouping,
+            artifact_refs=self.workflow_refs,
+            variant_refs=self.workflow_variant_refs,
+            revision_refs=self.workflow_revision_refs,
+            windowing=self.windowing,
+        )
+        if self.grouping and self.workflow_revision and self.workflow_revision.flags:
+            raise ValueError("grouping cannot be combined with workflow revision flags")
+        return self
 
 
 class WorkflowRevisionCommitRequest(BaseModel):
@@ -333,6 +392,11 @@ class WorkflowRevisionRetrieveRequest(BaseModel):
             "configuration before returning it."
         ),
     )
+    #
+    include_archived: Optional[bool] = Field(
+        default=None,
+        description="When false, an archived workflow, variant, or revision resolves to nothing.",
+    )
 
 
 class WorkflowRevisionDeployRequest(BaseModel):
@@ -384,6 +448,18 @@ class WorkflowRevisionsLogRequest(BaseModel):
     )
 
 
+class ReadConfigTarget(BaseModel):
+    workflow_variant_id: Optional[str] = None
+    # Server-bound from $ctx.workflow.is_draft; stripped from the model-visible schema.
+    run_is_draft: Optional[bool] = None
+    path: Optional[List[Any]] = None
+
+
+class ReadConfigRequest(BaseModel):
+    target: ReadConfigTarget
+    max_bytes: Optional[int] = None
+
+
 class WorkflowRevisionResponse(BaseModel):
     count: int = Field(
         default=0,
@@ -392,6 +468,19 @@ class WorkflowRevisionResponse(BaseModel):
     workflow_revision: Optional[WorkflowRevision] = Field(
         default=None,
         description="The workflow revision.",
+    )
+    status: Optional[Literal["committed", "no_change"]] = Field(
+        default=None,
+        description=(
+            "Commit outcome. `no_change` means the change produced the stored "
+            "configuration, so no revision was created and `workflow_revision` is the "
+            "current head. Absent on paths that do not run the checked commit; a reader "
+            "must treat absent as `committed`."
+        ),
+    )
+    warnings: Optional[List[CommitWarning]] = Field(
+        default=None,
+        description="Structured advisories about the commit; never an error.",
     )
     resolution_info: Optional[ResolutionInfo] = Field(
         default=None,

@@ -1,68 +1,39 @@
-/**
- * ToolManagementList
- *
- * The Tools section body, structured to match the triggers section: tools are partitioned into
- * sub-sections — Connected apps (third-party/gateway tools **grouped by provider**, each an
- * expandable app card), Workflow references, Tool definitions, and Built-in — each with a labelled
- * count header. Connected-app grouping mirrors the trigger section's provider groups (shared
- * {@link CollapsibleProviderGroup} / {@link SubSectionHeader}); the other kinds are flat row lists.
- *
- * Provider details (for app names/logos) only load when there are gateway tools — the parent
- * partitions with the tool function-name alone, and each group's detail hook mounts only when that
- * group exists. Dark-safe (`--ag-color*` tokens only).
- */
-import {type ReactNode, useMemo} from "react"
+/** The Integrations and Subagents section bodies, both read off the flat `tools` array. Function
+ *  tool definitions and provider built-ins are deliberately not rendered: they still run. */
+import {type CSSProperties, type ReactNode, useMemo} from "react"
 
+import {USER_ACCOUNT_SOURCE} from "@agenta/entities/accountChoice"
 import {useToolIntegrationDetail} from "@agenta/entities/gatewayTool"
-import {useAtom} from "jotai"
-import {atomWithStorage} from "jotai/utils"
+import {createT, useT} from "@agenta/i18n"
+import accountSwitchCatalog from "@agenta/i18n/catalogs/entityUi.accountSwitch"
+import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
+import integrationsPhoneCatalog from "@agenta/i18n/catalogs/entityUi.integrationsPhone"
+import itemDescriptorsCatalog from "@agenta/i18n/catalogs/entityUi.itemDescriptors"
+import {humanizeActionKey} from "@agenta/shared/utils"
+import {CaretRight} from "@phosphor-icons/react"
 
-import type {ConfigItemView} from "../ConfigItemDrawer"
-import {CollapsibleProviderGroup, SubSectionHeader} from "../sectionGroups"
-import {isHarnessBuiltinTool, parseGatewayTool} from "../toolUtils"
+import {ProviderLogo} from "../sectionGroups"
+import {integrationRowIndices, isHarnessBuiltinTool, type IntegrationRow} from "../toolUtils"
 
-import {describeTool, isFunctionTool} from "./itemDescriptors"
-import {ITEM_KINDS} from "./itemKinds"
 import {
-    ItemChildRow,
-    ItemRow,
-    StatusTag,
-    type ItemRowStatus,
-    type ItemRowStatusTone,
-} from "./ItemRow"
+    describeSubagent,
+    isReferenceTool,
+    toolReferenceSlug,
+    type ItemDescriptor,
+} from "./itemDescriptors"
+import {ITEM_KINDS} from "./itemKinds"
+import {ItemRow, StatusTag, type ItemRowStatus, type ItemRowStatusTone} from "./ItemRow"
+import {usePhoneSections} from "./phoneSections"
+import {SectionEmpty} from "./SectionEmpty"
+
+const tNow = createT(configItemsCatalog, itemDescriptorsCatalog)
 
 /** Per-tool draft/validation status, keyed by the tool's index in the flat `tools` array. */
 type ToolStatusFor = (item: unknown, index: number) => ItemRowStatus | undefined
 
-// Persisted per-agent expand state for connected-app groups (key = `${entityId}:${integrationKey}`).
-const toolGroupsExpandedAtom = atomWithStorage<Record<string, boolean>>(
-    "agenta:tools:groups-expanded",
-    {},
-)
-
 interface IndexedTool {
     item: unknown
     index: number
-}
-interface ToolProviderGroup {
-    key: string
-    items: IndexedTool[]
-}
-
-interface GatewayProviderGroupProps {
-    group: ToolProviderGroup
-    entityId: string | null
-    openEdit: ToolManagementListProps["openEdit"]
-    removeItem: ToolManagementListProps["removeItem"]
-    closeEditor: () => void
-    disabled?: boolean
-    onOpenIntegration?: (integrationKey?: string) => void
-    statusFor?: ToolStatusFor
-}
-
-function prettifyProvider(key: string): string {
-    if (!key) return "Other"
-    return key.charAt(0).toUpperCase() + key.slice(1)
 }
 
 // Blocking problems outrank draft markers, mirroring the section-header rollup.
@@ -73,16 +44,17 @@ const STATUS_TONE_PRIORITY: Record<ItemRowStatusTone, number> = {
     new: 3,
 }
 
-/** The group's worst child status, so a collapsed provider card still points at the problem. */
-function rollupGroupStatus(
-    items: IndexedTool[],
+/** The worst status among an integration's entries, so one row still points at the problem. */
+function rollupRowStatus(
+    tools: unknown[],
+    indices: number[],
     statusFor?: ToolStatusFor,
 ): ItemRowStatus | undefined {
     if (!statusFor) return undefined
     let worst: ItemRowStatus | undefined
     let count = 0
-    for (const {item, index} of items) {
-        const status = statusFor(item, index)
+    for (const index of indices) {
+        const status = statusFor(tools[index], index)
         if (!status) continue
         if (!worst || STATUS_TONE_PRIORITY[status.tone] < STATUS_TONE_PRIORITY[worst.tone]) {
             worst = status
@@ -92,284 +64,295 @@ function rollupGroupStatus(
         }
     }
     if (!worst) return undefined
-    return count > 1 ? {...worst, tooltip: `${count} tools — expand for details.`} : worst
+    return count > 1
+        ? {...worst, tooltip: tNow("entityUi.configItems.entriesOpenIntegration", {count})}
+        : worst
 }
 
-function GatewayProviderGroup({
-    group,
-    entityId,
-    openEdit,
-    removeItem,
-    closeEditor,
+/**
+ * An integration row on a phone (M08): the logo in a 32 px tile, the name, whose account it uses,
+ * and a chevron, 56 px high, edge to edge. A row that needs setup keeps its tag and adds the
+ * reason after the account line. No bin: "Remove from agent" is in the integration view.
+ */
+function PhoneIntegrationRow({
+    row,
+    name,
+    logo,
+    status,
+    onOpen,
     disabled,
-    onOpenIntegration,
+}: {
+    row: IntegrationRow
+    name: string
+    logo: string | null
+    status?: ItemRowStatus
+    onOpen: () => void
+    disabled?: boolean
+}) {
+    const t = useT(integrationsPhoneCatalog, accountSwitchCatalog)
+    const source =
+        row.entry?.accountSource === USER_ACCOUNT_SOURCE
+            ? t("entityUi.integrationsPhone.eachPersonsOwnAccount")
+            : t("entityUi.accountSwitch.oneShared")
+    return (
+        <button
+            type="button"
+            onClick={onOpen}
+            disabled={disabled}
+            className="flex min-h-row-double w-full cursor-pointer items-center gap-3 border-0 border-b border-solid border-border-muted bg-transparent py-1.5 pl-4 pr-2 text-left font-[inherit] disabled:cursor-default"
+        >
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
+                <ProviderLogo logo={logo} size={22} />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-body leading-5 text-foreground">{name}</span>
+                <span className="truncate text-meta text-muted-foreground">
+                    {source}
+                    {status?.reason ? (
+                        <span className="text-warning">
+                            {" · "}
+                            {status.reason}
+                        </span>
+                    ) : null}
+                </span>
+            </span>
+            {/* The reason line already says the problem: no badge, so the account line keeps
+                its room (canvas M08). */}
+            {status && !status.reason ? <StatusTag status={status} /> : null}
+            {disabled ? null : (
+                <CaretRight size={14} className="mr-2 shrink-0 text-muted-foreground" />
+            )}
+        </button>
+    )
+}
+
+function IntegrationListRow({
+    row,
+    tools,
+    onOpen,
+    onRemove,
+    disabled,
     statusFor,
-}: GatewayProviderGroupProps) {
-    const [expanded, setExpanded] = useAtom(toolGroupsExpandedAtom)
-    // Selected-tool metadata must not come from the searchable browse query: typing in the open
-    // catalog changes that query's pages and would otherwise make existing groups lose their logos.
-    const {integration} = useToolIntegrationDetail(group.key)
-    const name = integration?.name || prettifyProvider(group.key)
-    const open =
-        (entityId ? expanded[`${entityId}:${group.key}`] : undefined) ?? group.items.length === 1
-    // Collapsed only: expanded groups already show the tag on the offending row itself.
-    const groupStatus = useMemo(
-        () => (open ? undefined : rollupGroupStatus(group.items, statusFor)),
-        [open, group.items, statusFor],
+    phone,
+}: {
+    row: IntegrationRow
+    tools: unknown[]
+    onOpen: () => void
+    onRemove: () => void
+    disabled?: boolean
+    statusFor?: ToolStatusFor
+    phone?: boolean
+}) {
+    const t = useT(configItemsCatalog, itemDescriptorsCatalog)
+    // Selected-integration metadata must not come from the searchable browse query: typing in the
+    // open catalog changes that query's pages and would make existing rows lose their logos.
+    const {integration} = useToolIntegrationDetail(row.integration)
+    const name =
+        integration?.name || humanizeActionKey(row.integration) || t("entityUi.configItems.other")
+    const indices = useMemo(() => integrationRowIndices(row), [row])
+    const status = useMemo(
+        () => rollupRowStatus(tools, indices, statusFor),
+        [tools, indices, statusFor],
     )
 
-    const toggle = () => {
-        if (!entityId) return
-        const key = `${entityId}:${group.key}`
-        setExpanded((prev) => ({
-            ...prev,
-            [key]: !(prev[key] ?? group.items.length === 1),
-        }))
+    if (phone) {
+        return (
+            <PhoneIntegrationRow
+                row={row}
+                name={name}
+                logo={integration?.logo ?? null}
+                status={status}
+                onOpen={onOpen}
+                disabled={disabled}
+            />
+        )
     }
 
     return (
-        <CollapsibleProviderGroup
-            logo={integration?.logo ?? null}
-            name={name}
-            countText={`${group.items.length} ${group.items.length === 1 ? "tool" : "tools"}`}
-            open={open}
-            onToggle={toggle}
-            onAdd={!disabled && onOpenIntegration ? () => onOpenIntegration(group.key) : undefined}
-            addLabel={`Add ${name} tool`}
-            statusTag={groupStatus ? <StatusTag status={groupStatus} /> : undefined}
-        >
-            {group.items.map(({item, index}) => (
-                <ItemChildRow
-                    key={`tool-${index}`}
-                    descriptor={describeTool(item)}
-                    onEdit={() => openEdit("tool", index, item, ITEM_KINDS.tool.editView(item))}
-                    onRemove={() => {
-                        removeItem("tool", index)
-                        closeEditor()
-                    }}
-                    disabled={disabled}
-                    status={statusFor?.(item, index)}
-                />
-            ))}
-        </CollapsibleProviderGroup>
+        <ItemRow
+            descriptor={{
+                name,
+                monoName: false,
+                mono: "",
+                // An 18 px logo on the neutral tile, so the tile shows around it like other rows.
+                icon: <ProviderLogo logo={integration?.logo ?? null} size={18} />,
+                tags: row.legacyIndices.length > 0 ? [t("entityUi.configItems.oldFormatTag")] : [],
+                typeLabel: t("entityUi.itemDescriptors.integrationType"),
+                subtitle: t("entityUi.configItems.integrationRowSubtitle", {
+                    integration: row.integration,
+                }),
+            }}
+            onEdit={onOpen}
+            onRemove={onRemove}
+            disabled={disabled}
+            status={status}
+        />
     )
 }
 
 export interface ToolManagementListProps {
     tools: unknown[]
-    /** The open agent's revision id — scopes persisted group-expand state. */
-    entityId: string | null
-    openEdit: (kind: "tool", index: number, item: unknown, view: ConfigItemView) => void
-    removeItem: (kind: "tool", index: number) => void
-    closeEditor: () => void
+    /** The integration rows, passed in so the rows rendered ARE the ones the drawers act on. */
+    integrationRows: IntegrationRow[]
     disabled?: boolean
-    /**
-     * Opens the agent integration drawer. An `integrationKey` preselects that app (a provider group's
-     * "Add {app} tool" jumps straight to its actions); omit it to open on the app grid (header +).
-     */
-    onOpenIntegration?: (integrationKey?: string) => void
-    /** Add trigger shown in the empty state (the tool selector popover). */
-    emptyAdd: ReactNode
+    /** Opens one integration's permission drawer. Migrates its legacy entries first. */
+    onOpenIntegration?: (row: IntegrationRow) => void
+    /** Drops every entry an integration owns, in one write. */
+    onRemoveIntegration?: (row: IntegrationRow) => void
     /** Per-tool draft/validation status (unsaved edits, missing fields). */
     statusFor?: ToolStatusFor
 }
 
-/** A flat, headed sub-section of bordered item rows (references / definitions / built-in). */
-function FlatToolSection({
-    label,
-    entries,
-    openEdit,
-    removeItem,
-    closeEditor,
-    disabled,
-    statusFor,
-}: {
-    label: string
-    entries: IndexedTool[]
-    openEdit: ToolManagementListProps["openEdit"]
-    removeItem: ToolManagementListProps["removeItem"]
-    closeEditor: () => void
-    disabled?: boolean
-    statusFor?: ToolStatusFor
-}) {
-    if (entries.length === 0) return null
-    return (
-        <div className="flex flex-col gap-2">
-            <SubSectionHeader label={label} count={entries.length} />
-            <div className="flex flex-col gap-2">
-                {entries.map(({item, index}) => (
-                    <ItemRow
-                        key={`tool-${index}`}
-                        descriptor={describeTool(item)}
-                        onEdit={() => openEdit("tool", index, item, ITEM_KINDS.tool.editView(item))}
-                        onRemove={() => {
-                            removeItem("tool", index)
-                            closeEditor()
-                        }}
-                        disabled={disabled || ITEM_KINDS.tool.isReadOnly(item)}
-                        status={statusFor?.(item, index)}
-                    />
-                ))}
-            </div>
-        </div>
-    )
-}
-
-/**
- * Connected-app tools grouped by provider. Isolated in its own component so the (paginated) tool
- * catalog only loads when gateway tools actually exist.
- */
-function GatewayGroups({
-    groups,
-    totalCount,
-    entityId,
-    openEdit,
-    removeItem,
-    closeEditor,
+/** The Integrations section body: one row per connected app, no sub-header. */
+export function ToolManagementList({
+    tools,
+    integrationRows,
     disabled,
     onOpenIntegration,
+    onRemoveIntegration,
     statusFor,
-}: {
-    groups: ToolProviderGroup[]
-    totalCount: number
-    entityId: string | null
-    openEdit: ToolManagementListProps["openEdit"]
-    removeItem: ToolManagementListProps["removeItem"]
-    closeEditor: () => void
-    disabled?: boolean
-    onOpenIntegration?: (integrationKey?: string) => void
-    statusFor?: ToolStatusFor
-}) {
-    const orderedGroups = useMemo(
-        () =>
-            [...groups].sort((a, b) =>
-                prettifyProvider(a.key).localeCompare(prettifyProvider(b.key)),
-            ),
-        [groups],
-    )
+}: ToolManagementListProps) {
+    const t = useT(configItemsCatalog, itemDescriptorsCatalog)
+    // On a phone the section is its own screen: rows edge to edge, "Add integration" at the bottom.
+    // The phone section context, not the viewport: -mx-4 undoes the px-4 of that screen.
+    const phone = usePhoneSections() !== null
+    if (integrationRows.length === 0) {
+        if (disabled) return null
+        return <SectionEmpty>{t("entityUi.configItems.noIntegrationsYet")}</SectionEmpty>
+    }
 
     return (
-        <div className="flex flex-col gap-2">
-            <SubSectionHeader label="Connected apps" count={totalCount} />
-            {orderedGroups.map((group) => (
-                <GatewayProviderGroup
-                    key={group.key}
-                    group={group}
-                    entityId={entityId}
-                    openEdit={openEdit}
-                    removeItem={removeItem}
-                    closeEditor={closeEditor}
-                    disabled={disabled}
-                    onOpenIntegration={onOpenIntegration}
+        <div
+            className={
+                phone
+                    ? // 8 px under the header (M08): -mt-1 leaves 8 of the screen's 12 px top padding.
+                      "-mx-4 -mt-1 flex flex-col"
+                    : // One-line rows sit 4 px apart (ROW-04).
+                      "flex flex-col gap-1"
+            }
+        >
+            {integrationRows.map((row) => (
+                <IntegrationListRow
+                    key={`${row.provider}:${row.integration}`}
+                    row={row}
+                    tools={tools}
+                    onOpen={() => onOpenIntegration?.(row)}
+                    onRemove={() => onRemoveIntegration?.(row)}
+                    disabled={disabled || !onOpenIntegration}
                     statusFor={statusFor}
+                    phone={phone}
                 />
             ))}
         </div>
     )
 }
 
-export function ToolManagementList({
-    tools,
-    entityId,
+/** The saved subagents. Stored as `{type: "reference"}` entries; each keeps its array index,
+ *  because edit and remove address it by index. */
+export function selectSubagentTools(
+    tools: unknown[],
+    integrationRows: IntegrationRow[],
+): IndexedTool[] {
+    const claimed = new Set(integrationRows.flatMap(integrationRowIndices))
+    const entries: IndexedTool[] = []
+    tools.forEach((item, index) => {
+        // Legacy harness built-ins are inert: they render nowhere.
+        if (isHarnessBuiltinTool(item) || claimed.has(index)) return
+        if (isReferenceTool(item)) entries.push({item, index})
+    })
+    return entries
+}
+
+export interface SubagentListProps {
+    entries: IndexedTool[]
+    /** Saved references whose workflow is not an agent. Listed and removable, never addable. */
+    nonAgentSlugs?: Set<string>
+    /** Each subagent's icon chrome by slug. Only the caller can reach the icon record. */
+    chromeBySlug?: Map<string, {glyph: ReactNode; className: string; style?: CSSProperties}>
+    /** Each subagent's CURRENT agent name by slug. Only the caller can resolve the artifact. */
+    nameBySlug?: Map<string, string>
+    openEdit: (kind: "tool", index: number, item: unknown) => void
+    removeItem: (kind: "tool", index: number) => void
+    closeEditor: () => void
+    disabled?: boolean
+    statusFor?: ToolStatusFor
+}
+
+/** The Subagents section body: a flat row list, no sub-header. */
+/** Tag a reference whose workflow is not an agent, so it stays visible and removable. */
+function markNonAgent(
+    descriptor: ItemDescriptor,
+    item: unknown,
+    nonAgentSlugs?: Set<string>,
+): ItemDescriptor {
+    if (!nonAgentSlugs?.size) return descriptor
+    const slug = toolReferenceSlug(item)
+    if (!slug || !nonAgentSlugs.has(slug)) return descriptor
+    return {
+        ...descriptor,
+        tags: [...(descriptor.tags ?? []), tNow("entityUi.configItems.notAnAgentTag")],
+    }
+}
+
+/** Stable per-entry keys: the saved reference's own slug, never its array position. A config
+ *  hand-authored to repeat a slug (or to omit one) falls back to position. The two are namespaced
+ *  apart so a slug that reads like a position cannot collide with one. */
+function subagentKeys(entries: IndexedTool[]): string[] {
+    const seen = new Set<string>()
+    return entries.map(({item, index}) => {
+        const slug = toolReferenceSlug(item)
+        if (!slug || seen.has(slug)) return `subagent-index-${index}`
+        seen.add(slug)
+        return `subagent-slug-${slug}`
+    })
+}
+
+export function SubagentList({
+    entries,
+    nonAgentSlugs,
+    chromeBySlug,
+    nameBySlug,
     openEdit,
     removeItem,
     closeEditor,
     disabled,
-    onOpenIntegration,
-    emptyAdd,
     statusFor,
-}: ToolManagementListProps) {
-    // Partition by kind, preserving each tool's original index (edit/remove address the flat array).
-    // Uses only the tool object — no catalog needed here.
-    const {gatewayGroups, gatewayCount, references, definitions, builtins, visibleCount} =
-        useMemo(() => {
-            const references: IndexedTool[] = []
-            const definitions: IndexedTool[] = []
-            const builtins: IndexedTool[] = []
-            const groups = new Map<string, ToolProviderGroup>()
-            tools.forEach((item, index) => {
-                // Legacy harness built-ins are inert: they render nowhere.
-                if (isHarnessBuiltinTool(item)) return
-                const t = (item ?? {}) as Record<string, unknown>
-                if (t.type === "reference") {
-                    references.push({item, index})
-                    return
-                }
-                const gw = parseGatewayTool(item)
-                if (gw) {
-                    let group = groups.get(gw.integration)
-                    if (!group) {
-                        group = {key: gw.integration, items: []}
-                        groups.set(gw.integration, group)
-                    }
-                    group.items.push({item, index})
-                    return
-                }
-                if (!isFunctionTool(item)) {
-                    builtins.push({item, index})
-                    return
-                }
-                definitions.push({item, index})
-            })
-            const gatewayGroups = [...groups.values()]
-            const gatewayCount = gatewayGroups.reduce((n, g) => n + g.items.length, 0)
-            const visibleCount =
-                gatewayCount + references.length + definitions.length + builtins.length
-            return {gatewayGroups, gatewayCount, references, definitions, builtins, visibleCount}
-        }, [tools])
+}: SubagentListProps) {
+    const t = useT(configItemsCatalog, itemDescriptorsCatalog)
+    const keys = subagentKeys(entries)
 
-    // A config carrying only legacy built-in entries renders as empty, so it gets the empty state.
-    if (visibleCount === 0) {
+    if (entries.length === 0) {
         if (disabled) return null
-        return (
-            <span className="text-xs text-[var(--ag-c-97A4B0,#97a4b0)]">
-                {ITEM_KINDS.tool.emptyLabel} — {emptyAdd}
-            </span>
-        )
+        return <SectionEmpty>{t("entityUi.configItems.noSubagentsYet")}</SectionEmpty>
     }
 
     return (
-        <div className="flex flex-col gap-3">
-            {gatewayGroups.length > 0 && (
-                <GatewayGroups
-                    groups={gatewayGroups}
-                    totalCount={gatewayCount}
-                    entityId={entityId}
-                    openEdit={openEdit}
-                    removeItem={removeItem}
-                    closeEditor={closeEditor}
-                    disabled={disabled}
-                    onOpenIntegration={onOpenIntegration}
-                    statusFor={statusFor}
+        <div className="flex flex-col gap-2">
+            {entries.map(({item, index}, position) => (
+                <ItemRow
+                    key={keys[position]}
+                    // A one-line row: the name alone, no description under it.
+                    descriptor={{
+                        ...markNonAgent(
+                            describeSubagent(
+                                item,
+                                chromeBySlug?.get(toolReferenceSlug(item) ?? ""),
+                                nameBySlug?.get(toolReferenceSlug(item) ?? ""),
+                            ),
+                            item,
+                            nonAgentSlugs,
+                        ),
+                        description: undefined,
+                    }}
+                    onEdit={() => openEdit("tool", index, item)}
+                    onRemove={() => {
+                        removeItem("tool", index)
+                        closeEditor()
+                    }}
+                    disabled={disabled || ITEM_KINDS.tool.isReadOnly(item)}
+                    status={statusFor?.(item, index)}
                 />
-            )}
-            <FlatToolSection
-                label="Workflow references"
-                entries={references}
-                openEdit={openEdit}
-                removeItem={removeItem}
-                closeEditor={closeEditor}
-                disabled={disabled}
-                statusFor={statusFor}
-            />
-            <FlatToolSection
-                label="Tool definitions"
-                entries={definitions}
-                openEdit={openEdit}
-                removeItem={removeItem}
-                closeEditor={closeEditor}
-                disabled={disabled}
-                statusFor={statusFor}
-            />
-            <FlatToolSection
-                label="Built-in"
-                entries={builtins}
-                openEdit={openEdit}
-                removeItem={removeItem}
-                closeEditor={closeEditor}
-                disabled={disabled}
-                statusFor={statusFor}
-            />
+            ))}
         </div>
     )
 }

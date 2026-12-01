@@ -19,7 +19,9 @@
  * ```
  */
 
-import {InitialsAvatar} from "@agenta/ui"
+import {timeAgo} from "@agenta/shared/utils"
+import {BylineText, getAvatarColorStyle, getInitials} from "@agenta/ui/components/presentational"
+import {Avatar, AvatarFallback} from "@agenta/ui/ui"
 
 import {useUserDisplayName, useIsCurrentUser} from "./atoms"
 
@@ -71,6 +73,13 @@ export interface UserAuthorLabelProps {
     fallback?: string | null
 
     /**
+     * The time of the last change (`updated_at`, else `created_at`). With it the label reads
+     * "By NAME, TIME", or "By you, TIME" for the current user, whatever `prefix` and
+     * `showPrefix` say.
+     */
+    at?: string | null
+
+    /**
      * Additional CSS class
      */
     className?: string
@@ -91,6 +100,7 @@ export function UserAuthorLabel({
     showYouLabel = false,
     showAvatar = false,
     fallback = null,
+    at,
     className,
 }: UserAuthorLabelProps) {
     const resolvedName = useUserDisplayName(userId ?? undefined)
@@ -98,6 +108,26 @@ export function UserAuthorLabel({
 
     const displayName =
         (resolvedName && resolvedName !== "-" ? resolvedName : undefined) || name || null
+    // The same test BylineText makes, so a date it cannot draw falls back to the plain label.
+    const withTime = Boolean(at && timeAgo(Date.parse(at)))
+
+    if (withTime && (displayName || isCurrentUser)) {
+        return (
+            <span
+                className={`inline-flex items-center gap-1.5 text-ellipsis overflow-hidden ${className ?? ""}`}
+            >
+                {showAvatar && displayName && (
+                    <Avatar
+                        className="size-4 text-caption"
+                        style={getAvatarColorStyle(displayName)}
+                    >
+                        <AvatarFallback>{getInitials(displayName)}</AvatarFallback>
+                    </Avatar>
+                )}
+                <BylineText name={displayName ?? ""} at={at as string} isYou={isCurrentUser} />
+            </span>
+        )
+    }
 
     if (!displayName) {
         if (fallback) {
@@ -112,7 +142,11 @@ export function UserAuthorLabel({
         <span
             className={`inline-flex items-center gap-1.5 text-ellipsis overflow-hidden ${className ?? ""}`}
         >
-            {showAvatar && <InitialsAvatar name={displayName} className="w-4 h-4 text-[9px]" />}
+            {showAvatar && (
+                <Avatar className="size-4 text-caption" style={getAvatarColorStyle(displayName)}>
+                    <AvatarFallback>{getInitials(displayName)}</AvatarFallback>
+                </Avatar>
+            )}
             {showPrefix && prefix && `${prefix} `}
             {label}
         </span>

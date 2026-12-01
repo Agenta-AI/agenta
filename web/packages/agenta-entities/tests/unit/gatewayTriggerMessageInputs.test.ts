@@ -11,7 +11,8 @@ import {describe, expect, it} from "vitest"
 import {
     getScheduleMessage,
     getScheduleMessagePreview,
-    parseInputsFields,
+    misplacedMessageShape,
+    remapMessageShape,
     setScheduleMessage,
 } from "../../src/gatewayTrigger/core/messageInputs"
 
@@ -71,23 +72,6 @@ describe("getScheduleMessage", () => {
     })
 })
 
-describe("parseInputsFields", () => {
-    it("accepts a non-array object", () => {
-        expect(parseInputsFields('{"context":"$"}')).toEqual({value: {context: "$"}})
-    })
-
-    it("treats empty as {}", () => {
-        expect(parseInputsFields("   ")).toEqual({value: {}})
-    })
-
-    it("rejects arrays, primitives, and invalid JSON", () => {
-        expect(parseInputsFields("[]").error).toBeTruthy()
-        expect(parseInputsFields('"hi"').error).toBeTruthy()
-        expect(parseInputsFields("5").error).toBeTruthy()
-        expect(parseInputsFields("{not json").error).toBeTruthy()
-    })
-})
-
 describe("setScheduleMessage", () => {
     it("writes a chat message as a messages array", () => {
         const out = setScheduleMessage("{}", "hello", true, "messages")
@@ -144,5 +128,120 @@ describe("getScheduleMessagePreview", () => {
     it("returns empty string when nothing is present", () => {
         expect(getScheduleMessagePreview({})).toBe("")
         expect(getScheduleMessagePreview(null)).toBe("")
+    })
+})
+
+// The drawers resolve the bound agent asynchronously, so a message can be typed under a
+// placeholder shape ("completion" / "message") and only then learn the agent is chat.
+describe("remapMessageShape", () => {
+    const completion = {isChat: false, primaryKey: "message"}
+    const chat = {isChat: true, primaryKey: "messages"}
+
+    it("moves a completion message into the chat shape", () => {
+        const before = JSON.stringify({message: "summarize this"})
+        const after = JSON.parse(remapMessageShape(before, completion, chat))
+        expect(after).toEqual({messages: [{role: "user", content: "summarize this"}]})
+    })
+
+    it("moves a chat message into the completion shape", () => {
+        const before = JSON.stringify({messages: [{role: "user", content: "summarize this"}]})
+        const after = JSON.parse(
+            remapMessageShape(before, chat, {isChat: false, primaryKey: "query"}),
+        )
+        expect(after).toEqual({query: "summarize this"})
+    })
+
+    it("renames between two completion inputs", () => {
+        const before = JSON.stringify({message: "hello"})
+        const after = JSON.parse(
+            remapMessageShape(before, completion, {isChat: false, primaryKey: "query"}),
+        )
+        expect(after).toEqual({query: "hello"})
+    })
+
+    // The whole point of the helper: never leave the message under both keys.
+    it("drops the old shape's key rather than writing both", () => {
+        const after = JSON.parse(
+            remapMessageShape(JSON.stringify({message: "x"}), completion, chat),
+        )
+        expect(after).not.toHaveProperty("message")
+    })
+
+    it("preserves sibling keys", () => {
+        const before = JSON.stringify({message: "x", event: "$.event.attributes"})
+        const after = JSON.parse(remapMessageShape(before, completion, chat))
+        expect(after.event).toBe("$.event.attributes")
+        expect(after.messages).toEqual([{role: "user", content: "x"}])
+    })
+
+    // A mapping the composer can't read has nothing safe to move — leave it exactly as it was.
+    it("returns unreadable mappings untouched", () => {
+        const richer = JSON.stringify({context: "$"})
+        expect(remapMessageShape(richer, completion, chat)).toBe(richer)
+        expect(remapMessageShape("", completion, chat)).toBe("")
+        expect(remapMessageShape("not json", completion, chat)).toBe("not json")
+    })
+
+    it("is a no-op in value when the shape did not actually change", () => {
+        const before = JSON.stringify({message: "x"})
+        expect(JSON.parse(remapMessageShape(before, completion, completion))).toEqual({
+            message: "x",
+        })
+    })
+})
+
+// #7936: a schedule saved before the agent's revision loaded stores its message under the
+// fallback "message" key, which a chat agent never reads.
+describe("misplacedMessageShape", () => {
+    const chat = {isChat: true, primaryKey: "messages"}
+    const fallback = {isChat: false, primaryKey: "message"}
+
+    it("finds a message under the fallback key for a chat agent", () => {
+        const json = JSON.stringify({message: "post the digest"})
+        expect(misplacedMessageShape(json, chat, ["messages"], getScheduleMessage)).toEqual(
+            fallback,
+        )
+    })
+
+    it("finds it for a completion agent whose string input has another name", () => {
+        const json = JSON.stringify({message: "summarize"})
+        const shape = {isChat: false, primaryKey: "query"}
+        expect(misplacedMessageShape(json, shape, ["query"], getScheduleMessage)).toEqual(fallback)
+    })
+
+    it("leaves a message the agent already reads", () => {
+        const json = JSON.stringify({messages: [{role: "user", content: "hi"}]})
+        expect(misplacedMessageShape(json, chat, ["messages"], getScheduleMessage)).toBeNull()
+    })
+
+    it("leaves the fallback key when the agent takes it", () => {
+        const json = JSON.stringify({message: "hi"})
+        const shape = {isChat: false, primaryKey: "query"}
+        expect(
+            misplacedMessageShape(json, shape, ["query", "message"], getScheduleMessage),
+        ).toBeNull()
+    })
+
+    it("keeps a value the agent's own key already holds, even one the composer cannot read", () => {
+        const json = JSON.stringify({
+            message: "old",
+            messages: [
+                {role: "user", content: "a"},
+                {role: "user", content: "b"},
+            ],
+        })
+        expect(misplacedMessageShape(json, chat, ["messages"], getScheduleMessage)).toBeNull()
+    })
+
+    it("has nothing to move in an empty mapping", () => {
+        expect(misplacedMessageShape("{}", chat, ["messages"], getScheduleMessage)).toBeNull()
+    })
+
+    it("moves into the chat shape with remapMessageShape", () => {
+        const json = JSON.stringify({message: "post the digest"})
+        const from = misplacedMessageShape(json, chat, ["messages"], getScheduleMessage)
+        expect(JSON.parse(remapMessageShape(json, from!, chat))).toEqual({
+            messages: [{role: "user", content: "post the digest"}],
+        })
     })
 })

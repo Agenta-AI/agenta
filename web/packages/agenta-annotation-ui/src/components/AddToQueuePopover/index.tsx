@@ -1,12 +1,19 @@
 import {useCallback, useMemo, useState} from "react"
 
 import {
+    createQueueDrawerOpenAtom,
+    createQueueDrawerDefaultKindAtom,
+    createQueueDrawerSelectionAtom,
+} from "@agenta/annotation"
+import {
     simpleQueueMolecule,
     simpleQueuePaginatedStore,
     simpleQueuesListDataAtom,
     simpleQueuesListQueryAtom,
     type SimpleQueue,
 } from "@agenta/entities/simpleQueue"
+import {useT} from "@agenta/i18n"
+import queuesCatalog from "@agenta/i18n/catalogs/annotation.queues"
 import {dayjs} from "@agenta/shared/utils"
 import "dayjs/plugin/relativeTime"
 import {message} from "@agenta/ui/app-message"
@@ -15,11 +22,6 @@ import {Button, Divider, Input, Popover, Skeleton, Typography} from "antd"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {useAnnotationNavigationSafe} from "../../context"
-import {
-    createQueueDrawerOpenAtom,
-    createQueueDrawerDefaultKindAtom,
-    createQueueDrawerSelectionAtom,
-} from "../../state/atoms"
 import CreateQueueDrawer from "../CreateQueueDrawer"
 
 const ANNOTATION_QUEUE_TABLE_PARAMS = {
@@ -72,6 +74,7 @@ const QueueListContent = ({
     onItemsAdded?: () => void
     onQueueSelected?: (queue: SimpleQueue) => void
 }) => {
+    const t = useT(queuesCatalog)
     const navigation = useAnnotationNavigationSafe()
     const navigateToQueue = navigation?.navigateToQueue
     const listQueues = useAtomValue(simpleQueuesListDataAtom)
@@ -124,18 +127,22 @@ const QueueListContent = ({
 
                 if (result) {
                     const count = itemIds.length
-                    const entityLabel = `${itemType === "traces" ? "trace" : "test case"}${count > 1 ? "s" : ""}`
-                    const queueName = queue.name || "Untitled"
+                    const queueName = queue.name || t("annotation.queues.untitled")
                     const projectURL =
                         window.location.pathname.match(/^(\/w\/[^/]+\/p\/[^/]+)/)?.[1]
                     message.success({
-                        content: `Added ${count} ${entityLabel} to "${queueName}".`,
+                        content: t(
+                            itemType === "traces"
+                                ? "annotation.queues.addedTraces"
+                                : "annotation.queues.addedTestCases",
+                            {count, queue: queueName},
+                        ),
                         onNavigate: navigateToQueue ? () => navigateToQueue(queue.id) : undefined,
                         url:
                             !navigateToQueue && projectURL
                                 ? `${projectURL}/annotations/${queue.id}`
                                 : undefined,
-                        linkText: "View queue",
+                        linkText: t("annotation.queues.viewQueue"),
                         duration: 5,
                     })
                     onItemsAdded?.()
@@ -182,7 +189,7 @@ const QueueListContent = ({
             <div className="flex flex-col gap-2 px-3">
                 <div className="flex items-center justify-between">
                     <Typography.Text className="font-medium">
-                        Select annotation queue
+                        {t("annotation.queues.selectQueue")}
                     </Typography.Text>
                     <Button
                         type="primary"
@@ -190,12 +197,12 @@ const QueueListContent = ({
                         icon={<Plus size={14} />}
                         onClick={handleNewQueue}
                     >
-                        New
+                        {t("annotation.queues.new")}
                     </Button>
                 </div>
 
                 <Input
-                    placeholder="Search queues..."
+                    placeholder={t("annotation.queues.searchQueues")}
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     allowClear
@@ -205,7 +212,7 @@ const QueueListContent = ({
 
             <Divider className="!my-0" />
             {/* Queue list */}
-            <div className="max-h-[360px] overflow-y-auto">
+            <div className="max-h-90 overflow-y-auto">
                 {isLoading ? (
                     <div className="flex flex-col gap-3 px-4 py-2">
                         {Array.from({length: 4}).map((_, i) => (
@@ -214,10 +221,12 @@ const QueueListContent = ({
                     </div>
                 ) : filteredQueues.length === 0 ? (
                     <div className="py-8 text-center">
-                        <Typography.Text type="secondary" className="text-xs">
+                        <Typography.Text type="secondary" className="text-label font-normal">
                             {search.trim()
-                                ? "No matching queues"
-                                : `No ${itemType === "traces" ? "trace" : "test case"} queues`}
+                                ? t("annotation.queues.noMatchingQueues")
+                                : itemType === "traces"
+                                  ? t("annotation.queues.noTraceQueues")
+                                  : t("annotation.queues.noTestCaseQueues")}
                         </Typography.Text>
                     </div>
                 ) : (
@@ -226,7 +235,7 @@ const QueueListContent = ({
                             key={queue.id}
                             type="button"
                             disabled={submittingId !== null}
-                            className="w-full flex items-start gap-3 px-3 py-2 text-left bg-transparent border-0 cursor-pointer hover:bg-gray-50 disabled:opacity-50 disabled:cursor-wait"
+                            className="w-full flex items-start gap-3 px-3 py-2 text-left bg-transparent border-0 cursor-pointer hover:bg-accent focus-ring disabled:opacity-50 disabled:cursor-wait"
                             onClick={(event) => {
                                 event.stopPropagation()
                                 void handleSelect(queue)
@@ -237,11 +246,14 @@ const QueueListContent = ({
                                     className="truncate"
                                     strong={submittingId === queue.id}
                                 >
-                                    {queue.name || "Untitled"}
+                                    {queue.name || t("annotation.queues.untitled")}
                                 </Typography.Text>
-                                <Typography.Text type="secondary" className="text-[10px]">
-                                    Updated{" "}
-                                    {queue.updated_at ? dayjs(queue.updated_at)?.fromNow() : "—"}
+                                <Typography.Text type="secondary" className="text-meta">
+                                    {t("annotation.queues.updated", {
+                                        when: queue.updated_at
+                                            ? dayjs(queue.updated_at)?.fromNow()
+                                            : "—",
+                                    })}
                                 </Typography.Text>
                             </div>
                         </button>
@@ -302,6 +314,21 @@ const AddToQueuePopover = ({
                 ) : null
             }
             styles={{container: {padding: 0}}}
+            // The trace drawer is a Radix Sheet (modal): it sets pointer-events: none on
+            // <body> and re-enables it only on its own content. This antd Popover portals
+            // to a separate spot in <body> Radix doesn't know about, so it inherits the
+            // block — visually on top, but fully unclickable. Force it back on.
+            rootClassName="!pointer-events-auto"
+            // Radix's focus trap (from the same Sheet/Dialog) also redirects focus back
+            // inside itself whenever something outside its DOM subtree gets focused — the
+            // search input would never keep focus while portaled to <body>. Render the
+            // popup as a descendant of the enclosing Sheet/Dialog content instead, so Radix
+            // recognizes it as "inside" and leaves it alone.
+            getPopupContainer={(triggerNode) =>
+                (triggerNode.closest(
+                    '[data-slot="sheet-content"], [data-slot="dialog-content"]',
+                ) as HTMLElement | null) ?? document.body
+            }
         >
             <span
                 role="button"

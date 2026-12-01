@@ -1,9 +1,16 @@
-"""The static workflow catalogue: code-defined, read-only static workflows.
+"""The static workflow catalogue: code-defined static workflows.
 
 Agenta ships its own managed workflows to every project without per-project seeding or a
-migration. They are served from
-this catalogue under a reserved ``__ag__*`` slug namespace, never the database, and carry
-``flags.is_static=True`` (slug-derived) so clients and the frontend treat them as read-only.
+migration. Their code version is served from this catalogue under a reserved ``__ag__*`` slug
+namespace, never the database, and they carry
+``flags.is_static=True`` (slug-derived) so clients and the frontend recognize them. A client
+changes only the editable fields of an entry that lists them (below); every other part is
+read-only.
+
+An entry may list ``editable`` paths. A project may commit those fields for itself; the server
+stores them in the project's workflow tables under the entry's fixed ids, and every read puts
+them on top of the code version. Everything else in the entry stays code-defined. For such an
+entry a version is the project's commit, as for any agent, not a catalogue version.
 
 The catalogue is the concrete :class:`StaticWorkflowProvider`. It holds, per reserved slug, a
 ``latest`` version pointer and a map of immutable versions. An artifact-level lookup (no version)
@@ -11,7 +18,8 @@ resolves to ``latest``; a revision-level lookup with a version pins that immutab
 an entry (or adding a ``vN+1``) ships with the release and updates every project at once.
 
 Trust comes from the platform authoring the content in code: the reserved namespace guarantees a
-user cannot author or shadow it, and resolution never falls through to Postgres.
+user cannot author or shadow it, and the code version never comes from Postgres. Only the
+values of an entry's editable fields are read from the project's tables.
 """
 
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
@@ -20,20 +28,27 @@ from uuid import UUID, uuid5, NAMESPACE_DNS
 from agenta.sdk.agents.adapters.agenta_builtins import (
     BUILD_AN_AGENT_SKILL,
     BUILD_AN_AGENT_SLUG,
+    CREATE_TEMPLATE_SKILL,
+    CREATE_TEMPLATE_SLUG,
     GETTING_STARTED_WITH_AGENTA_SKILL,
     GETTING_STARTED_WITH_AGENTA_SLUG,
 )
 from agenta.sdk.agents.platform.workflow import (
     REQUEST_CONNECTION_TOOL_NAME,
     REQUEST_CONNECTION_WORKFLOW_SLUG,
+    REQUEST_SECRET_TOOL_NAME,
+    REQUEST_SECRET_WORKFLOW_SLUG,
 )
+from agenta.sdk.agents.platform.op_catalog import PLATFORM_OPS
 from agenta.sdk.agents.skills.models import SkillTemplate
+from agenta.sdk.agents.tools import AGENTA_TOOLS
 from agenta.sdk.engines.running.utils import (
     AGENTA_BUILTIN_SKILL_URI,
     infer_flags_from_data,
     normalize_snippet_data,
 )
 
+from oss.src.core.apps.assembly import AGENTA_APPS_SKILL, AGENTA_APPS_SLUG
 from oss.src.core.workflows.build_kit import (
     AGENTA_BUILTIN_AGENT_URI,
     BUILD_KIT_WORKFLOW_DESCRIPTION,
@@ -42,6 +57,11 @@ from oss.src.core.workflows.build_kit import (
     REQUEST_CONNECTION_WORKFLOW_NAME,
     REQUEST_INPUT_WORKFLOW_SLUG,
     build_agent_template_overlay,
+    build_kit_op_access,
+)
+from oss.src.core.workflows.builder_agent import (
+    BUILDER_AGENT_SLUG,
+    builder_agent_revision,
 )
 from oss.src.core.workflows.dtos import (
     WorkflowRevision,
@@ -114,7 +134,7 @@ def _skill_revision(skill_template: SkillTemplate) -> WorkflowRevision:
 def _client_tool_revision() -> WorkflowRevision:
     return WorkflowRevision(
         name=REQUEST_CONNECTION_WORKFLOW_NAME,
-        description="Ask the user to connect an external account.",
+        description="Ask the user to connect an external account or a gateway target.",
         data=WorkflowRevisionData(
             uri="client:tool:request_connection:v0",
             parameters={
@@ -124,25 +144,58 @@ def _client_tool_revision() -> WorkflowRevision:
                 "tool": {
                     "type": "client",
                     "name": REQUEST_CONNECTION_TOOL_NAME,
-                    "description": "Request a connection from the user.",
+                    "description": (
+                        "Request a connection from the user: either an external integration "
+                        "('integration') or a gateway target ('target') that a model or MCP "
+                        "call was refused for because it is not registered yet. Provide "
+                        "exactly one of 'integration' or 'target'."
+                    ),
                     "input_schema": {
                         "type": "object",
                         "properties": {
                             "integration": {
                                 "type": "string",
-                                "description": "The external integration key the user should connect, for example 'slack' or 'github'.",
+                                "description": "The external integration key the user should connect, for example 'slack' or 'github'. Omit when connecting a gateway target instead (use 'target').",
+                            },
+                            "target": {
+                                "type": "object",
+                                "description": (
+                                    "A gateway target to connect instead of an external "
+                                    "integration: a model provider on the LLM plane, or a "
+                                    "server on the MCP plane. Use this after a model or tool "
+                                    "call was refused for an unregistered target. Omit when "
+                                    "connecting an external integration (use 'integration')."
+                                ),
+                                "properties": {
+                                    "plane": {
+                                        "type": "string",
+                                        "enum": ["llm", "mcp"],
+                                        "description": "Which gateway the target lives on.",
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "description": "The provider name (LLM plane, e.g. 'openai') or server slug (MCP plane, e.g. 'acme-notion') to connect.",
+                                    },
+                                },
+                                "required": ["plane", "name"],
+                                "additionalProperties": False,
                             },
                             "slug": {
                                 "type": "string",
-                                "description": "Optional stable connection slug to create or reuse. Defaults to the integration key.",
+                                "description": "Optional stable connection slug to create or reuse. Defaults to the integration key. Ignored for a gateway target.",
                             },
                             "mode": {
                                 "type": "string",
                                 "enum": ["oauth", "api_key"],
-                                "description": "Connection flow to request. Defaults to 'oauth'.",
+                                "description": "Connection flow to request. Defaults to 'oauth'. Ignored for a gateway target.",
                             },
                         },
-                        "required": ["integration"],
+                        "required": [],
+                        # "Exactly one of integration or target" lives in the descriptions, not in
+                        # a root-level oneOf. OpenAI rejects any tool whose parameter root carries
+                        # oneOf/anyOf/allOf/enum/const/not (`invalid_function_parameters`), and
+                        # xAI reads a root-level union branch as the root itself. Either refusal
+                        # fails every turn, because the build kit declares this tool on all of them.
                         "additionalProperties": False,
                     },
                     "render": {"kind": "connect"},
@@ -152,7 +205,74 @@ def _client_tool_revision() -> WorkflowRevision:
     )
 
 
+def request_connection_tool() -> Dict[str, Any]:
+    """The `request_connection` client tool entry, for an agent that lists it inline."""
+    return _client_tool_revision().data.parameters["tool"]
+
+
+def _request_secret_revision() -> WorkflowRevision:
+    return WorkflowRevision(
+        name="Request secret",
+        description="Ask the user to configure a custom secret for this agent.",
+        data=WorkflowRevisionData(
+            uri="client:tool:request_secret:v0",
+            parameters={
+                "tool": {
+                    "type": "client",
+                    "name": REQUEST_SECRET_TOOL_NAME,
+                    "description": (
+                        "Pause the run and ask the user to configure a custom secret. "
+                        "Call this tool when a credential the operation needs is not "
+                        "available, and let the user set it up here instead of asking "
+                        "for the value. Never ask the user to paste a credential into "
+                        "chat, and never inspect or print the value of a configured "
+                        "credential. Choose `name` and `env_var` yourself: the user can "
+                        "change both in the setup, so do not ask for them first. If a "
+                        "service refuses a saved value (expired, revoked, or wrong), call "
+                        "this tool with the same `env_var` and `rejected: true` so the user "
+                        "can enter a new value. If the "
+                        "user cancels the setup, stop the affected "
+                        "operation and do not ask for that secret again unless the user "
+                        "asks to retry."
+                    ),
+                    "input_schema": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "description": "Readable credential name.",
+                            },
+                            "env_var": {
+                                "type": "string",
+                                "description": "Suggested environment variable name.",
+                            },
+                            "reason": {
+                                "type": "string",
+                                "description": "Why the credential is required.",
+                            },
+                            "rejected": {
+                                "type": "boolean",
+                                "description": (
+                                    "True when a service refused the saved value."
+                                ),
+                            },
+                        },
+                        "required": ["name", "env_var", "reason"],
+                        "additionalProperties": False,
+                    },
+                    "render": {"kind": "secret"},
+                }
+            },
+        ),
+    )
+
+
 REQUEST_INPUT_TOOL_NAME = "request_input"
+
+
+def request_input_tool() -> Dict[str, Any]:
+    """The `request_input` client tool entry, for an agent that lists it inline."""
+    return _request_input_revision().data.parameters["tool"]
 
 
 def _request_input_revision() -> WorkflowRevision:
@@ -175,9 +295,8 @@ def _request_input_revision() -> WorkflowRevision:
                     "description": (
                         "Pause the run and ask the user for typed input via an inline form. "
                         "Use this instead of guessing values the user must confirm — for "
-                        "example, when wiring a provider tool, ask WHICH actions to enable "
-                        "(enum from discover_tools results) or collect non-secret settings "
-                        "(subdomain, workspace) before request_connection; or collect schedule "
+                        "example, collect a non-secret setting before request_connection (an "
+                        "account subdomain, which workspace to use); or collect schedule "
                         "details (frequency, time of day, timezone) before create_schedule. "
                         "`requestedSchema` must be a FLAT JSON object schema: top-level "
                         "string/number/integer/boolean properties (enum, format, title and "
@@ -199,7 +318,10 @@ def _request_input_revision() -> WorkflowRevision:
                         'expression). For a form with SEVERAL questions, set "x-ag-stepper": true on '
                         "requestedSchema to present one question at a time with a final "
                         "review step. NEVER request secrets "
-                        "(passwords, API keys, tokens); use request_connection for credentials. "
+                        "(passwords, API keys, tokens), and never ask about one through a form "
+                        "(its name, env var, or purpose). For a connected account use "
+                        "request_connection; for a custom secret use request_secret when a "
+                        "custom secret is needed and the tool is available. "
                         "The result is {action: 'accept'|'decline'|'cancel', content?}: on "
                         "accept, `content` holds the user's values; respect a decline or "
                         "cancel — do not re-ask."
@@ -212,7 +334,11 @@ def _request_input_revision() -> WorkflowRevision:
                                 "description": "What you need and why, in one or two sentences shown above the form.",
                             },
                             "requestedSchema": {
-                                "type": "object",
+                                # Some models send the object as a JSON string. The harness
+                                # checks this schema before the call reaches the chat, so it
+                                # admits a string; the chat parses it and refuses a string that
+                                # is not a JSON object.
+                                "type": ["object", "string"],
                                 "description": "Flat JSON Schema (type 'object', primitive top-level properties only) describing the fields to collect.",
                             },
                         },
@@ -232,7 +358,31 @@ def _build_kit_revision() -> WorkflowRevision:
         description=BUILD_KIT_WORKFLOW_DESCRIPTION,
         data=WorkflowRevisionData(
             uri=AGENTA_BUILTIN_AGENT_URI,
-            parameters={"agent": build_agent_template_overlay()},
+            parameters={
+                "agent": build_agent_template_overlay(),
+                "op_access": build_kit_op_access(),
+            },
+        ),
+    )
+
+
+# The Agenta tools the settings UI lists, with each tool's read-only flag. The tools themselves
+# and the defaults live in the SDK and in each agent's saved `agenta_tools` entry.
+AGENTA_TOOLS_WORKFLOW_SLUG = "__ag__agenta_tools"
+
+
+def _agenta_tools_revision() -> WorkflowRevision:
+    return WorkflowRevision(
+        name="Agenta tools",
+        description="The Agenta tools an agent can turn on for every run.",
+        data=WorkflowRevisionData(
+            uri=AGENTA_BUILTIN_AGENT_URI,
+            parameters={
+                "op_access": {
+                    op: "read" if PLATFORM_OPS[op].read_only else "write"
+                    for op in AGENTA_TOOLS
+                }
+            },
         ),
     )
 
@@ -254,6 +404,12 @@ _STATIC_WORKFLOWS: Dict[str, Dict[str, Any]] = {
         "versions": {
             "v1": _client_tool_revision(),
         },
+    },
+    REQUEST_SECRET_WORKFLOW_SLUG: {
+        "kind": "tool",
+        "embeddable": True,
+        "latest": "v1",
+        "versions": {"v1": _request_secret_revision()},
     },
     REQUEST_INPUT_WORKFLOW_SLUG: {
         "kind": "tool",
@@ -279,6 +435,38 @@ _STATIC_WORKFLOWS: Dict[str, Dict[str, Any]] = {
             "v1": _build_kit_revision,
         },
     },
+    AGENTA_TOOLS_WORKFLOW_SLUG: {
+        "kind": "agent_config",
+        "embeddable": False,
+        "latest": "v1",
+        "versions": {"v1": _agenta_tools_revision},
+    },
+    BUILDER_AGENT_SLUG: {
+        "kind": "agent",
+        "embeddable": False,
+        # The fields a project may commit for itself; the rest stays in code. Paths start at
+        # the root of revision `data`. Not `harness.permissions`: those rules decide which
+        # builder tools may run.
+        "editable": ["parameters.agent.llm", "parameters.agent.harness.kind"],
+        "latest": "v1",
+        "versions": {"v1": builder_agent_revision},
+    },
+    AGENTA_APPS_SLUG: {
+        "kind": "skill",
+        "embeddable": True,
+        "latest": "v1",
+        "versions": {
+            "v1": _skill_revision(AGENTA_APPS_SKILL),
+        },
+    },
+    CREATE_TEMPLATE_SLUG: {
+        "kind": "skill",
+        "embeddable": True,
+        "latest": "v1",
+        "versions": {
+            "v1": _skill_revision(CREATE_TEMPLATE_SKILL),
+        },
+    },
 }
 
 
@@ -291,6 +479,16 @@ def _artifact_uuid(*, slug: str) -> UUID:
     return uuid5(_STATIC_NAMESPACE_UUID, f"artifact:{slug}")
 
 
+# The builder's artifact id: what the `run_agent_id` claim of a builder run holds.
+BUILDER_AGENT_ID = _artifact_uuid(slug=BUILDER_AGENT_SLUG)
+
+
+def is_builder_agent(agent_id: Optional[UUID]) -> bool:
+    """The one predicate that names the builder, read from its reserved static catalog
+    identity. The session tools give it a wider scope than any other agent."""
+    return agent_id is not None and agent_id == BUILDER_AGENT_ID
+
+
 def _variant_uuid(*, slug: str) -> UUID:
     return uuid5(_STATIC_NAMESPACE_UUID, f"variant:{slug}")
 
@@ -301,7 +499,8 @@ def _revision_uuid(*, slug: str, version: str) -> UUID:
 
 
 class StaticWorkflowCatalog(StaticWorkflowProvider):
-    """Code-defined, read-only catalogue of static workflows keyed by reserved slug."""
+    """Code-defined catalogue of static workflows keyed by reserved slug. An entry is
+    read-only unless it lists ``editable`` paths."""
 
     def __init__(
         self,
@@ -344,6 +543,7 @@ class StaticWorkflowCatalog(StaticWorkflowProvider):
                     f"Static workflow {slug!r} latest version {latest!r} is not in versions "
                     f"{sorted(versions)}."
                 )
+            self._validate_editable(slug=slug, editable=entry.get("editable"))
             for version, revision in versions.items():
                 if callable(revision):
                     continue
@@ -356,6 +556,48 @@ class StaticWorkflowCatalog(StaticWorkflowProvider):
                         f"Static workflow {slug!r} version {version!r} must be a "
                         f"WorkflowRevision with data.uri."
                     )
+
+    @staticmethod
+    def _validate_editable(*, slug: str, editable: Any) -> None:
+        """An ``editable`` list holds distinct dotted paths under ``parameters``, and no path
+        sits inside another (a commit could then write one through the other)."""
+        if editable is None:
+            return
+        if not isinstance(editable, list) or not editable:
+            raise ValueError(
+                f"Static workflow {slug!r} editable must be a non-empty list of paths."
+            )
+        paths = []
+        for path in editable:
+            segments = path.split(".") if isinstance(path, str) else []
+            if len(segments) < 2 or segments[0] != "parameters" or not all(segments):
+                raise ValueError(
+                    f"Static workflow {slug!r} editable path {path!r} must be a dotted "
+                    "path under 'parameters'."
+                )
+            paths.append(tuple(segments))
+        for path in paths:
+            for other in paths:
+                if path != other and other[: len(path)] == path:
+                    raise ValueError(
+                        f"Static workflow {slug!r} editable path {'.'.join(other)!r} "
+                        f"sits inside {'.'.join(path)!r}."
+                    )
+        if len(set(paths)) != len(paths):
+            raise ValueError(f"Static workflow {slug!r} editable paths repeat.")
+
+    def editable_paths(
+        self,
+        *,
+        id: Optional[UUID] = None,
+        slug: Optional[str] = None,
+    ) -> List[str]:
+        resolved_slug = slug
+        if id is not None:
+            match = self._index_by_id.get(id)
+            resolved_slug = match[0] if match is not None else None
+        entry = self._catalog.get(resolved_slug) if resolved_slug else None
+        return list((entry or {}).get("editable") or [])
 
     def list_slugs(self) -> List[str]:
         """Every reserved slug in the catalogue, in declaration order.
@@ -475,5 +717,11 @@ class StaticWorkflowCatalog(StaticWorkflowProvider):
                 "workflow_id": _artifact_uuid(slug=slug),
                 "workflow_slug": slug,
                 "workflow_variant_id": _variant_uuid(slug=slug),
+                # `model_copy` skips the alias sync of `model_post_init`. The generic names
+                # are what a run's resolved references are built from, and a static agent's
+                # tools bind its artifact id from them.
+                "artifact_id": _artifact_uuid(slug=slug),
+                "artifact_slug": slug,
+                "variant_id": _variant_uuid(slug=slug),
             }
         )

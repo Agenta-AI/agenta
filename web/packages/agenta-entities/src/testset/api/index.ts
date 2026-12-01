@@ -14,11 +14,15 @@ export {
     fetchRevisionsBatch,
     // Testset
     fetchTestsetsList,
+    queryTestsetsPage,
     fetchTestsetsBatch,
     fetchTestsetDetail,
     // Variant
     fetchVariantDetail,
 } from "./api"
+
+// Its own module, so a bundle that never calls it does not carry it.
+export {fetchRevisionColumnKeys} from "./columnKeys"
 
 // Mutation API functions
 export {
@@ -34,13 +38,14 @@ export {
     archiveRevision,
     // File upload
     uploadTestsetFile,
-    uploadRevisionFile,
+    uploadTestsetRevisionFile,
+    // Evaluation runs that use a Testset
+    fetchEvaluationRunIdsUsingTestsets,
     // File download
     downloadTestset,
     downloadRevision,
     // Simple API
     fetchSimpleTestset,
-    queryPreviewTestsets,
     // Types
     type ExportFileType,
 } from "./mutations"

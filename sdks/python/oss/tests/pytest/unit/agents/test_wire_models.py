@@ -24,8 +24,10 @@ from __future__ import annotations
 
 import jsonschema
 import pytest
+from pydantic import ValidationError
 
 from agenta.sdk.agents.wire_models import (
+    WireMcpServer,
     WireRunRequest,
     WireRunResult,
     run_contract_schemas,
@@ -34,7 +36,6 @@ from agenta.sdk.utils.types import CATALOG_TYPES
 
 from .test_wire_contract import (
     KNOWN_REQUEST_KEYS,
-    _agenta_payload,
     _claude_payload,
     _pi_payload,
 )
@@ -111,7 +112,7 @@ def test_goldens_validate_against_the_exported_schema(golden, golden_name, ag_ty
 def test_request_to_wire_output_validates_against_the_schema():
     # The producer and the schema agree: the dict `request_to_wire` builds for each harness
     # validates against the exported request schema and round-trips through the wire model.
-    for payload in (_pi_payload(), _claude_payload(), _agenta_payload()):
+    for payload in (_pi_payload(), _claude_payload()):
         jsonschema.validate(payload, CATALOG_TYPES["run_request"])
         WireRunRequest.model_validate(payload)
 
@@ -121,3 +122,46 @@ def test_minimal_result_validates():
     payload = {"ok": True}
     jsonschema.validate(payload, CATALOG_TYPES["run_result"])
     assert WireRunResult.model_validate(payload).ok is True
+
+
+def test_mcp_wire_schema_separates_public_headers_and_credentials():
+    # Public headers and secret header credentials stay separate by protocol role inside the
+    # server's `connection` object.
+    server = WireMcpServer.model_validate(
+        {
+            "name": "linear",
+            "connection": {
+                "type": "http",
+                "url": "https://mcp.linear.app/sse",
+                "headers": {"X-Client": "agenta"},
+                "credentials": [
+                    {
+                        "binding": {"kind": "header", "name": "Authorization"},
+                        "value": "secret-marker",
+                        "usage": "opaque_http",
+                    }
+                ],
+            },
+            "policy": {"tools": {"mode": "all"}},
+        }
+    )
+    assert server.connection.credentials
+    assert server.connection.credentials[0].binding.name == "Authorization"
+    # The retired flat stdio shape (mixed secret env) is not part of the schema anymore.
+    with pytest.raises(ValidationError):
+        WireMcpServer.model_validate(
+            {"name": "legacy", "transport": "stdio", "env": {"TOKEN": "secret"}}
+        )
+
+
+def test_session_turn_id_rides_as_its_own_wire_key():
+    request = WireRunRequest.model_validate(
+        {"turnId": "resume-1", "sessionTurnId": "turn-start"}
+    )
+    assert request.turn_id == "resume-1"
+    assert request.session_turn_id == "turn-start"
+    dumped = request.model_dump(by_alias=True, exclude_none=True)
+    assert dumped["sessionTurnId"] == "turn-start"
+
+    without = WireRunRequest.model_validate({"turnId": "turn-1"})
+    assert "sessionTurnId" not in without.model_dump(by_alias=True, exclude_none=True)

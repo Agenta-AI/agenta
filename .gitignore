@@ -43,10 +43,6 @@ examples/**/docker.tar.gz
 examples/**/Dockerfile
 
 # web/
-web/src/ee/**
-web/src/pages/apps/index.tsx
-web/src/pages/auth/[[...path]].tsx
-web/src/pages/auth/[[...path]].tsx
 .nextjs_cache/
 
 # sdks/
@@ -54,13 +50,9 @@ sdks/python/tests/test_sdk_locally/config.toml
 sdks/python/agenta/client/fern
 sdks/python/agenta/templates/main.py
 sdks/python/agenta/templates/agenta.py
-web/ee/public/__env.js
-web/oss/public/__env.js
 
 web/tests/results
 web/tests/reports
-web/oss/tests/results
-web/ee/tests/results
 api/oss/tests/results/
 api/ee/tests/results/
 sdks/python/oss/tests/results/
@@ -68,12 +60,22 @@ sdks/python/ee/tests/results/
 services/oss/tests/results/
 services/ee/tests/results/
 services/runner/tests/results/
+clients/python/tests/results/
 .*
 !**/.gitkeep
 !.github/
 !.github/**
 !.husky/
 !.husky/**
+!.coderabbit.yaml
+!.gitattributes
+!web/packages/agenta-i18n/locales/.meta/
+!web/packages/agenta-i18n/locales/.meta/**
+
+# QA gate run outputs: machine artifacts with per-run probe tokens that trip secret
+# scanners (and once rode a blanket commit onto a public branch). Never tracked.
+.agents/skills/agent-release-gate/qa-gate-runs/
+.agents/skills/agent-release-gate/resources/qa-gate-runs/
 !.dockerignore
 !api/.dockerignore
 !services/.dockerignore
@@ -89,6 +91,7 @@ services/runner/tests/results/
 !.agents/skills/agent-release-gate/
 !.agents/skills/agenta-package-practices/
 !.agents/skills/create-changelog-announcement/
+!.agents/skills/gitbutler-stacks/
 !.agents/skills/implement-feature/
 !.agents/skills/plan-feature/
 !.agents/skills/style-editing/
@@ -99,7 +102,21 @@ services/runner/tests/results/
 !.agents/skills/write-issue/
 !.agents/skills/write-pr-description/
 !.agents/skills/write-social-announcement/
+!.agents/skills/write-whats-new/
 !.agents/skills/write-template-playbooks/
+!.agents/skills/update-public-surfaces/
+!.agents/skills/mobile-app-structure/
+!.agents/skills/mobile-shadcn-conventions/
+!.agents/skills/design-interfaces/
+!.agents/skills/keep-docs-in-sync/
+!.agents/skills/naming-and-resources/
+!.agents/skills/plain-writing/
+!.agents/skills/prepare-pr-review/
+!.agents/skills/review-correctness/
+!.agents/skills/review-naming/
+!.agents/skills/review-simplify/
+!.agents/skills/review-slop/
+!.agents/skills/test-design/
 !.claude/
 .claude/*
 !.claude/skills/
@@ -113,17 +130,32 @@ services/runner/tests/results/
 !.claude/skills/style-editing
 !.claude/skills/sync-model-catalog
 !.claude/skills/update-api-docs
+!.claude/skills/write-whats-new
 !.claude/skills/update-llm-model-list
 !.claude/skills/write-docs
 !.claude/skills/write-issue
 !.claude/skills/write-pr-description
 !.claude/skills/write-social-announcement
 !.claude/skills/write-template-playbooks
+!.claude/skills/update-public-surfaces
 !.claude/skills/scan-codebase
 !.claude/skills/triage-findings
 !.claude/skills/resolve-findings
 !.claude/skills/sync-findings
 !.claude/skills/test-codebase
+!.claude/skills/mobile-app-structure
+!.claude/skills/mobile-shadcn-conventions
+!.claude/skills/gitbutler-stacks
+!.claude/skills/design-interfaces
+!.claude/skills/keep-docs-in-sync
+!.claude/skills/naming-and-resources
+!.claude/skills/plain-writing
+!.claude/skills/prepare-pr-review
+!.claude/skills/review-correctness
+!.claude/skills/review-naming
+!.claude/skills/review-simplify
+!.claude/skills/review-slop
+!.claude/skills/test-design
 
 # Temporary SDK copies created by run.sh --local
 api/sdks
@@ -148,3 +180,25 @@ pyrightconfig.json
 
 # Agent skills lockfile (npx skills add)
 skills-lock.json
+
+# Storybook config is real source — carve it out of the dotfile ignore above.
+!web/storybook/.storybook/
+!web/storybook/.storybook/**
+
+# Storybook build output.
+web/storybook/storybook-static/
+
+# Test artifacts in any workspace (vitest/playwright write a junit report on every run).
+test-results/
+junit.xml
+
+# QA parity harness (docs/design/sessions-ux-stack/qa112): the scripts and their measured strip
+# boxes ARE committed - two earlier copies lived in a session scratchpad and were wiped. Its venv
+# and captures are not; a full sweep leaves ~370 PNGs behind.
+docs/design/sessions-ux-stack/qa112/venv/
+docs/design/sessions-ux-stack/qa112/shots/
+docs/design/sessions-ux-stack/qa112/.tabpin.*
+
+# Marketing package configuration after joining the web workspace.
+!web/website/.gitignore
+!web/website/.prettierrc.json

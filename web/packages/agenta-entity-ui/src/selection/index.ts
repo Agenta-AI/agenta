@@ -47,10 +47,6 @@ export {
     createAdapter,
     registerSelectionAdapter,
     getSelectionAdapter,
-    hasSelectionAdapter,
-    getRegisteredAdapterNames,
-    clearSelectionAdapterRegistry,
-    createAndRegisterAdapter,
     resolveAdapter,
 } from "./adapters"
 
@@ -136,10 +132,7 @@ export {
     // Primitives (from @agenta/ui)
     EntityBreadcrumb,
     EntityListItem,
-    SearchInput,
     VirtualEntityList,
-    SimpleEntityList,
-    AdaptiveEntityList,
     LoadMoreButton,
     LoadMoreInline,
     EndOfList,
@@ -166,10 +159,6 @@ export {
 export type {
     EntityBreadcrumbProps,
     EntityListItemProps,
-    SearchInputProps,
-    VirtualEntityListProps,
-    SimpleEntityListProps,
-    AdaptiveEntityListProps,
     LoadMoreButtonProps,
     LoadMoreInlineProps,
     EndOfListProps,

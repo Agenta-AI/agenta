@@ -2,8 +2,9 @@
 
 The three harnesses look the same from the outside and behave differently inside. The harness
 adapters are where that difference lives: each turns a neutral `SessionConfig` into a
-harness-specific config and decides how tools, prompts, and policy reach the agent. When a
-behavior should differ by harness, it differs here.
+harness-specific config and decides how tools, prompts, and harness-level policy reach the
+agent. Runner-owned gateway policy bypasses these adapters. When a behavior should differ by
+harness, it differs here.
 
 The `Harness` port and the per-harness roles are narrated in
 [Ports and adapters](../../documentation/ports-and-adapters.md#harness). This page owns the
@@ -28,15 +29,18 @@ Each adapter implements `_to_harness_config(...)` and emits a different `/run` w
   inline skill packages on the wire like the others; the runner materializes them under
   `.claude/skills` in the session cwd, matching Claude's project-local skill layout.
 - **`AgentaHarness`** runs on the same Pi engine but forces Agenta's opinion: it composes the
-  base instructions over the author's, forces the Agenta tool set, and layers the Agenta
+  base instructions over the author's, forces the Agenta skills and persona, and layers the
   persona into `append_system`.
 - **`CodexHarness`** drives the `codex` ACP agent. It delivers custom tools over the internal
   `agenta-tools` MCP channel (like Claude) and renders `.codex/config.toml` (`codex_settings.py`).
   Codex's default runtime mode is `agent-full-access`; the runner image and the Daytona snapshot
-  patch codex-acp's full-access preset from `approvalPolicy: "never"` to `on-request` (D-008
-  amendment, 2026-07-31), so Agenta-tool calls raise codex-native ACP permission gates that park
-  WARM on the keep-alive path, exactly like Claude's. Shell stays gate-free under full access
-  (codex only asks for exec approval when the filesystem sandbox is restricted). The runner-side
+  patch codex-acp's full-access preset from `approvalPolicy: "never"` to `untrusted` (D-008
+  amendment, 2026-07-31, moved from `on-request` to `untrusted` on 2026-11-20), so Agenta-tool
+  calls, file patches and shell commands codex does not know to be safe raise codex-native ACP
+  permission gates that park WARM on the keep-alive path, exactly like Claude's. The run's
+  permission policy answers each gate: `allow` approves it without a card. Under `allow_reads`, a
+  gate for a read-hinted tool is approved without a card, and any other gate shows one. Under
+  `ask`, every gate shows one. (`on-request` approved any patch inside the writable roots without asking.) The runner-side
   gate at the `agenta-tools` pause seam remains as second-line enforcement: an allowed gate records
   an execution grant the seam consumes, so one approval prompts once and an ungranted call fails
   closed. Authors can override the mode with the typed `harnessMode` wire field. **Managed auth is file-free** (D-002
@@ -52,12 +56,16 @@ The wire shapes, side by side:
 
 | | Pi | Claude | Agenta |
 |---|---|---|---|
-| built-in tools | yes | no | forced set |
+| built-in tools | yes | no | yes |
 | custom tools | native | over MCP | native |
 | prompt overrides | `system`/`append_system` | none (reads `harness_kwargs`) | forced `append_system` + author `system` |
 | permission policy | carried, enforced by the relay | carried, enforced by settings + the responder | carried, enforced by the relay |
 | inline skills | yes (agent-dir scope) | yes (materialized to `.claude/skills`) | yes (agent-dir scope) |
 | harness files | none | `.claude/settings.json` | none |
+
+For gateway connections, each adapter composes model guidance from
+`SessionConfig.gateway_integration_names`. It does not receive the compiled permission table.
+The neutral environment/backend path serializes that table as top-level `gatewayPolicy`.
 
 ## Owned by
 
@@ -82,6 +90,9 @@ The wire shapes, side by side:
   now pins the carry-on-wire behavior.)
 - **Harness options.** The `harness_kwargs` bag is keyed by harness; each adapter reads only
   its own slice.
+- **Gateway policy isolation.** Harness configs carry integration names in prompt text only.
+  Copying `gateway_policy` onto a harness DTO couples runner authorization to a model adapter
+  and risks exposing private connection policy.
 - **Claude `agenta-tools` server-name coupling.** The per-resolved-tool settings.json rules use
   the fixed name `mcp__agenta-tools__<tool>` (`INTERNAL_TOOL_MCP_SERVER` in
   `adapters/claude_settings.py`). It MUST match the runner's internal tool-MCP server name on

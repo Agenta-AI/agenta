@@ -1,0 +1,14 @@
+{
+    "badAnswer": "Resposta ruim",
+    "copied": "Copiado",
+    "copy": "Copiar",
+    "editAndRerun": "Editar e executar de novo",
+    "goodAnswer": "Boa resposta",
+    "rerunTurn": "Executar este turno de novo",
+    "saveFailed": "Não foi possível salvar seu feedback. Tente de novo.",
+    "send": "Enviar",
+    "skip": "Pular",
+    "tryAgain": "Tentar de novo",
+    "viewTrace": "Ver rastreamento",
+    "whyPrompt": "Quer dizer por quê? (opcional)"
+}

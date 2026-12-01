@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -23,7 +23,6 @@ class PublicMountCreate(Slug, Header):
     model_config = ConfigDict(extra="forbid")
 
     session_id: Optional[str] = None
-    agent_id: Optional[str] = None
     flags: MountFlags = Field(default_factory=MountFlags)
     tags: Optional[Dict[str, Any]] = None
     meta: Optional[Dict[str, Any]] = None
@@ -44,7 +43,6 @@ class MountQueryRequest(BaseModel):
 
 class AgentMountQueryRequest(BaseModel):
     artifact_id: str
-    name: str = "default"
 
 
 class ArchiveMount(BaseModel):
@@ -97,11 +95,13 @@ class MountFileListResponse(BaseModel):
 class MountFileContentResponse(BaseModel):
     path: str
     content: str
+    etag: Optional[str] = None
 
 
 class MountFileWrittenResponse(BaseModel):
     path: str
     size: int = 0
+    etag: Optional[str] = None
 
 
 class MountFolderCreatedResponse(BaseModel):
@@ -122,3 +122,19 @@ class MountCredentialsResponse(BaseModel):
     count: int = 0
     mount: Optional[Mount] = None
     credentials: Optional[MountCredentials] = None
+
+
+class AppScopeRequest(BaseModel):
+    """Ask for a folder-scoped token for one app. `dir` is mount-relative."""
+
+    dir: str
+    level: Literal["read", "read-write"] = "read"
+
+
+class AppScopeResponse(BaseModel):
+    """The token the browser attaches to every bridge call, and when it stops working."""
+
+    token: str
+    expires_at: int
+    dir: str
+    level: str

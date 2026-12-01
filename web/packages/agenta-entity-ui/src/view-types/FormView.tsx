@@ -24,13 +24,16 @@
  * Promoted from the design-mockups POC (`ProposalV2FormView.tsx`).
  */
 
-import {useCallback, useMemo, useState, type ReactNode} from "react"
+import {useCallback, useId, useMemo, useState, type ReactNode} from "react"
 
-import {SharedEditor} from "@agenta/ui/shared-editor"
+import {SharedEditor} from "@agenta/editor/shared-editor"
+import {useT} from "@agenta/i18n"
+import formViewCatalog from "@agenta/i18n/catalogs/entityUi.formView"
+import {InputNumber} from "@agenta/ui/composed"
 import {TypeChip} from "@agenta/ui/type-chip"
 import type {ChipVariant} from "@agenta/ui/type-chip"
+import {Button, Input, Switch} from "@agenta/ui/ui"
 import {MinusCircle, Plus} from "@phosphor-icons/react"
-import {Button as AntdButton, Input, InputNumber, Switch} from "antd"
 import {dump as yamlDump, load as yamlLoad} from "js-yaml"
 
 import {
@@ -115,6 +118,7 @@ interface ObjectRowsProps {
 }
 
 function ObjectRows({obj, depth, editable, onChange, schema}: ObjectRowsProps) {
+    const t = useT(formViewCatalog)
     const properties = (schema as {properties?: Record<string, unknown>} | null)?.properties
 
     // Iterate the SCHEMA's keys as the canonical source of truth when
@@ -131,7 +135,7 @@ function ObjectRows({obj, depth, editable, onChange, schema}: ObjectRowsProps) {
     const keys: string[] = properties ? [...schemaKeys, ...extraKeys] : valueKeys
 
     if (keys.length === 0) {
-        return <span style={styles.emptyHint}>(empty object)</span>
+        return <span style={styles.emptyHint}>{t("entityUi.formView.emptyObject")}</span>
     }
 
     const updateKey = (key: string, next: unknown) => {
@@ -186,6 +190,8 @@ interface FormFieldProps {
 
 function FormField({label, value, depth, editable, onChange, schema, headerRight}: FormFieldProps) {
     const kind = detectNestedKind(value)
+    // Names label-less leaf controls (the boolean Switch) from the field label (axe button-name).
+    const labelId = useId()
 
     // For string fields we manage a per-field view mode (Text / Markdown /
     // JSON / YAML). The view-type selector lives in the label row, on the
@@ -209,7 +215,9 @@ function FormField({label, value, depth, editable, onChange, schema, headerRight
                      *  Children must NOT visually outweigh their parent — the
                      *  parent's name + chip set the bar, the nested fields
                      *  use the same vocabulary. */}
-                    <label style={styles.fieldLabel}>{label}</label>
+                    <label id={labelId} style={styles.fieldLabel}>
+                        {label}
+                    </label>
                     <TypeChip variant={NESTED_KIND_CHIP[kind]} value={value} />
                 </div>
                 <div style={styles.labelRight}>
@@ -233,6 +241,7 @@ function FormField({label, value, depth, editable, onChange, schema, headerRight
                     onChange={onChange}
                     stringMode={stringMode}
                     schema={schema}
+                    labelId={labelId}
                 />
             </div>
         </div>
@@ -278,10 +287,11 @@ function cloneTemplate(template: unknown): unknown {
  * an array). The behaviour is identical at both levels; the only
  * difference is whether the parent supplies a label.
  *
- * Phase 2d of `docs/designs/mustache-section-support.md` — the
+ * Phase 2d of `docs/design/mustache-section-support.md` — the
  * "form-array editor" piece.
  */
 function ArrayBody({arr, depth, editable, onChange, schema}: ArrayBodyProps) {
+    const t = useT(formViewCatalog)
     // Derive the row template + per-row schema FROM THIS array's local
     // items schema — not from a global template passed down. This is
     // what makes nested array-of-objects (e.g. `repos[i].contributors`)
@@ -305,7 +315,7 @@ function ArrayBody({arr, depth, editable, onChange, schema}: ArrayBodyProps) {
     return (
         <div style={styles.arrayStack}>
             {arr.length === 0 && !editable ? (
-                <span style={styles.emptyHint}>(empty array)</span>
+                <span style={styles.emptyHint}>{t("entityUi.formView.emptyArray")}</span>
             ) : null}
             {arr.map((item, idx) => (
                 <FormField
@@ -324,28 +334,24 @@ function ArrayBody({arr, depth, editable, onChange, schema}: ArrayBodyProps) {
                     // — not inset by the button. Arda QA 2026-06-02.
                     headerRight={
                         editable ? (
-                            <AntdButton
-                                type="text"
-                                size="small"
-                                icon={<MinusCircle size={14} />}
-                                aria-label={`Remove row ${idx}`}
+                            <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t("entityUi.formView.removeRow", {index: idx})}
                                 onClick={() => removeIndex(idx)}
                                 style={styles.arrayRowRemove}
-                            />
+                            >
+                                <MinusCircle size={14} />
+                            </Button>
                         ) : undefined
                     }
                 />
             ))}
             {editable ? (
-                <AntdButton
-                    type="dashed"
-                    size="small"
-                    icon={<Plus size={14} />}
-                    onClick={addRow}
-                    style={styles.arrayAddRow}
-                >
-                    Add row
-                </AntdButton>
+                <Button variant="outline" size="sm" onClick={addRow} style={styles.arrayAddRow}>
+                    <Plus size={14} />
+                    {t("entityUi.formView.addRow")}
+                </Button>
             ) : null}
         </div>
     )
@@ -360,6 +366,8 @@ interface FieldBodyProps {
     /** For strings only — the active view mode chosen via the labelRow dropdown. */
     stringMode?: ViewType
     schema?: unknown
+    /** Id of the field's label element — names label-less controls (the Switch). */
+    labelId?: string
 }
 
 function FieldBody({
@@ -370,7 +378,9 @@ function FieldBody({
     onChange,
     stringMode,
     schema,
+    labelId,
 }: FieldBodyProps): ReactNode {
+    const t = useT(formViewCatalog)
     if (kind === "object") {
         return (
             <NestedRail>
@@ -414,7 +424,10 @@ function FieldBody({
                 value={value as number}
                 disabled={!editable}
                 onChange={(next) => onChange(next ?? 0)}
-                placeholder="Enter number value"
+                placeholder={t("entityUi.formView.numberPlaceholder")}
+                // Pre-migration the 13px rode root `fontSize` and the inner input inherited
+                // it; the @agenta/ui inner input pins its own ramp, so target it directly.
+                className="[&_input]:text-label"
                 style={styles.numberInput}
             />
         )
@@ -424,14 +437,14 @@ function FieldBody({
             <Switch
                 checked={value as boolean}
                 disabled={!editable}
-                onChange={(next) => onChange(next)}
+                onCheckedChange={(next) => onChange(next)}
+                aria-labelledby={labelId}
             />
         )
     }
     if (kind === "null") {
         return (
             <Input
-                size="middle"
                 value=""
                 placeholder="null"
                 disabled={!editable}
@@ -463,6 +476,7 @@ interface StringLeafEditorProps {
 }
 
 function StringLeafEditor({value, mode, editable, onChange}: StringLeafEditorProps) {
+    const t = useT(formViewCatalog)
     // For text/markdown we show the raw string; for json/yaml we try to
     // parse the string as JSON and re-stringify into the target language,
     // falling back to the raw string when the value isn't valid JSON.
@@ -536,7 +550,7 @@ function StringLeafEditor({value, mode, editable, onChange}: StringLeafEditorPro
             disableDebounce
             disabled={!editable}
             state={editable ? undefined : "readOnly"}
-            placeholder="Enter a value"
+            placeholder={t("entityUi.formView.valuePlaceholder")}
             editorProps={{
                 codeOnly: isCode,
                 language: isCode ? mode : undefined,
@@ -555,7 +569,7 @@ function StringLeafEditor({value, mode, editable, onChange}: StringLeafEditorPro
 // a near-white rail on dark canvas — Kaosiso QA 2026-06-02 follow-up.)
 // Leaf editor now uses SharedEditor's `editorType="border"` so its own
 // border + hover + focus states apply; no leaf-level border needed here.
-const RAIL = "2px solid var(--ag-colorBorderSecondary)"
+const RAIL = "2px solid var(--border-muted)"
 
 const styles = {
     formOuter: {
@@ -595,7 +609,7 @@ const styles = {
         // Lives in the row's label row (far right, via FormField's
         // `headerRight` slot) so the field body extends to the full card
         // width and nested view-type selectors align with the card edge.
-        color: "var(--ag-colorTextTertiary)",
+        color: "var(--muted-foreground)",
     },
     arrayAddRow: {
         // Dashed primary-color affordance; visually distinct from the
@@ -645,7 +659,7 @@ const styles = {
         fontSize: 12,
         fontWeight: 600,
         lineHeight: "20px",
-        color: "var(--ag-colorText)",
+        color: "var(--foreground)",
         margin: 0,
     },
     nestedRail: {
@@ -659,12 +673,12 @@ const styles = {
         maxWidth: 480,
     },
     numberInput: {
-        fontSize: 13,
+        // 13px lives in the `[&_input]` className override; the wrapper only sizes.
         width: 240,
     },
     emptyHint: {
         fontSize: 12,
-        color: "var(--ag-colorTextTertiary)",
+        color: "var(--muted-foreground)",
         fontStyle: "italic" as const,
     },
 }

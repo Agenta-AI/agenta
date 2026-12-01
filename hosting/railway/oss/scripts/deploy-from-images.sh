@@ -24,16 +24,19 @@ INFRA_SETTLE_SECONDS="${RAILWAY_INFRA_SETTLE_SECONDS:-40}"
 APP_SETTLE_SECONDS="${RAILWAY_APP_SETTLE_SECONDS:-60}"
 ALEMBIC_MAX_ATTEMPTS="${RAILWAY_ALEMBIC_MAX_ATTEMPTS:-3}"
 REDIS_IMAGE="${REDIS_IMAGE:-$(require_compose_redis_image "$SOURCE_COMPOSE_FILE")}"
-# Pin a 4.37-era SeaweedFS: its advanced IAM (the STS path mounts need) regressed in other releases.
-SEAWEEDFS_IMAGE="${SEAWEEDFS_IMAGE:-chrislusf/seaweedfs:4.37}"
+# Pin SeaweedFS: its advanced IAM (the STS path mounts need) regressed in other releases, and
+# older builds keep listing a pre-versioning object after its delete marker
+# is written, so a deleted file reappears in a geesefs mount and cannot be read.
+# Never go below 4.42.
+SEAWEEDFS_IMAGE="${SEAWEEDFS_IMAGE:-chrislusf/seaweedfs:4.47}"
 
 AGENTA_API_IMAGE="${AGENTA_API_IMAGE:-}"
-AGENTA_WEB_IMAGE="${AGENTA_WEB_IMAGE:-}"
+AGENTA_WEB_MOBILE_IMAGE="${AGENTA_WEB_MOBILE_IMAGE:-}"
 AGENTA_SERVICES_IMAGE="${AGENTA_SERVICES_IMAGE:-}"
 AGENTA_RUNNER_IMAGE="${AGENTA_RUNNER_IMAGE:-}"
 
-if [ -z "$AGENTA_API_IMAGE" ] || [ -z "$AGENTA_WEB_IMAGE" ] || [ -z "$AGENTA_SERVICES_IMAGE" ] || [ -z "$AGENTA_RUNNER_IMAGE" ]; then
-    printf "AGENTA_API_IMAGE, AGENTA_WEB_IMAGE, AGENTA_SERVICES_IMAGE, and AGENTA_RUNNER_IMAGE are required\n" >&2
+if [ -z "$AGENTA_API_IMAGE" ] || [ -z "$AGENTA_WEB_MOBILE_IMAGE" ] || [ -z "$AGENTA_SERVICES_IMAGE" ] || [ -z "$AGENTA_RUNNER_IMAGE" ]; then
+    printf "AGENTA_API_IMAGE, AGENTA_WEB_MOBILE_IMAGE, AGENTA_SERVICES_IMAGE, and AGENTA_RUNNER_IMAGE are required\n" >&2
     exit 1
 fi
 
@@ -134,7 +137,6 @@ render_api_like_wrapper() {
     cat > "$dir/Dockerfile" <<EOF
 FROM ${AGENTA_API_IMAGE}
 
-ENV AGENTA_LICENSE=oss
 ENV AGENTA_API_URL=http://api.railway.internal:8000/api
 ENV AGENTA_API_INTERNAL_URL=http://api.railway.internal:8000/api
 ENV REDIS_URI=redis://redis.railway.internal:6379/0
@@ -152,7 +154,6 @@ render_api_wrapper() {
     cat > "$dir/Dockerfile" <<EOF
 FROM ${AGENTA_API_IMAGE}
 
-ENV AGENTA_LICENSE=oss
 ENV PORT=8000
 ENV SCRIPT_NAME=/api
 ENV REDIS_URI=redis://redis.railway.internal:6379/0
@@ -160,7 +161,7 @@ ENV REDIS_URI_VOLATILE=redis://redis.railway.internal:6379/0
 ENV REDIS_URI_DURABLE=redis://redis.railway.internal:6379/0
 ENV SUPERTOKENS_CONNECTION_URI=http://supertokens.railway.internal:3567
 
-CMD ["gunicorn", "entrypoints.routers:app", "--bind", "0.0.0.0:8000", "--worker-class", "uvicorn.workers.UvicornWorker", "--workers", "2", "--max-requests", "10000", "--max-requests-jitter", "1000", "--timeout", "60", "--graceful-timeout", "60", "--log-level", "info", "--access-logfile", "-", "--error-logfile", "-"]
+CMD ["gunicorn", "entrypoints.routers:app", "--bind", "0.0.0.0:8000", "--worker-class", "entrypoints.uvicorn_worker.DrainingUvicornWorker", "--workers", "2", "--max-requests", "100000", "--max-requests-jitter", "10000", "--timeout", "60", "--graceful-timeout", "900", "--log-level", "info", "--access-logfile", "-", "--error-logfile", "-"]
 EOF
 }
 
@@ -195,16 +196,16 @@ CMD ["node_modules/.bin/tsx", "src/server.ts"]
 EOF
 }
 
-render_web_wrapper() {
-    local dir="$TMP_DIR/web"
+render_web_mobile_wrapper() {
+    local dir="$TMP_DIR/web-mobile"
     mkdir -p "$dir"
     cat > "$dir/Dockerfile" <<EOF
-FROM ${AGENTA_WEB_IMAGE}
+FROM ${AGENTA_WEB_MOBILE_IMAGE}
 
 ENV HOSTNAME=0.0.0.0
 ENV AGENTA_LICENSE=oss
 
-CMD ["sh", "-lc", "/app/entrypoint.sh node /app/oss/server.js"]
+CMD ["sh", "-lc", "/app/entrypoint.sh node /app/mobile/server.js"]
 EOF
 }
 
@@ -215,12 +216,8 @@ render_alembic_wrapper() {
     cat > "$dir/Dockerfile" <<EOF
 FROM ${AGENTA_API_IMAGE}
 
-ENV AGENTA_LICENSE=oss
-ENV ALEMBIC_CFG_PATH_CORE=/app/oss/databases/postgres/migrations/core/alembic.ini
-ENV ALEMBIC_CFG_PATH_TRACING=/app/oss/databases/postgres/migrations/tracing/alembic.ini
-
 COPY create_databases.py /tmp/create_databases.py
-CMD ["sh", "-c", "/opt/venv/bin/python /tmp/create_databases.py && /opt/venv/bin/python -m oss.databases.postgres.migrations.runner"]
+CMD ["sh", "-c", "/opt/venv/bin/python /tmp/create_databases.py && /opt/venv/bin/python -m ee.databases.postgres.migrations.runner"]
 EOF
 }
 
@@ -258,7 +255,7 @@ EOF
 render_api_wrapper
 render_services_wrapper
 render_runner_wrapper
-render_web_wrapper
+render_web_mobile_wrapper
 render_alembic_wrapper
 render_redis_wrapper
 render_seaweedfs_wrapper
@@ -298,7 +295,7 @@ railway_call up "$TMP_DIR/worker-queues" --path-as-root --service worker-queues 
 railway_call up "$TMP_DIR/runner" --path-as-root --service runner --detach
 railway_call up "$TMP_DIR/services" --path-as-root --service services --detach
 railway_call up "$TMP_DIR/cron" --path-as-root --service cron --detach
-railway_call up "$TMP_DIR/web" --path-as-root --service web --detach
+railway_call up "$TMP_DIR/web-mobile" --path-as-root --service web-mobile --detach
 
 sleep "$APP_SETTLE_SECONDS"
 "$ROOT_DIR/hosting/railway/oss/scripts/deploy-gateway.sh"

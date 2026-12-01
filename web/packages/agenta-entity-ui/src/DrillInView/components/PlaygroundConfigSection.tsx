@@ -17,11 +17,13 @@
 
 import {memo, useMemo, useCallback, useEffect, useRef, useState} from "react"
 
-import {workflowMolecule} from "@agenta/entities/workflow"
+import type {MoleculeDrillInAdapter} from "@agenta/editor/drill-in"
+import {useDrillInUI} from "@agenta/editor/drill-in"
+import {SharedEditor} from "@agenta/editor/shared-editor"
+import {workflowDraftConsumedAtomFamily, workflowMolecule} from "@agenta/entities/workflow"
+import {useT} from "@agenta/i18n"
+import playgroundConfigCatalog from "@agenta/i18n/catalogs/entityUi.playgroundConfig"
 import type {DataPath} from "@agenta/shared/utils"
-import type {MoleculeDrillInAdapter} from "@agenta/ui/drill-in"
-import {useDrillInUI} from "@agenta/ui/drill-in"
-import {SharedEditor} from "@agenta/ui/shared-editor"
 import clsx from "clsx"
 import {useAtom, useAtomValue, useSetAtom} from "jotai"
 import yaml from "js-yaml"
@@ -35,6 +37,7 @@ import {
 import {MoleculeDrillInView} from "./MoleculeDrillInView"
 import {defaultAdapter} from "./PlaygroundConfigSection/adapters"
 import {SIBLING_GROUP_KEYS, type SiblingGroupKey} from "./PlaygroundConfigSection/constants"
+import {isDraftDiscard} from "./PlaygroundConfigSection/draftDiscard"
 import {
     collectAgentaMetadata,
     reattachAgentaMetadata,
@@ -56,6 +59,9 @@ export type {
     PlaygroundConfigSectionProps,
 } from "./PlaygroundConfigSection/types"
 
+// Stable reference: a new object here would re-run the context's classNames memo every render.
+const DRILL_IN_CLASS_NAMES = {fieldList: "bg-background"}
+
 function PlaygroundConfigSection({
     revisionId: targetRevisionId,
     disabled = false,
@@ -67,6 +73,7 @@ function PlaygroundConfigSection({
     stickyHeaderTop = 48,
     loadingFallback,
 }: PlaygroundConfigSectionProps) {
+    const t = useT(playgroundConfigCatalog)
     const {llmProviderConfig} = useDrillInUI()
 
     const mol = moleculeAdapter ?? defaultAdapter
@@ -117,6 +124,11 @@ function PlaygroundConfigSection({
     // Schema for model config popover
     const schemaAtom = useMemo(() => mol.atoms.agConfigSchema(revisionId), [mol, revisionId])
     const schema = useAtomValue(schemaAtom)
+
+    // The empty-config copy names an evaluator only for an evaluator.
+    const isEvaluator = useAtomValue(
+        useMemo(() => workflowMolecule.selectors.isEvaluator(revisionId), [revisionId]),
+    )
 
     // Choose the best available data for loading checks
     const activeData = pickActiveData(useServerData, data, serverData)
@@ -214,28 +226,25 @@ function PlaygroundConfigSection({
     // state (Lexical editor, local control state) may not fully reset via prop
     // changes alone. Computed during render to avoid useEffect/setState loops.
     //
-    // Revision-scoped on purpose: this component can now survive a revision SWITCH
-    // (the agent playground's stable config host swaps `revisionId` in place), and a
-    // switch from a drafted revision to a clean one flips `isDraftEmpty` false→true
-    // exactly like a discard — bumping the version there remounted the whole form
-    // (replaying the sections' entrance) for a plain switch. Only a draft emptying
-    // on the SAME revision is a discard; a revision change just re-seeds the tracker.
+    // A revision SWITCH and a COMMIT empty the draft too, and remounting for either tears down
+    // whatever is open over the form. `isDraftDiscard` holds the rule and why each of the three
+    // looks the same from the value alone.
     const discardVersionRef = useRef(0)
-    const draftTrackerRef = useRef({revisionId, isDraftEmpty})
-    if (
-        draftTrackerRef.current.revisionId === revisionId &&
-        isDraftEmpty &&
-        !draftTrackerRef.current.isDraftEmpty
-    ) {
+    const consumedAtom = useMemo(() => workflowDraftConsumedAtomFamily(revisionId), [revisionId])
+    const draftConsumed = useAtomValue(consumedAtom)
+    const draftTrackerRef = useRef({revisionId, isDraftEmpty, draftConsumed})
+    if (isDraftDiscard(draftTrackerRef.current, {revisionId, isDraftEmpty, draftConsumed})) {
         discardVersionRef.current += 1
     }
-    draftTrackerRef.current = {revisionId, isDraftEmpty}
+    draftTrackerRef.current = {revisionId, isDraftEmpty, draftConsumed}
 
     // Eagerly sync rawEditorValue during render when entering a raw mode.
     // Without this, switching Form → YAML/JSON after a revision change renders
     // the SharedEditor with stale/empty content for one frame until the useEffect
     // fires. The code editor may not properly re-hydrate from that empty initial state.
-    const prevViewModeRef = useRef(viewMode)
+    // Starts at "form", so a section that mounts in JSON or YAML fills its editor on the first
+    // render too. Filled only by the effect below, a read-only editor stayed empty.
+    const prevViewModeRef = useRef<ConfigViewMode>("form")
     if (viewMode !== "form" && prevViewModeRef.current !== viewMode) {
         const next =
             viewMode === "yaml"
@@ -324,17 +333,22 @@ function PlaygroundConfigSection({
     }, [])
 
     // ========== COMBINED MODEL / FALLBACK / RETRY CONFIG POPOVER ==========
-    const {configurePopoverContent, handleConfigureOpenChange, isModelConfigOpen, promptModelInfo} =
-        useModelConfigurePopover({
-            activeData,
-            disabled,
-            dispatchUpdate,
-            llmProviderConfig,
-            parameters,
-            revisionId,
-            schema,
-            serverData,
-        })
+    const {
+        configurePopoverContent,
+        handleConfigureOpenChange,
+        isModelConfigOpen,
+        promptModelInfo,
+        selectedModelLabel,
+    } = useModelConfigurePopover({
+        activeData,
+        disabled,
+        dispatchUpdate,
+        llmProviderConfig,
+        parameters,
+        revisionId,
+        schema,
+        serverData,
+    })
 
     // ========== DRILL-IN FIELD SLOTS ==========
     const drillInSlots = useFieldSlots({
@@ -351,6 +365,7 @@ function PlaygroundConfigSection({
         onRefinePrompt,
         parameters,
         promptModelInfo,
+        selectedModelLabel,
         schema,
         setFeedbackMode,
         siblingGroups,
@@ -370,9 +385,9 @@ function PlaygroundConfigSection({
         }
         return (
             <div className={clsx("p-4 flex flex-col gap-3", className)}>
-                <div className="h-9 rounded bg-[var(--ag-rgba-051729-06)] animate-pulse" />
-                <div className="h-32 rounded border border-solid border-[var(--ag-rgba-051729-08)] bg-[var(--ag-rgba-051729-02)] animate-pulse" />
-                <div className="h-24 rounded border border-solid border-[var(--ag-rgba-051729-08)] bg-[var(--ag-rgba-051729-02)] animate-pulse" />
+                <div className="h-9 rounded bg-secondary animate-pulse" />
+                <div className="h-32 rounded border border-solid border-border-muted bg-muted animate-pulse" />
+                <div className="h-24 rounded border border-solid border-border-muted bg-muted animate-pulse" />
             </div>
         )
     }
@@ -383,12 +398,15 @@ function PlaygroundConfigSection({
                 className={clsx("flex flex-col items-center justify-center py-12 px-6", className)}
             >
                 <div className="flex flex-col items-center gap-2 text-center max-w-[320px]">
-                    <span className="text-sm font-medium text-[var(--ag-rgba-051729-65)]">
-                        No configuration needed
+                    <span className="text-label font-medium text-muted-foreground">
+                        {isEvaluator
+                            ? t("entityUi.playgroundConfig.noConfigNeeded")
+                            : t("entityUi.playgroundConfig.noConfiguration")}
                     </span>
-                    <span className="text-xs text-[var(--ag-rgba-051729-45)]">
-                        This evaluator runs with default settings. You can use it directly without
-                        any additional configuration.
+                    <span className="text-meta text-muted-foreground">
+                        {isEvaluator
+                            ? t("entityUi.playgroundConfig.evaluatorDefaults")
+                            : t("entityUi.playgroundConfig.revisionNoConfig")}
                     </span>
                 </div>
             </div>
@@ -407,15 +425,15 @@ function PlaygroundConfigSection({
                     <div
                         className={clsx(
                             "border border-solid rounded overflow-hidden",
-                            validationErrors.length > 0
-                                ? "border-[var(--ag-c-FF4D4F)]"
-                                : "border-gray-200",
+                            validationErrors.length > 0 ? "border-destructive" : "border-border",
                         )}
                     >
                         <SharedEditor
                             key={`${viewMode}-${discardVersionRef.current}`}
                             editorType="border"
-                            placeholder={`Enter ${viewMode.toUpperCase()} configuration…`}
+                            placeholder={t("entityUi.playgroundConfig.enterConfiguration", {
+                                format: viewMode.toUpperCase(),
+                            })}
                             initialValue={rawEditorValue}
                             value={rawEditorValue}
                             handleChange={handleRawEditorChange}
@@ -432,7 +450,7 @@ function PlaygroundConfigSection({
                             {validationErrors.map((err, i) => (
                                 <div
                                     key={`${err.path}-${i}`}
-                                    className="text-xs text-[var(--ag-c-FF4D4F)] leading-tight"
+                                    className="text-meta text-destructive leading-tight"
                                 >
                                     <span className="font-mono font-medium">{err.path}</span>
                                     {": "}
@@ -446,10 +464,12 @@ function PlaygroundConfigSection({
                 <>
                     {!hasTopLevelObjectSection && (
                         <div
-                            className="flex items-center w-full px-3 py-2 bg-[var(--ag-c-FAFAFB)] sticky z-[2]"
+                            className="flex items-center w-full px-3 py-2 bg-muted border-0 border-b border-solid border-border-muted sticky z-[2]"
                             style={{top: stickyHeaderTop}}
                         >
-                            <span className="capitalize font-medium text-sm">Config</span>
+                            <span className="capitalize font-medium text-label">
+                                {t("entityUi.playgroundConfig.config")}
+                            </span>
                         </div>
                     )}
                     <MoleculeDrillInView
@@ -457,10 +477,13 @@ function PlaygroundConfigSection({
                         entityId={revisionId}
                         molecule={drillInAdapter}
                         editable={!disabled && !useServerData}
-                        rootTitle="Configuration"
+                        rootTitle={t("entityUi.playgroundConfig.configuration")}
                         showBreadcrumb={false}
                         collapsible={false}
                         slots={drillInSlots}
+                        // Section content is a white sheet on the warm panel body. Scoped to
+                        // this mount so other drill-in surfaces (drawers, modals) are untouched.
+                        classNames={DRILL_IN_CLASS_NAMES}
                     />
                 </>
             )}

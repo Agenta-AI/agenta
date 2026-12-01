@@ -11,7 +11,6 @@ Covers:
 - existing result normalization (numeric, boolean, dict, raw text) is unchanged.
 """
 
-from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -36,11 +35,6 @@ def _fake_completion_response(content: str) -> SimpleNamespace:
     message = SimpleNamespace(content=content)
     choice = SimpleNamespace(message=message)
     return SimpleNamespace(choices=[choice])
-
-
-@contextmanager
-def _noop_aws_credentials(_provider_settings):
-    yield
 
 
 @pytest.fixture
@@ -77,15 +71,9 @@ def mocked_llm_call(initialized_sdk):
             "acompletion",
             side_effect=_fake_acompletion,
         ) as mock_acompletion,
-        patch.object(
-            critique_handlers.mockllm,
-            "user_aws_credentials_from",
-            side_effect=_noop_aws_credentials,
-        ) as mock_creds,
     ):
         yield SimpleNamespace(
             acompletion=mock_acompletion,
-            user_aws_credentials_from=mock_creds,
             captured=captured,
         )
 
@@ -151,7 +139,7 @@ async def test_uses_workflow_secret_resolution_for_standard_model(
     )
 
     mocked_secrets.ensure.assert_awaited_once()
-    mocked_secrets.get_settings.assert_called_once_with("gpt-4o-mini")
+    mocked_secrets.get_settings.assert_called_once_with("gpt-4o-mini", connection=None)
 
     kwargs = mocked_llm_call.captured["kwargs"]
     assert kwargs["model"] == "gpt-4o-mini"
@@ -183,7 +171,9 @@ async def test_resolves_custom_provider_model_settings(mocked_secrets, mocked_ll
         outputs="o",
     )
 
-    mocked_secrets.get_settings.assert_called_once_with("my-self-hosted-claude")
+    mocked_secrets.get_settings.assert_called_once_with(
+        "my-self-hosted-claude", connection=None
+    )
 
     kwargs = mocked_llm_call.captured["kwargs"]
     # The compatible model resolved from provider_settings is used, not the raw
@@ -714,3 +704,56 @@ async def test_each_version_renders_with_each_explicit_mode(
 
     user_message = mocked_llm_call.captured["kwargs"]["messages"][0]["content"]
     assert user_message == _MODE_EXPECTED[mode]
+
+
+# =============================================================================
+# Default model (issue #8598: gpt-3.5-turbo was shut down; gpt-4o-mini shuts down 2027-01-14)
+# =============================================================================
+
+_CURRENT_DEFAULT_JUDGE_MODEL = "gpt-5.6-luna"
+
+
+async def test_falls_back_to_the_current_default_judge_model(
+    mocked_secrets, mocked_llm_call
+):
+    """When no model is stored in parameters the handler uses the current default.
+
+    Pins the ``parameters.get("model") or <default>`` fallback in
+    ``handlers.auto_ai_critique_v0``. The ``"model"`` key is omitted so the
+    ``or`` branch fires.
+    """
+
+    mocked_secrets.get_settings.return_value = {
+        "model": _CURRENT_DEFAULT_JUDGE_MODEL,
+        "api_key": "sk",
+    }
+
+    params = _base_parameters()
+    del params["model"]
+
+    await _auto_ai_critique_v0(
+        parameters=params,
+        inputs={"question": "q", "expected": "e"},
+        outputs="o",
+    )
+
+    mocked_secrets.get_settings.assert_called_once_with(
+        _CURRENT_DEFAULT_JUDGE_MODEL, connection=None
+    )
+    assert mocked_llm_call.captured["kwargs"]["model"] == _CURRENT_DEFAULT_JUDGE_MODEL
+
+
+async def test_builtin_auto_ai_critique_defaults_to_the_current_judge_model():
+    """The ``builtin.auto_ai_critique`` factory default matches the handler default.
+
+    Both must move together so callers that call the factory with no ``model``
+    argument get the same model the handler falls back to.
+    """
+
+    import inspect
+
+    from agenta.sdk.engines.running import builtin
+
+    sig = inspect.signature(builtin.auto_ai_critique)
+    default = sig.parameters["model"].default
+    assert default == _CURRENT_DEFAULT_JUDGE_MODEL

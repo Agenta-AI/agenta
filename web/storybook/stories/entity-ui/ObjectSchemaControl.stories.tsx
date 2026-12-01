@@ -1,0 +1,129 @@
+import {ObjectSchemaControl, SchemaPropertyRenderer} from "@agenta/entity-ui/drill-in"
+import type {Meta, StoryObj} from "@storybook/nextjs"
+
+const meta = {
+    title: "@agenta/entity-ui/DrillIn/ObjectSchemaControl",
+    component: ObjectSchemaControl,
+    parameters: {
+        layout: "padded",
+        docs: {
+            description: {
+                component:
+                    "Renders every property of an object inline through SchemaPropertyRenderer.",
+            },
+        },
+    },
+} satisfies Meta<typeof ObjectSchemaControl>
+
+export default meta
+type Story = StoryObj<typeof meta>
+
+const noop = () => undefined
+
+const LLM_CONFIG_SCHEMA = {
+    type: "object",
+    description: "Model settings applied to every run of this prompt.",
+    properties: {
+        model: {type: "string", enum: ["gpt-4o", "claude-sonnet"]},
+        temperature: {type: "number", minimum: 0, maximum: 2},
+        stream: {type: "boolean"},
+        stop: {type: "string"},
+    },
+}
+
+const LLM_CONFIG_VALUE = {model: "gpt-4o", temperature: 0.7, stream: true, stop: ""}
+
+/** The main branch: header + tooltip + every property rendered inline. */
+export const Inline: Story = {
+    args: {
+        schema: LLM_CONFIG_SCHEMA,
+        label: "LLM configuration",
+        value: LLM_CONFIG_VALUE,
+        onChange: noop,
+        path: ["llm_config"],
+        SchemaPropertyRenderer,
+    },
+}
+
+/** `showHeader={false}` — how the router calls it for top-level fields. */
+export const NoHeader: Story = {
+    args: {
+        schema: LLM_CONFIG_SCHEMA,
+        label: "LLM configuration",
+        value: LLM_CONFIG_VALUE,
+        onChange: noop,
+        showHeader: false,
+        SchemaPropertyRenderer,
+    },
+}
+
+/** Schema declares nothing → the "No properties defined" placeholder. */
+export const NoProperties: Story = {
+    args: {
+        schema: {type: "object", properties: {}},
+        label: "Empty object",
+        value: {},
+        onChange: noop,
+        SchemaPropertyRenderer,
+    },
+}
+
+/** `ToolConfiguration` special-case: a raw JSON dump instead of per-property controls. */
+export const ToolConfiguration: Story = {
+    args: {
+        schema: {type: "object", title: "ToolConfiguration", properties: {a: {type: "string"}}},
+        label: "Tools",
+        value: {tools: [{type: "function", function: {name: "search"}}]},
+        onChange: noop,
+        SchemaPropertyRenderer,
+    },
+}
+
+/** No renderer injected (the circular-import guard) → JSON preview branch. */
+export const NoRenderer: Story = {
+    args: {
+        schema: LLM_CONFIG_SCHEMA,
+        label: "LLM configuration",
+        value: LLM_CONFIG_VALUE,
+        onChange: noop,
+    },
+}
+
+/** Disabled: every dispatched leaf takes the disabled skin. */
+export const DisabledInline: Story = {
+    args: {
+        schema: LLM_CONFIG_SCHEMA,
+        label: "LLM configuration",
+        value: LLM_CONFIG_VALUE,
+        onChange: noop,
+        disabled: true,
+        SchemaPropertyRenderer,
+    },
+}
+
+const Row = ({label, children}: {label: string; children: React.ReactNode}) => (
+    <div className="grid grid-cols-[12rem_1fr] items-start gap-4 border-b border-colorBorderSecondary py-3">
+        <div className="text-xs text-colorTextSecondary">{label}</div>
+        <div>{children}</div>
+    </div>
+)
+
+export const Variants: Story = {
+    args: {schema: LLM_CONFIG_SCHEMA, label: "LLM configuration", value: {}, onChange: noop},
+    render: () => (
+        <div className="flex max-w-[640px] flex-col">
+            <Row label="no properties">
+                <ObjectSchemaControl
+                    schema={{type: "object", properties: {}}}
+                    label="Empty object"
+                    value={{}}
+                    onChange={noop}
+                    SchemaPropertyRenderer={SchemaPropertyRenderer}
+                />
+            </Row>
+            <Row label="header label">
+                <span className="text-sm font-medium text-colorText">LLM configuration</span>
+            </Row>
+        </div>
+    ),
+}

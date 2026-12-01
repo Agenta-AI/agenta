@@ -1,0 +1,25 @@
+import {Meta} from "@storybook/addon-docs/blocks"
+
+<Meta title="@agenta/ui/Presentational/Buttons/Overview" />
+
+# Presentational · Buttons
+
+App-specific button compositions — a base button plus a fixed icon, label, tooltip, or
+behaviour (run, scroll-to-top). They wrap the `@agenta/ui` **Button** primitive rather
+than reinventing it.
+
+| Component                | What it is                                                 |
+| ------------------------ | ---------------------------------------------------------- |
+| **RunButton**            | Run / rerun / cancel / run-all action (via a `mode` prop). |
+| **CollapseToggleButton** | Expand/collapse chevron toggle with tooltip.               |
+| **DropdownButton**       | Split button + attached dropdown menu.                     |
+| **ScrollToTopButton**    | Floating back-to-top control.                              |
+
+_Removed: **AddButton** (trivial `<Button variant="outline"><Plus/>…</Button>` — inlined at call-sites), **CopyButtonDropdown** (misnamed pass-through with no consumers — deleted) and **CopyButton** (merged into **CopyTooltip** wrapping a `Button`)._
+
+**How to read these stories**
+
+- Behaviour (copied / running / visible-on-scroll) is driven by controls in the story so
+  the transient states are inspectable.
+
+Open a component's **Docs** tab for its full prop table.

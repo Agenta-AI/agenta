@@ -1,0 +1,778 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* The design system: theme variables on :root and .dark, and their Tailwind mapping. Both are
+   GENERATED from @agenta/ui/src/foundation/design/theme.config.ts (`pnpm generate:theme`). See web/DESIGN.md. */
+@import "@agenta/ui/design/theme.css";
+@import "@agenta/ui/design/theme.tailwind.css";
+@import "@agenta/auth-ui/auth.css";
+/* Kept only for the `--ag-*` hue presets and hex shims that have no design-system equivalent
+   (tag, type, env and chart hues, `--ag-c-*`, `--ag-rgba-*`, `--ag-zinc-*`). Every `--ag-*` name
+   that does have one is re-pointed at the new theme in the legacy block below. */
+@import "@agenta/ui/theme-variables.css";
+/* The surface ladder the shared panels are painted on. In the `components` layer, not bare:
+   unlayered CSS outranks every Tailwind utility, so a utility on the same element could never win. */
+@import "@agenta/ui/surfaces.css" layer(components);
+/* One focus style for every control. Unlayered so it beats any utility. */
+@import "@agenta/ui/focus.css";
+/* Bottom-docked sheets on compact windows (COMPACT-04). */
+@import "@agenta/ui/touch.css";
+/* The Lexical editor's own theme + Prism code tokens. Mobile renders the SAME editor (the chat
+   composer and the config panel's JSON/YAML views), so it needs the same stylesheets — without
+   them code blocks and editor chrome render untokenised. */
+@import "@agenta/editor/editor-theme.css";
+@import "@agenta/editor/code-editor-styles.css";
+/* Streamdown token-animation keyframes — the streaming "typing" effect. */
+@import "streamdown/styles.css";
+
+/* Streamdown (assistant markdown) ships its styling as Tailwind utility classes inside its
+   own bundle, which Tailwind does not scan by default. Without this the markdown renders
+   completely unstyled. Path is relative to this file: src/styles -> web/mobile. */
+@source "../../node_modules/streamdown/dist/*.js";
+/* Workspace packages rendered by mobile — Tailwind v4 only scans what @source names.
+   Scan each package's WHOLE src, never cherry-picked subdirectories: a class in a file outside
+   the listed paths silently never generates, and the component renders unstyled with no error. */
+@source "../../node_modules/@agenta/ui/src/**/*.{ts,tsx}";
+@source "../../node_modules/@agenta/editor/src/**/*.{ts,tsx}";
+@source "../../node_modules/@agenta/entity-ui/src/**/*.{ts,tsx}";
+@source "../../node_modules/@agenta/automation-ui/src/**/*.{ts,tsx}";
+@source "../../node_modules/@agenta/playground-ui/src/**/*.{ts,tsx}";
+@source "../../node_modules/@agenta/playground/src/**/*.{ts,tsx}";
+@source "../../node_modules/@agenta/chat/src/**/*.{ts,tsx}";
+@source "../../node_modules/@agenta/sessions/src/**/*.{ts,tsx}";
+@source "../../node_modules/@agenta/observability-ui/src/**/*.{ts,tsx}";
+@source "../../node_modules/@agenta/sessions-ui/src/**/*.{ts,tsx}";
+@source "../../node_modules/@agenta/home-ui/src/**/*.{ts,tsx}";
+@source "../../node_modules/@agenta/settings/src/**/*.{ts,tsx}";
+@source "../../node_modules/@agenta/settings-ui/src/**/*.{ts,tsx}";
+@source "../../node_modules/@agenta/navigation/src/**/*.{ts,tsx}";
+@source "../../node_modules/@agenta/navigation-ui/src/**/*.{ts,tsx}";
+@source "../../node_modules/@agenta/auth-ui/src/**/*.{ts,tsx}";
+@source "../../node_modules/@agenta/skills-ui/src/**/*.{ts,tsx}";
+
+/* Class-based dark mode: .dark is set on <html> pre-paint by _document.tsx. */
+@custom-variant dark (&:is(.dark *));
+
+:root {
+    /* The composer's send button takes the primary fill (ComposerSendButton reads these hooks). */
+    --ag-composer-send-bg: var(--primary);
+    --ag-composer-send-fg: var(--background);
+    --ag-composer-send-hover-bg: var(--primary-hover);
+}
+
+/* Sizes, motion and tag hues the kit uses that the design system does not name yet. No colors
+   here except the tag hues, which come from @agenta/ui/theme-variables.css. */
+@theme inline {
+    /* The kit's preset tag colours (`Badge` variants `blue`, `green`, ...). */
+    --color-tag-blue: var(--ag-preset-blue-text);
+    --color-tag-blue-bg: var(--ag-preset-blue-bg);
+    --color-tag-green: var(--ag-preset-green-text);
+    --color-tag-green-bg: var(--ag-preset-green-bg);
+    --color-tag-orange: var(--ag-preset-orange-text);
+    --color-tag-orange-bg: var(--ag-preset-orange-bg);
+    --color-tag-red: var(--ag-preset-red-text);
+    --color-tag-red-bg: var(--ag-preset-red-bg);
+    --color-tag-purple: var(--ag-preset-purple-text);
+    --color-tag-purple-bg: var(--ag-preset-purple-bg);
+    --color-tag-pink: var(--ag-preset-pink-text);
+    --color-tag-pink-bg: var(--ag-preset-pink-bg);
+    --color-tag-yellow: var(--ag-preset-yellow-text);
+    --color-tag-yellow-bg: var(--ag-preset-yellow-bg);
+    --color-tag-volcano: var(--ag-preset-volcano-text);
+    --color-tag-volcano-bg: var(--ag-preset-volcano-bg);
+    --color-tag-geekblue: var(--ag-preset-geekblue-text);
+    --color-tag-geekblue-bg: var(--ag-preset-geekblue-bg);
+    --color-tag-lime: var(--ag-preset-lime-text);
+    --color-tag-lime-bg: var(--ag-preset-lime-bg);
+    --color-tag-cyan: var(--ag-preset-cyan-text);
+    --color-tag-cyan-bg: var(--ag-preset-cyan-bg);
+    --color-tag-magenta: var(--ag-preset-magenta-text);
+    --color-tag-magenta-bg: var(--ag-preset-magenta-bg);
+    --color-tag-gold: var(--ag-preset-gold-text);
+    --color-tag-gold-bg: var(--ag-preset-gold-bg);
+    /* Draft state (kit Badge, playground). No design-system color has this job yet. */
+    --color-draft: var(--ag-draft-text);
+    --color-draft-bg: var(--ag-draft-bg);
+    --color-draft-border: var(--ag-draft-border);
+    /* `font-portal` re-declares the app font on portaled content, which escapes the app's font scope. */
+    --font-portal: var(--font-sans);
+    /* @agenta/ui control scale (tailwind v4 sizing reads the spacing namespace). */
+    --spacing-control-check: 16px;
+    --spacing-control-check-dash: 7px;
+    /* Kit control heights read the theme sizes; they step down below 640px and never grow on touch (SIZE-02). */
+    --spacing-control-xs: var(--control-xs);
+    --spacing-control-sm: var(--control-sm);
+    --spacing-control: var(--control-md);
+    --spacing-control-lg: var(--control-lg);
+    --spacing-avatar-sm: 24px;
+    --spacing-avatar: 28px;
+    --spacing-avatar-lg: 34px;
+    --spacing-btn-icon-xs: 12px;
+    --spacing-btn-icon-sm: 14px;
+    --spacing-btn-icon: 16px;
+    --spacing-btn-xs: 8px;
+    --spacing-btn-sm: 10px;
+    --spacing-btn: 10px;
+    --spacing-btn-lg: 10px;
+    --spacing-btn-icon-pad-sm: 6px;
+    --spacing-btn-icon-pad: 8px;
+    --spacing-btn-gap-sm: 4px;
+    --spacing-btn-gap: 6px;
+    --spacing-input-sm: 8px;
+    --spacing-input: 10px;
+    --spacing-input-lg: 10px;
+    --spacing-input-y-sm: 3px;
+    --spacing-input-y: 5px;
+    --spacing-input-y-lg: 5px;
+    --spacing-input-y-ghost-sm: 4px;
+    --spacing-input-y-ghost: 6px;
+    --spacing-input-y-ghost-lg: 6px;
+    --spacing-control-dot: 8px;
+    --spacing-switch-thumb: 18px;
+    --spacing-switch-thumb-sm: 12px;
+    --radius-control-xs: 6px;
+    --radius-control-sm: 6px;
+    --radius-control-check: 4px;
+    --radius-control: 6px;
+    --radius-control-lg: 6px;
+    --radius-control-round: 6px;
+    --text-btn-xs: 12px;
+    --text-btn-xs--line-height: 16px;
+    --text-btn-sm: 13px;
+    --text-btn-sm--line-height: 18px;
+    --text-btn-md: 13px;
+    --text-btn-md--line-height: 18px;
+    --text-btn-lg: 14px;
+    --text-btn-lg--line-height: 20px;
+    --text-field-sm: 12px;
+    --text-field-sm--line-height: 1.6666666666666667;
+    --text-field-md: 14px;
+    --text-field-md--line-height: 1.4285714285714286;
+    --text-field-lg: 16px;
+    --text-field-lg--line-height: 1.5;
+    /* The shared packages' `text-xs` step is 13/18 (oss/tailwind.config.ts), not Tailwind's 12/16. */
+    --text-xs: 13px;
+    --text-xs--line-height: 18px;
+    --text-badge-md: 12px;
+    --text-badge-md--line-height: 1.8666666666666667;
+
+    /* The kit's Sheet, Dialog and Accordion animate with NAMED utilities
+       (`animate-sheet-in-right`, `animate-overlay-in`, …). Tailwind only emits a utility it can
+       resolve, so the keyframes and these names must exist here. */
+    /* Theme durations and easings only (MOTION-01): dialogs and sheets enter at duration-slow,
+       leave faster at duration-base. */
+    --animate-overlay-in: overlay-in var(--duration-base) var(--ease-out);
+    --animate-overlay-out: overlay-out var(--duration-base) var(--ease-in-out);
+    --animate-dialog-in: dialog-in var(--duration-slow) var(--ease-out);
+    --animate-dialog-out: dialog-out var(--duration-base) var(--ease-in-out);
+    --animate-popover-in: popover-in var(--duration-base) var(--ease-out);
+    --animate-sheet-in-right: sheet-in-right var(--duration-slow) var(--ease-out);
+    --animate-sheet-out-right: sheet-out-right var(--duration-base) var(--ease-in-out);
+    --animate-sheet-in-left: sheet-in-left var(--duration-slow) var(--ease-out);
+    --animate-sheet-out-left: sheet-out-left var(--duration-base) var(--ease-in-out);
+    --animate-sheet-in-top: sheet-in-top var(--duration-slow) var(--ease-out);
+    --animate-sheet-out-top: sheet-out-top var(--duration-base) var(--ease-in-out);
+    --animate-sheet-in-bottom: sheet-in-bottom var(--duration-slow) var(--ease-out);
+    --animate-sheet-out-bottom: sheet-out-bottom var(--duration-base) var(--ease-in-out);
+    --animate-accordion-down: accordion-down var(--duration-base) var(--ease-in-out);
+    --animate-accordion-up: accordion-up var(--duration-base) var(--ease-in-out);
+    --animate-skeleton: skeleton 1.4s ease infinite;
+    --animate-config-shimmer: config-shimmer 1.8s ease-in-out 2 forwards;
+    /* The live line's verb (activity fold, startup label): a light sweeps through the words. */
+    --animate-text-shimmer: text-shimmer 2.4s linear infinite;
+    /* Home's create-mode ring. The component lives in @agenta/home-ui, which ships no CSS. */
+    --animate-composer-ring: composer-ring-spin 3s linear infinite;
+    --animate-composer-ring-in: composer-ring-in 0.25s ease-out both;
+}
+
+/* Legacy names still read by shared packages and web/mobile features — delete when
+   design:ratchet reaches 0.
+   Every old antd-era name below points at the NEW variable with the same job, never at an old
+   value, so these screens follow theme.config.ts in light and dark. Remove a line once nothing
+   reads it (grep web/mobile/src and every web/packages src folder). */
+@theme inline {
+    --color-colorText: var(--foreground);
+    --color-colorTextSecondary: var(--muted-foreground);
+    --color-colorTextTertiary: var(--muted-foreground);
+    --color-colorTextQuaternary: var(--muted-foreground);
+    --color-colorBorder: var(--border);
+    --color-colorBorderSecondary: var(--border-muted);
+    --color-colorSplit: var(--border-muted);
+    --color-colorBgContainer: var(--background);
+    --color-colorBgElevated: var(--popover);
+    --color-colorFill: var(--selected);
+    --color-colorFillSecondary: var(--accent);
+    --color-colorFillTertiary: var(--secondary);
+    --color-colorPrimary: var(--primary);
+    --color-colorError: var(--destructive);
+    --color-colorWarning: var(--warning);
+    --color-colorWarningBg: color-mix(in oklab, var(--warning) 10%, transparent);
+    --color-colorInfo: var(--info);
+    --color-colorInfoBg: color-mix(in oklab, var(--info) 10%, transparent);
+    --color-controlItemBgHover: var(--accent);
+    --color-controlItemBgActive: var(--selected);
+    --color-chip: var(--secondary);
+    --color-zinc-1: var(--muted);
+    --color-zinc-2: var(--secondary);
+    --color-zinc-3: var(--accent);
+    --color-zinc-4: var(--selected);
+    --color-zinc-5: var(--border-strong);
+    --color-zinc-6: var(--muted-foreground);
+    --color-zinc-7: var(--muted-foreground);
+    --color-zinc-8: var(--muted-foreground);
+    --color-zinc-9: var(--foreground);
+    --color-error: var(--destructive);
+    --color-error-hover: var(--destructive);
+    --color-error-bg: color-mix(in oklab, var(--destructive) 10%, transparent);
+    --color-success-bg: color-mix(in oklab, var(--success) 10%, transparent);
+    --color-placeholder: var(--muted-foreground);
+    --color-focus-ring: var(--ring);
+    --color-disabled: var(--muted-foreground);
+    --color-disabled-bg: var(--secondary);
+    --color-disabled-border: var(--border-muted);
+    --color-btn-primary-fg: var(--background);
+    --color-btn-primary-hover: var(--primary-hover);
+    --color-btn-link: var(--link);
+    --color-btn-link-hover: var(--link);
+    --color-hero-action: var(--brand);
+    --color-hero-action-hover: var(--brand-hover);
+    --color-hero-action-foreground: var(--brand-foreground);
+    --shadow-dialog: var(--shadow-modal);
+    --shadow-tertiary: var(--shadow-raised);
+    --shadow-drawer-right: var(--shadow-modal);
+    --shadow-drawer-left: var(--shadow-modal);
+    --shadow-drawer-bottom: var(--shadow-modal);
+    --shadow-switch-handle: var(--shadow-raised);
+}
+
+/* The same rule for `--ag-*` variables that shared code reads literally (`bg-[var(--ag-…)]`,
+   surfaces.css, auth.css, the htmlApp iframe host). Unlayered and after the theme-variables.css
+   import, so these win over its light and dark values. */
+:root {
+    --ag-colorText: var(--foreground);
+    --ag-colorTextSecondary: var(--muted-foreground);
+    --ag-colorTextTertiary: var(--muted-foreground);
+    --ag-colorTextQuaternary: var(--muted-foreground);
+    --ag-colorTextLightSolid: var(--background);
+    --ag-colorBorder: var(--border);
+    --ag-colorBorderSecondary: var(--border-muted);
+    --ag-colorSplit: var(--border-muted);
+    --ag-colorBgContainer: var(--background);
+    --ag-colorBgLayout: var(--muted);
+    --ag-colorBgSpotlight: var(--foreground);
+    --ag-colorFillSecondary: var(--accent);
+    --ag-colorFillTertiary: var(--secondary);
+    --ag-colorFillQuaternary: var(--muted);
+    --ag-colorError: var(--destructive);
+    --ag-colorErrorBg: color-mix(in oklab, var(--destructive) 10%, transparent);
+    --ag-colorSuccessBg: color-mix(in oklab, var(--success) 10%, transparent);
+    --ag-colorWarningText: var(--warning);
+    --ag-colorWarningBg: color-mix(in oklab, var(--warning) 10%, transparent);
+    --ag-colorInfo: var(--info);
+    --ag-colorInfoBg: color-mix(in oklab, var(--info) 10%, transparent);
+    /* Also read by the htmlApp iframe host (@agenta/entity-ui drive/htmlApp/kit/tokens.ts). */
+    --ag-colorPrimary: var(--primary);
+    --ag-colorSuccess: var(--success);
+    --ag-colorWarning: var(--warning);
+    --ag-controlItemBgActive: var(--selected);
+    --ag-boxShadowSecondary: var(--shadow-overlay);
+    --ag-boxShadowTertiary: var(--shadow-raised);
+    --ag-btn-link: var(--link);
+    --ag-danger-text: var(--destructive);
+    --ag-controlOutline: var(--ring);
+    --ag-errorOutline: color-mix(in oklab, var(--destructive) 20%, transparent);
+    --ag-hero-action-bg: var(--brand);
+    --ag-hero-action-hover-bg: var(--brand-hover);
+    --ag-hero-action-text: var(--brand-foreground);
+    --ag-composer-border: var(--border);
+    --ag-composer-focus: var(--border-strong);
+    --ag-composer-placeholder: var(--muted-foreground);
+    --ag-send-disabled-bg: var(--secondary);
+    --ag-send-disabled-fg: var(--muted-foreground);
+    --ag-sidebar-bg: var(--muted);
+    --ag-shell-line: var(--border-muted);
+    --ag-shell-selected-bg: var(--selected);
+    --ag-shell-selected-border: var(--selected);
+    --ag-shell-selected-text: var(--foreground);
+    --ag-scroll-thumb: var(--border);
+    --ag-scroll-thumb-hover: var(--border-strong);
+    --ag-run-status-default: var(--muted-foreground);
+    --ag-run-status-processing: var(--info);
+    --ag-run-status-success: var(--success);
+    --ag-run-status-warning: var(--warning);
+    --ag-run-status-error: var(--destructive);
+    --ag-status-error-bg: color-mix(in oklab, var(--destructive) 10%, transparent);
+    --ag-status-error-border: color-mix(in oklab, var(--destructive) 30%, transparent);
+    --ag-status-error-text: var(--destructive);
+    --ag-status-success-bg: color-mix(in oklab, var(--success) 10%, transparent);
+    --ag-status-success-border: color-mix(in oklab, var(--success) 30%, transparent);
+    --ag-status-success-text: var(--success);
+    --ag-status-warning-bg: color-mix(in oklab, var(--warning) 10%, transparent);
+    --ag-status-warning-border: color-mix(in oklab, var(--warning) 30%, transparent);
+    --ag-status-warning-text: var(--warning);
+    --ag-surface-app: var(--muted);
+    --ag-surface-canvas: var(--background);
+    --ag-surface-card: var(--background);
+    --ag-surface-card-border: var(--border);
+    --ag-surface-chat: var(--background);
+    --ag-surface-chat-border: var(--border);
+    --ag-surface-chip: var(--secondary);
+    --ag-surface-chip-border: var(--border-muted);
+    --ag-surface-divider: var(--border-muted);
+    --ag-surface-inset: var(--muted);
+    --ag-surface-inset-border: var(--border-muted);
+    --ag-surface-paper: var(--muted);
+    --ag-surface-raised: var(--muted);
+    --ag-surface-row-hover: var(--accent);
+    --ag-surface-accent: var(--ring);
+    --ag-surface-section-content: var(--background);
+    --ag-surface-section-header: var(--muted);
+    --ag-surface-error-well: color-mix(in oklab, var(--destructive) 10%, transparent);
+    --ag-surface-error-well-border: color-mix(in oklab, var(--destructive) 30%, transparent);
+    --ag-surface-card-shadow: none;
+    --ag-surface-chat-shadow: none;
+    --ag-surface-raised-shadow: none;
+    --ag-surface-inspector-shadow: var(--shadow-overlay);
+    /* Raw names read with getPropertyValue by features/builder-page/hero/heroTheme.ts. */
+    --colorBgContainer: var(--background);
+    --colorText: var(--foreground);
+    --colorTextSecondary: var(--muted-foreground);
+    --colorTextLightSolid: var(--foreground);
+}
+
+@keyframes overlay-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+@keyframes overlay-out {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: 0;
+    }
+}
+@keyframes dialog-in {
+    from {
+        opacity: 0;
+        transform: scale(0.9);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+@keyframes dialog-out {
+    from {
+        opacity: 1;
+        transform: scale(1);
+    }
+    to {
+        opacity: 0;
+        transform: scale(0.9);
+    }
+}
+/* A list that opens from its trigger: it fades, settles from 6 px toward the trigger and sharpens.
+   `transform` composes with the side offset (`translate`), so the 4 px gap stays. */
+@keyframes popover-in {
+    from {
+        opacity: 0;
+        transform: translateY(var(--ag-popover-from, -6px)) scale(0.98);
+        filter: blur(2px);
+    }
+    60% {
+        opacity: 1;
+        filter: blur(0);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+        filter: none;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .animate-popover-in {
+        animation: none;
+    }
+}
+/* The extra 1rem clears the kit Sheet's floating inset (lg:right-2 / lg:left-2). */
+@keyframes sheet-in-right {
+    from {
+        transform: translateX(calc(100% + 1rem));
+    }
+    to {
+        transform: translateX(0);
+    }
+}
+@keyframes sheet-out-right {
+    from {
+        transform: translateX(0);
+    }
+    to {
+        transform: translateX(calc(100% + 1rem));
+    }
+}
+@keyframes sheet-in-left {
+    from {
+        transform: translateX(calc(-100% - 1rem));
+    }
+    to {
+        transform: translateX(0);
+    }
+}
+@keyframes sheet-out-left {
+    from {
+        transform: translateX(0);
+    }
+    to {
+        transform: translateX(calc(-100% - 1rem));
+    }
+}
+@keyframes sheet-in-top {
+    from {
+        transform: translateY(-100%);
+    }
+    to {
+        transform: translateY(0);
+    }
+}
+@keyframes sheet-out-top {
+    from {
+        transform: translateY(0);
+    }
+    to {
+        transform: translateY(-100%);
+    }
+}
+@keyframes sheet-in-bottom {
+    from {
+        transform: translateY(100%);
+    }
+    to {
+        transform: translateY(0);
+    }
+}
+@keyframes sheet-out-bottom {
+    from {
+        transform: translateY(0);
+    }
+    to {
+        transform: translateY(100%);
+    }
+}
+/* The agent layout's right pane (MOTION-01). Beside the page it grows from no width, so the page
+   column slides; over the page or full screen it slides in from the right edge. The content keeps
+   its width while the pane moves, so nothing reflows. */
+@keyframes ag-panel-push-in {
+    from {
+        width: 0;
+        min-width: 0;
+    }
+}
+@keyframes ag-panel-push-out {
+    to {
+        width: 0;
+        min-width: 0;
+    }
+}
+@keyframes ag-panel-slide-in {
+    from {
+        transform: translateX(100%);
+    }
+}
+@keyframes ag-panel-slide-out {
+    to {
+        transform: translateX(100%);
+    }
+}
+.ag-panel-motion[data-mode="push"]:is([data-animating], [data-state="closed"]) {
+    overflow-x: clip;
+}
+.ag-panel-motion[data-mode="push"]:is([data-animating], [data-state="closed"])
+    > [data-testid="agent-panel"] {
+    min-width: var(--ag-panel-w);
+}
+.ag-panel-motion[data-mode="push"][data-state="open"] {
+    animation: ag-panel-push-in var(--duration-base) var(--ease-out);
+}
+.ag-panel-motion[data-mode="push"][data-state="closed"] {
+    animation: ag-panel-push-out var(--duration-base) var(--ease-in-out) forwards;
+}
+.ag-panel-motion:not([data-mode="push"])[data-state="open"] {
+    animation: ag-panel-slide-in var(--duration-base) var(--ease-out);
+}
+.ag-panel-motion:not([data-mode="push"])[data-state="closed"] {
+    animation: ag-panel-slide-out var(--duration-base) var(--ease-in-out) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+    .ag-panel-motion[data-state] {
+        animation: none;
+    }
+}
+@keyframes accordion-down {
+    from {
+        height: 0;
+        opacity: 0;
+    }
+    to {
+        height: var(--radix-accordion-content-height);
+        opacity: 1;
+    }
+}
+@keyframes accordion-up {
+    from {
+        height: var(--radix-accordion-content-height);
+        opacity: 1;
+    }
+    to {
+        height: 0;
+        opacity: 0;
+    }
+}
+@keyframes skeleton {
+    0% {
+        background-position: 100% 50%;
+    }
+    100% {
+        background-position: 0 50%;
+    }
+}
+/* One full tile per cycle over a 200%-wide periodic gradient: the frame at the end of a loop
+   is the frame at its start, so the sweep never blinks back to the left. */
+@keyframes text-shimmer {
+    from {
+        background-position: 0% 0;
+    }
+    to {
+        background-position: -200% 0;
+    }
+}
+
+@keyframes config-shimmer {
+    0% {
+        mask-position: 180% 0;
+        -webkit-mask-position: 180% 0;
+    }
+    100% {
+        mask-position: -80% 0;
+        -webkit-mask-position: -80% 0;
+    }
+}
+
+/* antd Switch geometry: height and width differ for the same name, which one spacing
+   namespace cannot express — explicit utilities instead (values from controlScale.ts). */
+@utility h-switch {
+    height: 22px;
+}
+@utility h-switch-sm {
+    height: 16px;
+}
+@utility w-switch {
+    width: 44px;
+}
+@utility w-switch-sm {
+    width: 28px;
+}
+
+@layer base {
+    /* ICON-01: regular Phosphor paths plus a 1.6-unit outline = a 17.6-unit line, 27% lighter
+       than bold. See iconStrokeWidth in @agenta/ui/design/icons. */
+    svg[data-icon-stroke] > :not(title) {
+        stroke: currentColor;
+        stroke-width: 1.6px;
+        stroke-linejoin: round;
+    }
+
+    * {
+        @apply border-border outline-ring/50;
+    }
+    body {
+        @apply text-foreground;
+        /* The rail's surface: iOS paints its status-bar strip from this, above the drawer. */
+        background: var(--muted);
+    }
+}
+
+@keyframes composer-ring-spin {
+    from {
+        transform: translate(-50%, -50%) rotate(0deg);
+    }
+    to {
+        transform: translate(-50%, -50%) rotate(360deg);
+    }
+}
+@keyframes composer-ring-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+/* The ring still appears — it just stops turning. */
+@media (prefers-reduced-motion: reduce) {
+    .animate-composer-ring {
+        animation: none;
+        transform: translate(-50%, -50%);
+    }
+}
+
+/* Crisp's bubble never shows: the sidebar icon opens the chat; Esc or an outside click closes it. */
+#crisp-chatbox [role="button"][data-maximized] {
+    display: none !important;
+}
+
+/* In phone full view the same element is the header's close X, so it stays. */
+#crisp-chatbox:has([class*="--full-view"]) [role="button"][data-maximized="true"] {
+    display: block !important;
+}
+
+/* Tablets get Crisp's floating window: pin it to the corner the bubble used to hold. */
+@media (width < 64rem) {
+    #crisp-chatbox:not(:has([class*="--full-view"])) [data-chat-status] {
+        top: auto !important;
+        right: 1rem !important;
+        bottom: 1rem !important;
+        margin: 0 !important;
+        max-height: calc(100dvh - 2rem) !important;
+    }
+}
+
+/* Docked rail: Crisp's window opens beside it, bottom-aligned with the live chat icon. */
+@media (width >= 64rem) {
+    #crisp-chatbox [data-chat-status] {
+        top: auto !important;
+        left: var(--ag-live-chat-left, 24px) !important;
+        bottom: var(--ag-live-chat-bottom, 24px) !important;
+        margin: 0 !important;
+        /* Crisp sets its height inline with !important; max-height is the lever that still applies. */
+        max-height: calc(100dvh - var(--ag-live-chat-bottom, 24px) - 1rem) !important;
+    }
+}
+
+/* The playground's message and input editors, drawn as /w draws them. Scoped to the playground
+   (`data-playground` on its workspace), a developer view: the agent config and the trace drawer
+   use the same editor and stay as they are. The focus drawer renders outside the page and sets
+   `data-playground` itself.
+   - Height: `.editor-input` has `min-height: 150px` in the editor theme. On /w the editor's
+     `min-h-[inherit]` utility wins; here the theme is unlayered and outranks every utility.
+   - Font: Tailwind's preflight gives `code` the monospace face, and the text view renders the
+     message in a `<code>`. /w resets it to the app font at 13 px.
+   - Alignment: the text starts at the role label's first letter, the same inset on both. */
+[data-playground] .agenta-chat-message-editor {
+    --ag-message-inline-pad: 8px;
+    font-size: 14px;
+}
+[data-playground] .editor-input {
+    min-height: 0;
+}
+[data-playground] .agenta-chat-message-editor .message-user-select {
+    padding-inline: var(--ag-message-inline-pad);
+}
+[data-playground] .agenta-chat-message-editor .editor-input:not(.code-only) {
+    padding-inline: var(--ag-message-inline-pad);
+}
+[data-playground] .agenta-chat-message-editor .editor-placeholder {
+    left: var(--ag-message-inline-pad);
+}
+[data-playground] .editor-inner:not(.code-editor) > .editor-input.markdown-view > .editor-code {
+    background-color: transparent;
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.53;
+    padding: 0;
+    margin: 0;
+}
+
+/* Type and status tag colours inside the playground only (a product decision: the rest of /m keeps
+   its neutral palette). The shared tags read the old app's preset variables, which /m does not
+   define globally; a playground surface opts in with this class. Values are the old app's light
+   and dark presets, so the tags match it. */
+.ag-playground-colors {
+    --ant-blue-1: #e6f4ff;
+    --ant-blue-3: #91caff;
+    --ant-blue-6: #1677ff;
+    --ant-purple-1: #f9f0ff;
+    --ant-purple-3: #d3adf7;
+    --ant-purple-6: #722ed1;
+    --ant-cyan-1: #e6fffb;
+    --ant-cyan-3: #87e8de;
+    --ant-cyan-6: #13c2c2;
+    --ant-green-1: #f6ffed;
+    --ant-green-3: #b7eb8f;
+    --ant-green-6: #52c41a;
+    --ant-magenta-1: #fff0f6;
+    --ant-magenta-3: #ffadd2;
+    --ant-magenta-6: #eb2f96;
+    --ant-pink-1: #fff0f6;
+    --ant-pink-3: #ffadd2;
+    --ant-pink-6: #eb2f96;
+    --ant-red-1: #fff1f0;
+    --ant-red-3: #ffa39e;
+    --ant-red-6: #f5222d;
+    --ant-orange-1: #fff7e6;
+    --ant-orange-3: #ffd591;
+    --ant-orange-6: #fa8c16;
+    --ant-yellow-1: #feffe6;
+    --ant-yellow-3: #fffb8f;
+    --ant-yellow-6: #fadb14;
+    --ant-volcano-1: #fff2e8;
+    --ant-volcano-3: #ffbb96;
+    --ant-volcano-6: #fa541c;
+    --ant-geekblue-1: #f0f5ff;
+    --ant-geekblue-3: #adc6ff;
+    --ant-geekblue-6: #2f54eb;
+    --ant-gold-1: #fffbe6;
+    --ant-gold-3: #ffe58f;
+    --ant-gold-6: #faad14;
+    --ant-lime-1: #fcffe6;
+    --ant-lime-3: #eaff8f;
+    --ant-lime-6: #a0d911;
+}
+
+.dark .ag-playground-colors {
+    --ant-blue-1: #111a2c;
+    --ant-blue-3: #15325b;
+    --ant-blue-6: #1668dc;
+    --ant-purple-1: #1a1325;
+    --ant-purple-3: #301c4d;
+    --ant-purple-6: #642ab5;
+    --ant-cyan-1: #112123;
+    --ant-cyan-3: #144848;
+    --ant-cyan-6: #13a8a8;
+    --ant-green-1: #162312;
+    --ant-green-3: #274916;
+    --ant-green-6: #49aa19;
+    --ant-magenta-1: #291321;
+    --ant-magenta-3: #551c3b;
+    --ant-magenta-6: #cb2b83;
+    --ant-pink-1: #291321;
+    --ant-pink-3: #551c3b;
+    --ant-pink-6: #cb2b83;
+    --ant-red-1: #2a1215;
+    --ant-red-3: #58181c;
+    --ant-red-6: #d32029;
+    --ant-orange-1: #2b1d11;
+    --ant-orange-3: #593815;
+    --ant-orange-6: #d87a16;
+    --ant-yellow-1: #2b2611;
+    --ant-yellow-3: #595014;
+    --ant-yellow-6: #d8bd14;
+    --ant-volcano-1: #2b1611;
+    --ant-volcano-3: #592716;
+    --ant-volcano-6: #d84a1b;
+    --ant-geekblue-1: #131629;
+    --ant-geekblue-3: #1c2755;
+    --ant-geekblue-6: #2b4acb;
+    --ant-gold-1: #2b2111;
+    --ant-gold-3: #594214;
+    --ant-gold-6: #d89614;
+    --ant-lime-1: #1f2611;
+    --ant-lime-3: #3e4f13;
+    --ant-lime-6: #8bbb11;
+}

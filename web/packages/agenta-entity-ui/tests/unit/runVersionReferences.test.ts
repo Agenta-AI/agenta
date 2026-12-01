@@ -4,7 +4,6 @@ import {
     buildRunVersionReferences,
     extractBoundWorkflowId,
     hasBoundWorkflow,
-    isRunVersionBound,
 } from "../../src/gatewayTrigger/drawers/shared/RunVersionField"
 
 describe("hasBoundWorkflow", () => {
@@ -69,38 +68,6 @@ describe("extractBoundWorkflowId", () => {
     it("returns null when nothing carries an id", () => {
         expect(extractBoundWorkflowId({application: {slug: "technical-writer"}})).toBeNull()
         expect(extractBoundWorkflowId(null)).toBeNull()
-    })
-})
-
-describe("isRunVersionBound", () => {
-    it("counts the picker's leaf or a stored pin in Pinned mode", () => {
-        expect(isRunVersionBound({bindMode: "revision", workflowRevId: "rev-1"})).toBe(true)
-        expect(
-            isRunVersionBound({
-                bindMode: "revision",
-                storedReferences: {application: {slug: "technical-writer"}},
-            }),
-        ).toBe(true)
-        expect(isRunVersionBound({bindMode: "revision"})).toBe(false)
-    })
-
-    it("rejects Pinned backed only by a stored deployed family", () => {
-        expect(
-            isRunVersionBound({
-                bindMode: "revision",
-                storedReferences: {
-                    environment: {slug: "production"},
-                    application: {slug: "technical-writer"},
-                },
-            }),
-        ).toBe(false)
-    })
-
-    it("needs an environment in Deployed mode, ignoring the picker", () => {
-        expect(isRunVersionBound({bindMode: "environment", environmentSlug: "production"})).toBe(
-            true,
-        )
-        expect(isRunVersionBound({bindMode: "environment", workflowRevId: "rev-1"})).toBe(false)
     })
 })
 

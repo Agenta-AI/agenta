@@ -74,7 +74,7 @@ function ensureExecutable(path: string): string {
  * `_CLOUD_SECRET_ENV_BY_DEPLOYMENT`.
  */
 export const KNOWN_PROVIDER_ENV_VARS = [
-  // Direct provider api keys (the eight vault-mapped Pi providers + the legacy aliases).
+  // Direct provider api keys (the nine vault-mapped Pi providers + the legacy aliases).
   "OPENAI_API_KEY",
   "ANTHROPIC_API_KEY",
   "GEMINI_API_KEY",
@@ -84,6 +84,7 @@ export const KNOWN_PROVIDER_ENV_VARS = [
   "TOGETHERAI_API_KEY",
   "TOGETHER_API_KEY",
   "OPENROUTER_API_KEY",
+  "XAI_API_KEY",
   // Anthropic / Claude auth tokens and OAuth.
   "ANTHROPIC_AUTH_TOKEN",
   "ANTHROPIC_OAUTH_TOKEN",
@@ -147,6 +148,7 @@ const PROVIDER_ENV_VAR_GROUPS: Record<string, readonly string[]> = {
   groq: ["GROQ_API_KEY"],
   together_ai: ["TOGETHER_API_KEY", "TOGETHERAI_API_KEY"],
   openrouter: ["OPENROUTER_API_KEY"],
+  xai: ["XAI_API_KEY"],
   // Pi's ChatGPT/Codex subscription authenticates via its own OAuth file, not an env key.
   "openai-codex": [],
 };
@@ -201,16 +203,16 @@ export function inheritableProviderEnvVars(
 
 export interface BuildDaemonEnvOptions {
   /**
-   * Clear-then-apply (Security rule 5): on a MANAGED run (`credentialMode === "env"`) the
-   * resolved `secrets` are the sole authority, so the daemon must NOT inherit the sidecar's own
-   * provider keys (the caller applies only `plan.secrets`). When true, no `KNOWN_PROVIDER_ENV_VARS`
-   * are copied. When false (a `runtime_provided` / `none` run), the daemon keeps the inherited
-   * provider/auth keys so the harness's own login still works.
+   * Clear-then-apply (Security rule 5): on a managed (`credentialMode "env"`) or credential-less
+   * (`"none"`) run the resolved model environment is the sole authority, so the daemon must NOT
+   * inherit the sidecar's own provider keys (the caller applies only `plan.modelEnvironment`).
+   * When true, no `KNOWN_PROVIDER_ENV_VARS` are copied. When false (a `runtime_provided` run),
+   * the daemon keeps the inherited provider/auth keys so the harness's own login still works.
    */
   clearProviderEnv?: boolean;
-  /** The run's resolved provider family (`request.provider`); narrows the inherited key set. */
+  /** The run's resolved provider family (`request.modelConnection.provider`); narrows the inherited key set. */
   provider?: string;
-  /** The run's resolved deployment surface (`request.deployment`); adds its cloud cred group. */
+  /** The run's resolved deployment surface (`request.modelConnection.deployment`); adds its cloud cred group. */
   deployment?: string;
   /**
    * Escape hatch: inherit EVERY `KNOWN_PROVIDER_ENV_VARS` entry instead of just the declared
@@ -218,6 +220,16 @@ export interface BuildDaemonEnvOptions {
    * for a harness that resolves a model outside its declared provider.
    */
   inheritAllProviderEnv?: boolean;
+  /**
+   * The Pi agent dir this run owns, overriding the operator's inherited `PI_CODING_AGENT_DIR`.
+   *
+   * Set for a HOSTED subscription run, whose login lives in a per-connection dir the runner
+   * materialized rather than on the operator's mount. Passing it here rather than relying on
+   * `prepareLocalPiAssets` overwriting the key later keeps the operator's path out of the daemon
+   * environment entirely, so an ordering change downstream cannot quietly hand a project's run the
+   * operator's own login.
+   */
+  piAgentDir?: string;
 }
 
 const INHERIT_ALL_PROVIDER_KEYS_ENV = "AGENTA_RUNNER_INHERIT_ALL_PROVIDER_KEYS";
@@ -235,12 +247,14 @@ export function inheritAllProviderKeys(
  * launch variables and (for non-managed runs) known provider auth, not the full sidecar
  * environment.
  *
- * Clear-then-apply (Security rule 5 in the provider-model-auth design): on a managed run
- * (`clearProviderEnv`) this copies NONE of `KNOWN_PROVIDER_ENV_VARS`, so the only provider env
- * the daemon ever sees is what the caller applies from `plan.secrets`. An inherited
- * `ANTHROPIC_API_KEY` can therefore not leak into a resolved OpenAI run. For a `runtime_provided`
- * / `none` run the harness uses its own login, so the inherited keys are kept — but only the ones
- * the run's DECLARED provider/deployment needs (RUN-SEC-1), not every configured provider key.
+ * Clear-then-apply (Security rule 5 in the provider-model-auth design): on a managed (`"env"`)
+ * or credential-less (`"none"`) run (`clearProviderEnv`) this copies NONE of
+ * `KNOWN_PROVIDER_ENV_VARS`, so the only provider env the daemon ever sees is what the caller
+ * applies from `plan.modelEnvironment`. An inherited `ANTHROPIC_API_KEY` can therefore not leak
+ * into a resolved OpenAI run, and a `"none"` run (which asserts no credential) inherits nothing.
+ * For a `runtime_provided` run the harness uses its own login, so the inherited keys are kept —
+ * but only the ones the run's DECLARED provider/deployment needs (RUN-SEC-1), not every
+ * configured provider key.
  */
 export function buildDaemonEnv(
   _harness: string,
@@ -249,6 +263,7 @@ export function buildDaemonEnv(
     provider,
     deployment,
     inheritAllProviderEnv = inheritAllProviderKeys(),
+    piAgentDir: planPiAgentDir,
   }: BuildDaemonEnvOptions = {},
 ): Record<string, string> {
   const env: Record<string, string> = {};
@@ -260,7 +275,8 @@ export function buildDaemonEnv(
 
   env.PI_ACP_PI_COMMAND =
     process.env.SANDBOX_AGENT_PI_COMMAND ?? join(ADAPTER_BIN_DIR, "pi");
-  const piAgentDir = process.env.PI_CODING_AGENT_DIR;
+  // The run's own dir wins over the operator's mount; see `piAgentDir` above.
+  const piAgentDir = planPiAgentDir || process.env.PI_CODING_AGENT_DIR;
   if (piAgentDir) env.PI_CODING_AGENT_DIR = piAgentDir;
   // CLAUDE_CONFIG_DIR is a config path, not a credential; it is safe to inherit on every run so
   // a self-managed Claude login keeps pointing at its config dir.
@@ -278,8 +294,8 @@ export function buildDaemonEnv(
   for (const key of KNOWN_SANDBOX_ENV_VARS) env[key] = "";
 
   // Managed run: clear (inherit no provider keys); the caller applies only the resolved
-  // `plan.secrets`. Non-managed run: keep only the DECLARED provider's own keys so its login
-  // works without handing the harness every other provider's credential.
+  // `plan.modelEnvironment`. Non-managed run: keep only the DECLARED provider's own keys so its
+  // login works without handing the harness every other provider's credential.
   if (!clearProviderEnv) {
     const inheritable = inheritAllProviderEnv
       ? KNOWN_PROVIDER_ENV_VARS

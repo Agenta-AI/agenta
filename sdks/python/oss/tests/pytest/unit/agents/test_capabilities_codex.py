@@ -1,8 +1,9 @@
-"""Codex capabilities allow managed and subscription OpenAI direct connections."""
+"""Codex capabilities allow managed and subscription OpenAI gateway connections."""
 
 from __future__ import annotations
 
 from agenta.sdk.agents.capabilities import (
+    CODEX_MODELS,
     HARNESS_CONNECTION_CAPABILITIES,
     harness_allows_deployment,
     harness_allows_mode,
@@ -19,7 +20,7 @@ def test_codex_connection_capabilities() -> None:
     assert harness_allows_mode("codex", "agenta") is True
     assert harness_allows_mode("codex", "self_managed") is True
     assert harness_allows_deployment("codex", "direct") is True
-    assert harness_allows_deployment("codex", "custom") is False
+    assert harness_allows_deployment("codex", "custom") is True
 
 
 def test_codex_milestone_one_model_sets() -> None:
@@ -34,6 +35,35 @@ def test_codex_milestone_one_model_sets() -> None:
         model_id.startswith("gpt-5.1-codex") for model_id in capability_models
     )
     assert not any(model_id.startswith("gpt-5.1-codex") for model_id in catalog_models)
+
+
+# The models the pinned Codex CLI 0.170.0 (codex-acp 2.8.0) lists in its bundled model list
+# (visibility "list"), read on 2026-11-20. Update on a Codex bump.
+CODEX_ACCEPTED_MODELS = {
+    "gpt-6.2-sol",
+    "gpt-6.2-astra",
+    "gpt-6.1-terra",
+    "gpt-6.1-sol",
+    "gpt-6-astra",
+    "gpt-6-sol",
+    "gpt-6-luna",
+    "gpt-5.6-sol",
+    "gpt-5.6-terra",
+    "gpt-5.6-luna",
+    "gpt-5.5",
+}
+
+
+def test_codex_publishes_only_models_the_pinned_codex_accepts() -> None:
+    caps = HARNESS_CONNECTION_CAPABILITIES["codex"]
+    catalog_ids = [entry["id"] for entry in model_catalog_entries("codex")]
+
+    assert catalog_ids == CODEX_MODELS
+    assert set(caps.models["openai"]) <= CODEX_ACCEPTED_MODELS
+    assert set(caps.default_models["openai"]) <= CODEX_ACCEPTED_MODELS
+    assert {"gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra"} <= set(
+        caps.models["openai"]
+    )
 
 
 def test_codex_model_catalog_carries_pricing() -> None:

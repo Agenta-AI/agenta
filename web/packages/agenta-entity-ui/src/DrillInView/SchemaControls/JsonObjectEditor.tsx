@@ -8,8 +8,11 @@
  */
 import {useState} from "react"
 
-import {SharedEditor} from "@agenta/ui/shared-editor"
-import {Typography} from "antd"
+import {SharedEditor} from "@agenta/editor/shared-editor"
+import {createT} from "@agenta/i18n"
+import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
+
+const tNow = createT(schemaControlsCatalog)
 
 export interface JsonObjectEditorProps {
     /** Current object value. Serialized to seed the editor on mount. */
@@ -40,18 +43,19 @@ export function JsonObjectEditor({
                 onValidityChange?.(true)
                 onChange(parsed as Record<string, unknown>)
             } else {
-                setError("Expected a JSON object")
+                setError(tNow("entityUi.schemaControls.expectedJsonObject"))
                 onValidityChange?.(false)
             }
         } catch {
-            setError("Invalid JSON")
+            setError(tNow("entityUi.schemaControls.invalidJson"))
             onValidityChange?.(false)
         }
     }
 
     return (
         <div className="flex flex-col gap-1.5">
-            <div className="overflow-hidden rounded border border-solid border-[var(--ag-c-EAEFF5,#eaeff5)]">
+            {/* No border here: SharedEditor's own `editorType="border"` already draws one. */}
+            <div className="overflow-hidden rounded">
                 <SharedEditor
                     editorType="border"
                     initialValue={text}
@@ -62,11 +66,7 @@ export function JsonObjectEditor({
                     syncWithInitialValueChanges
                 />
             </div>
-            {error ? (
-                <Typography.Text type="danger" className="text-xs">
-                    {error}
-                </Typography.Text>
-            ) : null}
+            {error ? <span className="text-meta text-destructive">{error}</span> : null}
         </div>
     )
 }

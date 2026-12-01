@@ -1,9 +1,8 @@
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $ingress := default dict $values.ingress -}}
-{{- $apiEnabled := eq (include "agenta.api.enabled" .) "true" -}}
-{{- $servicesEnabled := eq (include "agenta.services.enabled" .) "true" -}}
-{{- $webEnabled := eq (include "agenta.web.enabled" .) "true" -}}
-{{- if and (eq (include "agenta.ingress.enabled" .) "true") (or $apiEnabled $servicesEnabled $webEnabled) }}
+{{- $extraPaths := default (list) $ingress.extraPaths -}}
+{{- $extraHosts := default (list) $ingress.extraHosts -}}
+{{- if eq (include "agenta.ingress.enabled" .) "true" }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -15,7 +14,11 @@ metadata:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
-  ingressClassName: {{ include "agenta.ingress.className" . }}
+  {{- /* Omitted when ingress.className is an empty string, for a controller that ignores the
+         field and routes by annotation instead (GKE). */}}
+  {{- with (include "agenta.ingress.className" .) }}
+  ingressClassName: {{ . }}
+  {{- end }}
   {{- with $ingress.tls }}
   tls:
     {{- toYaml . | nindent 4 }}
@@ -42,13 +45,37 @@ spec:
                 port:
                   name: http
           {{- end }}
-          {{- if eq (include "agenta.web.enabled" .) "true" }}
+          - path: {{ include "agenta.ingress.paths.webMobile.path" . }}
+            pathType: {{ include "agenta.ingress.paths.webMobile.pathType" . }}
+            backend:
+              service:
+                name: {{ include "agenta.fullname" . }}-web-mobile
+                port:
+                  name: http
+          {{- /* The root route keeps its old values key, ingress.paths.web, so a pathType
+                 set for the retired desktop app still applies. web-mobile answers / with a
+                 redirect to /m and maps legacy desktop URLs. */}}
           - path: {{ include "agenta.ingress.paths.web.path" . }}
             pathType: {{ include "agenta.ingress.paths.web.pathType" . }}
             backend:
               service:
-                name: {{ include "agenta.fullname" . }}-web
+                name: {{ include "agenta.fullname" . }}-web-mobile
                 port:
                   name: http
+          {{- /* Extra routes on the same host, for a Service the chart does not own
+                 (for example /llm in front of a gateway). Appended after the built-in
+                 paths. */}}
+          {{- range $extraPaths }}
+          {{- include "agenta.ingress.extraPath" . | nindent 10 }}
           {{- end }}
+    {{- /* Extra hosts, each with its own path list. Use this for a second hostname
+           that must reach a Service in this namespace. */}}
+    {{- range $extraHosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          {{- include "agenta.ingress.extraPath" . | nindent 10 }}
+          {{- end }}
+    {{- end }}
 {{- end }}

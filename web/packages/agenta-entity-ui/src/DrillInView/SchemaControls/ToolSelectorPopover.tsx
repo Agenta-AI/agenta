@@ -19,9 +19,13 @@ import {
     type RefObject,
 } from "react"
 
-import type {GatewayToolsBridge} from "@agenta/ui/drill-in"
-import {useDrillInUI} from "@agenta/ui/drill-in"
+import type {GatewayToolsBridge} from "@agenta/editor/drill-in"
+import {useDrillInUI} from "@agenta/editor/drill-in"
+import {createT, useT} from "@agenta/i18n"
+import toolSelectorCatalog from "@agenta/i18n/catalogs/entityUi.toolSelector"
+import {EmptyState, InputAffix} from "@agenta/ui/composed"
 import {getProviderIcon} from "@agenta/ui/select-llm-provider"
+import {Button, Popover, PopoverContent, PopoverTrigger, Spinner} from "@agenta/ui/ui"
 import {
     CaretRight,
     Check,
@@ -31,10 +35,11 @@ import {
     Plus,
     Sparkle,
 } from "@phosphor-icons/react"
-import {Button, Dropdown, Empty, Input, Spin, Typography} from "antd"
 import clsx from "clsx"
 
 import {TOOL_PROVIDERS_META, TOOL_SPECS, type ToolObj} from "./toolUtils"
+
+const tNow = createT(toolSelectorCatalog)
 
 // ============================================================================
 // TYPES
@@ -100,6 +105,11 @@ export interface ToolSelectorPopoverProps {
     /** When provided, the "Reference a workflow" section shows and its `+` calls this (the host opens
      * a workflow-selector drawer). Without it the section is hidden. */
     onReferenceWorkflow?: () => void
+    /** Start open (forced-open parity stories / initial-open UX). */
+    defaultOpen?: boolean
+    /** Portal target for the panel; defaults to document.body. Pass an element to render inline
+     * (inside a modal/scroll container, or a forced-open parity story). */
+    container?: HTMLElement | null
 }
 
 // ============================================================================
@@ -232,10 +242,8 @@ function SectionHeader({icon, title, right}: {icon: ReactNode; title: string; ri
     return (
         <div className="flex items-center justify-between px-2 py-1">
             <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-zinc-500 flex items-center">{icon}</span>
-                <Typography.Text className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
-                    {title}
-                </Typography.Text>
+                <span className="text-muted-foreground flex items-center">{icon}</span>
+                <span className="text-meta font-medium text-muted-foreground">{title}</span>
             </div>
             {right}
         </div>
@@ -264,9 +272,7 @@ function HoverableRow({
             className={clsx(
                 "w-full border-none bg-transparent [font:inherit] text-left cursor-pointer",
                 "flex items-center gap-2 px-2 py-1.5 rounded-md",
-                active
-                    ? "bg-zinc-100 dark:bg-[var(--ag-rgba-051729-06)]"
-                    : "hover:bg-zinc-50 dark:hover:bg-[var(--ag-rgba-051729-04)]",
+                active ? "bg-selected" : "hover:bg-accent dark:hover:bg-accent",
             )}
         >
             <div className="min-w-0 flex-1">{left}</div>
@@ -302,17 +308,17 @@ function GatewayConnectionRowWithHook({
                             className="w-4 h-4 rounded object-contain shrink-0"
                         />
                     ) : (
-                        <div className="w-4 h-4 rounded bg-zinc-100 dark:bg-[var(--ag-rgba-051729-06)] shrink-0" />
+                        <div className="w-4 h-4 rounded-sm bg-secondary shrink-0" />
                     )}
                     <div className="min-w-0 flex flex-col leading-tight">
-                        <span className="text-xs truncate">{label}</span>
-                        <span className="text-[10px] text-zinc-400 truncate">
+                        <span className="text-meta truncate">{label}</span>
+                        <span className="text-meta text-muted-foreground truncate">
                             {connection.slug}
                         </span>
                     </div>
                 </div>
             }
-            right={<CaretRight size={12} className="text-zinc-400 shrink-0" />}
+            right={<CaretRight size={12} className="text-muted-foreground shrink-0" />}
         />
     )
 }
@@ -344,17 +350,17 @@ function GatewayConnectionRowFallback({
                             className="w-4 h-4 rounded object-contain shrink-0"
                         />
                     ) : (
-                        <div className="w-4 h-4 rounded bg-zinc-100 dark:bg-[var(--ag-rgba-051729-06)] shrink-0" />
+                        <div className="w-4 h-4 rounded-sm bg-secondary shrink-0" />
                     )}
                     <div className="min-w-0 flex flex-col leading-tight">
-                        <span className="text-xs truncate">{label}</span>
-                        <span className="text-[10px] text-zinc-400 truncate">
+                        <span className="text-meta truncate">{label}</span>
+                        <span className="text-meta text-muted-foreground truncate">
                             {connection.slug}
                         </span>
                     </div>
                 </div>
             }
-            right={<CaretRight size={12} className="text-zinc-400 shrink-0" />}
+            right={<CaretRight size={12} className="text-muted-foreground shrink-0" />}
         />
     )
 }
@@ -410,6 +416,7 @@ function BuiltinToolsPane({
     onAddTool: ToolSelectorPopoverProps["onAddTool"]
     onRemoveBuiltinTool?: ToolSelectorPopoverProps["onRemoveBuiltinTool"]
 }) {
+    const t = useT(toolSelectorCatalog)
     const filteredTools = useMemo(() => {
         const q = rightSearch.trim().toLowerCase()
         if (!q) return provider.tools
@@ -451,13 +458,18 @@ function BuiltinToolsPane({
 
     return (
         <div className="flex flex-col h-full">
-            <div className="px-2 py-2 border-0 border-b border-solid border-[var(--ag-rgba-051729-06)]">
-                <Input
-                    variant="borderless"
-                    prefix={<MagnifyingGlass size={14} className="text-zinc-400" />}
-                    placeholder={`Search ${provider.providerLabel} tools`}
+            <div className="px-2 py-2 border-0 border-b border-solid border-border-muted">
+                <InputAffix
+                    variant="ghost"
+                    prefix={<MagnifyingGlass size={14} className="text-muted-foreground" />}
+                    placeholder={t("entityUi.toolSelector.searchProviderTools", {
+                        provider: provider.providerLabel,
+                    })}
+                    aria-label={t("entityUi.toolSelector.searchProviderTools", {
+                        provider: provider.providerLabel,
+                    })}
                     value={rightSearch}
-                    onChange={(e) => onRightSearchChange(e.target.value)}
+                    onValueChange={onRightSearchChange}
                     allowClear
                 />
             </div>
@@ -473,24 +485,26 @@ function BuiltinToolsPane({
                             className={clsx(
                                 "w-full border-none bg-transparent [font:inherit] cursor-pointer",
                                 "flex items-center gap-2 px-2 py-1.5 rounded-md text-left",
-                                selected
-                                    ? "bg-zinc-100 dark:bg-[var(--ag-rgba-051729-06)]"
-                                    : "hover:bg-zinc-50 dark:hover:bg-[var(--ag-rgba-051729-04)]",
+                                selected ? "bg-selected" : "hover:bg-accent dark:hover:bg-accent",
                             )}
                         >
-                            <span className="min-w-0 flex-1 text-xs truncate">
+                            <span className="min-w-0 flex-1 text-meta truncate">
                                 {tool.toolLabel}
                             </span>
-                            {selected && <Check size={12} className="text-blue-600 shrink-0" />}
+                            {selected && <Check size={12} className="text-foreground shrink-0" />}
                         </button>
                     )
                 })}
 
                 {filteredTools.length === 0 && (
                     <div className="py-6">
-                        <Empty
-                            image={Empty.PRESENTED_IMAGE_SIMPLE}
-                            description={<span className="text-xs">No tools found</span>}
+                        <EmptyState
+                            image="simple"
+                            description={
+                                <span className="text-meta">
+                                    {t("entityUi.toolSelector.noToolsFound")}
+                                </span>
+                            }
                         />
                     </div>
                 )}
@@ -509,7 +523,7 @@ function GatewayActionsPaneHeaderWithHook({
     const info = useIntegrationInfo(connection.integration_key)
     const label = info.name || connection.integration_key.replace(/_/g, " ")
     return (
-        <div className="px-2 pt-1 pb-0.5 text-[11px] text-zinc-500 truncate">
+        <div className="px-2 pt-1 pb-0.5 text-meta text-muted-foreground truncate">
             {label} / {connection.slug}
         </div>
     )
@@ -525,7 +539,7 @@ function GatewayActionsPaneHeaderFallback({
     const info = renderIntegrationInfo?.(connection.integration_key)
     const label = info?.name || connection.integration_key.replace(/_/g, " ")
     return (
-        <div className="px-2 pt-1 pb-0.5 text-[11px] text-zinc-500 truncate">
+        <div className="px-2 pt-1 pb-0.5 text-meta text-muted-foreground truncate">
             {label} / {connection.slug}
         </div>
     )
@@ -550,6 +564,7 @@ function GatewayActionsPane({
     onRemoveTool?: ToolSelectorPopoverProps["onRemoveTool"]
     showMessage?: (content: string, type?: "success" | "error" | "info") => void
 }) {
+    const t = useT(toolSelectorCatalog)
     const {
         actions,
         total,
@@ -619,7 +634,7 @@ function GatewayActionsPane({
                 })
             } catch (error) {
                 console.error("Failed to add gateway tool action", error)
-                showMessage?.("Failed to load tool action schema", "error")
+                showMessage?.(tNow("entityUi.toolSelector.failedToLoadSchema"), "error")
             } finally {
                 setPendingActionKey(null)
             }
@@ -641,28 +656,35 @@ function GatewayActionsPane({
                 />
             )}
 
-            <div className="px-2 py-1 border-0 border-b border-solid border-[var(--ag-rgba-051729-06)]">
-                <Input
-                    variant="borderless"
-                    prefix={<MagnifyingGlass size={14} className="text-zinc-400" />}
-                    placeholder="Search actions"
+            <div className="px-2 py-1 border-0 border-b border-solid border-border-muted">
+                <InputAffix
+                    variant="ghost"
+                    prefix={<MagnifyingGlass size={14} className="text-muted-foreground" />}
+                    placeholder={t("entityUi.toolSelector.searchActions")}
+                    aria-label={t("entityUi.toolSelector.searchActions")}
                     value={rightSearch}
-                    onChange={(e) => onRightSearchChange(e.target.value)}
+                    onValueChange={onRightSearchChange}
                     allowClear
                 />
-                <div className="mt-1 text-[10px] text-zinc-400">{total} actions</div>
+                <div className="mt-1 text-meta text-muted-foreground">
+                    {t("entityUi.toolSelector.actionCount", {count: total})}
+                </div>
             </div>
 
             <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto p-1">
                 {isLoading && actions.length === 0 ? (
                     <div className="flex items-center justify-center py-6">
-                        <Spin size="small" />
+                        <Spinner size="small" />
                     </div>
                 ) : actions.length === 0 ? (
                     <div className="py-6">
-                        <Empty
-                            image={Empty.PRESENTED_IMAGE_SIMPLE}
-                            description={<span className="text-xs">No actions found</span>}
+                        <EmptyState
+                            image="simple"
+                            description={
+                                <span className="text-meta">
+                                    {t("entityUi.toolSelector.noActionsFound")}
+                                </span>
+                            }
                         />
                     </div>
                 ) : (
@@ -695,20 +717,22 @@ function GatewayActionsPane({
                                             "flex items-center gap-2 px-2 py-1.5 rounded-md text-left cursor-pointer",
                                             isPending && "opacity-70 cursor-wait",
                                             selected
-                                                ? "bg-zinc-100 dark:bg-[var(--ag-rgba-051729-06)]"
-                                                : "hover:bg-zinc-50 dark:hover:bg-[var(--ag-rgba-051729-04)]",
+                                                ? "bg-selected"
+                                                : "hover:bg-accent dark:hover:bg-accent",
                                         )}
                                     >
                                         <span className="min-w-0 flex-1 flex flex-col leading-tight">
-                                            <span className="text-xs truncate">{action.name}</span>
-                                            <span className="text-[10px] text-zinc-400 truncate">
+                                            <span className="text-meta truncate">
+                                                {action.name}
+                                            </span>
+                                            <span className="text-meta text-muted-foreground truncate">
                                                 {action.key}
                                             </span>
                                         </span>
                                         {isPending ? (
-                                            <Spin size="small" />
+                                            <Spinner size="small" />
                                         ) : selected ? (
-                                            <Check size={12} className="text-blue-600 shrink-0" />
+                                            <Check size={12} className="text-foreground shrink-0" />
                                         ) : null}
                                     </button>
                                 </div>
@@ -723,7 +747,7 @@ function GatewayActionsPane({
 
                         {isFetchingNextPage && (
                             <div className="flex items-center justify-center py-2">
-                                <Spin size="small" />
+                                <Spinner size="small" />
                             </div>
                         )}
                     </div>
@@ -749,7 +773,10 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
     gatewayTools: gatewayToolsProp,
     trigger,
     onReferenceWorkflow,
+    defaultOpen,
+    container,
 }: ToolSelectorPopoverProps) {
+    const t = useT(toolSelectorCatalog)
     const {showMessage, gatewayTools: gatewayToolsFromContext, workflowReference} = useDrillInUI()
 
     const effectiveRenderProviderIcon = renderProviderIcon ?? defaultRenderProviderIcon
@@ -757,7 +784,7 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
     const effectiveSelectedToolNames = selectedToolNames ?? EMPTY_SET
     const effectiveSelectedTools = selectedTools ?? []
 
-    const [open, setOpen] = useState(false)
+    const [open, setOpen] = useState(defaultOpen ?? false)
     const [leftSearch, setLeftSearch] = useState("")
     const [rightSearch, setRightSearch] = useState("")
     const [activePane, setActivePane] = useState<ActivePane>(null)
@@ -836,22 +863,26 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
     }, [resetAndClose, onReferenceWorkflow])
 
     const content = (
-        <div className="flex h-[360px] min-w-[460px] bg-[var(--ag-c-FFFFFF)] rounded-lg overflow-hidden border border-solid border-[var(--ag-rgba-051729-06)] shadow-sm">
-            <div className="flex w-[232px] flex-col min-h-0 border-0 border-r border-solid border-[var(--ag-rgba-051729-06)]">
-                <div className="shrink-0 px-2 py-2 border-0 border-b border-solid border-[var(--ag-rgba-051729-06)]">
-                    <Input
-                        variant="borderless"
+        <div className="flex h-90 w-[min(460px,calc(100vw-1.5rem))] bg-popover rounded-lg overflow-hidden border border-solid border-border-muted shadow-overlay sm:w-auto sm:min-w-[460px]">
+            <div className="flex w-1/2 flex-col min-h-0 border-0 border-r border-solid border-border-muted sm:w-[232px]">
+                <div className="shrink-0 px-2 py-2 border-0 border-b border-solid border-border-muted">
+                    <InputAffix
+                        variant="ghost"
                         value={leftSearch}
-                        onChange={(e) => setLeftSearch(e.target.value)}
-                        prefix={<MagnifyingGlass size={14} className="text-zinc-400" />}
-                        placeholder="Search integrations"
+                        onValueChange={setLeftSearch}
+                        prefix={<MagnifyingGlass size={14} className="text-muted-foreground" />}
+                        placeholder={t("entityUi.toolSelector.searchIntegrations")}
+                        aria-label={t("entityUi.toolSelector.searchIntegrations")}
                         allowClear
                     />
                 </div>
 
                 <div className="flex-1 min-h-0 overflow-y-auto p-1 flex flex-col gap-1">
                     <div>
-                        <SectionHeader icon={<Sparkle size={12} />} title="Built-in tools" />
+                        <SectionHeader
+                            icon={<Sparkle size={12} />}
+                            title={t("entityUi.toolSelector.builtInTools")}
+                        />
                         <div className="flex flex-col gap-0.5">
                             {builtinProviderGroups.map((group) => (
                                 <HoverableRow
@@ -868,23 +899,26 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
                                     }
                                     left={
                                         <div className="flex items-center gap-2 min-w-0">
-                                            <span className="flex h-4 w-4 items-center justify-center text-zinc-600 shrink-0">
+                                            <span className="flex h-4 w-4 items-center justify-center text-muted-foreground shrink-0">
                                                 {effectiveRenderProviderIcon(group.providerKey)}
                                             </span>
-                                            <span className="text-xs truncate">
+                                            <span className="text-meta truncate">
                                                 {group.providerLabel}
                                             </span>
                                         </div>
                                     }
                                     right={
-                                        <CaretRight size={12} className="text-zinc-400 shrink-0" />
+                                        <CaretRight
+                                            size={12}
+                                            className="text-muted-foreground shrink-0"
+                                        />
                                     }
                                 />
                             ))}
 
                             {builtinProviderGroups.length === 0 && (
-                                <div className="px-2 py-2 text-xs text-zinc-400">
-                                    No built-in matches
+                                <div className="px-2 py-2 text-meta text-muted-foreground">
+                                    {t("entityUi.toolSelector.noBuiltInMatches")}
                                 </div>
                             )}
                         </div>
@@ -894,26 +928,28 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
                         <div>
                             <SectionHeader
                                 icon={<Plus size={12} />}
-                                title="Third-party tools"
+                                title={t("entityUi.toolSelector.thirdPartyTools")}
                                 right={
                                     <Button
-                                        type="text"
-                                        size="small"
-                                        icon={<Plus size={12} />}
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        aria-label={t("entityUi.toolSelector.browseThirdParty")}
                                         onClick={handleOpenCatalog}
-                                        className="!h-5 !px-1"
-                                    />
+                                        className="h-5"
+                                    >
+                                        <Plus size={12} />
+                                    </Button>
                                 }
                             />
                             <div className="flex flex-col gap-0.5">
                                 {gatewayTools.connectionsLoading &&
                                 gatewayConnections.length === 0 ? (
                                     <div className="flex items-center justify-center py-3">
-                                        <Spin size="small" />
+                                        <Spinner size="small" />
                                     </div>
                                 ) : gatewayConnections.length === 0 ? (
-                                    <div className="px-2 py-2 text-xs text-zinc-400">
-                                        No connected tools
+                                    <div className="px-2 py-2 text-meta text-muted-foreground">
+                                        {t("entityUi.toolSelector.noConnectedTools")}
                                     </div>
                                 ) : (
                                     gatewayConnections.map((connection) => {
@@ -965,19 +1001,21 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
                     <div>
                         <SectionHeader
                             icon={<Code size={12} />}
-                            title="Custom tools"
+                            title={t("entityUi.toolSelector.customTools")}
                             right={
                                 <Button
-                                    type="text"
-                                    size="small"
-                                    icon={<Plus size={12} />}
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={t("entityUi.toolSelector.createInlineTool")}
                                     onClick={handleCreateInline}
-                                    className="!h-5 !px-1"
-                                />
+                                    className="h-5"
+                                >
+                                    <Plus size={12} />
+                                </Button>
                             }
                         />
-                        <div className="px-2 pb-1 text-[11px] text-zinc-400">
-                            Create in-line function tool
+                        <div className="px-2 pb-1 text-meta text-muted-foreground">
+                            {t("entityUi.toolSelector.createInlineTool")}
                         </div>
                     </div>
 
@@ -985,26 +1023,28 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
                         <div>
                             <SectionHeader
                                 icon={<GraphIcon size={12} />}
-                                title="Reference a workflow"
+                                title={t("entityUi.toolSelector.referenceWorkflow")}
                                 right={
                                     <Button
-                                        type="text"
-                                        size="small"
-                                        icon={<Plus size={12} />}
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        aria-label={t("entityUi.toolSelector.referenceWorkflow")}
                                         onClick={handleOpenReferenceSelector}
-                                        className="!h-5 !px-1"
-                                    />
+                                        className="h-5"
+                                    >
+                                        <Plus size={12} />
+                                    </Button>
                                 }
                             />
-                            <div className="px-2 pb-1 text-[11px] text-zinc-400">
-                                Run a workflow as a tool
+                            <div className="px-2 pb-1 text-meta text-muted-foreground">
+                                {t("entityUi.toolSelector.runWorkflowAsTool")}
                             </div>
                         </div>
                     )}
                 </div>
             </div>
 
-            <div className="w-[232px] h-full bg-[var(--ag-c-FFFFFF)]">
+            <div className="w-1/2 h-full bg-popover sm:w-[232px]">
                 {activeBuiltinProvider ? (
                     <BuiltinToolsPane
                         provider={activeBuiltinProvider}
@@ -1027,9 +1067,9 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
                     />
                 ) : (
                     <div className="h-full flex items-center justify-center px-4 text-center">
-                        <Typography.Text type="secondary" className="text-xs">
-                            Hover a provider or connected integration to browse tools.
-                        </Typography.Text>
+                        <span className="text-meta text-muted-foreground">
+                            {t("entityUi.toolSelector.hoverToBrowse")}
+                        </span>
                     </div>
                 )}
             </div>
@@ -1037,7 +1077,7 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
     )
 
     return (
-        <Dropdown
+        <Popover
             open={!disabled && open}
             onOpenChange={(nextOpen) => {
                 if (disabled) return
@@ -1047,24 +1087,28 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
                 }
                 setOpen(true)
             }}
-            trigger={["click"]}
-            placement="bottomLeft"
-            arrow={false}
-            menu={{items: []}}
-            popupRender={() => content}
-            classNames={{root: "[&_.ant-dropdown-menu]:hidden [&_.ant-dropdown]:p-0"}}
         >
-            {trigger ?? (
-                <Button
-                    variant="outlined"
-                    color="default"
-                    size="small"
-                    icon={<Plus size={14} />}
-                    disabled={disabled}
-                >
-                    Tool
-                </Button>
-            )}
-        </Dropdown>
+            {/* `disabled` is not forwarded here: `trigger` can be any node, and Radix would
+                merge the attribute onto a non-form element. Opening is gated by `open`. */}
+            <PopoverTrigger asChild>
+                {trigger ?? (
+                    <Button variant="outline" size="sm" disabled={disabled}>
+                        <Plus size={14} />
+                        {t("entityUi.toolSelector.tool")}
+                    </Button>
+                )}
+            </PopoverTrigger>
+            {/* antd's `.ant-dropdown` root carries no chrome (the panel below owns its border,
+                radius and shadow), so the Radix content is stripped back to a bare positioner. */}
+            <PopoverContent
+                container={container}
+                side="bottom"
+                align="start"
+                aria-label={t("entityUi.toolSelector.addTool")}
+                className="w-auto rounded-none border-0 bg-transparent p-0 shadow-none"
+            >
+                {content}
+            </PopoverContent>
+        </Popover>
     )
 })

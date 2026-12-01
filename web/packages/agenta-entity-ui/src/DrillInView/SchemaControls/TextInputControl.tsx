@@ -5,14 +5,13 @@
  * Supports both single-line input and multi-line textarea.
  */
 
-import {memo, useCallback, useEffect, useState} from "react"
+import {memo, useCallback, useEffect, useId, useState} from "react"
 
 import type {SchemaProperty} from "@agenta/entities/shared"
-import {LabeledField} from "@agenta/ui/components/presentational"
+import {useT} from "@agenta/i18n"
+import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
 import {cn} from "@agenta/ui/styles"
-import {Input, Typography} from "antd"
-
-const {TextArea} = Input
+import {Field, Input, Textarea} from "@agenta/ui/ui"
 
 export interface TextInputControlProps {
     /** The schema property defining constraints */
@@ -77,6 +76,7 @@ export const TextInputControl = memo(function TextInputControl({
     rows = 3,
     className,
 }: TextInputControlProps) {
+    const t = useT(schemaControlsCatalog)
     // Determine if multiline from schema or prop
     const isMultiline = forceMultiline ?? shouldBeMultiline(schema)
 
@@ -105,8 +105,13 @@ export const TextInputControl = memo(function TextInputControl({
         [onChange],
     )
 
+    // Field injects an id only into a SINGLE child; this one also renders the min/max line.
+    const controlId = useId()
+
     const inputContent = isMultiline ? (
-        <TextArea
+        <Textarea
+            id={controlId}
+            aria-label={label ? undefined : placeholder}
             value={localValue}
             onChange={handleChange}
             disabled={disabled}
@@ -117,6 +122,8 @@ export const TextInputControl = memo(function TextInputControl({
         />
     ) : (
         <Input
+            id={controlId}
+            aria-label={label ? undefined : placeholder}
             value={localValue}
             onChange={handleChange}
             disabled={disabled}
@@ -126,22 +133,22 @@ export const TextInputControl = memo(function TextInputControl({
     )
 
     return (
-        <LabeledField
+        <Field
             label={label}
-            description={tooltipText}
-            withTooltip={withTooltip && !!label}
+            htmlFor={controlId}
+            tooltip={withTooltip && !!label ? tooltipText : undefined}
             direction="vertical"
             gap={isMultiline ? "sm" : "xs"}
             className={cn(className)}
         >
             {inputContent}
             {(maxLength || minLength) && (
-                <Typography.Text type="secondary" className="text-xs">
-                    {minLength && `Min: ${minLength}`}
+                <span className="text-meta text-muted-foreground">
+                    {minLength && t("entityUi.schemaControls.minLength", {value: minLength})}
                     {minLength && maxLength && " / "}
-                    {maxLength && `Max: ${maxLength}`}
-                </Typography.Text>
+                    {maxLength && t("entityUi.schemaControls.maxLength", {value: maxLength})}
+                </span>
             )}
-        </LabeledField>
+        </Field>
     )
 })

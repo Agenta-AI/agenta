@@ -1,11 +1,14 @@
 import {memo} from "react"
 
+import {formatLabel} from "@agenta/editor/drill-in"
 import type {EntitySchemaProperty} from "@agenta/entities/shared"
-import {formatLabel} from "@agenta/ui/drill-in"
-import {Select, Tooltip, Typography} from "antd"
+import {useT} from "@agenta/i18n"
+import playgroundConfigCatalog from "@agenta/i18n/catalogs/entityUi.playgroundConfig"
 
 import {NumberSliderControl} from "../../SchemaControls/NumberSliderControl"
 import {resolveAnyOfSchema} from "../../SchemaControls/schemaUtils"
+
+import {ConfigSelect, HintTooltip} from "./configPopoverControls"
 
 interface PolicyOption {
     label: string
@@ -39,16 +42,16 @@ export const RetryConfigTab = memo(function RetryConfigTab({
     onConfigFieldChange,
     disabled,
 }: RetryConfigTabProps) {
+    const t = useT(playgroundConfigCatalog)
     const policyTitle = formatLabel(retryPolicySchema?.title || "retry_policy")
     const policyDescription =
-        retryPolicySchema?.description ||
-        "Choose which failure types should trigger another request attempt."
+        retryPolicySchema?.description || t("entityUi.playgroundConfig.retryPolicyDescription")
     const retryConfigProperties =
         resolveAnyOfSchema(retryConfigSchema)?.properties ??
         ({} as Record<string, EntitySchemaProperty>)
     const isRetryEnabled = typeof maxRetries === "number" && maxRetries > 0
     const isPolicyEnabled = !disabled && isRetryEnabled
-    const retryRequiredMessage = "Set max retries first."
+    const retryRequiredMessage = t("entityUi.playgroundConfig.retryRequired")
 
     const renderNumberField = (
         key: "max_retries" | "base_delay",
@@ -78,56 +81,47 @@ export const RetryConfigTab = memo(function RetryConfigTab({
             {renderNumberField(
                 "max_retries",
                 maxRetries,
-                "Each model is retried this many times before moving to the next.",
+                t("entityUi.playgroundConfig.maxRetriesHint"),
             )}
             {renderNumberField(
                 "base_delay",
                 baseDelay,
-                "Base delay (ms) before the first retry; doubles on each subsequent attempt.",
+                t("entityUi.playgroundConfig.baseDelayHint"),
             )}
             <div className="flex flex-col gap-1">
                 <div className="flex flex-col gap-0.5">
-                    <Typography.Text>{policyTitle}</Typography.Text>
-                    <Typography.Text type="secondary" className="leading-snug">
+                    <span className="font-medium text-label">{policyTitle}</span>
+                    <span className="text-meta leading-snug text-muted-foreground">
                         {policyDescription}{" "}
                         <a
                             href="https://agenta.ai/docs/prompt-engineering/integrating-prompts/fallback-models-and-retry"
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-gray-500"
+                            className="text-muted-foreground underline decoration-dotted underline-offset-2"
                         >
-                            Learn more
+                            {t("entityUi.playgroundConfig.learnMore")}
                         </a>
-                    </Typography.Text>
+                    </span>
                 </div>
-                <Tooltip title={!isPolicyEnabled ? retryRequiredMessage : undefined}>
-                    <span>
-                        <Select
-                            size="small"
+                <HintTooltip hint={!isPolicyEnabled ? retryRequiredMessage : undefined}>
+                    <span className="block w-full">
+                        <ConfigSelect
+                            size="sm"
                             allowClear
-                            value={retryPolicy ?? undefined}
-                            onChange={(nextValue) => onPolicyChange(nextValue ?? null)}
+                            value={retryPolicy ?? null}
+                            onChange={onPolicyChange}
                             options={retryPolicyOptions}
-                            placeholder={isPolicyEnabled ? "Select one" : retryRequiredMessage}
+                            placeholder={
+                                isPolicyEnabled
+                                    ? t("entityUi.playgroundConfig.selectOne")
+                                    : retryRequiredMessage
+                            }
                             disabled={!isPolicyEnabled}
-                            className="w-full"
-                            optionRender={(option) => {
-                                const description = (option.data as {description?: string})
-                                    .description
-                                return (
-                                    <div className="flex items-center justify-between gap-3">
-                                        <span>{option.label}</span>
-                                        {description && (
-                                            <Typography.Text type="secondary">
-                                                {description}
-                                            </Typography.Text>
-                                        )}
-                                    </div>
-                                )
-                            }}
+                            // The visible title above; the placeholder is generic/state-dependent.
+                            aria-label={policyTitle}
                         />
                     </span>
-                </Tooltip>
+                </HintTooltip>
             </div>
         </div>
     )

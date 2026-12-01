@@ -1,8 +1,25 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from "react"
 
-import {copyToClipboard} from "@agenta/ui"
-import {EnhancedDrawer} from "@agenta/ui/drawer"
-import {ViewModeDropdown} from "@agenta/ui/drill-in"
+import {ViewModeDropdown} from "@agenta/editor/drill-in"
+import {createT, useT} from "@agenta/i18n"
+import testcaseCatalog from "@agenta/i18n/catalogs/entityUi.testcase"
+import {DropdownButton, type DropdownButtonOption} from "@agenta/ui/components"
+import {
+    Alert,
+    Button,
+    cn,
+    Sheet,
+    SheetContent,
+    SheetFooter,
+    SheetHeader,
+    SheetTitle,
+    Skeleton,
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from "@agenta/ui/ui"
+import {copyToClipboard} from "@agenta/ui/utils"
 import {
     ArrowsInLineVertical,
     CaretDoubleRight,
@@ -13,14 +30,15 @@ import {
     CornersIn,
     CornersOut,
 } from "@phosphor-icons/react"
-import {Alert, Button, Dropdown, Skeleton, Space, Tooltip} from "antd"
 
 import type {RootDrawerViewMode} from "./codeFormat"
 
 const EXPANDED_DRAWER_WIDTH = 1920
 
-const ROOT_VIEW_OPTIONS: {value: RootDrawerViewMode; label: string}[] = [
-    {value: "form", label: "Form"},
+const tNow = createT(testcaseCatalog)
+
+const rootViewOptions = (): {value: RootDrawerViewMode; label: string}[] => [
+    {value: "form", label: tNow("entityUi.testcase.viewForm")},
     {value: "json", label: "JSON"},
     {value: "yaml", label: "YAML"},
 ]
@@ -70,8 +88,6 @@ export interface TestcaseDrawerProps<TData = unknown> {
      *   "edited" badge, no session-restore on close. Used by the playground.
      */
     editMode?: "deferred" | "autoApply"
-    /** Close drawer when clicking on .ant-layout outside. Defaults to false. */
-    closeOnLayoutClick?: boolean
     /** Optional initial drawer width. When unset, falls back to size="large". */
     initialWidth?: number
     /**
@@ -118,11 +134,11 @@ function TestcaseDrawer<TData = unknown>({
     copyId,
     showExpandButton = true,
     editMode = "deferred",
-    closeOnLayoutClick = false,
     initialWidth,
     renderEvaluatorMetrics,
     enableRootViewMode = false,
 }: TestcaseDrawerProps<TData>) {
+    const t = useT(testcaseCatalog)
     const skipDeferredFlow = viewOnly || editMode === "autoApply"
     const sessionStartDraftsRef = useRef<Map<string, TData>>(new Map())
     const sessionStartDraft = testcaseId
@@ -223,106 +239,180 @@ function TestcaseDrawer<TData = unknown>({
         [testcaseId, isNewRow],
     )
 
+    const applyMenuOptions = useMemo<DropdownButtonOption[]>(
+        () => [
+            ...(onOpenCommitModal
+                ? [
+                      {
+                          key: "commit",
+                          label: tNow("entityUi.testcase.applyAndCommit"),
+                          disabled: !hasSessionDirty,
+                      },
+                  ]
+                : []),
+            ...(onSaveTestset
+                ? [
+                      {
+                          key: "save",
+                          label: tNow("entityUi.testcase.applyAndSave"),
+                          disabled: !hasSessionDirty,
+                      },
+                  ]
+                : []),
+        ],
+        [onOpenCommitModal, onSaveTestset, hasSessionDirty],
+    )
+
     const title = useMemo(
         () => (
-            <div className="flex items-center justify-between w-full">
-                <div className="flex items-center gap-1">
-                    <Button
-                        type="text"
-                        size="small"
-                        icon={<CaretDoubleRight size={14} />}
-                        onClick={handleCancel}
-                    />
-                    {showExpandButton && (
-                        <Tooltip
-                            title={isDrawerExpanded ? "Restore drawer width" : "Expand drawer"}
+            // TooltipProvider scopes the Radix tooltip context to the header cluster —
+            // the only place this component renders tooltips.
+            <TooltipProvider>
+                <div className="flex items-center justify-between w-full">
+                    <div className="flex items-center gap-1">
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={tNow("entityUi.testcase.closeDrawer")}
+                            onClick={handleCancel}
                         >
-                            <Button
-                                type="text"
-                                size="small"
-                                icon={
-                                    isDrawerExpanded ? (
-                                        <CornersIn size={14} />
-                                    ) : (
-                                        <CornersOut size={14} />
-                                    )
-                                }
-                                onClick={() => setIsDrawerExpanded((value) => !value)}
-                            />
-                        </Tooltip>
-                    )}
-                    {(onPrevious || onNext) && (
-                        <div className="flex items-center">
-                            <Button
-                                type="text"
-                                size="small"
-                                icon={<CaretUp size={14} />}
-                                disabled={!hasPrevious}
-                                onClick={onPrevious}
-                            />
-                            <Button
-                                type="text"
-                                size="small"
-                                icon={<CaretDown size={14} />}
-                                disabled={!hasNext}
-                                onClick={onNext}
-                            />
-                        </div>
-                    )}
-                    <span className="font-medium text-sm">
-                        {isNewRow ? "New Testcase" : `Testcase ${testcaseNumber ?? ""}`}
-                    </span>
-                    {!skipDeferredFlow && isDirty && (
-                        <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded font-medium">
-                            edited
-                        </span>
-                    )}
-                    {testcaseId && !isNewRow && (
-                        <Tooltip title={isIdCopied ? "Copied!" : "Copy ID"}>
-                            <Button
-                                type="text"
-                                size="small"
-                                icon={<Copy size={14} />}
-                                onClick={handleCopyId}
-                            />
-                        </Tooltip>
-                    )}
-                </div>
-                <div className="flex items-center gap-2">
-                    {enableRootViewMode && (
-                        <>
-                            {rootViewMode === "form" && (
-                                <Tooltip title="Collapse all">
+                            <CaretDoubleRight size={14} />
+                        </Button>
+                        {showExpandButton && (
+                            <Tooltip>
+                                <TooltipTrigger asChild>
                                     <Button
-                                        type="text"
-                                        size="small"
-                                        icon={<ArrowsInLineVertical size={14} />}
-                                        onClick={handleCollapseAll}
-                                        aria-label="Collapse all fields"
-                                    />
-                                </Tooltip>
-                            )}
-                            <Tooltip title={isPayloadCopied ? "Copied" : "Copy testcase"}>
-                                <Button
-                                    type="text"
-                                    size="small"
-                                    icon={
-                                        isPayloadCopied ? <Check size={14} /> : <Copy size={14} />
-                                    }
-                                    onClick={handleCopyPayload}
-                                    aria-label="Copy testcase payload"
-                                />
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        aria-label={
+                                            isDrawerExpanded
+                                                ? tNow("entityUi.testcase.restoreWidth")
+                                                : tNow("entityUi.testcase.expandDrawer")
+                                        }
+                                        onClick={() => setIsDrawerExpanded((value) => !value)}
+                                    >
+                                        {isDrawerExpanded ? (
+                                            <CornersIn size={14} />
+                                        ) : (
+                                            <CornersOut size={14} />
+                                        )}
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                    {isDrawerExpanded
+                                        ? tNow("entityUi.testcase.restoreWidth")
+                                        : tNow("entityUi.testcase.expandDrawer")}
+                                </TooltipContent>
                             </Tooltip>
-                            <ViewModeDropdown<RootDrawerViewMode>
-                                value={rootViewMode}
-                                options={ROOT_VIEW_OPTIONS}
-                                onChange={setRootViewMode}
-                            />
-                        </>
-                    )}
-                    {renderAddToQueue ? renderAddToQueue(queueItemIds) : null}
+                        )}
+                        {(onPrevious || onNext) && (
+                            <div className="flex items-center">
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={tNow("entityUi.testcase.previous")}
+                                    disabled={!hasPrevious}
+                                    onClick={onPrevious}
+                                >
+                                    <CaretUp size={14} />
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={tNow("entityUi.testcase.next")}
+                                    disabled={!hasNext}
+                                    onClick={onNext}
+                                >
+                                    <CaretDown size={14} />
+                                </Button>
+                            </div>
+                        )}
+                        <span className="font-medium text-label">
+                            {isNewRow
+                                ? tNow("entityUi.testcase.newTestcase")
+                                : tNow("entityUi.testcase.testcaseNumber", {
+                                      number: testcaseNumber ?? "",
+                                  })}
+                        </span>
+                        {!skipDeferredFlow && isDirty && (
+                            <span className="text-caption bg-info/10 text-info px-1.5 py-0.5 rounded-sm">
+                                {tNow("entityUi.testcase.edited")}
+                            </span>
+                        )}
+                        {testcaseId && !isNewRow && (
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        aria-label={tNow("entityUi.testcase.copyId")}
+                                        onClick={handleCopyId}
+                                    >
+                                        <Copy size={14} />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                    {isIdCopied
+                                        ? tNow("entityUi.testcase.copiedId")
+                                        : tNow("entityUi.testcase.copyId")}
+                                </TooltipContent>
+                            </Tooltip>
+                        )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                        {enableRootViewMode && (
+                            <>
+                                {rootViewMode === "form" && (
+                                    <Tooltip>
+                                        <TooltipTrigger asChild>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon-sm"
+                                                onClick={handleCollapseAll}
+                                                aria-label={tNow(
+                                                    "entityUi.testcase.collapseAllFields",
+                                                )}
+                                            >
+                                                <ArrowsInLineVertical size={14} />
+                                            </Button>
+                                        </TooltipTrigger>
+                                        <TooltipContent>
+                                            {tNow("entityUi.testcase.collapseAll")}
+                                        </TooltipContent>
+                                    </Tooltip>
+                                )}
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <Button
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            onClick={handleCopyPayload}
+                                            aria-label={tNow("entityUi.testcase.copyPayload")}
+                                        >
+                                            {isPayloadCopied ? (
+                                                <Check size={14} />
+                                            ) : (
+                                                <Copy size={14} />
+                                            )}
+                                        </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent>
+                                        {isPayloadCopied
+                                            ? tNow("entityUi.testcase.copied")
+                                            : tNow("entityUi.testcase.copyTestcase")}
+                                    </TooltipContent>
+                                </Tooltip>
+                                <ViewModeDropdown<RootDrawerViewMode>
+                                    value={rootViewMode}
+                                    options={rootViewOptions()}
+                                    onChange={setRootViewMode}
+                                />
+                            </>
+                        )}
+                        {renderAddToQueue ? renderAddToQueue(queueItemIds) : null}
+                    </div>
                 </div>
-            </div>
+            </TooltipProvider>
         ),
         [
             testcaseId,
@@ -350,102 +440,89 @@ function TestcaseDrawer<TData = unknown>({
     )
 
     return (
-        <EnhancedDrawer
-            title={title}
+        <Sheet
             open={open}
-            onClose={handleCancel}
-            size="large"
-            width={isDrawerExpanded ? EXPANDED_DRAWER_WIDTH : (initialWidth ?? undefined)}
-            closeIcon={null}
-            closeOnLayoutClick={closeOnLayoutClick}
-            afterOpenChange={afterOpenChange}
-            destroyOnHidden
-            styles={{
-                body: {padding: "0px"},
-                footer: {padding: "12px 24px", display: "flex", justifyContent: "flex-end"},
+            onOpenChange={(next) => {
+                if (!next) handleCancel()
             }}
-            footer={
-                skipDeferredFlow ? null : (
-                    <div className="w-full flex items-center justify-end gap-3">
-                        <Button onClick={handleCancel}>Cancel</Button>
-                        <Space.Compact>
-                            <Button
-                                type="primary"
+        >
+            <SheetContent
+                side="right"
+                style={{
+                    width: isDrawerExpanded ? EXPANDED_DRAWER_WIDTH : (initialWidth ?? 736),
+                    maxWidth: "calc(100% - 1rem)",
+                }}
+                onOpenAutoFocus={() => afterOpenChange?.(true)}
+                onCloseAutoFocus={() => afterOpenChange?.(false)}
+            >
+                <SheetHeader showCloseButton={false}>
+                    <SheetTitle className="min-w-0">{title}</SheetTitle>
+                </SheetHeader>
+                <div
+                    className={cn(
+                        "min-h-0 flex-1 overflow-y-auto p-0 text-field-md text-foreground",
+                        skipDeferredFlow && "rounded-b-[inherit]",
+                    )}
+                >
+                    {open && testcaseId && (
+                        <>
+                            {isLoading && (
+                                <div className="p-6 space-y-4">
+                                    <Skeleton active paragraph={{rows: 8}} />
+                                </div>
+                            )}
+                            {isError && (
+                                <div className="p-6">
+                                    <Alert
+                                        type="error"
+                                        message={t("entityUi.testcase.loadFailed")}
+                                        description={
+                                            errorMessage ?? t("entityUi.testcase.unknownError")
+                                        }
+                                        showIcon
+                                    />
+                                </div>
+                            )}
+                            {testcaseData &&
+                                renderContent({
+                                    initialPath: drillInPath,
+                                    onPathChange: setDrillInPath,
+                                    rootViewMode,
+                                    collapseSignal,
+                                })}
+                            {testcaseData && testcaseId && renderOutputs?.(testcaseId)}
+                            {testcaseData && testcaseId && renderEvaluatorMetrics?.(testcaseId)}
+                        </>
+                    )}
+                </div>
+                {skipDeferredFlow ? null : (
+                    <SheetFooter className="justify-end px-6 py-3">
+                        <div className="w-full flex items-center justify-end gap-3">
+                            <Button variant="outline" onClick={handleCancel}>
+                                {t("entityUi.testcase.cancel")}
+                            </Button>
+                            {/* Split button (replaces antd Space.Compact + Dropdown) — main action
+                             *  applies, the chevron menu holds commit/save variants. */}
+                            <DropdownButton
+                                label={t("entityUi.testcase.applyAndContinue")}
+                                variant="default"
                                 onClick={handleApply}
                                 disabled={!hasSessionDirty}
                                 loading={isSavingTestset}
-                            >
-                                Apply and Continue Editing
-                            </Button>
-                            <Dropdown
+                                dropdownDisabled={!onOpenCommitModal && !onSaveTestset}
                                 placement="topRight"
-                                menu={{
-                                    items: [
-                                        ...(onOpenCommitModal
-                                            ? [
-                                                  {
-                                                      key: "commit",
-                                                      label: "Apply and Commit Changes",
-                                                      onClick: handleOpenCommitModal,
-                                                      disabled: !hasSessionDirty,
-                                                  },
-                                              ]
-                                            : []),
-                                        ...(onSaveTestset
-                                            ? [
-                                                  {
-                                                      key: "save",
-                                                      label: "Apply and Save Testset",
-                                                      onClick: handleSaveTestset,
-                                                      disabled: !hasSessionDirty,
-                                                  },
-                                              ]
-                                            : []),
-                                    ],
+                                dropdownIcon={<CaretUp size={14} />}
+                                options={applyMenuOptions}
+                                onOptionSelect={(key) => {
+                                    if (key === "commit") handleOpenCommitModal()
+                                    else if (key === "save") void handleSaveTestset()
                                 }}
-                            >
-                                <Button
-                                    type="primary"
-                                    icon={<CaretUp size={14} />}
-                                    disabled={
-                                        !hasSessionDirty || (!onOpenCommitModal && !onSaveTestset)
-                                    }
-                                />
-                            </Dropdown>
-                        </Space.Compact>
-                    </div>
-                )
-            }
-        >
-            {open && testcaseId && (
-                <>
-                    {isLoading && (
-                        <div className="p-6 space-y-4">
-                            <Skeleton active paragraph={{rows: 8}} />
-                        </div>
-                    )}
-                    {isError && (
-                        <div className="p-6">
-                            <Alert
-                                type="error"
-                                message="Failed to load testcase"
-                                description={errorMessage ?? "Unknown error"}
-                                showIcon
                             />
                         </div>
-                    )}
-                    {testcaseData &&
-                        renderContent({
-                            initialPath: drillInPath,
-                            onPathChange: setDrillInPath,
-                            rootViewMode,
-                            collapseSignal,
-                        })}
-                    {testcaseData && testcaseId && renderOutputs?.(testcaseId)}
-                    {testcaseData && testcaseId && renderEvaluatorMetrics?.(testcaseId)}
-                </>
-            )}
-        </EnhancedDrawer>
+                    </SheetFooter>
+                )}
+            </SheetContent>
+        </Sheet>
     )
 }
 

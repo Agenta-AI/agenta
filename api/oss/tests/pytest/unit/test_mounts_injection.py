@@ -54,7 +54,9 @@ class _FakeStorage:
         self.endpoint_url = "http://seaweedfs:8333"
         self.region = "us-east-1"
 
-    async def sign_temp_credentials(self, *, bucket, prefix, duration_seconds):
+    async def sign_temp_credentials(
+        self, *, bucket, prefix, duration_seconds, read_only=False
+    ):
         self.signed_with = {
             "bucket": bucket,
             "prefix": prefix,
@@ -78,9 +80,11 @@ class _UpsertDAO:
         existing = self._by_slug.get(key)
         if existing is not None:
             return existing
+        mount_id = uuid4()
         mount = Mount(
-            id=uuid4(),
+            id=mount_id,
             project_id=project_id,
+            storage_prefix=f"mounts/{project_id}/{mount_id}",
             slug=mount_create.slug,
             name=mount_create.name,
             session_id=mount_create.session_id,
@@ -221,7 +225,7 @@ class TestSignMountCredentials:
         assert creds.access_key != _MASTER_KEY
         assert creds.secret_key != _MASTER_SECRET
 
-    async def test_short_ttl_by_default(self):
+    async def test_bounded_ttl_by_default(self):
         service, _, storage = _make_service()
         pid, uid = uuid4(), uuid4()
         mount = await service.get_or_create_session_cwd(
@@ -230,8 +234,9 @@ class TestSignMountCredentials:
 
         await service.sign_mount_credentials(project_id=pid, mount_id=mount.id)
 
-        # Minutes, not hours.
-        assert 0 < storage.signed_with["duration_seconds"] <= 3600
+        # Bounded at the 12h default (SeaweedFS's maxSessionLength ceiling; the runner's
+        # 11h run deadline must fit under it — see MountsConfig.credentials_ttl_seconds).
+        assert 0 < storage.signed_with["duration_seconds"] <= 43200
 
     async def test_unavailable_without_storage(self):
         dao = _UpsertDAO()
@@ -284,6 +289,60 @@ class TestStoragePolicyScope:
             r in (f"arn:aws:s3:::{_BUCKET}/{prefix}/*", f"arn:aws:s3:::{_BUCKET}")
             for r in resources
         )
+
+    async def test_read_only_policy_grants_no_write_or_delete(self):
+        from json import loads
+
+        from oss.src.core.store.storage import ObjectStore
+
+        storage = ObjectStore(
+            endpoint_url="http://seaweedfs:8333",
+            access_key=_MASTER_KEY,
+            secret_key=_MASTER_SECRET,
+        )
+        prefix = f"{uuid4()}/{uuid4()}"
+        policy = loads(
+            storage._scope_policy(bucket=_BUCKET, prefix=prefix, read_only=True)
+        )
+        actions = {action for stmt in policy["Statement"] for action in stmt["Action"]}
+        assert actions == {
+            "s3:GetObject",
+            "s3:GetObjectAttributes",
+            "s3:GetBucketLocation",
+            "s3:ListBucketMultipartUploads",
+            "s3:ListBucket",
+        }
+        objects = next(s for s in policy["Statement"] if s["Sid"] == "ObjRO")
+        assert objects["Resource"] == [f"arn:aws:s3:::{_BUCKET}/{prefix}/*"]
+        listing = next(s for s in policy["Statement"] if s["Sid"] == "BktListScoped")
+        assert listing["Condition"] == {"StringLike": {"s3:prefix": [f"{prefix}/*"]}}
+
+        read_write = loads(storage._scope_policy(bucket=_BUCKET, prefix=prefix))
+        assert "s3:PutObject" in read_write["Statement"][0]["Action"]
+        assert "s3:DeleteObject" in read_write["Statement"][0]["Action"]
+
+    async def test_sign_passes_the_read_only_policy_to_sts(self, monkeypatch):
+        from json import loads
+
+        from oss.src.core.store.storage import ObjectStore
+
+        storage = ObjectStore(
+            endpoint_url="http://seaweedfs:8333",
+            access_key=_MASTER_KEY,
+            secret_key=_MASTER_SECRET,
+        )
+        seen = {}
+
+        async def fake_sign(policy, duration_seconds):
+            seen["policy"] = loads(policy)
+            return _FakeCredentials("a", "b", "c")
+
+        monkeypatch.setattr(storage, "_sign_web_identity", fake_sign)
+        monkeypatch.setattr(storage, "_sign_federation_token", fake_sign)
+        await storage.sign_temp_credentials(
+            bucket=_BUCKET, prefix="org/mount", read_only=True
+        )
+        assert seen["policy"]["Statement"][0]["Sid"] == "ObjRO"
 
     async def test_parses_sts_credentials_xml(self):
         from oss.src.core.store.storage import _parse_sts_credentials
@@ -566,10 +625,10 @@ class TestMountsCredentialsTtlConfig:
     @pytest.mark.parametrize(
         "value, expected",
         [
-            (None, 3600),
+            (None, 43200),
             ("120", 120),
             # An unset compose passthrough delivers an empty string, not an absent variable.
-            ("", 3600),
+            ("", 43200),
         ],
     )
     def test_credentials_ttl_reads_the_env_at_instantiation(

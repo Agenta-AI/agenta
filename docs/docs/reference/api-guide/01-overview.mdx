@@ -13,6 +13,10 @@ All REST endpoints are served under `/api/` on your Agenta host.
 - Cloud: `https://us.cloud.agenta.ai/api` (US) or `https://eu.cloud.agenta.ai/api` (EU)
 - Self-hosted: `$AGENTA_HOST/api`
 
+The examples in these guides use `$AGENTA_HOST`. On the cloud, set it to `https://us.cloud.agenta.ai` or `https://eu.cloud.agenta.ai`.
+
+The full OpenAPI specification is at [`https://agenta.ai/docs/openapi.json`](https://agenta.ai/docs/openapi.json). It lists every endpoint with its request and response fields.
+
 Requests are authenticated with an API key passed in the `Authorization` header:
 
 ```
@@ -20,6 +24,8 @@ Authorization: ApiKey YOUR_API_KEY
 ```
 
 API keys are scoped to a single project. Endpoints do not accept a `project_id` parameter; the project is resolved from the key.
+
+A key cannot act in another project: a request such as `PATCH /projects/{id}` for a different project returns `403`. Routes that manage a workspace or an organization (invites, role changes, member removal, workspace updates) need a key of the workspace's default project.
 
 ## Entity model
 

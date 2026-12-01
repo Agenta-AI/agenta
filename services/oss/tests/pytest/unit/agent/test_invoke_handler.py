@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from agenta.sdk.agents.requirements import AgentNeedsSetupError
+
 from agenta.sdk.agents import (
     AgentTemplate,
     AgentResult,
@@ -25,6 +27,8 @@ from agenta.sdk.agents import (
     ResolvedConnection,
     ResolvedToolSet,
 )
+from agenta.sdk.agents.connections import ModelRef, RuntimeAuthContext
+from agenta.sdk.agents.handler import _default_resolve_session_connection
 from agenta.sdk.agents.pi_builtins import PI_BUILTIN_TOOL_NAMES
 from agenta.sdk.engines.running.errors import ForceNotSupportedV0Error
 
@@ -33,15 +37,30 @@ from agenta.sdk.models.workflows import WorkflowServiceRequest
 from oss.src.agent import app
 
 
-def _request(*, stream=None, session_id=None):
+def _first_allowed_provider(harness):
+    """The first provider ``harness`` can consume, per the SDK's own capability table.
+
+    Used by the no-credential stub so one stub satisfies the post-resolve capability gate for
+    every harness this file runs, without the test restating the capability matrix.
+    """
+    from agenta.sdk.agents.capabilities import HARNESS_CONNECTION_CAPABILITIES
+
+    return HARNESS_CONNECTION_CAPABILITIES[harness].providers[0]
+
+
+def _request(*, stream=None, session_id=None, detached=None):
     """Build the request `_agent` reads stream/session_id off of.
 
     `_agent` now sources the stream decision from `request.flags.stream` and the
     session id from `request.session_id` (both set at the route/normalizer edge),
     instead of receiving them as handler params.
     """
-    flags = {"stream": stream} if stream is not None else None
-    return WorkflowServiceRequest(flags=flags, session_id=session_id)
+    flags = {}
+    if stream is not None:
+        flags["stream"] = stream
+    if detached is not None:
+        flags["detached"] = detached
+    return WorkflowServiceRequest(flags=flags or None, session_id=session_id)
 
 
 def _patch_handler(monkeypatch, backend, *, tool_specs=(), tool_callback=None):
@@ -63,15 +82,18 @@ def _patch_handler(monkeypatch, backend, *, tool_specs=(), tool_callback=None):
         return []
 
     async def _no_connection(*, model, context):
-        # No connection is configured for the default model, so the resolve fails and the handler
-        # degrades to a no-credential ``runtime_provided`` plan (harness login / self-managed).
-        # This is the realistic "no connection" simulation: it exercises the degraded path that
-        # every harness tolerates, so the response-body / lifecycle / cross-harness tests run
-        # clean regardless of harness. A stubbed *successful* resolve would instead pin a single
-        # provider and be rejected by the post-resolve capability gate on a mismatched harness
-        # (e.g. ``openai`` on ``claude``), which is not what these tests are exercising.
-        raise ConnectionResolutionError(
-            "no connection configured for the default model"
+        # The run has no key of its own: the harness authenticates with its own login, so the
+        # resolve succeeds with a no-credential ``runtime_provided`` plan. Resolution FAILURES
+        # are fail-closed now, so a raising stub would abort every test in this file instead of
+        # exercising the response-body / lifecycle / cross-harness paths they are about.
+        #
+        # The provider is read from the harness's own capability table rather than hardcoded,
+        # because the post-resolve gate rejects a provider the harness cannot consume (e.g.
+        # ``openai`` on ``claude``) and this stub serves every harness the file exercises.
+        return ResolvedConnection(
+            provider=_first_allowed_provider(context.harness),
+            model=model.model,
+            credential_mode="runtime_provided",
         )
 
     monkeypatch.setattr(app, "resolve_tools", _tools)
@@ -233,6 +255,24 @@ async def test_messages_session_id_reaches_session_config(patched):
     )
 
     assert backend.created_session_ids == ["sess_request"]
+    assert backend.created_detached == [False]
+
+
+async def test_detached_flag_reaches_the_backend_session(patched):
+    """The shared-delivery flag rides the same edge as the session id.
+
+    Nothing else in the service asserts it at this boundary, so a handler that stopped
+    forwarding `flags.detached` would still pass every other invoke test.
+    """
+    backend, _ = patched
+
+    await app._agent(
+        request=_request(session_id="sess_detached", detached=True),
+        messages=[{"role": "user", "content": "hi"}],
+        parameters={"agent": {"harness": {"kind": "pi_core"}}},
+    )
+
+    assert backend.created_detached == [True]
 
 
 async def test_invoke_cross_harness_same_body_divergent_configs(
@@ -272,14 +312,13 @@ async def test_invoke_cross_harness_same_body_divergent_configs(
     }
     bodies = [
         await _invoke(harness, permission_default="deny", skills=[skill])
-        for harness in ("pi_core", "pi_agenta", "claude")
+        for harness in ("pi_core", "claude")
     ]
-    pi_body, agenta_body, claude_body = bodies
+    pi_body, claude_body = bodies
 
     # (1) identical body regardless of harness
     assert (
         pi_body
-        == agenta_body
         == claude_body
         == {
             "messages": [
@@ -291,11 +330,10 @@ async def test_invoke_cross_harness_same_body_divergent_configs(
         }
     )
 
-    # (2) the three harness-shaped configs that reached the backend boundary, in call order
-    assert len(backend.created_configs) == 3
-    pi_cfg, agenta_cfg, claude_cfg = backend.created_configs
+    # (2) the two harness-shaped configs that reached the backend boundary, in call order
+    assert len(backend.created_configs) == 2
+    pi_cfg, claude_cfg = backend.created_configs
     pi_wire = pi_cfg.wire_tools()
-    agenta_wire = agenta_cfg.wire_tools()
     claude_wire = claude_cfg.wire_tools()
 
     # Pi carries its custom tool natively and always names every built-in on the deprecated
@@ -310,19 +348,12 @@ async def test_invoke_cross_harness_same_body_divergent_configs(
     assert claude_wire["permissions"] == {"default": "deny"}
     assert "skills" not in claude_wire
 
-    # Agenta is Pi-with-an-opinion, and the opinion is prompt-shaped, not tool-shaped: the two
-    # share a tool wire. Skills are not tools, so they never appear in it either.
-    assert agenta_wire == pi_wire
-    assert "skills" not in agenta_wire
-
     # skills ride the dedicated wire_skills seam, not the tool wire
     assert pi_cfg.wire_skills()["skills"][0]["name"] == "release-notes"
-    assert agenta_cfg.wire_skills()["skills"][0]["name"] == "release-notes"
     assert claude_cfg.wire_skills()["skills"][0]["name"] == "release-notes"
 
     # configs genuinely differ; the body's sameness is not a tautology
     assert pi_wire != claude_wire
-    assert agenta_cfg.wire_prompt() != pi_cfg.wire_prompt()
 
 
 async def test_stream_tool_resolution_failure_is_raised_before_backend_setup(
@@ -420,8 +451,9 @@ _STRUCTURED_MODEL = {
 async def test_named_connection_env_reaches_session(monkeypatch, fake_backend):
     """A structured ModelRef with a named connection resolves one key onto the session.
 
-    The resolved ``env`` reaches ``SessionConfig.secrets`` (the wire's credential channel) and
-    the ``ResolvedConnection`` is set on the session. The resolver is called with a ``ModelRef``
+    The resolved credential reaches the session on ``SessionConfig.resolved_connection`` (the
+    single credential channel) and is materialized as plaintext only at the local backend
+    boundary. The resolver is called with a ``ModelRef``
     carrying the config's connection and a ``RuntimeAuthContext`` for the run.
     """
     backend = fake_backend(result=AgentResult(output="echo", usage={"total": 1}))
@@ -434,7 +466,14 @@ async def test_named_connection_env_reaches_session(monkeypatch, fake_backend):
             provider="openai",
             model="gpt-5.5",
             credential_mode="env",
-            env={"OPENAI_API_KEY": "sk-x"},
+            credentials=[
+                {
+                    "binding": {"kind": "environment", "name": "OPENAI_API_KEY"},
+                    "value": "sk-x",
+                    "usage": "opaque_http",
+                }
+            ],
+            endpoint={"base_url": "https://api.openai.com/v1"},
         )
 
     built = _patch_resolution(monkeypatch, backend, resolve=_resolve)
@@ -451,11 +490,13 @@ async def test_named_connection_env_reaches_session(monkeypatch, fake_backend):
     assert captured["context"].harness == "pi_core"
     assert captured["context"].project_id is None
 
-    # the resolved key reached the backend boundary as the session's secrets
+    # the resolved key reached the local backend boundary as plaintext environment
     assert backend.created_secrets == [{"OPENAI_API_KEY": "sk-x"}]
     session_cfg = built[0]
-    assert session_cfg.secrets == {"OPENAI_API_KEY": "sk-x"}
     assert session_cfg.resolved_connection is not None
+    assert session_cfg.resolved_connection.plaintext_environment() == {
+        "OPENAI_API_KEY": "sk-x"
+    }
     assert session_cfg.resolved_connection.provider == "openai"
 
 
@@ -471,8 +512,7 @@ async def test_runtime_auth_context_harness_matches_selection(
         return ResolvedConnection(
             provider="anthropic",
             model="claude-x",
-            credential_mode="env",
-            env={},
+            credential_mode="runtime_provided",
         )
 
     _patch_resolution(monkeypatch, backend, resolve=_resolve)
@@ -494,32 +534,32 @@ async def test_named_connection_resolution_failure_fails_loud(
 
     _patch_resolution(monkeypatch, backend, resolve=_resolve)
 
-    with pytest.raises(ConnectionNotFoundError):
+    with pytest.raises(AgentNeedsSetupError) as needs:
         await _invoke("pi_core", model=_STRUCTURED_MODEL)
+    # Needs setup: one agent_needs_setup error that keeps the old failure as its cause.
+    assert isinstance(needs.value.__cause__, ConnectionNotFoundError)
 
 
-async def test_default_connection_resolution_failure_degrades(
+async def test_default_connection_resolution_failure_fails_closed(
     monkeypatch, fake_backend
 ):
-    """An unconfigured default-mode run degrades gracefully: no raise, empty secrets.
+    """A default-mode resolution failure propagates instead of degrading.
 
-    This is the common playground case (a default model on every run, no configured
-    connection). A resolution failure must NOT crash the run; the harness uses its own login,
-    exactly as the old whole-vault dump returned ``{}`` and the run proceeded.
+    A vault outage or a missing key used to degrade into an empty ``runtime_provided`` plan, so
+    the run continued with no credential and failed later as a confusing provider auth error. It
+    now fails closed: a caller that genuinely wants harness-owned authentication must say so with
+    a ``self_managed`` connection (see ``test_self_managed_connection_reaches_session``), which
+    stays an explicit choice rather than an implicit fallback.
     """
     backend = fake_backend(result=AgentResult(output="echo", usage={"total": 1}))
 
     async def _resolve(*, model, context):
         raise ConnectionResolutionError("connection resolution request failed")
 
-    built = _patch_resolution(monkeypatch, backend, resolve=_resolve)
+    _patch_resolution(monkeypatch, backend, resolve=_resolve)
 
-    body = await _invoke("pi_core", model={"provider": "openai", "model": "gpt-5.5"})
-
-    assert body == {"messages": [{"role": "assistant", "content": "echo"}]}
-    assert backend.created_secrets == [{}]
-    assert built[0].secrets == {}
-    assert built[0].resolved_connection.credential_mode == "runtime_provided"
+    with pytest.raises(ConnectionResolutionError):
+        await _invoke("pi_core", model={"provider": "openai", "model": "gpt-5.5"})
 
 
 async def test_default_connection_missing_provider_fails_loud(
@@ -559,8 +599,33 @@ async def test_claude_unsupported_provider_rejected_pre_resolve(
 
     _patch_resolution(monkeypatch, backend, resolve=_resolve)
 
-    with pytest.raises(UnsupportedProviderError):
+    with pytest.raises(AgentNeedsSetupError) as needs:
         await _invoke("claude", model={"provider": "openai", "model": "gpt-5.5"})
+    # Needs setup: one agent_needs_setup error that keeps the old failure as its cause.
+    assert isinstance(needs.value.__cause__, UnsupportedProviderError)
+
+
+async def test_development_mock_reaches_connection_resolution_for_every_harness():
+    """The mock is resolved by the gateway before harness-native dispatch."""
+    seen_harnesses = []
+
+    async def _resolve(*, model, context):
+        seen_harnesses.append(context.harness)
+        return ResolvedConnection(
+            provider="mock",
+            model=model.model,
+            deployment="mock",
+            credential_mode="none",
+        )
+
+    for harness in ("pi_core", "codex", "claude"):
+        await _default_resolve_session_connection(
+            ModelRef(provider="mock", model="mock/echo"),
+            RuntimeAuthContext(harness=harness),
+            resolve_connection=_resolve,
+        )
+
+    assert seen_harnesses == ["pi_core", "codex", "claude"]
 
 
 async def test_claude_bedrock_reaches_session(monkeypatch, fake_backend):
@@ -573,7 +638,14 @@ async def test_claude_bedrock_reaches_session(monkeypatch, fake_backend):
             model="anthropic.claude-x",
             deployment="bedrock",
             credential_mode="env",
-            env={"AWS_ACCESS_KEY_ID": "AKIA", "AWS_REGION": "us-east-1"},
+            environment={"AWS_REGION": "us-east-1"},
+            credentials=[
+                {
+                    "binding": {"kind": "environment", "name": "AWS_ACCESS_KEY_ID"},
+                    "value": "AKIA",
+                    "usage": "local_use",
+                }
+            ],
         )
 
     built = _patch_resolution(monkeypatch, backend, resolve=_resolve)
@@ -584,7 +656,12 @@ async def test_claude_bedrock_reaches_session(monkeypatch, fake_backend):
 
     assert body == {"messages": [{"role": "assistant", "content": "echo"}]}
     assert built[0].resolved_connection.deployment == "bedrock"
-    assert built[0].secrets == {"AWS_ACCESS_KEY_ID": "AKIA", "AWS_REGION": "us-east-1"}
+    # Public config (the region) and the local-use credential materialize together only at the
+    # local execution boundary; on the wire they stay separate fields.
+    assert built[0].resolved_connection.plaintext_environment() == {
+        "AWS_ACCESS_KEY_ID": "AKIA",
+        "AWS_REGION": "us-east-1",
+    }
 
 
 async def test_pi_bedrock_rejected_post_resolve(monkeypatch, fake_backend):
@@ -599,15 +676,23 @@ async def test_pi_bedrock_rejected_post_resolve(monkeypatch, fake_backend):
             model="anthropic.claude-x",
             deployment="bedrock",
             credential_mode="env",
-            env={"AWS_ACCESS_KEY_ID": "AKIA"},
+            credentials=[
+                {
+                    "binding": {"kind": "environment", "name": "AWS_ACCESS_KEY_ID"},
+                    "value": "AKIA",
+                    "usage": "local_use",
+                }
+            ],
         )
 
     _patch_resolution(monkeypatch, backend, resolve=_resolve)
 
-    with pytest.raises(UnsupportedDeploymentError):
+    with pytest.raises(AgentNeedsSetupError) as needs:
         await _invoke(
             "pi_core", model={"provider": "anthropic", "model": "anthropic.claude-x"}
         )
+    # Needs setup: one agent_needs_setup error that keeps the old failure as its cause.
+    assert isinstance(needs.value.__cause__, UnsupportedDeploymentError)
 
 
 # Level 1: the 27-combo stream x trim x force cube, `_agent` called directly.
@@ -726,7 +811,6 @@ async def test_pi_openai_codex_self_managed_reaches_session(monkeypatch, fake_ba
             provider="openai-codex",
             model=model.model,
             credential_mode="runtime_provided",
-            env={},
         )
 
     built = _patch_resolution(monkeypatch, backend, resolve=_resolve)
@@ -746,5 +830,5 @@ async def test_pi_openai_codex_self_managed_reaches_session(monkeypatch, fake_ba
     assert captured["model"].connection.mode == "self_managed"
     # No key injected: the harness uses its own subscription login.
     assert backend.created_secrets == [{}]
-    assert built[0].secrets == {}
+    assert built[0].resolved_connection.plaintext_environment() == {}
     assert built[0].resolved_connection.credential_mode == "runtime_provided"

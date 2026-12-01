@@ -71,8 +71,8 @@ runner.
 
 ### A self-managed run fails because the harness has no login
 
-**Cause:** The subscription mount is missing, or `PI_CODING_AGENT_DIR` / `CLAUDE_CONFIG_DIR` does
-not point at it.
+**Cause:** The subscription mount is missing, or `PI_CODING_AGENT_DIR` / `CLAUDE_CONFIG_DIR` /
+`CODEX_HOME` does not point at it.
 
 **Solution:** See [Use your own subscription](/self-host/use-your-own-subscription).
 
@@ -110,8 +110,18 @@ services:
       - apparmor:unconfined
 ```
 
-The Helm chart grants them on the runner pod whenever the store is enabled, unless you set
-`agentRunner.securityContext` yourself, which replaces the chart's default.
+The Helm chart grants them on the runner pod when `store.enabled` and `agentRunner.fuse.enabled`
+are both true. `store.enabled` is `false` by default, so turn the store on first.
+`agentRunner.fuse.enabled` is `true` by default. Setting `agentRunner.securityContext` yourself
+replaces the chart's default, capability and all.
+
+:::warning GKE Autopilot rejects both
+Autopilot refuses the `SYS_ADMIN` capability and a hostPath mount of `/dev/fuse`, so the runner pod
+never starts with them. Set `agentRunner.fuse.enabled: false`. Local sandboxes still run, but
+working directories do not persist across turns. If agents need them to persist, run sandboxes on
+the Daytona provider. See
+[GKE Autopilot: turn off the FUSE mount](/self-host/guides/kubernetes-production#gke-autopilot-turn-off-the-fuse-mount).
+:::
 
 ## Next
 

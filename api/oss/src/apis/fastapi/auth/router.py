@@ -7,15 +7,13 @@ from fastapi.responses import RedirectResponse
 from supertokens_python.recipe.session.asyncio import get_session
 from supertokens_python.asyncio import get_user as get_supertokens_user_by_id
 
-from oss.src.utils.common import is_ee
 from oss.src.utils.logging import get_module_logger
 
 from oss.src.apis.fastapi.auth.models import DiscoverRequest, DiscoverResponse
 from oss.src.core.auth.service import AuthService
 from oss.src.services import db_manager
 
-if is_ee():
-    from ee.src.dbs.postgres.organizations.dao import OrganizationProvidersDAO
+from ee.src.dbs.postgres.organizations.dao import OrganizationProvidersDAO
 
 
 auth_router = APIRouter()
@@ -131,20 +129,10 @@ async def update_session_identities(request: Request, payload: SessionIdentities
     except Exception:
         raise HTTPException(status_code=401, detail="Unauthorized")
 
+    # Only the sign-in callbacks record identities; the payload is ignored.
     access_payload = session.get_access_token_payload() if session else {}
     current = access_payload.get("session_identities") or []
-    merged = list(dict.fromkeys(current + payload.session_identities))
-
-    if hasattr(session, "update_access_token_payload"):
-        access_payload["session_identities"] = merged
-        await session.update_access_token_payload(access_payload)
-    elif hasattr(session, "merge_into_access_token_payload"):
-        await session.merge_into_access_token_payload({"session_identities": merged})
-    else:
-        raise HTTPException(
-            status_code=500, detail="Session payload update not supported"
-        )
-    return {"session_identities": merged, "previous": current}
+    return {"session_identities": current, "previous": current}
 
 
 @auth_router.get(
@@ -169,12 +157,6 @@ async def sso_callback_redirect(
     3. Call our sign_in_up override (creates user_identity, adds user_identities to session)
     4. Redirect to frontend with session cookie
     """
-    if not is_ee():
-        raise HTTPException(
-            status_code=404,
-            detail="SSO/OIDC is only available in EE",
-        )
-
     try:
         # Validate organization exists
         organization = await db_manager.get_organization_by_slug(organization_slug)

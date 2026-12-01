@@ -1,6 +1,8 @@
 import {memo, useCallback, useMemo} from "react"
 
 import {traceDataSummaryAtomFamily} from "@agenta/entities/loadable"
+import {useT} from "@agenta/i18n"
+import generationResultCatalog from "@agenta/i18n/catalogs/entityUi.generationResult"
 import {
     getStatusLabel,
     getStatusSeverity,
@@ -8,8 +10,17 @@ import {
     type ExecutionStatus,
 } from "@agenta/shared/utils"
 import {ExecutionMetricsDisplay} from "@agenta/ui/components/presentational"
+import {LoadingButton} from "@agenta/ui/composed"
+import {
+    Badge,
+    statusBadgeVariant,
+    SkeletonBlock,
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from "@agenta/ui/ui"
 import {TreeView} from "@phosphor-icons/react"
-import {Button, Skeleton, Tag, Tooltip} from "antd"
 import clsx from "clsx"
 import {useAtomValue} from "jotai"
 
@@ -33,6 +44,7 @@ const SharedGenerationResultUtils = ({
     actionsOnly = false,
     onViewTrace,
 }: SharedGenerationResultUtilsProps) => {
+    const t = useT(generationResultCatalog)
     const summary = useAtomValue(
         useMemo(() => traceDataSummaryAtomFamily(traceId ?? null), [traceId]),
     )
@@ -62,22 +74,29 @@ const SharedGenerationResultUtils = ({
     if (summary.isPending) {
         return (
             <div className={clsx("flex items-center gap-2 flex-nowrap", className)}>
-                <Tooltip title="Open trace">
-                    <Button
-                        type="default"
-                        size="small"
-                        icon={<TreeView size={14} />}
-                        loading
-                        disabled
-                        data-ivt-stop-row-click
-                    />
-                </Tooltip>
-                {showStatus ? <Skeleton.Button active size="small" style={{width: 96}} /> : null}
+                <TooltipProvider>
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <LoadingButton
+                                variant="outline"
+                                size="icon-sm"
+                                loading
+                                disabled
+                                aria-label={t("entityUi.generationResult.openTrace")}
+                                data-ivt-stop-row-click
+                            />
+                        </TooltipTrigger>
+                        <TooltipContent>{t("entityUi.generationResult.openTrace")}</TooltipContent>
+                    </Tooltip>
+                </TooltipProvider>
+                {showStatus ? (
+                    <SkeletonBlock active className="h-6 w-auto" style={{width: 96}} />
+                ) : null}
                 {!actionsOnly ? (
                     <>
-                        <Skeleton.Button active size="small" style={{width: 82}} />
-                        <Skeleton.Button active size="small" style={{width: 64}} />
-                        <Skeleton.Button active size="small" style={{width: 104}} />
+                        <SkeletonBlock active className="h-6 w-auto" style={{width: 82}} />
+                        <SkeletonBlock active className="h-6 w-auto" style={{width: 64}} />
+                        <SkeletonBlock active className="h-6 w-auto" style={{width: 104}} />
                     </>
                 ) : null}
             </div>
@@ -86,21 +105,26 @@ const SharedGenerationResultUtils = ({
 
     return (
         <div className={clsx("flex items-center gap-2 flex-nowrap", className)}>
-            <Tooltip title="Open trace">
-                <Button
-                    type="default"
-                    size="small"
-                    icon={<TreeView size={14} />}
-                    loading={summary.isPending}
-                    disabled={!onViewTrace}
-                    onClick={onOpenTrace}
-                    data-ivt-stop-row-click
-                />
-            </Tooltip>
+            <TooltipProvider>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <LoadingButton
+                            variant="outline"
+                            size="icon-sm"
+                            loading={summary.isPending}
+                            disabled={!onViewTrace}
+                            onClick={onOpenTrace}
+                            aria-label={t("entityUi.generationResult.openTrace")}
+                            data-ivt-stop-row-click
+                        >
+                            {summary.isPending ? null : <TreeView size={14} />}
+                        </LoadingButton>
+                    </TooltipTrigger>
+                    <TooltipContent>{t("entityUi.generationResult.openTrace")}</TooltipContent>
+                </Tooltip>
+            </TooltipProvider>
             {showStatus && status ? (
-                <Tag color={getStatusSeverity(status)} className="m-0">
-                    {status}
-                </Tag>
+                <Badge variant={statusBadgeVariant(getStatusSeverity(status))}>{status}</Badge>
             ) : null}
             {!actionsOnly ? (
                 <ExecutionMetricsDisplay metrics={summary.metrics} isLoading={summary.isPending} />

@@ -12,11 +12,12 @@
  * - Works with any entity controller pattern
  */
 
-import {lazy, memo, Suspense, useMemo} from "react"
+import {Component, lazy, memo, Suspense, useMemo, type ReactNode} from "react"
 
+import {formatLabel} from "@agenta/editor/drill-in"
 import type {SchemaProperty} from "@agenta/entities/shared"
-import {formatLabel} from "@agenta/ui/drill-in"
-import {Typography} from "antd"
+import {createT, useT} from "@agenta/i18n"
+import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
 import clsx from "clsx"
 
 import AgentConfigSkeleton from "./agentTemplate/AgentConfigSkeleton"
@@ -33,12 +34,65 @@ import {PromptSchemaControl, isPromptSchema, isPromptValue} from "./PromptSchema
 import {hasGroupedChoices, resolveAnyOfSchema, shouldRenderObjectInline} from "./schemaUtils"
 import {TextInputControl} from "./TextInputControl"
 
+const tNow = createT(schemaControlsCatalog)
+
 // The agent config composite (sections + item drawers + markdown editor) is the heaviest
 // control in the registry and only renders for agent-template schemas — code-split it so
 // non-agent config panels never load it and agent panels load it behind its skeleton.
 const AgentTemplateControl = lazy(() =>
-    import("./AgentTemplateControl").then((m) => ({default: m.AgentTemplateControl})),
+    import("./AgentTemplateControl")
+        .then((m) => {
+            if (!m?.AgentTemplateControl) {
+                // Resolved, but the named export is missing (a circular import that has not
+                // finished initialising resolves the module with holes). React would then render
+                // `undefined` rather than reject, so name it here instead of failing opaquely.
+                const error = new Error(
+                    `[AgentTemplateControl] chunk loaded without its export (keys: ${Object.keys(m ?? {}).join(", ") || "none"})`,
+                )
+                console.error(error)
+                throw error
+            }
+            return {default: m.AgentTemplateControl}
+        })
+        .catch((error: unknown) => {
+            // A rejected lazy import leaves the Suspense fallback up forever when nothing
+            // catches it, which reads as "the config panel never loads" with no error anywhere.
+            console.error("[AgentTemplateControl] chunk failed to load", error)
+            throw error
+        }),
 )
+
+/**
+ * Renders WHY the agent config did not load, instead of leaving its skeleton up forever.
+ *
+ * A `lazy()` import that rejects suspends until something catches it. With no boundary here the
+ * panel sat on `AgentConfigSkeleton` indefinitely, indistinguishable from a slow network, and the
+ * only trace was a console error nobody was looking at.
+ */
+class AgentTemplateBoundary extends Component<{children: ReactNode}, {error: Error | null}> {
+    state: {error: Error | null} = {error: null}
+
+    static getDerivedStateFromError(error: Error) {
+        return {error}
+    }
+
+    componentDidCatch(error: Error, info: {componentStack?: string | null}) {
+        console.error("[AgentTemplateControl] failed to render", error, info.componentStack)
+    }
+
+    render() {
+        const {error} = this.state
+        if (!error) return this.props.children
+        return (
+            <div className="flex flex-col gap-1 rounded-lg border border-solid border-destructive/40 bg-destructive/10 px-3 py-2 text-meta text-destructive">
+                <span className="font-medium">
+                    {tNow("entityUi.schemaControls.configCouldNotLoad")}
+                </span>
+                <span className="break-words font-mono">{error.message}</span>
+            </div>
+        )
+    }
+}
 
 /** Warm the agent-template chunk during idle time (e.g. as soon as the playground knows the
  * app is an agent), so its download + execution doesn't coincide with the revision/schema
@@ -289,13 +343,18 @@ export const SchemaPropertyRenderer = memo(function SchemaPropertyRenderer({
     originalValue,
     entityId,
 }: SchemaPropertyRendererProps) {
+    const t = useT(schemaControlsCatalog)
     // Resolve anyOf/oneOf schemas for rendering
     const resolvedSchema = useMemo(() => resolveAnyOfSchema(schema), [schema])
     const controlType = useMemo(() => getControlType(schema, value, as), [schema, value, as])
 
     // Format label from path if not provided
     // Use ?? to respect empty string (label="") vs undefined/null
-    const displayLabel = label ?? (path?.length ? formatLabel(path[path.length - 1]) : "Value")
+    const displayLabel =
+        label ??
+        (path?.length
+            ? formatLabel(path[path.length - 1])
+            : t("entityUi.schemaControls.valueLabel"))
 
     // Get description from schema or prop
     const tooltipDesc = description ?? (schema?.description as string | undefined)
@@ -445,18 +504,20 @@ export const SchemaPropertyRenderer = memo(function SchemaPropertyRenderer({
             // The Suspense fallback is the SAME skeleton the schema-loading gate shows,
             // so the two gates read as one continuous frame while the chunk loads.
             return (
-                <Suspense fallback={<AgentConfigSkeleton />}>
-                    <AgentTemplateControl
-                        schema={resolvedSchema}
-                        label={displayLabel}
-                        value={value as Record<string, unknown> | null}
-                        onChange={(v) => onChange(v)}
-                        description={tooltipDesc}
-                        withTooltip={withTooltip}
-                        disabled={disabled}
-                        className={className}
-                    />
-                </Suspense>
+                <AgentTemplateBoundary>
+                    <Suspense fallback={<AgentConfigSkeleton />}>
+                        <AgentTemplateControl
+                            schema={resolvedSchema}
+                            label={displayLabel}
+                            value={value as Record<string, unknown> | null}
+                            onChange={(v) => onChange(v)}
+                            description={tooltipDesc}
+                            withTooltip={withTooltip}
+                            disabled={disabled}
+                            className={className}
+                        />
+                    </Suspense>
+                </AgentTemplateBoundary>
             )
 
         case "prompt":
@@ -503,16 +564,14 @@ export const SchemaPropertyRenderer = memo(function SchemaPropertyRenderer({
             // For objects, show indicator that user should navigate into it
             return (
                 <div className={clsx("flex flex-col gap-1", className)}>
-                    <Typography.Text className="text-sm font-medium">
-                        {displayLabel}
-                    </Typography.Text>
-                    <Typography.Text type="secondary" className="text-xs">
-                        Object with{" "}
-                        {resolvedSchema?.properties
-                            ? Object.keys(resolvedSchema.properties).length
-                            : 0}{" "}
-                        properties (click to expand)
-                    </Typography.Text>
+                    <span className="text-label font-medium text-foreground">{displayLabel}</span>
+                    <span className="text-meta text-muted-foreground">
+                        {t("entityUi.schemaControls.objectWithProperties", {
+                            count: resolvedSchema?.properties
+                                ? Object.keys(resolvedSchema.properties).length
+                                : 0,
+                        })}
+                    </span>
                 </div>
             )
 
@@ -534,12 +593,12 @@ export const SchemaPropertyRenderer = memo(function SchemaPropertyRenderer({
             // For arrays, show indicator that user should navigate into it
             return (
                 <div className={clsx("flex flex-col gap-1", className)}>
-                    <Typography.Text className="text-sm font-medium">
-                        {displayLabel}
-                    </Typography.Text>
-                    <Typography.Text type="secondary" className="text-xs">
-                        Array with {Array.isArray(value) ? value.length : 0} items (click to expand)
-                    </Typography.Text>
+                    <span className="text-label font-medium text-foreground">{displayLabel}</span>
+                    <span className="text-meta text-muted-foreground">
+                        {t("entityUi.schemaControls.arrayWithItems", {
+                            count: Array.isArray(value) ? value.length : 0,
+                        })}
+                    </span>
                 </div>
             )
 

@@ -16,7 +16,8 @@
         },
         "dev": {
             "cache": false,
-            "persistent": true
+            "persistent": true,
+            "passThroughEnv": ["AGENTA_API_URL", "AGENTA_API_INTERNAL_URL", "AGENTA_WEB_URL"]
         },
         "lint": {
             "dependsOn": ["^lint"],
@@ -37,12 +38,7 @@
         },
         "types:check": {
             "dependsOn": ["^types:check"],
-            "inputs": [
-                "$TURBO_DEFAULT$",
-                "**/*.ts",
-                "**/*.tsx",
-                "tsconfig.json"
-            ],
+            "inputs": ["$TURBO_DEFAULT$", "**/*.ts", "**/*.tsx", "tsconfig.json"],
             "outputs": []
         },
         "@agenta/shared#build": {
@@ -79,46 +75,55 @@
             "inputs": ["src/**", "tsconfig.json", "../tsconfig.base.json", "../css-modules.d.ts"],
             "outputs": [".tsbuildinfo"]
         },
-        "@agenta/oss#build": {
+        "@agenta/chat#build": {
+            "dependsOn": [
+                "@agenta/shared#build",
+                "@agenta/entities#build",
+                "@agenta/playground#build"
+            ],
+            "inputs": ["src/**", "tsconfig.json", "../tsconfig.base.json", "../css-modules.d.ts"],
+            "outputs": [".tsbuildinfo"]
+        },
+        "@agenta/sessions#build": {
+            "dependsOn": ["@agenta/shared#build", "@agenta/entities#build"],
+            "inputs": ["src/**", "tsconfig.json", "../tsconfig.base.json", "../css-modules.d.ts"],
+            "outputs": [".tsbuildinfo"]
+        },
+        "@agenta/automation-ui#build": {
             "dependsOn": [
                 "@agenta/shared#build",
                 "@agenta/ui#build",
                 "@agenta/entities#build",
                 "@agenta/entity-ui#build",
-                "@agenta/playground#build",
-                "@agenta/playground-ui#build"
+                "@agenta/sessions-ui#build"
             ],
-            "inputs": [
-                "src/**",
-                "public/**",
-                "next.config.ts",
-                "tailwind.config.ts",
-                "postcss.config.mjs",
-                "tsconfig.json"
+            "inputs": ["src/**", "tsconfig.json", "../tsconfig.base.json", "../css-modules.d.ts"],
+            "outputs": [".tsbuildinfo"]
+        },
+        "@agenta/sessions-ui#build": {
+            "dependsOn": [
+                "@agenta/shared#build",
+                "@agenta/ui#build",
+                "@agenta/entities#build",
+                "@agenta/sessions#build"
             ],
+            "inputs": ["src/**", "tsconfig.json", "../tsconfig.base.json", "../css-modules.d.ts"],
+            "outputs": [".tsbuildinfo"]
+        },
+        "@agenta/mobile#build": {
+            "dependsOn": ["@agenta/shared#build", "@agenta/entities#build", "@agenta/chat#build"],
+            "inputs": ["$TURBO_DEFAULT$", "!tests/**", "!**/*.md"],
             "outputs": [".next/**", "!.next/cache/**"],
             "env": ["NODE_ENV", "NEXT_PUBLIC_*"]
         },
-        "@agenta/ee#build": {
-            "dependsOn": [
-                "@agenta/oss#build",
-                "@agenta/shared#build",
-                "@agenta/ui#build",
-                "@agenta/entities#build",
-                "@agenta/entity-ui#build",
-                "@agenta/playground#build",
-                "@agenta/playground-ui#build"
-            ],
-            "inputs": [
-                "src/**",
-                "public/**",
-                "next.config.ts",
-                "tailwind.config.ts",
-                "postcss.config.mjs",
-                "tsconfig.json"
-            ],
-            "outputs": [".next/**", "!.next/cache/**"],
-            "env": ["NODE_ENV", "NEXT_PUBLIC_*"]
+        "@agenta/mobile#lint": {
+            "inputs": ["src/**/*.ts", "src/**/*.tsx", "tests/**/*.ts", "eslint.config.*"],
+            "outputs": []
+        },
+        "@agenta/mobile#types:check": {
+            "dependsOn": ["^types:check"],
+            "inputs": ["src/**", "next.config.ts", "tsconfig.json"],
+            "outputs": []
         },
         "@agenta/shared#lint": {
             "inputs": ["src/**/*.ts", "src/**/*.tsx"],
@@ -144,31 +149,20 @@
             "inputs": ["src/**/*.ts", "src/**/*.tsx"],
             "outputs": []
         },
-        "@agenta/oss#lint": {
-            "dependsOn": [
-                "@agenta/shared#lint",
-                "@agenta/ui#lint",
-                "@agenta/entities#lint",
-                "@agenta/entity-ui#lint",
-                "@agenta/playground#lint",
-                "@agenta/playground-ui#lint"
-            ],
-            "inputs": [
-                "src/**/*.ts",
-                "src/**/*.tsx",
-                ".eslintrc*",
-                "eslint.config.*"
-            ],
+        "@agenta/chat#lint": {
+            "inputs": ["src/**/*.ts", "src/**/*.tsx"],
             "outputs": []
         },
-        "@agenta/ee#lint": {
-            "dependsOn": ["@agenta/oss#lint"],
-            "inputs": [
-                "src/**/*.ts",
-                "src/**/*.tsx",
-                ".eslintrc*",
-                "eslint.config.*"
-            ],
+        "@agenta/sessions#lint": {
+            "inputs": ["src/**/*.ts", "src/**/*.tsx", "eslint.config.*"],
+            "outputs": []
+        },
+        "@agenta/automation-ui#lint": {
+            "inputs": ["src/**/*.ts", "src/**/*.tsx", "eslint.config.*"],
+            "outputs": []
+        },
+        "@agenta/sessions-ui#lint": {
+            "inputs": ["src/**/*.ts", "src/**/*.tsx", "eslint.config.*"],
             "outputs": []
         },
         "@agenta/shared#types:check": {
@@ -185,7 +179,11 @@
             "outputs": []
         },
         "@agenta/entity-ui#types:check": {
-            "dependsOn": ["@agenta/shared#types:check", "@agenta/ui#types:check", "@agenta/entities#types:check"],
+            "dependsOn": [
+                "@agenta/shared#types:check",
+                "@agenta/ui#types:check",
+                "@agenta/entities#types:check"
+            ],
             "inputs": ["src/**", "tsconfig.json", "../tsconfig.base.json", "../css-modules.d.ts"],
             "outputs": []
         },
@@ -205,29 +203,39 @@
             "inputs": ["src/**", "tsconfig.json", "../tsconfig.base.json", "../css-modules.d.ts"],
             "outputs": []
         },
-        "@agenta/oss#types:check": {
+        "@agenta/chat#types:check": {
+            "dependsOn": [
+                "@agenta/shared#types:check",
+                "@agenta/entities#types:check",
+                "@agenta/playground#types:check"
+            ],
+            "inputs": ["src/**", "tsconfig.json", "../tsconfig.base.json", "../css-modules.d.ts"],
+            "outputs": []
+        },
+        "@agenta/sessions#types:check": {
+            "dependsOn": ["@agenta/shared#types:check", "@agenta/entities#types:check"],
+            "inputs": ["src/**", "tsconfig.json", "../tsconfig.base.json", "../css-modules.d.ts"],
+            "outputs": []
+        },
+        "@agenta/automation-ui#types:check": {
             "dependsOn": [
                 "@agenta/shared#types:check",
                 "@agenta/ui#types:check",
                 "@agenta/entities#types:check",
                 "@agenta/entity-ui#types:check",
-                "@agenta/playground#types:check",
-                "@agenta/playground-ui#types:check"
+                "@agenta/sessions-ui#types:check"
             ],
-            "inputs": [
-                "src/**",
-                "next.config.ts",
-                "tsconfig.json"
-            ],
+            "inputs": ["src/**", "tsconfig.json", "../tsconfig.base.json", "../css-modules.d.ts"],
             "outputs": []
         },
-        "@agenta/ee#types:check": {
-            "dependsOn": ["@agenta/oss#types:check"],
-            "inputs": [
-                "src/**",
-                "next.config.ts",
-                "tsconfig.json"
+        "@agenta/sessions-ui#types:check": {
+            "dependsOn": [
+                "@agenta/shared#types:check",
+                "@agenta/ui#types:check",
+                "@agenta/entities#types:check",
+                "@agenta/sessions#types:check"
             ],
+            "inputs": ["src/**", "tsconfig.json", "../tsconfig.base.json", "../css-modules.d.ts"],
             "outputs": []
         }
     },

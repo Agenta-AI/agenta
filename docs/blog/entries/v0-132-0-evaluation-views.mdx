@@ -1,0 +1,115 @@
+---
+title: "Redesigned evaluation and tracing views"
+slug: v0-132-0-evaluation-views
+date: 2026-11-30
+tags: [v0.132.0]
+improvements:
+  - area: Evaluators
+    text: "An evaluator that runs in your own code says so on its page, instead of offering a Run button that cannot work"
+  - area: Test sets
+    text: "You edit a test case as a form, with a switch for true or false values and a message when JSON is not valid"
+  - area: Observability
+    text: "The traces table has one Evaluators column that shows how many checks passed, and a Display menu to choose what you see"
+  - area: Agents
+    text: "Under each answer in an agent chat, you can give a thumbs up or down and say why, and you see your own rating when you come back"
+  - area: Agents
+    text: "An agent can send a follow-up message to any session in the project that you can message, not only the sessions it started"
+  - area: Builder
+    text: "The builder's side pane shows an agent's settings with the same tabs and cards as the agent's own panel"
+  - area: Builder
+    text: "The builder chat shows the agent and page you work on as one line across the chat, not as a label on every message"
+  - area: Builder
+    text: "Opening a builder chat keeps the main sidebar, and a button in the chat header opens the builder's own sidebar"
+  - area: Agents
+    text: "The Configuration page groups its settings into Model and instructions, What it can use, and More settings"
+  - area: Automations
+    text: "Run now sits with the other actions at the top of an automation's page"
+  - area: Design
+    text: "Every page follows one layout, and you can drag pages in the sidebar to reorder or hide them"
+  - area: Developer mode
+    text: "Developer mode opens the Developer section in the main app. The classic app is gone, and old links to it open the same page in the main app"
+  - area: Skills
+    text: "Each skill has its own page, where you edit its instructions and files"
+  - area: Settings
+    text: "The Integrations, Secrets, AI providers and MCPs pages show who owns each connection (Personal, Project or Organization)"
+  - area: Forms
+    text: "The app asks about unsaved changes only when you changed something"
+fixes:
+  - area: Evaluations
+    text: "Adding a human evaluator to an automatic run keeps the run automatic, instead of turning it into a human run"
+  - area: Evaluations
+    text: "The Scenarios tab loads every test case of a run, not only the first 50"
+  - area: Observability
+    text: "A click on an evaluator in a trace opens that evaluator, instead of a page that says it was not found"
+  - area: Evaluators
+    text: "An LLM-as-a-judge evaluator with no model set now uses a current model, not a model that its provider shut down"
+  - area: Agents
+    text: "The end of a long agent reply is no longer cut off"
+  - area: Agents
+    text: "A running agent turn no longer fails or stops when the same request reaches it twice"
+  - area: Sessions
+    text: "When you reload a session, a failed run still shows its error and the steps to fix it"
+  - area: Builder
+    text: "In an approval card, a long first message no longer covers the Session name row"
+  - area: Builder
+    text: "Set up on the banner that says an agent needs setup now opens the model providers"
+  - area: Self-hosting
+    text: "Open source installs that upgraded to v0.131.1 give organization owners their owner role back on every project"
+  - area: Docker Compose
+    text: "A new install can create its first agent, also when the server cannot reach its own public address"
+  - area: Docker Compose
+    text: "Sign-ins are saved in the bundled database, so an upgrade no longer signs everyone out"
+  - area: Helm
+    text: "The bundled Postgres image is pinned, so a restart cannot pull a new major version"
+  - area: Helm
+    text: "Scheduled jobs reach the API also when you rename the release or change the API port"
+description: "Evaluation results, annotation queues and traces are redesigned, so you see what worked and what failed at a glance and can give feedback on judge results."
+---
+
+import { Stream } from "@cloudflare/stream-react";
+
+<Summary>
+
+<Stream controls src="f7954fc2e652cf3ef96c493bb41e9185" height="400px" />
+
+We redesigned the pages where you review evaluation results, annotation queues and traces. You see at a glance which test cases passed and which failed, even with many evaluators, and chat conversations are much easier to read.
+
+You can also give feedback on a result, for example disagree with an LLM judge and add the right answer, and use it to improve your evaluators.
+
+</Summary>
+
+{/* truncate */}
+
+<Stream controls src="f7954fc2e652cf3ef96c493bb41e9185" height="400px" />
+
+## Evaluation results
+
+- **See how a run went at a glance.** The run page shows one row per evaluator with all its metrics, and a chart puts the weakest metrics first.
+- **Find what failed.** Click a test case to see its inputs, its output, the tool calls of the agent and the result of each evaluator, failed ones first.
+- **Read the judge's reasoning.** When an LLM-as-a-judge evaluator gives a reason, the test case shows it next to the score.
+- **Compare runs.** Each change between runs shows as a difference, in green when it got better and in red when it got worse.
+
+## Feedback on results
+
+Open a test case and click **Annotate**. You can agree or disagree with a judge and give the right value, add a human score, or fix the test case and save it to the test set. Use this feedback to improve an evaluator or to create a new one.
+
+## Annotation queues and traces
+
+- Annotation queues show each item as a chat, with a larger form for your annotation.
+- The trace view has three columns: the steps, the selected step, and its details. Each step fits on one line.
+
+## Where to find it
+
+Turn on developer mode in **Settings > Preferences**. Then open **Evaluation** from **More** in the sidebar. These pages are available since v0.131.3.
+
+## Also new
+
+- **Rate agent answers.** Give a thumbs up or down under any answer in an agent chat, and say why if you want.
+- **The classic app is gone.** Developer mode opens in the main app, and old links open the same page there.
+
+## For self-hosted installs
+
+- The classic web service is removed. Read the [upgrade guide](/self-host/upgrading) before you upgrade. If you upgrade with `docker compose` directly, add `--remove-orphans`.
+- Open source installs that upgraded to v0.131.1 give organization owners their owner role back.
+- Docker Compose keeps sign-ins in the bundled database, so an upgrade no longer signs everyone out.
+- The Helm chart pins its Postgres image, so a restart cannot pull a new major version.

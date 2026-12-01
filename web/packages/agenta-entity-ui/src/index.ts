@@ -54,6 +54,7 @@ export {
     AgentConfigSkeleton,
     AgentOperationsSections,
     AgentOperationsSkeleton,
+    InstructionsFileRow,
     preloadAgentTemplateControl,
     useDrillIn,
     type PlaygroundConfigSectionProps,
@@ -125,19 +126,13 @@ export {
     // Field Utilities
     // NOTE: For tryParseAsObject, tryParseAsArray, SimpleChatMessage - import from @agenta/shared
     getNestedValue,
-    getArrayItemValue,
     canExpandValue,
     canExpandAsArray,
-    canExpand,
     isChatMessageObject,
     isMessagesArray,
     parseMessages,
-    canShowTextMode,
     getTextModeValue,
     textModeToStorageValue,
-    formatForJsonDisplay,
-    parseFromJsonDisplay,
-    MAX_NESTED_DEPTH,
     // Core Components (dependency-free framework)
     DrillInBreadcrumb,
     DrillInControls,
@@ -184,7 +179,6 @@ export {
     TOOL_PROVIDERS_META,
     TOOL_SPECS,
     ObjectSchemaControl,
-    CollapsibleObjectControl,
     SchemaPropertyRenderer,
     // Schema Utilities
     resolveAnyOfSchema,
@@ -237,18 +231,13 @@ export {
     type CommitParams,
     type SaveParams,
     type EntityModalAdapter,
-    type DeleteModalState,
     type EntityDeleteModalProps,
-    type CommitModalState,
-    type SaveModalState,
     // Utilities
     groupEntitiesByType,
     getEntityTypeLabel,
     // Adapter registry
     registerEntityAdapter,
     getEntityAdapter,
-    hasEntityAdapter,
-    getRegisteredEntityTypes,
     createEntityAdapter,
     createAndRegisterEntityAdapter,
     type CreateEntityAdapterOptions,
@@ -259,9 +248,6 @@ export {
     EntityDeleteFooter,
     // Delete modal hooks
     useEntityDelete,
-    useTestsetDelete,
-    useVariantDelete,
-    useEvaluatorDelete,
     type UseEntityDeleteReturn,
     // Delete modal state atoms
     deleteModalOpenAtom,
@@ -283,12 +269,7 @@ export {
     EntityCommitFooter,
     // Commit modal hooks
     useEntityCommit,
-    useRevisionCommit,
-    useVariantCommit,
-    useBoundCommit,
     type UseEntityCommitReturn,
-    type UseBoundCommitOptions,
-    type UseBoundCommitReturn,
     type EntityCommitModalProps,
     type CommitSubmitParams,
     type CommitSubmitResult,
@@ -347,9 +328,6 @@ export {
     executeSaveAtom,
     // Unified save/commit hook
     useSaveOrCommit,
-    createBoundSaveOrCommit,
-    getSaveOrCommitLabel,
-    getSaveOrCommitIconName,
     type EntityState,
     type SaveOrCommitOptions,
     type UseSaveOrCommitReturn,
@@ -359,11 +337,7 @@ export {
     useEntityActionState,
     useEntityActionGuard,
     reduceEntityModalAction,
-    commitAction,
-    saveAction,
-    createAction,
     deleteAction,
-    saveOrCommitAction,
     type EntityModalAction,
     type CommitAction,
     type SaveAction,
@@ -425,10 +399,6 @@ export {
     createAdapter as createSelectionAdapter,
     registerSelectionAdapter,
     getSelectionAdapter,
-    hasSelectionAdapter,
-    getRegisteredAdapterNames as getRegisteredSelectionAdapterNames,
-    clearSelectionAdapterRegistry,
-    createAndRegisterAdapter as createAndRegisterSelectionAdapter,
     resolveAdapter as resolveSelectionAdapter,
     // Pre-built adapters
     workflowRevisionAdapter,
@@ -471,10 +441,8 @@ export {
     // Components
     EntityBreadcrumb,
     EntityListItem,
-    SearchInput,
     EntityPicker,
     CascadingVariant,
-    CascaderVariant,
     BreadcrumbVariant,
     ListPopoverVariant,
     PopoverCascaderVariant,
@@ -484,12 +452,10 @@ export {
     EntitySelectorModal,
     type EntityBreadcrumbProps,
     type EntityListItemProps,
-    type SearchInputProps,
     type EntityPickerVariant,
     type EntityPickerProps,
     type EntityPickerBaseProps,
     type CascadingVariantProps,
-    type CascaderVariantProps,
     type BreadcrumbVariantProps,
     type ListPopoverVariantProps,
     type PopoverCascaderVariantProps,
@@ -508,7 +474,7 @@ export {
 // ENTITY TABLE (Generic entity list table)
 // ============================================================================
 
-export {EntityTable, type EntityTableProps} from "./shared"
+export {EntityTable, type EntityColumnHeader, type EntityTableProps} from "./shared"
 
 // ============================================================================
 // ENTITY ADAPTERS (registration for entity modals)

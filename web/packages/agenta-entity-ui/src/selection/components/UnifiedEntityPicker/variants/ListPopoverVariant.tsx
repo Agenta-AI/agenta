@@ -10,16 +10,47 @@
  * Designed for 2-level hierarchies.
  */
 
-import React, {useCallback, useId} from "react"
+import React, {useCallback, useEffect, useId, useRef} from "react"
 
-import {EntityListItem, SearchInput} from "@agenta/ui/components/selection"
+import {useT} from "@agenta/i18n"
+import selectionCatalog from "@agenta/i18n/catalogs/entityUi.selection"
+import {EntityListItem} from "@agenta/ui/components/selection"
+import {SearchInput} from "@agenta/ui/composed"
+import {Divider, EmptyState} from "@agenta/ui/composed"
 import {cn} from "@agenta/ui/styles"
-import {Divider, Empty, Popover, Spin, Tooltip, Typography} from "antd"
+import {
+    Popover,
+    PopoverAnchor,
+    PopoverContent,
+    PopoverTrigger,
+    Spinner,
+    Tooltip,
+    TooltipContent,
+    TooltipTrigger,
+} from "@agenta/ui/ui"
 
 import {useListPopoverMode} from "../../../hooks"
+import {adapterText, labelInSentence} from "../../../text"
 import type {EntitySelectionResult} from "../../../types"
 import {AutoSelectHandler, ChildPopoverContent} from "../shared"
 import type {ListPopoverVariantProps} from "../types"
+
+// ============================================================================
+// CONSTANTS
+// ============================================================================
+
+/** antd `placement` → Radix `side`/`align`. */
+const PLACEMENT_MAP = {
+    right: {side: "right", align: "center"},
+    rightTop: {side: "right", align: "start"},
+    rightBottom: {side: "right", align: "end"},
+    left: {side: "left", align: "center"},
+    leftTop: {side: "left", align: "start"},
+    leftBottom: {side: "left", align: "end"},
+} as const satisfies Record<string, {side: "left" | "right"; align: "start" | "center" | "end"}>
+
+/** antd Popover's default `mouseLeaveDelay`, so the pointer can cross to the panel. */
+const HOVER_CLOSE_DELAY_MS = 100
 
 // ============================================================================
 // COMPONENT
@@ -57,15 +88,16 @@ export function ListPopoverVariant<TSelection = EntitySelectionResult>({
     autoSelectLatest = false,
     selectLatestOnParentClick = false,
     disabledParentIds,
-    disabledTooltip = "Already connected",
+    disabledTooltip,
     disabledChildIds,
-    disabledChildTooltip = "Already connected",
+    disabledChildTooltip,
     popoverPlacement = "rightTop",
     popoverTrigger = "hover",
     maxHeight = 400,
     onParentHover,
     sectionLabel,
 }: ListPopoverVariantProps<TSelection>) {
+    const t = useT(selectionCatalog)
     const generatedId = useId()
     const instanceId = providedInstanceId ?? generatedId
 
@@ -100,8 +132,16 @@ export function ListPopoverVariant<TSelection = EntitySelectionResult>({
     })
 
     // Get display messages
-    const displayEmptyMessage = emptyMessage ?? resolvedAdapter.emptyMessage ?? "No items found"
-    const displayLoadingMessage = loadingMessage ?? resolvedAdapter.loadingMessage ?? "Loading..."
+    const displayEmptyMessage =
+        emptyMessage ??
+        (resolvedAdapter.emptyMessage
+            ? adapterText(resolvedAdapter.emptyMessage)
+            : t("entityUi.selection.noItemsFound"))
+    const displayLoadingMessage =
+        loadingMessage ??
+        (resolvedAdapter.loadingMessage
+            ? adapterText(resolvedAdapter.loadingMessage)
+            : t("entityUi.selection.loading"))
 
     // Handle parent hover (combines internal + external callbacks)
     const onParentHoverCombined = useCallback(
@@ -120,6 +160,37 @@ export function ListPopoverVariant<TSelection = EntitySelectionResult>({
         [setOpenPopoverId],
     )
 
+    // Radix Popover is click-only, so hover-trigger mode is driven by pointer handlers on the
+    // anchor + panel with antd's leave delay (so the pointer can cross the gap between them).
+    const isHoverTrigger = popoverTrigger === "hover"
+    const hoverCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+    const cancelHoverClose = useCallback(() => {
+        if (hoverCloseTimerRef.current) {
+            clearTimeout(hoverCloseTimerRef.current)
+            hoverCloseTimerRef.current = null
+        }
+    }, [])
+
+    useEffect(() => cancelHoverClose, [cancelHoverClose])
+
+    const handleHoverOpen = useCallback(
+        (parentId: string) => {
+            if (!isHoverTrigger) return
+            cancelHoverClose()
+            setOpenPopoverId(parentId)
+        },
+        [isHoverTrigger, cancelHoverClose, setOpenPopoverId],
+    )
+
+    const handleHoverClose = useCallback(() => {
+        if (!isHoverTrigger) return
+        cancelHoverClose()
+        hoverCloseTimerRef.current = setTimeout(() => setOpenPopoverId(null), HOVER_CLOSE_DELAY_MS)
+    }, [isHoverTrigger, cancelHoverClose, setOpenPopoverId])
+
+    const {side: popoverSide, align: popoverAlign} = PLACEMENT_MAP[popoverPlacement]
+
     // Handle parent click (for selectLatestOnParentClick)
     const onParentClickHandler = useCallback(
         (parent: unknown) => {
@@ -134,8 +205,8 @@ export function ListPopoverVariant<TSelection = EntitySelectionResult>({
         return (
             <div className={cn("flex flex-col", className)}>
                 <div className="flex items-center justify-center py-8">
-                    <Spin size="default" />
-                    <span className="ml-2 text-zinc-500">{displayLoadingMessage}</span>
+                    <Spinner size="default" />
+                    <span className="ml-2 text-muted-foreground">{displayLoadingMessage}</span>
                 </div>
             </div>
         )
@@ -145,7 +216,7 @@ export function ListPopoverVariant<TSelection = EntitySelectionResult>({
     if (parentsError) {
         return (
             <div className={cn("flex flex-col", className)}>
-                <div className="flex items-center justify-center py-8 text-red-500">
+                <div className="flex items-center justify-center py-8 text-destructive">
                     Error: {parentsError.message}
                 </div>
             </div>
@@ -159,8 +230,10 @@ export function ListPopoverVariant<TSelection = EntitySelectionResult>({
                 <div className="mb-2">
                     <SearchInput
                         value={searchTerm}
-                        onChange={setSearchTerm}
-                        placeholder={`Search ${parentLabel.toLowerCase()}...`}
+                        onValueChange={setSearchTerm}
+                        placeholder={t("entityUi.selection.searchLevel", {
+                            label: labelInSentence(parentLabel),
+                        })}
                         disabled={disabled}
                     />
                 </div>
@@ -169,11 +242,11 @@ export function ListPopoverVariant<TSelection = EntitySelectionResult>({
             {/* Section divider + label (only when sectionLabel is explicitly provided) */}
             {sectionLabel && (
                 <>
-                    <Divider className="!my-1" />
+                    <Divider className="my-1" />
                     <div className="px-1 py-1">
-                        <Typography.Text className="text-xs font-medium text-gray-500">
+                        <span className="text-label font-medium text-muted-foreground">
                             {sectionLabel}
-                        </Typography.Text>
+                        </span>
                     </div>
                 </>
             )}
@@ -181,10 +254,13 @@ export function ListPopoverVariant<TSelection = EntitySelectionResult>({
             {/* Parents list */}
             {parents.length === 0 ? (
                 <div className="py-8">
-                    <Empty description={displayEmptyMessage} image={Empty.PRESENTED_IMAGE_SIMPLE} />
+                    <EmptyState description={displayEmptyMessage} image="simple" />
                 </div>
             ) : (
+                // listbox parent for the rows' role=option (axe aria-required-parent).
                 <div
+                    role="listbox"
+                    aria-label={sectionLabel ?? t("entityUi.selection.options")}
                     className="overflow-auto"
                     style={{maxHeight: typeof maxHeight === "number" ? maxHeight : undefined}}
                 >
@@ -195,54 +271,78 @@ export function ListPopoverVariant<TSelection = EntitySelectionResult>({
                         // Disabled parent - show tooltip, not clickable
                         if (isDisabled) {
                             return (
-                                <Tooltip key={parent.id} title={disabledTooltip}>
-                                    <div className="opacity-50 cursor-not-allowed">
-                                        <EntityListItem
-                                            label={parent.label}
-                                            labelNode={parent.labelNode}
-                                            isSelectable={false}
-                                            isSelected={parent.isSelected}
-                                        />
-                                    </div>
+                                <Tooltip key={parent.id}>
+                                    <TooltipTrigger asChild>
+                                        <div className="opacity-50 cursor-not-allowed">
+                                            <EntityListItem
+                                                label={parent.label}
+                                                labelNode={parent.labelNode}
+                                                isSelectable={false}
+                                                isSelected={parent.isSelected}
+                                            />
+                                        </div>
+                                    </TooltipTrigger>
+                                    <TooltipContent>
+                                        {disabledTooltip ??
+                                            t("entityUi.selection.alreadyConnected")}
+                                    </TooltipContent>
                                 </Tooltip>
                             )
                         }
 
-                        // Regular parent with popover
+                        // Regular parent with popover. In hover mode the item is an Anchor (not a
+                        // Trigger) so clicking it selects without also toggling the panel shut.
+                        const Anchor = isHoverTrigger ? PopoverAnchor : PopoverTrigger
+
                         return (
                             <Popover
                                 key={parent.id}
                                 open={parent.isPopoverOpen}
                                 onOpenChange={(open) => handlePopoverOpenChange(parent.id, open)}
-                                placement={popoverPlacement}
-                                trigger={popoverTrigger}
-                                content={
+                            >
+                                <Anchor asChild>
+                                    <div
+                                        onMouseEnter={() => {
+                                            onParentHoverCombined(parent.id)
+                                            handleHoverOpen(parent.id)
+                                        }}
+                                        onMouseLeave={handleHoverClose}
+                                        onClick={() => onParentClickHandler(parent.entity)}
+                                    >
+                                        <EntityListItem
+                                            label={parent.label}
+                                            labelNode={parent.labelNode}
+                                            isSelectable={!disabled}
+                                            isSelected={parent.isSelected}
+                                            isHovered={isHovered}
+                                            hasChildren
+                                        />
+                                    </div>
+                                </Anchor>
+                                <PopoverContent
+                                    side={popoverSide}
+                                    align={popoverAlign}
+                                    onMouseEnter={cancelHoverClose}
+                                    onMouseLeave={handleHoverClose}
+                                    onOpenAutoFocus={
+                                        isHoverTrigger ? (e) => e.preventDefault() : undefined
+                                    }
+                                >
                                     <ChildPopoverContent
                                         parentId={parent.id}
                                         parentLabel={parent.label}
                                         childLevelConfig={childLevelConfig}
                                         selectedChildId={selectedChildId}
                                         disabledChildIds={disabledChildIds}
-                                        disabledChildTooltip={disabledChildTooltip}
+                                        disabledChildTooltip={
+                                            disabledChildTooltip ??
+                                            t("entityUi.selection.alreadyConnected")
+                                        }
                                         onSelect={(child) =>
                                             handleChildSelect(parent.id, parent.label, child)
                                         }
                                     />
-                                }
-                            >
-                                <div
-                                    onMouseEnter={() => onParentHoverCombined(parent.id)}
-                                    onClick={() => onParentClickHandler(parent.entity)}
-                                >
-                                    <EntityListItem
-                                        label={parent.label}
-                                        labelNode={parent.labelNode}
-                                        isSelectable={!disabled}
-                                        isSelected={parent.isSelected}
-                                        isHovered={isHovered}
-                                        hasChildren
-                                    />
-                                </div>
+                                </PopoverContent>
                             </Popover>
                         )
                     })}

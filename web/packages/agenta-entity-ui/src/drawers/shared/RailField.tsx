@@ -9,13 +9,40 @@
  * The content is capped at `max-w-prose` so inputs in a section panel keep a readable width instead
  * of stretching the full drawer. Styling uses antd semantic tokens (`--ag-color*`) only — dark-safe.
  */
-import type {ReactNode} from "react"
+import {createContext, useContext, type ReactNode} from "react"
 
+import {createT, useT} from "@agenta/i18n"
+import drawerSharedCatalog from "@agenta/i18n/catalogs/entityUi.drawerShared"
+import {cn} from "@agenta/ui/styles"
+import {
+    Button,
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+    Tooltip,
+    TooltipContent,
+    TooltipProvider,
+    TooltipTrigger,
+} from "@agenta/ui/ui"
 import {ArrowCounterClockwise, Info} from "@phosphor-icons/react"
-import {Button, Popover, Tooltip} from "antd"
 
 import {useChangedDetail, useChangedPath, useRevertPath} from "./ChangedPathsContext"
 import {useIsPathVisible} from "./FocusPathsContext"
+
+const tNow = createT(drawerSharedCatalog)
+
+/** How a {@link RailField} lays its label out: two-column rail, or label above the control. */
+const FieldLayoutContext = createContext<"rail" | "stacked">("rail")
+
+export function FieldLayoutProvider({
+    layout,
+    children,
+}: {
+    layout: "rail" | "stacked"
+    children: ReactNode
+}) {
+    return <FieldLayoutContext.Provider value={layout}>{children}</FieldLayoutContext.Provider>
+}
 
 export interface RailFieldProps {
     label: ReactNode
@@ -28,6 +55,8 @@ export interface RailFieldProps {
      * something did. Opt-in: without a path (or a provider) the row renders exactly as before.
      */
     path?: string
+    /** Drop the `max-w-prose` cap — for full-width lists rather than form inputs. @default false */
+    wide?: boolean
     children: ReactNode
 }
 
@@ -38,16 +67,21 @@ export interface RailFieldProps {
 export const railInfoLabel = (label: ReactNode, hint: ReactNode): ReactNode => (
     <span className="inline-flex items-center gap-1">
         {label}
-        <Tooltip title={hint}>
-            <Info size={13} className="shrink-0 text-[var(--ag-colorTextTertiary)]" />
-        </Tooltip>
+        <TooltipProvider>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <Info size={13} className="shrink-0 text-muted-foreground" />
+                </TooltipTrigger>
+                <TooltipContent>{hint}</TooltipContent>
+            </Tooltip>
+        </TooltipProvider>
     </span>
 )
 
 // Unpack the classifier's JSON.stringify'd scalar back to what the field shows (one rule per line),
 // naming the empty cases rather than printing wire syntax like `[]`.
 export function formatCommitted(before: string | undefined): {text: string; muted: boolean} {
-    if (before === undefined) return {text: "Not set", muted: true}
+    if (before === undefined) return {text: tNow("entityUi.drawerShared.notSet"), muted: true}
     let value: unknown = before
     try {
         value = JSON.parse(before)
@@ -57,15 +91,17 @@ export function formatCommitted(before: string | undefined): {text: string; mute
     if (Array.isArray(value)) {
         return value.length
             ? {text: value.map((entry) => String(entry)).join("\n"), muted: false}
-            : {text: "Empty", muted: true}
+            : {text: tNow("entityUi.drawerShared.empty"), muted: true}
     }
     if (value && typeof value === "object") {
         return Object.keys(value).length
             ? {text: JSON.stringify(value, null, 2), muted: false}
-            : {text: "Empty", muted: true}
+            : {text: tNow("entityUi.drawerShared.empty"), muted: true}
     }
     const text = String(value ?? "")
-    return text.trim() ? {text, muted: false} : {text: "Empty", muted: true}
+    return text.trim()
+        ? {text, muted: false}
+        : {text: tNow("entityUi.drawerShared.empty"), muted: true}
 }
 
 // The committed value ("changed from what?") and its undo on one surface: the value shown IS the
@@ -77,67 +113,92 @@ function ChangedDetail({
     before: string | undefined
     onRevert: (() => void) | null
 }) {
+    const t = useT(drawerSharedCatalog)
     const {text, muted} = formatCommitted(before)
     return (
         <div className="flex w-[200px] flex-col gap-2">
-            <div className="text-[11px] uppercase tracking-wide text-[var(--ag-colorTextTertiary)]">
-                Committed value
+            <div className="text-meta text-muted-foreground">
+                {t("entityUi.drawerShared.committedValue")}
             </div>
             <div
-                className={`max-h-28 overflow-auto whitespace-pre-wrap break-words rounded border border-solid border-[var(--ag-colorBorderSecondary)] bg-[var(--ag-colorFillQuaternary)] px-2 py-1 text-xs ${
-                    muted
-                        ? "italic text-[var(--ag-colorTextTertiary)]"
-                        : "font-mono text-[var(--ag-colorText)]"
+                className={`max-h-28 overflow-auto whitespace-pre-wrap break-words rounded border border-solid border-border-muted bg-secondary px-2 py-1 text-meta ${
+                    muted ? "italic text-muted-foreground" : "font-mono text-foreground"
                 }`}
             >
                 {text}
             </div>
             {onRevert ? (
-                <Button
-                    icon={<ArrowCounterClockwise size={13} />}
-                    onClick={onRevert}
-                    block
-                    className="!text-xs"
-                >
-                    {before === undefined ? "Remove change" : "Restore"}
+                <Button variant="outline" onClick={onRevert} className="w-full text-meta">
+                    <ArrowCounterClockwise size={13} />
+                    {before === undefined
+                        ? t("entityUi.drawerShared.removeChange")
+                        : t("entityUi.drawerShared.restore")}
                 </Button>
             ) : null}
         </div>
     )
 }
 
-export function RailField({label, align = "top", path, children}: RailFieldProps) {
+export function RailField({label, align = "top", path, wide, children}: RailFieldProps) {
+    const layout = useContext(FieldLayoutContext)
     const changed = useChangedPath(path)
     const detail = useChangedDetail(path)
     const revert = useRevertPath(path)
     // Focus filter (see FocusPathsContext): each row self-filters on its own `path`.
     const visible = useIsPathVisible(path)
     if (!visible) return null
-    return (
-        <div className="flex gap-3">
-            <div
-                className={`box-border w-[116px] shrink-0 px-2.5 text-xs ${
-                    align === "center" ? "self-center" : "pt-1.5"
-                } ${changed ? "text-[var(--ag-colorText)]" : "text-[var(--ag-colorTextSecondary)]"}`}
-            >
-                {/* The label carries the change via emphasis (colorTextSecondary → colorText) plus a
-                    colorInfo dotted underline — no marker glyph, so changed and unchanged rows share
-                    the same box. */}
-                {changed ? (
-                    <Popover
-                        trigger="click"
-                        placement="topLeft"
-                        content={<ChangedDetail before={detail?.before} onRevert={revert} />}
-                    >
-                        <span className="cursor-pointer underline decoration-[var(--ag-colorInfo)] decoration-dotted underline-offset-4">
-                            {label}
-                        </span>
-                    </Popover>
-                ) : (
-                    label
-                )}
+    const stacked = layout === "stacked"
+    // The change shows as emphasis + a colorInfo dotted underline, so both states share one box.
+    const labelNode = changed ? (
+        <Popover>
+            <PopoverTrigger asChild>
+                {/* A real button, so the keyboard can reach the change detail and its Restore. */}
+                <button
+                    type="button"
+                    className="cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-inherit underline decoration-info decoration-dotted underline-offset-4 outline-none focus-ring"
+                >
+                    {label}
+                </button>
+            </PopoverTrigger>
+            {/* antd Popover chrome: elevated panel with 12px inner padding. */}
+            <PopoverContent side="top" align="start" className="p-3">
+                <ChangedDetail before={detail?.before} onRevert={revert} />
+            </PopoverContent>
+        </Popover>
+    ) : (
+        label
+    )
+
+    // Stacked = the trigger drawers' flat field stack; `align`/`wide` are rail-only knobs.
+    if (stacked) {
+        return (
+            <div className="flex flex-col gap-1.5">
+                <span
+                    className={`text-meta ${changed ? "text-foreground" : "text-muted-foreground"}`}
+                >
+                    {labelNode}
+                </span>
+                <div className="flex min-w-0 flex-col">{children}</div>
             </div>
-            <div className="flex min-w-0 max-w-prose flex-1 flex-col border-0 border-l border-solid border-[var(--ag-colorBorderSecondary)] pl-3">
+        )
+    }
+
+    return (
+        // Below sm the 116px label column left the control a few dozen px, so the label stacks.
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:gap-3">
+            <div
+                className={`box-border w-full px-0 text-meta sm:w-[116px] sm:shrink-0 sm:px-2.5 ${
+                    align === "center" ? "sm:self-center" : "sm:pt-1.5"
+                } ${changed ? "text-foreground" : "text-muted-foreground"}`}
+            >
+                {labelNode}
+            </div>
+            <div
+                className={cn(
+                    "flex min-w-0 flex-1 flex-col border-0 border-solid border-border-muted sm:border-l sm:pl-3",
+                    !wide && "max-w-prose",
+                )}
+            >
                 {children}
             </div>
         </div>

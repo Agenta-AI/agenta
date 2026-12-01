@@ -40,6 +40,8 @@ export interface ChatMessage {
   role: string;
   /** A plain string, or ACP-style content blocks (text/image/resource/attachment). */
   content: string | ContentBlock[];
+  /** Omitted uses content; null hides the message in normal chat. */
+  display_content?: string | null;
 }
 
 export interface AttachmentRef {
@@ -147,12 +149,21 @@ export interface ResolvedToolSpec {
    * `call` XOR `callRef`. Plumbing only here: nothing emits or dispatches it yet.
    */
   call?: {
-    method: "GET" | "POST" | "DELETE";
+    method: "GET" | "POST" | "PUT" | "DELETE";
     path: string;
     body?: Record<string, unknown>;
     context?: Record<string, string>;
     args_into?: string;
   };
+  /**
+   * Top-level argument names the model may write but the request must NOT carry. The runner
+   * deletes them from the model's arguments before it builds either request (direct or gateway),
+   * so the field reaches the human — the recorded call and the approval card keep it — and never
+   * reaches the API. Today the list holds one name, `description`: the ephemeral per-call note the
+   * agent writes to explain what it is doing (R12). Executor-private, like `contextBindings`: it
+   * never goes to a harness child process.
+   */
+  ephemeralArgs?: string[];
   kind?: "callback" | "code" | "client";
   render?: RenderHint;
   /** MCP behavioral hint: true (read-only), false (mutating), absent (unknown). */
@@ -161,8 +172,22 @@ export interface ResolvedToolSpec {
    * Layer-3 permission: `allow` runs with no prompt, `ask` raises a
    * human-in-the-loop request, `deny` never runs. Absent = fall back to the global
    * permission plan. The SDK derives a default from `readOnly` when the author set none.
+   * For the three session writes it is `ask` unless the configured permission is `deny`; the
+   * configured permission is then in `configuredPermission`.
    */
   permission?: ToolPermission;
+  /**
+   * Gate policy of the session writes (`start_session`, `send_session_message`,
+   * `cancel_session`). The SDK gives those three the runner permission `ask` and keeps the
+   * permission they had before that change here. The runner does not read it; it sends it to
+   * `tools.agenta.resolve_gate` with the call (see `tools/gate-answer.ts`).
+   */
+  configuredPermission?: ToolPermission;
+  /**
+   * Gate policy of the session writes: the permission set on each Subagent entry that sets one,
+   * keyed by the entry's slug. Sent to `tools.agenta.resolve_gate` with `configuredPermission`.
+   */
+  targetPermissions?: Record<string, ToolPermission>;
 }
 
 /** Where and how to route a tool call back through Agenta. */
@@ -190,8 +215,8 @@ export interface RunContextReference {
  * `workflow` mirrors the platform's three workflow entities — the `artifact` (the workflow), the
  * `variant`, and the `revision` — so the run's identity reads the same way the rest of the platform
  * names a workflow; `is_draft` says whether the run targets a committed revision (`false`) or an
- * uncommitted playground draft (`true`). The conversation id is NOT carried here — it rides the
- * top-level `sessionId` field, and the runner owns the live id across turns.
+ * uncommitted playground draft (`true`). The service does not carry the conversation id here — it
+ * rides the top-level `sessionId` field, and the runner augments its dispatch copy with the live id.
  *
  * The inner keys are deliberately snake_case (`workflow.variant.id`, `trace.trace_id`): they are
  * the binding NAMESPACE a `call.context` value (`"$ctx.<dotted.path>"`) addresses, so they match
@@ -212,6 +237,22 @@ export interface RunContext {
    */
   project?: {
     id?: string;
+  };
+  /**
+   * The live session id, filled by the runner from its session environment for tool dispatch and
+   * never filled by the service's `/run` request context.
+   */
+  session?: {
+    id?: string;
+  };
+  /**
+   * The tool call being dispatched, filled by the relay for each call (direct and callRef) and
+   * by the gate answer, and never by the service. Its id stays the same when the same call is
+   * relayed again (a resumed approval reuses it), so an endpoint or a handler can key a side
+   * effect on it and answer a retry without repeating the effect.
+   */
+  tool?: {
+    call_id?: string;
   };
   workflow?: {
     artifact?: RunContextReference;
@@ -260,18 +301,76 @@ export interface McpToolPolicy {
   names?: string[];
 }
 
+/**
+ * One secret HTTP header an MCP server needs, e.g. `Authorization: Bearer <token>`.
+ *
+ * The three fields answer three separate questions, and keeping them separate is what makes a
+ * credential substitutable on a remote sandbox:
+ *
+ * - `binding` says WHERE the value goes. Today the only answer for MCP is `header`, because the
+ *   only MCP transport we accept is HTTP and a remote server reads its credential from a header.
+ *   A future stdio MCP server would need `{ kind: "environment", name }` instead, which is why
+ *   this is an object with a `kind` rather than a bare header name.
+ * - `value` is the secret itself.
+ * - `usage` says WHO reads the value, which decides whether we can hide it. See the note on
+ *   `ModelCredential.usage` below for the full reasoning; `opaque_http` means the value is only
+ *   ever read by the remote server on the other end of an HTTPS request, so the sandbox never
+ *   needs to see it and Daytona can substitute it into the outbound request.
+ *
+ * MCP has only `opaque_http` today because every MCP server we support is remote and HTTPS. When
+ * OAuth lands, the token is still an `opaque_http` header credential; what changes is who mints
+ * it and how often, which is a resolver concern upstream of this wire, not a new `usage`. A
+ * gateway MCP server is the same shape too: it is an HTTP MCP server whose URL happens to be
+ * ours. Neither needs a new field here.
+ */
+export interface McpCredential {
+  binding: { kind: "header"; name: string };
+  value: string;
+  usage: "opaque_http";
+}
+
+/**
+ * A user-declared HTTP MCP server attached to the run. Public HTTP headers and secret HTTP
+ * header credentials remain separate by protocol role: `headers` carries non-secret values
+ * only, and every secret header rides a typed `McpCredential` so the runner can materialize
+ * it (plaintext locally; a Daytona Secret placeholder on a remote sandbox).
+ */
 export interface McpServerConfig {
   name: string;
   connection: {
     type: "http";
     url: string;
-    /** Resolved per-run headers. Values may be secret and must never be logged. */
+    /** Resolved per-run PUBLIC headers. Secret headers ride `credentials`. */
     headers?: Record<string, string>;
+    /** Typed secret header bindings. Values must never be logged. */
+    credentials?: McpCredential[];
   };
   policy: {
     tools: McpToolPolicy;
+    /** The whole-server decision. The fallback once `toolPermissions` has no entry of its own. */
     permission?: ToolPermission;
+    /**
+     * Per-tool decisions, keyed by the name the SERVER advertises (`echo`) — never a
+     * harness-rendered name (`mcp__acme__echo`), which differs per harness and, on Pi, is lossy.
+     * Present only when the author opted into per-tool policy.
+     */
+    toolPermissions?: Record<string, ToolPermission>;
+    /**
+     * What an advertised tool with no entry in `toolPermissions` gets. Present exactly when
+     * `toolPermissions` is, and authoritative for this server when present: the run's own default
+     * permission is not consulted for a server whose author wrote a per-tool table.
+     */
+    newToolPermission?: ToolPermission;
   };
+}
+
+/** What a run may do with an attached drive. */
+export type DriveAccess = "read" | "read-write";
+
+/** One entry of the agent's `drives` list: a drive of the project, named by its slug. */
+export interface AgentDrive {
+  slug: string;
+  access: DriveAccess;
 }
 
 /**
@@ -344,7 +443,12 @@ export type RenderHint =
   | { kind: "elicitation" };
 
 export type AgentEvent =
-  | { type: "message"; text: string; attachments?: AttachmentRef[] }
+  | {
+      type: "message";
+      text: string;
+      attachments?: AttachmentRef[];
+      display_content?: string | null;
+    }
   | { type: "thought"; text: string }
   | { type: "message_start"; id: string }
   | { type: "message_delta"; id: string; delta: string }
@@ -406,6 +510,25 @@ export type AgentEvent =
       reasonCode: string;
       workingPath?: string;
     }
+  // A configured MCP server that did NOT join this run. Non-fatal by construction: the turn goes
+  // on without that server's tools, and this event is the only thing that says so. Emitted once
+  // per failed server per turn; a server that connected emits nothing, so the stream stays quiet
+  // on the healthy path. See `engines/sandbox_agent/mcp-handshake.ts`.
+  | {
+      type: "mcp_server_failed";
+      serverName: string;
+      /** Stable string code, never a display string. See `McpHandshakeReasonCode`. */
+      reasonCode: string;
+      /** The handshake's HTTP status, when the server answered at all. */
+      status?: number;
+      message: string;
+      /**
+       * The gateway's own refusal, when the handshake body carried one. A disconnected MCP
+       * connection refuses the handshake itself, so this is where `requirement.connect` — the
+       * endpoint that reconnects it — reaches a caller (OR85). Absent for any other failure.
+       */
+      detail?: AgentErrorDetail;
+    }
   | {
       type: "usage";
       input?: number;
@@ -413,7 +536,37 @@ export type AgentEvent =
       total?: number;
       cost?: number;
     }
-  | { type: "error"; message: string }
+  /**
+   * This turn's ADMITTED execution id, emitted once at the start of a session-owned run.
+   *
+   * The runner mints the turn id per execution (`resolveTurnId`), so before this the browser had
+   * no way to learn it: the client's `start` frame is built and sent before the runner replies at
+   * all. Without the id no first-party client can name the execution it means to act on, which is
+   * why `expected_execution_id` on the public Cancel has never had a caller that could fill it.
+   *
+   * Emitted LIVE only, never through the persisting emitter: it is transport correlation, not
+   * conversation, and it must not become a record in the session's history.
+   */
+  | { type: "turn"; turnId: string }
+  | {
+      type: "error";
+      message: string;
+      /**
+       * Stable string code, never a display string: the class of failure, so a client can render a
+       * purposeful state (add-your-own-key, retry) instead of parsing `message`. Optional and
+       * defaulted by the consumer, so an older runner that omits it stays readable.
+       * Values: see `RunErrorCode` in engines/sandbox_agent/errors.ts.
+       */
+      code?: string;
+      /**
+       * The GATEWAY's own typed refusal, recovered from the harness's error text, when this
+       * failure was one. A different vocabulary from `code` above and a different question:
+       * `code` says what class of run failure this is, `detail.code` says what the gateway
+       * refused and what to do about it. Present only when the text still carried it — see
+       * `parseGatewayErrorDetail`. The terminal `AgentRunResult.errorDetail` is the same shape.
+       */
+      detail?: AgentErrorDetail;
+    }
   // `traceId` is the run's observability trace id, stamped on the turn's terminal event so a
   // persisted transcript can link a replayed turn back to its trace (latency, full-trace view).
   // Live streams carry it via `messageMetadata`; this is the durable-replay channel.
@@ -427,22 +580,264 @@ export interface AgentUsage {
   input: number;
   output: number;
   total: number;
-  cost: number;
+  /**
+   * INVARIANT: absent means the cost is UNKNOWN (the harness reported none); a present `0` is a
+   * measured zero — a free model or a fully cached turn. Consumers read presence as evidence of
+   * a measurement, so a producer must never substitute a zero for an absence: doing so records
+   * an unpriced run as a free one, which every downstream aggregate then believes.
+   */
+  cost?: number;
+}
+
+/**
+ * Token counts of a turn, as the tracer stamps them on its model span. Input is EXCLUSIVE of
+ * cache: reads and writes are separate counts. Runner-internal, never on the wire.
+ */
+export interface ModelTokenUsage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+}
+
+/**
+ * WHERE a model credential has to land for the harness to pick it up.
+ *
+ * `environment` is the only kind today, and it is not a placeholder for a missing case: every
+ * agent harness we run (Pi, Claude, Codex) reads its provider key from an environment variable,
+ * because that is the convention their underlying SDKs use. A `header` kind would be the natural
+ * addition if we ever call a provider over raw HTTP ourselves instead of handing the key to a
+ * harness, which is exactly what MCP does (see `McpCredential`). Modeling this as an object with
+ * a `kind` rather than a bare variable name is what lets the two consumers share one shape.
+ */
+export interface ModelCredentialBinding {
+  kind: "environment";
+  name: string;
+}
+
+/** A resolved custom credential whose plaintext is required by code inside the sandbox. */
+export interface SandboxCredential {
+  binding: ModelCredentialBinding;
+  value: string;
+}
+
+/**
+ * One secret the model provider needs, plus enough information to decide whether the sandbox is
+ * allowed to see it.
+ *
+ * `usage` is the field that decides that, and it has exactly two answers because there are
+ * exactly two ways a provider credential gets consumed:
+ *
+ * - `opaque_http` — the value is a bearer token that only the provider's own server reads, over
+ *   HTTPS, at a host we know in advance. Nothing inside the sandbox ever needs the real string.
+ *   On Daytona we therefore replace it with a `dtn_secret_<id>` placeholder and let Daytona's
+ *   egress proxy substitute the real value into the outbound request, so a compromised agent
+ *   that dumps its own environment gets a useless placeholder. `OPENAI_API_KEY` and
+ *   `ANTHROPIC_API_KEY` are the common cases.
+ * - `local_use` — the value is consumed by a provider SDK running INSIDE the sandbox, which
+ *   signs the request locally rather than sending the secret. AWS SigV4 is the reason this
+ *   exists: `AWS_SECRET_ACCESS_KEY` never travels on the wire, boto derives a signature from it
+ *   on the spot, so an outbound-substitution trick cannot work and the sandbox must hold the
+ *   real value. We accept that and keep the list of names that may claim `local_use` short and
+ *   explicit (`daytona-secret-plan.ts`), so nobody can smuggle an opaque provider key through
+ *   this door and quietly lose the hiding.
+ *
+ * The split is deliberately about the CONSUMER, not the provider name: it is the only property
+ * that determines whether hiding is even possible, and it stays correct when a new provider
+ * arrives.
+ */
+export interface ModelCredential {
+  binding: ModelCredentialBinding;
+  value: string;
+  usage: "opaque_http" | "local_use";
+}
+
+/**
+ * OUR credentials for the gateway, bound to the header that carries them.
+ *
+ * Deliberately NOT a `ModelCredential` with a widened binding. A `ModelCredential` is a
+ * provider's secret and authenticates the gateway to that provider; this authenticates the
+ * caller as us, into the gateway. A header-bound value also has no environment variable to
+ * materialize into, so folding it into the credential union would produce a value that
+ * validates, crosses the wire, and then vanishes at `materializeModelEnvironment`.
+ */
+export interface GatewayCredentials {
+  header: string;
+  value: string;
+}
+
+/**
+ * Everything the runner needs to reach the model, grouped under the consumer that owns it.
+ *
+ * The organization mirrors `ResolvedConnection` in the Python SDK
+ * (`sdks/python/agenta/sdk/agents/connections/models.py`), which is the authority: the resolver
+ * builds it from the vault, validates it there, and serializes it onto this wire. The runner
+ * re-validates rather than trusting it, but it does not invent fields. Grouping matters because
+ * the run has more than one credential consumer: the model owns this object, each MCP server
+ * owns its own `connection.credentials`. Before this grouping, every consumer's keys were mixed
+ * into one flat `secrets` map and the runner could not tell whose key was whose, which is
+ * precisely what made hiding them impossible.
+ *
+ * The fields:
+ *
+ * - `provider` is the credential-ownership family (`openai`, `anthropic`, `bedrock`, ...). It
+ *   says who issued the key, not which model runs.
+ * - `deployment` is HOW that provider is reached: `direct` (the provider's own API), `custom`
+ *   (an OpenAI-compatible third party such as OpenRouter or a self-hosted gateway), or `bedrock`
+ *   / `vertex` (a cloud reseller with its own auth scheme).
+ * - `endpoint` is the route, and it is general, not OpenAI-specific. `baseUrl` is the
+ *   provider's API base, the prefix a client puts before an operation path, so its shape is the
+ *   provider's own (`https://api.openai.com/v1`, `https://api.anthropic.com`,
+ *   `https://generativelanguage.googleapis.com/v1beta`); the runner hands it to the harness as
+ *   written. `apiVersion` is what Azure needs; `region` is what AWS
+ *   and Vertex need; `headers` carries non-secret routing headers some gateways require. A
+ *   given deployment fills in the subset that applies to it and leaves the rest unset. AWS and
+ *   the other cloud resellers are covered by exactly this: `deployment: "bedrock"` plus
+ *   `endpoint.region`, with their access keys arriving as `local_use` credentials because the
+ *   AWS SDK signs locally.
+ * - `credentialMode` says where the credential comes from at all: `env` (we resolved one and it
+ *   is in `credentials`), `runtime_provided` (the harness authenticates with its own login, e.g.
+ *   a Claude or Codex subscription, and we inject nothing), or `none`.
+ * - `environment` is non-secret configuration that still has to reach the process as environment
+ *   variables, such as `AWS_REGION`. It is a separate field from `credentials` so that nothing
+ *   secret can hide in a map we treat as public; the runner enforces a short allowlist of names
+ *   that may appear here.
+ * - `credentials` are the secrets, each one typed as above.
+ */
+/**
+ * The harness login a hosted subscription connection delivers, in Pi's own `auth.json` credential
+ * shape (`@earendil-works/pi-ai`, `utils/oauth/types.ts`). `expires` is absolute epoch
+ * milliseconds, which is what every comparison in this runner and in Pi reads.
+ *
+ * It is a CREDENTIAL. It never enters a log line, an error message, a trace, or a status body.
+ */
+export interface SubscriptionLogin {
+  type: string;
+  access: string;
+  refresh: string;
+  expires: number;
+  accountId?: string;
+  [key: string]: unknown;
+}
+
+/**
+ * A hosted subscription connection delivered with the run, instead of an API key.
+ *
+ * `credentialMode` stays `runtime_provided` for these runs — the harness still authenticates from
+ * its own login file rather than an environment key — but the login no longer comes from an
+ * operator mount on the runner box. The API sends it here, the runner materializes it into a
+ * per-connection agent dir before the harness starts, and pushes a refreshed one back.
+ *
+ * The two counters are different questions and only one of them is identity:
+ *
+ * - `generation` changes when the USER signs in again, which invalidates every session built on
+ *   the old login. It is a session-fingerprint input.
+ * - `version` changes on every stored login change, a background refresh included. It is NOT a
+ *   fingerprint input, so a refresh keeps warm sessions warm. It is the version a push-back and a
+ *   failure report quote back to the API, so the API can answer whether this run used a stale one.
+ */
+export interface ModelConnectionSubscription {
+  /** The vault secret row's id. Also the per-connection agent-dir name; a path segment only. */
+  id: string;
+  slug: string;
+  /** The product family, e.g. `chatgpt`. */
+  provider: string;
+  version: number;
+  generation: number;
+  login: SubscriptionLogin;
+  /**
+   * Set by this runner, never sent: whose login it is. An organization login (it arrived as
+   * `organizationSubscription`) pushes its refreshes to the organization's row.
+   */
+  owner?: "project" | "organization";
+}
+
+export interface ModelConnection {
+  provider: string;
+  deployment: string;
+  endpoint?: {
+    baseUrl?: string;
+    apiVersion?: string;
+    region?: string;
+    headers?: Record<string, string>;
+  };
+  credentialMode: "env" | "runtime_provided" | "none";
+  environment?: Record<string, string>;
+  credentials: ModelCredential[];
+  /**
+   * Present only for a hosted subscription run. Its presence is what separates the two
+   * `runtime_provided` shapes: WITH it the login rides the request and the run is allowed on
+   * Daytona; WITHOUT it the run reads the operator's own mount and stays local, unchanged.
+   */
+  subscription?: ModelConnectionSubscription;
+  /**
+   * An organization subscription login the agent named (M5). The same shape as `subscription`,
+   * in its own field so a runner older than M5 never reads it. It runs like a project login on
+   * every engine; its refreshes go to the organization's row.
+   */
+  organizationSubscription?: ModelConnectionSubscription;
+  /** Our own credentials for the gateway. Independent of `credentialMode`, which describes the
+   * provider's secret. Omitted when the model is not reached through a gateway. */
+  gatewayCredentials?: GatewayCredentials;
+  /**
+   * True when the route serves the user's own custom-provider record, false when it serves a
+   * provider key. The SDK resolver knows the record kind and states it; omitted by older SDKs,
+   * in which case only a `custom` deployment counts (`servedByCustomConnection`).
+   */
+  customConnection?: boolean;
+  /**
+   * The protocol the gateway route also serves natively, which a runner that knows it speaks
+   * instead of the one `provider` implies: "gemini" on the built-in Gemini route (Google's
+   * native `streamGenerateContent`, `docs/design/gemini-native-door`). `endpoint.baseUrl` is
+   * still the OpenAI-compatible route; omitted by older SDKs and APIs.
+   */
+  protocol?: string;
+}
+
+/**
+ * One compiled tool decision inside `gatewayPolicy`.
+ *
+ * `readOnly` is TRI-STATE and `null` is a real value: `true` is a read, `false` is a write,
+ * and `null` means the provider catalog carries no hint. It is `boolean | null`, never
+ * `boolean | undefined` — the Python producer emits the key with a null value rather than
+ * dropping it, so a missing key and a null value must not come to mean different things.
+ */
+export interface GatewayToolPolicy {
+  permission: "allow" | "ask" | "deny";
+  readOnly: boolean | null;
+}
+
+/** One configured integration inside `gatewayPolicy`: its routing plus its tool table. */
+export interface GatewayIntegrationPolicy {
+  provider: string;
+  /** Absent (null on the wire) for a "user" integration. */
+  connection?: string | null;
+  /** "user": the run person's own connection, named by the run's credential. */
+  accountSource?: "user" | null;
+  toolkitVersion: string;
+  tools: Record<string, GatewayToolPolicy>;
+}
+
+/** The private compiled gateway policy, keyed by integration. */
+export interface GatewayPolicy {
+  integrations: Record<string, GatewayIntegrationPolicy>;
 }
 
 export interface AgentRunRequest {
   /**
-   * Harness id: "pi_core" | "pi_agenta" | "claude". `pi_core` and `pi_agenta` both drive the
-   * ACP agent "pi" (pi_agenta is Pi with Agenta's forced skills/prompt/policy); "claude" drives
+   * Harness id: "pi_core" | "claude" | "codex". `pi_core` drives the ACP agent "pi";
+   * "pi_agenta" (a removed 2026 experiment) is still read as `pi_core` so an old
+   * stored request replays. "claude" drives
    * the ACP agent "claude". Selected by the request; there is no engine selector.
    */
   harness?: string;
-  /** Sandbox: "local" | "daytona". */
+  /**
+   * Sandbox: "local" | "daytona" | "inprocess". `daytona` and `inprocess` are one choice that the
+   * runner routes by harness at its ingress (`sandbox-routing.ts`).
+   */
   sandbox?: string;
   /** External conversation id. The cold runtime still receives history in `messages`. */
   sessionId?: string;
-  /** Provider API keys as env vars ({OPENAI_API_KEY,...}), resolved from the vault. */
-  secrets?: Record<string, string>;
   /** AGENTS.md text injected as the agent's instructions. */
   agentsMd?: string;
   /**
@@ -467,38 +862,28 @@ export interface AgentRunRequest {
    */
   harnessMode?: string;
   /**
-   * Provider family for the run, e.g. "openai" | "anthropic" | <custom-slug>. Non-secret.
-   * Present only when the config carries a structured model ref. See the provider-model-auth
-   * design (Concern 1).
-   */
-  provider?: string;
-  /**
-   * Where the credential comes from, named portably (a slug, never a db id). Non-secret.
-   * Present only when the config carries a structured model ref. See the provider-model-auth
-   * design (Concern 1).
+   * Which connection the author CHOSE, named portably (a slug, never a database id). Non-secret.
+   *
+   * Distinct from `modelConnection`, which is what that choice resolved to: the route and the
+   * credential values. This field carries only the intent (`mode`) and the identity (`slug`).
+   *
+   * It is load-bearing, not informational. A named Agenta connection on a custom
+   * OpenAI-compatible Pi run is registered in Pi's own models.json under a provider named after
+   * this slug (`pi-model-config.ts` gates on `mode === "agenta"` and reads `slug`). Without it
+   * those runs fall back to the generic provider-override path and route differently, which is
+   * a silent behavior change rather than a failure. The SDK emits it from
+   * `HarnessAgentTemplate.wire_connection_ref()` and the schema declares it on
+   * `WireRunRequest`; both are pinned by tests, so do not read this field as optional in
+   * practice for a named connection.
+   *
+   * Omitted for the project default (`agenta` with no slug), which carries no information
+   * beyond the model itself.
    */
   connection?: { mode: string; slug?: string };
-  /**
-   * Deployment surface for the provider: "direct" | "azure" | "bedrock" | "vertex" |
-   * "custom". From a resolved connection; see the provider-model-auth design (Concern 3).
-   */
-  deployment?: string;
-  /**
-   * Non-secret connection config (custom base URL, api version, region, public headers).
-   * Secret values never live here; they ride `secrets`. See the provider-model-auth design
-   * (Concern 3).
-   */
-  endpoint?: {
-    baseUrl?: string;
-    apiVersion?: string;
-    region?: string;
-    headers?: Record<string, string>;
-  };
-  /**
-   * How the credential is delivered: "env" | "runtime_provided" | "none". From a resolved
-   * connection; see the provider-model-auth design (Concern 3).
-   */
-  credentialMode?: string;
+  /** Resolved model routing and credential bindings, grouped under their consumer. */
+  modelConnection?: ModelConnection;
+  /** Resolved custom credentials delivered as readable sandbox environment variables. */
+  sandboxCredentials?: SandboxCredential[];
   /** The conversation so far; the runner picks the latest turn and replays the rest. */
   messages?: ChatMessage[];
   /** Deprecated: accepted and ignored. Pi activates every built-in tool on every run. */
@@ -519,11 +904,57 @@ export interface AgentRunRequest {
   /** Authored permission plan assembled by the SDK (`runner.permissions.*` in the agent config). */
   permissions?: PermissionsConfig;
   /**
+   * The private compiled policy for the agent's gateway connections. The SDK compiled it from
+   * each saved `gateway_connection` entry and the agent-wide permission mode, so `inherit`
+   * never appears here. Omitted when the agent configures no connection.
+   *
+   * Private on purpose: it never reaches the harness, the sandbox, a tool name, or a
+   * `callRef`. The two derived tools (`gateway.search` / `gateway.run`) both read this one
+   * table, which is why it is top level rather than attached to a tool spec — the runner
+   * filters search results before it knows which tool the model will run.
+   *
+   * Declared here ahead of the enforcement that reads it; nothing in the runner consumes it
+   * yet.
+   */
+  gatewayPolicy?: GatewayPolicy;
+  /**
+   * SDK-owned platform instructions. The runner chooses the existing delivery surface by harness:
+   * Pi's append-system prompt, or the rendered instructions file for Claude and Codex.
+   *
+   * Deliberately outside `configFingerprint` and the desired-state facets, preserving the warm
+   * behavior of the field it replaces: the text is fixed when an environment is built and the
+   * next ordinary build picks up changes without evicting a warm session solely for generated
+   * guidance.
+   */
+  platformInstructions?: string;
+  /** SDK-rendered context for this turn, added to the harness prompt after history selection.
+   * Refreshed on warm continuations and excluded from environment identity and desired state.
+   */
+  turnContext?: string;
+  /**
+   * Compatibility input for SDKs deployed before `platformInstructions`. The new scalar field
+   * wins when both are present so generated guidance is never delivered twice.
+   */
+  gatewayGuidance?: {
+    text: string;
+    carrier: "appendSystemPrompt" | "agentsMd";
+  };
+  /**
    * The declared sandbox security boundary (Layer 2). Omitted when unset. The network policy is
    * enforced on Daytona; on the local sidecar a restricted-network run is rejected under
    * `strict` (it cannot be a hard guarantee there). `filesystem` is declared-only.
    */
   sandboxPermission?: SandboxPermission;
+  /**
+   * The agent's configured drives, each at `drives/<slug>/`. Absent for a legacy configuration
+   * or from an older agent service: the runner then mounts the agent drive found by
+   * `runContext.workflow.artifact.id`, linked at `agent-files`.
+   */
+  drives?: AgentDrive[];
+  /** The slug of the drive in `drives` linked at `agent-files`; null or absent for none. */
+  homeDrive?: string | null;
+  /** Whether the session folder is a durable drive. Absent means true. */
+  hasSessionDrive?: boolean;
   /**
    * Generic harness-rendered files to drop in the session cwd before the session starts. Each
    * entry is `{ path (relative to cwd), content (UTF-8 file text) }`. Produced by the Python
@@ -559,10 +990,35 @@ export interface AgentRunRequest {
    */
   turnId?: string;
   /**
+   * The id of the session turn (the `session_turns` row) that this execution belongs to. Set on
+   * an approval resume, where `turnId` is the new execution's id. Absent on a fresh turn, where
+   * the session turn is `turnId`. Written as `ag.turn.id` on every span of the run.
+   */
+  sessionTurnId?: string;
+  /** True only when the shared event route, rather than this HTTP response, owns delivery. */
+  detached?: boolean;
+  /**
    * The Agenta project id for this run. Set alongside `turnId` on session-owned runs so
    * the runner can include it in heartbeat and record-ingest calls. Absent otherwise.
    */
   projectId?: string;
+  /**
+   * Stable id of the durable continuation command that admitted this request. Repeated delivery
+   * carries the same id; the runner starts at most one execution for it. Omitted for ordinary runs.
+   */
+  controlCommandId?: string;
+  /**
+   * The post-hydration config this turn runs, produced by the SDK (`agents/utils/wire.py`) and
+   * OPAQUE here: the runner never reads inside it and never derives behavior from it. It is
+   * echoed verbatim onto the `data.parameters` of every interaction row this turn writes, so a
+   * client that answers the gate without being able to reproduce the config (mobile, the M2
+   * dispatcher) can replay the exact turn instead of hydrating the referenced variant's HEAD.
+   *
+   * Deliberately NOT part of `configFingerprint` (`session-identity.ts`): it is a projection of
+   * fields already in the fingerprint, so hashing it would let a cosmetic config-serialization
+   * change evict warm sessions. Session runs only; absent otherwise.
+   */
+  effectiveParameters?: Record<string, unknown>;
   /**
    * The session's `session_streams` row id, captured for free from the alive-watchdog's
    * heartbeat response (`sessions/alive.ts`) and threaded here before the engine runs. Present
@@ -570,6 +1026,22 @@ export interface AgentRunRequest {
    * (`engines/sandbox_agent.ts`) as `session_turns.stream_id`.
    */
   streamId?: string;
+}
+
+/**
+ * The platform's agent-actionable error envelope (api/AGENTS.md "Domain-level exceptions"),
+ * carried onto the wire when a run's failure IS one — today, a gateway data-plane refusal
+ * (`model_not_allowed` / `endpoint_inactive` / `ceiling_exceeded` and siblings) relayed back
+ * through a harness's own error text. `code` is the stable lower-snake-case cause; `retryable`
+ * is about replaying the SAME request, never true for a policy/config refusal; `details` carries
+ * every error-specific field (never new top-level fields, matching the platform convention).
+ */
+export interface AgentErrorDetail {
+  code: string;
+  message: string;
+  retryable: boolean;
+  next_step?: string;
+  details?: Record<string, unknown>;
 }
 
 export interface AgentRunResult {
@@ -584,13 +1056,40 @@ export interface AgentRunResult {
   usage?: AgentUsage;
   /** Why the turn ended (harness-reported when available). */
   stopReason?: string;
+  /**
+   * Only on `stopReason: "cancelled"`. True when the harness was told to stop AND confirmed it
+   * stopped inside the settle budget, which is what lets the sandbox be parked warm instead of
+   * deleted. Absent or false means the harness never confirmed, so the environment is destroyed.
+   */
+  cancelSettled?: boolean;
   /** What the harness was probed to support this run. */
   capabilities?: HarnessCapabilities;
   sessionId?: string;
   model?: string;
   /** Trace id of the run (the caller's trace when a traceparent was passed). */
   traceId?: string;
+  /**
+   * The sandbox provider the run executed on, after harness routing (`sandbox-routing.ts`). It
+   * can differ from the requested `sandbox`: Pi chosen on `daytona` runs `inprocess`.
+   */
+  sandbox?: string;
+  /** Human-facing summary; unchanged shape. Every failure keeps this even when `errorDetail` is
+   * also present, so a caller reading only this field never regresses. */
   error?: string;
+  /**
+   * The same failure, structured, when the runner could recover a gateway refusal's cause from
+   * the harness's own error text (best-effort: absent when it could not — see
+   * `parseGatewayErrorDetail` in `gateway-error.ts`). Never present without `error`.
+   */
+  errorDetail?: AgentErrorDetail;
+  /**
+   * Set only when the turn was ended by the TTFB run-limit on a FRESH prompt, which means it
+   * produced no token, no tool call and no side effect before it was cut. Nothing ran, so the
+   * dispatch may re-prompt it once (`runAgent` in `server.ts`); the flag is cleared before the
+   * result leaves the runner, so no caller can loop on it. Never set for a resume or a
+   * continuation, where earlier work exists that a replay could repeat.
+   */
+  stalledBeforeFirstResponse?: boolean;
 }
 
 /**
@@ -721,6 +1220,15 @@ export function resolvePromptText(request: AgentRunRequest): string {
     }
   }
   return "";
+}
+
+/**
+ * The session turn this run belongs to, written as `ag.turn.id` on every span. A run with no
+ * session has no turn: the server still mints a `turnId` for it, but its spans carry no turn id.
+ */
+export function spanTurnId(request: AgentRunRequest): string | undefined {
+  if (!request.sessionId?.trim()) return undefined;
+  return (request.sessionTurnId ?? request.turnId)?.trim() || undefined;
 }
 
 /** Prefer the platform conversation id, falling back to the harness's ephemeral id. */

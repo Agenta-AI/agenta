@@ -27,13 +27,21 @@ The harness also manages what surrounds the loop. It loads your instructions at 
 
 The harness handles compaction, which is what happens when a conversation grows past what the model can hold. The harness summarizes the earlier part of the conversation so the session can keep going.
 
-Agenta ships two harnesses, Claude Code and Pi. Both run the loop above. They differ in how they compact a long conversation, how they load instructions, and which models they accept.
+Agenta ships three harnesses: Claude Code, Pi, and Codex. All three run the loop above. They differ in how they compact a long conversation, how they load instructions, and which models they accept.
+
+| Harness | Models it accepts |
+|---|---|
+| Claude Code | Anthropic's Claude models, from Anthropic directly, from AWS Bedrock or Google Vertex AI, or through a gateway of your own. |
+| Pi | Models from several providers, including OpenAI, Anthropic, Google Gemini, Mistral, Groq, MiniMax, Together AI, OpenRouter, and xAI, plus any OpenAI-compatible endpoint. |
+| Codex | Five OpenAI models: GPT-5.6 Sol, Terra, and Luna, plus GPT-5.5 and GPT-5.2. Codex reaches OpenAI directly, not through Bedrock, Vertex AI, or a gateway. |
+
+All three also accept the [MCP servers](/guides/add-an-mcp-server) you connect to a project, so the tools an agent gets from a server do not change when you switch harness. One exception: a server that sends its tool list in pages gives a Codex agent only the first page, because Codex does not ask for the rest. Pi and Claude Code do.
 
 ## You choose the harness, the model, and the credential separately
 
 Setting up an agent's runtime means three separate decisions:
 
-- **The harness.** Claude Code or Pi.
+- **The harness.** Claude Code, Pi, or Codex.
 - **The model.** The model the harness sends the conversation to.
 - **The credential.** Where that model runs. The same model can come from the provider directly, from a proxy you run, or from a cloud such as AWS Bedrock.
 
@@ -45,7 +53,7 @@ To make these choices for an agent, see [Choose a harness and model](/guides/cho
 
 ## Where models come from
 
-Agenta works with models from OpenAI, Anthropic, Google Gemini, Azure, AWS Bedrock, Mistral AI, Cohere, Groq, Together AI, DeepInfra, Perplexity AI, Anyscale, OpenRouter, and MiniMax. It also works with any OpenAI-compatible endpoint, and with models you host yourself through Ollama.
+Agenta works with models from OpenAI, Anthropic, Google Gemini, Azure, AWS Bedrock, Mistral AI, Cohere, Groq, Together AI, DeepInfra, Perplexity AI, Anyscale, OpenRouter, MiniMax, xAI, and DemonRoute. It also works with any OpenAI-compatible endpoint, and with models you host yourself through Ollama.
 
 :::info
 The models an agent can use depend on the harness you selected. Each harness accepts its own set of models.
@@ -53,7 +61,7 @@ The models an agent can use depend on the harness you selected. Each harness acc
 
 ## Using a subscription instead of API billing
 
-When you self-host Agenta, an agent can run against a Claude or ChatGPT subscription you already pay for, instead of metered API billing. See [Use your own subscription](/guides/use-your-own-subscription).
+An agent on the `Claude Code` harness can run on a Claude Pro or Max plan you already pay for, instead of metered API billing. This works on Agenta Cloud and self-hosted deployments. See [Connect a Claude subscription](/guides/connect-a-claude-subscription). When you self-host Agenta, an agent can also use a Claude or ChatGPT login mounted into the runner. See [Use your own subscription](/guides/use-your-own-subscription).
 
 ## Related
 

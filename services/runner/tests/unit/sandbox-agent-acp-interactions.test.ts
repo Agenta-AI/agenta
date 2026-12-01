@@ -5,6 +5,9 @@
  */
 import { describe, it } from "vitest";
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import type {
   AgentEvent,
@@ -16,13 +19,18 @@ import type { ClientToolVerdict, Responder } from "../../src/responder.ts";
 import {
   ApprovalResponder,
   ConversationDecisions,
-  extractApprovalDecisions,
 } from "../../src/responder.ts";
+import { answeredDecisions } from "../utils/answered-decisions.ts";
 import type { PermissionPlan, Verdict } from "../../src/permission-plan.ts";
 import {
   attachPermissionResponder,
+  formatResolutionDetail,
   type PiToolSpecMeta,
 } from "../../src/engines/sandbox_agent/acp-interactions.ts";
+import {
+  buildApprovedContentWiring,
+  createCommitAuthorizationState,
+} from "../../src/engines/sandbox_agent/approved-content.ts";
 import {
   buildPiGateEnvelope,
   PI_GATE_DIALOG_TITLE,
@@ -31,6 +39,17 @@ import {
 
 function flushPromises(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
+}
+
+/** Wait for a condition the gate reaches asynchronously (it now awaits a late harness frame). */
+async function waitUntil(
+  predicate: () => boolean,
+  timeoutMs = 2000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate() && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
 }
 
 function makeSession(
@@ -114,6 +133,8 @@ describe("attachPermissionResponder", () => {
     assert.equal(seen.permission?.[0].gate.toolName, "edit");
     assert.equal(seen.permission?.[0].gate.executor, "harness");
     assert.deepEqual(seen.permission?.[0].gate.args, { path: "a" });
+    // The gate passes the call's id, which names the server request at the gate.
+    assert.equal(seen.permission?.[0].toolCallId, "tool-1");
   });
 
   it("deny verdict replies reject and emits no interaction_request", async () => {
@@ -427,6 +448,68 @@ describe("attachPermissionResponder", () => {
     ]);
   });
 
+  it("a gate for a call the pause already closed parks nothing and sends no reply", async () => {
+    // Two calls in one step: the first parks and pauses the turn, the runner closes the second
+    // as not executed, and only then does the second's gate arrive. A card or a durable row for
+    // it would wait on a call the transcript already closed.
+    const replies: Array<{ id: string; reply: string }> = [];
+    const { session, emit } = makeSession(async (id, reply) => {
+      replies.push({ id, reply });
+    });
+    const events: AgentEvent[] = [];
+    const created: string[] = [];
+    const pausedToolCalls: string[] = [];
+    let pauses = 0;
+    let nonParkable = 0;
+
+    attachPermissionResponder({
+      session,
+      run: {
+        emitEvent: (event) => events.push(event),
+        wasForceSettled: (id) => id === "tool-closed",
+      },
+      onNonParkablePause: () => {
+        nonParkable += 1;
+      },
+      responder: fakeResponder(
+        { kind: "pendingApproval" },
+        { kind: "pendingApproval" },
+      ),
+      toolSpecsByName: specsByName([CLIENT_SPEC]),
+      onPause: () => {
+        pauses += 1;
+      },
+      onCreateInteraction: (token) => {
+        created.push(token);
+      },
+      onPausedToolCall: (id) => {
+        pausedToolCalls.push(id);
+      },
+    });
+    emit({
+      id: "client-closed",
+      toolCall: {
+        toolCallId: "tool-closed",
+        title: "mcp__agenta-tools__request_connection",
+        rawInput: { integration: "gmail" },
+      },
+    });
+    emit({
+      id: "perm-closed",
+      toolCall: { toolCallId: "tool-closed", name: "edit", input: { path: "a" } },
+    });
+    await flushPromises();
+
+    assert.deepEqual(replies, []);
+    assert.deepEqual(events, []);
+    assert.deepEqual(created, []);
+    assert.deepEqual(pausedToolCalls, []);
+    assert.equal(pauses, 2);
+    // No reply goes to the harness, so the turn must end cold: a live session kept for a warm
+    // resume would wait on these requests forever.
+    assert.equal(nonParkable, 2);
+  });
+
   it("client tool stored output replies instead of forwarding", async () => {
     const replies: Array<{ id: string; reply: string }> = [];
     const { session, emit } = makeSession(async (id, reply) => {
@@ -458,8 +541,391 @@ describe("attachPermissionResponder", () => {
     assert.deepEqual(events, []);
   });
 
+  // A replayed approval and a marker-carrying commit (execution-authorization.md 7.2)
+  // -------------------------------------------------------------------------------------
+  // A cold resume destroys the frozen bytes the human approved, but their `{approved: true}`
+  // is still in the conversation. Answering the new gate with it spends the approval on bytes
+  // nobody saw; the call then dies at the relay with `authorization_missing`, which shows the
+  // user a failed commit instead of a second card.
+
+  const COMMIT_ARGS = {
+    workflow_revision: {
+      base_revision_id: "rev-1",
+      delta: {
+        operations: [
+          {
+            operation: "add_item",
+            target: ["parameters", "agent", "skills"],
+            value: {
+              name: "pdf",
+              files: [
+                {
+                  path: "x.py",
+                  content: { "@ag.file": ".agenta-imports/x.py" },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    },
+  };
+
+  /** The replayed conversation: the model's commit, and the human's answer to it. */
+  function replayedApproval(): Map<string, unknown[]> {
+    return answeredDecisions({
+      messages: [
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "tool_call",
+              toolCallId: "tool-original",
+              toolName: "commit_revision",
+              input: COMMIT_ARGS,
+            },
+          ],
+        },
+        {
+          role: "tool",
+          content: [
+            {
+              type: "tool_result",
+              toolCallId: "tool-original",
+              output: { approved: true },
+            },
+          ],
+        },
+      ],
+    } as AgentRunRequest);
+  }
+
+  /** A workspace with a real import root, and the approved-content wiring `runTurn` builds. */
+  function coldWorkspace(permission: "ask" | "allow" = "ask") {
+    const cwd = mkdtempSync(join(tmpdir(), "agenta-cold-resume-"));
+    mkdirSync(join(cwd, ".agenta-imports"), { recursive: true });
+    writeFileSync(join(cwd, ".agenta-imports", "x.py"), "print('fresh')\n");
+    const state = createCommitAuthorizationState();
+    const wiring = buildApprovedContentWiring({
+      state,
+      isDaytona: false,
+      workspaceCwd: cwd,
+      sandbox: undefined,
+      callback: undefined,
+      runContext: undefined,
+      permissionPlan: permissionPlan(permission === "allow" ? "allow" : "ask"),
+      toolSpecs: [
+        {
+          name: "commit_revision",
+          kind: "callback",
+          callRef: "tools.agenta.commit_revision",
+          permission,
+          readOnly: false,
+        },
+      ],
+      turnId: "turn-1",
+      sessionId: "session-1",
+    });
+    return { cwd, state, wiring };
+  }
+
+  /** The re-gate path reads a real file, so one macrotask is not enough to settle it. */
+  async function waitFor(predicate: () => boolean): Promise<void> {
+    const deadline = Date.now() + 2000;
+    while (!predicate() && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  }
+
+  function emitCommitGate(emit: (req: unknown) => void) {
+    emit({
+      id: "permission-cold",
+      availableReplies: ["once", "reject"],
+      toolCall: {
+        toolCallId: "tool-cold",
+        name: "commit_revision",
+        rawInput: COMMIT_ARGS,
+      },
+    });
+  }
+
+  it("a replayed approval does NOT answer a cold gate; it asks again from a fresh read", async () => {
+    const { cwd, state, wiring } = coldWorkspace();
+    try {
+      const replies: Array<{ id: string; reply: string }> = [];
+      const events: AgentEvent[] = [];
+      const { session, emit } = makeSession(async (id, reply) => {
+        replies.push({ id, reply });
+      });
+
+      attachPermissionResponder({
+        session,
+        run: { emitEvent: (event) => events.push(event) },
+        responder: new ApprovalResponder(
+          permissionPlan("ask"),
+          new ConversationDecisions(replayedApproval()),
+        ),
+        toolSpecsByName: specsByName([
+          { name: "commit_revision", permission: "ask", readOnly: false },
+        ]),
+        onResolveApprovedContent: wiring.onResolveApprovedContent,
+        shouldRegateStaleApproval: wiring.shouldRegateStaleApproval,
+      });
+      emitCommitGate(emit);
+      await waitFor(() => events.length > 0 || replies.length > 0);
+
+      assert.deepEqual(
+        replies,
+        [],
+        "the harness was never told the call is allowed",
+      );
+      assert.equal(events.length, 1);
+      const event = events[0] as {
+        type: string;
+        payload: { manifest?: { files: Array<{ digest: string }> } };
+      };
+      assert.equal(event.type, "interaction_request");
+      assert.equal(
+        event.payload.manifest?.files.length,
+        1,
+        "the new card is built from a fresh read, not from the old approval",
+      );
+      assert.equal(
+        state.store.recordsFor("tool-cold").length,
+        1,
+        "and the record it mints is keyed to the NEW call",
+      );
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("a LIVE resume still consumes its parked approval", async () => {
+    // The narrow half. The environment survived, so the frozen bytes the human saw are still
+    // held and the answer they gave still describes them.
+    const { cwd, wiring } = coldWorkspace();
+    try {
+      await wiring.onResolveApprovedContent({
+        toolName: "commit_revision",
+        toolCallId: "tool-cold",
+        args: COMMIT_ARGS,
+      });
+      const replies: Array<{ id: string; reply: string }> = [];
+      const { session, emit } = makeSession(async (id, reply) => {
+        replies.push({ id, reply });
+      });
+
+      attachPermissionResponder({
+        session,
+        run: { emitEvent: () => {} },
+        responder: new ApprovalResponder(
+          permissionPlan("ask"),
+          new ConversationDecisions(replayedApproval()),
+        ),
+        toolSpecsByName: specsByName([
+          { name: "commit_revision", permission: "ask", readOnly: false },
+        ]),
+        onResolveApprovedContent: wiring.onResolveApprovedContent,
+        shouldRegateStaleApproval: wiring.shouldRegateStaleApproval,
+      });
+      emitCommitGate(emit);
+      await flushPromises();
+
+      assert.deepEqual(replies, [{ id: "permission-cold", reply: "once" }]);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("a call the person's approval choice allowed mints at the gate, runs once, and is marked", async () => {
+    // Design D32 under option A: a saved change runs with no card, so it takes the step a card
+    // takes before the call runs. The relay's commit check then holds as it does for a card.
+    const { cwd, state, wiring } = coldWorkspace();
+    try {
+      const replies: Array<{ id: string; reply: string }> = [];
+      const events: AgentEvent[] = [];
+      const { session, emit } = makeSession(async (id, reply) => {
+        replies.push({ id, reply });
+      });
+      const asked: string[] = [];
+
+      attachPermissionResponder({
+        session,
+        run: { emitEvent: (event) => events.push(event) },
+        responder: new ApprovalResponder(
+          permissionPlan("ask"),
+          new ConversationDecisions(new Map()),
+          () => {},
+          ({ toolName }) => {
+            asked.push(String(toolName));
+            return Promise.resolve({
+              permission: "allow",
+              basis: "approval_choice",
+            });
+          },
+        ),
+        toolSpecsByName: specsByName([
+          { name: "commit_revision", permission: "ask", readOnly: false },
+        ]),
+        onResolveApprovedContent: wiring.onResolveApprovedContent,
+        shouldRegateStaleApproval: wiring.shouldRegateStaleApproval,
+      });
+      emitCommitGate(emit);
+      await waitFor(() => replies.length > 0);
+
+      assert.deepEqual(asked, ["commit_revision"]);
+      assert.deepEqual(replies, [{ id: "permission-cold", reply: "once" }]);
+      assert.deepEqual(
+        events,
+        [
+          {
+            type: "data",
+            name: "auto-approved",
+            data: { toolCallId: "tool-cold", toolName: "commit_revision" },
+          },
+        ],
+        "no card, and one mark for the chat",
+      );
+      assert.equal(state.store.recordsFor("tool-cold").length, 1);
+
+      const spec = {
+        name: "commit_revision",
+        kind: "callback" as const,
+        callRef: "tools.agenta.commit_revision",
+        permission: "ask" as const,
+      };
+      const run = await wiring.authorizer(spec, {
+        toolCallId: "tool-cold",
+        args: COMMIT_ARGS,
+      } as any);
+      assert.equal(run.ok, true, "the approved call runs");
+      const again = await wiring.authorizer(spec, {
+        toolCallId: "tool-cold",
+        args: COMMIT_ARGS,
+      } as any);
+      assert.equal(again.ok, false, "and runs once");
+      const forged = await wiring.authorizer(spec, {
+        toolCallId: "tool-forged",
+        args: COMMIT_ARGS,
+      } as any);
+      assert.equal(forged.ok, false);
+      assert.match(
+        String((forged as { reason: string }).reason),
+        /authorization_missing/,
+        "a forged relay record for the same tool is refused",
+      );
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("a server allow that is not an approval choice mints but leaves no mark", async () => {
+    const { cwd, state, wiring } = coldWorkspace();
+    try {
+      const replies: Array<{ id: string; reply: string }> = [];
+      const events: AgentEvent[] = [];
+      const { session, emit } = makeSession(async (id, reply) => {
+        replies.push({ id, reply });
+      });
+      attachPermissionResponder({
+        session,
+        run: { emitEvent: (event) => events.push(event) },
+        responder: new ApprovalResponder(
+          permissionPlan("ask"),
+          new ConversationDecisions(new Map()),
+          () => {},
+          () =>
+            Promise.resolve({
+              permission: "allow",
+              basis: "configured_permission",
+            }),
+        ),
+        toolSpecsByName: specsByName([
+          { name: "commit_revision", permission: "ask", readOnly: false },
+        ]),
+        onResolveApprovedContent: wiring.onResolveApprovedContent,
+        shouldRegateStaleApproval: wiring.shouldRegateStaleApproval,
+      });
+      emitCommitGate(emit);
+      await waitFor(() => replies.length > 0);
+
+      assert.deepEqual(replies, [{ id: "permission-cold", reply: "once" }]);
+      assert.deepEqual(events, []);
+      assert.equal(state.store.recordsFor("tool-cold").length, 1);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("an approval choice whose markers do not resolve refuses the call with no card", async () => {
+    const { cwd, wiring } = coldWorkspace();
+    rmSync(join(cwd, ".agenta-imports", "x.py"));
+    try {
+      const replies: Array<{ id: string; reply: string }> = [];
+      const events: AgentEvent[] = [];
+      const { session, emit } = makeSession(async (id, reply) => {
+        replies.push({ id, reply });
+      });
+      attachPermissionResponder({
+        session,
+        run: { emitEvent: (event) => events.push(event) },
+        responder: new ApprovalResponder(
+          permissionPlan("ask"),
+          new ConversationDecisions(new Map()),
+          () => {},
+          () =>
+            Promise.resolve({ permission: "allow", basis: "approval_choice" }),
+        ),
+        toolSpecsByName: specsByName([
+          { name: "commit_revision", permission: "ask", readOnly: false },
+        ]),
+        onResolveApprovedContent: wiring.onResolveApprovedContent,
+        shouldRegateStaleApproval: wiring.shouldRegateStaleApproval,
+      });
+      emitCommitGate(emit);
+      await waitFor(() => replies.length > 0);
+
+      assert.deepEqual(replies, [{ id: "permission-cold", reply: "reject" }]);
+      assert.deepEqual(events, [], "no mark for a call that did not run");
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("a POLICY allow is never re-gated, so the inline exception survives", async () => {
+    // Contract section 4: an explicit `allow` is a positive statement by the policy owner, and
+    // it resolves inline at the relay. Only a REPLAYED answer is in question here.
+    const { cwd, wiring } = coldWorkspace("allow");
+    try {
+      const replies: Array<{ id: string; reply: string }> = [];
+      const { session, emit } = makeSession(async (id, reply) => {
+        replies.push({ id, reply });
+      });
+
+      attachPermissionResponder({
+        session,
+        run: { emitEvent: () => {} },
+        responder: new ApprovalResponder(
+          permissionPlan("allow"),
+          new ConversationDecisions(new Map()),
+        ),
+        toolSpecsByName: specsByName([
+          { name: "commit_revision", permission: "allow", readOnly: false },
+        ]),
+        onResolveApprovedContent: wiring.onResolveApprovedContent,
+        shouldRegateStaleApproval: wiring.shouldRegateStaleApproval,
+      });
+      emitCommitGate(emit);
+      await flushPromises();
+
+      assert.deepEqual(replies, [{ id: "permission-cold", reply: "once" }]);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   it("resolves the original interaction token after a cold stored-decision reply", async () => {
-    const decisions = extractApprovalDecisions({
+    const decisions = answeredDecisions({
       messages: [
         {
           role: "assistant",
@@ -829,7 +1295,9 @@ describe("attachPermissionResponder", () => {
       session,
       run: { emitEvent: () => {} },
       responder: fakeResponder({ kind: "pendingApproval" }, undefined, seen),
-      serverPermissions: new Map([["github", "deny"]]),
+      mcpPermissions: new Map([
+        ["github", { tools: new Map(), server: "deny" }],
+      ]),
     });
     emit({
       id: "perm-1",
@@ -840,6 +1308,252 @@ describe("attachPermissionResponder", () => {
     assert.equal(seen.permission?.[0].gate.serverPermission, "deny");
   });
 
+  it("prefers a per-tool MCP permission over the whole-server one", async () => {
+    const { session, emit } = makeSession();
+    const seen: { permission?: any[] } = {};
+
+    attachPermissionResponder({
+      session,
+      run: { emitEvent: () => {} },
+      responder: fakeResponder({ kind: "pendingApproval" }, undefined, seen),
+      mcpPermissions: new Map([
+        [
+          "github",
+          {
+            server: "deny",
+            tools: new Map([["search", "allow" as const]]),
+            newTool: "ask" as const,
+          },
+        ],
+      ]),
+    });
+    emit({
+      id: "perm-1",
+      toolCall: { toolCallId: "tool-1", name: "mcp__github__search" },
+    });
+    await flushPromises();
+
+    assert.equal(seen.permission?.[0].gate.serverPermission, "allow");
+  });
+
+  it("gives a tool the table does not name the new-tool floor", async () => {
+    const { session, emit } = makeSession();
+    const seen: { permission?: any[] } = {};
+
+    attachPermissionResponder({
+      session,
+      run: { emitEvent: () => {} },
+      responder: fakeResponder({ kind: "pendingApproval" }, undefined, seen),
+      mcpPermissions: new Map([
+        [
+          "github",
+          {
+            server: "allow",
+            tools: new Map([["search", "allow" as const]]),
+            newTool: "ask" as const,
+          },
+        ],
+      ]),
+    });
+    emit({
+      id: "perm-1",
+      toolCall: { toolCallId: "tool-1", name: "mcp__github__create_issue" },
+    });
+    await flushPromises();
+
+    assert.equal(seen.permission?.[0].gate.serverPermission, "ask");
+  });
+
+  it("resolves a server whose own name contains the separator (OR80)", async () => {
+    // `mcp__acme__prod__search` splits at the FIRST `__` to server `acme`, which is not
+    // configured -- so the old parse lost the policy silently and in the permissive direction.
+    const { session, emit } = makeSession();
+    const seen: { permission?: any[] } = {};
+
+    attachPermissionResponder({
+      session,
+      run: { emitEvent: () => {} },
+      responder: fakeResponder({ kind: "pendingApproval" }, undefined, seen),
+      mcpPermissions: new Map([
+        ["acme__prod", { server: "deny", tools: new Map() }],
+      ]),
+    });
+    emit({
+      id: "perm-1",
+      toolCall: { toolCallId: "tool-1", name: "mcp__acme__prod__search" },
+    });
+    await flushPromises();
+
+    assert.equal(seen.permission?.[0].gate.serverPermission, "deny");
+  });
+
+  it("denies rather than choosing when two configured servers could match (D2)", async () => {
+    const { session, emit } = makeSession();
+    const seen: { permission?: any[] } = {};
+
+    attachPermissionResponder({
+      session,
+      run: { emitEvent: () => {} },
+      responder: fakeResponder({ kind: "pendingApproval" }, undefined, seen),
+      mcpPermissions: new Map([
+        ["acme", { server: "allow", tools: new Map() }],
+        ["acme__prod", { server: "deny", tools: new Map() }],
+      ]),
+    });
+    emit({
+      id: "perm-1",
+      toolCall: { toolCallId: "tool-1", name: "mcp__acme__prod__search" },
+    });
+    await flushPromises();
+
+    assert.equal(seen.permission?.[0].gate.serverPermission, "deny");
+  });
+
+  it("denies when the ambiguity would otherwise resolve to the permissive side (D2)", async () => {
+    // The bypass, stated as the reviewer constructed it: the DENYING server is the short one, so
+    // preferring the longest match answers `allow` for a call the operator denied. The two names
+    // both register — `tool_prefix` maps each to itself — so this is a reachable configuration.
+    const { session, emit } = makeSession();
+    const seen: { permission?: any[] } = {};
+
+    attachPermissionResponder({
+      session,
+      run: { emitEvent: () => {} },
+      responder: fakeResponder({ kind: "pendingApproval" }, undefined, seen),
+      mcpPermissions: new Map([
+        [
+          "acme",
+          { tools: new Map([["prod__delete", "deny" as const]]), newTool: "deny" as const },
+        ],
+        [
+          "acme__prod",
+          { tools: new Map([["delete", "allow" as const]]), newTool: "ask" as const },
+        ],
+      ]),
+    });
+    emit({
+      id: "perm-1",
+      toolCall: { toolCallId: "tool-1", name: "mcp__acme__prod__delete" },
+    });
+    await flushPromises();
+
+    assert.equal(seen.permission?.[0].gate.serverPermission, "deny");
+  });
+
+  it("denies an ambiguous Codex dot-form name too (D2)", async () => {
+    // The dotted spelling has the same structural ambiguity; a fix on one separator only would
+    // leave the other reachable.
+    const { session, emit } = makeSession();
+    const seen: { permission?: any[] } = {};
+
+    attachPermissionResponder({
+      session,
+      run: { emitEvent: () => {} },
+      responder: fakeResponder({ kind: "pendingApproval" }, undefined, seen),
+      mcpPermissions: new Map([
+        ["acme", { tools: new Map([["prod.delete", "deny" as const]]), newTool: "deny" as const }],
+        ["acme.prod", { tools: new Map([["delete", "allow" as const]]), newTool: "ask" as const }],
+      ]),
+    });
+    emit({
+      id: "perm-1",
+      toolCall: { toolCallId: "tool-1", name: "mcp.acme.prod.delete" },
+    });
+    await flushPromises();
+
+    assert.equal(seen.permission?.[0].gate.serverPermission, "deny");
+  });
+
+  it("still resolves when exactly one configured server claims the name", async () => {
+    // Fail-closed must not swallow the ordinary case: one candidate resolves as before, including
+    // a server whose own name contains the separator.
+    const { session, emit } = makeSession();
+    const seen: { permission?: any[] } = {};
+
+    attachPermissionResponder({
+      session,
+      run: { emitEvent: () => {} },
+      responder: fakeResponder({ kind: "pendingApproval" }, undefined, seen),
+      mcpPermissions: new Map([
+        ["acme__prod", { tools: new Map([["delete", "allow" as const]]), newTool: "ask" as const }],
+      ]),
+    });
+    emit({
+      id: "perm-1",
+      toolCall: { toolCallId: "tool-1", name: "mcp__acme__prod__delete" },
+    });
+    await flushPromises();
+
+    assert.equal(seen.permission?.[0].gate.serverPermission, "allow");
+  });
+
+  it("denies an MCP-shaped name no configured server claims (D7)", async () => {
+    const { session, emit } = makeSession();
+    const seen: { permission?: any[] } = {};
+
+    attachPermissionResponder({
+      session,
+      run: { emitEvent: () => {} },
+      responder: fakeResponder({ kind: "pendingApproval" }, undefined, seen),
+      mcpPermissions: new Map([
+        ["github", { server: "deny", tools: new Map() }],
+      ]),
+    });
+    emit({
+      id: "perm-1",
+      toolCall: { toolCallId: "tool-1", name: "mcp__other__search" },
+    });
+    await flushPromises();
+
+    // The runner is the only thing that puts `mcp__` names in front of a model, so this is a
+    // tool it advertised and could not identify — most often a display name the harness
+    // rewrote. Deferring would make it indistinguishable from a server with no policy, and
+    // inherit `allow_reads`.
+    assert.equal(seen.permission?.[0].gate.serverPermission, "deny");
+  });
+
+  it("still defers for a tool that is not MCP-shaped at all", async () => {
+    // The deliberate half of D7, pinned: `undefined` keeps exactly one meaning, so a harness
+    // builtin reaches the spec/rules/run-default ladder exactly as it always did.
+    const { session, emit } = makeSession();
+    const seen: { permission?: any[] } = {};
+
+    attachPermissionResponder({
+      session,
+      run: { emitEvent: () => {} },
+      responder: fakeResponder({ kind: "pendingApproval" }, undefined, seen),
+      mcpPermissions: new Map([["github", { server: "deny", tools: new Map() }]]),
+    });
+    emit({
+      id: "perm-1",
+      toolCall: { toolCallId: "tool-1", name: "Bash", rawInput: { command: "ls" } },
+    });
+    await flushPromises();
+
+    assert.equal(seen.permission?.[0].gate.serverPermission, undefined);
+  });
+
+  it("still defers for a configured server that set no permission at all", async () => {
+    // The other deliberate half: per-tool policy is an opt-in, so a configuration written before
+    // it existed keeps reaching the run's own ladder rather than gaining a verdict here.
+    const { session, emit } = makeSession();
+    const seen: { permission?: any[] } = {};
+
+    attachPermissionResponder({
+      session,
+      run: { emitEvent: () => {} },
+      responder: fakeResponder({ kind: "pendingApproval" }, undefined, seen),
+      mcpPermissions: new Map([["github", { tools: new Map() }]]),
+    });
+    emit({
+      id: "perm-1",
+      toolCall: { toolCallId: "tool-1", name: "mcp__github__search" },
+    });
+    await flushPromises();
+
+    assert.equal(seen.permission?.[0].gate.serverPermission, undefined);
+  });
+
   it("passes server-level MCP permissions into Codex dot-form harness gates", async () => {
     const { session, emit } = makeSession();
     const seen: { permission?: any[] } = {};
@@ -848,7 +1562,9 @@ describe("attachPermissionResponder", () => {
       session,
       run: { emitEvent: () => {} },
       responder: fakeResponder({ kind: "pendingApproval" }, undefined, seen),
-      serverPermissions: new Map([["github", "deny"]]),
+      mcpPermissions: new Map([
+        ["github", { tools: new Map(), server: "deny" }],
+      ]),
     });
     emit({
       id: "perm-1",
@@ -917,6 +1633,98 @@ describe("attachPermissionResponder: Codex ACP gates", () => {
     assert.equal((events[0] as any).payload.toolCall.resolvedName, "pnpm test");
   });
 
+  it("waits for the tool_call frame Codex sends AFTER the approval", async () => {
+    // THE ORDERING, WHICH IS THE WHOLE BUG. Codex sends the permission request BEFORE the
+    // `tool_call` frame carrying the arguments; on the preview stack the gap was 28 ms and the
+    // gate ran first every time. The sibling test above feeds the recorded event synchronously,
+    // so it can never see this: it proves the RECOVERY works once the frame exists, not that the
+    // gate waits for it.
+    //
+    // With no wait, `gate.args` is undefined here, `markersIn(undefined)` finds nothing,
+    // `mintForGate` mints no authorization, and the human approves a commit that can only fail.
+    const { session, emit } = makeSession();
+    const events: AgentEvent[] = [];
+    const recorded: AgentEvent[] = [];
+    const seen: { permission?: any[] } = {};
+    const recordedInput = {
+      server: "agenta-tools",
+      tool: "commit_revision",
+      arguments: { workflow_revision: { message: "ship it" } },
+    };
+
+    attachPermissionResponder({
+      session,
+      run: {
+        emitEvent: (event) => events.push(event),
+        events: () => recorded,
+      },
+      responder: fakeResponder({ kind: "pendingApproval" }, undefined, seen),
+      acpAgent: "codex",
+      toolSpecsByName: specsByName([
+        { name: "commit_revision", permission: "ask", readOnly: false },
+      ]),
+    });
+
+    // The gate arrives with NOTHING: no rawInput, no input, and no recorded event yet.
+    emit({
+      id: "perm-codex-race",
+      _meta: { is_mcp_tool_approval: true },
+      availableReplies: ["once", "reject"],
+      toolCall: { toolCallId: "exec-race-1", kind: "execute" },
+    });
+
+    // The frame lands after the gate is already running, which is the production ordering.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    recorded.push({
+      type: "tool_call",
+      id: "exec-race-1",
+      name: "mcp.agenta-tools.commit_revision",
+      input: recordedInput,
+    } as AgentEvent);
+
+    await waitUntil(() => (seen.permission?.length ?? 0) > 0);
+
+    assert.deepEqual(
+      seen.permission?.[0].gate.args,
+      recordedInput.arguments,
+      "the gate must carry the arguments the model actually wrote",
+    );
+  });
+
+  it("proceeds without arguments when the frame never arrives, rather than hanging", async () => {
+    // Fail-open, deliberately. A HITL gate that hangs is worse than one that asks about a call it
+    // cannot fully describe, so the wait is bounded and the gate still reaches the human.
+    const { session, emit } = makeSession();
+    const logs: string[] = [];
+    const seen: { permission?: any[] } = {};
+
+    attachPermissionResponder({
+      session,
+      run: { emitEvent: () => {}, events: () => [] },
+      responder: fakeResponder({ kind: "pendingApproval" }, undefined, seen),
+      acpAgent: "codex",
+      log: (message) => logs.push(message),
+      toolSpecsByName: specsByName([
+        { name: "commit_revision", permission: "ask", readOnly: false },
+      ]),
+    });
+
+    emit({
+      id: "perm-codex-never",
+      _meta: { is_mcp_tool_approval: true },
+      availableReplies: ["once", "reject"],
+      toolCall: { toolCallId: "exec-never-1", kind: "execute" },
+    });
+
+    await waitUntil(() => (seen.permission?.length ?? 0) > 0, 3000);
+
+    assert.equal(seen.permission?.[0].gate.args, undefined);
+    assert.ok(
+      logs.some((line) => line.includes("no recorded tool_call arguments")),
+      "the timeout is announced, not inferred from a later authorization failure",
+    );
+  });
+
   it("recovers a nearly-empty Codex MCP gate and parks an ask spec", async () => {
     const replies: Array<{ id: string; reply: string }> = [];
     const { session, emit } = makeSession(async (id, reply) => {
@@ -974,10 +1782,119 @@ describe("attachPermissionResponder: Codex ACP gates", () => {
     assert.deepEqual(replies, []);
     assert.equal(gates[0].gateType, "codex-acp-permission");
     assert.equal(gates[0].toolName, "commit_revision");
-    assert.deepEqual(gates[0].args, recordedInput);
+    assert.deepEqual(gates[0].args, recordedInput.arguments);
     const parkedToolCall = (events[0] as any).payload.toolCall;
     assert.equal(parkedToolCall.resolvedName, "commit_revision");
-    assert.deepEqual(parkedToolCall.rawInput, recordedInput);
+    assert.deepEqual(parkedToolCall.rawInput, recordedInput.arguments);
+  });
+
+  it("unwraps the Codex MCP envelope so the gate can see @ag.file markers", async () => {
+    // The bug Mahmoud hit three times. Codex records an MCP tool_call's input as the JSON-RPC
+    // envelope `{tool, server, arguments}`; Claude records the arguments directly. Everything
+    // downstream reads the Claude shape -- `findAllMarkers` looks for
+    // `workflow_revision.delta.operations` at the TOP level. Handed the envelope it finds no
+    // markers, mints no authorization, and the commit the human just approved dies with
+    // `authorization_missing` while the model reports plain success.
+    const { session, emit } = makeSession();
+    const seen: { permission?: any[] } = {};
+    const modelArgs = {
+      description: "Add the saved gstack-autoplan skill.",
+      workflow_revision: {
+        base_revision_id: "rev-1",
+        delta: {
+          operations: [
+            {
+              operation: "add_item",
+              target: ["parameters", "agent", "skills"],
+              value: {
+                name: "gstack-autoplan",
+                body: {
+                  "@ag.file": ".agenta-imports/gstack-autoplan/SKILL.md",
+                },
+              },
+            },
+          ],
+        },
+      },
+    };
+
+    attachPermissionResponder({
+      session,
+      run: {
+        emitEvent: () => {},
+        events: () => [
+          {
+            type: "tool_call",
+            id: "exec-envelope-1",
+            name: "mcp.agenta-tools.commit_revision",
+            input: {
+              server: "agenta-tools",
+              tool: "commit_revision",
+              arguments: modelArgs,
+            },
+          } as AgentEvent,
+        ],
+      },
+      responder: fakeResponder({ kind: "pendingApproval" }, undefined, seen),
+      acpAgent: "codex",
+      toolSpecsByName: specsByName([
+        { name: "commit_revision", permission: "ask", readOnly: false },
+      ]),
+    });
+
+    emit({
+      id: "perm-envelope",
+      _meta: { is_mcp_tool_approval: true },
+      availableReplies: ["once", "reject"],
+      toolCall: { toolCallId: "exec-envelope-1", kind: "execute" },
+    });
+
+    await waitUntil(() => (seen.permission?.length ?? 0) > 0);
+
+    const args = seen.permission?.[0].gate.args as Record<string, unknown>;
+    assert.deepEqual(args, modelArgs);
+    assert.ok(
+      (args as any).workflow_revision?.delta?.operations,
+      "the marker scan reads workflow_revision at the TOP level, so the envelope must be gone",
+    );
+  });
+
+  it("leaves a non-envelope argument object alone", async () => {
+    // The unwrap keys off the exact `{tool, server, arguments}` shape. A tool whose OWN
+    // arguments happen to include a `tool` field must not be mistaken for an envelope.
+    const { session, emit } = makeSession();
+    const seen: { permission?: any[] } = {};
+    const modelArgs = { tool: "hammer", server: "warehouse", quantity: 2 };
+
+    attachPermissionResponder({
+      session,
+      run: {
+        emitEvent: () => {},
+        events: () => [
+          {
+            type: "tool_call",
+            id: "exec-lookalike-1",
+            name: "mcp.agenta-tools.commit_revision",
+            input: modelArgs,
+          } as AgentEvent,
+        ],
+      },
+      responder: fakeResponder({ kind: "pendingApproval" }, undefined, seen),
+      acpAgent: "codex",
+      toolSpecsByName: specsByName([
+        { name: "commit_revision", permission: "ask", readOnly: false },
+      ]),
+    });
+
+    emit({
+      id: "perm-lookalike",
+      _meta: { is_mcp_tool_approval: true },
+      availableReplies: ["once", "reject"],
+      toolCall: { toolCallId: "exec-lookalike-1", kind: "execute" },
+    });
+
+    await waitUntil(() => (seen.permission?.length ?? 0) > 0);
+    assert.deepEqual(seen.permission?.[0].gate.args, modelArgs);
   });
 
   it("recovers a Codex MCP gate and auto-allows an allow spec once", async () => {
@@ -1086,7 +2003,11 @@ describe("attachPermissionResponder: Codex ACP gates", () => {
     await flushPromises();
 
     assert.deepEqual(order, ["grant", "reply"]);
-    assert.deepEqual(granted, [{ toolName: "read_revision", args: mcpArgs }]);
+    // The grant carries the tool's OWN arguments, not the MCP envelope: the relay guard matches
+    // this against what the tool is actually called with.
+    assert.deepEqual(granted, [
+      { toolName: "read_revision", args: mcpArgs.arguments },
+    ]);
   });
 
   it("does not grant an execution for a harness builtin, which never reaches the seam", async () => {
@@ -1654,5 +2575,45 @@ describe("attachPermissionResponder: Pi dialog gate", () => {
     assert.equal(gates[0].gateType, "claude-acp-permission");
     assert.equal(events.length, 1, "the approval card was emitted");
     assert.equal((events[0] as any).payload.toolCallId, "tc-claude");
+  });
+});
+
+describe("the marker-resolution log detail", () => {
+  it("names the failure, where it sat, and what is really under the import root", () => {
+    // The operator line for a gate that failed on an unresolvable marker. `available` is the
+    // field worth reading: the trailing slash says the entry is a DIRECTORY, which is the whole
+    // correction when a model copied a skill folder in and then referenced a file path.
+    assert.equal(
+      formatResolutionDetail({
+        code: "source_not_found",
+        message: "SKILL.md does not exist under .agenta-imports/.",
+        next_step:
+          "Write the file under .agenta-imports/ first, then send the commit again.",
+        retryable: true,
+        value_pointer: "/workflow_revision/delta/operations/0/value/body",
+        operation_index: 0,
+        available: ["gstack-autoplan/"],
+      }),
+      "(code=source_not_found at=/workflow_revision/delta/operations/0/value/body " +
+        "available=[gstack-autoplan/])",
+    );
+  });
+
+  it("carries no file CONTENT, because this line goes to a log", () => {
+    // The import root holds the USER'S bytes. A detail field that ever starts carrying content
+    // must not reach this formatter, so the formatter names its fields explicitly rather than
+    // spreading whatever it is handed.
+    const line = formatResolutionDetail({
+      code: "source_invalid",
+      message: "secret bytes here",
+      content: "SECRET-FILE-BODY",
+      available: ["a/"],
+    });
+    assert.ok(!line.includes("SECRET-FILE-BODY"));
+    assert.ok(!line.includes("secret bytes here"));
+  });
+
+  it("degrades to an empty string rather than printing an empty bracket", () => {
+    assert.equal(formatResolutionDetail({}), "");
   });
 });

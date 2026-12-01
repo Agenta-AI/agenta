@@ -1,0 +1,10 @@
+{
+    "accountsStay": "A conta de cada pessoa continua conectada.",
+    "appLoadError": "Não foi possível carregar este app.",
+    "connectLeaveDescription": "Salvar suas alterações para conectar o app neste projeto ou descartá-las?",
+    "connectionStays": "A conexão continua no projeto.",
+    "removeFromAgent": "Remover do agente",
+    "removeTitle": "Remover {{name}} deste agente?",
+    "removedState": "Esta integração não está mais no agente.",
+    "tryAgain": "Tentar novamente"
+}

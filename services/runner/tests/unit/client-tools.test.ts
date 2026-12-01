@@ -14,13 +14,14 @@ import type { ClientToolVerdict, Responder } from "../../src/responder.ts";
 import {
   ApprovalResponder,
   ConversationDecisions,
-  extractApprovalDecisions,
   extractClientToolOutputs,
 } from "../../src/responder.ts";
+import { answeredDecisions } from "../utils/answered-decisions.ts";
 import type { ClientToolRelayRequest } from "../../src/tools/client-tool-relay.ts";
 import {
   bareToolName,
   buildClientToolRelay,
+  internalToolName,
   createToolCallCorrelationIndex,
   emitClientToolInteraction,
   relayWritesPausedAnswer,
@@ -30,6 +31,16 @@ describe("bareToolName", () => {
   it("strips Claude and Codex MCP prefixes at the first server boundary", () => {
     assert.equal(bareToolName("mcp__agenta-tools__foo"), "foo");
     assert.equal(bareToolName("mcp.agenta-tools.foo"), "foo");
+  });
+});
+
+describe("internalToolName", () => {
+  it("names a tool the runner serves, and nothing for another MCP server's tool", () => {
+    assert.equal(internalToolName("mcp__agenta-tools__foo"), "foo");
+    assert.equal(internalToolName("mcp.agenta-tools.foo"), "foo");
+    assert.equal(internalToolName("foo"), "foo"); // a Pi custom tool
+    assert.equal(internalToolName("mcp__external__foo"), undefined);
+    assert.equal(internalToolName("mcp.external.foo"), undefined);
   });
 });
 
@@ -55,27 +66,50 @@ function responderReturning(verdict: ClientToolVerdict): Responder {
 }
 
 /** A seam harness: fake pause controller + captured events/interactions. */
-function seam(verdict: ClientToolVerdict, opts: { index?: boolean } = {}) {
+function seam(
+  verdict: ClientToolVerdict,
+  opts: { index?: boolean; forceSettled?: string[] } = {},
+) {
   const events: AgentEvent[] = [];
   const pausedToolCalls: string[] = [];
-  const recorded: Array<{ token: string; toolName?: string; kind: string }> = [];
+  const recorded: Array<{
+    token: string;
+    toolName?: string;
+    kind: string;
+    toolCallId?: string;
+  }> = [];
   let pauses = 0;
+  let nonParkable = 0;
   const index = opts.index ? createToolCallCorrelationIndex() : undefined;
   const relay = buildClientToolRelay({
     responder: responderReturning(verdict),
-    run: { emitEvent: (e) => events.push(e) },
+    run: {
+      emitEvent: (e) => events.push(e),
+      wasForceSettled: (id) => (opts.forceSettled ?? []).includes(id),
+    },
     pause: {
       markPausedToolCall: (id) => pausedToolCalls.push(id),
       pause: () => {
         pauses += 1;
       },
     },
-    recordPendingInteraction: (token, toolName, _args, kind) => {
-      recorded.push({ token, toolName, kind });
+    recordPendingInteraction: (token, toolName, _args, kind, toolCallId) => {
+      recorded.push({ token, toolName, kind, toolCallId });
     },
     toolCallIndex: index,
+    onNonParkablePause: () => {
+      nonParkable += 1;
+    },
   });
-  return { relay, events, pausedToolCalls, recorded, index, pauses: () => pauses };
+  return {
+    relay,
+    events,
+    pausedToolCalls,
+    recorded,
+    index,
+    pauses: () => pauses,
+    nonParkable: () => nonParkable,
+  };
 }
 
 const req: ClientToolRelayRequest = {
@@ -244,6 +278,19 @@ describe("emitClientToolInteraction", () => {
 });
 
 describe("buildClientToolRelay", () => {
+  it("does not park a call the pause already closed as not executed", async () => {
+    // Two connections in one step: the first parks and pauses the turn, the runner closes the
+    // second as not executed, and only then does the second reach the relay. Parking it would
+    // leave a pending durable row that no card answers, and the turn would never continue.
+    const s = seam({ kind: "pendingApproval" }, { forceSettled: ["tc-1"] });
+    const outcome = await s.relay.onClientTool(req);
+    assert.equal(outcome, "pendingApproval");
+    assert.deepEqual(s.events, []);
+    assert.deepEqual(s.pausedToolCalls, []);
+    assert.deepEqual(s.recorded, []);
+    assert.equal(s.nonParkable(), 1, "the skipped call ends the turn cold");
+  });
+
   it("on pendingApproval: emits the interaction, marks the paused call, records it, returns pendingApproval", async () => {
     const s = seam({ kind: "pendingApproval" });
     const outcome = await s.relay.onClientTool(req);
@@ -255,7 +302,12 @@ describe("buildClientToolRelay", () => {
     assert.deepEqual(ev.payload.render, { kind: "connect" });
     assert.deepEqual(s.pausedToolCalls, ["tc-1"], "the tool call is marked paused");
     assert.deepEqual(s.recorded, [
-      { token: "i-1", toolName: "request_connection", kind: "client_tool" },
+      {
+        token: "i-1",
+        toolName: "request_connection",
+        kind: "client_tool",
+        toolCallId: "tc-1",
+      },
     ]);
     // onPause is the consumer's responsibility to call after a pendingApproval outcome
     // (relay loop / MCP handler); it delegates to the pause controller (the turn-ender).
@@ -280,6 +332,7 @@ describe("buildClientToolRelay", () => {
     );
     assert.equal((s.events[0] as any).payload.toolCallId, "acp-real");
     assert.equal((s.events[0] as any).payload.toolCall.id, "acp-real");
+    assert.equal(s.recorded[0]?.toolCallId, "acp-real");
   });
 
   it("emits a widget for EACH pending client tool (several connections in one turn)", async () => {
@@ -332,7 +385,7 @@ describe("buildClientToolRelay", () => {
           return { kind: "deny" } as const;
         },
       },
-      run: { emitEvent: () => {} },
+      run: { emitEvent: () => {}, wasForceSettled: () => false },
       pause: { markPausedToolCall: () => {}, pause: () => {} },
       recordPendingInteraction: () => {},
     });
@@ -391,13 +444,13 @@ describe("buildClientToolRelay with the real responder (history-driven)", () => 
     const responder = new ApprovalResponder(
       { default: "allow", rules: [] },
       new ConversationDecisions(
-        extractApprovalDecisions(request),
+        answeredDecisions(request),
         extractClientToolOutputs(request),
       ),
     );
     const relay = buildClientToolRelay({
       responder,
-      run: { emitEvent: (e) => events.push(e) },
+      run: { emitEvent: (e) => events.push(e), wasForceSettled: () => false },
       pause: { markPausedToolCall: (id) => paused.push(id), pause: () => {} },
       recordPendingInteraction: () => {},
     });

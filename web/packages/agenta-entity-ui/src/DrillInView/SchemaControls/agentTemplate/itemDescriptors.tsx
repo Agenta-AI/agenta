@@ -3,9 +3,16 @@
  * instructions file) to an {@link ItemDescriptor} (avatar, name, description, tags). Kept beside the
  * predicates they rely on (`isFunctionTool`, `isStaticSkill`) so registry, rows, and drawers agree.
  */
-import {FileText, GraphIcon, Plugs} from "@phosphor-icons/react"
+import {createT} from "@agenta/i18n"
+import itemDescriptorsCatalog from "@agenta/i18n/catalogs/entityUi.itemDescriptors"
+import {humanizeActionKey, stripStaticSkillPrefix} from "@agenta/shared/utils"
+import {McpServerMark, SkillMark} from "@agenta/ui/agent-icon"
+import {FileText, GraphIcon, Plugs, Robot} from "@phosphor-icons/react"
 
-import {parseGatewayTool, type ToolObj} from "../toolUtils"
+import {SKILL_NAME_PATTERN} from "../skillName"
+import {parseGatewayEntry, type ToolObj} from "../toolUtils"
+
+const tNow = createT(itemDescriptorsCatalog)
 
 /** How a config-item row presents itself: avatar, name + description, and type tags. */
 export interface ItemDescriptor {
@@ -17,12 +24,15 @@ export interface ItemDescriptor {
     description?: string
     /** Avatar monogram, used when no `icon` is given. */
     mono: string
-    /** Avatar background colour. */
-    color: string
     /** Avatar icon (overrides the monogram). */
     icon?: React.ReactNode
-    /** Type tags shown on the right of a row (e.g. "built-in", "definition", "gmail"). */
-    tags: string[]
+    /** Avatar chip classes, for an item that paints its own chip. Set with `avatarStyle`. */
+    avatarClassName?: string
+    /** Custom properties the chip classes read (the light and dark tint and ink). */
+    avatarStyle?: React.CSSProperties
+    /** Type tags shown on the right of a row (e.g. "built-in", "definition", "gmail").
+     * An object form carries a semantic tone (e.g. a status hue). */
+    tags: (string | {label: string; tone?: "success" | "warning" | "default"})[]
     /** Type label for the drawer header badge (e.g. "definition", "MCP server"). */
     typeLabel: string
     /** antd Tag colour for the header badge. */
@@ -90,53 +100,37 @@ function capitalizeFirst(value: string): string {
     return value ? value.charAt(0).toUpperCase() + value.slice(1) : value
 }
 
-// Whole-word tokens kept uppercase when humanizing an action key (GitHub/Composio actions are
-// littered with these). Everything else is sentence-cased.
-const ACTION_ACRONYMS = new Set([
-    "API",
-    "URL",
-    "URI",
-    "ID",
-    "PR",
-    "CI",
-    "CD",
-    "SSO",
-    "SSH",
-    "IP",
-    "DNS",
-    "SLA",
-    "SMS",
-    "PDF",
-    "CSV",
-    "JSON",
-    "HTTP",
-    "HTTPS",
-    "SDK",
-    "UUID",
-    "GPG",
-    "OAUTH",
-    "2FA",
-    "MFA",
-])
-
-/**
- * Turn a provider action key into a readable label: `ADD_ASSIGNEES_TO_AN_ISSUE` → "Add assignees to
- * an issue". Sentence-cased, common acronyms kept uppercase. Used for connected-app tool rows, whose
- * stored `function.name` is the slug (the friendly catalog name isn't persisted).
- */
-export function humanizeActionKey(key: string): string {
-    const words = key
-        .toLowerCase()
-        .split(/[_\s]+/)
-        .filter(Boolean)
-    if (words.length === 0) return key
-    return words
-        .map((word, index) => {
-            const upper = word.toUpperCase()
-            if (ACTION_ACRONYMS.has(upper)) return upper
-            return index === 0 ? word.charAt(0).toUpperCase() + word.slice(1) : word
-        })
-        .join(" ")
+/** A saved subagent row. Not `describeTool`: that returns the internal vocabulary (a "workflow"
+ *  tag, a teal square, a monospace name), none of which is true of another agent. */
+export function describeSubagent(
+    tool: unknown,
+    chrome?: {glyph: React.ReactNode; className: string; style?: React.CSSProperties},
+    currentName?: string,
+): ItemDescriptor {
+    const t = (tool ?? {}) as Record<string, unknown>
+    const slug = typeof t.slug === "string" ? t.slug : undefined
+    // The target's CURRENT name wins: a reference saved before #6444 still carries a copy that a
+    // rename never reached, and that copy is only a placeholder until the artifact resolves.
+    const stored = typeof t.name === "string" && t.name ? t.name : undefined
+    const name = currentName || stored || slug
+    return {
+        name: name ?? tNow("entityUi.itemDescriptors.subagent"),
+        // Prose, never monospace: this is an agent's name, not an identifier.
+        monoName: false,
+        description: typeof t.description === "string" ? t.description : undefined,
+        mono: "",
+        icon: chrome?.glyph ?? <Robot />,
+        // Always chipped: an unchipped avatar paints white on transparent and the glyph vanishes.
+        avatarClassName: chrome?.className ?? "bg-secondary text-muted-foreground",
+        avatarStyle: chrome?.style,
+        // No type tag. "workflow" is an internal type and nothing user-meaningful replaces it.
+        tags: [],
+        typeLabel: tNow("entityUi.itemDescriptors.subagentType"),
+        typeColor: "geekblue",
+        subtitle: slug
+            ? tNow("entityUi.itemDescriptors.subagentWithSlug", {slug})
+            : tNow("entityUi.itemDescriptors.subagent"),
+    }
 }
 
 /** Classify a tool into its row avatar / name / description / type tags. */
@@ -159,36 +153,50 @@ export function describeTool(tool: unknown): ItemDescriptor {
                   ? `${slug ?? ""} v${t.version as string}`
                   : slug
         return {
-            name: refName ?? slug ?? "Workflow tool",
+            name: refName ?? slug ?? tNow("entityUi.itemDescriptors.workflowTool"),
             description: typeof t.description === "string" ? (t.description as string) : undefined,
             mono: "",
-            color: "#0d9488",
-            icon: <GraphIcon size={15} weight="fill" />,
-            tags: ["workflow"],
-            typeLabel: "workflow",
+            icon: <GraphIcon />,
+            tags: [tNow("entityUi.itemDescriptors.workflowTag")],
+            typeLabel: tNow("entityUi.itemDescriptors.workflowTag"),
             typeColor: "geekblue",
-            subtitle: target ? `Referenced workflow · ${target}` : "Referenced workflow",
+            subtitle: target
+                ? tNow("entityUi.itemDescriptors.referencedWorkflowWithTarget", {target})
+                : tNow("entityUi.itemDescriptors.referencedWorkflow"),
         }
     }
 
-    // Third-party / gateway tool: canonical object or legacy slug.
-    const gateway = parseGatewayTool(t)
-    if (gateway) {
-        // Some action keys repeat the integration (GITHUB_ADD_...) — drop it; the group header
-        // already names the app. Then humanize the key into a readable label.
-        const intgPrefix = `${gateway.integration.toUpperCase()}_`
-        const actionKey = gateway.action.toUpperCase().startsWith(intgPrefix)
-            ? gateway.action.slice(intgPrefix.length)
-            : gateway.action
+    // A gateway entry: a whole integration, or one third-party action (canonical or legacy slug).
+    const entry = parseGatewayEntry(t)
+    if (entry?.kind === "connection") {
+        const {connection} = entry
         return {
-            name: humanizeActionKey(actionKey),
+            name: capitalizeFirst(connection.integration),
+            monoName: false,
+            mono: monogram(connection.integration),
+            icon: <Plugs />,
+            tags: [connection.integration],
+            typeLabel: tNow("entityUi.itemDescriptors.integrationType"),
+            subtitle: tNow("entityUi.itemDescriptors.integrationSubtitle", {
+                integration: connection.integration,
+                connection: connection.connection,
+            }),
+        }
+    }
+    if (entry) {
+        const gateway = entry.action
+        return {
+            // The key often repeats the integration (GITHUB_ADD_...); the group header already
+            // names the app, so the helper drops the prefix before humanizing.
+            name: humanizeActionKey(gateway.action, gateway.integration),
             monoName: false,
             description: description ? capitalizeFirst(description) : undefined,
             mono: monogram(gateway.integration),
-            color: "#1c2c3d",
             tags: [gateway.integration],
-            typeLabel: "third-party",
-            subtitle: `Connected app tool · ${gateway.integration}`,
+            typeLabel: tNow("entityUi.itemDescriptors.thirdPartyType"),
+            subtitle: tNow("entityUi.itemDescriptors.connectedAppTool", {
+                integration: gateway.integration,
+            }),
         }
     }
 
@@ -202,26 +210,24 @@ export function describeTool(tool: unknown): ItemDescriptor {
                 ? (t.type as string)
                 : Object.keys(t).find((k) => k !== "type" && k !== "function")
         return {
-            name: builtinName ?? typeValue ?? "Built-in tool",
+            name: builtinName ?? typeValue ?? tNow("entityUi.itemDescriptors.builtInTool"),
             mono: "io",
-            color: "#0d9488",
-            tags: ["built-in"],
-            typeLabel: "built-in",
+            tags: [tNow("entityUi.itemDescriptors.builtInTag")],
+            typeLabel: tNow("entityUi.itemDescriptors.builtInTag"),
             typeColor: "cyan",
-            subtitle: "Provider built-in tool",
+            subtitle: tNow("entityUi.itemDescriptors.providerBuiltInTool"),
         }
     }
 
     // Function definition (custom inline tool).
     return {
-        name: fnName ?? "Tool",
+        name: fnName ?? tNow("entityUi.itemDescriptors.tool"),
         description,
         mono: "{}",
-        color: "#7c3aed",
-        tags: ["definition"],
-        typeLabel: "definition",
+        tags: [tNow("entityUi.itemDescriptors.definitionTag")],
+        typeLabel: tNow("entityUi.itemDescriptors.definitionTag"),
         typeColor: "purple",
-        subtitle: "Schema-only · executed by your app",
+        subtitle: tNow("entityUi.itemDescriptors.schemaOnly"),
     }
 }
 
@@ -232,17 +238,26 @@ export function describeMcp(server: unknown): ItemDescriptor {
         s.connection && typeof s.connection === "object"
             ? (s.connection as Record<string, unknown>)
             : {}
-    const name = typeof s.name === "string" && s.name ? (s.name as string) : "MCP server"
+    const name =
+        typeof s.name === "string" && s.name
+            ? (s.name as string)
+            : tNow("entityUi.itemDescriptors.mcpServer")
     return {
         name,
+        // A server name is prose, not an identifier.
+        monoName: false,
         description: typeof connection.url === "string" ? connection.url : undefined,
         mono: "",
-        color: "#2563eb",
-        icon: <Plugs size={15} weight="fill" />,
-        tags: ["HTTP"],
-        typeLabel: "MCP server",
+        icon: <McpServerMark size={24} name={name} />,
+        // The mark paints itself; a chip class keeps ItemAvatar from adding its white text.
+        avatarClassName: "bg-transparent",
+        // No type tag. Every MCP row carried "HTTP", which said the same thing on every
+        // row and is not even true of a gateway-referenced connection: the transport is
+        // the connection's business, not the agent item's.
+        tags: [],
+        typeLabel: tNow("entityUi.itemDescriptors.mcpServer"),
         typeColor: "cyan",
-        subtitle: "Model Context Protocol server",
+        subtitle: tNow("entityUi.itemDescriptors.mcpServerSubtitle"),
     }
 }
 
@@ -283,8 +298,27 @@ export function staticEmbedName(skill: Record<string, unknown>): string | undefi
     return typeof wfName === "string" && wfName ? wfName : undefined
 }
 
+/**
+ * The name a skill is invoked by: the SKILL.md `name` the runner materializes it under, NOT the
+ * registry slug. A registry skill's slug carries a random suffix (`review-pr-3f2a`) that only
+ * keeps the workflow unique; its embed's sibling `name` is the skill's own name.
+ *
+ * An embed with no usable name falls back to its slug only when that slug is itself shaped like a
+ * skill name. Agenta's built-in slugs (`__ag__…`, the older `_agenta.…`) never are, and the only
+ * built-in entries saved without a name point at the retired getting-started stub, so those get
+ * no command at all rather than a slug nobody should type.
+ */
+export function skillCommandName(skill: unknown): string | undefined {
+    const s = asObj(skill)
+    if (!s) return undefined
+    const name = isEmbedRefSkill(s) ? staticEmbedName(s) : s.name
+    if (typeof name === "string" && SKILL_NAME_PATTERN.test(name)) return name
+    const slug = isEmbedRefSkill(s) ? staticEmbedSlug(s) : undefined
+    return slug && SKILL_NAME_PATTERN.test(slug) ? slug : undefined
+}
+
 /** A pinned revision's version, when the embed references a `workflow_revision`. */
-function embedRevisionVersion(skill: Record<string, unknown>): string | undefined {
+export function embedRevisionVersion(skill: Record<string, unknown>): string | undefined {
     const refs = asObj(asObj(skill["@ag.embed"])?.["@ag.references"])
     const version = asObj(refs?.workflow_revision)?.version
     return typeof version === "string" ? version : undefined
@@ -303,46 +337,74 @@ export function isStaticSkill(skill: unknown): boolean {
     return asObj(s.flags)?.is_static === true
 }
 
+/** Every skill row's avatar: the one `SkillMark`, whatever the skill's origin. */
+const SKILL_MARK = {
+    mono: "",
+    icon: <SkillMark size={24} />,
+    // The mark paints itself; a chip class keeps ItemAvatar from adding its white text.
+    avatarClassName: "bg-transparent",
+    // A skill title is prose; only the slash command a person types stays monospace.
+    monoName: false,
+}
+
+/** A skill's one name (its slug, as written), without the reserved `__ag__` prefix a built-in carries. */
+const titleOf = (value: string | undefined) => (value ? stripStaticSkillPrefix(value) : undefined)
+
 /** Classify a skill into its row avatar / name / description / type tags. */
 export function describeSkill(skill: unknown): ItemDescriptor {
     const s = (skill ?? {}) as Record<string, unknown>
+    const embedName = staticEmbedName(s)
     if (isStaticSkill(s)) {
-        const slug = staticEmbedSlug(s)
-        const version = embedRevisionVersion(s)
+        const name =
+            titleOf(embedName) ||
+            titleOf(staticEmbedSlug(s)) ||
+            tNow("entityUi.itemDescriptors.agentaSkill")
         return {
-            name: staticEmbedName(s) ?? slug ?? "Static skill",
-            mono: "sk",
-            color: "#6b7280",
-            tags: version ? ["static", `v${version}`] : ["static"],
-            typeLabel: "static skill",
-            subtitle: "Provided by Agenta — read-only",
+            name,
+            ...SKILL_MARK,
+            // "Agenta", the word the skill picker uses for a built-in skill.
+            tags: ["Agenta"],
+            typeLabel: tNow("entityUi.itemDescriptors.staticSkillType"),
+            subtitle: tNow("entityUi.itemDescriptors.staticSkillSubtitle"),
         }
     }
     if (isEmbedRefSkill(s)) {
+        // Registry-by-default: the raw "@ag.embed" marker is plumbing, not information.
+        // Following the head is the default and says nothing; only a pin is worth a tag.
+        const pinned = embedRevisionVersion(s)
+        const name =
+            titleOf(embedName) ||
+            titleOf(staticEmbedSlug(s)) ||
+            tNow("entityUi.itemDescriptors.skillReference")
         return {
-            name: staticEmbedName(s) ?? staticEmbedSlug(s) ?? "Skill reference",
-            mono: "sk",
-            color: "#b45309",
-            tags: ["@ag.embed"],
-            typeLabel: "@ag.embed",
-            typeColor: "blue",
-            subtitle: "Referenced skill — inlined by the backend",
+            name,
+            description: typeof s.description === "string" ? (s.description as string) : undefined,
+            ...SKILL_MARK,
+            tags: pinned ? [{label: tNow("entityUi.itemDescriptors.pinned")}] : [],
+            typeLabel: tNow("entityUi.itemDescriptors.registrySkillType"),
+            typeColor: "gold",
+            subtitle: pinned
+                ? tNow("entityUi.itemDescriptors.registrySkillPinned")
+                : tNow("entityUi.itemDescriptors.registrySkillLatest"),
         }
     }
+    const name =
+        (typeof s.name === "string" && titleOf(s.name)) || tNow("entityUi.itemDescriptors.skill")
     return {
-        name: typeof s.name === "string" && s.name ? (s.name as string) : "Skill",
+        name,
         description: typeof s.description === "string" ? (s.description as string) : undefined,
-        mono: "sk",
-        color: "#b45309",
-        tags: ["skill"],
-        typeLabel: "skill",
+        ...SKILL_MARK,
+        // No "skill" tag: the section it sits in is already Skills. The other branches tag what a
+        // reader cannot otherwise tell — that it is built in, or pinned.
+        tags: [],
+        typeLabel: tNow("entityUi.itemDescriptors.skillType"),
         typeColor: "gold",
-        subtitle: "Inline SKILL.md package",
+        subtitle: tNow("entityUi.itemDescriptors.inlineSkill"),
     }
 }
 
-/** Strip Markdown syntax to a short single-line preview for an instructions file row. */
-export function mdPreview(md: string): string {
+/** Strip Markdown syntax to a short plain-text preview for an instructions file row. */
+export function mdPreview(md: string, maxLength = 140): string {
     return (md ?? "")
         .replace(/```[\s\S]*?```/g, " ") // fenced code blocks
         .replace(/^#{1,6}\s+/gm, "") // heading markers
@@ -352,19 +414,18 @@ export function mdPreview(md: string): string {
         .replace(/[*_`>#]/g, "") // inline emphasis / quote chars
         .replace(/\s+/g, " ") // collapse newlines + runs of whitespace
         .trim()
-        .slice(0, 140)
+        .slice(0, maxLength)
 }
 
 /** Row descriptor for an instructions markdown file (e.g. AGENTS.md). */
 export function describeInstruction(filename: string, content: string): ItemDescriptor {
     return {
         name: filename,
-        description: mdPreview(content) || "Empty file",
+        description: mdPreview(content) || tNow("entityUi.itemDescriptors.emptyFile"),
         mono: "md",
-        color: "#0f766e",
         icon: <FileText size={14} />,
         tags: [],
-        typeLabel: "instructions",
-        subtitle: "Markdown instructions for the agent",
+        typeLabel: tNow("entityUi.itemDescriptors.instructionsType"),
+        subtitle: tNow("entityUi.itemDescriptors.instructionsSubtitle"),
     }
 }
