@@ -61,6 +61,14 @@ class ModelRatings(BaseModel):
     speed: Optional[int] = Field(default=None, ge=1, le=5)
 
 
+class ModelRetirement(BaseModel):
+    """When a model left the newest pi-ai list, and the pi-ai version of the catalog that last
+    listed it."""
+
+    since: str
+    catalog_pi_ai_version: str
+
+
 class ModelCatalogEntry(BaseModel):
     """One record per model. Fields split by semantic role; only identity + ``source`` required."""
 
@@ -79,6 +87,9 @@ class ModelCatalogEntry(BaseModel):
     reasoning: Optional[bool] = None
     # Claude tier aliases only: the concrete model the alias runs in the pinned Claude Code build.
     resolved_id: Optional[str] = None
+    # Set when the newest pi-ai no longer lists the model. A retired model keeps its facts so a
+    # saved agent still runs and is priced, but no picker offers it.
+    retired: Optional[ModelRetirement] = None
 
     # curated judgments (subjective)
     label: Optional[str] = None
@@ -247,7 +258,7 @@ def model_catalog_entries(harness: str) -> List[Dict[str, object]]:
 
     Pi harnesses share the pi-ai-derived catalog; Claude uses its curated alias catalog; Codex
     uses its curated model catalog. An unknown harness has an empty catalog (like the ``models``
-    map default).
+    map default). Retired entries are left out, so no picker offers them.
     """
     if harness == "pi_core":
         catalog = pi_model_catalog()
@@ -257,4 +268,4 @@ def model_catalog_entries(harness: str) -> List[Dict[str, object]]:
         catalog = codex_model_catalog()
     else:
         return []
-    return [entry.model_dump() for entry in catalog.models]
+    return [entry.model_dump() for entry in catalog.models if entry.retired is None]

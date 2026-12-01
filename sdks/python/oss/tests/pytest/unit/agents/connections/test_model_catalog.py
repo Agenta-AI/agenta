@@ -172,6 +172,23 @@ def test_the_pi_catalog_records_the_pi_ai_release_it_was_built_from():
     assert pi_ai["manifest_generated_at"]
 
 
+def test_a_retired_model_keeps_its_facts_but_no_picker_offers_it():
+    retired = next(e for e in pi_model_catalog().models if e.id == "openai/o4-mini")
+    assert retired.retired is not None
+    assert retired.retired.catalog_pi_ai_version == "1.5.2"
+    assert retired.pricing is not None and retired.context_window
+
+    capabilities = harness_catalog_document()["pi_core"]["capabilities"]
+    published = {entry["id"] for entry in capabilities["model_catalog"]}
+    assert "openai/o4-mini" not in published
+    assert "o4-mini" not in capabilities["models"]["openai"]
+    assert not any(
+        entry.retired for entry in pi_model_catalog().models if entry.id in published
+    )
+    # Its input modalities still resolve for a saved agent.
+    assert model_input_modalities("pi_core", "openai/o4-mini") == retired.modalities
+
+
 def test_pi_entries_carry_the_reasoning_fact(monkeypatch):
     generated = {
         "models": [
@@ -424,6 +441,9 @@ def test_curated_default_models_exist_in_the_pinned_pi_catalog():
     for provider, models in PROVIDER_DEFAULT_MODELS.items():
         for model_id in models:
             assert model_id in catalog_ids, (provider, model_id)
+    retired = {e.id for e in pi_model_catalog().models if e.retired}
+    for provider, models in PROVIDER_DEFAULT_MODELS.items():
+        assert not retired & set(models), provider
     assert "anthropic/claude-opus-5-5" in catalog_ids
     entry = next(
         e for e in pi_model_catalog().models if e.id == "anthropic/claude-opus-5-5"

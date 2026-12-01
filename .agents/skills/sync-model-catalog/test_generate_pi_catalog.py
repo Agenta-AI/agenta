@@ -78,3 +78,48 @@ def test_the_committed_files_carry_the_held_price():
     )
     assert sdk_entry["pricing"]["input_per_mtok"] == held["input"]
     assert {key: runner_entry["cost"][key] for key in held} == held
+
+
+def _files(models, runner_models, version="1.5.2"):
+    sdk = {
+        "_generator": {"sources": {"pi_ai": {"version": version}}},
+        "models": models,
+    }
+    runner = {"providers": {"openai": {"models": runner_models}}}
+    return sdk, runner
+
+
+def test_a_model_that_leaves_pi_ai_is_kept_as_retired_with_its_last_facts():
+    o1 = {"id": "openai/o1", "provider": "openai", "pricing": {"input_per_mtok": 15}}
+    sdk, runner = _files([o1], [{"id": "o1", "api": "openai-responses"}])
+
+    kept_sdk, kept_runner = generator.retired_entries(sdk, runner, set(), "2026-12-01")
+
+    assert kept_sdk == [
+        {**o1, "retired": {"since": "2026-12-01", "catalog_pi_ai_version": "1.5.2"}}
+    ]
+    assert kept_runner == {"openai": [{"id": "o1", "api": "openai-responses"}]}
+
+
+def test_a_retired_model_keeps_its_first_record_on_later_runs():
+    retired = {"since": "2026-12-01", "catalog_pi_ai_version": "1.5.2"}
+    o1 = {"id": "openai/o1", "provider": "openai", "retired": retired}
+    sdk, runner = _files([o1], [{"id": "o1"}], version="1.8.0")
+
+    kept_sdk, _ = generator.retired_entries(sdk, runner, set(), "2026-12-20")
+
+    assert kept_sdk[0]["retired"] == retired
+
+
+def test_a_retired_model_that_pi_ai_lists_again_is_a_normal_entry():
+    retired = {"since": "2026-12-01", "catalog_pi_ai_version": "1.5.2"}
+    o1 = {"id": "openai/o1", "provider": "openai", "retired": retired}
+    sdk, runner = _files([o1], [{"id": "o1"}])
+
+    kept_sdk, kept_runner = generator.retired_entries(
+        sdk, runner, {"openai/o1"}, "2026-12-20"
+    )
+
+    assert kept_sdk == [] and kept_runner == {}
+    # The listed model comes from pi-ai, with no retired record.
+    assert "retired" not in generator.sdk_entry("openai", {"id": "o1", "name": "o1"})

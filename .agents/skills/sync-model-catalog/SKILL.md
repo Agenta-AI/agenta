@@ -103,6 +103,15 @@ After a run:
 - Run the runner unit tests. One test compares the runner file with the SDK file; another loads
   each entry the runner would register into the installed Pi's own `models.json` reader.
 
+A model that the newest pi-ai no longer lists stays in both files as a retired entry, with its
+last facts and `retired: {since, catalog_pi_ai_version}` in the SDK file (the version of the
+catalog that last listed it). No picker offers it and it
+is never a default, but a saved agent that names it still runs (the runner registers it when the
+installed Pi lacks it) and tracing keeps its price. The generator keeps the first `retired` record
+on later runs, and a model that pi-ai lists again becomes a normal entry (`--changes-out` lists
+both: `retired` and `relisted`). A retired entry keeps its stored price, so a `HELD_PRICES` entry
+for it has no further effect; remove it.
+
 `HELD_PRICES` in the generator keeps a model at a reviewed price when the upstream value is wrong,
 with the reason. Check each held entry on every run, and remove it once the upstream price is
 right. `test_generate_pi_catalog.py` beside the generator checks that a held price survives.

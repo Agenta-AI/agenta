@@ -585,6 +585,20 @@ describe("models the runner file lists (the newest Pi list)", () => {
     }
   });
 
+  it("registers a retired model for a saved agent once the installed Pi drops it", async () => {
+    // pi-ai 1.7.0 no longer lists o4-mini; the runner file keeps its last entry.
+    const installed = await loadPiBuiltinRegistry();
+    assert.ok(installed);
+    const kept = generatedPiModel("openai", "o4-mini");
+    assert.ok(kept);
+
+    const newerPi = withoutModel(installed, "openai", "o4-mini");
+    assert.deepEqual(buildPiModelRegistrationPlan(piRequest("openai/o4-mini"), newerPi), {
+      builtinProvider: "openai",
+      models: [kept],
+    });
+  });
+
   it("refuses an entry whose API the installed Pi does not speak for that provider", () => {
     const olderPi: PiBuiltinRegistry = {
       hasProvider: (provider) => provider === "google",

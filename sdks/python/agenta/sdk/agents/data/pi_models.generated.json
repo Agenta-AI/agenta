@@ -12358,6 +12358,1390 @@
       "label": null,
       "description": null,
       "ratings": null
+    },
+    {
+      "id": "openai/gpt-4",
+      "provider": "openai",
+      "source": "pi_generated",
+      "name": "GPT-4",
+      "pricing": {
+        "input_per_mtok": 30,
+        "output_per_mtok": 60,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 8192,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openai/gpt-4-turbo",
+      "provider": "openai",
+      "source": "pi_generated",
+      "name": "GPT-4 Turbo",
+      "pricing": {
+        "input_per_mtok": 10,
+        "output_per_mtok": 30,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 128000,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openai/gpt-4.1-nano",
+      "provider": "openai",
+      "source": "pi_generated",
+      "name": "GPT-4.1 nano",
+      "pricing": {
+        "input_per_mtok": 0.1,
+        "output_per_mtok": 0.4,
+        "cache_read_per_mtok": 0.025,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 1047576,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openai/gpt-4o-2024-05-13",
+      "provider": "openai",
+      "source": "pi_generated",
+      "name": "GPT-4o (2024-05-13)",
+      "pricing": {
+        "input_per_mtok": 5,
+        "output_per_mtok": 15,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 128000,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openai/gpt-5-chat-latest",
+      "provider": "openai",
+      "source": "pi_generated",
+      "name": "GPT-5 Chat Latest",
+      "pricing": {
+        "input_per_mtok": 1.25,
+        "output_per_mtok": 10,
+        "cache_read_per_mtok": 0.125,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 128000,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openai/gpt-5.3-codex-spark",
+      "provider": "openai",
+      "source": "pi_generated",
+      "name": "GPT-5.3 Codex Spark",
+      "pricing": {
+        "input_per_mtok": 1.75,
+        "output_per_mtok": 14,
+        "cache_read_per_mtok": 0.175,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 128000,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openai/o1",
+      "provider": "openai",
+      "source": "pi_generated",
+      "name": "o1",
+      "pricing": {
+        "input_per_mtok": 15,
+        "output_per_mtok": 60,
+        "cache_read_per_mtok": 7.5,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 200000,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openai/o1-pro",
+      "provider": "openai",
+      "source": "pi_generated",
+      "name": "o1-pro",
+      "pricing": {
+        "input_per_mtok": 150,
+        "output_per_mtok": 600,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 200000,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openai/o3-mini",
+      "provider": "openai",
+      "source": "pi_generated",
+      "name": "o3-mini",
+      "pricing": {
+        "input_per_mtok": 1.1,
+        "output_per_mtok": 4.4,
+        "cache_read_per_mtok": 0.55,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 200000,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openai/o4-mini",
+      "provider": "openai",
+      "source": "pi_generated",
+      "name": "o4-mini",
+      "pricing": {
+        "input_per_mtok": 1.1,
+        "output_per_mtok": 4.4,
+        "cache_read_per_mtok": 0.275,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 200000,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "gemini/gemini-2.5-computer-use-preview-10-2025",
+      "provider": "gemini",
+      "source": "pi_generated",
+      "name": "Gemini 2.5 Computer Use Preview 10-2025",
+      "pricing": {
+        "input_per_mtok": 1.25,
+        "output_per_mtok": 10,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 128000,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "gemini/gemini-3.1-flash-lite-preview",
+      "provider": "gemini",
+      "source": "pi_generated",
+      "name": "Gemini 3.1 Flash Lite Preview",
+      "pricing": {
+        "input_per_mtok": 0.25,
+        "output_per_mtok": 1.5,
+        "cache_read_per_mtok": 0.025,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 1048576,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "mistral/devstral-2512",
+      "provider": "mistral",
+      "source": "pi_generated",
+      "name": "Devstral 2",
+      "pricing": {
+        "input_per_mtok": 0.4,
+        "output_per_mtok": 2,
+        "cache_read_per_mtok": 0.04,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 262144,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "mistral/devstral-latest",
+      "provider": "mistral",
+      "source": "pi_generated",
+      "name": "Devstral 2",
+      "pricing": {
+        "input_per_mtok": 0.4,
+        "output_per_mtok": 2,
+        "cache_read_per_mtok": 0.04,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 262144,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "mistral/devstral-medium-latest",
+      "provider": "mistral",
+      "source": "pi_generated",
+      "name": "Devstral 2 (latest)",
+      "pricing": {
+        "input_per_mtok": 0.4,
+        "output_per_mtok": 2,
+        "cache_read_per_mtok": 0.04,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 262144,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "mistral/labs-devstral-small-2512",
+      "provider": "mistral",
+      "source": "pi_generated",
+      "name": "Devstral Small 2",
+      "pricing": {
+        "input_per_mtok": 0,
+        "output_per_mtok": 0,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 256000,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "mistral/labs-leanstral-1-5-1",
+      "provider": "mistral",
+      "source": "pi_generated",
+      "name": "Leanstral 1.5",
+      "pricing": {
+        "input_per_mtok": 0,
+        "output_per_mtok": 0,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 262144,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "mistral/mistral-large-4-0-8",
+      "provider": "mistral",
+      "source": "pi_generated",
+      "name": "Mistral Large 4.0.8",
+      "pricing": {
+        "input_per_mtok": 0.7,
+        "output_per_mtok": 2.1,
+        "cache_read_per_mtok": 0.07,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 1048576,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "mistral/mistral-medium-2505",
+      "provider": "mistral",
+      "source": "pi_generated",
+      "name": "Mistral Medium 3",
+      "pricing": {
+        "input_per_mtok": 0.4,
+        "output_per_mtok": 2,
+        "cache_read_per_mtok": 0.04,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 131072,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "mistral/mistral-medium-2508",
+      "provider": "mistral",
+      "source": "pi_generated",
+      "name": "Mistral Medium 3.1",
+      "pricing": {
+        "input_per_mtok": 0.4,
+        "output_per_mtok": 2,
+        "cache_read_per_mtok": 0.04,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 262144,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "mistral/mistral-medium-3.5",
+      "provider": "mistral",
+      "source": "pi_generated",
+      "name": "Mistral Medium 3.5",
+      "pricing": {
+        "input_per_mtok": 1.5,
+        "output_per_mtok": 7.5,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 262144,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "mistral/mistral-small-2506",
+      "provider": "mistral",
+      "source": "pi_generated",
+      "name": "Mistral Small 3.2",
+      "pricing": {
+        "input_per_mtok": 0.1,
+        "output_per_mtok": 0.3,
+        "cache_read_per_mtok": 0.01,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 128000,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "mistral/open-mistral-nemo",
+      "provider": "mistral",
+      "source": "pi_generated",
+      "name": "Open Mistral Nemo",
+      "pricing": {
+        "input_per_mtok": 0.15,
+        "output_per_mtok": 0.15,
+        "cache_read_per_mtok": 0.015,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 128000,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "mistral/pixtral-12b",
+      "provider": "mistral",
+      "source": "pi_generated",
+      "name": "Pixtral 12B",
+      "pricing": {
+        "input_per_mtok": 0.15,
+        "output_per_mtok": 0.15,
+        "cache_read_per_mtok": 0.015,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 128000,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "groq/llama-3.1-8b-instant",
+      "provider": "groq",
+      "source": "pi_generated",
+      "name": "Llama 3.1 8B",
+      "pricing": {
+        "input_per_mtok": 0.05,
+        "output_per_mtok": 0.08,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 131072,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "groq/llama-3.3-70b-versatile",
+      "provider": "groq",
+      "source": "pi_generated",
+      "name": "Llama 3.3 70B",
+      "pricing": {
+        "input_per_mtok": 0.59,
+        "output_per_mtok": 0.79,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 131072,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "groq/qwen/qwen3.6-27b",
+      "provider": "groq",
+      "source": "pi_generated",
+      "name": "Qwen3.6 27B",
+      "pricing": {
+        "input_per_mtok": 0.6,
+        "output_per_mtok": 3,
+        "cache_read_per_mtok": 0.3,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 131072,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "together_ai/deepseek-ai/DeepSeek-V4-Pro-0813",
+      "provider": "together_ai",
+      "source": "pi_generated",
+      "name": "DeepSeek V4 Pro 0813",
+      "pricing": {
+        "input_per_mtok": 1.32,
+        "output_per_mtok": 3.96,
+        "cache_read_per_mtok": 0.13,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 1048576,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "together_ai/MiniMaxAI/MiniMax-M3",
+      "provider": "together_ai",
+      "source": "pi_generated",
+      "name": "MiniMax-M3",
+      "pricing": {
+        "input_per_mtok": 0.3,
+        "output_per_mtok": 1.2,
+        "cache_read_per_mtok": 0.06,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 524288,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "together_ai/openai/gpt-oss-120b",
+      "provider": "together_ai",
+      "source": "pi_generated",
+      "name": "GPT OSS 120B",
+      "pricing": {
+        "input_per_mtok": 0.15,
+        "output_per_mtok": 0.6,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 131072,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "together_ai/thinkingmachines/Inkling",
+      "provider": "together_ai",
+      "source": "pi_generated",
+      "name": "Inkling",
+      "pricing": {
+        "input_per_mtok": 1,
+        "output_per_mtok": 4.05,
+        "cache_read_per_mtok": 0.17,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 524288,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/~unbiased/pareto-latest",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "Pareto Latest",
+      "pricing": {
+        "input_per_mtok": 0.8,
+        "output_per_mtok": 3.2,
+        "cache_read_per_mtok": 0.03,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 1048576,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/bytedance-seed/seed-1.6",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "ByteDance Seed: Seed 1.6",
+      "pricing": {
+        "input_per_mtok": 0.25,
+        "output_per_mtok": 2,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 262144,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/bytedance-seed/seed-1.6-flash",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "ByteDance Seed: Seed 1.6 Flash",
+      "pricing": {
+        "input_per_mtok": 0.075,
+        "output_per_mtok": 0.3,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 262144,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/bytedance-seed/seed-2.0-code",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "ByteDance Seed: Seed-2.0-Code",
+      "pricing": {
+        "input_per_mtok": 0.5,
+        "output_per_mtok": 3,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 262144,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/cohere/north-mini-code:free",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "Cohere: North Mini Code (free)",
+      "pricing": {
+        "input_per_mtok": 0,
+        "output_per_mtok": 0,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 256000,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/dots-studio/dots-3-note-preview:free",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "Dots Studio: Dots3-Note Preview (free)",
+      "pricing": {
+        "input_per_mtok": 0,
+        "output_per_mtok": 0,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 512000,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/liquid/lfm-2.5-2.6b",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "LiquidAI: LFM2.5-2.6B",
+      "pricing": {
+        "input_per_mtok": 0.35,
+        "output_per_mtok": 0.5,
+        "cache_read_per_mtok": 0.04,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 128000,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/liquid/lfm-2.5-2.6b:free",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "LiquidAI: LFM2.5-2.6B (free)",
+      "pricing": {
+        "input_per_mtok": 0,
+        "output_per_mtok": 0,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 65536,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/meituan/longcat-2.0",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "Meituan: LongCat 2.0",
+      "pricing": {
+        "input_per_mtok": 0.3,
+        "output_per_mtok": 1.2,
+        "cache_read_per_mtok": 0.006,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 1048756,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/mistralai/mistral-medium-3",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "Mistral: Mistral Medium 3",
+      "pricing": {
+        "input_per_mtok": 0.4,
+        "output_per_mtok": 2,
+        "cache_read_per_mtok": 0.04,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 131072,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/mistralai/mistral-medium-3.1",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "Mistral: Mistral Medium 3.1",
+      "pricing": {
+        "input_per_mtok": 0.4,
+        "output_per_mtok": 2,
+        "cache_read_per_mtok": 0.04,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 131072,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/moonshotai/kimi-k2-thinking",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "MoonshotAI: Kimi K2 Thinking",
+      "pricing": {
+        "input_per_mtok": 0.6,
+        "output_per_mtok": 2.5,
+        "cache_read_per_mtok": 0.15,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 262144,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/qwen/qwen-2.5-7b-instruct",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "Qwen: Qwen2.5 7B Instruct",
+      "pricing": {
+        "input_per_mtok": 0.1,
+        "output_per_mtok": 0.2,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 32768,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/qwen/qwen3-vl-30b-a3b-thinking",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "Qwen: Qwen3 VL 30B A3B Thinking",
+      "pricing": {
+        "input_per_mtok": 0.29,
+        "output_per_mtok": 1,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 262144,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/stepfun/step-3.5-flash",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "StepFun: Step 3.5 Flash",
+      "pricing": {
+        "input_per_mtok": 0.1,
+        "output_per_mtok": 0.3,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 262144,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/tencent/hy3-preview",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "Tencent: Hy3 preview",
+      "pricing": {
+        "input_per_mtok": 0.18,
+        "output_per_mtok": 0.6,
+        "cache_read_per_mtok": 0.06,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 262144,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/thinkingmachines/inkling-2-small:free",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "Thinking Machines: Inkling 2 Small (free)",
+      "pricing": {
+        "input_per_mtok": 0,
+        "output_per_mtok": 0,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 1048576,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/unbiased/pareto-26.10",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "Pareto 26.10",
+      "pricing": {
+        "input_per_mtok": 0.8,
+        "output_per_mtok": 3.2,
+        "cache_read_per_mtok": 0.03,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 1048576,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/unbiased/pareto-26.9",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "Pareto 26.9",
+      "pricing": {
+        "input_per_mtok": 2.5,
+        "output_per_mtok": 7.5,
+        "cache_read_per_mtok": 0.25,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 262144,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": false,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/x-ai/grok-build-0.1",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "SpaceXAI: Grok Build 0.1",
+      "pricing": {
+        "input_per_mtok": 1,
+        "output_per_mtok": 2,
+        "cache_read_per_mtok": 0.2,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 256000,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/xiaomi/mimo-v2.5",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "Xiaomi: MiMo-V2.5",
+      "pricing": {
+        "input_per_mtok": 0.4,
+        "output_per_mtok": 2,
+        "cache_read_per_mtok": 0.08,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 1000000,
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/xiaomi/mimo-v2.5-pro",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "Xiaomi: MiMo-V2.5-Pro",
+      "pricing": {
+        "input_per_mtok": 0.48,
+        "output_per_mtok": 1.8,
+        "cache_read_per_mtok": 0.096,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 262144,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
+    },
+    {
+      "id": "openrouter/xingchen-agi/xing4.0-29b-a4b:free",
+      "provider": "openrouter",
+      "source": "pi_generated",
+      "name": "XingChen: Xing4.0 29B A4B (free)",
+      "pricing": {
+        "input_per_mtok": 0,
+        "output_per_mtok": 0,
+        "cache_read_per_mtok": 0,
+        "cache_write_per_mtok": 0,
+        "currency": "USD"
+      },
+      "context_window": 262144,
+      "modalities": [
+        "text"
+      ],
+      "reasoning": true,
+      "label": null,
+      "description": null,
+      "ratings": null,
+      "retired": {
+        "since": "2026-12-01",
+        "catalog_pi_ai_version": "1.5.2"
+      }
     }
   ]
 }

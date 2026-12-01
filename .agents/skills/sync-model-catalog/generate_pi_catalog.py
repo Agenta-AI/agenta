@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import datetime
 import hashlib
 import io
 import json
@@ -201,6 +202,47 @@ def runner_entry(entry: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+def retired_entries(
+    old_sdk: Dict[str, Any],
+    old_runner: Dict[str, Any],
+    listed_ids: set,
+    today: str,
+) -> Tuple[List[Dict[str, Any]], Dict[str, List[Dict[str, Any]]]]:
+    """Keep each committed model the newest pi-ai no longer lists, marked `retired` (SKILL.md)."""
+    pi_providers = {agenta: pi for pi, agenta in PROVIDER_MAP.items()}
+    catalog_version = (
+        old_sdk.get("_generator", {}).get("sources", {}).get("pi_ai", {}).get("version")
+    )
+    sdk: List[Dict[str, Any]] = []
+    runner: Dict[str, List[Dict[str, Any]]] = {}
+    for model in old_sdk.get("models", []):
+        if model["id"] in listed_ids:
+            continue
+        if model["provider"] not in pi_providers:
+            raise SystemExit(
+                f"{model['id']}: provider {model['provider']} is not in PROVIDER_MAP"
+            )
+        pi_provider = pi_providers[model["provider"]]
+        pi_id = model["id"][len(model["provider"]) + 1 :]
+        runner_models = old_runner.get("providers", {}).get(pi_provider, {})
+        entry = next(
+            (e for e in runner_models.get("models", []) if e["id"] == pi_id), None
+        )
+        if entry is None:
+            raise SystemExit(
+                f"{model['id']} left pi-ai, and the runner file has no entry to keep for it"
+            )
+        if not model.get("retired") and not catalog_version:
+            raise SystemExit("the committed SDK file records no pi-ai version")
+        retired = model.get("retired") or {
+            "since": today,
+            "catalog_pi_ai_version": catalog_version,
+        }
+        sdk.append({**model, "retired": retired})
+        runner.setdefault(pi_provider, []).append(entry)
+    return sdk, runner
+
+
 def installed_pi_ai_version() -> str:
     """The pi-ai version the installed Pi harness runs (the runner's alias for it)."""
     dependencies = json.loads(RUNNER_PACKAGE_JSON.read_text())["dependencies"]
@@ -271,6 +313,16 @@ def changes(
     return {
         "added": sorted(new.keys() - old.keys()),
         "removed": sorted(old.keys() - new.keys()),
+        "retired": sorted(
+            model_id
+            for model_id, model in new.items()
+            if model.get("retired") and not old.get(model_id, {}).get("retired")
+        ),
+        "relisted": sorted(
+            model_id
+            for model_id, model in new.items()
+            if old.get(model_id, {}).get("retired") and not model.get("retired")
+        ),
         "changed": changed,
         "price_changes": price_changes,
         "overlay_ids_not_in_catalog": sorted(set(overlay_ids) - new.keys()),
@@ -318,6 +370,15 @@ def main() -> int:
 
     old_sdk = read_json(SDK_FILE)
     old_runner = read_json(RUNNER_FILE)
+    retired_sdk, retired_runner = retired_entries(
+        old_sdk,
+        old_runner,
+        {model["id"] for model in sdk_models},
+        datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
+    )
+    sdk_models += retired_sdk
+    for pi_provider, models in retired_runner.items():
+        runner_providers.setdefault(pi_provider, {"models": []})["models"] += models
     unchanged = (
         old_sdk.get("models") == sdk_models
         and old_runner.get("providers") == runner_providers
