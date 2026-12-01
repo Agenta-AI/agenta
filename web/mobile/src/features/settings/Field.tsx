@@ -1,6 +1,5 @@
 import type {ReactNode} from "react"
 
-/** Labelled form row for the settings sheets — label, control, optional hint under it. */
 export const Field = ({
     label,
     hint,

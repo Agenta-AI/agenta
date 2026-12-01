@@ -29,6 +29,8 @@ import {useRouter} from "next/router"
 import {PageTitle} from "@/components/PageTitle"
 import {ScreenScaffold} from "@/components/ScreenScaffold"
 
+import {AskBuilder} from "../builder/AskBuilder"
+import {usePublishPageDraft} from "../builder/pageDraft"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {AppShell} from "../nav/AppShell"
 import {PageBackBar} from "../page-layout/PageBackBar"
@@ -42,19 +44,11 @@ import {AutomationRunNowButton} from "./AutomationRunNowButton"
 import {useUnsavedGuard} from "./useUnsavedGuard"
 
 /**
- * One automation — its identity, what it runs, when it runs, and what it is told.
+ * The route carries only an id, so the kind is resolved from the two lists rather than threaded
+ * from the tapped row: a link pasted into a cold tab has to open the same screen.
  *
- * The route carries only an id, so the kind is resolved from the two lists (schedules first,
- * then subscriptions) rather than being threaded through from the row that was tapped: a link
- * pasted into a cold tab has to open the same screen. The list row also seeds the body, so the
- * screen is readable before the single-entity fetch lands.
- *
- * The three config fields are one unsaved draft (`useAutomationDraft`) that leaves on Save; only
- * the name and the on/off switch still write on the spot.
- *
- * The run history is the SAME screen in another state, not a route of its own: it belongs to this
- * automation, and a URL for it would make "did it work?" somewhere you navigate away to — losing
- * an unsaved draft on the way. The header swaps its back link to match whichever is showing.
+ * The run history is the same screen in another state, not a route: navigating away to it would
+ * lose an unsaved draft.
  */
 export const AutomationDetailScreen = ({
     workspaceId,
@@ -91,6 +85,8 @@ export const AutomationDetailScreen = ({
         discard,
         save,
     } = useAutomationEditor(automationId)
+
+    usePublishPageDraft(dirty)
 
     // One modal for both questions this screen can ask (leave without saving, delete) would mean
     // one of them waiting on the other; the menu owns its own.
@@ -233,7 +229,6 @@ export const AutomationDetailScreen = ({
         )
     }
 
-    // The automation itself is a general page: back link, name, the switch line, a form.
     return (
         <>
             <PageLayout
@@ -270,6 +265,15 @@ export const AutomationDetailScreen = ({
                         // Run now is a page action: in the title row beside the menu, at its
                         // height and on the column's right edge (the compact bar on a phone).
                         <>
+                            <AskBuilder
+                                subject={{
+                                    kind: "automation",
+                                    id: automation.id,
+                                    name: automation.name,
+                                }}
+                                workspaceId={workspaceId}
+                                projectId={projectId}
+                            />
                             {runNow}
                             <AutomationActionsMenu
                                 automation={automation}

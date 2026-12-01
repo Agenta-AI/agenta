@@ -615,6 +615,111 @@ _APPLY_SKILL_UPDATE_INPUT_SCHEMA: Dict[str, Any] = {
     "required": ["skill_id"],
 }
 
+_READ_SKILL_DESCRIPTION = (
+    "Read one project skill: its revisions, newest first, each with its full content "
+    "(`name`, `description`, `body` and any `files`). The first revision is the current "
+    "one: pass its `id` as `base_revision_id` to `update_skill`. Skill ids come from "
+    "`search_skills`."
+)
+_READ_SKILL_INPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "skill_id": {
+            "type": "string",
+            "description": "The skill's workflow id (a UUID from `search_skills`).",
+        },
+    },
+    "required": ["skill_id"],
+}
+
+_UPDATE_SKILL_DESCRIPTION = (
+    "Commit a new revision of one project skill. Read it with `read_skill` first and send "
+    "the WHOLE skill back with your changes: the revision replaces the skill, so a field "
+    "you leave out is lost. Pass the current revision's id as `base_revision_id`: if the "
+    "skill changed since you read it, the call answers `revision_conflict` and changes "
+    "nothing; read it again before you retry. Agents that follow the skill by slug get the "
+    "new revision on their next run. Show the person the change before you call this."
+)
+_UPDATE_SKILL_INPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "skill_id": {
+            "type": "string",
+            "description": "The skill's workflow id (a UUID from `search_skills`).",
+        },
+        "skill": {
+            "type": "object",
+            "description": (
+                "The whole skill: `name` (lowercase letters and digits joined by hyphens), "
+                "`description`, `body` (the SKILL.md text) and the `files` it already has."
+            ),
+            "properties": {
+                "name": {"type": "string"},
+                "description": {"type": "string"},
+                "body": {"type": "string"},
+            },
+            "required": ["name", "description", "body"],
+            "additionalProperties": True,
+        },
+        "message": {
+            "type": "string",
+            "description": "One line that says what changed, shown in the skill's history.",
+        },
+        "base_revision_id": {
+            "type": "string",
+            "description": "The `id` of the revision you read; a newer head answers a conflict.",
+        },
+    },
+    "required": ["skill_id", "skill", "base_revision_id"],
+}
+
+_UPDATE_SCHEDULE_DESCRIPTION = (
+    "Change one existing schedule: its cron, its inputs, its name or whether it runs. Send "
+    "the WHOLE schedule as `list_schedules` returns it, with your changes, and keep its "
+    "`id` equal to `schedule_id`: the edit replaces the schedule. Cron runs in UTC. Show "
+    "the person the change before you call this."
+)
+_UPDATE_SCHEDULE_INPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "schedule_id": {
+            "type": "string",
+            "description": "The schedule's id (from `list_schedules`).",
+        },
+        "schedule": {
+            "type": "object",
+            "description": "The whole schedule with your changes; `id` equals `schedule_id`.",
+            "additionalProperties": True,
+        },
+    },
+    "required": ["schedule_id", "schedule"],
+}
+
+_UPDATE_SUBSCRIPTION_DESCRIPTION = (
+    "Change one existing subscription (an automation that runs when something happens in a "
+    "connected app): its event filter, its inputs, its name or whether it runs. Send the "
+    "WHOLE subscription as `list_subscriptions` returns it, with your changes, and keep its "
+    "`id` equal to `subscription_id`: the edit replaces the subscription. Show the person "
+    "the change before you call this."
+)
+_UPDATE_SUBSCRIPTION_INPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "subscription_id": {
+            "type": "string",
+            "description": "The subscription's id (from `list_subscriptions`).",
+        },
+        "subscription": {
+            "type": "object",
+            "description": (
+                "The whole subscription with your changes; `id` equals `subscription_id`."
+            ),
+            "additionalProperties": True,
+        },
+    },
+    "required": ["subscription_id", "subscription"],
+}
+
 _QUERY_WORKFLOWS_DESCRIPTION = (
     "Query the project's workflow artifacts (agents, prompts) with optional filters and "
     "pagination. Use it to find existing workflows before creating or referencing one."
@@ -2687,6 +2792,22 @@ PLATFORM_OPS: Dict[str, PlatformOp] = {
             read_only=False,
         ),
         PlatformOp(
+            op="read_skill",
+            description=_READ_SKILL_DESCRIPTION,
+            method="POST",
+            path="/api/skills/{skill_id}/revisions/log",
+            input_schema=_READ_SKILL_INPUT_SCHEMA,
+            read_only=True,
+        ),
+        PlatformOp(
+            op="update_skill",
+            description=_UPDATE_SKILL_DESCRIPTION,
+            method="POST",
+            path="/api/skills/{skill_id}/revisions/commit",
+            input_schema=_UPDATE_SKILL_INPUT_SCHEMA,
+            read_only=False,
+        ),
+        PlatformOp(
             op="query_spans",
             description=_QUERY_SPANS_DESCRIPTION,
             method="POST",
@@ -2841,6 +2962,22 @@ PLATFORM_OPS: Dict[str, PlatformOp] = {
             path="/api/triggers/subscriptions/",
             input_schema=_EMPTY_INPUT_SCHEMA,
             read_only=True,
+        ),
+        PlatformOp(
+            op="update_schedule",
+            description=_UPDATE_SCHEDULE_DESCRIPTION,
+            method="PUT",
+            path="/api/triggers/schedules/{schedule_id}",
+            input_schema=_UPDATE_SCHEDULE_INPUT_SCHEMA,
+            read_only=False,
+        ),
+        PlatformOp(
+            op="update_subscription",
+            description=_UPDATE_SUBSCRIPTION_DESCRIPTION,
+            method="PUT",
+            path="/api/triggers/subscriptions/{subscription_id}",
+            input_schema=_UPDATE_SUBSCRIPTION_INPUT_SCHEMA,
+            read_only=False,
         ),
         PlatformOp(
             op="list_deliveries",

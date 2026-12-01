@@ -6,7 +6,7 @@ import {
 } from "@agenta/navigation"
 
 /** What the agent sidebar's filter menu narrows the list by: server predicates only. */
-export type AgentSessionsNarrowing = Pick<
+type AgentSessionsNarrowing = Pick<
     SessionListFilters,
     "flags" | "origins" | "excludeOrigins" | "activityFloor" | "sessionIds" | "excludeSessionIds"
 >

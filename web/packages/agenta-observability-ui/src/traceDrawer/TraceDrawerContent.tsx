@@ -12,7 +12,8 @@ import {
     traceDrawerActiveSpanIdAtom,
     traceSidePanelOpenAtom,
 } from "@agenta/observability/traceDrawer"
-import {Button, SimpleTooltip, SkeletonBlock} from "@agenta/ui/ui"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {Button, SkeletonBlock} from "@agenta/ui/ui"
 import {ArrowsIn, ArrowsOut, SidebarSimple, X} from "@phosphor-icons/react"
 import {useAtom, useAtomValue, useSetAtom} from "jotai"
 import dynamic from "next/dynamic"

@@ -1,6 +1,5 @@
 import {SkeletonBlock} from "@agenta/ui/ui"
 
-/** One list row: the 34px tile, then the name over its description. */
 const Row = ({width}: {width: string}) => (
     <div className="flex items-center gap-3.5 px-3.5 py-2">
         <SkeletonBlock className="size-[34px] shrink-0 rounded-[10px]" />
@@ -11,12 +10,7 @@ const Row = ({width}: {width: string}) => (
     </div>
 )
 
-/**
- * Home's placeholder, drawn from `HomeFocus`'s own geometry: the greeting block, the composer,
- * the tab row, then five rows in the list. Every measurement is the one the real page
- * uses — the 620px column, the 26px gaps, the 114px composer, the 34px tiles — so content replaces
- * this without moving anything.
- */
+/** Every measurement matches `HomeFocus`, so content replaces this without moving anything. */
 export const HomeSkeleton = ({className}: {className?: string}) => (
     <div className={`flex w-full flex-1 flex-col overflow-hidden ${className ?? ""}`}>
         <div className="mx-auto flex w-full max-w-[620px] flex-col gap-[26px]">

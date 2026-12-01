@@ -12,9 +12,10 @@ const HydrateAtoms = ({children}: PropsWithChildren) => {
     return children
 }
 
-/** The data layer alone, for the embed widget: no auth gate, project watch or analytics. */
+/** The data layer alone: the embed widget uses it as is, and AppProviders builds on it. */
 export const BareProviders = ({children}: PropsWithChildren) => (
     <QueryClientProvider client={queryClient}>
+        {/* default store — @agenta/chat's loadSessionMessages writes through getDefaultStore() */}
         <Provider store={getDefaultStore()}>
             <HydrateAtoms>{children}</HydrateAtoms>
         </Provider>

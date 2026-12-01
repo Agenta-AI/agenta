@@ -38,6 +38,7 @@ import {
   type PiBuiltinRegistry,
 } from "../../src/engines/sandbox_agent/pi-builtin-registry.ts";
 import { prepareLocalPiAssets } from "../../src/engines/sandbox_agent/pi-assets.ts";
+import { pickModel } from "../../src/engines/sandbox_agent/model.ts";
 
 /** A stand-in for Pi's static table: one gateway provider with one reasoning model. */
 const OPENROUTER_BASE: PiBuiltinModel = {
@@ -217,6 +218,100 @@ describe("buildPiModelRegistrationPlan (compat borrowed from a sibling)", () => 
     );
     assert.equal(plan?.models[0].compat?.allowedFallbackModels, undefined);
     assert.equal(plan?.models[0].compat?.forceAdaptiveThinking, true);
+  });
+});
+
+/**
+ * Stand-ins for Pi's `google` and `together` tables. Agenta names these providers `gemini` and
+ * `together_ai`, and that is the prefix a run's model id carries.
+ */
+const GEMINI_FLASH: PiBuiltinModel = {
+  id: "gemini-3.5-flash",
+  api: "google-generative-ai",
+  provider: "google",
+  compat: { supportsStrictTools: false },
+};
+const GEMINI_PRO: PiBuiltinModel = {
+  id: "gemini-3.1-pro-preview",
+  api: "google-generative-ai",
+  provider: "google",
+  compat: { supportsStrictTools: false },
+};
+const TOGETHER_KIMI: PiBuiltinModel = {
+  id: "moonshotai/Kimi-K3",
+  api: "openai-completions",
+  provider: "together",
+  compat: { supportsDeveloperRole: false },
+};
+const piNamedRegistry: PiBuiltinRegistry = {
+  hasProvider: (provider) => provider === "google" || provider === "together",
+  models: (provider) =>
+    provider === "google"
+      ? [GEMINI_FLASH, GEMINI_PRO]
+      : provider === "together"
+        ? [TOGETHER_KIMI]
+        : [],
+};
+
+describe("buildPiModelRegistrationPlan (Agenta provider names that Pi names differently)", () => {
+  it("registers a gemini/ model Pi lacks under Pi's google provider", () => {
+    const plan = buildPiModelRegistrationPlan(
+      piRequest("gemini/gemini-4-neon"),
+      piNamedRegistry,
+    );
+
+    assert.deepEqual(plan, {
+      builtinProvider: "google",
+      models: [{ id: "gemini-4-neon", compat: { supportsStrictTools: false } }],
+    });
+    assert.equal(
+      JSON.parse(serializePiModelsJson(plan as PiModelRegistrationPlan)).providers
+        .google.models[0].id,
+      "gemini-4-neon",
+    );
+  });
+
+  it("registers a together_ai/ model Pi lacks under Pi's together provider", () => {
+    const plan = buildPiModelRegistrationPlan(
+      piRequest("together_ai/moonshotai/Kimi-K4"),
+      piNamedRegistry,
+    );
+
+    assert.equal(plan?.builtinProvider, "together");
+    assert.equal(plan?.models[0].id, "moonshotai/Kimi-K4");
+  });
+
+  it("writes NO entry for a gemini/ model Pi already has", () => {
+    assert.equal(
+      buildPiModelRegistrationPlan(
+        piRequest("gemini/gemini-3.5-flash"),
+        piNamedRegistry,
+      ),
+      undefined,
+    );
+  });
+
+  it("still writes NO entry for a provider Pi does not have under either name", () => {
+    assert.equal(
+      buildPiModelRegistrationPlan(
+        piRequest("perplexityai/sonar-pro"),
+        piNamedRegistry,
+      ),
+      undefined,
+    );
+  });
+
+  it("asks the harness for the registered id, which Pi then offers exactly", () => {
+    const plan = buildPiModelRegistrationPlan(
+      piRequest("gemini/gemini-4-neon"),
+      piNamedRegistry,
+    ) as PiModelRegistrationPlan;
+    const wanted = `${piModelsJsonProviderId(plan)}/${plan.models[0].id}`;
+    const allowed = ["google/gemini-3.5-flash", "google/gemini-4-neon"];
+
+    assert.equal(pickModel(allowed, wanted), "google/gemini-4-neon");
+    // The request's own spelling resolves to the same option by its suffix.
+    assert.equal(pickModel(allowed, "gemini/gemini-4-neon"), "google/gemini-4-neon");
   });
 });
 

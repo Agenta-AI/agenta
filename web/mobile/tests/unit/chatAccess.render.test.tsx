@@ -251,8 +251,7 @@ describe("a sharing change while the chat stays open", () => {
     })
 
     it("a background re-read keeps the last answer until it answers", async () => {
-        // Conductor decision (Codex r8 #2, partly rejected): the composer does not flicker off
-        // once a minute. A re-read that answers without send access, or fails, takes it away.
+        // The composer does not flicker off once a minute. A re-read that answers without send access, or fails, takes it away.
         rows.querySessionStreams.mockResolvedValueOnce(state("participant"))
         await mount("refetching")
         await advance(0)

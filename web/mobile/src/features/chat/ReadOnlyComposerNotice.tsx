@@ -1,9 +1,8 @@
 import {ContentRail} from "@/components/ContentRail"
 
 /**
- * What takes the composer's place when the reader cannot send: the composer's own frame (same
- * height and radius) with a dashed border, a muted fill and centered gray text, so it never
- * reads as a message.
+ * Replaces the composer for a reader who cannot send; dashed and muted so it never reads as a
+ * message.
  */
 export const ReadOnlyComposerNotice = ({text}: {text: string}) => (
     <div className="bg-background shrink-0 px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]">

@@ -24,9 +24,9 @@ const failedListOf = (agentId: string | null) => (query: Query) =>
     query.state.status === "error"
 
 /**
- * The agent's sessions in the session menu's order, published where the session tab strip
- * published its tabs. Removing the open session (archive, delete) then moves to the next one, as
- * it did with the strip. Also tells the menu whether one of its requests failed, and retries those.
+ * The agent's sessions in the session menu's order, so removing the open session (archive,
+ * delete) moves to the next one. Also tells the menu whether one of its requests failed, and
+ * retries those.
  */
 export const useAgentSessionOrder = (agentId: string | null) => {
     const queryClient = useQueryClient()

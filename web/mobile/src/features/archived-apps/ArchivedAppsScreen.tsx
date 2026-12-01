@@ -6,12 +6,13 @@ import navigationCatalog from "@agenta/i18n/catalogs/navigation"
 import {useDebouncedAtomSearch} from "@agenta/shared/hooks"
 import {betaDeveloperModeActiveAtom} from "@agenta/shared/state"
 import {LoadError} from "@agenta/ui/components/presentational"
+import {PageToolbar} from "@agenta/ui/composed"
 import {
     ListTableExportButton,
     type ListTableCsvColumn,
     type ListTableSelection,
 } from "@agenta/ui/list-table"
-import {Button, PageToolbar} from "@agenta/ui/ui"
+import {Button} from "@agenta/ui/ui"
 import {ArrowCounterClockwise} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 import {useRouter} from "next/router"
@@ -38,7 +39,6 @@ const CSV_COLUMNS: ListTableCsvColumn<ArchivedAppRow>[] = [
 ]
 const CSV_FILE_NAME = "archived-apps.csv"
 
-/** The page column, shared with the agents roster, so the pages line up. */
 /**
  * The archived apps (prompt apps and custom workflows) with Restore. Archived agents live on the
  * Agents page, under "Only archived".

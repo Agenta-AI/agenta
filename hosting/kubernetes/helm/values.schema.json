@@ -111,7 +111,7 @@
                 "boolean",
                 "string"
               ],
-              "description": "AGENTA_ACCESS_EMAIL_DISABLED \u2014 disable email/password auth."
+              "description": "AGENTA_ACCESS_EMAIL_DISABLED. Turns off email sign-in (password and one-time code) on the API and web pods."
             },
             "personalAccountsEnabled": {
               "type": [
@@ -1109,6 +1109,20 @@
           "type": "boolean",
           "description": "AGENTA_UPDATE_CHECK_ENABLED."
         }
+      }
+    },
+    "smtp": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "host":      { "type": "string", "description": "SMTP_HOST. Setting it turns on SMTP email delivery." },
+        "port":      { "type": "integer", "minimum": 1, "maximum": 65535, "description": "SMTP_PORT. Defaults to 587." },
+        "username":  { "type": "string", "description": "SMTP_USERNAME." },
+        "password":  { "type": "string", "description": "SMTP_PASSWORD via Secret." },
+        "fromEmail": { "type": "string", "description": "SMTP_FROM_EMAIL. Sender address, required for delivery." },
+        "useTls":    { "type": "boolean", "description": "SMTP_USE_TLS (STARTTLS). API default true." },
+        "useSsl":    { "type": "boolean", "description": "SMTP_USE_SSL (implicit TLS, usually port 465). API default false." },
+        "timeout":   { "type": "integer", "minimum": 1, "description": "SMTP_TIMEOUT in seconds." }
       }
     },
     "sendgrid": {

@@ -24,6 +24,8 @@ import {
     getMobileSettingsTabDocs,
 } from "@/lib/integrationsTabDetails"
 
+import {AskBuilder} from "../builder/AskBuilder"
+import type {BuilderSubject} from "../builder/pageContext"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {openFeatureGuideAtom} from "../education/featureGuideAtom"
 import {AppShell} from "../nav/AppShell"
@@ -58,6 +60,9 @@ const usePreloadSettingsTabs = () => {
         }
     }, [])
 }
+
+/** The Integrations tab asks the Builder about the project's connections. */
+const ASK_SUBJECT: BuilderSubject = {kind: "connections"}
 
 /**
  * Settings on /m: the desktop's own tab model, with one tab open at a time.
@@ -148,6 +153,13 @@ export const SettingsScreen = ({
                 actions={
                     <>
                         {video ? <SettingsVideoButton video={video} /> : null}
+                        {active === "tools" ? (
+                            <AskBuilder
+                                subject={ASK_SUBJECT}
+                                workspaceId={workspaceId}
+                                projectId={projectId}
+                            />
+                        ) : null}
                         <div
                             ref={setActionsSlot}
                             className="flex items-center gap-2 empty:hidden"

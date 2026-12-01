@@ -15,7 +15,7 @@ import {
 } from "@agenta/ui/select-llm-provider"
 
 /**
- * The composer's model list (canvas page 8): one list grouped by connection, each model with its
+ * The composer's model list: one list grouped by connection, each model with its
  * raw id, a check on the current one, and "Manage model providers" at the end. It opens above
  * the composer from the model button or from `/model`, and only `/model` offers the way back to
  * the commands.

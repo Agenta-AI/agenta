@@ -27,7 +27,6 @@ import {
 
 const ICON = 14
 
-/** The skills list's filter menu: source, used by, only archived, and group by. */
 export const SkillFilterMenu = ({
     view,
     onChange,

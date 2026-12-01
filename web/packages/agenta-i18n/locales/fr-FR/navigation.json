@@ -87,7 +87,7 @@
     "settings.watchWalkthrough": "Voir la présentation",
     "settings.webhooks": "Webhooks",
     "settings.workspace": "Membres",
-    "items.newMinorVersion": "Nouvelle version mineure : {{version}}",
+    "items.newMinorVersion": "Nouvelle version : {{version}}",
     "items.newPatchVersion": "Nouvelle version corrective : {{version}}",
     "items.securityUpdate": "Mise à jour de sécurité : {{version}}",
     "items.releasesBehind_one": "{{count}} version de retard",

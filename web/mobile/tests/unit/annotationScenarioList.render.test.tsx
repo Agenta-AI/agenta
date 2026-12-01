@@ -63,7 +63,10 @@ vi.mock("@agenta/observability/traceDrawer", async () => {
     return {openTraceDrawerAtom: atom(null, () => undefined)}
 })
 vi.mock("@agenta/ui/app-message", () => ({message: fixture.toast}))
-vi.mock("@agenta/ui/hooks", () => ({useMediaQuery: () => fixture.wide}))
+vi.mock("@agenta/ui/hooks", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@agenta/ui/hooks")>()),
+    useMediaQuery: () => fixture.wide,
+}))
 vi.mock("@agenta/ui/ui", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@agenta/ui/ui")>()
     const Pass = ({children}: {children?: React.ReactNode}) => <>{children}</>

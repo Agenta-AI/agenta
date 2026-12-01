@@ -4,7 +4,8 @@ import type {ValueViewMode} from "@agenta/chat/value-view"
 import {useT} from "@agenta/i18n"
 import valueViewCatalog from "@agenta/i18n/catalogs/chat.valueView"
 import focusCatalog from "@agenta/i18n/catalogs/evaluations.scenarioFocus"
-import {Segmented, Tabs, TabsContent, TabsList, TabsTrigger} from "@agenta/ui/ui"
+import {Segmented} from "@agenta/ui/composed"
+import {Tabs, TabsContent, TabsList, TabsTrigger} from "@agenta/ui/ui"
 
 export type ScenarioFocusTab = "io" | "results" | "metadata"
 
