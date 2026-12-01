@@ -19,7 +19,7 @@
       "description": "Tag for the four Agenta app images (agenta-api, agenta-web-mobile, agenta-services, agenta-runner). Pinned to a release tag; per-PR clones patch these images to pr-<n>-<sha> tags via environmentPatchCommit. Never 'latest', never a pr-* tag (see notes.tag-policy). MUST be a release that published agenta-web-mobile too: that image starts at v0.111.0, so an older app_tag leaves web-mobile unable to pull."
     },
     "gateway_tag": {
-      "default": "content-f7fb9e4a81e9",
+      "default": "content-19357ba82883",
       "description": "Content-addressed tag for ghcr.io/agenta-ai/agenta-preview-gateway, built by workflow 42 from hosting/railway/oss/images/gateway. When the wrapper source changes, regenerate with images/compute-tag.sh (see template/README.md). Never 'latest', never a pr-* tag."
     },
     "redis_tag": {
