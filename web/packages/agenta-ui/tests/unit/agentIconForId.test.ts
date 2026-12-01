@@ -10,8 +10,13 @@ import {
 const ids = Array.from({length: 200}, (_, i) => `01a2321${i.toString(16).padStart(3, "0")}-7aeb`)
 
 describe("agentIconForId", () => {
-    it("gives the same id the same look every time", () => {
-        expect(agentIconForId("01a23211-7aeb-7053")).toEqual(agentIconForId("01a23211-7aeb-7053"))
+    // Pinned: a changed hash or a reordered list would give every existing agent a new look.
+    it.each([
+        ["01a23234-0c21-7330-a61b-546f37637e39", {icon: "rocket", color: "#1668DC"}],
+        ["01a23211-7aeb-7053-b01c-00e12cbce6c9", {icon: "envelope-open", color: "#389E0D"}],
+        ["agent", {icon: "database", color: "#113955"}],
+    ])("keeps %s on the same look", (id, look) => {
+        expect(agentIconForId(id)).toEqual(look)
     })
 
     it("picks only offered glyphs and swatches", () => {
