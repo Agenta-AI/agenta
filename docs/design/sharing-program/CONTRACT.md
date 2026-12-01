@@ -1,10 +1,10 @@
 # Sharing program: normative contract
 
-Status: partly implemented. Section 14 marks what shipped. Version 6 (2026-11-02): follows what shipped for M7 (the accounts package, v0.128.0), `small-team-roles` (v0.128.1), M10 (v0.127.2) and needs setup (v0.128.0). Version 5 (2026-10-28): adds the owner decisions of 2026-10-28 for M7 in sections 4 and 14. Version 4 (2026-10-26): adds the owner decisions of 2026-10-26 in sections 4 and 15. Version 3 (2026-10-22) followed three Codex reviews.
+Status: partly implemented. Section 14 marks what shipped. Version 7 (2026-12-01): M6a moves to its own change `service-identity`; a personal API key acts fully as its user and owns what it creates (owner decision 1, 2026-12-01); service keys act as a service account; installations and stored `api_key` references stay; no `source` field (sections 3, 4, 6, 7, 14). Version 6 (2026-11-02): follows what shipped for M7 (the accounts package, v0.128.0), `small-team-roles` (v0.128.1), M10 (v0.127.2) and needs setup (v0.128.0). Version 5 (2026-10-28): adds the owner decisions of 2026-10-28 for M7 in sections 4 and 14. Version 4 (2026-10-26): adds the owner decisions of 2026-10-26 in sections 4 and 15. Version 3 (2026-10-22) followed three Codex reviews.
 
 This file is the single source for the names, rules and ownership boundaries that the OpenSpec changes share. A change specifies only its own additions and points here for everything else. When a change and this file disagree, this file wins, and the change must be fixed.
 
-Changes: M1 `project-membership-resolver`, M2 `run-principal`, M3 `agent-session-sharing`, M4 `remove-workspaces-org-storage`, M5 `organization-credentials`, M6 `personal-project-and-doors`, M9 `session-trace-privacy` (M9a only; M9b is replaced by `small-team-roles`), `small-team-roles`, M7 `personal-credentials-bindings` (shipped), M8 `agent-use-grants` (deferred design note only), M10 `channel-limits` (shipped), and `agent-needs-setup` (cross-cutting, no milestone number, shipped).
+Changes: M1 `project-membership-resolver`, M2 `run-principal`, M3 `agent-session-sharing`, M4 `remove-workspaces-org-storage`, M5 `organization-credentials`, M6 `personal-project-and-doors` (M6b to M6d), M6a `service-identity`, M9 `session-trace-privacy` (M9a only; M9b is replaced by `small-team-roles`), `small-team-roles`, M7 `personal-credentials-bindings` (shipped), M8 `agent-use-grants` (deferred design note only), M10 `channel-limits` (shipped), and `agent-needs-setup` (cross-cutting, no milestone number, shipped).
 
 ## 1. Tenancy
 
@@ -26,14 +26,14 @@ Changes: M1 `project-membership-resolver`, M2 `run-principal`, M3 `agent-session
 
 ```text
 PrincipalRef(kind, id)
-  kind: human | api_key | installation          # M6 adds service_account and retires api_key, installation
+  kind: human | api_key | installation          # M6a adds service_account; api_key becomes read-only (stored references only); installation stays
   installation.id = one agent binding in one channel connection
+  service_account.id = one service account (service_accounts.id)
 
 RunAuthority(principal, organization_id, project_id, restrictions, linked_user_id: UUID | None)
   # linked_user_id: for an installation turn, the linked Slack user whose role is used (else the binding creator's role)
   restrictions: RunRestrictions(agent: AgentRef | None)   # M2 never sets it; decide refuses any non-null value, so a later writer cannot fail open on M2 pods
-  # M6 adds: source: AuthSourceRef(api_key | installation, id)  (liveness only, never grants)
-  #          restrictions.doors                                 (door delegation limits)
+  # M6d adds: restrictions.doors (door delegation limits). M6a adds no source field: the key id stays in RunContext.origin_id
 
 RunContext(run_id: str | None, parent_run_id: str | None, origin, origin_id: str | None)
   origin: web | api | installation | schedule | subscription | evaluation | child
@@ -46,8 +46,9 @@ RunContext(run_id: str | None, parent_run_id: str | None, origin, origin_id: str
 - Schedules, subscriptions and child runs are origins, not principals. A child run inherits its parent's principal and restrictions.
 - A turn stores: `sender` (the human who sent it, or the external channel sender as attribution only), the principal, and the RunContext. A session stores ownership and access only. It has no acting principal.
 - On approval resume, the turn keeps its original sender and authority. The approver is recorded separately as `approved_by = RunApproval(principal, user_id, external_key)`, which names the approving principal kind.
-- Every token mint and every execution boundary takes the trusted RunAuthority: `_prepare_invoke`, `inspect_workflow`, evaluation dispatch, gateway and MCP credentials, child invocation, queued inputs and commands, approval resume, schedule and subscription dispatch. New work never falls back to `human(user_id)`. M2 ships in one deploy (owner decision, 2026-10-22): schedules, subscriptions and evaluation runs get their principal from a backfill in a second revision of the same release (schema expansion first, then the batched backfill); queued inputs, commands and parked approvals without stored authority are cancelled with a clear error; run tokens minted before the deploy are refused, and the run is retried. The migration backfill is the only place that builds `human(created_by_id)`, and only for rows that exist at migration time. After the deploy, a trigger without a principal is paused (`missing_principal`) and an evaluation run without one fails.
+- Every token mint and every execution boundary takes the trusted RunAuthority: `_prepare_invoke`, `inspect_workflow`, evaluation dispatch, gateway and MCP credentials, child invocation, queued inputs and commands, approval resume, schedule and subscription dispatch. New work never falls back to `human(user_id)`. M2 ships in one deploy (owner decision, 2026-10-22): schedules, subscriptions and evaluation runs get their principal from a backfill in a second revision of the same release (schema expansion first, then the batched backfill); queued inputs, commands and parked approvals without stored authority are cancelled with a clear error; run tokens minted before the deploy are refused, and the run is retried. The migration backfill is the only place that builds `human(created_by_id)` from a stored row, and only for rows that exist at migration time. (M6a: a personal key request builds `human` from its key's `created_by_id` at authentication, because the key is the user.) After the deploy, a trigger without a principal is paused (`missing_principal`) and an evaluation run without one fails.
 - The request carries `request.state.principal`, `request.state.authority` and `request.state.credential_kind` (`RequestCredentialKind`: `bearer_session | api_key | run_credential`) next to `user_id`. `check_action_access` keeps its signature and reads the principal from the request. Handlers that use `user_id` do not change. `check_action_access` uses the request's principal only. With no request access, or with a `user_uid` that is not the request's acting user, it fails. A check about another human calls `AccessService.check_human` explicitly.
+- API keys (M6a, `service-identity`). A personal key request has the principal `(human, user_id)`, the user as sender, `credential_kind = api_key`, origin `api` and the key id as `origin_id`: it acts fully as its user in the key's project. A service key request has the principal `(service_account, id)`, no sender, and `user_id` holds the account id. A service account is a member of its own project only, with its stored role and no shortcut. A stored `(api_key, K)` reference written before M6a resolves through key K: its service account, or its creator. New work never stores `api_key`.
 
 ## 4. Installation execution (M2, used by M3)
 
@@ -57,7 +58,7 @@ Owner decision (2026-10-22): keep today's Slack and Telegram behavior in this pr
 - M2 keeps today's authority for channel turns: the linked user's own role when the Slack user is linked, else the binding creator's role. No installation restrictions are enforced.
 - This is not a one-way door. Because the principal and the sender are stored on every turn, a later change can add restrictions (an operation list, bound-agent-only, no child agents) or move linked users to delegated credentials without a data migration.
 - Known risk, unchanged from today: a channel user acts with the binding creator's capabilities when not linked.
-- M6 keeps this authority. When the installation principal becomes the connection's service account (M6a), the role still comes from the linked user or the binding creator; the service account's stored role grants nothing to installation turns.
+- M6 keeps this authority and the `installation` principal. M6a (`service-identity`) does not give channel connections a service account; that stays a possible later step, and it would keep this authority.
 
 Owner decisions (2026-10-26) about channels:
 
@@ -95,7 +96,7 @@ AccessService.decide(*, authority: RunAuthority | None, principal: PrincipalRef,
 - Organization-scoped decisions are NOT in M2. M5 adds them with their own policy that EE no-RBAC shortcuts cannot bypass.
 - Caching: no cache stores a decision. `decide` runs on every call. Membership is cached per (user, project), including its absence, and invalidated by every M1 membership mutation, so decisions stay fast and fresh; the principal record is cached for `AGENTA_CACHE_TTL` and invalidated on key deletion, binding and connection changes, and user deletion. The exchange mints a run credential only after `decide` allows. Credential exchanges that perform no permission check still check principal eligibility (steps 1 and 2). Revocation takes effect at the next decision. A change can take up to `AGENTA_CACHE_TTL` (300 s) in three known cases: Redis invalidation fails; a read that started before the mutation committed refills the old entry after the invalidation; and the ApiKey middleware state on routes that check no permission. Run tokens live 15 minutes, gateway and mount credentials 12 hours, and live streams recheck every 60 seconds.
 - Durable executable work (schedules, subscriptions, evaluation runs) gets one edit rule in M7 (as shipped in v0.128.0, #7919): every save through an edit route writes the caller as the executing principal, so the work runs as whoever saved it last. Pause, resume, archive, delete and worker writes keep the stored principal. A channel installation may not edit a trigger (`edit_from_channel_not_allowed`). A rerun or a copy is new work whose principal is the person who starts it.
-- Organization-scoped decisions (M5) accept only a browser-session human with no run envelope. Every API key, including M6 personal keys, and every run credential is refused.
+- Organization-scoped decisions (M5) accept only a browser-session human with no run envelope. Every API key, personal or service, and every run credential is refused, whatever its principal.
 - List scopes derive owner and grant eligibility from the principal, never from a creator id. List and direct reads must agree for every principal kind.
 
 ## 7. Resource ownership (M3)
@@ -104,9 +105,9 @@ M3 design, as built: [interfaces](interfaces/m3/interfaces.md), [technical desig
 
 - One rule, applied in this order:
   1. A web or API run turn with a human sender: the sender owns what the turn creates. Channel turns (origin `installation`) never give the sender an owner role, even with a linked sender: a channel session follows its agent (below).
-  2. A browser-session request by a human: that human owns what it creates.
-  3. A schedule run whose principal is a human: that human owns what it creates.
-  4. Anything else (any API key, including M6 personal keys, an installation, any subscription, a child run, an evaluation run): the resource is project-visible and has no owner.
+  2. A browser-session request by a human, or a request with that human's personal API key (M6a: principal `human`, the user as sender): that human owns what it creates.
+  3. A schedule run whose principal is a human: that human owns what it creates. This includes a schedule made with a personal key.
+  4. Anything else (a service key, a stored `api_key` reference, an installation, any subscription, a child run, an evaluation run): the resource is project-visible and has no owner.
 - This applies to direct requests and to runs, including agents created by tool calls.
 - Every point where a run starts or resumes (a heartbeat without verified continuity, queued dispatch, approval resume, trigger dispatch, channel turn, child invocation) checks the existing session and the execution target of the current turn through `decide`. The target is the revision that the turn runs, resolved at that point; a session's stored references and a trigger's stored `artifact_id` are never authorization targets. A reference that resolves to nothing is denied. A run with no agent reference checks only the session. Every heartbeat is authorized before it writes or answers; only a running steady beat of the admitted run (same turn id as the row, same principal as the Redis admission record of that turn) skips the check, with no Postgres read and no access decision. When the admission record cannot be read, the beat gets the full check.
 - Agent and session policy reads are cached per item for `AGENTA_CACHE_TTL` and invalidated after every sharing write, so a warm decision reads no Postgres row. A human's session grants are cached per (project, user) for `AGENTA_CACHE_TTL` (`sharing_user_grants`, also when empty) and invalidated for every user whose grant a sharing write or a session delete changed, so a warm session list reads no grant row. Like the membership cache, a read that races a write can refill the old entry for at most `AGENTA_CACHE_TTL`.
@@ -181,7 +182,7 @@ Two kinds of dependency. An implementation dependency means the code of one piec
 | M4a | Stored mount prefix, read everywhere; project layout kept |
 | M4b | Workspaces out of the data model, meter re-key (EE); the M4b mount step: organization-keyed paths for new mounts, drop the fill trigger |
 | M5 | Organization credentials |
-| M6a | Service accounts, personal and service API keys |
+| M6a | Service accounts, personal and service API keys (`service-identity`) |
 | M6b | Personal projects and the personal agent, new agents start personal |
 | M6c | Sharing by move |
 | M6d | Doors (find agents, read files, run an agent) |
@@ -227,7 +228,7 @@ Two kinds of dependency. An implementation dependency means the code of one piec
 | M6a | M2 |
 | M6b | M3 and M5 (a personal project needs organization keys to be usable) |
 | M6c | the M4b mount step and M6b |
-| M6d | M6a (doors refuse keys and installations only once those are service accounts) and M6b; the run-an-agent door also needs `small-team-roles` |
+| M6d | M6b; the run-an-agent door also needs `small-team-roles`. Doors admit only origin `web`, so they refuse keys and installations without M6a |
 | M9a | nothing |
 | M9b | replaced by `small-team-roles` |
 | small-team-roles | M9a (reduced PR #7881, so chat reads no trace) |
