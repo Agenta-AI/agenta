@@ -242,7 +242,7 @@ Without `session_id`, the query lists only drives that belong to no session. To 
 
 Each drive has two fields that only this query sets:
 
-- `access` is who can open the drive: `visibility` is `"project"` for a shared drive, or `"private"` with the `owner_user_id` of its owner.
+- `access` is who can open the drive: `visibility` is `"project"` for a shared drive, or `"private"` with the `owner_user_id` of its owner. It is not the `access` in the agent's `drives` list, which sets what that agent can do with the drive.
 - `used_by` lists the agents that use the drive: their latest revision lists it in `drives`, or it is their own drive and their configuration has no `drives`. It lists only the agents you can see, and it is empty when no such agent uses the drive.
 
 ### Several agents on one drive
