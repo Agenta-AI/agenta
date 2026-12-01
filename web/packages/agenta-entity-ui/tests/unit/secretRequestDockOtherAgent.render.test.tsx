@@ -62,6 +62,12 @@ vi.mock("@agenta/entities/secret", () => ({
 vi.mock("@agenta/entities/workflow", () => ({
     commitAgentCredentialsAtom: {},
     retrievedWorkflowRevisionFamilyKey: (refs: unknown) => JSON.stringify(refs),
+    retrievedWorkflowRevisionQueryKey: (projectId: string, key: string) => [
+        "workflows",
+        "retrieved-revision",
+        projectId,
+        key,
+    ],
     retrievedWorkflowRevisionQueryAtomFamily: (key: string) => {
         state.revisionKey = key
         return {read: () => state.target}

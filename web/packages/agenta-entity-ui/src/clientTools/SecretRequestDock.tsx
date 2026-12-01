@@ -12,6 +12,7 @@ import {
     commitAgentCredentialsAtom,
     retrievedWorkflowRevisionFamilyKey,
     retrievedWorkflowRevisionQueryAtomFamily,
+    retrievedWorkflowRevisionQueryKey,
     workflowMolecule,
 } from "@agenta/entities/workflow"
 import {richText, useT} from "@agenta/i18n"
@@ -200,7 +201,7 @@ const OtherAgentSecretDock = ({
             // The agent's latest version moved. The next request for it must bind on the new
             // version at once, or its commit conflicts with this one.
             onAdoptRevision={(next) => {
-                const queryKey = ["workflows", "retrieved-revision", projectId, key]
+                const queryKey = retrievedWorkflowRevisionQueryKey(projectId, key)
                 queryClient.setQueryData(queryKey, (old: typeof revision.data) =>
                     old ? {...old, id: next} : old,
                 )
@@ -269,7 +270,7 @@ const SecretRequestCard = ({
         | undefined
     const bindings = agent?.sandbox?.credentials ?? []
     const request = parseSecretRequest(meta.input)
-    const label = artifactName || t("entityUi.clientTools.thisAgent")
+    const label = artifactName || request?.agent || t("entityUi.clientTools.thisAgent")
 
     // The vault query never refetches itself; `refetchVault` changes identity, so it is not a dep.
     useEffect(() => {

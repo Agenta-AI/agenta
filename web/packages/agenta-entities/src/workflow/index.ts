@@ -99,6 +99,7 @@ export {
 export {
     retrievedWorkflowRevisionQueryAtomFamily,
     retrievedWorkflowRevisionFamilyKey,
+    retrievedWorkflowRevisionQueryKey,
 } from "./state/retrievedRevision"
 export {
     BUILDER_AGENT_SLUG,
