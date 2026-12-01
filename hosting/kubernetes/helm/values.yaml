@@ -132,9 +132,10 @@ llmGateway:
 # MCP server, a custom model provider or a custom workflow URL. True here, as
 # in the compose self-host template, so a custom provider such as Ollama or
 # an MCP server on a private network works. True lifts the https requirement
-# and the address check for every gateway target, at save time and at call
-# time. Workflow URLs under AGENTA_SERVICES_URL are your own services and are
-# not affected. On a deployment where people you do not trust can create MCP
+# and the address check for every gateway target at call time, and for an MCP
+# server URL at save time. The connection test of a custom provider in Settings
+# follows agenta.insecureEgressAllowed instead. Workflow URLs under
+# AGENTA_SERVICES_URL are your own services and are not affected. On a deployment where people you do not trust can create MCP
 # connections or custom providers, set it to false and name the one server
 # you want reachable in mcpGateway.hostAllowlist instead.
 gatewayEgress:
