@@ -12,10 +12,9 @@ import {atom, useAtomValue, useSetAtom, useStore} from "jotai"
 import Router from "next/router"
 
 import {useAgentRow} from "../agent-layout/useAgentRow"
-import {agentPageHref} from "../agent-sidebar/agentPages"
 import {agentEntryHref} from "../agents/agentEntry"
 import {agentHandoffPath} from "../agents/agentHandoff"
-import {NextStepsContext, type NextStepsActions} from "../builder-page/nextSteps"
+import {NextStepsContext, nextStepPageHref, type NextStepsActions} from "../builder-page/nextSteps"
 import {useBuilderTestSessions} from "../builder-page/useBuilderTestSessions"
 import {BuilderChatContext} from "../chat/builderChat"
 import {ConversationRoleContext} from "../chat/conversationRole"
@@ -215,16 +214,7 @@ export const BuilderChat = ({
             openAgentInNewTab: (agent) => openInNewTab(agentEntryHref(base, agent.id)),
             openStep: (agent, kind) => {
                 keepChatBesideAgent({...chat, agentId: agent.id})
-                void Router.push(
-                    kind === "connect_channel"
-                        ? agentPageHref(base, agent.id, "channels")
-                        : agentPageHref(
-                              base,
-                              agent.id,
-                              "configuration",
-                              kind === "share_access" ? "access" : "agent",
-                          ),
-                )
+                void Router.push(nextStepPageHref(base, agent.id, kind))
             },
         }
     }, [builderSessionId, projectId, store, userId, workspaceId])

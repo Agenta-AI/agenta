@@ -1,3 +1,4 @@
+import {sessionFilesPaneOpenAtomFamily} from "@agenta/entity-ui/drive"
 import type {useStore} from "jotai"
 import Router from "next/router"
 
@@ -30,6 +31,8 @@ export const keepChatBesideAgent = ({
     chatId,
 }: ChatBesideAgent) => {
     store.set(agentPanelStateAtomFamily(panelStateKey(userId, projectId)), {content: "builder"})
+    // An open Files pane of the agent would take the panel's place (`AgentLayoutBody`).
+    store.set(sessionFilesPaneOpenAtomFamily(agentId), false)
     setLastShownChat(userId, projectId, agentId, chatId)
     rememberBuilderChat(userId, projectId, agentId, chatId)
 }

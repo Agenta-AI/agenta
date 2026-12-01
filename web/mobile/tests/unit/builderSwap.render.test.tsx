@@ -4,6 +4,7 @@
  * the same chat before it navigates to a new empty session of the agent; the carets show their
  * items, only on an agent tab in the pane and on every Builder panel.
  */
+import {sessionFilesPaneOpenAtomFamily} from "@agenta/entity-ui/drive"
 import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
 import {createStore} from "jotai"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
@@ -67,6 +68,7 @@ const chat = {userId: "u1", projectId: "p1", agentId: "agent-1", chatId: "chat-1
 describe("swapToAgent", () => {
     it("opens the panel on the chat, links it, then opens a new session of the agent", async () => {
         const store = createStore()
+        store.set(sessionFilesPaneOpenAtomFamily("agent-1"), true)
         await swapToAgent({store, workspaceId: "w1", ...chat})
         expect(store.get(agentPanelStateAtomFamily(panelStateKey("u1", "p1"))).content).toBe(
             "builder",
@@ -76,6 +78,8 @@ describe("swapToAgent", () => {
             builderSessionId: "chat-1",
         })
         expect(readBuilderChats("u1", "p1", "agent-1")).toEqual(["chat-1"])
+        // An open Files pane of the agent would hide the Builder panel.
+        expect(store.get(sessionFilesPaneOpenAtomFamily("agent-1"))).toBe(false)
         await waitFor(() => expect(pushed.paths).toHaveLength(1))
         expect(pushed.paths[0]).toMatch(/^\/w\/w1\/p\/p1\/sessions\/[^/?]+\?agent=agent-1$/)
     })

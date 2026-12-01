@@ -5,6 +5,8 @@ import {canonicalClientToolName} from "@agenta/shared/clientTools"
 import {tryParseJson} from "@agenta/shared/utils"
 import type {ToolUIPart} from "ai"
 
+import {agentPageHref} from "../agent-sidebar/agentPages"
+
 import type {AgentRef} from "./paneAgent"
 
 /** The step kinds the builder may suggest (`suggest_next_steps`); others are ignored. */
@@ -73,6 +75,14 @@ export const NEXT_STEP_PANE_TABS = {
     share_access: "access",
     connect_app: "agent",
 } as const satisfies Record<NextStepKind, string>
+
+/** The agent page a step opens from the Builder panel: the page of the step's pane tab. */
+export const nextStepPageHref = (base: string, agentId: string, kind: NextStepKind) => {
+    const tab = NEXT_STEP_PANE_TABS[kind]
+    return tab === "channels"
+        ? agentPageHref(base, agentId, "channels")
+        : agentPageHref(base, agentId, "configuration", tab)
+}
 
 /** A request to show one pane tab of an agent tab, passed like the session request. */
 export interface PaneTabRequest {

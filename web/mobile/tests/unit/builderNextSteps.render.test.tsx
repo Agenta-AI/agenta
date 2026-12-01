@@ -9,6 +9,7 @@ import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {
     NextStepsContext,
+    nextStepPageHref,
     readNextSteps,
     type NextStepsActions,
 } from "../../src/features/builder-page/nextSteps"
@@ -140,5 +141,20 @@ describe("NextStepsBlock", () => {
     it("shows nothing for a refused call", () => {
         renderBlock([call({error: {code: "agent_not_allowed"}})], actions())
         expect(screen.queryByTestId("next-steps")).toBeNull()
+    })
+})
+
+describe("nextStepPageHref", () => {
+    it("opens the agent page of each step from the Builder panel", () => {
+        const base = "/w/w1/p/p1"
+        expect(nextStepPageHref(base, "a1", "connect_channel")).toBe(
+            "/w/w1/p/p1/agents/a1?view=channels",
+        )
+        expect(nextStepPageHref(base, "a1", "share_access")).toBe(
+            "/w/w1/p/p1/agents/a1?view=configuration&tab=access",
+        )
+        expect(nextStepPageHref(base, "a1", "connect_app")).toBe(
+            "/w/w1/p/p1/agents/a1?view=configuration&tab=agent",
+        )
     })
 })
