@@ -31,6 +31,7 @@ from oss.src.core.gateways.llms.providers.passthrough.adapter import (
 )
 from oss.src.core.gateways.llms.types import (
     LLMUpstreamError,
+    LLMUpstreamUnreachableError,
     LLMUpstreamTimeoutError,
 )
 from oss.src.core.gateways.policy.dtos import (
@@ -368,6 +369,106 @@ async def test_connection_failure_raises_llm_upstream_error_never_something_else
             body=_body(),
             headers={},
         )
+
+
+_PROVIDER_UNREACHABLE = (
+    "The Agenta API cannot reach upstream.example. "
+    "Give the API container outbound access to the model provider."
+)
+
+
+@pytest.mark.asyncio
+async def test_a_refused_connection_names_the_provider_host():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection refused", request=request)
+
+    adapter = _adapter(handler)
+
+    with pytest.raises(LLMUpstreamUnreachableError) as excinfo:
+        await adapter.relay_chat_completion(
+            route=_route(), secret=None, context=_context(), body=_body(), headers={}
+        )
+
+    assert excinfo.value.message == _PROVIDER_UNREACHABLE
+
+
+@pytest.mark.asyncio
+async def test_a_provider_host_that_does_not_resolve_names_the_host(monkeypatch):
+    import socket
+
+    def _nxdomain(*_args, **_kwargs):
+        raise socket.gaierror("Name or service not known")
+
+    monkeypatch.setattr("oss.src.core.webhooks.utils.socket.getaddrinfo", _nxdomain)
+
+    adapter = _adapter(lambda request: httpx.Response(200, json={}))
+
+    with pytest.raises(LLMUpstreamUnreachableError) as excinfo:
+        await adapter.relay_chat_completion(
+            route=_route(), secret=None, context=_context(), body=_body(), headers={}
+        )
+
+    assert excinfo.value.message == _PROVIDER_UNREACHABLE
+
+
+@pytest.mark.asyncio
+async def test_a_tls_failure_keeps_the_generic_text():
+    """The network works; naming it would send the operator the wrong way."""
+    import ssl
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        try:
+            raise ssl.SSLCertVerificationError("self-signed certificate")
+        except ssl.SSLError as tls:
+            raise httpx.ConnectError("tls failed", request=request) from tls
+
+    with pytest.raises(LLMUpstreamError) as excinfo:
+        await _adapter(handler).relay_chat_completion(
+            route=_route(), secret=None, context=_context(), body=_body(), headers={}
+        )
+
+    assert not isinstance(excinfo.value, LLMUpstreamUnreachableError)
+    assert excinfo.value.detail == "The upstream could not be reached."
+
+
+@pytest.mark.asyncio
+async def test_a_built_in_model_keeps_the_generic_text():
+    """A person on the platform's own models cannot change the API's network."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection refused", request=request)
+
+    route = _route().model_copy(update={"provider_key": "agenta"})
+    with pytest.raises(LLMUpstreamError) as excinfo:
+        await _adapter(handler).relay_chat_completion(
+            route=route, secret=None, context=_context(), body=_body(), headers={}
+        )
+
+    assert not isinstance(excinfo.value, LLMUpstreamUnreachableError)
+
+
+@pytest.mark.asyncio
+async def test_a_blocked_address_and_a_proxy_refusal_keep_their_own_texts(
+    resolves_to,
+):
+    resolves_to("10.0.0.7")
+    adapter = _adapter(lambda request: httpx.Response(200, json={}))
+    with pytest.raises(LLMUpstreamError) as blocked:
+        await adapter.relay_chat_completion(
+            route=_route(), secret=None, context=_context(), body=_body(), headers={}
+        )
+    assert (blocked.value.detail or "").startswith("blocked target:")
+
+    resolves_to("93.184.216.34")
+
+    def proxy_refused(request: httpx.Request) -> httpx.Response:
+        raise httpx.ProxyError("proxy said no", request=request)
+
+    with pytest.raises(LLMUpstreamError) as proxied:
+        await _adapter(proxy_refused).relay_chat_completion(
+            route=_route(), secret=None, context=_context(), body=_body(), headers={}
+        )
+    assert proxied.value.detail == "The proxy refused the connection to the upstream."
 
 
 @pytest.mark.asyncio

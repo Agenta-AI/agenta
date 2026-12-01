@@ -3,6 +3,7 @@ import {
     agentRequirementsQueryAtomFamily,
     canFixRequirement,
     modelRequirement,
+    requirementFixMessage,
 } from "@agenta/entities/workflow"
 import {useAtomValue} from "jotai"
 
@@ -15,6 +16,8 @@ export interface AgentModelSetup {
     answered: boolean
     /** The viewer can edit the agent or sign in again. */
     canFix: boolean
+    /** The server's exact fix, shown in place of the general sentence when there is one. */
+    message?: string
 }
 
 /** The model-item part of the server's needs-setup check for one saved revision. */
@@ -27,5 +30,6 @@ export const useAgentModelSetup = (revisionId: string | null | undefined): Agent
         loading: query.isLoading,
         answered: requirements !== null && requirements !== undefined,
         canFix: canFixRequirement(requirement),
+        message: requirementFixMessage(requirement),
     }
 }
