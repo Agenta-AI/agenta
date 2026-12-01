@@ -82,6 +82,19 @@ RUNNER_KEYS = (
     "compat",
 )
 
+# Prices the catalog keeps at a reviewed value instead of the upstream one, keyed by catalog id.
+# `cost` replaces the base rates of Pi's entry; any long-prompt tiers stay Pi's. Remove an entry
+# once the upstream price is right again.
+HELD_PRICES: Dict[str, Dict[str, Any]] = {
+    "openrouter/moonshotai/kimi-k3.1-pro": {
+        "cost": {"input": 2, "output": 10, "cacheRead": 0.2, "cacheWrite": 0},
+        "reason": (
+            "pi-ai 1.7.0 lists input at $0.2403 per million tokens, below its own cache-read "
+            "price of $0.2; held at the pi-ai 1.5.2 price until the upstream value is checked."
+        ),
+    },
+}
+
 PRICE_FIELDS = (
     ("input", "input_per_mtok"),
     ("output", "output_per_mtok"),
@@ -149,6 +162,14 @@ def pricing(cost: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     }
     out["currency"] = "USD"
     return out
+
+
+def with_held_price(pi_provider: str, entry: Dict[str, Any]) -> Dict[str, Any]:
+    """Pi's entry with its base rates replaced by a held price, when one is listed."""
+    held = HELD_PRICES.get(f"{PROVIDER_MAP[pi_provider]}/{entry['id']}")
+    if held is None:
+        return entry
+    return {**entry, "cost": {**(entry.get("cost") or {}), **held["cost"]}}
 
 
 def sdk_entry(agenta_provider: str, entry: Dict[str, Any]) -> Dict[str, Any]:
@@ -267,7 +288,11 @@ def main() -> int:
 
     source, archive = download_package(args.pi_ai_version)
     manifest = read_member(archive, "dist/providers/data/.manifest.json")
-    entries = chat_entries(archive)
+    upstream = chat_entries(archive)
+    entries = {
+        pi_provider: [with_held_price(pi_provider, entry) for entry in provider_entries]
+        for pi_provider, provider_entries in upstream.items()
+    }
 
     generator = {
         "generated_by": ".agents/skills/sync-model-catalog/generate_pi_catalog.py",
@@ -325,9 +350,23 @@ def main() -> int:
         installed_version = installed_pi_ai_version()
         _, installed_archive = download_package(installed_version)
         overlay = read_json(CURATED_FILE).get("overlay", {})
+        upstream_costs = {
+            f"{PROVIDER_MAP[pi_provider]}/{entry['id']}": entry.get("cost")
+            for pi_provider, provider_entries in upstream.items()
+            for entry in provider_entries
+        }
         summary = {
             "pi_ai_version": source["version"],
             "written": not unchanged,
+            "held_prices": [
+                {
+                    "id": model_id,
+                    "held": held["cost"],
+                    "upstream": upstream_costs.get(model_id),
+                    "reason": held["reason"],
+                }
+                for model_id, held in HELD_PRICES.items()
+            ],
             **changes(
                 old_sdk.get("models", []),
                 sdk_models,

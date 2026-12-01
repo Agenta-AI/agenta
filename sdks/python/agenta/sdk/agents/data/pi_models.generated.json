@@ -7121,8 +7121,8 @@
       "source": "pi_generated",
       "name": "MoonshotAI: Kimi K3.1 Pro",
       "pricing": {
-        "input_per_mtok": 0.2403,
-        "output_per_mtok": 8.4023,
+        "input_per_mtok": 2,
+        "output_per_mtok": 10,
         "cache_read_per_mtok": 0.2,
         "cache_write_per_mtok": 0,
         "currency": "USD"

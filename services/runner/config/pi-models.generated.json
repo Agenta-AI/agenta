@@ -12295,8 +12295,8 @@
             "image"
           ],
           "cost": {
-            "input": 0.2403,
-            "output": 8.4023,
+            "input": 2,
+            "output": 10,
             "cacheRead": 0.2,
             "cacheWrite": 0
           },

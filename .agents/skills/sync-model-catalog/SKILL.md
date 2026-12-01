@@ -103,6 +103,10 @@ After a run:
 - Run the runner unit tests. One test compares the runner file with the SDK file; another loads
   each entry the runner would register into the installed Pi's own `models.json` reader.
 
+`HELD_PRICES` in the generator keeps a model at a reviewed price when the upstream value is wrong,
+with the reason. Check each held entry on every run, and remove it once the upstream price is
+right. `test_generate_pi_catalog.py` beside the generator checks that a held price survives.
+
 There is no hand path for a model that is not in Pi's npm release. Wait for the Pi release that
 lists it.
 
