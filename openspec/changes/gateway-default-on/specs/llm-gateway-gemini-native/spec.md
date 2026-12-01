@@ -44,9 +44,9 @@ The gateway SHALL serve `POST /gateways/llms/standard/{provider}/v1beta/models/{
 On a gateway run with a Gemini key, the runner SHALL point Pi's own `google` provider at the gateway route with the existing provider override, so Pi uses its catalog facts for the model.
 
 #### Scenario: Thinking and images
-- **WHEN** a Pi agent with a thinking level and an image attachment runs on `gemini-2.5-flash` through the gateway
+- **WHEN** a Pi agent with a thinking level and an image attachment runs on `gemini-3.8-flash` through the gateway
 - **THEN** the request Pi sends SHALL carry the thinking configuration and the image part
-- **AND** the gateway SHALL relay both to Google unchanged except the thinking level normalization the native route already applies
+- **AND** the gateway SHALL relay both to Google unchanged
 
 #### Scenario: Model newer than Pi
 - **WHEN** the agent names a Gemini model that the installed Pi does not know
