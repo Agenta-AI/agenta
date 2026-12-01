@@ -520,7 +520,36 @@ def test_run_case_reports_the_error_of_a_failed_run(monkeypatch):
         '{"type": "data-agent-error", "data": {"code": "agent_run_failed", '
         '"errorText": "Agent run failed: boom"}}'
     )
-    stub_run(monkeypatch, journey(False, "s1", errors=[error]), journey(True, "s2"))
+    stub_run(
+        monkeypatch,
+        journey(False, "s1", errors=[error]),
+        journey(True, "s2"),
+        [span_for("s2", **GOOD)],
+    )
     result = cmr.run_case(cmr.parse_case(CASE), CATALOG)
     assert result["status"] == "fail"
     assert result["reason"] == "Agent run failed: boom"
+    assert "no model span arrived for a run" not in result["notes"]
+
+
+def test_run_case_waits_for_no_span_when_both_runs_failed(monkeypatch):
+    stub_run(
+        monkeypatch,
+        journey(False, "s1", errors=["x"]),
+        journey(False, "s2", errors=["x"]),
+    )
+    monkeypatch.setattr(cmr, "SPAN_WAIT_SECONDS", 3600)
+    result = cmr.run_case(cmr.parse_case(CASE), CATALOG)
+    assert result["status"] == "fail"
+    assert result["checks"]["model_matches"] is None
+    assert result["duration_seconds"] < 60
+
+
+def test_one_marked_run_does_not_vouch_for_an_unmarked_one():
+    checks, _, status = judged(
+        "pi_core,gemini,gemini/gemini-4-neon,gateway",
+        chat_span(substituted=False, answered="gemini-4-neon", cost=0.01),
+        chat_span(answered="gemini-4-neon", cost=0.01),
+    )
+    assert checks["model_matches"] is False
+    assert status == "fail"

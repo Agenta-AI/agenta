@@ -229,7 +229,10 @@ def observe(spans: list[dict]) -> dict:
         "model_substituted": (
             True
             if any(v is True for v in substituted)
-            else (False if any(v is False for v in substituted) else None)
+            # Every span must say so; one run cannot vouch for another.
+            else (
+                False if substituted and all(v is False for v in substituted) else None
+            )
         ),
         "answered_models": sorted({m for m in answered if m}),
         "cost_usd": round(sum(c for c in costs if isinstance(c, (int, float))), 8),
@@ -254,7 +257,9 @@ def judge(
     }
 
     expected = expected_answered_model(case, entry)
-    if seen.get("sessions_without_spans"):
+    if not (checks["answered"] or checks["tool_call"]):
+        checks["model_matches"] = None
+    elif seen.get("sessions_without_spans"):
         checks["model_matches"] = False
         notes.append("no model span arrived for a run")
     elif seen["model_substituted"] is None:
@@ -318,14 +323,17 @@ def query_spans(session_id: str) -> list[dict]:
     return response.json().get("spans") or []
 
 
-def wait_for_chat_spans(session_ids: list[str]) -> tuple[list[dict], list[str]]:
-    """The sessions' spans, and the sessions with no model span yet. Spans land when the run
-    ends, and ingestion takes a few seconds."""
+def wait_for_chat_spans(
+    session_ids: list[str], required: list[str]
+) -> tuple[list[dict], list[str]]:
+    """The sessions' spans, and the required sessions with no model span yet. Spans land when
+    the run ends, and ingestion takes a few seconds. A run that failed before it called the
+    model has none, so only the runs that answered are required."""
     deadline = time.monotonic() + SPAN_WAIT_SECONDS
     while True:
         spans = [span for sid in session_ids for span in query_spans(sid)]
         have = {_attr(s, "ag", "session", "id") for s in chat_spans(spans)}
-        missing = [sid for sid in session_ids if sid not in have]
+        missing = [sid for sid in required if sid not in have]
         if not missing or time.monotonic() > deadline:
             return spans, missing
         time.sleep(5)
@@ -378,7 +386,9 @@ def run_case(case: dict, catalog: dict) -> dict:
         return done()
 
     try:
-        spans, missing_spans = wait_for_chat_spans(session_ids)
+        spans, missing_spans = wait_for_chat_spans(
+            session_ids, [j["session_id"] for j in journeys.values() if j.get("pass")]
+        )
     except httpx.HTTPError as error:
         result["status"] = "fail"
         result["reason"] = f"the span query failed: {type(error).__name__}: {error}"
