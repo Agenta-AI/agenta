@@ -86,6 +86,8 @@ vi.mock("@agenta/entities/workflow", async () => {
             isFetching: false,
             refetch: () => undefined,
         }),
+        // The builder's test session cards resolve their agent in the agent list.
+        agentWorkflowsListQueryStateAtom: atom({data: []}),
         // No workflow names an agent here: the agent list does.
         workflowMolecule: (() => {
             const none = atom(null)

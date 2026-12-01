@@ -135,10 +135,24 @@ describe("linkedAgentIdOf", () => {
 
 describe("builder layout storage", () => {
     it("keeps the width, the hidden state and full screen, and clamps the width", () => {
-        writeBuilderPaneLayout({width: 5000, hidden: true, fullScreen: false})
-        expect(readBuilderPaneLayout()).toEqual({width: 1100, hidden: true, fullScreen: false})
+        writeBuilderPaneLayout({width: 5000, hidden: true, fullScreen: false, following: true})
+        expect(readBuilderPaneLayout()).toEqual({
+            width: 1100,
+            hidden: true,
+            fullScreen: false,
+            following: true,
+        })
         window.localStorage.setItem(BUILDER_LAYOUT_KEY, "not json")
         expect(readBuilderPaneLayout()).toEqual(DEFAULT_BUILDER_PANE_LAYOUT)
+    })
+
+    it("follows the builder by default and keeps the switch off after a reload", () => {
+        expect(DEFAULT_BUILDER_PANE_LAYOUT.following).toBe(true)
+        // A layout stored before the switch existed follows.
+        window.localStorage.setItem(BUILDER_LAYOUT_KEY, JSON.stringify({width: 600}))
+        expect(readBuilderPaneLayout().following).toBe(true)
+        writeBuilderPaneLayout({...DEFAULT_BUILDER_PANE_LAYOUT, following: false})
+        expect(readBuilderPaneLayout().following).toBe(false)
     })
 })
 

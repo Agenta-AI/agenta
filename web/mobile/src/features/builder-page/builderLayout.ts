@@ -1,6 +1,6 @@
 /**
  * The layout of the builder page's pane, kept in this browser for every chat (design D16): the pane width,
- * whether the pane is hidden and whether it fills the page. A browser that refuses storage
+ * whether the pane is hidden, whether it fills the page and whether it follows the builder. A browser that refuses storage
  * keeps the layout for this visit only.
  */
 export const BUILDER_LAYOUT_KEY = "agenta:builder:layout"
@@ -10,6 +10,8 @@ export interface BuilderPaneLayout {
     width: number
     hidden: boolean
     fullScreen: boolean
+    /** The pane shows what the builder saves or tests ("Following the builder"). */
+    following: boolean
 }
 
 /** At 1440 px with the 236 px sidebar, the chat is 400 px wide beside the pane (B03). */
@@ -17,6 +19,7 @@ export const DEFAULT_BUILDER_PANE_LAYOUT: BuilderPaneLayout = {
     width: 804,
     hidden: false,
     fullScreen: false,
+    following: true,
 }
 export const PANE_MIN_WIDTH = 360
 export const PANE_MAX_WIDTH = 1100
@@ -33,6 +36,7 @@ export const readBuilderPaneLayout = (): BuilderPaneLayout => {
                     : DEFAULT_BUILDER_PANE_LAYOUT.width,
             hidden: value.hidden === true,
             fullScreen: value.fullScreen === true,
+            following: value.following !== false,
         }
     } catch {
         return DEFAULT_BUILDER_PANE_LAYOUT

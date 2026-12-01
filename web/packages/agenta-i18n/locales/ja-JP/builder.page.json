@@ -94,5 +94,22 @@
     "itemNotShown": "この項目はまだここに表示できません。",
     "changedByBuilder": "ビルダーが変更",
     "noChatsYet": "まだセッションはありません。「新しいセッション」で開始してください。",
-    "switchSession": "セッションを切り替え"
+    "switchSession": "セッションを切り替え",
+    "followingBuilder": "ビルダーをフォロー中",
+    "followBuilder": "ビルダーをフォロー",
+    "testRunning": "テストセッションを実行中",
+    "testCompleted": "テストセッションが完了しました",
+    "testFailed": "テストセッションが失敗しました",
+    "testCancelled": "テストセッションがキャンセルされました",
+    "testPaused": "テストセッションがあなたを待っています",
+    "testLost": "テストセッションが失われました",
+    "testSessionLine": "{{session}} · {{agent}}",
+    "testView": "表示",
+    "homeOpenInChat": "このチャットで開いている項目",
+    "homeNothingOpen": "まだ何も開いていません。このチャットでビルダーが作成または変更したエージェントがここに表示されます。",
+    "homeYourAgents": "あなたのエージェント",
+    "homeSearchAgents_other": "{{count}} 件のエージェントをすべて検索",
+    "homeThisChat": "このチャット",
+    "homeFilesLine": "このチャットのファイル",
+    "homeSettingsLine": "モデルプロバイダー"
 }
