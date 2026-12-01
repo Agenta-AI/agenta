@@ -1,0 +1,141 @@
+"""The cost check of the sync-model-catalog skill, on a stored models.dev v2 sample.
+
+The sample (read 2026-12-01) holds the `google-vertex` cost blocks of the rate card's
+models. Gemini 3.7 and 3.8 Flash carry a x2 multiplier from 2027-01-01.
+"""
+
+import importlib.util
+import json
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from ee.src.core.measurements import rate_card
+
+_SCRIPT = (
+    Path(__file__).resolve().parents[6]
+    / ".agents/skills/sync-model-catalog/check_rate_card.py"
+)
+_SAMPLE = json.loads(
+    (Path(__file__).parent / "models_dev_v2_sample.json").read_text(encoding="utf-8")
+)
+_FLASH = ("agenta", "google/gemini-3.8-flash")
+
+
+def _load_script():
+    spec = importlib.util.spec_from_file_location("check_rate_card", _SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+check_rate_card = _load_script()
+
+
+@pytest.fixture
+def flash_without_the_2027_row(monkeypatch):
+    monkeypatch.setitem(
+        rate_card.VENDOR_TOKEN_RATES, _FLASH, rate_card.VENDOR_TOKEN_RATES[_FLASH][:1]
+    )
+
+
+def test_the_vendor_price_applies_the_date_rule():
+    flash = _SAMPLE["google-vertex"]["models"]["gemini-3.8-flash"]
+
+    # $0.75 / $0.075 / $3.75 through 2026; x2 from 2027-01-01. No cache write price, so
+    # a write is priced as input.
+    assert check_rate_card.vendor_rates_on(
+        flash, date(2026, 12, 31)
+    ) == rate_card.TokenRates(
+        input_musd_per_million=750_000,
+        cache_read_musd_per_million=75_000,
+        cache_write_musd_per_million=750_000,
+        output_musd_per_million=3_750_000,
+    )
+    assert check_rate_card.vendor_rates_on(
+        flash, date(2027, 1, 1)
+    ) == rate_card.TokenRates(
+        input_musd_per_million=1_500_000,
+        cache_read_musd_per_million=150_000,
+        cache_write_musd_per_million=1_500_000,
+        output_musd_per_million=7_500_000,
+    )
+
+
+@pytest.mark.parametrize(
+    "today", [date(2026, 12, 1), date(2026, 12, 5), date(2027, 1, 5)]
+)
+def test_nothing_to_report_when_the_rate_card_has_the_vendor_rows(today):
+    assert check_rate_card.check(_SAMPLE, today) == []
+
+
+def test_a_known_increase_is_reported_from_its_date(flash_without_the_2027_row):
+    findings = check_rate_card.check(_SAMPLE, date(2026, 12, 5))
+
+    assert findings == [
+        {
+            "kind": "below_cost_soon",
+            "provider": "agenta",
+            "model": "google/gemini-3.8-flash",
+            "date": "2027-01-01",
+            "fields": {
+                "input_musd_per_million": {"vendor": 1_500_000, "billed": 787_500},
+                "cache_read_musd_per_million": {"vendor": 150_000, "billed": 78_750},
+                "cache_write_musd_per_million": {
+                    "vendor": 1_500_000,
+                    "billed": 787_500,
+                },
+                "output_musd_per_million": {"vendor": 7_500_000, "billed": 3_937_500},
+            },
+        },
+        {
+            "kind": "vendor_changed",
+            "provider": "agenta",
+            "model": "google/gemini-3.8-flash",
+            "date": "2027-01-01",
+            "fields": {
+                "input_musd_per_million": {"vendor": 1_500_000, "rate_card": 750_000},
+                "cache_read_musd_per_million": {
+                    "vendor": 150_000,
+                    "rate_card": 75_000,
+                },
+                "cache_write_musd_per_million": {
+                    "vendor": 1_500_000,
+                    "rate_card": 750_000,
+                },
+                "output_musd_per_million": {
+                    "vendor": 7_500_000,
+                    "rate_card": 3_750_000,
+                },
+            },
+        },
+    ]
+
+
+@pytest.mark.parametrize(
+    "today, kinds",
+    [
+        (date(2026, 12, 1), []),  # 2027-01-01 is 31 days ahead: outside the window
+        (date(2026, 12, 2), ["below_cost_soon", "vendor_changed"]),  # day 30
+        (date(2027, 1, 1), ["below_cost", "vendor_changed"]),  # today
+    ],
+)
+def test_the_window_is_today_and_the_next_30_days(
+    flash_without_the_2027_row, today, kinds
+):
+    findings = check_rate_card.check(_SAMPLE, today)
+
+    assert [f["kind"] for f in findings] == kinds
+    assert {f["date"] for f in findings} <= {"2027-01-01"}
+
+
+def test_a_rate_card_model_without_a_vendor_source_stops_the_check(monkeypatch):
+    monkeypatch.setitem(
+        rate_card.VENDOR_TOKEN_RATES,
+        ("agenta", "google/gemini-5"),
+        rate_card.VENDOR_TOKEN_RATES[_FLASH],
+    )
+
+    with pytest.raises(ValueError, match="no vendor source"):
+        check_rate_card.check(_SAMPLE, date(2026, 12, 5))
