@@ -35,6 +35,9 @@ import {useAtom, useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
 
 import {useAgentOwners} from "../agents/useAgentOwners"
+import {AskBuilder} from "../builder/AskBuilder"
+import type {BuilderSubject} from "../builder/pageContext"
+import {usePublishPickOptions} from "../builder/pickOptions"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {FeatureOnboarding} from "../education/FeatureOnboarding"
 import {PageLayout} from "../page-layout/PageLayout"
@@ -57,6 +60,8 @@ import {useSkillActions} from "./useSkillActions"
 import {useSkillBulkArchiveAgents} from "./useSkillBulkArchiveAgents"
 
 const EMPTY_KEYS: ReadonlySet<string> = new Set()
+
+const ASK_SUBJECT: BuilderSubject = {kind: "skills"}
 
 /** The skills registry: rows or cards in the shared list frame; a row opens the skill page. */
 export const SkillListScreen = ({
@@ -110,6 +115,10 @@ export const SkillListScreen = ({
             })
     }, [me?.id, ownerNames, projectSkills, youLabel])
     const repositories = useMemo(() => listRepositories(rows), [rows])
+    usePublishPickOptions(
+        useMemo(() => rows.map((row) => ({id: row.id, name: row.title})), [rows]),
+        query.isPending,
+    )
     // The group headings are text, so the groups are cut again when the language changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const groups = useMemo(() => deriveSkillList(rows, view), [rows, t, view])
@@ -327,10 +336,17 @@ export const SkillListScreen = ({
                 )
             }
             actions={
-                <Button type="button" onClick={onNew}>
-                    <Plus aria-hidden />
-                    {compact ? t("skills.list.new") : t("skills.list.newSkill")}
-                </Button>
+                <>
+                    <AskBuilder
+                        subject={ASK_SUBJECT}
+                        workspaceId={workspaceId}
+                        projectId={projectId}
+                    />
+                    <Button type="button" onClick={onNew}>
+                        <Plus aria-hidden />
+                        {compact ? t("skills.list.new") : t("skills.list.newSkill")}
+                    </Button>
+                </>
             }
         >
             {projectEmpty ? (

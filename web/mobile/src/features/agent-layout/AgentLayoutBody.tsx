@@ -21,6 +21,7 @@ import {useAtom, useAtomValue, useStore, type ExtractAtomValue} from "jotai"
 import dynamic from "next/dynamic"
 import {useRouter} from "next/router"
 
+import type {BuilderSubject} from "../builder/pageContext"
 import {ChatLoading} from "../chat/states/ChatStates"
 import {ConfigPaneLoading} from "../chat/states/ConfigPaneLoading"
 import {useDriveUrlSync} from "../chat/useDriveUrlSync"
@@ -298,6 +299,10 @@ export const AgentLayoutBody = ({
         if (prefillRequest && phone && content) void close()
     }, [prefillRequest, phone, content, close])
 
+    const builderSubject = useMemo<BuilderSubject>(
+        () => ({kind: "agent", id: agentId ?? "", name: ""}),
+        [agentId],
+    )
     const api = useMemo<AgentPanelApi>(
         () => ({
             content,
@@ -312,6 +317,7 @@ export const AgentLayoutBody = ({
         }),
         [content, toggle, close, state.configTab, setState, wide, setWide, phone, available],
     )
+    const closeBuilder = useCallback(() => void close(), [close])
 
     // Contents stay mounted after first use (hidden), so a swap keeps their state and an upload
     // in Files is never aborted.
@@ -393,9 +399,11 @@ export const AgentLayoutBody = ({
                 <div className={shown === "builder" ? "ag-view-enter h-full min-h-0" : "hidden"}>
                     {/* No page session id goes into the builder: it runs its own chat. */}
                     <BuilderPanel
-                        agentId={agentId!}
+                        subject={builderSubject}
                         workspaceId={workspaceId}
                         projectId={projectId}
+                        onClose={closeBuilder}
+                        phone={api.phone}
                     />
                 </div>
             ) : null}

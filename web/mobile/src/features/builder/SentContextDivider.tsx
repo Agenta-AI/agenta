@@ -2,27 +2,38 @@ import type {ReactNode} from "react"
 
 import type {UIMessage} from "ai"
 
-import {chipText, usePageLabel} from "./chipText"
+import {useContextText} from "./chipText"
 import {ContextDivider} from "./ContextDivider"
-import {pagePartKey, sentContextOf, type PageContext} from "./pageContext"
+import {
+    pagePartKey,
+    sentContextOf,
+    subjectKey,
+    subjectOf,
+    type BuilderSubject,
+    type PageContext,
+} from "./pageContext"
 
-type PagedContext = PageContext & {page: NonNullable<PageContext["page"]>}
+interface PagedContext {
+    subject: BuilderSubject
+    page: NonNullable<PageContext["page"]>
+}
 
 /** The context of a message sent with a page part; a message sent with the chip removed has none. */
 const pagedContextOf = (message: UIMessage): PagedContext | null => {
     if (message.role !== "user") return null
     const context = sentContextOf(message)
-    return context?.page ? (context as PagedContext) : null
+    const subject = context ? subjectOf(context) : null
+    return subject && context?.page ? {subject, page: context.page} : null
 }
 
 /** What the builder was looking at, by ids, so names that load late or repeat never count. */
 const contextKey = (context: PagedContext) =>
-    `${context.agent.id}\u0000${pagePartKey(context.page)}`
+    `${subjectKey(context.subject)}\u0000${pagePartKey(context.page)}`
 
-/** The divider text: the agent and the page part's label. */
+/** The divider text: the subject and the page part's label, as the chip showed them. */
 export const SentContextDivider = ({context}: {context: PagedContext}) => {
-    const pageLabel = usePageLabel()
-    return <ContextDivider text={chipText(context.agent.name, pageLabel(context.page))} />
+    const text = useContextText()
+    return <ContextDivider text={text(context.subject, context.page)} />
 }
 
 /**

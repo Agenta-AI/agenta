@@ -32,6 +32,9 @@ import {useQuery, useQueryClient} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
 import Link from "next/link"
 
+import {BuilderAskPane} from "../builder/BuilderAskPane"
+import {usePublishPageDraft} from "../builder/pageDraft"
+import {useAskBuilder} from "../builder/useAskBuilder"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {PageLayout} from "../page-layout/PageLayout"
 import {ConfirmModalDialog} from "../settings/ConfirmModalDialog"
@@ -118,6 +121,16 @@ export const SkillPageScreen = ({
     )
 
     const {confirmDialog: leaveDialog} = useSkillLeaveGuard(dirty, t("skills.page.discardBody"))
+    usePublishPageDraft(dirty)
+    const ask = useAskBuilder(
+        {
+            kind: "skill",
+            id: workflowId,
+            name: baseline?.draft.name || (item ? skillTitle(item) : skillSlug),
+        },
+        workspaceId,
+        projectId,
+    )
     const confirmDialog = useConfirmModal()
     const {confirm} = confirmDialog
     const {archive, restore, download} = useSkillActions()
@@ -397,7 +410,9 @@ export const SkillPageScreen = ({
                                 onDownload={() => void download(workflowId)}
                                 onArchive={askArchive}
                                 onRestore={() => void restore(workflowId)}
+                                ask={{open: ask.open, onToggle: ask.toggle}}
                             />
+                            <BuilderAskPane {...ask.pane} />
                         </>
                     ) : undefined
                 }

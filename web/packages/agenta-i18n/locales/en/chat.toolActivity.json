@@ -164,6 +164,7 @@
     "termTrace": "a trace",
     "termSchedule": "a schedule",
     "termSchedules": "schedules",
+    "termSkill": "a skill",
     "termTool": "a tool",
     "termTools": "tools",
     "termToolsSearch": "tools",

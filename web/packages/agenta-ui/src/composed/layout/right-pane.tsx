@@ -294,6 +294,8 @@ export interface RightPaneProps {
      * with its page, so the page's own first field keeps the focus.
      */
     focusOnOpen?: boolean
+    /** The content draws its own header (Back or Close included); `title` only names the pane. */
+    headless?: boolean
 }
 
 /** Fills the right pane from anywhere under the host. Renders nothing while closed. */
@@ -304,6 +306,7 @@ export function RightPane({
     actions,
     children,
     focusOnOpen = true,
+    headless = false,
 }: RightPaneProps) {
     const host = React.useContext(RightPaneContext)
     const id = React.useId()
@@ -353,18 +356,40 @@ export function RightPane({
     const dockedOpen = open && dockedShown
     const focusOnOpenRef = React.useRef(focusOnOpen)
     focusOnOpenRef.current = focusOnOpen
+    // Taken when the pane opens, before its content can move the focus (a composer that focuses itself).
+    React.useLayoutEffect(() => {
+        if (open) returnFocus.current = document.activeElement as HTMLElement | null
+    }, [open])
+    const wasDockedOpen = React.useRef(false)
     React.useEffect(() => {
+        const closed = wasDockedOpen.current && !dockedOpen
+        wasDockedOpen.current = dockedOpen
         if (dockedOpen) {
-            if (!focusOnOpenRef.current) return
-            returnFocus.current = document.activeElement as HTMLElement | null
-            asideRef.current?.focus({preventScroll: true})
+            if (focusOnOpenRef.current) asideRef.current?.focus({preventScroll: true})
             return
         }
-        if (node?.contains(document.activeElement)) {
+        if (!closed) return
+        // The content may already be gone when Close inside it unmounted it: focus is then on body.
+        const active = document.activeElement
+        if (node?.contains(active) || active === document.body) {
             returnFocus.current?.focus({preventScroll: true})
         }
         returnFocus.current = null
     }, [dockedOpen, node])
+    // A native listener: the content is a React portal, so its keys skip the aside's React handlers.
+    React.useEffect(() => {
+        const aside = asideRef.current
+        if (!dockedOpen || !aside) return
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== "Escape" || event.isComposing) return
+            // Decide after the content's own Escape listeners on document and window have run.
+            setTimeout(() => {
+                if (!event.defaultPrevented) onOpenChangeRef.current(false)
+            })
+        }
+        aside.addEventListener("keydown", onKeyDown)
+        return () => aside.removeEventListener("keydown", onKeyDown)
+    }, [dockedOpen])
 
     if (!node || (!open && !lingering)) return null
     const close = () => onOpenChange(false)
@@ -382,16 +407,19 @@ export function RightPane({
                     <aside
                         ref={asideRef}
                         tabIndex={-1}
-                        aria-labelledby={titleId}
+                        aria-labelledby={headless ? undefined : titleId}
+                        aria-label={headless && typeof title === "string" ? title : undefined}
                         className="flex min-h-0 flex-1 flex-col outline-none"
                     >
-                        <RightPaneHeader
-                            titleId={titleId}
-                            title={title}
-                            actions={actions}
-                            back={false}
-                            onClose={close}
-                        />
+                        {headless ? null : (
+                            <RightPaneHeader
+                                titleId={titleId}
+                                title={title}
+                                actions={actions}
+                                back={false}
+                                onClose={close}
+                            />
+                        )}
                         <ContentMount node={node} />
                     </aside>,
                     host.slot,
@@ -408,6 +436,14 @@ export function RightPane({
                 <SheetContent
                     side="right"
                     aria-describedby={undefined}
+                    // Radix returns focus only to a Dialog Trigger, and the opener is not one.
+                    onCloseAutoFocus={(event) => {
+                        const target = returnFocus.current
+                        returnFocus.current = null
+                        if (!target?.isConnected) return
+                        event.preventDefault()
+                        target.focus({preventScroll: true})
+                    }}
                     className={
                         compact
                             ? "inset-0 w-full max-w-none rounded-none"
@@ -415,14 +451,16 @@ export function RightPane({
                     }
                 >
                     <SheetTitle className="sr-only">{title}</SheetTitle>
-                    <RightPaneHeader
-                        titleId={titleId}
-                        title={title}
-                        actions={actions}
-                        back={compact}
-                        onClose={close}
-                        overlay
-                    />
+                    {headless ? null : (
+                        <RightPaneHeader
+                            titleId={titleId}
+                            title={title}
+                            actions={actions}
+                            back={compact}
+                            onClose={close}
+                            overlay
+                        />
+                    )}
                     <ContentMount node={node} />
                 </SheetContent>
             </Sheet>

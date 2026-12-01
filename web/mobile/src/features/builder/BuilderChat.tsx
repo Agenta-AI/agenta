@@ -4,11 +4,11 @@ import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {builderAgentRevisionIdQueryAtom} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import agentLayoutPhoneCatalog from "@agenta/i18n/catalogs/agentLayout.phone"
+import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 import {useQueryClient} from "@tanstack/react-query"
 import {atom, useAtomValue, useSetAtom, useStore} from "jotai"
 
-import {useAgentPanel} from "../agent-layout/agentPanelContext"
 import {useAgentRow} from "../agent-layout/useAgentRow"
 import {BuilderChatContext} from "../chat/builderChat"
 import {ConversationRoleContext} from "../chat/conversationRole"
@@ -30,7 +30,14 @@ import {ContextChip} from "./ContextChip"
 import {newBuilderSessionId} from "./newBuilderSession"
 import {NewChatIntro} from "./NewChatIntro"
 import {sessionToOpen} from "./openRule"
-import {withContextLine, type PageContext} from "./pageContext"
+import {
+    pickedPagePartAtom,
+    subjectKey,
+    withContextLine,
+    type BuilderSubject,
+    type PageContext,
+} from "./pageContext"
+import {pageDraftDirtyAtom} from "./pageDraft"
 import {readPagePart, removedPagePartAtom} from "./pagePart"
 import {QuickActions} from "./QuickActions"
 import {RecentChats} from "./RecentChats"
@@ -38,33 +45,51 @@ import {sentContextDivider} from "./SentContextDivider"
 import {builderChatLinkVersionAtom, useBuilderChatList} from "./useBuilderChatList"
 
 /**
- * The chat the panel last showed, per user and project. A remount of the panel for the same agent
- * (a move between a session and an agent page) shows it again instead of running the open rule,
- * so a new chat with a draft is not lost (design D6). Another agent runs the rule.
+ * The chat the panel last showed, per user and project. A remount of the panel for the same
+ * subject (a move between a session and an agent page) shows it again instead of running the open
+ * rule, so a new chat with a draft is not lost (design D6). Another subject runs the rule.
  */
-const lastShownChat = new Map<string, {agentId: string; builderSessionId: string}>()
+const lastShownChat = new Map<string, {subject: string; builderSessionId: string}>()
+
+/** Frames to wait for the composer to mount before the open focus gives up. */
+const FOCUS_FRAMES = 60
 
 /** A boolean, so a switch between two sessions renders nothing here (only the chip reads the id). */
 const onSessionPageAtom = atom((get) => Boolean(get(pageSessionIdAtom)))
 
 /**
- * The builder chat of one user about the agent of the screen. When it mounts and when the agent
- * changes, it opens the newest chat about the agent if it ran in the last 2 days or still runs,
- * and a new chat otherwise. A move to another session of the same agent changes nothing here:
- * only the context chip reads the page. Every message carries the page context as a context line
- * that only the model reads.
+ * The builder chat of one user about the subject of the screen: an agent, a skill, an automation
+ * or a whole list. When it mounts and when the subject changes, it opens the newest chat about the
+ * subject if it ran in the last 2 days or still runs, and a new chat otherwise. A move to another
+ * session of the same agent changes nothing here: only the context chip reads the page. Every
+ * message carries the page context as a context line that only the model reads.
  */
 export const BuilderChat = ({
-    agentId,
+    subject: givenSubject,
     workspaceId,
     projectId,
     userId,
+    onClose,
+    phone = false,
+    autoFocus = false,
 }: BuilderPanelProps & {userId: string}) => {
     const t = useT(builderPanelCatalog)
+    const tAsk = useT(builderAskCatalog)
     const tPhone = useT(agentLayoutPhoneCatalog)
-    const panel = useAgentPanel()
-    // On a phone the builder covers the screen (M04 to M06): its back arrow returns to the page.
-    const phone = panel.phone
+    const agentId = givenSubject.kind === "agent" ? givenSubject.id : ""
+    const {row} = useAgentRow(agentId)
+    // An agent subject may arrive with no name yet: the agent list names it.
+    const name =
+        "name" in givenSubject
+            ? givenSubject.name || (agentId ? row?.name || row?.slug || "" : "")
+            : ""
+    const key = subjectKey(givenSubject)
+    // Kept by value: the page rebuilds the subject object on every render.
+    const subject = useMemo<BuilderSubject>(
+        () => ("id" in givenSubject ? {...givenSubject, name} : givenSubject),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [key, name],
+    )
     const onSessionPage = useAtomValue(onSessionPageAtom)
     const builder = useAtomValue(builderAgentRevisionIdQueryAtom)
     const builderRevisionId = builder.data ?? null
@@ -74,11 +99,11 @@ export const BuilderChat = ({
     // another agent runs the rule again and never shows the last agent's chat.
     const [builderSessionId, setBuilderSessionId] = useState<string | null>(() => {
         const last = lastShownChat.get(memoryKey)
-        return last?.agentId === agentId ? last.builderSessionId : null
+        return last?.subject === key ? last.builderSessionId : null
     })
     const [view, setView] = useState<"chat" | "history">("chat")
 
-    const recent = useBuilderChatList({userId, projectId, agentId})
+    const recent = useBuilderChatList({userId, projectId, subjectKey: key})
     const liveness = useLivenessPoll(projectId)
     const isRunning = useCallback(
         (id: string) =>
@@ -86,9 +111,13 @@ export const BuilderChat = ({
         [liveness.data],
     )
 
-    // A removed chip belongs to the agent it was removed on: another agent starts with the chip.
+    // A removed chip or a picked item belongs to the subject it was set on: another starts clean.
     const setRemovedPagePart = useSetAtom(removedPagePartAtom)
-    useEffect(() => setRemovedPagePart(null), [setRemovedPagePart])
+    const setPicked = useSetAtom(pickedPagePartAtom)
+    useEffect(() => {
+        setRemovedPagePart(null)
+        setPicked(null)
+    }, [setRemovedPagePart, setPicked])
 
     const show = useCallback((id: string) => {
         setBuilderSessionId(id)
@@ -106,13 +135,11 @@ export const BuilderChat = ({
         )
     }, [ruleReady, recent.failed, recent.rows, isRunning])
     useEffect(() => {
-        if (builderSessionId) lastShownChat.set(memoryKey, {agentId, builderSessionId})
-    }, [builderSessionId, memoryKey, agentId])
+        if (builderSessionId) lastShownChat.set(memoryKey, {subject: key, builderSessionId})
+    }, [builderSessionId, memoryKey, key])
     // Not linked to the agent yet: a chat with no message.
     const isUnlinked = !builderSessionId || !recent.sessionIds.includes(builderSessionId)
 
-    const {row} = useAgentRow(agentId)
-    const agentName = row?.name || row?.slug || ""
     const store = useStore()
     const queryClient = useQueryClient()
     const bumpLinkVersion = useSetAtom(builderChatLinkVersionAtom)
@@ -123,24 +150,16 @@ export const BuilderChat = ({
             if (!builderSessionId) return undefined
             const page = readPagePart(store, queryClient, projectId)
             const context: PageContext = {
-                agent: {id: agentId, name: agentName},
+                subject,
+                ...(subject.kind === "agent" ? {agent: {id: subject.id, name: subject.name}} : {}),
                 ...(page ? {page} : {}),
-                has_unsaved_draft: store.get(viewFormDirtyAtom),
+                has_unsaved_draft: store.get(viewFormDirtyAtom) || store.get(pageDraftDirtyAtom),
             }
-            if (rememberBuilderChat(userId, projectId, agentId, builderSessionId))
+            if (rememberBuilderChat(userId, projectId, key, builderSessionId))
                 bumpLinkVersion((version) => version + 1)
             return withContextLine(context, text)
         },
-        [
-            store,
-            queryClient,
-            agentId,
-            agentName,
-            userId,
-            projectId,
-            builderSessionId,
-            bumpLinkVersion,
-        ],
+        [store, queryClient, subject, key, userId, projectId, builderSessionId, bumpLinkVersion],
     )
 
     const header = useSessionHeader(projectId, isUnlinked ? "" : builderSessionId)
@@ -164,6 +183,21 @@ export const BuilderChat = ({
         if (!input) return
         void input.setMarkdown(text).then(() => input.focus())
     }, [])
+
+    // The person came to type (FORM-03): the composer takes the focus once it is there.
+    const ready = Boolean(builderSessionId && builderRevisionId)
+    useEffect(() => {
+        if (!autoFocus || !ready) return
+        let frame = 0
+        let tries = 0
+        const focus = () => {
+            const input = inputRef.current
+            if (input) input.focus()
+            else if (++tries < FOCUS_FRAMES) frame = requestAnimationFrame(focus)
+        }
+        frame = requestAnimationFrame(focus)
+        return () => cancelAnimationFrame(frame)
+    }, [autoFocus, ready])
 
     let body
     if (builder.isPending || !builderSessionId) body = <ChatLoading />
@@ -191,20 +225,16 @@ export const BuilderChat = ({
                 hideSlashCommands
                 composerPlaceholder={t("builder.panel.placeholder")}
                 composerHeaderExtra={
-                    <ContextChip projectId={projectId} agentName={agentName} phone={phone} />
+                    <ContextChip projectId={projectId} subject={subject} phone={phone} />
                 }
-                emptyState={<NewChatIntro agentName={agentName} phone={phone} />}
+                emptyState={<NewChatIntro subject={subject} phone={phone} />}
                 // New chat group in the middle (S07), at the top on a phone (M04).
                 newChatLayout={phone ? "top" : "middle"}
                 belowComposer={
                     isUnlinked ? (
                         // The rows' text sits on the composer's edge; the hover fill hangs out.
                         <div className="px-1">
-                            <QuickActions
-                                agentName={agentName}
-                                onPick={fillComposer}
-                                phone={phone}
-                            />
+                            <QuickActions subject={subject} onPick={fillComposer} phone={phone} />
                         </div>
                     ) : null
                 }
@@ -242,11 +272,14 @@ export const BuilderChat = ({
                               workspaceId,
                               projectId,
                               sessionId: builderSessionId,
-                              agentId,
+                              tab:
+                                  subject.kind === "agent" || subject.kind === "automation"
+                                      ? {kind: subject.kind, id: subject.id}
+                                      : null,
                           })
                         : null
                 }
-                onClose={() => void panel.close()}
+                onClose={onClose}
                 phone={phone}
                 backTitle={onSessionPage ? tPhone("agentLayout.phone.session") : undefined}
             />
@@ -254,7 +287,10 @@ export const BuilderChat = ({
                 <ChatHistory
                     userId={userId}
                     projectId={projectId}
-                    agentId={agentId}
+                    subjectKey={key}
+                    emptyText={
+                        subject.kind === "agent" ? undefined : tAsk("builder.ask.noChatsYet")
+                    }
                     onOpen={show}
                     phone={phone}
                 />

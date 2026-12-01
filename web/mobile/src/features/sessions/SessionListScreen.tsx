@@ -30,6 +30,9 @@ import {useStartBlankSession} from "@/features/chat/useStartBlankSession"
 
 import {AgentBuilderButton} from "../agent-pages/AgentBuilderButton"
 import {LockedAgentChip} from "../agent-pages/LockedAgentChip"
+import {AskBuilder} from "../builder/AskBuilder"
+import type {BuilderSubject} from "../builder/pageContext"
+import {usePublishPickOptions} from "../builder/pickOptions"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {useDeveloperViewEnabled} from "../developer/developerViewAccess"
 import {FeatureOnboarding} from "../education/FeatureOnboarding"
@@ -49,6 +52,8 @@ import {
 import {sessionScopeFromRoute} from "./sessionRouteScope"
 import {showSessionsOnboarding, useProjectHasSessions} from "./useProjectHasSessions"
 import {useSessionRowMenu} from "./useSessionRowMenu"
+
+const ASK_SUBJECT: BuilderSubject = {kind: "sessions"}
 
 /**
  * The sessions page — the same table, toolbar and filter menu the automations page renders, over
@@ -137,6 +142,19 @@ const SessionListBody = ({
         automationPolicy: {origin: "trigger-only", expansions: ["trigger"]},
         hideChildSessions: true,
     })
+    // The rows on screen are what the context chip offers, never the agent page's own list.
+    usePublishPickOptions(
+        useMemo(
+            () =>
+                lockedAgentId
+                    ? []
+                    : list.groups.flatMap((group) =>
+                          group.rows.map((row) => ({id: row.id, name: row.title})),
+                      ),
+            [list.groups, lockedAgentId],
+        ),
+        list.isPending,
+    )
 
     // Debounced: the search is a server predicate on two queries, so every keystroke would
     // otherwise refetch both. Seeded from the atom, which outlives this mount — coming back to a
@@ -289,6 +307,11 @@ const SessionListBody = ({
                             {projectEmpty ? null : (
                                 <HowThisWorksButton guide="sessions" className="max-sm:hidden" />
                             )}
+                            <AskBuilder
+                                subject={ASK_SUBJECT}
+                                workspaceId={workspaceId}
+                                projectId={projectId}
+                            />
                             {/* Sessions start from Home's composer. */}
                             {projectEmpty ? (
                                 <Button asChild>

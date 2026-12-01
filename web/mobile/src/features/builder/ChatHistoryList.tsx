@@ -19,6 +19,8 @@ interface ChatHistoryListProps {
     onSearch: (search: string) => void
     onRetry: () => void
     onOpen: (sessionId: string) => void
+    /** The empty list's text; the default names an agent. */
+    emptyText?: string
     /** On a phone (M06): rows of 56 px with a line under each, edge to edge. */
     phone?: boolean
 }
@@ -32,6 +34,7 @@ export const ChatHistoryList = ({
     onSearch,
     onRetry,
     onOpen,
+    emptyText,
     phone = false,
 }: ChatHistoryListProps) => {
     const t = useT(builderPanelCatalog)
@@ -49,7 +52,9 @@ export const ChatHistoryList = ({
     else if (rows.length === 0)
         body = (
             <p className="m-0 px-2 py-1.5 text-xs text-muted-foreground">
-                {search.trim() ? t("builder.panel.noChatMatches") : t("builder.panel.noChatsYet")}
+                {search.trim()
+                    ? t("builder.panel.noChatMatches")
+                    : (emptyText ?? t("builder.panel.noChatsYet"))}
             </p>
         )
     else
