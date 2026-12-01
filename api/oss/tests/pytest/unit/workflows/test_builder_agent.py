@@ -35,10 +35,11 @@ from oss.src.core.workflows.static_catalog import (
     StaticWorkflowCatalog,
     request_connection_tool,
     request_input_tool,
+    request_secret_tool,
 )
 
 
-_CLIENT_TOOLS = ["request_input", "request_connection"]
+_CLIENT_TOOLS = ["request_input", "request_connection", "request_secret"]
 
 
 def _dao() -> AsyncMock:
@@ -159,11 +160,35 @@ def test_tool_approvals():
             "rename_session",
             *_SESSION_WRITES,
             *_ITEM_WRITES,
+            *_AGENT_WRITES,
         ):
             assert PLATFORM_OPS[op].read_only, op
 
 
 _ITEM_WRITES = ("update_skill", "update_schedule", "update_subscription")
+
+# The builder's writes on the agents it builds: each asks first.
+_AGENT_WRITES = (
+    "write_agent_file",
+    "create_agent_schedule",
+    "create_agent_subscription",
+)
+
+
+def test_the_builder_holds_its_writes_on_other_agents_and_the_next_steps():
+    tools = {tool["op"]: tool["permission"] for tool in _platform_tools()}
+
+    assert {
+        op: tools[op]
+        for op in (*_AGENT_WRITES, "discover_triggers", "suggest_next_steps")
+    } == {
+        "write_agent_file": "ask",
+        "create_agent_schedule": "ask",
+        "create_agent_subscription": "ask",
+        "discover_triggers": "allow",
+        "suggest_next_steps": "allow",
+    }
+
 
 _SESSION_WRITES = (
     "start_session",
@@ -226,22 +251,41 @@ def test_instructions_ask_who_a_new_agent_is_for():
     assert "visibility: project" in instructions
 
 
-def test_entry_lists_the_two_client_tools_inline():
-    """The choice form and the connect card are the static client tools the build kit
-    offers, listed inline so the builder does not depend on resolving an embed."""
+def test_entry_lists_the_three_client_tools_inline():
+    """The choice form, the connect card and the secret card are the static client tools
+    the build kit offers, listed inline so the builder does not depend on resolving an
+    embed. The builder's secret card names the agent that gets the secret."""
     client_tools = [tool for tool in _agent()["tools"] if tool["type"] == "client"]
 
-    assert client_tools == [request_input_tool(), request_connection_tool()]
+    assert client_tools == [
+        request_input_tool(),
+        request_connection_tool(),
+        request_secret_tool(with_agent=True),
+    ]
     assert [tool["render"]["kind"] for tool in client_tools] == [
         "elicitation",
         "connect",
+        "secret",
     ]
+
+
+def test_only_the_builder_secret_card_names_an_agent():
+    """Every other agent's `request_secret` keeps today's schema, which refuses `agent`."""
+    embeddable = StaticWorkflowCatalog().retrieve_revision(slug="__ag__request_secret")
+    static_schema = embeddable.data.parameters["tool"]["input_schema"]
+    builder_schema = request_secret_tool(with_agent=True)["input_schema"]
+
+    assert "agent" not in static_schema["properties"]
+    assert static_schema["additionalProperties"] is False
+    assert request_secret_tool(with_agent=False)["input_schema"] == static_schema
+    assert "agent" in builder_schema["properties"]
+    assert builder_schema["required"][0] == "agent"
 
 
 # Tools the builder does not have. `run_agent` and `read_traces` were the names of an
 # earlier plan; `test_run` is the op that tests the configuration of the agent of the chat,
 # so the text must not send the model to it for a test session.
-_LATER_TOOLS = ["request_secret", "run_agent", "read_traces", "test_run"]
+_LATER_TOOLS = ["run_agent", "read_traces", "test_run"]
 
 
 def _builder_text() -> str:
@@ -306,16 +350,46 @@ def test_what_the_builder_cannot_do_is_still_true():
     body = skills["manage-project-agents"]["body"]
 
     assert (
-        "you cannot add or remove an agent's schedules, archive an agent, change "
-        "yourself, or save a secret for an agent." in body
+        "You cannot remove an agent's schedules or triggers, archive an agent, or "
+        "change yourself." in body
     )
     names = {tool.get("op") or tool.get("name") for tool in _agent()["tools"]}
     assert not names & {
-        "create_schedule",
-        "create_subscription",
+        "remove_schedule",
+        "remove_subscription",
         "archive_agent",
-        "request_secret",
     }
+
+
+def test_text_no_longer_says_the_builder_cannot_create_schedules_or_secrets():
+    text = _builder_text()
+
+    assert "You cannot create schedules yet" not in text
+    assert "save a secret for an agent" not in text
+    assert "where the person adds it" not in text
+
+
+def test_text_names_every_new_builder_tool():
+    text = _builder_text()
+
+    for name in (
+        *_AGENT_WRITES,
+        "discover_triggers",
+        "suggest_next_steps",
+        "request_secret",
+    ):
+        assert f"`{name}`" in text, name
+    # MCP servers go through the configuration edit; no tool of their own.
+    assert "Add an MCP server: `edit_agent_config` on `mcps`" in text
+
+
+def test_instructions_finish_a_template_agent_without_a_second_create():
+    instructions = _agent()["instructions"]["agents_md"]
+
+    assert "## Finishing a template" in instructions
+    assert "Never call `create_agent`" in instructions
+    assert "## When the agent is ready" in instructions
+    assert "Write nothing after it." in instructions
 
 
 def test_instructions_say_how_to_report_a_test_session():

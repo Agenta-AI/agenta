@@ -1522,6 +1522,7 @@ async def start_session(
                     agent_id=caller.run_agent_id,
                     # None for a calling turn that ran an unsaved configuration.
                     revision_id=calling_revision_id(calling.turn),
+                    tool_call_id=tool_call_id,
                 ),
                 calling_turn_id=calling.first_execution_id,
                 boundary=CHILD_RUN_BOUNDARY,

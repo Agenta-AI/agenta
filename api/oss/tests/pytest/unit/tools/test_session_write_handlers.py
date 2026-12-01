@@ -625,6 +625,8 @@ async def test_an_agent_starts_a_copy_of_itself_with_the_calling_turns_authority
     assert record.id == "s-calling" and record.agent_id == research.id
     assert record.turn_id == execution_id == start["calling_turn_id"]
     assert record.revision_id == research.latest
+    # The chat finds the session its call started by this id.
+    assert record.tool_call_id == "call-1"
     # The result is the marked form of the running child turn.
     lines = _lines(result.content)
     assert result.content.startswith("[Update from child session child-ag:start:")
@@ -728,7 +730,11 @@ async def test_a_draft_run_starts_its_own_agent_and_the_record_names_no_revision
     # turn ran no saved revision.
     assert start["revision_id"] == research.latest
     assert start["calling_session"] == SessionCallingSession(
-        id="s-calling", turn_id=execution_id, agent_id=research.id, revision_id=None
+        id="s-calling",
+        turn_id=execution_id,
+        agent_id=research.id,
+        revision_id=None,
+        tool_call_id="t",
     )
 
 
@@ -794,6 +800,7 @@ async def test_the_builder_starts_from_the_turn_row_the_runner_writes(world):
         turn_id=execution_id,
         agent_id=BUILDER_AGENT_ID,
         revision_id=builder_revision,
+        tool_call_id="t",
     )
 
 

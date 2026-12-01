@@ -46,6 +46,9 @@ from agenta.sdk.agents.platform.op_catalog import (
     LIST_AGENTS_MAX_LIMIT,
     READ_DRIVE_MAX_ENTRIES,
     READ_DRIVE_TEXT_MAX_BYTES,
+    SUGGEST_NEXT_STEPS_DETAIL_MAX_CHARS,
+    SUGGEST_NEXT_STEPS_KINDS,
+    SUGGEST_NEXT_STEPS_MAX_STEPS,
     LIST_SESSIONS_DEFAULT_LIMIT,
     LIST_SESSIONS_MAX_LIMIT,
     READ_SESSION_DEFAULT_LIMIT,
@@ -2243,11 +2246,12 @@ _LIST_DRIVES_STEP = "List the drives with `list_agent_drives`."
 
 
 def _require_builder(caller: SessionCaller) -> None:
-    """The drive ops are the builder's only: any other calling agent is refused."""
+    """The drive ops and the builder's writes on other agents are the builder's only: any
+    other calling agent is refused."""
     if not is_builder_agent(caller.run_agent_id):
         raise _agent_refusal(
             "agent_not_allowed",
-            "Only the builder can read the drives of other agents.",
+            "Only the builder can use this tool.",
             "Pick one of the allowed agents, or do the work yourself.",
         )
 
@@ -2530,6 +2534,467 @@ async def handle_read_drive(
             "path": path,
             "entries": entries,
             "is_entry_list_truncated": len(files) > READ_DRIVE_MAX_ENTRIES,
+        }
+    )
+
+
+# -- the builder's writes on another agent: a drive file, triggers, next steps -----------
+
+WRITE_AGENT_FILE_CALL_REF = "tools.agenta.write_agent_file"
+CREATE_AGENT_SCHEDULE_CALL_REF = "tools.agenta.create_agent_schedule"
+CREATE_AGENT_SUBSCRIPTION_CALL_REF = "tools.agenta.create_agent_subscription"
+SUGGEST_NEXT_STEPS_CALL_REF = "tools.agenta.suggest_next_steps"
+BUILDER_WRITES_DEFAULT_TIMEOUT_MS = 30_000
+
+# The fields of `create_schedule` and `create_subscription` the model may send. The rest of
+# the trigger (`references`, `run_at`, `session_id`, `flags`) is set here or by server code.
+_SCHEDULE_DATA_FIELDS = (
+    "event_key",
+    "schedule",
+    "start_time",
+    "end_time",
+    "inputs_fields",
+)
+_SUBSCRIPTION_DATA_FIELDS = ("event_key", "trigger_config", "inputs_fields")
+
+
+async def _builder_target(
+    *,
+    arguments: Any,
+    session_caller: SessionCaller,
+    workflows_service: WorkflowsService,
+    project_id: UUID,
+    agent_read_scope: Optional[AgentReadScope],
+    fields: Sequence[str],
+    tool: str,
+    action: Permission,
+) -> tuple[Dict[str, Any], Any, Any]:
+    """The checked arguments and the named agent with its head, for a builder tool on
+    another agent. The agent resolves as for `edit_agent_config`; an agent the person may
+    not see answers like an unknown one, and one the person may see but not change is
+    refused with `access_denied`."""
+    _require_builder(session_caller)
+    parsed = _parse_arguments(arguments)
+    _refuse_unknown_arguments(parsed, fields, tool=tool)
+    workflow, head = await _resolve_other_agent(
+        workflows_service=workflows_service,
+        project_id=project_id,
+        read_scope=agent_read_scope or AgentReadScope(owner_user_id=None),
+        arguments=parsed,
+        caller_id=session_caller.run_agent_id,
+        self_step="This tool works on the agents you build, not on yourself.",
+    )
+    if not await _allowed_on_agent(
+        project_id=project_id,
+        agent_id=workflow.id,
+        action=Permission.VIEW_WORKFLOWS,
+    ):
+        raise _not_found(parsed["agent"].strip())
+    if action != Permission.VIEW_WORKFLOWS and not await _allowed_on_agent(
+        project_id=project_id, agent_id=workflow.id, action=action
+    ):
+        raise _agent_refusal(
+            "access_denied",
+            f"You may not change '{workflow.name or workflow.slug}'. Nothing was saved.",
+            "Tell the person that they need the right to edit this agent. Do not retry.",
+        )
+    return parsed, workflow, head
+
+
+def _data_argument(parsed: Dict[str, Any], fields: Sequence[str]) -> Dict[str, Any]:
+    data = parsed.get("data")
+    if not isinstance(data, dict):
+        raise _ArgumentsRefused(
+            "`data` is required and must be an object.",
+            next_step="Send `data` with at least `event_key`.",
+        )
+    unknown = sorted(set(data) - set(fields))
+    if unknown:
+        raise _ArgumentsRefused(
+            f"{', '.join(f'`{key}`' for key in unknown)} cannot be set in `data`.",
+            next_step=f"Send only {', '.join(f'`{field}`' for field in fields)}.",
+        )
+    return data
+
+
+def _trigger_refusal(error: Exception) -> _Refusal:
+    """A refusal of the triggers service, said to the model. `error` is one of the
+    exceptions `_create_trigger` catches."""
+    from oss.src.core.triggers.exceptions import (
+        ConnectionNotFoundError,
+        TriggerReferenceInvalid,
+        TriggerScheduleInvalid,
+    )
+    from oss.src.core.shared.exceptions import EntityCreationConflict
+
+    if isinstance(error, ConnectionNotFoundError):
+        return _agent_refusal(
+            "connection_not_found",
+            error.message,
+            "Pick a ready connection from `list_connections`.",
+        )
+    if isinstance(error, TriggerScheduleInvalid):
+        return _agent_refusal(
+            "schedule_invalid",
+            error.message,
+            "Send a five-field cron expression in UTC, e.g. `0 7 * * 1-5`.",
+        )
+    if isinstance(error, TriggerReferenceInvalid):
+        return _agent_refusal(
+            "agent_not_runnable",
+            error.message,
+            "Read the agent with `read_agent_config`; it needs a saved version.",
+        )
+    if isinstance(error, EntityCreationConflict):
+        return _agent_refusal(
+            "trigger_exists",
+            "A trigger for this event on this connection already exists.",
+            "Find it with `list_subscriptions` and change it with `update_subscription`.",
+        )
+    # The provider refused or failed (`AdapterError`).
+    return _Refusal(
+        AgentError(
+            code="trigger_provider_failed",
+            message=error.message,
+            retryable=True,
+            next_step="Try once more. If it fails again, tell the person.",
+        )
+    )
+
+
+async def _create_trigger(
+    *,
+    kind: str,
+    arguments: Any,
+    project_id: UUID,
+    user_id: UUID,
+    workflows_service: Optional[WorkflowsService],
+    organization_id: Optional[UUID],
+    agent_read_scope: Optional[AgentReadScope],
+    session_caller: SessionCaller,
+    triggers_service: Any,
+) -> PlatformHandlerResult:
+    """A schedule or a subscription on another agent's variant, as the person. The same
+    create as the triggers routes: the service validates the cron, the connection and the
+    agent's revision."""
+    from oss.src.core.shared.exceptions import EntityCreationConflict
+    from oss.src.core.triggers.dtos import (
+        TriggerScheduleCreate,
+        TriggerSubscriptionCreate,
+    )
+    from oss.src.core.triggers.exceptions import (
+        AdapterError,
+        ConnectionNotFoundError,
+        TriggerReferenceInvalid,
+        TriggerScheduleInvalid,
+    )
+
+    tool = f"create_agent_{kind}"
+    if workflows_service is None or triggers_service is None:
+        raise PlatformToolHandlerRefused(f"{tool} is unavailable.")
+    is_schedule = kind == "schedule"
+    fields = (
+        ("agent", "name", "description", "data")
+        if is_schedule
+        else ("agent", "name", "description", "connection_id", "data")
+    )
+
+    try:
+        parsed, workflow, head = await _builder_target(
+            arguments=arguments,
+            session_caller=session_caller,
+            workflows_service=workflows_service,
+            project_id=project_id,
+            agent_read_scope=agent_read_scope,
+            fields=fields,
+            tool=tool,
+            action=Permission.EDIT_WORKFLOWS,
+        )
+        data = {
+            **_data_argument(
+                parsed,
+                _SCHEDULE_DATA_FIELDS if is_schedule else _SUBSCRIPTION_DATA_FIELDS,
+            ),
+            "references": {"workflow_variant": {"id": str(head.workflow_variant_id)}},
+        }
+        header = {
+            key: parsed[key]
+            for key in ("name", "description", "connection_id")
+            if parsed.get(key) is not None
+        }
+        try:
+            payload = (
+                TriggerScheduleCreate if is_schedule else TriggerSubscriptionCreate
+            )(**header, data=data)
+        except ValidationError as e:
+            raise _ArgumentsRefused(
+                f"The {kind} is not valid: {e.errors()[0].get('msg')}.",
+                next_step="Fix the field and send the call again.",
+            ) from e
+        principal = session_caller.envelope.authority.principal
+        try:
+            if is_schedule:
+                created = await triggers_service.create_schedule(
+                    project_id=project_id,
+                    user_id=user_id,
+                    schedule=payload,
+                    principal=principal,
+                )
+            else:
+                created = await triggers_service.create_subscription(
+                    project_id=project_id,
+                    user_id=user_id,
+                    subscription=payload,
+                    principal=principal,
+                )
+        except (
+            AdapterError,
+            ConnectionNotFoundError,
+            EntityCreationConflict,
+            TriggerReferenceInvalid,
+            TriggerScheduleInvalid,
+        ) as e:
+            raise _trigger_refusal(e) from e
+    except _Refusal as e:
+        return PlatformHandlerResult.failure(e.error)
+
+    trigger = {"id": str(created.id), "name": created.name}
+    if is_schedule:
+        trigger["schedule"] = created.data.schedule
+    else:
+        trigger["event_key"] = created.data.event_key
+        trigger["connection_id"] = str(created.connection_id)
+    return PlatformHandlerResult(
+        content={
+            "agent": _agent_summary(
+                workflow, project_id=project_id, organization_id=organization_id
+            ),
+            kind: trigger,
+        }
+    )
+
+
+async def handle_create_agent_schedule(
+    *,
+    arguments: Any,
+    headers: Any = None,
+    project_id: UUID,
+    user_id: UUID,
+    workflows_service: Optional[WorkflowsService],
+    tracing_service: Optional[TracingService] = None,
+    timeout_ms: int = BUILDER_WRITES_DEFAULT_TIMEOUT_MS,
+    organization_id: Optional[UUID] = None,
+    agent_read_scope: Optional[AgentReadScope] = None,
+    session_caller: SessionCaller,
+    triggers_service: Any = None,
+) -> PlatformHandlerResult:
+    """A cron schedule that runs another agent, created as the person."""
+    return await _create_trigger(
+        kind="schedule",
+        arguments=arguments,
+        project_id=project_id,
+        user_id=user_id,
+        workflows_service=workflows_service,
+        organization_id=organization_id,
+        agent_read_scope=agent_read_scope,
+        session_caller=session_caller,
+        triggers_service=triggers_service,
+    )
+
+
+async def handle_create_agent_subscription(
+    *,
+    arguments: Any,
+    headers: Any = None,
+    project_id: UUID,
+    user_id: UUID,
+    workflows_service: Optional[WorkflowsService],
+    tracing_service: Optional[TracingService] = None,
+    timeout_ms: int = BUILDER_WRITES_DEFAULT_TIMEOUT_MS,
+    organization_id: Optional[UUID] = None,
+    agent_read_scope: Optional[AgentReadScope] = None,
+    session_caller: SessionCaller,
+    triggers_service: Any = None,
+) -> PlatformHandlerResult:
+    """An event trigger that runs another agent, created as the person."""
+    return await _create_trigger(
+        kind="subscription",
+        arguments=arguments,
+        project_id=project_id,
+        user_id=user_id,
+        workflows_service=workflows_service,
+        organization_id=organization_id,
+        agent_read_scope=agent_read_scope,
+        session_caller=session_caller,
+        triggers_service=triggers_service,
+    )
+
+
+def _drive_path_invalid() -> _Refusal:
+    return _agent_refusal(
+        "drive_path_invalid",
+        "`path` must be a file path relative to the drive root, with no `..` and no "
+        "hidden runner folder.",
+        "Send a path such as `notes/profile.md`.",
+    )
+
+
+async def handle_write_agent_file(
+    *,
+    arguments: Any,
+    headers: Any = None,
+    project_id: UUID,
+    user_id: UUID,
+    workflows_service: Optional[WorkflowsService],
+    tracing_service: Optional[TracingService] = None,
+    timeout_ms: int = BUILDER_WRITES_DEFAULT_TIMEOUT_MS,
+    mounts_service: Any = None,
+    organization_id: Optional[UUID] = None,
+    agent_read_scope: Optional[AgentReadScope] = None,
+    session_caller: SessionCaller,
+) -> PlatformHandlerResult:
+    """A text file in the drive created with another agent, with the checks of the mounts
+    route `PUT /mounts/{mount_id}/files`: the project's `EDIT_MOUNTS` (the registration's
+    elevated permission) and the drive's own `EDIT_MOUNTS` decision. A file at the path is
+    replaced."""
+    from oss.src.core.access.dtos import ResourceKind
+    from oss.src.core.mounts.types import MountPathInvalid
+
+    if workflows_service is None or mounts_service is None:
+        raise PlatformToolHandlerRefused("write_agent_file is unavailable.")
+
+    try:
+        parsed, workflow, _head = await _builder_target(
+            arguments=arguments,
+            session_caller=session_caller,
+            workflows_service=workflows_service,
+            project_id=project_id,
+            agent_read_scope=agent_read_scope,
+            fields=("agent", "path", "content"),
+            tool="write_agent_file",
+            action=Permission.VIEW_WORKFLOWS,
+        )
+        raw = parsed.get("path")
+        if not isinstance(raw, str) or raw.startswith("/"):
+            raise _drive_path_invalid()
+        path = _drive_path(parsed)
+        if not path or _is_hidden_drive_path(path):
+            raise _drive_path_invalid()
+        content = parsed.get("content")
+        if not isinstance(content, str):
+            raise _ArgumentsRefused(
+                "`content` must be the text of the file.",
+                next_step="Send the whole text of the file as `content`.",
+            )
+        body = content.encode("utf-8")
+        if len(body) > READ_DRIVE_TEXT_MAX_BYTES:
+            raise _agent_refusal(
+                "file_too_large",
+                f"The file has {len(body)} bytes; at most "
+                f"{READ_DRIVE_TEXT_MAX_BYTES} can be written.",
+                "Write a shorter file, or split it into several files.",
+            )
+        drive = await mounts_service.fetch_agent_drive(
+            project_id=project_id, artifact_id=str(workflow.id)
+        )
+        if drive is None or not await _allowed_on_resource(
+            project_id=project_id,
+            kind=ResourceKind.MOUNT,
+            resource_id=drive.id,
+            action=Permission.EDIT_MOUNTS,
+        ):
+            raise _agent_refusal(
+                "agent_drive_not_found",
+                "This agent has no drive created with it.",
+                "Tell the person. Do not retry.",
+            )
+        try:
+            written = await mounts_service.write_file(
+                project_id=project_id, mount_id=drive.id, path=path, content=body
+            )
+        except MountPathInvalid as e:
+            raise _drive_path_invalid() from e
+    except _Refusal as e:
+        return PlatformHandlerResult.failure(e.error)
+
+    return PlatformHandlerResult(
+        content={
+            "agent": _agent_summary(
+                workflow, project_id=project_id, organization_id=organization_id
+            ),
+            "drive_id": str(drive.id),
+            "path": written.path,
+        }
+    )
+
+
+async def handle_suggest_next_steps(
+    *,
+    arguments: Any,
+    headers: Any = None,
+    project_id: UUID,
+    user_id: UUID,
+    workflows_service: Optional[WorkflowsService],
+    tracing_service: Optional[TracingService] = None,
+    timeout_ms: int = READ_CONFIG_DEFAULT_TIMEOUT_MS,
+    organization_id: Optional[UUID] = None,
+    agent_read_scope: Optional[AgentReadScope] = None,
+    session_caller: SessionCaller,
+) -> PlatformHandlerResult:
+    """The steps the builder suggests for an agent, checked and given back. Writes
+    nothing: the chat draws them from the result."""
+    if workflows_service is None:
+        raise PlatformToolHandlerRefused("suggest_next_steps is unavailable.")
+
+    try:
+        parsed, workflow, _head = await _builder_target(
+            arguments=arguments,
+            session_caller=session_caller,
+            workflows_service=workflows_service,
+            project_id=project_id,
+            agent_read_scope=agent_read_scope,
+            fields=("agent", "steps"),
+            tool="suggest_next_steps",
+            action=Permission.VIEW_WORKFLOWS,
+        )
+        steps = parsed.get("steps", [])
+        kinds = ", ".join(f"`{kind}`" for kind in SUGGEST_NEXT_STEPS_KINDS)
+        if not isinstance(steps, list) or len(steps) > SUGGEST_NEXT_STEPS_MAX_STEPS:
+            raise _ArgumentsRefused(
+                f"`steps` must be a list of at most {SUGGEST_NEXT_STEPS_MAX_STEPS} steps.",
+                next_step="Keep the steps that matter most.",
+            )
+        for step in steps:
+            if not isinstance(step, dict) or set(step) != {"kind", "detail"}:
+                raise _ArgumentsRefused(
+                    "Each step is `{kind, detail}`.",
+                    next_step=f"Send each step with a `kind` ({kinds}) and a `detail`.",
+                )
+            if step["kind"] not in SUGGEST_NEXT_STEPS_KINDS:
+                raise _ArgumentsRefused(
+                    f"`{step['kind']}` is not a kind of step. The kinds are {kinds}.",
+                    next_step="Use one of these kinds, or leave the step out.",
+                )
+            detail = step["detail"]
+            if (
+                not isinstance(detail, str)
+                or not detail.strip()
+                or len(detail) > SUGGEST_NEXT_STEPS_DETAIL_MAX_CHARS
+            ):
+                raise _ArgumentsRefused(
+                    "Each `detail` is one line of at most "
+                    f"{SUGGEST_NEXT_STEPS_DETAIL_MAX_CHARS} characters.",
+                    next_step="Say in a few words what the person gains.",
+                )
+    except _Refusal as e:
+        return PlatformHandlerResult.failure(e.error)
+
+    return PlatformHandlerResult(
+        content={
+            "agent": _agent_summary(
+                workflow, project_id=project_id, organization_id=organization_id
+            ),
+            "steps": steps,
         }
     )
 
@@ -3880,6 +4345,9 @@ class PlatformToolHandlerRegistration:
     needs_gate_reader: bool = False
     # The session writes take the router's `SessionWriteServices` as `session_writes`.
     needs_session_writes: bool = False
+    # The builder's trigger creates take the triggers service of `session_writes` as
+    # `triggers_service`.
+    needs_triggers: bool = False
 
 
 PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
@@ -3975,6 +4443,49 @@ PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
         handler=handle_read_drive,
         elevated_permission=Permission.VIEW_MOUNTS,
         needs_mounts=True,
+        needs_session_caller=True,
+    ),
+    # The builder's writes on another agent demand what the route of the same write
+    # demands: EDIT_MOUNTS for a drive file (and on the drive), EDIT_TRIGGERS for a
+    # trigger. The next steps only read the agent. The calling run comes from the run
+    # credential only.
+    WRITE_AGENT_FILE_CALL_REF: PlatformToolHandlerRegistration(
+        call_ref=WRITE_AGENT_FILE_CALL_REF,
+        timeout_ms=BUILDER_WRITES_DEFAULT_TIMEOUT_MS,
+        handler=handle_write_agent_file,
+        elevated_permission=Permission.EDIT_MOUNTS,
+        needs_mounts=True,
+        needs_organization=True,
+        needs_agent_read_scope=True,
+        needs_session_caller=True,
+    ),
+    CREATE_AGENT_SCHEDULE_CALL_REF: PlatformToolHandlerRegistration(
+        call_ref=CREATE_AGENT_SCHEDULE_CALL_REF,
+        timeout_ms=BUILDER_WRITES_DEFAULT_TIMEOUT_MS,
+        handler=handle_create_agent_schedule,
+        elevated_permission=Permission.EDIT_TRIGGERS,
+        needs_organization=True,
+        needs_agent_read_scope=True,
+        needs_session_caller=True,
+        needs_triggers=True,
+    ),
+    CREATE_AGENT_SUBSCRIPTION_CALL_REF: PlatformToolHandlerRegistration(
+        call_ref=CREATE_AGENT_SUBSCRIPTION_CALL_REF,
+        timeout_ms=BUILDER_WRITES_DEFAULT_TIMEOUT_MS,
+        handler=handle_create_agent_subscription,
+        elevated_permission=Permission.EDIT_TRIGGERS,
+        needs_organization=True,
+        needs_agent_read_scope=True,
+        needs_session_caller=True,
+        needs_triggers=True,
+    ),
+    SUGGEST_NEXT_STEPS_CALL_REF: PlatformToolHandlerRegistration(
+        call_ref=SUGGEST_NEXT_STEPS_CALL_REF,
+        timeout_ms=READ_CONFIG_DEFAULT_TIMEOUT_MS,
+        handler=handle_suggest_next_steps,
+        elevated_permission=Permission.VIEW_WORKFLOWS,
+        needs_organization=True,
+        needs_agent_read_scope=True,
         needs_session_caller=True,
     ),
     # Writes nothing. Guarded by the run credential check (design D31), like the session
@@ -4167,6 +4678,10 @@ async def dispatch_platform_tool_handler(
         extra["gate_reader"] = gate_reader
     if registration.needs_session_writes:
         extra["session_writes"] = session_writes
+    if registration.needs_triggers:
+        extra["triggers_service"] = (
+            session_writes.triggers_service if session_writes else None
+        )
     return await registration.handler(
         arguments=arguments,
         headers=headers,
