@@ -328,6 +328,21 @@ posthog:
 #   uriVolatile: redis://redis-volatile:6379/0
 
 # ================================================================== #
+# === smtp ===
+# ================================================================== #
+# Email delivery for invitations and sign-in codes. SMTP is used when
+# host and fromEmail are set; otherwise SendGrid is used if configured.
+# smtp:
+#   host:
+#   port: 587
+#   username:
+#   password:
+#   fromEmail:
+#   useTls: true
+#   useSsl: false
+#   timeout: 10
+
+# ================================================================== #
 # === sendgrid ===
 # ================================================================== #
 # sendgrid:

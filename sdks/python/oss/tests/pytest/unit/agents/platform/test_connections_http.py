@@ -2141,3 +2141,43 @@ async def test_an_organization_claude_login_resolves_like_a_project_one(
     wire = resolved.to_wire()
     assert "organizationSubscription" not in wire
     assert "subscription" not in wire
+
+
+async def test_an_ambiguous_gateway_resolve_is_the_direct_routes_error(
+    fake_http, connection
+):
+    # The gateway applies the direct route's rule (`unnamed_connection_id`). When it cannot
+    # pick, the agent fails with the same error type and text as on the direct route.
+    direct = AmbiguousConnectionError(provider="openai", candidates=["b-1", "a-1"])
+    fake_http(
+        connections,
+        status=422,
+        payload={
+            "detail": {
+                "code": "ambiguous_connection",
+                "message": str(direct),
+                "retryable": False,
+                "details": {"provider": "openai", "candidates": ["a-1", "b-1"]},
+            }
+        },
+    )
+    with pytest.raises(AmbiguousConnectionError) as raised:
+        await VaultConnectionResolver(connection).resolve(
+            model=_model(slug=None), context=_context()
+        )
+    assert str(raised.value) == str(direct)
+    assert raised.value.status_code == 422
+    assert raised.value.candidates == ["a-1", "b-1"]
+
+
+def test_unnamed_connection_id_names_the_record_the_direct_route_uses():
+    first = _provider_key("a", "openai", "sk-a", slug="a-1")
+    second = _provider_key("b", "openai", "sk-b", slug="b-1", models=["gpt-5.5"])
+    first["id"], second["id"] = "id-a", "id-b"
+
+    assert (
+        connections.unnamed_connection_id(
+            secrets=[first, second], model=ModelRef(provider="openai", model="gpt-5.5")
+        )
+        == "id-b"
+    )

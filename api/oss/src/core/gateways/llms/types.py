@@ -1,6 +1,8 @@
 """LLM gateway domain exceptions."""
 
-from typing import Optional
+from typing import List, Optional
+
+from agenta.sdk.agents.connections import AmbiguousConnectionError
 
 from oss.src.core.gateways.dtos import GatewayEndpointNamespace
 from oss.src.core.gateways.llms.dtos import LLMDeploymentKind
@@ -213,4 +215,31 @@ class LLMOrganizationConnectionSlugRequiredError(GatewaysError):
         super().__init__(
             "An organization connection needs scope 'organization' and the connection's "
             "slug."
+        )
+
+
+class LLMAmbiguousConnectionError(GatewaysError):
+    """An agent names no connection and the direct route's rule cannot pick one of the
+    project's connections for its provider. Carries the SDK's own message, so the person
+    reads the same error on the gateway route and on the direct route."""
+
+    def __init__(self, *, provider: str, candidates: List[str]):
+        self.provider = provider
+        self.candidates = candidates
+        super().__init__(
+            str(AmbiguousConnectionError(provider=provider, candidates=candidates))
+        )
+
+
+class LLMConnectionNotRoutableError(GatewaysError):
+    """The direct route's rule chose a connection that no gateway route reaches: it has no
+    slug of its own, or its slug is a provider name, and the provider route reads another
+    row. Refused rather than billed to another account."""
+
+    def __init__(self, *, provider: str, slug: Optional[str]):
+        self.provider = provider
+        self.slug = slug
+        super().__init__(
+            f"The {provider} connection this agent would use has no name the gateway can "
+            "route by. Name a connection in the agent."
         )

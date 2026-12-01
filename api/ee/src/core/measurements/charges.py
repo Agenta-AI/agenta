@@ -52,8 +52,11 @@ def calculate_charge(*, command: MeasurementCommandV1) -> Optional[Tuple[int, st
     # micro-dollars: rates per million units divide by a million, hourly rates over
     # resource-seconds divide by the seconds in an hour.
     if command.gateway_kind == GatewayKind.LLM:
+        # Priced by when the call happened, so a late first processing uses the same row.
         rates = token_rates_for(
-            provider=locator.get("provider"), model=locator.get("model")
+            provider=locator.get("provider"),
+            model=locator.get("model"),
+            at=command.created_at,
         )
         if rates is None:
             raise UnpricedMeasurementError(resource_key=command.resource_key)
