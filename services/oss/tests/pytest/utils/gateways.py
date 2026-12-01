@@ -1,7 +1,8 @@
 """Which gateway planes the DEPLOYMENT under test serves.
 
 An acceptance suite runs against a stack it did not configure, and `AGENTA_LLM_GATEWAY_ENABLED`
-can be turned off, so a test that drives a model through the LLM gateway has to ask before it assumes.
+can be turned off, so a test that drives a model through the LLM gateway has to ask before it
+assumes.
 Reading this process's own environment would answer about the test runner, not about the
 deployment, and the two are different machines in CI.
 
@@ -56,8 +57,8 @@ def llm_gateway_plane(mod_api) -> bool:
 # rather than fixing it — `hosting/railway/oss/template/template.json` turns the plane on
 # because "without this the previews would be green while covering nothing" (D77).
 #
-# The opt-out is for a run deliberately pointed at a stack with the plane off. It has to be said out loud, because the whole defect was a configuration
-# nobody had to say anything about.
+# The opt-out is for a run deliberately pointed at a stack with the plane off. It has to be
+# said out loud, because the whole defect was a configuration nobody had to say anything about.
 _EXPECT_ENV_VAR = "AGENTA_TESTS_EXPECT_LLM_GATEWAY"
 _FALSY = frozenset({"0", "false", "no", "off"})
 

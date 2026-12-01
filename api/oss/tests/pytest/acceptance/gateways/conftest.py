@@ -80,8 +80,8 @@ def llm_gateway_plane(cls_account) -> bool:
 # Default yes, because these suites exist only to prove that a gateway refusal reaches the
 # caller with its code, and a run that covers none of that has not passed, it has not
 # happened. Skipping said otherwise: it reported green. The opt-out is for a run deliberately
-# pointed at a stack with the plane off, and it has to be said
-# out loud, because the whole defect was a configuration nobody had to say anything about.
+# pointed at a stack with the plane off, and it has to be said out loud, because the whole
+# defect was a configuration nobody had to say anything about.
 _EXPECT_ENV_VAR = "AGENTA_TESTS_EXPECT_LLM_GATEWAY"
 _FALSY = frozenset({"0", "false", "no", "off"})
 
