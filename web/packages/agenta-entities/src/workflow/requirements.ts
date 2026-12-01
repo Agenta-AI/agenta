@@ -51,6 +51,12 @@ export type AgentRequirementsResult = z.infer<typeof agentRequirementsSchema>
 /** The run failure class and the delivery skip reason the server uses for this problem. */
 export const AGENT_NEEDS_SETUP_CODE = "agent_needs_setup"
 
+/**
+ * The server's general sentence for that problem (`AGENT_NEEDS_SETUP_MESSAGE` in the SDK). A
+ * failure with any other text names the exact fix, which the client shows instead.
+ */
+export const AGENT_NEEDS_SETUP_MESSAGE = "The model needs setup before this agent can run."
+
 /** A config path relative to the agent template (`agent.tools[2].connection` -> `tools[2].connection`). */
 const templatePath = (path: string): string =>
     path.startsWith("agent.") ? path.slice("agent.".length) : path

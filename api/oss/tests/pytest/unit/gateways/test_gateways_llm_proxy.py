@@ -19,6 +19,7 @@ from oss.src.core.gateways.dtos import GatewayEndpointNamespace
 from oss.src.core.gateways.llms.dtos import LLMProtocol
 from oss.src.core.gateways.llms.interfaces import LLMRelayResult
 from oss.src.core.gateways.llms.types import (
+    LLMUpstreamUnreachableError,
     LLMEndpointNotFoundError,
     LLMModelNotAllowedError,
     LLMUpstreamError,
@@ -408,6 +409,30 @@ _DENIAL_CASES = [
         "upstream_timeout",
     ),
 ]
+
+
+@pytest.mark.asyncio
+async def test_an_unreachable_provider_reaches_the_caller_with_its_own_text():
+    service = _MockLlmGatewayService(
+        relay_exception=LLMUpstreamUnreachableError(
+            provider_key="anthropic", host="api.anthropic.com"
+        )
+    )
+    proxy = LLMGatewayProxy(llm_gateway_service=service)
+
+    with _auth_scope():
+        response = await proxy.chat_completions_custom(
+            _request(body=_body()), "my-slug"
+        )
+
+    assert response.status_code == 424
+    assert response.headers["x-should-retry"] == "false"
+    error = json.loads(response.body)["error"]
+    assert error["code"] == "upstream_rejected"
+    assert error["message"] == (
+        "The Agenta API cannot reach api.anthropic.com. Give the API container "
+        "outbound access to the model provider. ⟦agenta_code:upstream_rejected⟧"
+    )
 
 
 @pytest.mark.asyncio

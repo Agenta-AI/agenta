@@ -31,6 +31,7 @@ from oss.src.core.gateways.llms.providers.passthrough.adapter import (
 )
 from oss.src.core.gateways.llms.types import (
     LLMUpstreamError,
+    LLMUpstreamUnreachableError,
     LLMUpstreamTimeoutError,
 )
 from oss.src.core.gateways.policy.dtos import (
@@ -383,12 +384,12 @@ async def test_a_refused_connection_names_the_provider_host():
 
     adapter = _adapter(handler)
 
-    with pytest.raises(LLMUpstreamError) as excinfo:
+    with pytest.raises(LLMUpstreamUnreachableError) as excinfo:
         await adapter.relay_chat_completion(
             route=_route(), secret=None, context=_context(), body=_body(), headers={}
         )
 
-    assert excinfo.value.detail == _PROVIDER_UNREACHABLE
+    assert excinfo.value.message == _PROVIDER_UNREACHABLE
 
 
 @pytest.mark.asyncio
@@ -402,12 +403,12 @@ async def test_a_provider_host_that_does_not_resolve_names_the_host(monkeypatch)
 
     adapter = _adapter(lambda request: httpx.Response(200, json={}))
 
-    with pytest.raises(LLMUpstreamError) as excinfo:
+    with pytest.raises(LLMUpstreamUnreachableError) as excinfo:
         await adapter.relay_chat_completion(
             route=_route(), secret=None, context=_context(), body=_body(), headers={}
         )
 
-    assert excinfo.value.detail == _PROVIDER_UNREACHABLE
+    assert excinfo.value.message == _PROVIDER_UNREACHABLE
 
 
 @pytest.mark.asyncio

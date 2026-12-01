@@ -846,6 +846,23 @@ async def test_an_unknown_slug_still_fails_as_a_custom_endpoint():
 
 
 @pytest.mark.asyncio
+async def test_a_custom_namespace_miss_says_to_save_the_provider():
+    """The same text when the agent names the `custom` namespace itself."""
+    with pytest.raises(LLMEndpointNotFoundError) as raised:
+        await _service().resolve_agent_connection(
+            scope=_scope(),
+            model="llama3.3",
+            provider_key=None,
+            connection_slug="nogw",
+            connection_namespace=GatewayEndpointNamespace.CUSTOM,
+        )
+
+    assert (
+        raised.value.message == "Open the provider nogw in Settings and save it once."
+    )
+
+
+@pytest.mark.asyncio
 async def test_list_models_custom_returns_the_allowlist_exactly():
     dao = _MockLlmEndpointsDAO()
     dao.rows_by_slug["acme"] = _custom_row(

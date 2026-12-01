@@ -29,6 +29,7 @@ from oss.src.core.gateways.egress import classify_transport_error
 from oss.src.core.gateways.llms.dtos import LLMCallContext, LLMProtocol
 from oss.src.core.gateways.llms.errors import (
     UPSTREAM_ERROR,
+    UPSTREAM_REJECTED,
     connection_lost_message,
     google_error,
 )
@@ -47,6 +48,7 @@ from oss.src.core.gateways.llms.types import (
     LLMCapabilityNotAllowedError,
     LLMUpstreamError,
     LLMUpstreamTimeoutError,
+    LLMUpstreamUnreachableError,
 )
 from oss.src.core.gateways.policy.types import (
     CeilingExceededError,
@@ -335,6 +337,16 @@ def _map_domain_exception(exc: Exception) -> JSONResponse:
             error_type="api_error",
             code="upstream_timeout",
             marked=False,
+        )
+    if isinstance(exc, LLMUpstreamUnreachableError):
+        # A fixed sentence that names only the provider host, so it is safe to show. Not
+        # retryable as is: the API container's network has to change first.
+        return _openai_error(
+            status_code=424,
+            message=exc.message,
+            error_type="api_error",
+            code=UPSTREAM_REJECTED,
+            headers=_NOT_RETRYABLE,
         )
     # This is a transport/adapter failure, not an upstream protocol response (those
     # are relayed as LLMRelayResult without reaching this mapper). Do not expose

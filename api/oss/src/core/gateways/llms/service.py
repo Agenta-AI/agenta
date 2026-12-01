@@ -869,7 +869,7 @@ class LLMGatewayService:
                 target = await self._resolve_target(
                     scope=scope, namespace=namespace, name=name
                 )
-        except LLMEndpointNotFoundError:
+        except LLMEndpointNotFoundError as exc:
             builtin_model = _retired_starter_credits_model(
                 namespace=namespace, name=name, model=model
             )
@@ -879,6 +879,10 @@ class LLMGatewayService:
             if builtin_model is None or await self.resolver.has_connection(
                 scope=scope, slug=name
             ):
+                if namespace == GatewayEndpointNamespace.CUSTOM and not isinstance(
+                    exc, LLMCustomProviderNotRegisteredError
+                ):
+                    raise LLMCustomProviderNotRegisteredError(name=name) from exc
                 raise
             log.info(
                 "[gateways] retired starter-credits model resolved to the built-in model",

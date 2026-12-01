@@ -51,7 +51,11 @@ from oss.src.core.gateways.llms.providers.passthrough.static_fields import (
     nudge_stalled_gemini,
     stream_gemini_thoughts,
 )
-from oss.src.core.gateways.llms.types import LLMUpstreamError, LLMUpstreamTimeoutError
+from oss.src.core.gateways.llms.types import (
+    LLMUpstreamError,
+    LLMUpstreamTimeoutError,
+    LLMUpstreamUnreachableError,
+)
 from oss.src.core.gateways.policy.dtos import (
     GatewayUsage,
     ResolvedSecret,
@@ -87,15 +91,6 @@ class LLMUpstreamCredentialEchoError(LLMUpstreamError):
             status_code=status_code,
             detail=self.envelope["message"],
         )
-
-
-def _provider_unreachable_detail(url: str) -> str:
-    """The detail for a provider host the API container cannot resolve or connect to."""
-    host = urlparse(url).hostname or ""
-    return (
-        f"The Agenta API cannot reach {host}. "
-        "Give the API container outbound access to the model provider."
-    )
 
 
 async def _outbound_target(
@@ -468,14 +463,15 @@ class RelayLLMAdapter(LLMUpstreamInterface):
                 url=url, headers=headers, route=route, secret=secret
             )
         except EgressRefusedError as exc:
+            if exc.unresolvable:
+                raise LLMUpstreamUnreachableError(
+                    provider_key=route.provider_key,
+                    host=urlparse(url).hostname or "",
+                ) from exc
             raise LLMUpstreamError(
                 provider_key=route.provider_key,
                 status_code=None,
-                detail=(
-                    _provider_unreachable_detail(url)
-                    if exc.unresolvable
-                    else exc.relay_detail
-                ),
+                detail=exc.relay_detail,
             ) from exc
         scanner = CredentialEchoScanner(injected_secrets)
         timeout = httpx.Timeout(
@@ -503,14 +499,15 @@ class RelayLLMAdapter(LLMUpstreamInterface):
             # The provider key is in these headers, and a refusal raised while building
             # the request quotes them (OR86).
             failure = classify_transport_error(exc)
+            if failure.cause == "connect_error":
+                raise LLMUpstreamUnreachableError(
+                    provider_key=route.provider_key,
+                    host=urlparse(target.original_url or url).hostname or "",
+                ) from exc
             raise LLMUpstreamError(
                 provider_key=route.provider_key,
                 status_code=None,
-                detail=(
-                    _provider_unreachable_detail(target.original_url or url)
-                    if failure.cause == "connect_error"
-                    else failure.detail
-                ),
+                detail=failure.detail,
             ) from exc
         except httpx.HTTPError as exc:
             raise LLMUpstreamError(

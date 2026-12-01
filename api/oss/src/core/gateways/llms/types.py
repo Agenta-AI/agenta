@@ -156,6 +156,21 @@ class LLMUpstreamError(GatewaysError):
         super().__init__(f"Upstream {provider_key} failed ({status_code})")
 
 
+class LLMUpstreamUnreachableError(LLMUpstreamError):
+    """The API container could not resolve or connect to the provider host.
+
+    Its `message` is written for the person and names only the host, so the proxy shows it
+    where it hides the `detail` of every other upstream failure."""
+
+    def __init__(self, *, provider_key: Optional[str], host: str):
+        message = (
+            f"The Agenta API cannot reach {host}. "
+            "Give the API container outbound access to the model provider."
+        )
+        super().__init__(provider_key=provider_key, detail=message)
+        self.message = message
+
+
 class LLMUpstreamTimeoutError(LLMUpstreamError):
     """The upstream did not answer within the gateway's timeout.
 

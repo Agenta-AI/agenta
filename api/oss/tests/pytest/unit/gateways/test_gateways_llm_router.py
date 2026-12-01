@@ -488,6 +488,7 @@ def test_resolve_of_a_missing_endpoint_refuses_with_a_code(client, service, allo
     assert envelope["code"] == "endpoint_not_found"
     assert envelope["message"] == "LLM endpoint not found: custom/absent-gw"
     assert envelope["details"]["target"] == "custom/absent-gw"
+    assert "fix" not in envelope["details"]
     assert envelope["next_step"]
 
 
@@ -504,7 +505,10 @@ def test_resolve_of_an_unregistered_custom_provider_says_to_save_it(
     envelope = _envelope_of(response)
     assert envelope["code"] == "endpoint_not_found"
     assert envelope["message"] == "Open the provider vllm in Settings and save it once."
-    assert envelope["details"]["target"] == "custom/vllm"
+    assert envelope["details"] == {
+        "target": "custom/vllm",
+        "fix": "Open the provider vllm in Settings and save it once.",
+    }
 
 
 def test_resolve_of_a_model_outside_a_custom_list_refuses_with_its_text(
@@ -525,6 +529,7 @@ def test_resolve_of_a_model_outside_a_custom_list_refuses_with_its_text(
         "The model llama3.3 is not in the model list of the provider ollama. "
         "Open the provider in Settings and add the model."
     )
+    assert envelope["details"]["fix"] == envelope["message"]
 
 
 def test_resolve_of_a_deactivated_endpoint_refuses_with_a_code(client, service, allow):

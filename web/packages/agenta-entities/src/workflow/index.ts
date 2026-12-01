@@ -107,6 +107,7 @@ export {
 } from "./state/builderAgent"
 export {
     AGENT_NEEDS_SETUP_CODE,
+    AGENT_NEEDS_SETUP_MESSAGE,
     canFixRequirement,
     isPersonalRequirement,
     modelRequirement,

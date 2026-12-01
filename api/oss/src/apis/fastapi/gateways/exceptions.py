@@ -11,8 +11,10 @@ from oss.src.core.gateways.types import (
     GatewayEndpointInactiveError,
     GatewayPlaneDisabledError,
 )
+from oss.src.core.gateways.dtos import GatewayEndpointNamespace
 from oss.src.core.gateways.llms.types import (
     LLMConnectionProviderRequiredError,
+    LLMCustomProviderNotRegisteredError,
     LLMEndpointNotFoundError,
     LLMEndpointProviderMissingError,
     LLMModelIdentifierInvalidError,
@@ -136,6 +138,19 @@ def _target_of(exc) -> str:
     return "/".join(part for part in parts if part)
 
 
+def _with_fix(details: dict, exc) -> dict:
+    """`details` plus `fix`, the sentence a person reads, for a refusal written for one.
+
+    The agent runtime shows `fix` in place of its general "needs setup" sentence. An API
+    that sends no `fix` leaves that sentence in place."""
+    if isinstance(exc, LLMCustomProviderNotRegisteredError) or (
+        isinstance(exc, LLMAgentModelNotAvailableError)
+        and exc.namespace == GatewayEndpointNamespace.CUSTOM
+    ):
+        return {**details, "fix": exc.message}
+    return details
+
+
 def handle_gateway_exceptions():
     """Map gateway domain exceptions to HTTP.
 
@@ -160,7 +175,7 @@ def handle_gateway_exceptions():
                         next_step=(
                             "Register the endpoint, or name one that already exists."
                         ),
-                        details={"target": _target_of(e)},
+                        details=_with_fix({"target": _target_of(e)}, e),
                     ),
                 ) from e
             except LLMNamedConnectionNotFoundError as e:
@@ -293,7 +308,9 @@ def handle_gateway_exceptions():
                         code="model_not_available",
                         message=e.message,
                         next_step="Pick a model this connection offers.",
-                        details={"target": _target_of(e), "model": e.model},
+                        details=_with_fix(
+                            {"target": _target_of(e), "model": e.model}, e
+                        ),
                     ),
                 ) from e
             except (LLMModelNotAllowedError, MCPToolNotAllowedError) as e:
