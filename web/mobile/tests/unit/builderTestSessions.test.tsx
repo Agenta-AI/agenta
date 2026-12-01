@@ -172,8 +172,10 @@ describe("useBuilderTestSessions", () => {
             ]),
         )
         await waitFor(() => expect(result.current.byCallId.get("call-2")?.status).toBe("running"))
-        expect(result.current.isHistory("call-1")).toBe(true)
-        expect(result.current.isHistory("call-2")).toBe(false)
+        // The first messages' call is history; a later call is new once.
+        expect(result.current.claimNew("call-1")).toBe(false)
+        expect(result.current.claimNew("call-2")).toBe(true)
+        expect(result.current.claimNew("call-2")).toBe(false)
     })
 
     it("sends no request while the chat has no start_session call", () => {

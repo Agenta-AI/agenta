@@ -1,6 +1,6 @@
-import {useCallback, useMemo, useState} from "react"
+import {useCallback, useMemo, useRef, useState} from "react"
 
-import {livenessPollInterval, querySessionsFlatPage} from "@agenta/entities/session"
+import {livenessRefetchInterval, querySessionsFlatPage} from "@agenta/entities/session"
 import {agentWorkflowsListQueryStateAtom} from "@agenta/entities/workflow"
 import {keepPreviousData, useQuery} from "@tanstack/react-query"
 import type {UIMessage} from "ai"
@@ -26,8 +26,9 @@ export interface BuilderTestSession extends TestSession {
 /**
  * The test sessions of one builder chat (design D8): the sessions the chat started, read with
  * `/sessions/query` and `calling_session.ids = [chatId]` and polled while one runs, each matched
- * to its `start_session` call by the call id. `onMessagesChanged` takes the chat's messages; the
- * calls in its first messages are history (`isHistory`), as builder saves are.
+ * to its `start_session` call by the call id. `onMessagesChanged` takes the chat's messages.
+ * `claimNew` answers true once per call that was not in the chat's first messages (history, as
+ * builder saves are), so the pane follows each new test session once.
  */
 export const useBuilderTestSessions = ({
     projectId,
@@ -78,7 +79,8 @@ export const useBuilderTestSessions = ({
         },
         enabled: callCount > 0,
         placeholderData: keepPreviousData,
-        refetchInterval: (state) => livenessPollInterval(state.state.data),
+        // A failed read keeps polling, so the cards come back when the server does.
+        refetchInterval: livenessRefetchInterval,
     })
 
     const agents = useAtomValue(agentWorkflowsListQueryStateAtom).data
@@ -98,11 +100,20 @@ export const useBuilderTestSessions = ({
         return matched
     }, [agents, current, sessions])
 
+    // The calls already seen: the history, then each call `claimNew` answered.
+    const seen = useRef<{history: Set<string>; claimed: Set<string>} | null>(null)
     const history = current?.history
-    const isHistory = useCallback(
-        (toolCallId: string) => Boolean(history?.has(toolCallId)),
+    const claimNew = useCallback(
+        (toolCallId: string) => {
+            if (!history) return false
+            if (seen.current?.history !== history) seen.current = {history, claimed: new Set()}
+            const {claimed} = seen.current
+            if (history.has(toolCallId) || claimed.has(toolCallId)) return false
+            claimed.add(toolCallId)
+            return true
+        },
         [history],
     )
-    return {onMessagesChanged, byCallId, isHistory}
+    return {onMessagesChanged, byCallId, claimNew}
 }
 export type BuilderTestSessions = ReturnType<typeof useBuilderTestSessions>

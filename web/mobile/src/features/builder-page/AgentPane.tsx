@@ -154,7 +154,8 @@ export const AgentPane = ({
     // A session to show: "View" and "Test it" show it; a new test session follows the rule above
     // (target Sessions), else Sessions gets a dot.
     useEffect(() => {
-        if (!sessionRequest || sessionRequest.agentId !== agentId) return
+        // The page passes only a request of this agent.
+        if (!sessionRequest) return
         onSessionRequestDone?.()
         const {session, focus, follow} = sessionRequest
         const showing =
