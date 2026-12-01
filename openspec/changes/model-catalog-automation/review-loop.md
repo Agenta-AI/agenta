@@ -1,11 +1,11 @@
 <!-- review-loop: design=f22e47087c83 lenses=simplify,naming -->
 
-**Review loop result** for the design `f22e47087c83` (repo commit `e0b6ee3a2e`). Simplify: 5 rounds (Codex); the orchestrator's change to decision 3 reopened the loop after round 2. Naming: 3 rounds (round 1 Opus and Codex, round 2 Codex, round 3 Opus).
+**Review loop result** for the design `f22e47087c83` (repo commit `e0b6ee3a2e`). Simplify: 5 rounds (Codex); the orchestrator's change to decision 3 reopened the loop after round 2. Naming: 3 rounds (round 1 Opus and Codex, round 2 Codex, round 3 Opus), plus one verification round (Codex) on the fixes of round 3.
 
 | Lens | Final rating |
 | --- | --- |
 | Simplify | Low (round 5) |
-| Naming | Medium (round 3); its findings are fixed below, and the loop stopped at its 3-round limit, so the fixes were not reviewed again |
+| Naming | Low (verification round, no findings) |
 
 **Fixed:**
 - Billed rates are derived from the stored vendor price times 1.05; a row stores only its start date and vendor price.
