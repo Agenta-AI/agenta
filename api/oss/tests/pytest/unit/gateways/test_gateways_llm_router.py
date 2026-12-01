@@ -607,16 +607,17 @@ def test_edit_endpoint_omitting_provider_key_says_nothing_about_it(
     assert captured["endpoint"].provider_key is None
 
 
-def test_resolve_of_a_bedrock_connection_answers_the_vault_fallback_code(
+def test_resolve_of_a_model_the_gateway_does_not_serve_answers_the_vault_fallback_code(
     client, service, allow
 ):
     """The envelope the agent SDK reads as "resolve from the vault": the same 403 and code
-    as an organization outside the rollout, so a Bedrock run takes the direct path."""
+    as an organization outside the rollout, so a model other than Claude on a Bedrock
+    connection takes the direct path."""
     service.resolve_raises = LLMGatewayConnectionNotServedError()
 
     response = client.post(
         "/resolve",
-        json={"model": "anthropic.claude-haiku-4-5", "connection_slug": "my-bedrock"},
+        json={"model": "openai.gpt-oss-20b", "connection_slug": "my-bedrock"},
     )
 
     assert response.status_code == 403

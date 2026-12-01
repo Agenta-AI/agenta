@@ -154,12 +154,16 @@ const withoutConnectionNamespace = (id: string, connection: ProviderConnection):
     )
     if (matched.length) return matched.reduce((a, b) => (b.length > a.length ? b : a))
 
-    // A legacy record keeps only the keys. Fall back to the storage shape, whose second segment is
-    // the kind: `<provider-slug>/<kind>/<model-slug>`.
+    // A legacy record keeps only the keys. Fall back to the storage shape
+    // `<provider-slug>/<kind>/<model-slug>`. The provider slug may contain "/", so take the last
+    // segment that names the kind and still leaves a model after it.
     const parts = id.split("/")
     const kind = (connection.kind ?? "").toLowerCase()
-    if (parts.length < 3 || !kind || parts[1].toLowerCase() !== kind) return id
-    return parts.slice(2).join("/")
+    if (!kind) return id
+    for (let i = parts.length - 2; i >= 1; i--) {
+        if (parts[i].toLowerCase() === kind) return parts.slice(i + 1).join("/")
+    }
+    return id
 }
 
 /**
@@ -280,6 +284,14 @@ const DEPLOYMENT_KINDS = new Set(["direct", "custom", "azure", "bedrock", "verte
 
 export const isAgentDeploymentProviderKind = (kind: string | null | undefined): boolean =>
     !!kind && DEPLOYMENT_KINDS.has(kind.toLowerCase())
+
+/**
+ * A Claude inference profile id on Bedrock (`us.anthropic.claude-…`, `us-gov.anthropic.claude-…`,
+ * `global.anthropic.claude-…`). These are the Bedrock ids the LLM gateway serves agents;
+ * a bare foundation id is refused on demand for most Claude models.
+ */
+export const isBedrockClaudeProfile = (modelId: string): boolean =>
+    /^[a-z-]+\.anthropic\.claude/.test(modelId)
 
 export const agentFamilyFromModelId = (
     modelId: string | null | undefined,
@@ -406,6 +418,7 @@ const connectionCandidates = ({
         if (owner.scope && !slug) continue
         const standard = connection.secretKind === SecretKind.ProviderKey
         const customKind = (connection.kind ?? "").toLowerCase() === CUSTOM_KIND
+        const bedrock = (connection.kind ?? "").toLowerCase() === "bedrock"
         const savedPolicy = Array.isArray(connection.harnesses)
         const savedModels = Boolean(connection.models)
         const managed = connection.managementPolicy === SecretManagementPolicy.ManagerOnly
@@ -435,6 +448,10 @@ const connectionCandidates = ({
             }
 
             for (const id of ids) {
+                // The LLM gateway serves agents only Claude inference profiles on Bedrock; the
+                // list also holds the models a classic prompt calls.
+                if (bedrock && !isBedrockClaudeProfile(withoutConnectionNamespace(id, connection)))
+                    continue
                 // With no saved policy, the declared protocol decides; an undeclared (legacy)
                 // record falls back to admitting each model on the family its own id names
                 // (#6692). A policy is the user's own statement and skips the check: the vendor a
@@ -454,7 +471,14 @@ const connectionCandidates = ({
                     modelId: id,
                     provider: customKind
                         ? customRouteProvider(capabilities, harness)
-                        : agentVaultProviderFamily(id, connection.kind, capabilities, harness),
+                        : agentVaultProviderFamily(
+                              // A Bedrock key starts with the connection name, which may
+                              // name another provider family.
+                              bedrock ? withoutConnectionNamespace(id, connection) : id,
+                              connection.kind,
+                              capabilities,
+                              harness,
+                          ),
                     mode: "agenta",
                     slug,
                     ...owner,

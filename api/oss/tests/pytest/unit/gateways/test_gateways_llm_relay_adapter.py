@@ -601,10 +601,10 @@ async def test_configured_timeout_overrides_default():
 
 
 @pytest.mark.asyncio
-async def test_bedrock_messages_request_composes_mantle_url_and_leaves_body_untouched():
-    """OD19: Bedrock's Messages door moved to bedrock-mantle, which needs no rewrite —
-    the negative space of the Vertex pairing test below. Both assertions (URL, byte-for-
-    byte body including `model`) live in one test so the two halves cannot drift apart."""
+async def test_bedrock_messages_request_goes_to_bedrock_runtime_without_metadata():
+    """Bedrock refuses Claude Code's JSON `metadata.user_id` with HTTP 400, so the relay
+    drops `metadata`. The rest of the body, `model` included, reaches bedrock-runtime as
+    sent."""
     captured = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -613,38 +613,41 @@ async def test_bedrock_messages_request_composes_mantle_url_and_leaves_body_unto
         return httpx.Response(200, json={"id": "x", "content": []})
 
     adapter = _adapter(handler)
+    model = "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
     route = LLMResolvedRoute(
-        provider_key=None,
+        provider_key="anthropic",
         deployment_kind=LLMDeploymentKind.BEDROCK,
-        model="anthropic.claude-3-5-sonnet",
-        base_url="https://bedrock.example",
+        model=model,
+        region="eu-central-1",
     )
-    context = LLMCallContext(
-        model="anthropic.claude-3-5-sonnet", stream=False, protocol=LLMProtocol.MESSAGES
-    )
-    body = json.dumps(
-        {
-            "model": "anthropic.claude-3-5-sonnet",
-            "max_tokens": 1024,
-            "messages": [{"role": "user", "content": "hi"}],
-        }
-    ).encode()
+    context = LLMCallContext(model=model, stream=True, protocol=LLMProtocol.MESSAGES)
+    sent = {
+        "model": model,
+        "max_tokens": 1024,
+        "stream": True,
+        "metadata": {"user_id": '{"device_id":"abc","session_id":"def"}'},
+        "messages": [{"role": "user", "content": "hi"}],
+    }
 
     await adapter.relay_chat_completion(
         route=route,
         secret=_custom_secret(extras={"aws_bearer_token_bedrock": "bedrock-token"}),
         context=context,
-        body=body,
+        body=json.dumps(sent).encode(),
         headers={},
     )
 
-    assert captured["url"] == "https://bedrock.example/anthropic/v1/messages"
-    assert captured["content"] == body
+    assert captured["url"] == (
+        "https://bedrock-runtime.eu-central-1.amazonaws.com/anthropic/v1/messages"
+    )
+    relayed = json.loads(captured["content"])
+    assert "metadata" not in relayed
+    assert relayed == {key: value for key, value in sent.items() if key != "metadata"}
 
 
 @pytest.mark.asyncio
 async def test_bedrock_messages_request_forwards_the_anthropic_version_header():
-    """A native Anthropic client sends this header on every Messages call, and mantle
+    """A native Anthropic client sends this header on every Messages call, and Bedrock
     wants exactly it — the relay must not strip it (D34: only the caller's own headers
     reach the upstream, nothing invented)."""
     captured = {}

@@ -43,6 +43,10 @@ from oss.src.core.gateways.llms.interfaces import (
     LLMRelayResult,
     LLMUpstreamInterface,
 )
+from oss.src.core.gateways.llms.providers.passthrough.auth import bedrock_api_key
+from oss.src.core.gateways.llms.providers.passthrough.routing import (
+    bedrock_route_known,
+)
 from oss.src.core.gateways.llms.registrar import map_custom_provider_secret_to_endpoint
 from oss.src.core.gateways.llms.registry import LLMUpstreamRegistry, select_upstream
 from oss.src.core.secrets.enums import ORGANIZATION_GATEWAY_KINDS, SecretKind
@@ -774,7 +778,15 @@ class LLMGatewayService:
             connection_namespace=connection_namespace,
             connection_scope=connection_scope,
         )
-        if target.deployment_kind == LLMDeploymentKind.BEDROCK:
+        if target.deployment_kind == LLMDeploymentKind.BEDROCK and (
+            # The upstream id, not the qualified key: a connection slug may itself
+            # contain "anthropic.claude".
+            "anthropic.claude" not in target.upstream_model(model)
+            or not bedrock_route_known(
+                base_url=target.route_data.base_url, region=target.route_data.region
+            )
+            or not bedrock_api_key(await self._agent_target_secret(scope, target))
+        ):
             raise LLMGatewayConnectionNotServedError()
         self._check_active(target=target)
         self._check_agent_model(target=target, model=model)
@@ -797,6 +809,12 @@ class LLMGatewayService:
                 protocol = LLMProtocol.GEMINI
             resolved_provider = "openai"
             deployment_kind = LLMDeploymentKind.CUSTOM
+        elif deployment_kind == LLMDeploymentKind.BEDROCK:
+            # The gateway relays Claude to Bedrock's Anthropic Messages route. The endpoint
+            # row's provider is the OpenAI default the registrar gives a connection that
+            # states no protocol, which Claude Code refuses and which Pi would drive with the
+            # wrong client.
+            resolved_provider = "anthropic"
         elif (
             deployment_kind == LLMDeploymentKind.VERTEX
             and resolved_provider == "openai"
@@ -822,6 +840,14 @@ class LLMGatewayService:
                 else None
             ),
         )
+
+    async def _agent_target_secret(
+        self, scope: AuthScope, target: _ResolvedLlmTarget
+    ) -> Optional[ResolvedSecret]:
+        if target.resolved_secret is not None:
+            return target.resolved_secret
+        ref = target.secret_ref()
+        return await self.resolver.resolve(scope=scope, ref=ref) if ref else None
 
     async def _agent_connection_target(
         self,
