@@ -169,9 +169,15 @@ async def invite_user_to_organization(
                 status_code=404,
                 content={"detail": "Workspace not found for organization."},
             )
+        # An invite adds a person to the organization: an organization write, which
+        # refuses every API key (CONTRACT section 6).
         has_permission = await check_action_access(
             user_uid=request.state.user_id,
             project_id=str(project.id),
+            permission=Permission.ADD_USER_TO_WORKSPACE,
+        ) and await check_organization_write(
+            user_uid=str(request.state.user_id),
+            organization_id=str(project.organization_id),
             permission=Permission.ADD_USER_TO_WORKSPACE,
         )
         if not has_permission:
@@ -253,9 +259,15 @@ async def resend_user_invitation_to_organization(
             status_code=404,
             content={"detail": "Workspace not found for organization."},
         )
+    # An invite adds a person to the organization: an organization write, which
+    # refuses every API key (CONTRACT section 6).
     has_permission = await check_action_access(
         user_uid=request.state.user_id,
         project_id=str(project.id),
+        permission=Permission.ADD_USER_TO_WORKSPACE,
+    ) and await check_organization_write(
+        user_uid=str(request.state.user_id),
+        organization_id=str(project.organization_id),
         permission=Permission.ADD_USER_TO_WORKSPACE,
     )
     if not has_permission:

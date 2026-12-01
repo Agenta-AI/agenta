@@ -70,7 +70,7 @@ def test_invite_and_resend_accept_the_organization_id(admin_api, team):
         "POST",
         path,
         params={"project_id": team.project_id},
-        headers=team.headers("owner"),
+        headers=team.session("owner"),
         json=[{"email": email, "roles": ["member"]}],
     )
     assert resp.status_code == 200, resp.text
@@ -78,7 +78,7 @@ def test_invite_and_resend_accept_the_organization_id(admin_api, team):
         "POST",
         f"{path}/resend",
         params={"project_id": team.project_id},
-        headers=team.headers("owner"),
+        headers=team.session("owner"),
         json={"email": email},
     )
     assert resp.status_code == 200, resp.text
@@ -128,7 +128,7 @@ def test_accept_invitation_refuses_another_organization(admin_api, team):
             "POST",
             f"/organizations/{team.organization_id}/workspaces/{team.workspace_id}/invite",
             params={"project_id": team.project_id},
-            headers=team.headers("owner"),
+            headers=team.session("owner"),
             json=[{"email": email, "roles": ["member"]}],
         )
         assert resp.status_code == 200, resp.text

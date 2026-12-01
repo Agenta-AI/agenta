@@ -65,7 +65,9 @@ class TestWorkspaceMembers:
                 "POST",
                 f"/organizations/{organization_id}/workspaces/{workspace_id}/invite",
                 params={"project_id": project_id},
-                headers=headers,
+                headers=session_headers(
+                    admin_api, user_id=account["user"]["id"], email=owner_email
+                ),
                 # `member` is offered on every plan; `viewer` needs the RBAC
                 # entitlement, which the default plan does not have.
                 json=[{"email": invite_email, "roles": ["member"]}],

@@ -150,7 +150,9 @@ class TestRbacEnforcementEe:
                 "POST",
                 f"/organizations/{organization_id}/workspaces/{workspace_id}/invite",
                 params={"project_id": project_id},
-                headers=owner_headers,
+                headers=session_headers(
+                    admin_api, user_id=owner["user"]["id"], email=owner_email
+                ),
                 json=[{"email": target_email, "roles": ["viewer"]}],
             )
             assert invite_resp.status_code == 200, invite_resp.text

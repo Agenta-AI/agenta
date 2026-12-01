@@ -434,7 +434,9 @@ class TestWorkspaceRoutesWithKeys:
     key of the default project; a key of another project in the workspace is
     refused. Browser sessions are not confined."""
 
-    def test_invite_needs_a_key_of_the_default_project(self, admin_api, team):
+    def test_invite_refuses_every_key(self, admin_api, team):
+        """An invite adds a person to the organization: every key is refused, also
+        the owner's key of the default project; the owner signed in invites."""
         project_id = _second_project(admin_api, team, name="m2-c")
         other_key, _ = _project_key(
             admin_api,
@@ -457,7 +459,7 @@ class TestWorkspaceRoutesWithKeys:
         )
         assert refused.status_code == 403, refused.text
 
-        allowed = admin_api(
+        refused_default = admin_api(
             "POST",
             path,
             params={"project_id": team["project_id"]},
@@ -465,6 +467,17 @@ class TestWorkspaceRoutesWithKeys:
                 {"email": f"m2-inv-{uuid4().hex[:8]}@agenta.ai", "roles": ["member"]}
             ],
             headers={"Authorization": team["owner_key"]},
+        )
+        assert refused_default.status_code == 403, refused_default.text
+
+        allowed = admin_api(
+            "POST",
+            path,
+            params={"project_id": team["project_id"]},
+            json=[
+                {"email": f"m2-inv-{uuid4().hex[:8]}@agenta.ai", "roles": ["member"]}
+            ],
+            headers=_owner_session(admin_api, team),
         )
         assert allowed.status_code == 200, allowed.text
 

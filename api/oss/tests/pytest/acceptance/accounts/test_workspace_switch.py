@@ -33,7 +33,7 @@ def test_new_signup_has_no_workspace_and_works(admin_api, team):
         "POST",
         f"/organizations/{org}/workspaces/{org}/invite",
         params={"project_id": team.project_id},
-        headers=team.headers("owner"),
+        headers=team.session("owner"),
         json=[{"email": unique_email("invitee"), "roles": ["member"]}],
     )
     assert resp.status_code == 200, resp.text

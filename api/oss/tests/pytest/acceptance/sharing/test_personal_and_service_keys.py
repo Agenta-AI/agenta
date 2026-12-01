@@ -441,3 +441,31 @@ def test_only_a_person_sets_up_a_channel(sharing_cast):
     assert refused.status_code == 403, refused.text
     bound = sharing_cast.alice_key("POST", "/channels/agents/", json=binding)
     assert bound.status_code == 200, bound.text
+
+
+def test_no_key_invites_a_person(sharing_cast):
+    """An invite adds a person to the organization: an organization write. Every key
+    is refused; the owner signed in invites."""
+
+    owner = sharing_cast.people["owner"]
+    organization_id = sharing_cast.organization_id
+    route = f"/organizations/{organization_id}/workspaces/{organization_id}/invite"
+
+    def body():
+        # `member` is offered on every plan.
+        return [
+            {
+                "email": f"si-invite-{uuid4().hex[:8]}@test.agenta.ai",
+                "roles": ["member"],
+            }
+        ]
+
+    service = service_key(owner.bearer, role="admin")
+    for caller in (service, owner.key):
+        response = caller("POST", route, json=body())
+        assert response.status_code == 403, response.text
+        resent = caller("POST", f"{route}/resend", json=body()[0])
+        assert resent.status_code == 403, resent.text
+
+    response = owner.bearer("POST", route, json=body())
+    assert response.status_code == 200, response.text
