@@ -20,7 +20,11 @@ const state = vi.hoisted(() => ({
     save: vi.fn(async () => "secret-1"),
     choose: vi.fn(async () => true),
     modal: {props: null as null | {open: boolean; request?: {envVar?: string}}},
-    target: {data: {id: "rev-9", workflowId: "agent-9", parameters: null}, isSuccess: true, isError: false} as unknown,
+    target: {
+        data: {id: "rev-9", workflowId: "agent-9", parameters: null},
+        isSuccess: true,
+        isError: false,
+    } as unknown,
     setQueryData: vi.fn(),
     invalidateQueries: vi.fn(),
     revisionKey: "",
@@ -41,7 +45,10 @@ vi.mock("jotai", async (importOriginal) => {
 })
 vi.mock("jotai-tanstack-query", () => ({
     queryClientAtom: {
-        read: () => ({setQueryData: state.setQueryData, invalidateQueries: state.invalidateQueries}),
+        read: () => ({
+            setQueryData: state.setQueryData,
+            invalidateQueries: state.invalidateQueries,
+        }),
     },
 }))
 vi.mock("@agenta/shared/state", () => ({projectIdAtom: {read: () => "project-1"}}))
@@ -264,7 +271,12 @@ describe("a secret for another agent", () => {
     })
 
     it("leaves the call open when the read fails", async () => {
-        state.target = {data: undefined, isSuccess: false, isError: true, error: new Error("offline")}
+        state.target = {
+            data: undefined,
+            isSuccess: false,
+            isError: true,
+            error: new Error("offline"),
+        }
         await mount()
         expect(valueField()).toBeNull()
         expect(host.textContent).toContain("Secret setup unavailable")

@@ -91,8 +91,10 @@ describe("describeCreateAgentSubscription", () => {
 
     it("names an unnamed trigger by its event", () => {
         const {name: _name, ...unnamed} = trigger
-        expect(describeCreateAgentSubscription(unnamed, undefined, undefined, undefined, "PR reviewer")
-            ?.sentence).toContain("PR reviewer: GITHUB_PULL_REQUEST_EVENT.")
+        expect(
+            describeCreateAgentSubscription(unnamed, undefined, undefined, undefined, "PR reviewer")
+                ?.sentence,
+        ).toContain("PR reviewer: GITHUB_PULL_REQUEST_EVENT.")
     })
 })
 
@@ -151,7 +153,10 @@ describe("the outside-server line (D15)", () => {
         {
             operation: "add_item",
             target: ["parameters", "agent", "mcps"],
-            value: {name: "mcp_tavily_com", connection: {type: "http", url: "https://mcp.tavily.com/mcp"}},
+            value: {
+                name: "mcp_tavily_com",
+                connection: {type: "http", url: "https://mcp.tavily.com/mcp"},
+            },
         },
     ]
     const risks = (changes?: {risks: {kind: string}[]}[]) =>
