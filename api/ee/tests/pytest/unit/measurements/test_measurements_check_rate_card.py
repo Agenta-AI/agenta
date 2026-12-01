@@ -212,3 +212,33 @@ def test_a_date_rule_with_a_time_stops_the_check():
 
     with pytest.raises(ValueError):
         check_rate_card.check(catalog, date(2026, 12, 25))
+
+
+def test_a_dated_price_override_counts():
+    # Input from 2027-01-20 set to $3, cached input to $0.30, before the x2 date rule:
+    # $6 and $0.60 per million. Output keeps $7.50.
+    catalog = copy.deepcopy(_SAMPLE)
+    flash = catalog["google-vertex"]["models"]["gemini-3.8-flash"]
+    flash["cost"]["text"]["input"]["overrides"] = [
+        {"when": {"date": {"gte": "2027-01-20"}}, "price": 3, "cache": {"read": 0.3}}
+    ]
+
+    assert check_rate_card.vendor_rates_on(
+        flash, date(2027, 1, 20)
+    ) == rate_card.TokenRates(
+        input_musd_per_million=6_000_000,
+        cache_read_musd_per_million=600_000,
+        cache_write_musd_per_million=6_000_000,
+        output_musd_per_million=7_500_000,
+    )
+
+
+def test_a_prompt_size_override_stops_the_check():
+    catalog = copy.deepcopy(_SAMPLE)
+    flash = catalog["google-vertex"]["models"]["gemini-3.8-flash"]
+    flash["cost"]["text"]["output"]["overrides"] = [
+        {"when": {"context": {"gt": 200000}}, "price": 15}
+    ]
+
+    with pytest.raises(ValueError, match="context"):
+        check_rate_card.vendor_rates_on(flash, date(2026, 12, 5))

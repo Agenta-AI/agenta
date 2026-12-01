@@ -114,9 +114,25 @@ _FIELDS = {
 }
 
 
-def _price(cost: Dict[str, Any], path: List[str], factors: List[Any]) -> Optional[int]:
-    node: Any = cost["text"]
-    for step in path:
+def _with_overrides(block: Dict[str, Any], context: Dict[str, Any]) -> Dict[str, Any]:
+    """An input or output block with its matching `overrides` applied. A condition the
+    check does not know, such as a prompt size tier, stops the check."""
+    for override in block.get("overrides", []):
+        if _holds(override["when"], context):
+            values = {k: v for k, v in override.items() if k != "when"}
+            cache = {**block.get("cache", {}), **values.pop("cache", {})}
+            block = {**block, **values, "cache": cache}
+    return block
+
+
+def _price(
+    cost: Dict[str, Any],
+    path: List[str],
+    factors: List[Any],
+    context: Dict[str, Any],
+) -> Optional[int]:
+    node: Any = _with_overrides(cost["text"].get(path[0], {}), context)
+    for step in path[1:]:
         node = node.get(step) if isinstance(node, dict) else None
     if node is None:
         return None
@@ -140,7 +156,9 @@ def vendor_rates_on(entry: Dict[str, Any], day: date) -> TokenRates:
     factors = [
         m["factor"] for m in cost.get("multipliers", []) if _holds(m["when"], context)
     ]
-    prices = {field: _price(cost, path, factors) for field, path in _FIELDS.items()}
+    prices = {
+        field: _price(cost, path, factors, context) for field, path in _FIELDS.items()
+    }
     if prices["cache_write_musd_per_million"] is None:
         prices["cache_write_musd_per_million"] = prices["input_musd_per_million"]
     missing = [field for field, price in prices.items() if price is None]
