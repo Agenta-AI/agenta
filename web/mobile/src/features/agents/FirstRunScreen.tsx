@@ -171,7 +171,8 @@ export const FirstRunScreen = ({
             templateKey: template?.key,
             sessionId,
             parts: staged.length > 0 ? outbound.parts : undefined,
-            // Commit the ephemeral the config pane has been editing, not a fresh one.
+            // A template loads over the ephemeral the config pane has been editing; a typed
+            // request goes to the builder and creates no agent.
             entityId: entityId ?? undefined,
         })
         // Cleared only once the destination is committed to. A create that failed leaves the files

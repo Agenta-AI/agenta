@@ -14,8 +14,6 @@ vi.mock("@agenta/entities/workflow", async () => {
     const {atom} = await import("jotai")
     return {
         createEphemeralAppFromTemplate: () => Promise.resolve("local-1"),
-        createWorkflowFromEphemeralAtom: atom(null, () => undefined),
-        generateSlug: (name: string) => name,
         loadAgentTemplateFromEphemeralAtom: atom(null, (_get, _set, params: unknown) =>
             load(params),
         ),

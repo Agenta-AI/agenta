@@ -210,7 +210,7 @@ export const OnboardingFlowHost = ({
         trackIntent(templateKey ?? null, firstMessage)
         const staged = attachments.files
         const parts = staged.length > 0 ? stagedFilesToParts(staged, sessionId) : undefined
-        // Cleared before the hand-off: the chat route seeds its tray from this session's store.
+        // Cleared before the hand-off: the builder page seeds its tray from this session's store.
         attachments.clearAttachments(staged.map((file) => file.uid))
         // A template's package sets its own name, instructions, tools, trigger and model. A typed
         // request creates no agent: the builder does, so only a template reports a created agent.

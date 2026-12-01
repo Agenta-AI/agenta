@@ -5,7 +5,10 @@ import type {FileUIPart} from "ai"
 import {atom} from "jotai"
 
 export interface PendingTask {
-    /** The agent to run it with — the session has no turns yet, so nothing else can name it. */
+    /**
+     * The agent to run it with — the session has no turns yet, so nothing else can name it. A
+     * builder chat holds the builder's slug: the builder page runs it with its own revision.
+     */
     agentId: string
     text: string
     /** The text the model reads, when it differs from `text` (the builder chat's context line). */
