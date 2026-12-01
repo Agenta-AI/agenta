@@ -1,5 +1,7 @@
 import {getHostQueryClient} from "@agenta/shared/api"
+import {projectIdAtom} from "@agenta/shared/state"
 import {generateDefaultSlug} from "@agenta/shared/utils"
+import {getDefaultStore} from "jotai"
 
 import {createToolConnection, queryToolConnections} from "../../gatewayTool/api"
 import {isConnectionActive, isConnectionValid, type ToolConnection} from "../../gatewayTool/core"
@@ -34,6 +36,8 @@ const attempted = new Set<string>()
 
 async function connectDefaultTools(projectId: string): Promise<ToolConnection[]> {
     const {connections = []} = await queryToolConnections({provider_key: PROVIDER})
+    // The tools client sends the current project; after a switch, these results are not ours.
+    if (getDefaultStore().get(projectIdAtom) !== projectId) return []
     let created = false
     const resolved = await Promise.all(
         DEFAULT_AGENT_TOOLS.map(async (tool) => {

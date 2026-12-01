@@ -31,6 +31,15 @@ const entry = (integration: string, slug: string) => ({
     policy: {permissions: {default: "allow", tools: {}}},
 })
 
+/** Sets the current project in the default store the module under test reads. */
+const useProject = async (projectId: string) => {
+    const [{getDefaultStore}, {projectIdAtom}] = await Promise.all([
+        import("jotai"),
+        import("@agenta/shared/state"),
+    ])
+    getDefaultStore().set(projectIdAtom, projectId)
+}
+
 describe("ensureDefaultToolConnections", () => {
     // A fresh module per test: what a page already tried lives in module state.
     beforeEach(async () => {
@@ -39,6 +48,7 @@ describe("ensureDefaultToolConnections", () => {
         vi.resetModules()
         ;({ensureDefaultToolConnections} =
             await import("../../src/workflow/state/defaultAgentTools"))
+        await useProject("p1")
     })
 
     it("connects the default tools a project does not have yet", async () => {
@@ -155,9 +165,21 @@ describe("ensureDefaultToolConnections", () => {
         }))
 
         await ensureDefaultToolConnections("p1")
+        await useProject("p2")
         expect(await ensureDefaultToolConnections("p2")).toHaveLength(2)
 
         expect(createMock).toHaveBeenCalledTimes(4)
+    })
+
+    it("creates nothing when the project changed while the query ran", async () => {
+        let answer: (value: {connections: ToolConnection[]}) => void = () => undefined
+        queryMock.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+        const result = ensureDefaultToolConnections("p1")
+        await useProject("p2")
+        answer({connections: []})
+
+        expect(await result).toEqual([])
+        expect(createMock).not.toHaveBeenCalled()
     })
 
     it("does not retry a failed connect on the next mint", async () => {
