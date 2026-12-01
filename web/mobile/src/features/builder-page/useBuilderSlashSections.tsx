@@ -1,11 +1,11 @@
 import {useMemo} from "react"
 
+import type {SlashCommandSection} from "@agenta/editor/rich-chat-input"
 import {agentWorkflowsListQueryStateAtom} from "@agenta/entities/workflow"
 import {AgentChip} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import chatSlashCommandsCatalog from "@agenta/i18n/catalogs/chat.slashCommands"
-import type {SlashCommandSection} from "@agenta/ui/rich-chat-input"
 import {useAtomValue} from "jotai"
 
 import type {AgentRef} from "./paneAgent"
