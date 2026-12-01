@@ -40,6 +40,8 @@ export interface LoadAgentTemplateFromEphemeralParams {
     initialMessage?: string
     /** Sharing (M3): sent as the load request's top-level `visibility`. */
     visibility?: Visibility
+    /** Create the agent only; the answer carries the builder's first message. */
+    createOnly?: boolean
 }
 
 type ConnectionChoice = NonNullable<AgentTemplateLoadRequest["connection_choices"]>[number]
@@ -126,6 +128,7 @@ export const loadAgentTemplateFromEphemeralAtom = atom(
             stagingSessionId,
             attachmentIds,
             visibility,
+            createOnly,
         }: LoadAgentTemplateFromEphemeralParams,
     ): Promise<AgentTemplateLoadResult> => {
         const projectId = get(projectIdAtom)
@@ -169,6 +172,7 @@ export const loadAgentTemplateFromEphemeralAtom = atom(
                             ? templateConnectionChoices(template, await usableIntegrationSlugs())
                             : [],
                         ...(visibility ? {visibility} : {}),
+                        ...(createOnly ? {create_only: true} : {}),
                     },
                 }
             }

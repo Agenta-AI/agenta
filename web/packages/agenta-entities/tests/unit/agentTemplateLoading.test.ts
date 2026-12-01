@@ -146,6 +146,18 @@ describe("template package loading", () => {
             expect.stringMatching(/^agent-template:/),
             "project-1",
         )
+        expect(loadAgentTemplateMock.mock.calls[0][0]).not.toHaveProperty("create_only")
+    })
+
+    it("asks for a create-only load when the caller does", async () => {
+        const template = AGENT_TEMPLATES.find((item) => item.key === "pr-reviewer")!
+
+        await store.set(loadAgentTemplateFromEphemeralAtom, {
+            revisionId: REVISION_ID,
+            template,
+            createOnly: true,
+        })
+        expect(loadAgentTemplateMock.mock.calls[0][0]).toMatchObject({create_only: true})
     })
 
     it("binds the project's usable connections and skips the rest, with no setup step", async () => {

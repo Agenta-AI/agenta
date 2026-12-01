@@ -66,12 +66,15 @@ export const BuilderPage = ({
     projectId,
     routeChatId,
     tab,
+    newAgent = false,
 }: {
     workspaceId: string
     projectId: string
     routeChatId: string | null
     /** `?tab=<kind>:<id>` as the address holds it. */
     tab: string | undefined
+    /** `?new=agent`: a new chat for a new agent, which shows ideas for one. */
+    newAgent?: boolean
 }) => {
     const t = useT(builderPageCatalog)
     useBindProjectContext(projectId)
@@ -203,6 +206,8 @@ export const BuilderPage = ({
                 onMessagesChanged={tabs.onMessagesChanged}
                 dialogContainer={dialogHost}
                 chatName={title}
+                // A project with no agents has no agent for the quick actions to work on.
+                newAgent={newAgent || agents.data?.length === 0}
             />
         )
 

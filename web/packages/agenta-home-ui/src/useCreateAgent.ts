@@ -25,6 +25,8 @@ export interface CreatedAgent {
     executionId?: string
     inputId?: string
     replayed?: boolean
+    /** A create-only template load: the builder's first message about the new agent. */
+    firstMessage?: {content: string; displayContent: string}
 }
 
 export interface CreateAgentParams {
@@ -47,6 +49,8 @@ export interface CreateAgentParams {
     setup?: AgentSetupSelection
     /** Who sees the new agent. Omitted, the server keeps its default. */
     visibility?: Visibility
+    /** A template load creates the agent only and returns the builder's first message. */
+    createOnly?: boolean
 }
 
 export interface UseCreateAgentOptions {
@@ -85,6 +89,7 @@ export const useCreateAgent = ({onError}: UseCreateAgentOptions = {}) => {
             stagingSessionId,
             attachmentIds,
             visibility,
+            createOnly,
         }: CreateAgentParams = {}): Promise<CreatedAgent | null> => {
             if (creating) return null
             creating = true
@@ -110,15 +115,27 @@ export const useCreateAgent = ({onError}: UseCreateAgentOptions = {}) => {
                         stagingSessionId,
                         attachmentIds,
                         visibility,
+                        createOnly,
                     })
+                    const firstMessage = result.first_message
                     return {
                         appId: result.workflow_id,
                         revisionId: result.revision_id,
-                        name: agentName,
-                        sessionId: result.session_id,
-                        executionId: result.execution_id,
-                        inputId: result.input_id,
+                        // A package from outside the catalog names itself; its slug is the
+                        // closest name the answer carries.
+                        name: name?.trim() || result.workflow_slug,
+                        sessionId: result.session_id ?? undefined,
+                        executionId: result.execution_id ?? undefined,
+                        inputId: result.input_id ?? undefined,
                         replayed: result.replayed,
+                        ...(firstMessage
+                            ? {
+                                  firstMessage: {
+                                      content: firstMessage.content,
+                                      displayContent: firstMessage.display_content,
+                                  },
+                              }
+                            : {}),
                     }
                 }
 
