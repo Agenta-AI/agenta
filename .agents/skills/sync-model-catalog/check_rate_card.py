@@ -69,7 +69,11 @@ def _holds(when: Dict[str, Any], context: Dict[str, Any]) -> bool:
             for op, expected in test.items():
                 if key == "date":
                     # A date with a time part raises here instead of comparing as text.
-                    expected = date.fromisoformat(expected)
+                    expected = (
+                        [date.fromisoformat(item) for item in expected]
+                        if isinstance(expected, list)
+                        else date.fromisoformat(expected)
+                    )
                 if op == "equals":
                     ok = value == expected
                 elif op == "in":
