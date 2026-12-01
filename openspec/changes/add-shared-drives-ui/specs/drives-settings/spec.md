@@ -15,8 +15,13 @@ The list SHALL show the project's active drives that the member may open, from `
 
 #### Scenario: A shared drive used by two agents
 
-- **WHEN** `price-lists` is shared and two agents use it
+- **WHEN** `price-lists` is shared and two agents that the member can see use it
 - **THEN** its row shows "Shared" and two agent icons, and each icon shows the agent's name on hover
+
+#### Scenario: A private agent of another member uses the drive
+
+- **WHEN** another member's private agent uses `price-lists`
+- **THEN** that agent's icon is not in the "Used by" cell
 
 #### Scenario: A drive no agent uses
 
