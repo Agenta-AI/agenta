@@ -47,18 +47,18 @@ def project():
 
 @pytest.fixture(autouse=True)
 def organization_write(monkeypatch):
-    """The organization-level key rule passes unless a test says otherwise (a browser
-    session, or a key of the organization's default project)."""
+    """The organization-write rule passes unless a test says otherwise (a person
+    signed in)."""
     recorder = _Recorder(result=True)
     monkeypatch.setattr(workspace_router, "check_organization_write", recorder)
     return recorder
 
 
-async def test_member_writes_refuse_a_key_outside_the_default_project(
+async def test_member_writes_refuse_a_credential_that_is_not_a_person(
     monkeypatch, project, organization_write
 ):
-    """Role changes and removals act on the whole organization: a key that passes the
-    workspace check but is not of the organization's default project is refused."""
+    """Role changes and removals act on the whole organization: a credential that
+    passes the workspace check but is not a person signed in is refused."""
     organization_write.result = False
 
     async def _get_project_by_workspace(workspace_id):
@@ -77,9 +77,7 @@ async def test_member_writes_refuse_a_key_outside_the_default_project(
         request=_request(),
     )
     assert response.status_code == 403
-    assert organization_write.calls[-1]["organization_id"] == str(
-        project.organization_id
-    )
+    assert organization_write.calls
 
 
 async def test_remove_user_by_a_non_admin_answers_403(monkeypatch, project):

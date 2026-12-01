@@ -58,6 +58,10 @@ Every organization-scoped decision SHALL refuse a request authenticated with any
 - **WHEN** a service key of an account with role `admin` in the organization's default project calls the member role route
 - **THEN** the request SHALL be refused with 403
 
+#### Scenario: Key exchanged for a run credential
+- **WHEN** a service key, a personal key or a legacy key is exchanged for a run credential, and that credential calls the member role route or the invite route
+- **THEN** the request SHALL be refused with 403
+
 #### Scenario: Key invites a person
 - **WHEN** an admin service key or the organization owner's personal key calls the invite or resend route
 - **THEN** the request SHALL be refused with 403

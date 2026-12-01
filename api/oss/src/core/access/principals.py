@@ -158,6 +158,15 @@ def child_envelope(*, parent: RunEnvelope) -> RunEnvelope:
     )
 
 
+def is_person_principal(principal: Optional[PrincipalRef]) -> bool:
+    """Whether a principal is a person: a human (a browser session, a personal key, or
+    a run a person started). A service account, a legacy key (`api_key`) and an
+    installation are not. The one test of "acts as a person" for the routes that
+    manage identity, organizations and channel setup."""
+
+    return principal is not None and principal.kind == PrincipalKind.HUMAN
+
+
 # The request credentials whose answer may approve: a browser session and every API key
 # (personal or service). A service key is not a person, hence the name.
 _ANSWERING_CREDENTIAL_KINDS = (

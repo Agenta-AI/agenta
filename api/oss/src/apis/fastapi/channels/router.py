@@ -83,7 +83,8 @@ from oss.src.core.channels.types import (
     ChannelThreadNotFound,
 )
 from oss.src.core.gateway.connections.utils import decode_oauth_state, make_oauth_state
-from oss.src.core.access.dtos import PrincipalKind, RequestCredentialKind
+from oss.src.core.access.dtos import PrincipalKind
+from oss.src.core.access.principals import is_person_principal
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.permissions.service import check_action_access
 from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
@@ -546,6 +547,23 @@ class ChannelsRouter:
             response_model_exclude_none=True,
         )
 
+    async def _check_setup(self, request: Request) -> None:
+        """Creating or activating channel setup (connections, bindings, grants): the
+        channels permission, and a person. A binding runs turns with its creator's
+        role, so a service account or a legacy key may not set one up, with any
+        credential (also a run credential exchanged from the key). A person's key and
+        a run a person started keep working; a channel turn's installation keeps
+        today's rule (the routes refuse what it may not see)."""
+
+        await self._check(request, Permission.EDIT_CHANNELS)
+        principal = getattr(request.state, "principal", None)
+        if (
+            principal is not None
+            and principal.kind != PrincipalKind.INSTALLATION
+            and not is_person_principal(principal)
+        ):
+            raise HTTPException(status_code=403, detail=_NOT_A_PERSON_MESSAGE)
+
     async def _check(self, request: Request, permission: Permission) -> None:
         has_permission = await check_action_access(
             user_uid=str(request.state.user_id),
@@ -566,8 +584,7 @@ class ChannelsRouter:
         one-time deep link the connect UI shows. 404 when the deployment has no
         hosted bot configured."""
 
-        await self._check(request, Permission.EDIT_CHANNELS)
-        _refuse_non_person_key(request)
+        await self._check_setup(request)
 
         if self.telegram_binding_service is None:
             raise HTTPException(
@@ -707,8 +724,7 @@ class ChannelsRouter:
         with no hosted-app credentials refuses here, not with a 500 -- that
         is the normal shape of a self-hosted deployment, not an error."""
 
-        await self._check(request, Permission.EDIT_CHANNELS)
-        _refuse_non_person_key(request)
+        await self._check_setup(request)
 
         if not slack_oauth.hosted_app_configured():
             raise HTTPException(
@@ -877,8 +893,7 @@ class ChannelsRouter:
         *,
         body: ChannelConnectionCreateRequest,
     ) -> ChannelConnectionResponse:
-        await self._check(request, Permission.EDIT_CHANNELS)
-        _refuse_non_person_key(request)
+        await self._check_setup(request)
 
         try:
             connection = await self.channels_service.create_connection(
@@ -1020,8 +1035,7 @@ class ChannelsRouter:
         *,
         connection_id: UUID,
     ) -> ChannelConnectionTeardownResponse:
-        await self._check(request, Permission.EDIT_CHANNELS)
-        _refuse_non_person_key(request)
+        await self._check_setup(request)
 
         connection = await self.channels_service.unarchive_connection(
             project_id=UUID(request.state.project_id),
@@ -1139,8 +1153,7 @@ class ChannelsRouter:
         *,
         body: ChannelAgentCreateRequest,
     ) -> ChannelAgentResponse:
-        await self._check(request, Permission.EDIT_CHANNELS)
-        _refuse_non_person_key(request)
+        await self._check_setup(request)
 
         try:
             agent = await self.channels_service.create_agent(
@@ -1218,8 +1231,7 @@ class ChannelsRouter:
         agent_id: UUID,
         body: ChannelAgentEditRequest,
     ) -> ChannelAgentResponse:
-        await self._check(request, Permission.EDIT_CHANNELS)
-        _refuse_non_person_key(request)
+        await self._check_setup(request)
 
         if str(agent_id) != str(body.agent.id):
             raise HTTPException(
@@ -1274,8 +1286,7 @@ class ChannelsRouter:
         *,
         agent_id: UUID,
     ) -> ChannelAgentResponse:
-        await self._check(request, Permission.EDIT_CHANNELS)
-        _refuse_non_person_key(request)
+        await self._check_setup(request)
 
         try:
             agent = await self.channels_service.set_agent_default(
@@ -1455,8 +1466,7 @@ class ChannelsRouter:
         *,
         body: ChannelGrantCreateRequest,
     ) -> ChannelGrantResponse:
-        await self._check(request, Permission.EDIT_CHANNELS)
-        _refuse_non_person_key(request)
+        await self._check_setup(request)
 
         try:
             grant = await self.channels_service.create_grant(
@@ -1508,8 +1518,7 @@ class ChannelsRouter:
         grant_id: UUID,
         body: ChannelGrantEditRequest,
     ) -> ChannelGrantResponse:
-        await self._check(request, Permission.EDIT_CHANNELS)
-        _refuse_non_person_key(request)
+        await self._check_setup(request)
 
         if str(grant_id) != str(body.grant.id):
             raise HTTPException(
@@ -1566,8 +1575,7 @@ class ChannelsRouter:
         *,
         grant_id: UUID,
     ) -> ChannelGrantResponse:
-        await self._check(request, Permission.EDIT_CHANNELS)
-        _refuse_non_person_key(request)
+        await self._check_setup(request)
 
         try:
             grant = await self.channels_service.set_grant_default(
@@ -1772,19 +1780,7 @@ class ChannelsRouter:
         return AgentaConversationResponse(count=len(items), items=items)
 
 
-_NOT_A_PERSON_KEY_MESSAGE = "A service account cannot set up channels."
-
-
-def _refuse_non_person_key(request: Request) -> None:
-    """A channel binding runs turns with its creator's role. Only a person (a browser
-    session or a personal key) creates or activates one: a service key or a legacy key
-    gets 403. A run credential keeps today's rule."""
-
-    if getattr(request.state, "credential_kind", None) != RequestCredentialKind.API_KEY:
-        return
-    principal = getattr(request.state, "principal", None)
-    if principal is None or principal.kind != PrincipalKind.HUMAN:
-        raise HTTPException(status_code=403, detail=_NOT_A_PERSON_KEY_MESSAGE)
+_NOT_A_PERSON_MESSAGE = "A service account cannot set up channels."
 
 
 def _human_user_id(request: Request) -> Optional[UUID]:

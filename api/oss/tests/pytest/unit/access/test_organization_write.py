@@ -1,6 +1,7 @@
-"""`check_organization_write`: every API key is refused (personal, service, legacy); a
-run credential must come from the organization's default project, as the workspace
-routes require. A browser session is not confined."""
+"""`check_organization_write` (CONTRACT section 6): only a browser-session human with
+no run envelope. Every API key (personal, service, legacy) and every run credential,
+also one exchanged from a key, is refused. A browser session is not confined to a
+project."""
 
 from types import SimpleNamespace
 from uuid import uuid4
@@ -10,7 +11,6 @@ import pytest
 import oss.src.core.access.permissions.service as permissions_module
 from oss.src.core.access.context import reset_request_access, set_request_access
 from oss.src.core.access.permissions.service import check_organization_write
-from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.service import AccessService
 from oss.src.core.memberships.dtos import MembershipPolicy
 from oss.src.core.memberships.service import MembershipsService
@@ -145,11 +145,7 @@ class _World:
 async def _check(world, access):
     token = set_request_access(access)
     try:
-        return await check_organization_write(
-            user_uid=str(world.owner),
-            organization_id=str(world.organization_id),
-            permission=Permission.EDIT_ORGANIZATION,
-        )
+        return await check_organization_write()
     finally:
         reset_request_access(token)
 
@@ -165,14 +161,14 @@ async def test_every_key_is_refused_also_of_the_default_project(monkeypatch, kin
     assert await _check(world, access) is False
 
 
-async def test_a_run_credential_of_the_default_project_may_write(monkeypatch):
-    world = _World(monkeypatch)
-    assert await _check(world, world.run_access(world.default)) is True
+@pytest.mark.parametrize("project", ["default", "other"])
+async def test_every_run_credential_is_refused(monkeypatch, project):
+    """Also a run credential of a person in the default project: an organization
+    write needs the person signed in. (A key exchanged for a run credential gets one
+    like this.)"""
 
-
-async def test_a_run_credential_of_another_project_is_refused(monkeypatch):
     world = _World(monkeypatch)
-    assert await _check(world, world.run_access(world.other)) is False
+    assert await _check(world, world.run_access(getattr(world, project))) is False
 
 
 @pytest.mark.parametrize("project", ["default", "other"])
@@ -180,8 +176,3 @@ async def test_a_browser_session_is_not_confined(monkeypatch, project):
     world = _World(monkeypatch)
     access = world.session_access(getattr(world, project))
     assert await _check(world, access) is True
-
-
-async def test_a_run_credential_is_refused_without_a_default_project(monkeypatch):
-    world = _World(monkeypatch, has_default=False)
-    assert await _check(world, world.run_access(world.default)) is False

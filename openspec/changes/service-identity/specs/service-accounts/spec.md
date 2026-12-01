@@ -96,10 +96,14 @@ A converted service account SHALL get its creator's project role at migration ti
 - **THEN** the key's service account SHALL have the role `editor`
 
 ### Requirement: Only a person sets up channels
-Creating or activating a channel connection, binding or grant SHALL need a person: a browser session or a personal key. A service key and a legacy key SHALL be refused with 403 and the message "A service account cannot set up channels.".
+Creating or activating a channel connection, binding or grant SHALL need a person: a browser session, a personal key or a run a person started. A service account and a legacy key SHALL be refused, with any credential, with 403 and the message "A service account cannot set up channels.".
 
 #### Scenario: Service key creates a binding
 - **WHEN** a service key calls `POST /channels/agents/`
+- **THEN** the request SHALL be refused with 403
+
+#### Scenario: Exchanged service key creates a connection
+- **WHEN** a service key is exchanged for a run credential and that credential calls `POST /channels/connections/`
 - **THEN** the request SHALL be refused with 403
 
 ### Requirement: Old pods refuse new service keys

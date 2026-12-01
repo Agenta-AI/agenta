@@ -171,14 +171,13 @@ async def invite_user_to_organization(
             )
         # An invite adds a person to the organization: an organization write, which
         # refuses every API key (CONTRACT section 6).
-        has_permission = await check_action_access(
-            user_uid=request.state.user_id,
-            project_id=str(project.id),
-            permission=Permission.ADD_USER_TO_WORKSPACE,
-        ) and await check_organization_write(
-            user_uid=str(request.state.user_id),
-            organization_id=str(project.organization_id),
-            permission=Permission.ADD_USER_TO_WORKSPACE,
+        has_permission = (
+            await check_action_access(
+                user_uid=request.state.user_id,
+                project_id=str(project.id),
+                permission=Permission.ADD_USER_TO_WORKSPACE,
+            )
+            and await check_organization_write()
         )
         if not has_permission:
             return JSONResponse(
@@ -261,14 +260,13 @@ async def resend_user_invitation_to_organization(
         )
     # An invite adds a person to the organization: an organization write, which
     # refuses every API key (CONTRACT section 6).
-    has_permission = await check_action_access(
-        user_uid=request.state.user_id,
-        project_id=str(project.id),
-        permission=Permission.ADD_USER_TO_WORKSPACE,
-    ) and await check_organization_write(
-        user_uid=str(request.state.user_id),
-        organization_id=str(project.organization_id),
-        permission=Permission.ADD_USER_TO_WORKSPACE,
+    has_permission = (
+        await check_action_access(
+            user_uid=request.state.user_id,
+            project_id=str(project.id),
+            permission=Permission.ADD_USER_TO_WORKSPACE,
+        )
+        and await check_organization_write()
     )
     if not has_permission:
         return JSONResponse(
@@ -359,16 +357,12 @@ async def _check_org_owner(
     user_id: str,
     permission: Permission,
 ) -> bool:
-    """The organization owner, and, for an API key or a run credential, a credential
-    of the organization's default project (as the workspace routes require)."""
+    """The organization owner, signed in: organization writes refuse every API key
+    and run credential (`check_organization_write`)."""
 
     if not await _is_org_owner(organization_id, user_id):
         return False
-    return await check_organization_write(
-        user_uid=str(user_id),
-        organization_id=organization_id,
-        permission=permission,
-    )
+    return await check_organization_write()
 
 
 @router.post("/", operation_id="create_organization")

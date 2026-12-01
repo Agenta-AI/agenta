@@ -112,7 +112,6 @@ FROM unnest(
   CAST(:roles AS text[]),
   CAST(:creator_ids AS uuid[])
 ) AS t(project_id, id, name, role, created_by_id)
-ON CONFLICT (project_id, id) DO NOTHING
 """
 
 _MOVE_KEYS_SQL = """

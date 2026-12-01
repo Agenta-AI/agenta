@@ -6,6 +6,7 @@ from oss.src.utils.logging import get_module_logger
 from oss.src.core.access.dtos import RequestCredentialKind, RoleRequirement
 from oss.src.core.access.permissions.types import Permission, RequiredRole
 from oss.src.core.access.context import get_request_access
+from oss.src.core.access.principals import is_person_principal
 from oss.src.core.access.types import RequestAccessMismatch, RequestAccessMissing
 from oss.src.core.access.service import get_access_service
 
@@ -92,38 +93,19 @@ async def check_action_access(
     return decision.allowed
 
 
-async def check_organization_write(
-    user_uid: str,
-    organization_id: str,
-    permission: Permission,
-) -> bool:
-    """An organization-level write (member roles and removal, organization settings,
-    transfer and delete, domains and SSO, billing). Every API key is refused, personal,
-    service or legacy (CONTRACT section 6: organization-scoped actions refuse every
-    key): a service account's stored role is a project role, and a key never changes
-    the organization. A run credential must come from the organization's default
-    project, as the workspace routes require. The route still runs its own owner or
-    admin check.
-
-    A browser session is not confined to a project, so it passes here unchanged.
-    """
+async def check_organization_write() -> bool:
+    """An organization-level write (invites and resends, member roles and removal,
+    organization settings, transfer and delete, domains and SSO, billing). CONTRACT
+    section 6: only a browser-session human with no run envelope. Every other
+    credential is refused: every API key (personal, service, legacy), and every run
+    credential, also one exchanged from a key. The route still runs its own owner or
+    admin check."""
 
     access = get_request_access()
     if access is None:
         raise RequestAccessMissing()
-    if access.credential_kind == RequestCredentialKind.BEARER_SESSION:
-        return True
-    if access.credential_kind == RequestCredentialKind.API_KEY:
-        return False
-
-    # The organization's default project, by the rule every reader uses.
-    default = await db_manager.fetch_default_project(
-        organization_id=str(organization_id)
-    )
-    if default is None:
-        return False
-    return await check_action_access(
-        user_uid=user_uid,
-        project_id=str(default.project_id),
-        permission=permission,
+    return (
+        access.credential_kind == RequestCredentialKind.BEARER_SESSION
+        and access.envelope is None
+        and is_person_principal(access.principal)
     )

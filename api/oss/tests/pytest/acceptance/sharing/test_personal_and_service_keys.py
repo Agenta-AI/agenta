@@ -469,3 +469,107 @@ def test_no_key_invites_a_person(sharing_cast):
 
     response = owner.bearer("POST", route, json=body())
     assert response.status_code == 200, response.text
+
+
+# -- run credentials exchanged from keys -------------------------------------------------
+
+
+def _legacy_key(cast, person):
+    from oss.src.core.access.api_keys import new_api_key, new_api_key_prefix
+
+    prefix = new_api_key_prefix()
+    hashed_key, value = new_api_key(prefix=prefix)
+    [row] = core_rows(
+        "INSERT INTO api_keys (id, prefix, hashed_key, project_id, created_by_id, "
+        "rate_limit, hidden, created_at, updated_at) "
+        "VALUES (gen_random_uuid(), $1, $2, $3::uuid, $4::uuid, 0, false, now(), now()) "
+        "RETURNING id",
+        prefix,
+        hashed_key,
+        cast.project_id,
+        person.user_id,
+    )
+    caller = Caller(
+        api_url=person.bearer.api_url,
+        credentials=f"ApiKey {value}",
+        project_id=cast.project_id,
+        user_id=person.user_id,
+    )
+    return caller, row["id"]
+
+
+def _exchanged(caller):
+    """The run credential (`Secret`) the exchange mints for this caller."""
+
+    response = caller(
+        "GET",
+        "/access/permissions/check",
+        params={"action": "run_service", "resource_type": "service"},
+    )
+    assert response.status_code == 200, response.text
+    credentials = response.json()["credentials"]
+    assert credentials.startswith("Secret ")
+    return Caller(
+        api_url=caller.api_url,
+        credentials=credentials,
+        project_id=caller.project_id,
+        user_id=caller.user_id,
+    )
+
+
+def test_an_exchanged_key_writes_no_organization_and_sets_up_no_channel(sharing_cast):
+    """A key exchanged for a run credential is refused on every organization write
+    (role, invite, resend), as the key itself is. A service or legacy key's run
+    credential also sets up no channel. The owner signed in still writes."""
+
+    owner = sharing_cast.people["owner"]
+    dana = sharing_cast.people["dana"]
+    organization_id = sharing_cast.organization_id
+    role_route = f"/workspaces/{organization_id}/roles/"
+    invite_route = (
+        f"/organizations/{organization_id}/workspaces/{organization_id}/invite"
+    )
+    role_body = {
+        "email": dana.email,
+        "role": dana.role,
+        "organization_id": organization_id,
+    }
+
+    def invite_body():
+        return [
+            {"email": f"si-x-{uuid4().hex[:8]}@test.agenta.ai", "roles": ["member"]}
+        ]
+
+    legacy, legacy_id = _legacy_key(sharing_cast, owner)
+    try:
+        exchanged = {
+            "service": _exchanged(service_key(owner.bearer, role="admin")),
+            "personal": _exchanged(owner.key),
+            "legacy": _exchanged(legacy),
+        }
+        for label, caller in exchanged.items():
+            for method, route, body in (
+                ("POST", role_route, role_body),
+                ("POST", invite_route, invite_body()),
+                ("POST", f"{invite_route}/resend", invite_body()[0]),
+            ):
+                response = caller(method, route, json=body)
+                assert response.status_code == 403, (label, route, response.text)
+
+        slug = f"si-x-{uuid4().hex[:8]}"
+        connection = {
+            "connection": {"channel": "agenta", "slug": slug, "data": {"bot": slug}}
+        }
+        for label in ("service", "legacy"):
+            refused = exchanged[label](
+                "POST", "/channels/connections/", json=connection
+            )
+            assert refused.status_code == 403, (label, refused.text)
+            assert (
+                refused.json()["detail"] == "A service account cannot set up channels."
+            )
+    finally:
+        core_rows("DELETE FROM api_keys WHERE id = $1", legacy_id)
+
+    assert owner.bearer("POST", role_route, json=role_body).status_code == 200
+    assert owner.bearer("POST", invite_route, json=invite_body()).status_code == 200

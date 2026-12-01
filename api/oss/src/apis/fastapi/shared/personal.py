@@ -19,6 +19,7 @@ from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
 
 from oss.src.core.access.context import get_request_access
 from oss.src.core.access.dtos import PrincipalKind, RequestCredentialKind
+from oss.src.core.access.principals import is_person_principal
 from oss.src.core.account_choices.policy import (
     PersonalAccountsDisabled,
     personal_accounts_enabled,
@@ -72,8 +73,7 @@ def require_person_principal(request: Request) -> None:
     principal = getattr(request.state, "principal", None)
     credential_kind = getattr(request.state, "credential_kind", None)
     if (
-        principal is None
-        or principal.kind != PrincipalKind.HUMAN
+        not is_person_principal(principal)
         or credential_kind == RequestCredentialKind.RUN_CREDENTIAL
     ):
         raise FORBIDDEN_EXCEPTION
