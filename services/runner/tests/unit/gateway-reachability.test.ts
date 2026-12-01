@@ -111,8 +111,9 @@ describe("the in-sandbox reachability request", () => {
     };
   }
 
-  it("passes on any HTTP status", async () => {
-    for (const status of ["200", "401", "404", "502"]) {
+  it("passes on any HTTP status, whatever API version answers the unauthenticated GET", async () => {
+    // Mixed versions: an older or newer API may answer 401, 404 or 405 on this route.
+    for (const status of ["200", "401", "404", "405", "502"]) {
       const fake = sandbox(async () => ({ exitCode: 0, stdout: status }));
       await assertSandboxReachesGateway({ sandbox: fake, url: URL_, log: () => {} });
     }

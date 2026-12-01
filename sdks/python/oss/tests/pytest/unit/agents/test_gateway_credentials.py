@@ -234,6 +234,19 @@ def test_a_0_0_0_0_api_address_is_its_own_origin(api_url):
     assert connection.endpoint.base_url.startswith("http://0.0.0.0:8080/api/")
 
 
+def test_an_env_file_that_still_sets_the_removed_setting_changes_nothing(
+    api_url, monkeypatch
+):
+    """Mixed versions: an env file written for an older release may still carry
+    `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED=true`. This SDK reads no such setting."""
+    api_url(_LAN_API)
+    monkeypatch.setenv("AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED", "true")
+
+    assert is_effective_https_endpoint(_LAN_ROUTE, allow_own_api_http=True)
+    with pytest.raises(GatewayInsecureEndpointError):
+        _build_gateway(gateway_base_url="http://203.0.113.10/api")
+
+
 def test_the_own_address_never_covers_a_provider_secret(api_url):
     """Only OUR credentials into OUR gateway. A provider's own secret keeps https or loopback."""
     api_url(_LAN_API)

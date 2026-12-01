@@ -292,6 +292,21 @@ describe("gateway credentials over plain http", () => {
     });
   }
 
+  it("ignores the removed AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED that an older env file may still set", () => {
+    // Mixed versions: an older services image composes the same route shape, and an env file
+    // written for an older release may still set the removed flag. Neither changes the answer.
+    process.env.AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED = "true";
+    try {
+      withApi({ public: LAN_API }, () => {
+        assert.equal(materializeModelEnvironment(request(overHttp(LAN_ROUTE))).ok, true);
+        const other = "http://203.0.113.10/api/gateways/llms/standard/openai/v1";
+        assert.equal(materializeModelEnvironment(request(overHttp(other))).ok, false);
+      });
+    } finally {
+      delete process.env.AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED;
+    }
+  });
+
   it("is refused when the api address is https", () => {
     withApi({ public: "https://10.0.0.5/api" }, () => {
       assert.equal(materializeModelEnvironment(request(overHttp(LAN_ROUTE))).ok, false);
