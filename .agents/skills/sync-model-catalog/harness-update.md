@@ -69,13 +69,14 @@ version OLD and the version `updates_needed` names NEW.
 
 A saved agent names a model id. After the update it must still run.
 
-- [ ] List the model ids OLD offers and NEW does not (Pi: `getBuiltinModels(provider)` of each
-      pi-ai, per provider; Codex: `codex_bundled_models.py` on both binaries; Claude:
-      `probe_claude_models.mjs` on both SDKs).
+- [ ] List the model ids OLD offers and NEW does not. Pi, per provider:
+      `uv run python -c "import sys; sys.path.insert(0, '.agents/skills/sync-model-catalog'); from generate_pi_catalog import download_package, chat_entries; ids = lambda v: {p: {e['id'] for e in es} for p, es in chat_entries(download_package(v)[1]).items()}; old, new = ids('OLD'), ids('NEW'); print({p: sorted(old[p] - new[p]) for p in old if old[p] - new[p]})"`
+      (OLD and NEW are pi-ai versions). Codex: `codex_bundled_models.py` on both binaries.
+      Claude: `probe_claude_models.mjs` on both SDKs.
 - [ ] Pi: for one dropped id per provider, the registration plan writes its full entry (price and
       context window, not only `id`) and NEW's `ModelConfig.load` accepts it. The test
-      "registers a model Pi ... dropped, so a saved agent still selects it" in
-      `sandbox-agent-pi-model-registration.test.ts` holds that list; update it.
+      "registers a retired model for a saved agent once the installed Pi drops it" in
+      `sandbox-agent-pi-model-registration.test.ts` checks one model this way; copy it for the sample.
 - [ ] Codex and Claude: a dropped id must still map to a model the build offers
       (`CLAUDE_TIER_ALIASES` in `model.ts`; Codex: a dropped preset is a stop rule, ask the owner).
 - [ ] A dropped id the provider itself no longer serves is listed in the pull request; it fails on

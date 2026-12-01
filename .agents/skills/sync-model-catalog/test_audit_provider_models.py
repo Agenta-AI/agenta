@@ -185,4 +185,9 @@ def test_nothing_changed_when_the_proposal_equals_the_lists():
     )
 
     assert proposal["providers"]["anthropic"]["status"] == "not_checked"
-    assert proposal["changed"] is False
+    assert proposal["supported_llm_models"] == {}
+    assert all(
+        p["proposed"] == p["current"]
+        for p in proposal["providers"].values()
+        if p["status"] == "checked"
+    )

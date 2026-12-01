@@ -321,16 +321,10 @@ def build(
         providers[provider] = tier_proposal(
             provider, models_dev[source]["models"], catalog, defaults[provider]
         )
-    changes = supported_changes(providers, supported)
     return {
         "schema_version": 1,
         "providers": providers,
-        "supported_llm_models": changes,
-        "changed": bool(changes)
-        or any(
-            p["status"] == "checked" and p["proposed"] != p["current"]
-            for p in providers.values()
-        ),
+        "supported_llm_models": supported_changes(providers, supported),
     }
 
 

@@ -25,11 +25,8 @@ CATALOG_PR = {
 def draft(**fields):
     return {
         "date": "2026-12-02",
-        "outcome": "no_change",
         "pull_requests": [],
-        "changes": {key: 0 for key in daily_state.CHANGE_KEYS},
-        "run_check": {},
-        "installed_pi_price_differences": [],
+        "changes": {"models_added": 0, "harness_updates": []},
         "owner_items": [],
         "errors": [],
         **fields,
@@ -49,46 +46,36 @@ def test_newest_release_branch_by_version():
 
 
 @pytest.mark.parametrize(
-    "fields, problem",
+    "fields, expected",
     [
-        ({"outcome": "done"}, "outcome must be one of"),
-        (
-            {"pull_requests": [{**CATALOG_PR, "action": "opened"}]},
-            "outcome no_change, but a pull request was opened",
-        ),
-        ({"outcome": "pr_opened"}, "no pull request has action opened"),
+        ({}, "no_change"),
+        ({"pull_requests": [{**CATALOG_PR, "action": "unchanged"}]}, "no_change"),
+        ({"pull_requests": [{**CATALOG_PR, "action": "opened"}]}, "pr_opened"),
+        ({"pull_requests": [{**CATALOG_PR, "action": "updated"}]}, "pr_updated"),
         (
             {
-                "outcome": "pr_updated",
-                "pull_requests": [{**CATALOG_PR, "action": "unchanged"}],
+                "pull_requests": [{**CATALOG_PR, "action": "opened"}],
+                "errors": ["check_rate_card.py: HTTP 503"],
             },
-            "no pull request has action updated",
+            "error",
         ),
-        ({"outcome": "error"}, "needs at least one entry in errors"),
-        ({"run_check": {"broken": 1}}, "is not a case status"),
     ],
 )
-def test_report_outcome_must_match_the_report(fields, problem):
-    problems = daily_state.check_report(draft(**fields))
-
-    assert any(problem in text for text in problems), problems
+def test_the_outcome_follows_the_pull_requests_and_errors(fields, expected):
+    assert daily_state.outcome(draft(**fields)) == expected
 
 
-@pytest.mark.parametrize(
-    "fields",
-    [
-        {},
-        {"outcome": "pr_opened", "pull_requests": [{**CATALOG_PR, "action": "opened"}]},
-        {
-            "outcome": "pr_updated",
-            "pull_requests": [{**CATALOG_PR, "action": "updated"}],
-        },
-        {"pull_requests": [{**CATALOG_PR, "action": "unchanged"}]},
-        {"outcome": "error", "errors": ["merge conflict in assets.py"]},
-    ],
-)
-def test_valid_reports(fields):
-    assert daily_state.check_report(draft(**fields)) == []
+def test_a_draft_needs_a_date_and_complete_entries():
+    problems = daily_state.check_draft(
+        draft(
+            date="today",
+            pull_requests=[{"kind": "catalog"}],
+            owner_items=[{"kind": "no_credit"}],
+        )
+    )
+
+    assert len(problems) == 3
+    assert daily_state.check_draft(draft()) == []
 
 
 def test_an_owner_item_keeps_its_first_date_and_a_resolved_one_leaves():
@@ -101,7 +88,9 @@ def test_an_owner_item_keeps_its_first_date_and_a_resolved_one_leaves():
         {"kind": "price_check", "subject": "kimi input below cache read"},
     ]
 
-    merged = daily_state.merge_owner_items(previous, today, "2026-12-02")
+    merged = daily_state.merge_owner_items(
+        previous, today, "2026-12-02", keep_unreported=False
+    )
 
     assert merged == [
         {
@@ -119,6 +108,22 @@ def test_an_owner_item_keeps_its_first_date_and_a_resolved_one_leaves():
     ]
 
 
+def test_a_run_that_stopped_early_keeps_the_items_it_could_not_check():
+    previous = [
+        {"kind": "no_credit", "subject": "OpenAI key", "first_seen": "2026-12-01"}
+    ]
+
+    merged = daily_state.merge_owner_items(
+        previous,
+        [{"kind": "merge_conflict", "subject": "catalog branch"}],
+        "2026-12-02",
+        keep_unreported=True,
+    )
+
+    assert [item["kind"] for item in merged] == ["merge_conflict", "no_credit"]
+    assert merged[1]["first_seen"] == "2026-12-01"
+
+
 def test_finish_writes_the_report_and_the_state(tmp_path, monkeypatch):
     monkeypatch.setenv("AGENTA_MODEL_SYNC_HOME", str(tmp_path))
     state = daily_state.empty_state()
@@ -126,30 +131,39 @@ def test_finish_writes_the_report_and_the_state(tmp_path, monkeypatch):
         {"kind": "no_credit", "subject": "OpenAI key", "first_seen": "2026-12-01"}
     ]
     daily_state.save_json(tmp_path / "state.json", state)
+    run_dir = tmp_path / "runs/2026-12-02"
+    daily_state.save_json(
+        run_dir / "catalog-changes.json",
+        {
+            "installed_pi_price_differences": [
+                {
+                    "model": "gemini/gemini-4-argon",
+                    "installed_pi_version": "1.5.2",
+                    "installed_input_per_mtok": 2,
+                    "catalog_input_per_mtok": 4,
+                }
+            ]
+        },
+    )
+    daily_state.save_json(
+        run_dir / "harness.json",
+        {"packages": {"pi_coding_agent": {"latest": "1.7.0"}}},
+    )
+    daily_state.save_json(
+        run_dir / "model-runs/results.json",
+        {"cases": [{"status": "pass"}, {"status": "no_credit"}, {"status": "pass"}]},
+    )
     report_path = tmp_path / "draft.json"
     report_path.write_text(
         json.dumps(
             draft(
-                outcome="pr_opened",
                 pull_requests=[{**CATALOG_PR, "action": "opened"}],
                 owner_items=[{"kind": "no_credit", "subject": "OpenAI key"}],
-                installed_pi_price_differences=[
-                    {
-                        "model": "gemini/gemini-4-argon",
-                        "installed_pi_version": "1.5.2",
-                        "installed_input_per_mtok": 2,
-                        "catalog_input_per_mtok": 4,
-                    }
-                ],
             )
         )
     )
-    harness_path = tmp_path / "harness.json"
-    harness_path.write_text(
-        json.dumps({"packages": {"pi_coding_agent": {"latest": "1.7.0"}}})
-    )
 
-    text = daily_state.finish(report_path, harness_path)
+    text = daily_state.finish(report_path)
 
     saved = json.loads((tmp_path / "state.json").read_text())
     assert saved["last_run"] == {
@@ -163,11 +177,27 @@ def test_finish_writes_the_report_and_the_state(tmp_path, monkeypatch):
     assert saved["pull_requests"]["rate_card"] is None
     assert saved["versions_seen"] == {"pi_coding_agent": "1.7.0"}
     assert saved["owner_items"][0]["first_seen"] == "2026-12-01"
-    report = json.loads((tmp_path / "runs/2026-12-02/report.json").read_text())
+    report = json.loads((run_dir / "report.json").read_text())
     assert report["schema_version"] == 1
-    assert (tmp_path / "runs/2026-12-02/report.md").read_text() == text
+    assert report["run_check"] == {"pass": 2, "fail": 0, "no_credit": 1, "not_run": 0}
+    assert (run_dir / "report.md").read_text() == text
     assert "- OpenAI key (since 2026-12-01)" in text
     assert "| gemini/gemini-4-argon | 1.5.2 | 2 | 4 |" in text
+
+
+def test_finish_without_step_outputs_keeps_the_versions_seen(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENTA_MODEL_SYNC_HOME", str(tmp_path))
+    state = daily_state.empty_state()
+    state["versions_seen"] = {"codex_acp": "2.12.1"}
+    daily_state.save_json(tmp_path / "state.json", state)
+    report_path = tmp_path / "draft.json"
+    report_path.write_text(json.dumps(draft(errors=["no release branch on origin"])))
+
+    daily_state.finish(report_path)
+
+    saved = json.loads((tmp_path / "state.json").read_text())
+    assert saved["last_run"]["outcome"] == "error"
+    assert saved["versions_seen"] == {"codex_acp": "2.12.1"}
 
 
 def test_state_round_trip(tmp_path):

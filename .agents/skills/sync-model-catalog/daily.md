@@ -19,12 +19,11 @@ owner approves and the release merge queue merges. The session never merges.
 - Recommended models change only by the rules in `audit_provider_models.py`.
 - Every price change, shown or billed, is listed for the owner's approval. A billed price change
   is its own pull request.
-- A harness update that a new model needs is done and tested in the catalog pull request
-  ([harness-update.md](harness-update.md)). Saved agents must keep running after it.
-- Version skew: the API, the agent service and the runner deploy separately. A pull request that
-  changes what one of them sends to another states each mixed combination.
+- A harness update that a new model needs is done and tested in the catalog pull request, by
+  [harness-update.md](harness-update.md). Saved agents must keep running after it, and the pull
+  request states the version skew.
 - Nothing changed means no pull request and no push.
-- A key without credit is an owner item. Its model is not counted as broken.
+- When a case in the stop rules (end of this file) happens, follow that rule. Never guess a value.
 - Public repository: no host, address, key, account id or customer name in a commit, pull
   request or comment. They live in the local env file.
 
@@ -36,7 +35,8 @@ Nothing in this section is in the repository.
 | --- | --- |
 | `~/.agenta-model-check.env` (mode 600) | The variables below. Load it with `set -a; . ~/.agenta-model-check.env; set +a`. Never print it. |
 | `$AGENTA_MODEL_SYNC_HOME` (default `~/agenta-model-sync/`) | `state.json`, `runs/<date>/`, `cache/` |
-| `$AGENTA_MODEL_SYNC_WORKTREE` (default `$AGENTA_MODEL_SYNC_HOME/worktree`) | The git worktree the job edits |
+| `$AGENTA_MODEL_SYNC_WORKTREE` (default `$AGENTA_MODEL_SYNC_HOME/worktree`) | The git worktree of the catalog branch. The job owns it. |
+| `$AGENTA_MODEL_SYNC_WORKTREE-rate-card` | The git worktree of the rate card branch. The job owns it. |
 
 Variables of the env file:
 
@@ -48,9 +48,8 @@ Variables of the env file:
 | `AGENTA_MODEL_CHECK_STACK_DIR` | the worktree of this clone that the test stack runs from (its source is bind-mounted) |
 | `AGENTA_MODEL_CHECK_RUNSH_ARGS` | the `run.sh` flags of the test stack (license, mode, env file) |
 
-The test stack is a shared dev stack on the dev box with the LLM gateway on, the vault keys of the
-providers it tests, and the subscription logins it has. Other sessions use it too: add to it, do
-not reset it.
+The test stack is a shared dev stack with the LLM gateway on, the vault keys of the providers it
+tests, and the subscription logins it has. Other sessions use it. Step 7 puts it back as it was.
 
 ## State file
 
@@ -73,18 +72,36 @@ not reset it.
 
 `last_run.outcome` is `no_change`, `pr_opened`, `pr_updated` or `error`. Held prices are in the
 code (`HELD_PRICES` in `generate_pi_catalog.py`), not in the state. An owner item stays until a
-run no longer reports it, and keeps its first date.
+run no longer reports it, and keeps its first date. A run that ends with `error` keeps the items
+it did not check.
+
+Owner items. Write the `subject` exactly by this table, so that the same item matches from day
+to day:
+
+| `kind` | `subject` |
+| --- | --- |
+| `no_credit` | `<provider> key of the test stack has no credit` |
+| `price_check` | `<model id>: <field> price <value> is below its cache-read price` |
+| `model_removed` | `<model id> left the provider list and is in <list>` |
+| `harness_update_failed` | `<package> <version>: <check> failed` |
+| `model_run_failed` | `<model id> failed on <harness> <route>` |
+| `unplaced_family` | `<model id> has no tier` |
+| `merge_conflict` | `<branch> conflicts with <release_branch>` |
+| `stack_not_clean` | `the test stack worktree has uncommitted changes` |
+| `probe_failed` | `<harness>: <error>` (from `check_harness_versions.py` `errors`) |
 
 ## Steps
 
 `$SKILL` is `.agents/skills/sync-model-catalog`. `$RUN` is the `run_dir` that step 1 prints.
 Step 1 runs from the repository checkout the session starts in. Every later command runs from
-the root of `$AGENTA_MODEL_SYNC_WORKTREE`.
+the root of `$AGENTA_MODEL_SYNC_WORKTREE`. A shell does not keep variables from one command to
+the next: start each command with the env line of step 1, and write `$RUN`, `$START` and
+`$STACK_BEFORE` as the literal values you got.
 
 ### 1. Start
 
 ```bash
-set -a; . ~/.agenta-model-check.env; set +a
+set -a; . ~/.agenta-model-check.env; set +a; : "${AGENTA_MODEL_SYNC_HOME:=$HOME/agenta-model-sync}" "${AGENTA_MODEL_SYNC_WORKTREE:=$AGENTA_MODEL_SYNC_HOME/worktree}"
 git fetch -q origin
 uv run $SKILL/daily_state.py start
 ```
@@ -95,14 +112,21 @@ command cleared them) and `state`. No release branch: stop with outcome `error`.
 
 ### 2. Worktree and branch
 
-- Create the worktree when it is absent:
-  `git worktree add --detach "$AGENTA_MODEL_SYNC_WORKTREE" origin/<release_branch>`.
+```bash
+[ -d "$AGENTA_MODEL_SYNC_WORKTREE" ] || git worktree add --detach "$AGENTA_MODEL_SYNC_WORKTREE" origin/<release_branch>
+cd "$AGENTA_MODEL_SYNC_WORKTREE" && git reset -q --hard && git clean -fdq
+```
+
+The reset drops what an earlier run left behind. Then:
+
 - The state has an open catalog pull request: check out its branch and merge the release branch
   locally: `git checkout -B <branch> origin/<branch> && git merge --no-ff --no-edit origin/<release_branch>`.
   When the pull request's base is an older release branch, change the base:
   `gh api -X PATCH repos/Agenta-AI/agenta/pulls/<number> -f base=<release_branch>`.
 - Otherwise: `git checkout -B chore/model-catalog-<date> origin/<release_branch>`.
 - A merge conflict: `git merge --abort`, stop with outcome `error`, owner item `merge_conflict`.
+
+Record the start: `START=$(git rev-parse HEAD)`. Step 8 compares with it.
 
 ### 3. Regenerate the catalog from the newest Pi list
 
@@ -114,7 +138,7 @@ Output: both generated files (written only when their models changed) and the ch
 
 | Field of the summary | Rule |
 | --- | --- |
-| `added`, `changed` | Rows of the changes table. Real-run cases by the table in step 7. |
+| `added`, `changed`, `relisted` | Rows of the changes table. Real-run cases by the table in step 7. |
 | `removed`, `retired` | Rows of the changes table. A retired model in `AGENTA_MODELS` (`api/oss/src/core/gateways/llms/catalog.py`) or in `supported_llm_models`: stop rule. |
 | `price_changes` | Rows of the price table. A new price whose input is below its cache-read price: stop rule. |
 | `held_prices` | Compare `upstream` with `held`. When the upstream price is right again, remove the entry from `HELD_PRICES`, rerun the generator, and list the change in the price table. |
@@ -165,14 +189,17 @@ first date and the fields.
 - No findings: nothing to do.
 - Findings, and the state names an open rate card pull request that already has a row for that
   model and date: nothing to do.
-- Otherwise: a separate branch `fix/rate-card-<date>` from `origin/<release_branch>`. In
+- Otherwise, in the rate card worktree `$AGENTA_MODEL_SYNC_WORKTREE-rate-card` (create, reset and
+  clean it as in step 2): continue the open rate card pull request's branch (merge the release
+  branch in, as in step 2), or make `fix/rate-card-<date>` from `origin/<release_branch>`. In
   `api/ee/src/core/measurements/rate_card.py`, add a `DatedVendorRates` row with the vendor price
   and the finding's date as `effective_from` (`vendor_changed` and `below_cost_soon`), or today
   (`below_cost`). Add its test amounts to
   `api/ee/tests/pytest/unit/measurements/test_measurements_charges.py` and its row to the credit
   table of `docs/docs/administration/billing/01-plans-and-credits.mdx`. Run
   `(cd api && uv run --no-sync python -m pytest ee/tests/pytest/unit/measurements -q)`. The pull
-  request lists each row for the owner's approval.
+  request lists each row for the owner's approval. Commit, and continue with step 8 for this
+  branch.
 
 ### 6. Harness versions
 
@@ -180,29 +207,35 @@ first date and the fields.
 uv run $SKILL/check_harness_versions.py --out $RUN/harness.json
 ```
 
-Output: `packages` (pinned, latest, `newer`), `new_models` per harness with a newer build,
-`updates_needed` (harness, versions, the models only the newer build has), `errors`.
+Output: `packages` (pinned, latest, `newer`), `updates_needed` (harness, versions, the models
+only the newer build has), `errors`.
 
 - `updates_needed` is empty: no harness update, even when a newer version exists.
 - Each entry: follow [harness-update.md](harness-update.md) in this branch, one commit per
   harness. A failed check there: stop rule.
-- `errors`: report them. A failed Claude probe with no Claude login is an owner item.
+- `errors`: owner item `probe_failed` for each.
 
 ### 7. Real-run check
 
-Deploy the branch to the test stack. Commit first; the stack's worktree is a worktree of the same
-clone, so it sees the local branch.
+Skip this step when the cases table below gives no case.
+
+Commit the catalog branch first. The stack's worktree is a worktree of the same clone, so it sees
+the local branch. Deploy, run the cases, then put the stack back:
 
 ```bash
-git -C "$AGENTA_MODEL_CHECK_STACK_DIR" merge --no-ff --no-edit <branch>
-(cd "$AGENTA_MODEL_CHECK_STACK_DIR" && bash ./hosting/docker-compose/run.sh $AGENTA_MODEL_CHECK_RUNSH_ARGS \
-  --recreate api --recreate services --recreate runner)
+cd "$AGENTA_MODEL_CHECK_STACK_DIR"
+test -z "$(git status --porcelain --untracked-files=no)"   # not clean: every case not_run, owner item stack_not_clean
+STACK_BEFORE=$(git rev-parse HEAD)
+git merge --no-ff --no-edit <branch>     # conflict: git merge --abort, every case not_run, owner item merge_conflict
+bash ./hosting/docker-compose/run.sh $AGENTA_MODEL_CHECK_RUNSH_ARGS --recreate api --recreate services --recreate runner
 curl -fsS "$AGENTA_BASE/api/health"
+# ... run the cases (below) from $AGENTA_MODEL_SYNC_WORKTREE ...
+git reset -q --hard "$STACK_BEFORE"
+bash ./hosting/docker-compose/run.sh $AGENTA_MODEL_CHECK_RUNSH_ARGS --recreate api --recreate services --recreate runner
 ```
 
 A harness update or a new dependency needs `--rebuild runner` (or `--rebuild api`) in place of
-`--recreate`. A merge conflict on the stack: `git merge --abort`; every case is `not_run`, owner
-item `stack_merge_conflict`.
+`--recreate`, both times. Never push from the stack's worktree.
 
 Cases, one per model, harness and route the stack supports:
 
@@ -230,20 +263,21 @@ Output: `$RUN/model-runs/results.md` and `results.json`; exit code 1 when a case
 | `no_credit` | Owner item `no_credit` for that key. The model stays; the row says "key has no credit". |
 | `not_run` | The row gives the reason (for example no subscription login). |
 
-Cost limit: at most 20 cases per day (each case sends two agent runs). Run them in this order:
-models that enter a recommended list, harness update cases, other changed models. List the cases
-over the limit as `not_run` with reason "daily limit". Do not repeat a case that passed on an
-earlier day of the same pull request unless its harness version changed.
+Cases come from today's changes only. Cost limit: at most 20 cases per day (each case sends two
+agent runs). Run them in this order: models that enter a recommended list, harness update cases,
+other changed models. List the cases over the limit as `not_run` with reason "daily limit".
 
 ### 8. Pull request
 
-Nothing changed: the generator wrote nothing, the proposal changes nothing, no harness update, no
-rate card finding. Then: `git reset --hard origin/<branch>` on an open pull request branch (drop
-the local merge), push nothing, outcome `no_change`, go to step 9.
+Decide for each branch (catalog, rate card) on its own. A branch changed when
+`git status --porcelain` is not empty or `git rev-parse HEAD` differs from its `START`. A branch
+that did not change: on an open pull request branch run `git reset -q --hard origin/<branch>`
+(drop the local merge of step 2), and push nothing. When no branch changed, the outcome is
+`no_change`; go to step 9.
 
-Otherwise, before pushing:
+For a changed branch, before pushing:
 
-- `~/.local/bin/ruff format` and `~/.local/bin/ruff check --fix` on changed Python folders.
+- `ruff format` and `ruff check --fix` on changed Python folders.
 - `(cd sdks/python && uv run --no-sync python -m pytest oss/tests/pytest/unit/agents -q)`.
 - When `services/runner` changed: `(cd services/runner && pnpm install --frozen-lockfile && pnpm build:extension && pnpm test && pnpm typecheck)`.
 
@@ -308,37 +342,36 @@ be reached, the report names the pull request for the owner.
 
 ### 9. Report
 
-Write the draft report and finish the run:
-
-```bash
-uv run $SKILL/daily_state.py finish --report $RUN/report-draft.json --harness $RUN/harness.json
-```
-
-Draft report shape (`finish` refuses an outcome that does not match its pull requests):
+Run this step on every run, also after a stop with `error`. Write `$RUN/report-draft.json`:
 
 ```json
 {
   "date": "2026-12-02",
-  "outcome": "pr_opened",
   "pull_requests": [
     { "kind": "catalog", "action": "opened", "number": 0, "url": "...", "branch": "chore/model-catalog-2026-12-02", "base": "release/v0.132.1" }
   ],
   "changes": { "models_added": 0, "models_removed": 0, "prices_changed": 0, "recommended_changed": 0, "harness_updates": [] },
-  "run_check": { "pass": 0, "fail": 0, "no_credit": 0, "not_run": 0 },
-  "installed_pi_price_differences": [],
-  "owner_items": [ { "kind": "no_credit", "subject": "OpenAI key of the test stack has no credit" } ],
+  "owner_items": [ { "kind": "no_credit", "subject": "openai key of the test stack has no credit" } ],
   "errors": []
 }
 ```
 
-`action` is `opened`, `updated` or `unchanged`. `installed_pi_price_differences` is the list from
-step 3. Each owner item says in its `subject`, in plain words, what the owner must decide. The
-command writes `runs/<date>/report.json` and `report.md`, updates `state.json`, and prints
-`report.md`. The session's last message is that `report.md`, unchanged.
+`action` is `opened`, `updated` or `unchanged`. `errors` holds each failed command and its last
+error line. Then:
+
+```bash
+uv run $SKILL/daily_state.py finish --report $RUN/report-draft.json
+```
+
+`finish` derives the outcome (`error` when `errors` is not empty, then `pr_opened`, `pr_updated`,
+else `no_change`), reads the real-run counts, the installed Pi price differences and the npm
+versions from the step outputs in `$RUN`, writes `runs/<date>/report.json` and `report.md`,
+updates `state.json`, and prints `report.md`. The session's last message is that `report.md`,
+unchanged.
 
 ## Stop rules
 
-Stop the part, not the run, unless the rule says `error`. Never guess a value to get past one.
+Stop the part, not the run, unless the rule says `error`.
 
 | Case | What the session does |
 | --- | --- |
@@ -346,6 +379,6 @@ Stop the part, not the run, unless the rule says `error`. Never guess a value to
 | The provider no longer serves a model in `AGENTA_MODELS`, `supported_llm_models` or a recommended list | Change nothing for that model except the recommended list rule; owner item `model_removed`. |
 | A harness update fails a check of its checklist | Revert that harness's commit; keep the rest; models that need it enter no recommended list; owner item `harness_update_failed` with the failed check. |
 | A case is `no_credit` | Owner item `no_credit`; the model is not broken. |
-| A merge conflict on the catalog branch | `git merge --abort`; outcome `error`. |
+| A merge conflict on the catalog branch | `git merge --abort`; outcome `error`; owner item `merge_conflict`. |
 | A family that the tier table does not place, and its tier is not clear from the vendor's page | Leave it unplaced; owner item `unplaced_family`. |
 | A script fails | Outcome `error` with the command and its last error line in `errors`. |

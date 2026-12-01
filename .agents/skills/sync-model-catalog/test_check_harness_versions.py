@@ -53,7 +53,6 @@ def test_no_newer_release_means_no_probe(monkeypatch, tmp_path):
     result = harness.check(PINNED, PINNED, "1.5.2", tmp_path)
 
     assert result["updates_needed"] == []
-    assert result["new_models"] == {}
     assert not any(package["newer"] for package in result["packages"].values())
 
 
@@ -88,12 +87,22 @@ def test_a_newer_pi_without_new_subscription_models_needs_no_update(
 
     result = harness.check(PINNED, latest, "1.5.2", tmp_path)
 
-    assert result["new_models"]["pi_core"] == {
-        "from": "1.5.2",
-        "to": "1.7.0",
-        "models": [],
-    }
     assert result["updates_needed"] == []
+    assert result["errors"] == []
+
+
+def test_a_registry_error_while_resolving_versions_is_an_error(monkeypatch, tmp_path):
+    def offline(_version):
+        raise OSError("registry unreachable")
+
+    monkeypatch.setattr(harness, "pi_ai_version", offline)
+    latest = {**PINNED, "pi_coding_agent": "1.7.0"}
+
+    result = harness.check(PINNED, latest, "1.5.2", tmp_path)
+
+    assert result["errors"] == [
+        {"harness": "pi_core", "error": "OSError: registry unreachable"}
+    ]
 
 
 def test_a_failed_probe_is_an_error_and_the_others_still_run(monkeypatch, tmp_path):

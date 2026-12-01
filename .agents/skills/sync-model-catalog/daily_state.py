@@ -13,13 +13,16 @@ The files live outside the repository, in `$AGENTA_MODEL_SYNC_HOME` (default
 Two commands, run from the repository root:
 
     uv run .agents/skills/sync-model-catalog/daily_state.py start
-    uv run .agents/skills/sync-model-catalog/daily_state.py finish --report <draft.json> \\
-        [--harness <check_harness_versions output>]
+    uv run .agents/skills/sync-model-catalog/daily_state.py finish --report <draft.json>
 
 `start` creates the state file when it is absent, clears pull requests that are no longer
 open, finds the open release branch (the newest `release/v*` on origin), creates today's run
-folder, and prints all of it as JSON. `finish` checks the draft report, writes both report
-files, updates the state file and prints `report.md`.
+folder, and prints all of it as JSON.
+
+`finish` reads the draft report (date, pull requests, changes, owner items, errors) and the
+step outputs in the run folder that exist (`catalog-changes.json`, `harness.json`,
+`model-runs/results.json`). It derives the outcome, writes both report files, updates the
+state file and prints `report.md`.
 """
 
 from __future__ import annotations
@@ -35,16 +38,9 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 REPO = "Agenta-AI/agenta"
-OUTCOMES = ("no_change", "pr_opened", "pr_updated", "error")
 PR_KINDS = ("catalog", "rate_card")
 PR_ACTIONS = ("opened", "updated", "unchanged")
 RUN_STATUSES = ("pass", "fail", "no_credit", "not_run")
-CHANGE_KEYS = (
-    "models_added",
-    "models_removed",
-    "prices_changed",
-    "recommended_changed",
-)
 
 
 def home() -> Path:
@@ -85,12 +81,16 @@ def newest_release(refs: List[str]) -> Optional[str]:
 
 
 def merge_owner_items(
-    previous: List[Dict[str, Any]], today: List[Dict[str, Any]], date: str
+    previous: List[Dict[str, Any]],
+    today: List[Dict[str, Any]],
+    date: str,
+    keep_unreported: bool,
 ) -> List[Dict[str, Any]]:
     """Today's items, each keeping the first date it was reported. An item that today's
-    run does not report again is resolved and leaves the list."""
+    run does not report again is resolved and leaves the list, unless the run stopped early
+    (`keep_unreported`) and could not check it."""
     first_seen = {(i["kind"], i["subject"]): i["first_seen"] for i in previous}
-    return [
+    items = [
         {
             "kind": item["kind"],
             "subject": item["subject"],
@@ -99,34 +99,58 @@ def merge_owner_items(
         }
         for item in today
     ]
+    if keep_unreported:
+        reported = {(i["kind"], i["subject"]) for i in items}
+        items += [i for i in previous if (i["kind"], i["subject"]) not in reported]
+    return items
 
 
-def check_report(report: Dict[str, Any]) -> List[str]:
+def outcome(report: Dict[str, Any]) -> str:
+    actions = {pr["action"] for pr in report.get("pull_requests", [])}
+    if report.get("errors"):
+        return "error"
+    if "opened" in actions:
+        return "pr_opened"
+    if "updated" in actions:
+        return "pr_updated"
+    return "no_change"
+
+
+def check_draft(report: Dict[str, Any]) -> List[str]:
     """What is wrong with a draft report; empty when it is valid."""
     problems = []
-    outcome = report.get("outcome")
-    if outcome not in OUTCOMES:
-        problems.append(f"outcome must be one of {', '.join(OUTCOMES)}")
-    actions = set()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(report.get("date"))):
+        problems.append("date must be YYYY-MM-DD")
     for pr in report.get("pull_requests", []):
         if pr.get("kind") not in PR_KINDS or pr.get("action") not in PR_ACTIONS:
             problems.append(f"pull request entry {pr} needs a kind and an action")
-        actions.add(pr.get("action"))
-    if outcome == "no_change" and actions & {"opened", "updated"}:
-        problems.append("outcome no_change, but a pull request was opened or updated")
-    if outcome == "pr_opened" and "opened" not in actions:
-        problems.append("outcome pr_opened, but no pull request has action opened")
-    if outcome == "pr_updated" and not actions & {"updated"}:
-        problems.append("outcome pr_updated, but no pull request has action updated")
-    if outcome == "error" and not report.get("errors"):
-        problems.append("outcome error needs at least one entry in errors")
-    for status in report.get("run_check", {}):
-        if status not in RUN_STATUSES:
-            problems.append(f"run_check key {status} is not a case status")
     for item in report.get("owner_items", []):
         if not item.get("kind") or not item.get("subject"):
             problems.append(f"owner item {item} needs a kind and a subject")
     return problems
+
+
+def run_outputs(run_dir: Path) -> Dict[str, Any]:
+    """The report fields that come from the step outputs in the run folder."""
+    out: Dict[str, Any] = {
+        "run_check": {status: 0 for status in RUN_STATUSES},
+        "installed_pi_price_differences": [],
+        "versions_seen": None,
+    }
+    results = run_dir / "model-runs" / "results.json"
+    if results.exists():
+        for case in json.loads(results.read_text())["cases"]:
+            out["run_check"][case["status"]] += 1
+    changes = run_dir / "catalog-changes.json"
+    if changes.exists():
+        out["installed_pi_price_differences"] = json.loads(changes.read_text())[
+            "installed_pi_price_differences"
+        ]
+    harness = run_dir / "harness.json"
+    if harness.exists():
+        packages = json.loads(harness.read_text())["packages"]
+        out["versions_seen"] = {key: p["latest"] for key, p in packages.items()}
+    return out
 
 
 def apply_run(
@@ -259,29 +283,35 @@ def start() -> Dict[str, Any]:
     }
 
 
-def finish(draft_path: Path, harness_path: Optional[Path]) -> str:
+def finish(draft_path: Path) -> str:
     root = home()
     state_path = root / "state.json"
     state = load_state(state_path)
-    report = json.loads(draft_path.read_text())
-    problems = check_report(report)
+    draft = json.loads(draft_path.read_text())
+    problems = check_draft(draft)
     if problems:
         raise SystemExit("The draft report is not valid:\n- " + "\n- ".join(problems))
+    run_dir = root / "runs" / draft["date"]
+    outputs = run_outputs(run_dir)
+    versions = outputs.pop("versions_seen")
     report = {
         "schema_version": 1,
-        **report,
-        "owner_items": merge_owner_items(
-            state["owner_items"], report.get("owner_items", []), report["date"]
-        ),
+        "date": draft["date"],
+        "outcome": outcome(draft),
+        "pull_requests": draft.get("pull_requests", []),
+        "changes": draft.get("changes", {}),
+        **outputs,
+        "errors": draft.get("errors", []),
     }
-    run_dir = root / "runs" / report["date"]
+    report["owner_items"] = merge_owner_items(
+        state["owner_items"],
+        draft.get("owner_items", []),
+        draft["date"],
+        keep_unreported=report["outcome"] == "error",
+    )
     save_json(run_dir / "report.json", report)
     text = render_report(report)
     (run_dir / "report.md").write_text(text)
-    versions = None
-    if harness_path:
-        packages = json.loads(harness_path.read_text())["packages"]
-        versions = {key: package["latest"] for key, package in packages.items()}
     save_json(
         state_path,
         apply_run(state, report, f"runs/{report['date']}/report.md", versions),
@@ -295,12 +325,11 @@ def main() -> int:
     commands.add_parser("start", help="read the state and prepare today's run")
     finish_parser = commands.add_parser("finish", help="write the report and the state")
     finish_parser.add_argument("--report", type=Path, required=True)
-    finish_parser.add_argument("--harness", type=Path)
     args = parser.parse_args()
     if args.command == "start":
         print(json.dumps(start(), indent=2))
     else:
-        print(finish(args.report, args.harness), end="")
+        print(finish(args.report), end="")
     return 0
 
 
