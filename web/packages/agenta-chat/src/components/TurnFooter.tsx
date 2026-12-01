@@ -1,6 +1,8 @@
 import {useEffect, useRef, useState} from "react"
 
 import type {TurnFigures} from "@agenta/entities/session"
+import {useT} from "@agenta/i18n"
+import chatTurnFooterCatalog from "@agenta/i18n/catalogs/chat.turnFooter"
 import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
 import {ChatActionIconButton, MetaSeparator} from "@agenta/ui/components/presentational"
 import {ArrowClockwise, Check, Copy, TreeStructure} from "@phosphor-icons/react"
@@ -8,6 +10,7 @@ import {useAtomValue} from "jotai"
 
 import type {MessageUsageMetrics} from "../assets"
 
+import {TurnFeedback} from "./TurnFeedback"
 import {TurnMetrics} from "./TurnMetrics"
 import {TurnTimestamp} from "./TurnTimestamp"
 
@@ -39,6 +42,7 @@ export const TurnFooter = ({
     onViewTrace,
     metrics,
     onRetry,
+    feedback,
 }: {
     messageId: string
     /** The turn's own trace, for the trace button only: the footer reads no trace. */
@@ -63,7 +67,10 @@ export const TurnFooter = ({
     metrics?: ("latency" | "tokens" | "cost")[]
     /** Send the failed turn again. Omitted hides the button. */
     onRetry?: () => void
+    /** The session turn an answer's thumbs rate. Omitted hides them, as does streaming. */
+    feedback?: {sessionId: string; turnId: string} | null
 }) => {
+    const t = useT(chatTurnFooterCatalog)
     const inspectorEnabled = useAtomValue(playgroundInspectorEnabledAtom)
     const [copied, setCopied] = useState(false)
     const copyResetRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -90,7 +97,8 @@ export const TurnFooter = ({
 
     const showTrace = !!traceId && !!onViewTrace && inspectorEnabled
     const showCopy = !!copyText && !isStreaming
-    const hasActions = showCopy || !!onRewind || showTrace || !!onRetry
+    const showFeedback = !!feedback && !isUser && !isStreaming
+    const hasActions = showCopy || !!onRewind || showTrace || !!onRetry || showFeedback
 
     return (
         <>
@@ -111,8 +119,8 @@ export const TurnFooter = ({
             {hasActions ? <MetaSeparator className="first:hidden" /> : null}
             {showCopy ? (
                 <ChatActionIconButton
-                    label={copied ? "Copied" : "Copy"}
-                    icon={copied ? <Check size={12} /> : <Copy size={12} />}
+                    label={copied ? t("chat.turnFooter.copied") : t("chat.turnFooter.copy")}
+                    icon={copied ? <Check size={14} /> : <Copy size={14} />}
                     onClick={handleCopy}
                     // The check that replaces the icon is the feedback; a tooltip only repeats it.
                     tooltip={false}
@@ -120,24 +128,29 @@ export const TurnFooter = ({
             ) : null}
             {onRetry ? (
                 <ChatActionIconButton
-                    label="Try again"
-                    icon={<ArrowClockwise size={12} />}
+                    label={t("chat.turnFooter.tryAgain")}
+                    icon={<ArrowClockwise size={14} />}
                     onClick={onRetry}
                 />
             ) : null}
             {onRewind ? (
                 <ChatActionIconButton
-                    label={isUser ? "Edit and re-run" : "Re-run this turn"}
-                    icon={<ArrowClockwise size={12} />}
+                    label={
+                        isUser ? t("chat.turnFooter.editAndRerun") : t("chat.turnFooter.rerunTurn")
+                    }
+                    icon={<ArrowClockwise size={14} />}
                     onClick={onRewind}
                 />
             ) : null}
             {showTrace ? (
                 <ChatActionIconButton
-                    label="View trace"
-                    icon={<TreeStructure size={12} />}
+                    label={t("chat.turnFooter.viewTrace")}
+                    icon={<TreeStructure size={14} />}
                     onClick={() => onViewTrace?.(traceId as string)}
                 />
+            ) : null}
+            {showFeedback && feedback ? (
+                <TurnFeedback sessionId={feedback.sessionId} turnId={feedback.turnId} />
             ) : null}
         </>
     )

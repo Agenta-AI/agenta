@@ -46,6 +46,7 @@ from oss.src.core.tracing.utils.traces import (
     build_simple_trace_attributes,
     build_simple_trace_query,
     first_link,
+    keep_general_fields_on_edit,
     parse_simple_trace,
 )
 from oss.src.core.tracing.dtos import (
@@ -85,11 +86,19 @@ from oss.src.core.tracing.dtos import (
     SimpleTraceOrigin,
     SimpleTraceKind,
     SimpleTraceChannel,
+    SimpleTraceLinks,
     SimpleTraceReferences,
+    #
+    AnnotationScope,
+    SessionFeedbackAnnotation,
 )
 from oss.src.core.shared.dtos import Link, Reference
 
 if TYPE_CHECKING:
+    from oss.src.core.annotations.general_fields import (
+        AnnotationGeneralFieldsService,
+        CanViewSession,
+    )
     from oss.src.core.queries.service import QueriesService
     from oss.src.core.evaluators.service import (
         EvaluatorsService,
@@ -98,6 +107,10 @@ if TYPE_CHECKING:
 
 
 log = get_module_logger(__name__)
+
+
+# The evaluator of the feedback a person gives on an answer in the chat.
+CHAT_FEEDBACK_EVALUATOR_SLUG = "chat-feedback"
 
 
 DEFAULT_ANALYTICS_SPECS: Tuple[Tuple[MetricType, str], ...] = (
@@ -995,12 +1008,14 @@ class SimpleTracesService:
         self,
         *,
         tracing_service: "TracingService",
+        annotation_general_fields_service: "AnnotationGeneralFieldsService",
         evaluators_service: Optional["EvaluatorsService"] = None,
         simple_evaluators_service: Optional["SimpleEvaluatorsService"] = None,
     ):
         self.tracing_service = tracing_service
         self.evaluators_service = evaluators_service
         self.simple_evaluators_service = simple_evaluators_service
+        self.annotation_general_fields_service = annotation_general_fields_service
 
     # --- helpers ---------------------------------------------------------------
 
@@ -1080,10 +1095,11 @@ class SimpleTracesService:
         project_id: UUID,
         user_id: UUID,
         trace_create: SimpleTraceCreate,
+        links: Optional[SimpleTraceLinks],
     ) -> SimpleTraceReferences:
         references = trace_create.references.model_copy(deep=True)
 
-        if not references.evaluator or not trace_create.links:
+        if not references.evaluator or not links:
             return references
 
         if not self.evaluators_service or not self.simple_evaluators_service:
@@ -1173,15 +1189,28 @@ class SimpleTracesService:
         organization_id: UUID,
         project_id: UUID,
         user_id: UUID,
+        can_view_session: "CanViewSession",
         #
         trace_create: SimpleTraceCreate,
     ) -> Optional[SimpleTrace]:
         trace_id = uuid4().hex
         span_id = uuid4().hex[16:]
+        # The builder may add the subject link that the evaluator lookup needs.
+        general_fields = await self.annotation_general_fields_service.build(
+            project_id=project_id,
+            user_id=user_id,
+            can_view_session=can_view_session,
+            scope=trace_create.scope,
+            session_id=trace_create.session_id,
+            turn_id=trace_create.turn_id,
+            links=trace_create.links,
+            references=trace_create.references,
+        )
         references = await self._resolve_evaluator_references(
             project_id=project_id,
             user_id=user_id,
             trace_create=trace_create,
+            links=general_fields.links,
         )
 
         _flags = self._flags(
@@ -1190,13 +1219,15 @@ class SimpleTracesService:
         _references = references.model_dump(
             mode="json", exclude_none=True, exclude_unset=True
         )
-        _links = build_otel_links(trace_create.links)
+        _references.update(general_fields.application_references)
+        _links = build_otel_links(general_fields.links)
         _attributes = build_simple_trace_attributes(
             flags=_flags,
             tags=trace_create.tags,
             meta=trace_create.meta,
             data=trace_create.data,
             references=_references,
+            general_fields=general_fields.to_attributes(),
         )
 
         span_name = (
@@ -1237,7 +1268,7 @@ class SimpleTracesService:
             meta=trace_create.meta,
             data=trace_create.data,
             references=references,
-            links=trace_create.links or {},
+            links=general_fields.links or {},
         )
 
     async def fetch(
@@ -1269,9 +1300,15 @@ class SimpleTracesService:
         #
         trace_edit: SimpleTraceEdit,
     ) -> Optional[SimpleTrace]:
-        existing = await self.fetch(project_id=project_id, trace_id=trace_id)
-        if existing is None:
+        parsed = parse_simple_trace(
+            await self.tracing_service.fetch_trace(
+                project_id=project_id,
+                trace_id=trace_id,
+            )
+        )
+        if parsed is None:
             return None
+        existing = self._build_from_parsed(parsed)
 
         _flags = self._flags(existing.origin, existing.kind, existing.channel)
         references = trace_edit.references or SimpleTraceReferences()
@@ -1280,6 +1317,10 @@ class SimpleTracesService:
         _references = references.model_dump(
             mode="json", exclude_none=True, exclude_unset=True
         )
+        general_fields, _references = keep_general_fields_on_edit(
+            stored_attributes=parsed.span.attributes,
+            references=_references,
+        )
         _links = build_otel_links(links)
         _attributes = build_simple_trace_attributes(
             flags=_flags,
@@ -1287,6 +1328,7 @@ class SimpleTracesService:
             meta=trace_edit.meta,
             data=trace_edit.data,
             references=_references,
+            general_fields=general_fields,
         )
 
         otel_links = await self.tracing_service.edit_trace(
@@ -1484,3 +1526,94 @@ class SimpleTracesService:
             result.append(self._build_from_parsed(parsed))
 
         return result
+
+    async def query_session_feedback(
+        self,
+        *,
+        project_id: UUID,
+        user_id: UUID,
+        #
+        session_id: str,
+    ) -> List[SessionFeedbackAnnotation]:
+        """The chat feedback the user wrote on the turns of one session, every page."""
+        feedback: List[SessionFeedbackAnnotation] = []
+        windowing: Optional[Windowing] = TracingService.bound_query_windowing(None)
+
+        while windowing is not None:
+            traces, windowing = await self.tracing_service.query_traces_page(
+                project_id=project_id,
+                query=TracingQuery(
+                    formatting=Formatting(focus=Focus.TRACE, format=Format.AGENTA),
+                    filtering=_session_feedback_filtering(
+                        user_id=user_id,
+                        session_id=session_id,
+                    ),
+                    windowing=windowing,
+                ),
+            )
+
+            for trace in traces or []:
+                parsed = parse_simple_trace(trace)
+                # The query matches any span of a trace and returns the whole trace, so
+                # the root itself must be the caller's chat feedback on this session.
+                if parsed is None or not _is_own_session_feedback(
+                    parsed.span, user_id=user_id, session_id=session_id
+                ):
+                    continue
+                simple_trace = self._build_from_parsed(parsed)
+                evaluator = simple_trace.references.evaluator
+                # The span query matches the slug on any reference, not only the evaluator.
+                if not evaluator or evaluator.slug != CHAT_FEEDBACK_EVALUATOR_SLUG:
+                    continue
+                feedback.append(
+                    SessionFeedbackAnnotation(
+                        **dict(simple_trace),
+                        turn_id=parsed.span.turn_id,
+                    )
+                )
+
+        return feedback
+
+
+def _is_own_session_feedback(
+    span: OTelFlatSpan, *, user_id: UUID, session_id: str
+) -> bool:
+    ag = (span.attributes or {}).get("ag") or {}
+    annotation = ag.get("annotation") or {}
+    author = annotation.get("author") or {}
+    span_session_id = (ag.get("session") or {}).get("id") or span.session_id
+    return (
+        author.get("user_id") == str(user_id)
+        and annotation.get("scope") == AnnotationScope.TURN.value
+        and span_session_id == session_id
+    )
+
+
+def _session_feedback_filtering(*, user_id: UUID, session_id: str) -> Filtering:
+    return Filtering(
+        operator=LogicalOperator.AND,
+        conditions=[
+            Condition(
+                field="session_id",
+                value=session_id,
+                operator=ComparisonOperator.IS,
+            ),
+            Condition(
+                field="attributes",
+                key="ag.annotation.scope",
+                value=AnnotationScope.TURN.value,
+                operator=ComparisonOperator.IS,
+            ),
+            Condition(
+                field="attributes",
+                key="ag.annotation.author.user_id",
+                value=str(user_id),
+                operator=ComparisonOperator.IS,
+            ),
+            Condition(
+                field="references",
+                value=[{"slug": CHAT_FEEDBACK_EVALUATOR_SLUG}],
+                operator=ListOperator.IN,
+            ),
+        ],
+    )

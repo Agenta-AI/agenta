@@ -7,9 +7,10 @@
  */
 import {act} from "react"
 
+import {useTokenPathSuggestions} from "@agenta/editor/editor"
+import {workflowMolecule} from "@agenta/entities/workflow"
 import {playgroundController} from "@agenta/playground"
 import {projectIdAtom, sessionAtom} from "@agenta/shared/state"
-import {useTokenPathSuggestions} from "@agenta/ui/editor"
 import {QueryClient} from "@tanstack/react-query"
 import {getDefaultStore} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
@@ -41,9 +42,15 @@ vi.mock("@agenta/shared/api", async (original) => {
 })
 vi.mock("@agenta/playground-ui/panels/evaluator", async (original) => ({
     ...(await original<object>()),
-    AppPicker: ({onSelect}: {onSelect: (app: {id: string; label: string}) => void}) => (
+    AppPicker: ({
+        onSelect,
+        selectedLabel,
+    }: {
+        onSelect: (app: {id: string; label: string}) => void
+        selectedLabel: string | null
+    }) => (
         <button type="button" onClick={() => onSelect({id: "app-rev-1", label: "Support bot"})}>
-            Pick app
+            {selectedLabel ? `App: ${selectedLabel}` : "Pick app"}
         </button>
     ),
 }))
@@ -83,7 +90,7 @@ vi.mock("@/features/playground/PlaygroundTestsetMenu", () => ({
 vi.mock("@/features/chat/DrillInBridgeProvider", () => ({
     DrillInBridgeProvider: ({children}: {children: React.ReactNode}) => children,
 }))
-vi.mock("@agenta/ui/editor", async (original) => ({
+vi.mock("@agenta/editor/editor", async (original) => ({
     ...(await original<object>()),
     preloadEditorPlugins: vi.fn(),
 }))
@@ -117,6 +124,62 @@ const evaluatorRevision = {
     },
 }
 const committedEvaluatorRevision = {...evaluatorRevision, id: "eval-rev-2", version: 3}
+/** An LLM judge: stored flat, shown nested (`prompt.messages`, `prompt.llm_config`). */
+const judgeRevision = {
+    id: "judge-rev-1",
+    version: 1,
+    name: "default",
+    workflow_id: "judge-1",
+    workflow_variant_id: "judge-1-variant",
+    flags: {is_evaluator: true},
+    created_at: "2026-11-01T00:00:00Z",
+    data: {
+        uri: "agenta:builtin:auto_ai_critique:v0",
+        parameters: {
+            prompt_template: [{role: "system", content: "Grade the answer."}],
+            model: "gpt-4o-mini",
+            correct_answer_key: "correct_answer",
+        },
+        schemas: {
+            parameters: {
+                type: "object",
+                properties: {
+                    prompt_template: {type: "array"},
+                    model: {type: "string"},
+                    correct_answer_key: {type: "string", "x-ag-type": "hidden"},
+                },
+            },
+        },
+    },
+}
+/** Made by a script through the API: no URI, no URL, its code runs outside Agenta. */
+const outsideRevision = {
+    id: "outside-rev-1",
+    version: 1,
+    name: "default",
+    workflow_id: "outside-1",
+    workflow_variant_id: "outside-1-variant",
+    flags: {is_evaluator: true},
+    created_at: "2026-11-01T00:00:00Z",
+    meta: {definition: {type: "judge", question: "Is the reply polite?"}},
+    data: {
+        schemas: {
+            outputs: {
+                type: "object",
+                properties: {score: {type: "number"}, passed: {type: "boolean"}},
+            },
+        },
+    },
+}
+/** A human evaluator: no URI either, but people fill it in Agenta. */
+const humanRevision = {
+    ...outsideRevision,
+    id: "human-rev-1",
+    workflow_id: "human-1",
+    workflow_variant_id: "human-1-variant",
+    flags: {is_evaluator: true, is_feedback: true},
+    meta: null,
+}
 const appRevision = {
     id: "app-rev-1",
     version: 3,
@@ -144,14 +207,22 @@ http.post.mockImplementation(async (url: string, body: unknown) => {
                 workflows: [
                     {id: "eval-1", name: "Exact match", flags: {is_evaluator: true}},
                     {id: "app-1", name: "Support bot", flags: {}},
+                    {id: "judge-1", name: "Answer correctness", flags: {is_evaluator: true}},
+                    {id: "outside-1", name: "Polite reply", flags: {is_evaluator: true}},
+                    {id: "human-1", name: "Reviewer notes", flags: {is_evaluator: true}},
                 ],
             },
         }
     }
     if (url.endsWith("/workflows/revisions/query")) {
-        const revisions = [evaluatorRevision, committedEvaluatorRevision, appRevision].filter(
-            (revision) => sent.includes(revision.id),
-        )
+        const revisions = [
+            evaluatorRevision,
+            committedEvaluatorRevision,
+            appRevision,
+            judgeRevision,
+            outsideRevision,
+            humanRevision,
+        ].filter((revision) => sent.includes(revision.id))
         return {data: {count: revisions.length, workflow_revisions: revisions}}
     }
     return {data: {}}
@@ -179,6 +250,7 @@ const calls: {url: string; body: Record<string, unknown>; signal?: AbortSignal |
 let appGate: Promise<void> | null = null
 
 const store = getDefaultStore()
+const revisionIds = ["eval-rev-1", "app-rev-1", "judge-rev-1", "outside-rev-1", "human-rev-1"]
 let root: Root
 let host: HTMLDivElement
 
@@ -223,6 +295,21 @@ const graph = () =>
         .get(playgroundController.selectors.nodes())
         .map(({entityId, depth}) => `${entityId}@${depth}`)
 
+/** Unmounts the page, drops the drafts, and opens it again from the address. */
+const reloadFrom = async (hash: string, revisions = "eval-rev-1") => {
+    act(() => root.unmount())
+    for (const id of revisionIds) {
+        store.set(workflowMolecule.actions.discard, id)
+    }
+    router.query = {workspace_id: "ws-1", project_id: projectId, revisions}
+    window.history.replaceState(null, "", `/playground#${hash}`)
+    root = createRoot(host)
+    act(() =>
+        root.render(<PlaygroundScreen mode="evaluator" workspaceId="ws-1" projectId={projectId} />),
+    )
+    await settle()
+}
+
 beforeEach(async () => {
     Object.assign(globalThis, {IS_REACT_ACT_ENVIRONMENT: true})
     store.set(queryClientAtom, new QueryClient({defaultOptions: {queries: {retry: false}}}))
@@ -251,6 +338,11 @@ beforeEach(async () => {
 })
 afterEach(() => {
     act(() => root.unmount())
+    window.history.replaceState(null, "", "/playground")
+    // Leaving keeps the edits of saved revisions; the next test starts without them.
+    for (const id of revisionIds) {
+        store.set(workflowMolecule.actions.discard, id)
+    }
     host.remove()
     vi.unstubAllGlobals()
 })
@@ -260,7 +352,37 @@ describe("The evaluator playground", () => {
         expect(host.querySelector("h1")?.textContent).toBe("Exact match")
         expect(host.textContent).toContain("Run on:App output")
         expect(host.textContent).toContain("Select an app to run the evaluator on")
+        expect(host.textContent).not.toContain("runs outside Agenta")
+        expect(host.querySelector('[data-testid="config-panel"]')).not.toBeNull()
         expect(graph()).toEqual(["eval-rev-1@0"])
+    })
+
+    it("An evaluator with no URI and no URL says it runs outside Agenta and offers no run", async () => {
+        await reloadFrom("", "outside-rev-1")
+
+        expect(host.querySelector("h1")?.textContent).toBe("Polite reply")
+        expect(host.textContent).toContain(
+            "This evaluator runs outside Agenta, in your own code. Agenta stores its results.",
+        )
+        expect(host.textContent).toContain("Judge question")
+        expect(host.textContent).toContain("Is the reply polite?")
+        expect(host.textContent).toContain("Output fields")
+        const fields = [...host.querySelectorAll("li")].map((item) => item.textContent)
+        expect(fields).toEqual(["scorenumber", "passedboolean"])
+        expect(host.textContent).not.toContain("Run on:")
+        expect(host.textContent).not.toContain("Select an app to run the evaluator on")
+        expect(button("Pick app")).toBeUndefined()
+        expect(button("Run")).toBeUndefined()
+        expect(host.querySelector('[data-testid="config-panel"]')).toBeNull()
+    })
+
+    it("A human evaluator has no URI either, and keeps the usual page", async () => {
+        await reloadFrom("", "human-rev-1")
+
+        expect(host.querySelector("h1")?.textContent).toBe("Reviewer notes")
+        expect(host.textContent).not.toContain("runs outside Agenta")
+        expect(host.textContent).toContain("Run on:App output")
+        expect(host.querySelector('[data-testid="config-panel"]')).not.toBeNull()
     })
 
     it("Picking an app puts it before the evaluator and shows its test cases", async () => {
@@ -273,7 +395,9 @@ describe("The evaluator playground", () => {
         expect(host.querySelector('[data-testid="config-panel"]')?.textContent).toMatch(
             /^eval-rev-1/,
         )
-        expect(router.replace).not.toHaveBeenCalled()
+        for (const [address] of router.replace.mock.calls) {
+            expect(address.query.revisions).toBe("eval-rev-1")
+        }
     })
 
     it("The evaluator's prompt typeahead offers the app's inputs and outputs only when chained", async () => {
@@ -285,6 +409,43 @@ describe("The evaluator playground", () => {
             // The app declares no outputs: `$.outputs` is the whole output, with no field to offer.
             {inputs: ["country"], outputs: []},
         )
+    })
+
+    it("Run one step runs the app alone, then the evaluator alone once the app has an output", async () => {
+        await click("Pick app")
+        await typeInto("country", "France")
+        await typeInto("correct_answer", "Paris")
+        const openSteps = async () => {
+            await act(async () => {
+                button("Run one step")!.dispatchEvent(
+                    new MouseEvent("pointerdown", {bubbles: true, cancelable: true, button: 0}),
+                )
+            })
+            await settle()
+            return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        }
+
+        let steps = await openSteps()
+        expect(steps.map((item) => item.textContent)).toEqual([
+            "Run Support bot",
+            "Run Exact match",
+        ])
+        // The evaluator grades the app's output: none yet.
+        expect(steps[1].hasAttribute("data-disabled")).toBe(true)
+        await act(async () => steps[0].click())
+        await settle()
+        expect(calls.map((call) => call.url)).toEqual([
+            "http://localhost:3000/services/completion/v0/invoke?project_id=proj-1",
+        ])
+
+        steps = await openSteps()
+        expect(steps[1].hasAttribute("data-disabled")).toBe(false)
+        await act(async () => steps[1].click())
+        await settle()
+        expect(calls.map((call) => call.url)).toEqual([
+            "http://localhost:3000/services/completion/v0/invoke?project_id=proj-1",
+            "http://localhost:3000/services/auto_exact_match/v0/invoke?project_id=proj-1",
+        ])
     })
 
     it("Disconnect app leaves the evaluator alone again", async () => {
@@ -405,6 +566,92 @@ describe("The evaluator playground", () => {
         expect(calls).toHaveLength(1)
         const card = host.querySelector('[data-testid="evaluator-score-eval-rev-1"]')!
         expect(card.textContent).toContain("correct_answer")
+    })
+
+    /** A reload: the page goes with the store's edits, and opens again from `hash`. */
+    /** The address the page wrote last, once the write delay has passed. */
+    const writtenAddress = async () => {
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 400))
+        })
+        return router.replace.mock.calls.at(-1)?.[0] as
+            | {query: Record<string, string>; hash?: string}
+            | undefined
+    }
+
+    it("A reload of the address brings back the connected app and the test case", async () => {
+        await click("Pick app")
+        await typeInto("country", "Peru")
+        const written = await writtenAddress()
+        expect(written?.query.revisions).toBe("eval-rev-1")
+        expect(written?.hash).toMatch(/^pgSnapshot=/)
+
+        await reloadFrom(written!.hash!)
+
+        expect(graph()).toEqual(["app-rev-1@0", "eval-rev-1@1"])
+        expect(host.textContent).toContain("App: Support bot v3")
+        expect(
+            host.querySelector<HTMLTextAreaElement>(
+                '[data-testid="input-variable-country"] textarea',
+            )?.value,
+        ).toBe("Peru")
+    })
+
+    it("A link with test cases and no app opens on Run on a test case", async () => {
+        await click("Run on:App output")
+        await click("Run directly on a test case")
+        await typeInto("outputs", "Lima")
+        const written = await writtenAddress()
+        expect(written?.hash).toMatch(/^pgSnapshot=/)
+
+        await reloadFrom(written!.hash!)
+
+        expect(graph()).toEqual(["eval-rev-1@0"])
+        expect(host.textContent).toContain("Run on:Test case")
+        expect(
+            host.querySelector<HTMLTextAreaElement>(
+                '[data-testid="input-variable-outputs"] textarea',
+            )?.value,
+        ).toBe("Lima")
+    })
+
+    it("A reload keeps an edited LLM judge's config in the same shape, as an edit of the same revision", async () => {
+        act(() => root.unmount())
+        router.query = {workspace_id: "ws-1", project_id: projectId, revisions: "judge-rev-1"}
+        root = createRoot(host)
+        act(() =>
+            root.render(
+                <PlaygroundScreen mode="evaluator" workspaceId="ws-1" projectId={projectId} />,
+            ),
+        )
+        await settle()
+        const configuration = () =>
+            store.get(workflowMolecule.selectors.configuration("judge-rev-1")) as {
+                prompt?: {messages?: {role: string; content: string}[]}
+            } | null
+        const edited = {
+            ...configuration(),
+            prompt: {
+                ...configuration()?.prompt,
+                messages: [{role: "system", content: "Grade the answer strictly."}],
+            },
+        }
+        act(() => store.set(workflowMolecule.actions.updateConfiguration, "judge-rev-1", edited))
+        await settle()
+        const before = configuration()
+        expect(before?.prompt?.messages).toEqual([
+            {role: "system", content: "Grade the answer strictly."},
+        ])
+        const written = await writtenAddress()
+        expect(written?.hash).toMatch(/^pgSnapshot=/)
+
+        await reloadFrom(written!.hash!, "judge-rev-1")
+
+        // The same revision, not a local copy, so Commit stays Commit.
+        expect(graph()).toEqual(["judge-rev-1@0"])
+        expect(store.get(workflowMolecule.selectors.isDirty("judge-rev-1"))).toBe(true)
+        // The config form reads the same nested shape as before the reload.
+        expect(configuration()).toEqual(before)
     })
 
     it("Leaving the page clears the chain", async () => {

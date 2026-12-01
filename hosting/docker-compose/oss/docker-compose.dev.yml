@@ -6,19 +6,7 @@ services:
         image: agenta-oss-dev-api:latest
         build:
             context: ../../..
-            dockerfile: api/oss/docker/Dockerfile.dev
-        # === EXECUTION ============================================ #
-        command: ["true"]
-
-    .web:
-        # === ACTIVATION =========================================== #
-        profiles:
-            - with-web
-        # === IMAGE ================================================ #
-        image: agenta-oss-dev-web:latest
-        build:
-            context: ../../../web
-            dockerfile: oss/docker/Dockerfile.dev
+            dockerfile: api/docker/Dockerfile.dev
         # === EXECUTION ============================================ #
         command: ["true"]
 
@@ -27,7 +15,7 @@ services:
         image: agenta-oss-dev-services:latest
         build:
             context: ../../..
-            dockerfile: services/oss/docker/Dockerfile.dev
+            dockerfile: services/docker/Dockerfile.dev
         # === EXECUTION ============================================ #
         command: ["true"]
 
@@ -40,51 +28,17 @@ services:
         # === EXECUTION ============================================ #
         command: ["true"]
 
-    web:
-        # === ACTIVATION =========================================== #
-        profiles:
-            - with-web
-        # === IMAGE ================================================ #
-        image: agenta-oss-dev-web:latest
-        # === EXECUTION ============================================ #
-        command: sh -c 'pnpm dev-oss'
-        # === STORAGE ============================================== #
-        volumes:
-            #
-            #
-            - ../../../web/oss/src:/app/oss/src
-            - ../../../web/oss/public:/app/oss/public
-            - ../../../web/packages:/app/packages
-            - nextjs-oss-cache:/app/oss/.next/cache
-            - turbo-oss-cache:/app/.turbo
-        # === CONFIGURATION ======================================== #
-        env_file:
-            - ${ENV_FILE:-./.env.oss.dev}
-        environment:
-            AGENTA_SERVICES_INTERNAL_KEY: ""
-            DOCKER_NETWORK_MODE: ${DOCKER_NETWORK_MODE:-bridge}
-            WATCHPACK_POLLING: "true"
-        # === NETWORK ============================================== #
-        networks:
-            - agenta-network
-        # === LABELS =============================================== #
-        labels:
-            - "traefik.http.routers.agenta-web.rule=PathPrefix(`/`)"
-            - "traefik.http.routers.agenta-web.entrypoints=web"
-            - "traefik.http.services.agenta-web.loadbalancer.server.port=3000"
-        # === LIFECYCLE ============================================ #
-        restart: always
-
     web-mobile:
         # === ACTIVATION =========================================== #
-        # No profile: the mobile app (/m) starts with the stack, like api and web.
-        # Always on: /m is part of every deployment.
+        # No profile: the only frontend; it starts with every stack that has a web app.
         # === IMAGE ================================================ #
-        image: agenta-oss-dev-web:latest
+        image: agenta-oss-dev-web-mobile:latest
+        build:
+            context: ../../../web
+            dockerfile: mobile/docker/Dockerfile.dev
         # === EXECUTION ============================================ #
-        # Same dev-sandbox env mirroring as the web service (see comment there). The mobile
-        # dev server reads this file for config, and its allowed hot-reload origins derive
-        # from AGENTA_WEB_URL, so that variable is mirrored here too.
+        # The dev server reads .env.development.local, and its allowed hot-reload origins
+        # derive from AGENTA_WEB_URL, so that variable is mirrored there.
         command: sh -c 'printf "AGENTA_WEB_URL=%s\n" "$${AGENTA_WEB_URL:-}" > /app/mobile/.env.development.local && pnpm dev-mobile'
         # === STORAGE ============================================== #
         volumes:
@@ -107,12 +61,12 @@ services:
         networks:
             - agenta-network
         # === LABELS =============================================== #
-        # Path(`/m`) || PathPrefix(`/m/`), not PathPrefix(`/m`): the bare prefix is
-        # greedy and would also swallow /mfoo from the web catch-all PathPrefix(`/`).
-        # Still auto-wins over that catch-all by rule length; no stripprefix — the app
-        # is built with basePath /m.
+        # Catch-all; no stripprefix (the app owns /m). Priority 1000 beats the default priority
+        # (rule length) of a leftover catch-all router, such as an orphaned `web` container.
+        # The api and services routers use 2000.
         labels:
-            - "traefik.http.routers.agenta-web-mobile.rule=Path(`/m`) || PathPrefix(`/m/`)"
+            - "traefik.http.routers.agenta-web-mobile.rule=PathPrefix(`/`)"
+            - "traefik.http.routers.agenta-web-mobile.priority=1000"
             - "traefik.http.routers.agenta-web-mobile.entrypoints=web"
             - "traefik.http.services.agenta-web-mobile.loadbalancer.server.port=3000"
         # === LIFECYCLE ============================================ #
@@ -136,6 +90,10 @@ services:
                 "--reload-dir",
                 "/app/oss/databases",
                 "--reload-dir",
+                "/app/ee/src",
+                "--reload-dir",
+                "/app/ee/databases",
+                "--reload-dir",
                 "/app/entrypoints",
                 "--reload-dir",
                 "/sdks/python/agenta",
@@ -158,7 +116,7 @@ services:
             ]
         # === STORAGE ============================================== #
         volumes:
-            #
+            - ../../../api/ee:/app/ee
             - ../../../api/oss:/app/oss
             - ../../../api/entrypoints:/app/entrypoints
             - ../../../sdks/python:/sdks/python
@@ -167,6 +125,8 @@ services:
         env_file:
             - ${ENV_FILE:-./.env.oss.dev}
         environment:
+            # Telemetry reports how Agenta was deployed. A value from the shell or --env-file wins.
+            AGENTA_DEPLOYMENT_METHOD: ${AGENTA_DEPLOYMENT_METHOD:-compose}
             AGENTA_SERVICES_INTERNAL_KEY: ${AGENTA_SERVICES_INTERNAL_KEY:?AGENTA_SERVICES_INTERNAL_KEY is required}
             DOCKER_NETWORK_MODE: ${DOCKER_NETWORK_MODE:-bridge}
             AGENTA_GATEWAYS_MOCKS_ENABLED: "true"
@@ -199,6 +159,7 @@ services:
         # === LABELS =============================================== #
         labels:
             - "traefik.http.routers.api.rule=PathPrefix(`/api/`)"
+            - "traefik.http.routers.api.priority=2000"
             - "traefik.http.routers.api.entrypoints=web"
             - "traefik.http.middlewares.api-strip.stripprefix.prefixes=/api"
             - "traefik.http.middlewares.api-strip.stripprefix.forceslash=true"
@@ -332,10 +293,14 @@ services:
         command: supercronic /app/crontab
         # === STORAGE ============================================== #
         volumes:
-            #
             - ../../../api/oss/src/crons/queries.sh:/queries.sh
             - ../../../api/oss/src/crons/triggers.sh:/triggers.sh
             - ../../../api/oss/src/crons/gateways.sh:/gateways.sh
+            - ../../../api/oss/src/crons/telemetry.sh:/telemetry.sh
+            - ../../../api/ee/src/crons/meters.sh:/meters.sh
+            - ../../../api/ee/src/crons/spans.sh:/spans.sh
+            - ../../../api/ee/src/crons/events.sh:/events.sh
+            - ../../../api/ee/src/crons/records.sh:/records.sh
         # === CONFIGURATION ======================================== #
         env_file:
             - ${ENV_FILE:-./.env.oss.dev}
@@ -361,7 +326,7 @@ services:
         command: sh -c "python -m oss.databases.postgres.migrations.runner"
         # === STORAGE ============================================== #
         volumes:
-            #
+            - ../../../api/ee:/app/ee
             - ../../../api/oss:/app/oss
             - ../../../api/entrypoints:/app/entrypoints
             - ../../../sdks/python:/sdks/python
@@ -426,6 +391,7 @@ services:
             AGENTA_SERVICES_INTERNAL_KEY: ${AGENTA_SERVICES_INTERNAL_KEY:?AGENTA_SERVICES_INTERNAL_KEY is required}
             DOCKER_NETWORK_MODE: ${DOCKER_NETWORK_MODE:-bridge}
             AGENTA_RUNNER_INTERNAL_URL: ${AGENTA_RUNNER_INTERNAL_URL:-http://runner:8765}
+            AGENTA_API_INTERNAL_URL: ${AGENTA_API_INTERNAL_URL:-http://api:8000}
             AGENTA_RUNNER_TOKEN: ${AGENTA_RUNNER_TOKEN:?AGENTA_RUNNER_TOKEN is required}
         # === NETWORK ============================================== #
         networks:
@@ -439,6 +405,7 @@ services:
         # === LABELS =============================================== #
         labels:
             - "traefik.http.routers.services.rule=PathPrefix(`/services/`)"
+            - "traefik.http.routers.services.priority=2000"
             - "traefik.http.routers.services.entrypoints=web"
             - "traefik.http.middlewares.services-strip.stripprefix.prefixes=/services"
             - "traefik.http.middlewares.services-strip.stripprefix.forceslash=true"
@@ -818,7 +785,14 @@ services:
             - ${ENV_FILE:-./.env.oss.dev}
         environment:
             AGENTA_SERVICES_INTERNAL_KEY: ""
-            POSTGRESQL_CONNECTION_URI: ${POSTGRES_URI_SUPERTOKENS:-postgresql://username:password@postgres:5432/agenta_oss_supertokens}
+            # A set URI wins over the POSTGRESQL_* parts below. The parts keep a
+            # password with URI reserved characters (@ : /) working.
+            POSTGRESQL_CONNECTION_URI: ${POSTGRES_URI_SUPERTOKENS:-${POSTGRESQL_CONNECTION_URI:-}}
+            POSTGRESQL_HOST: postgres
+            POSTGRESQL_PORT: "5432"
+            POSTGRESQL_USER: ${POSTGRES_USER:-username}
+            POSTGRESQL_PASSWORD: ${POSTGRES_PASSWORD:-password}
+            POSTGRESQL_DATABASE_NAME: agenta_oss_supertokens
         # === NETWORK ============================================== #
         networks:
             - agenta-network
@@ -995,7 +969,5 @@ volumes:
     redis-volatile-data:
     redis-durable-data:
     seaweed-data:
-    nextjs-oss-cache:
-    turbo-oss-cache:
     nextjs-mobile-cache:
     turbo-mobile-cache:

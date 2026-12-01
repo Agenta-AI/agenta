@@ -1,7 +1,12 @@
 import {PROVIDER_LABELS} from "@agenta/entities/secret"
+import {createT} from "@agenta/i18n"
+import chatMobileRunErrorCatalog from "@agenta/i18n/catalogs/chat.mobileRunError"
+import chatMobileTurnCatalog from "@agenta/i18n/catalogs/chat.mobileTurn"
+
+const tNow = createT(chatMobileRunErrorCatalog, chatMobileTurnCatalog)
 
 // A run error as the reader should meet it: one plain sentence, the provider's raw blob a tap away.
-export interface RunErrorView {
+interface RunErrorView {
     /** What went wrong, in one sentence. */
     headline: string
     /** What to do about it, when the failure is one we recognise. */
@@ -17,7 +22,7 @@ export interface RunErrorView {
 }
 
 /** A model provider the error can name, with the page where its account is topped up. */
-export interface RunErrorProvider {
+interface RunErrorProvider {
     /** The vault provider kind, which the provider drawer opens on. */
     kind: string
     name: string
@@ -98,8 +103,16 @@ export const providerOf = (text: string): RunErrorProvider | null => {
     }
 }
 
+/**
+ * The runner's own sentence for a refused model credential ("pi_core: model authentication
+ * failed — add the project's OpenAI key …"). It sends it with the code `runner_error`, so the
+ * text is the only sign of a key failure. It names harness ids and the vault, so it goes to
+ * the fold, not under the headline.
+ */
+const MODEL_AUTH_FAILED = /\bmodel authentication failed\b/i
+
 /** The failures a reader can act on, in the product's words; anything else keeps the provider's sentence. */
-export type RunErrorKind = "credits" | "key" | "rate" | "outage"
+type RunErrorKind = "credits" | "key" | "rate" | "outage"
 
 const recognise = (
     status: number | undefined,
@@ -107,7 +120,9 @@ const recognise = (
 ): {kind: RunErrorKind; headline: string; remedy: string} | null => {
     const lower = text.toLowerCase()
     const provider = providerOf(text)
-    const key = provider ? `the ${provider.name} key` : "the model key"
+    const key = provider
+        ? tNow("chat.mobileRunError.providerKey", {provider: provider.name})
+        : tNow("chat.mobileRunError.modelKey")
     if (
         status === 402 ||
         /(not enough|insufficient|out of) (credits?|balance|quota)|insufficient_quota|exceeded your current quota|credit balance is too low/.test(
@@ -116,22 +131,27 @@ const recognise = (
     ) {
         return {
             kind: "credits",
-            headline: `The model provider refused the request: not enough credits on ${key}.`,
-            remedy: "Add credits or pick another model, then try again.",
+            headline: tNow("chat.mobileRunError.creditsHeadline", {key}),
+            remedy: tNow("chat.mobileRunError.creditsRemedy"),
         }
     }
-    if (status === 401 || status === 403 || /api key|unauthori[sz]ed|invalid.*key/.test(lower)) {
+    if (
+        status === 401 ||
+        status === 403 ||
+        /api key|unauthori[sz]ed|invalid.*key/.test(lower) ||
+        MODEL_AUTH_FAILED.test(text)
+    ) {
         return {
             kind: "key",
-            headline: `The model provider rejected ${key}.`,
-            remedy: "Check the key in the agent's settings, then try again.",
+            headline: tNow("chat.mobileRunError.keyHeadline", {key}),
+            remedy: tNow("chat.mobileRunError.keyRemedy"),
         }
     }
     if (status === 429 || /rate.?limit|too many requests/.test(lower)) {
         return {
             kind: "rate",
-            headline: "The model provider is rate-limiting requests right now.",
-            remedy: "Wait a moment, then try again.",
+            headline: tNow("chat.mobileRunError.rateHeadline"),
+            remedy: tNow("chat.mobileRunError.rateRemedy"),
         }
     }
     if (
@@ -141,8 +161,8 @@ const recognise = (
     ) {
         return {
             kind: "outage",
-            headline: "The model provider isn't responding.",
-            remedy: "Try again in a moment.",
+            headline: tNow("chat.mobileRunError.outageHeadline"),
+            remedy: tNow("chat.mobileRunError.outageRemedy"),
         }
     }
     return null
@@ -154,7 +174,7 @@ const STATUS_PREFIX = /^\s*(\d{3})\s*:\s*/
 const CODE_MARKER = /\u27e6agenta_code:[a-z_]{0,64}\u27e7/g
 
 /** The text without the gateway's `⟦agenta_code:…⟧` markers, which are addressed to the runner. */
-export const withoutCodeMarkers = (text: string): string =>
+const withoutCodeMarkers = (text: string): string =>
     text.replace(CODE_MARKER, "").replace(/ {2,}/g, " ").trim()
 
 /** Sentences, each ending on its own stop: a provider's "Too Many Requests" gets a period. */
@@ -208,7 +228,7 @@ export const describeRunError = (text: string): RunErrorView => {
         .join(" ")
     const headline = firstSentence(said)
     const known = recognise(status, trimmed)
-    const short = known?.headline ?? (headline || "Something went wrong.")
+    const short = known?.headline ?? (headline || tNow("chat.mobileTurn.somethingWentWrong"))
     const raw = trimmed && trimmed !== short ? trimmed : null
     return {
         headline: short,
@@ -248,18 +268,19 @@ const REMEDY_START =
     /^(add|ask|buy|change|check|choose|contact|pick|retry|send|sign|switch|try|update|upgrade|use|wait)\b/i
 
 /** The server's error text, shaped as an answer: what happened, then what to do. */
-export interface FormattedRunError {
+interface FormattedRunError {
     /** What happened, then what to do when the text says. */
     paragraphs: string[]
     /** The provider's own words under our sentence, when we reworded a failure we recognised. */
     quote: string | null
-    /** Which recognised failure this is. */
     kind?: RunErrorKind
-    /** The model provider the error names, when it names one. */
     provider: RunErrorProvider | null
     /** The server's text as it came, for the fold. Null when the message already is all of it. */
     raw: string | null
 }
+
+/** A parenthetical that names fields or paths (`prompt/messages`, `max_tokens`): text for a developer. */
+const SYSTEM_TEXT = /\([^)]*[/_][^)]*\)/
 
 export const formatRunError = (
     text: string,
@@ -272,7 +293,8 @@ export const formatRunError = (
     const told = humanizeNumbers(whole || !isBig(view.message) ? view.message : view.headline)
     if (view.remedy) {
         // Recognised: our sentence and remedy, with the provider's own words between them.
-        const quote = told && told !== view.headline ? told : null
+        const quote =
+            told && told !== view.headline && !MODEL_AUTH_FAILED.test(reason) ? told : null
         return {
             paragraphs: [view.headline, view.remedy],
             quote,
@@ -284,10 +306,20 @@ export const formatRunError = (
     const sentences = splitSentences(told)
     if (!sentences.length) {
         return {
-            paragraphs: ["Something went wrong."],
+            paragraphs: [tNow("chat.mobileTurn.somethingWentWrong")],
             quote: null,
             provider: null,
             raw: reason || null,
+        }
+    }
+    // A system message ("No user message to send (prompt/messages empty).") names internals:
+    // the reader gets a plain sentence, and the text stays in the fold.
+    if (!whole && SYSTEM_TEXT.test(told)) {
+        return {
+            paragraphs: [tNow("chat.mobileTurn.somethingWentWrong")],
+            quote: null,
+            provider: providerOf(reason),
+            raw: reason,
         }
     }
     const cut = sentences.findIndex((sentence, i) => i > 0 && REMEDY_START.test(sentence))

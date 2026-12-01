@@ -1,4 +1,4 @@
-import {useMemo, useState} from "react"
+import {useMemo, useState, type ReactNode} from "react"
 
 import {
     EntityPicker,
@@ -6,6 +6,8 @@ import {
     type TestsetSelectionResult,
 } from "@agenta/entity-ui/selection"
 import {TestcaseTable} from "@agenta/entity-ui/testcase"
+import {useT} from "@agenta/i18n"
+import testsetsCatalog from "@agenta/i18n/catalogs/playground.testsets"
 import {useMediaQuery} from "@agenta/ui/hooks"
 import {
     Alert,
@@ -17,7 +19,7 @@ import {
     DialogTitle,
     Input,
 } from "@agenta/ui/ui"
-import {CaretLeft, MagnifyingGlass, Plus} from "@phosphor-icons/react"
+import {CaretLeft, MagnifyingGlass} from "@phosphor-icons/react"
 
 import {useTestsetLoadSelection} from "../../hooks/useTestsetLoadSelection"
 import type {TestsetLoadPayload} from "../../hooks/useTestsetMenuModel"
@@ -33,8 +35,11 @@ export interface LoadTestsetDialogProps {
     /** The picked rows. In edit mode only the revision and the row ids matter. */
     onConfirm: (payload: TestsetLoadPayload) => void
     onCancel: () => void
-    /** Opens the way to make a new test set. Load mode only: managing rows has no use for it. */
-    onCreate?: () => void
+    /**
+     * The host's way to make a new test set (a file drop), above the test sets. Load mode only:
+     * managing rows has no use for it.
+     */
+    create?: ReactNode
 }
 
 /**
@@ -49,8 +54,9 @@ export const LoadTestsetDialog = ({
     singleSelect,
     onConfirm,
     onCancel,
-    onCreate,
+    create,
 }: LoadTestsetDialogProps) => {
+    const t = useT(testsetsCatalog)
     const wide = useMediaQuery("(min-width: 768px)")
     const isEdit = mode === "edit"
     const [step, setStep] = useState<"sets" | "rows">(isEdit ? "rows" : "sets")
@@ -97,17 +103,7 @@ export const LoadTestsetDialog = ({
                                     : "min-w-0 flex-1 overflow-y-auto p-3"
                             }
                         >
-                            {onCreate && !isEdit ? (
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="mb-3 w-full"
-                                    onClick={onCreate}
-                                >
-                                    <Plus aria-hidden size={14} />
-                                    Create a new test set
-                                </Button>
-                            ) : null}
+                            {create && !isEdit ? <div className="mb-3">{create}</div> : null}
                             <EntityPicker<TestsetSelectionResult>
                                 variant="list-popover"
                                 adapter={testsetAdapter}
@@ -143,7 +139,7 @@ export const LoadTestsetDialog = ({
                                     onClick={() => setStep("sets")}
                                 >
                                     <CaretLeft aria-hidden size={14} />
-                                    Test sets
+                                    {t("playground.testsets.testSets")}
                                 </Button>
                             )}
                             {selection.selectedRevisionId ? (
@@ -156,8 +152,10 @@ export const LoadTestsetDialog = ({
                                         />
                                         <Input
                                             type="search"
-                                            aria-label="Search test cases"
-                                            placeholder="Search test cases..."
+                                            aria-label={t("playground.testsets.searchTestCases")}
+                                            placeholder={t(
+                                                "playground.testsets.searchTestCasesPlaceholder",
+                                            )}
                                             value={searchTerm}
                                             onChange={(event) => setSearchTerm(event.target.value)}
                                             className="pl-8"
@@ -177,8 +175,8 @@ export const LoadTestsetDialog = ({
                                     </div>
                                 </>
                             ) : (
-                                <p className="m-auto text-sm text-muted-foreground">
-                                    Select a test set to preview
+                                <p className="m-auto text-body text-muted-foreground">
+                                    {t("playground.testsets.selectToPreview")}
                                 </p>
                             )}
                         </section>
@@ -189,19 +187,22 @@ export const LoadTestsetDialog = ({
                         <Alert
                             type="warning"
                             showIcon
-                            className="text-xs"
-                            message="Cannot select items from this test set"
+                            className="text-label font-normal"
+                            message={t("playground.testsets.cannotSelect")}
                         />
                     ) : (
-                        <p className="m-0 text-sm text-muted-foreground">
+                        <p className="m-0 text-body text-muted-foreground">
                             {selection.selectedRevisionId
-                                ? `${selection.selectedIds.length} of ${selection.totalLabel} test cases selected`
+                                ? t("playground.testsets.selectedOf", {
+                                      selected: selection.selectedIds.length,
+                                      total: selection.totalLabel,
+                                  })
                                 : null}
                         </p>
                     )}
                     <div className="flex shrink-0 gap-2">
                         <Button variant="outline" onClick={cancel}>
-                            Cancel
+                            {t("playground.testsets.cancel")}
                         </Button>
                         {selection.selectionDisabled ? null : (
                             <Button

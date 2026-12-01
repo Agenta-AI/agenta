@@ -6,8 +6,8 @@ import {
 import { parseGatewayErrorDetail } from "../../gateway-error.ts";
 import { isCooperativeCancelAbort } from "../../sessions/stop-signal.ts";
 import { acquireEnvironment } from "./environment.ts";
-import { runCredential } from "./runtime-policy.ts";
-import { loadDurableDecisions } from "../../sessions/interactions.ts";
+import { platformCredentialForRequest } from "./runtime-policy.ts";
+import { loadTurnApprovalRows } from "../../sessions/interactions.ts";
 import { runTurn } from "./run-turn.ts";
 import { withDaytonaActivityHeartbeat } from "./daytona-heartbeat.ts";
 import { normalizeRequestModel } from "./model.ts";
@@ -60,8 +60,7 @@ export function isTurnIndexTaken(result: AgentRunResult): boolean {
  * A SETTLED USER STOP IS CHECKED BEFORE `clientGone`, AND THAT ORDER IS THE WHOLE POINT.
  * `clientGone` used to be read first, which read well and broke the product on every real Stop.
  * The browser's Stop button aborts its own chat stream in the SAME tick it sends the durable
- * cancel command (`web/oss/src/components/AgentChatSlice/hooks/useAgentChatSession.ts`,
- * `handleStop`), so the disconnect and the labelled abort always arrive together. With the
+ * cancel command, so the disconnect and the labelled abort always arrive together. With the
  * disconnect read first, every Stop fell into the destroy branch: the sandbox was deleted, the
  * native harness session went with it, and the next message replayed cold. Observed on the
  * increment-6 stack on 2026-09-04, three Stops, three evictions, no warm park.
@@ -140,7 +139,10 @@ export async function runSandboxAgent(
   emit?: EmitEvent,
   signal?: AbortSignal,
   deps: SandboxAgentDeps = {},
-  turnOptions: Pick<RunTurnOptions, "credential" | "seededDecisions"> = {},
+  turnOptions: Pick<
+    RunTurnOptions,
+    "credentialLease" | "seededDecisions" | "approvalRows"
+  > = {},
 ): Promise<AgentRunResult> {
   normalizeRequestModel(request);
   const acquired = await acquireEnvironment(
@@ -165,11 +167,14 @@ export async function runSandboxAgent(
         // Read + claim BEFORE the turn: runTurn must not suspend before its responder is wired.
         seededDecisions:
           turnOptions.seededDecisions ??
-          (await loadDurableDecisions(
-            env.sessionId,
-            runCredential(request),
-            env.logger,
-          )),
+          (await (
+            turnOptions.approvalRows ??
+            (await loadTurnApprovalRows(
+              env.sessionId,
+              platformCredentialForRequest(request),
+              env.logger,
+            ))
+          ).claimAll()),
       }),
     );
     result = withGatewayErrorDetail(result);

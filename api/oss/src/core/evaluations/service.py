@@ -87,6 +87,7 @@ from oss.src.core.tracing.dtos import (
     ListOperator,
     MetricSpec,
     MetricType,
+    ScoreMetricSpec,
 )
 from oss.src.core.tracing.service import TracingService
 
@@ -170,6 +171,22 @@ METRICS_STEP_TYPES = {"invocation", "annotation"}
 DEFAULT_REFRESH_INTERVAL = 1  # minute(s)
 
 
+def _metric_spec(metric: Dict[str, Any]) -> MetricSpec:
+    """A continuous evaluator score gets the fixed-range bin rule; the rest do not."""
+    path = metric.get("path") or "*"
+    if (
+        metric.get("score")
+        and metric.get("type") == MetricType.NUMERIC_CONTINUOUS.value
+    ):
+        return ScoreMetricSpec(
+            type=MetricType.NUMERIC_CONTINUOUS,
+            path=path,
+            declared_min=metric.get("minimum"),
+            declared_max=metric.get("maximum"),
+        )
+    return MetricSpec(type=MetricType(metric.get("type")), path=path)
+
+
 def _first_reference_id(
     references: dict[str, Reference],
     *keys: str,
@@ -206,6 +223,26 @@ def _is_invocation_query(data: Any) -> bool:
             return True
 
     return False
+
+
+def _is_human_run(run: EvaluationRun) -> bool:
+    """A run is human when it has a human annotation step, unless it also has
+    an invocation step whose origin is not human and at least one annotation
+    step whose origin is not human. Such a run calls an application and scores
+    it with machine evaluators, so it is automatic and gets no default queue,
+    even after a person adds a human evaluator. A run without an invocation
+    step, or with only human evaluators, stays human."""
+    if not (run.flags and run.flags.has_human):
+        return False
+
+    steps = (run.data.steps if run.data else None) or []
+    has_machine_invocation = any(
+        step.type == "invocation" and step.origin != "human" for step in steps
+    )
+    has_machine_annotation = any(
+        step.type == "annotation" and step.origin != "human" for step in steps
+    )
+    return not (has_machine_invocation and has_machine_annotation)
 
 
 class EvaluationsService:
@@ -504,8 +541,8 @@ class EvaluationsService:
         if not run.id:
             return run
 
-        has_human = bool(run.flags and run.flags.has_human)
-        should_exist = EVALUATIONS_DEFAULT_QUEUES_FOR_ALL_RUNS or has_human
+        is_human_run = _is_human_run(run)
+        should_exist = EVALUATIONS_DEFAULT_QUEUES_FOR_ALL_RUNS or is_human_run
         default_queue = await self.fetch_default_queue(
             project_id=project_id,
             run_id=run.id,
@@ -541,7 +578,9 @@ class EvaluationsService:
             )
 
         is_queue = bool(
-            has_human and default_queue is not None and default_queue.deleted_at is None
+            is_human_run
+            and default_queue is not None
+            and default_queue.deleted_at is None
         )
         if run.flags and run.flags.is_queue == is_queue:
             return run
@@ -637,7 +676,7 @@ class EvaluationsService:
         Steps:
           1. prune run cells (and input-only scenarios + their metrics) for
              any step that existed before but is gone from the current graph,
-             per `docs/designs/unified-eval-loops/step-removal-semantics.md`.
+             per `docs/design/unified-eval-loops/step-removal-semantics.md`.
           2. reconcile the default queue + `is_queue` from the current graph.
         """
         await self._prune_removed_steps(
@@ -1458,7 +1497,7 @@ class EvaluationsService:
             step.key: step.type for step in refreshable_steps
         }
 
-        steps_metrics_keys: Dict[str, List[Dict[str, str]]] = {
+        steps_metrics_keys: Dict[str, List[Dict[str, Any]]] = {
             step_key: [] for step_key in step_types_by_key
         }
 
@@ -1523,7 +1562,7 @@ class EvaluationsService:
 
         # Resolved metric keys per step (declared schema, else trace-inferred);
         # become the run's `mappings`. Rewrite only when something was inferred.
-        metrics_keys_by_step: Dict[str, List[Dict[str, str]]] = {}
+        metrics_keys_by_step: Dict[str, List[Dict[str, Any]]] = {}
         # Trace-inferred outputs schema per step, persisted onto the run step so
         # the UI can type filter columns for schema-less evaluators.
         inferred_schemas_by_step: Dict[str, Dict[str, Any]] = {}
@@ -1593,11 +1632,16 @@ class EvaluationsService:
                 if metrics_keys:
                     metrics_keys_by_step[step.key] = metrics_keys
 
+                # Evaluator outputs are scores and carry the declared range (or
+                # None); DEFAULT_METRICS (cost, duration, tokens, errors) are not.
                 steps_metrics_keys[step.key] += [
                     {
                         "path": "attributes.ag.data.outputs."
                         + metric_key.get("path", ""),
                         "type": metric_key.get("type", ""),
+                        "score": True,
+                        "minimum": metric_key.get("minimum"),
+                        "maximum": metric_key.get("maximum"),
                     }
                     for metric_key in metrics_keys
                 ]
@@ -1657,13 +1701,7 @@ class EvaluationsService:
                     ),
                 )
 
-                specs = [
-                    MetricSpec(
-                        type=MetricType(metric.get("type")),
-                        path=metric.get("path") or "*",
-                    )
-                    for metric in step_metrics_keys
-                ]
+                specs = [_metric_spec(metric) for metric in step_metrics_keys]
 
                 # log.info(f"[METRICS] Step '{step_key}': {len(specs)} metric specs")
                 steps_specs[step_key] = specs
@@ -1807,7 +1845,7 @@ class EvaluationsService:
         project_id: UUID,
         user_id: UUID,
         run: EvaluationRun,
-        inferred_metrics_keys_by_step: Dict[str, List[Dict[str, str]]],
+        inferred_metrics_keys_by_step: Dict[str, List[Dict[str, Any]]],
         inferred_schemas_by_step: Optional[Dict[str, Dict[str, Any]]] = None,
     ) -> None:
         existing_mappings = list(run.data.mappings or [])
@@ -2098,8 +2136,7 @@ class EvaluationsService:
         run = await self.fetch_run(project_id=project_id, run_id=queue.run_id)
         if not run:
             return
-        has_human = bool(run.flags and run.flags.has_human)
-        is_queue = bool(has_human and queue.deleted_at is None)
+        is_queue = bool(_is_human_run(run) and queue.deleted_at is None)
         if run.flags and run.flags.is_queue == is_queue:
             return
         flags = run.flags.model_copy() if run.flags else EvaluationRunFlags()

@@ -17,11 +17,8 @@ import {authRedirectTarget, shouldCheckSession, type SessionVerdict} from "./aut
  * It reuses the projects query (same key and staleTime as `useCurrentProject` and the root
  * resolver), so the verdict costs no request of its own.
  *
- * It keeps asking on /auth. It used to stop there, which sounds harmless — that is where a
- * signed-out user belongs — but it made a wrong verdict permanent: one transient 401 (a backend
- * that is up but not yet serving) bounced you to the sign-in page, and nothing ever re-checked, so
- * a session that was fine the whole time stayed stranded until a hard reload. The redirect guards
- * live in `authRedirectTarget`, so re-checking cannot loop.
+ * It keeps asking on /auth, so a wrong verdict (one transient 401) can still be corrected. The
+ * redirect guards live in `authRedirectTarget`, so re-checking cannot loop.
  */
 export const AuthGate = () => {
     const router = useRouter()
@@ -32,10 +29,8 @@ export const AuthGate = () => {
         queryFn: () => fetchProjects(),
         enabled,
         staleTime: 30_000,
-        // Overrides this app's `refetchOnWindowFocus: false` default, for this query only. It is
-        // the gate's ONLY re-check trigger: staleTime does not schedule anything, and with the
-        // default off a wrong verdict had no way at all to be revisited — a hard reload was the
-        // only escape. Coming back to the tab now re-asks.
+        // Overrides this app's `refetchOnWindowFocus: false` default for this query only: it is
+        // the gate's only re-check trigger, since staleTime schedules nothing.
         refetchOnWindowFocus: true,
     })
 

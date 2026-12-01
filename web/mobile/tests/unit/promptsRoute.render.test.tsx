@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {act} from "react"
 
-import {activeUserIdAtom} from "@agenta/shared/state"
+import {activeUserIdAtom, navSimplifiedOverrideAtom} from "@agenta/shared/state"
 import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
@@ -33,6 +33,8 @@ describe("prompts route", () => {
         root = createRoot(host)
         store = createStore()
         store.set(activeUserIdAtom, "u1")
+        // Developer Mode off: it alone would turn every developer view on.
+        store.set(navSimplifiedOverrideAtom, true)
     })
 
     afterEach(() => {
@@ -41,7 +43,7 @@ describe("prompts route", () => {
         localStorage.clear()
     })
 
-    it("Prompts route shows not found while the view is hidden", () => {
+    it("Prompts route shows the Developer Mode screen while it is off", () => {
         act(() =>
             root.render(
                 <Provider store={store}>
@@ -49,7 +51,7 @@ describe("prompts route", () => {
                 </Provider>,
             ),
         )
-        expect(host.querySelector("[data-testid=not-found]")).not.toBeNull()
+        expect(host.querySelector("[data-testid=developer-mode-required]")).not.toBeNull()
         expect(host.querySelector("[data-testid=prompts-screen]")).toBeNull()
     })
 })

@@ -16,6 +16,127 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrades/multi-org-migration).
 :::
 
+## Upgrading past 0.131.3: the `web` service is removed
+
+The release after 0.131.3 removes the `web` service (image `agenta-web`), the old desktop web app. The `web-mobile` service (image `agenta-web-mobile`) is now the only web app. It answers every path that the API and services do not: `/` redirects to `/m`, and old desktop links (`/w/...`, `/auth/...`, links in emails and in traces logged by older SDKs) redirect to the matching `/m` page. The API, workers, services, runner and databases do not change.
+
+If you deploy with the compose files or the Helm chart from this repository, and every image runs the same tag, upgrade as usual. On Railway, upgrade with `deploy-from-images.sh`. Read on only for the deployment you run.
+
+### Docker Compose
+
+`run.sh` removes the old `web` container on its own. If you start the stack with `docker compose` directly, add `--remove-orphans` once so the old container stops:
+
+```bash
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans
+```
+
+Without `--remove-orphans`, the old `web` container keeps running, because the new compose file no longer lists it. The bundled Traefik still sends `/` and `/m` to `web-mobile`, so the new app opens. The old container uses memory, and with your own Traefik rules it can answer `/` and `/m` with the old app. To remove it, run the command above again, or remove the container by name. For example, on the open source compose file:
+
+```bash
+docker rm -f agenta-oss-gh-web-1
+```
+
+To list the container names of your stack, run `ps --all` with the same compose file and env file:
+
+```bash
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh ps --all
+```
+
+If you keep your own compose file or reverse proxy, update the compose file and the `agenta-web-mobile` tag in the same change:
+
+- Delete the `web` service.
+- Route every path that `/api` and `/services` do not claim to `web-mobile` on port `3000`. Do not strip a prefix: the app owns `/m`.
+- Set `agenta-web-mobile` to the new release tag. An older `agenta-web-mobile` image does not answer `/`, so the root returns `404` until both change.
+- If your proxy routes a store host to SeaweedFS (`AGENTA_STORE_TRAEFIK_ENABLE=true` with `AGENTA_STORE_DOMAIN`), keep that route above the new catch-all. With Traefik, set the same priorities as the compose files in this repository: `3000` on the store router, `2000` on the `api` and `services` routers, and `1000` on `web-mobile`. For example, on the `seaweedfs` service:
+
+  ```yaml
+  labels:
+      - "traefik.http.routers.store.rule=Host(`${AGENTA_STORE_DOMAIN:-store.localhost}`)"
+      - "traefik.http.routers.store.priority=3000"
+  ```
+
+  Without an explicit priority, Traefik ranks the store router by the length of its rule, which is below `1000`, so the store host answers with the web app. The `api` and `services` routers match their paths on every host, so a store request under `/api/` or `/services/` also needs the store router above `2000`. Agent sessions then start without their session folder and drive, and the API logs `xml.etree.ElementTree.ParseError` with a `500` on `/sessions/mounts/sign`.
+
+### Helm
+
+`helm upgrade` deletes the `web` Deployment and Service. `ingress.paths.web` keeps its name and its `pathType`, and now routes `/` to `web-mobile`. A top-level `web` block in your values file is ignored, so the upgrade does not fail on it. Two keys under `web` need a move to keep their effect:
+
+- `web.service.annotations`, for example the GKE `cloud.google.com/neg` annotation, goes to `webMobile.service.annotations`.
+- `web.image.tag` goes to `webMobile.image.tag` if you pin image tags.
+
+### Railway
+
+`deploy-from-images.sh` now requires `AGENTA_WEB_MOBILE_IMAGE` and no longer reads `AGENTA_WEB_IMAGE`:
+
+```bash
+export AGENTA_API_IMAGE="ghcr.io/agenta-ai/agenta-api:<new-tag>"
+export AGENTA_WEB_MOBILE_IMAGE="ghcr.io/agenta-ai/agenta-web-mobile:<new-tag>"
+export AGENTA_SERVICES_IMAGE="ghcr.io/agenta-ai/agenta-services:<new-tag>"
+export AGENTA_RUNNER_IMAGE="ghcr.io/agenta-ai/agenta-runner:<new-tag>"
+
+./hosting/railway/oss/scripts/deploy-from-images.sh
+```
+
+`upgrade.sh` redeploys `web-mobile` from `hosting/railway/oss/web-mobile/Dockerfile`, which starts from the `latest` image. Use `deploy-from-images.sh` to pin every service to the same tag.
+
+The gateway now sends `/` to `web-mobile`. The scripts do not delete the `web` service. It keeps running with no route to it. Delete it in the Railway project when you no longer need to roll back.
+
+### Roll back
+
+- **Docker Compose:** restore the compose file and image tags of the previous release, then start the stack with them. If you use your own compose file, restore its `web` service and its route to `/`.
+- **Helm:** run `helm rollback agenta --namespace agenta` to the previous revision (use the namespace of your install). It recreates the `web` Deployment and Service and the `/` route to them.
+- **Railway:** check out the previous release of this repository and run its `deploy-from-images.sh` with the previous image tags, including `AGENTA_WEB_IMAGE`. Its gateway routes `/` to `web` again.
+
+## Upgrading to 0.131.1: one image for every install {#upgrading-to-0131-1}
+
+From this release, open source and Enterprise installs run the same API, services and runner images, under the public names `ghcr.io/agenta-ai/agenta-api`, `agenta-services` and `agenta-runner`. A [license key](/self-host/license-keys) decides the plan. Without a key, an instance is on the Community plan, with the [limits by plan](/self-host/license-keys#limits-by-plan). See [Editions](/misc/opensource) for what each plan gives.
+
+### Take a database dump first
+
+On an open source database, the first start adds tables and rows, and this cannot be undone in place. Take a dump of your core and tracing databases before you start the upgrade. To go back, restore the dump and deploy the images you ran before the upgrade.
+
+### Upgrade
+
+Pull the new images and restart, as in the [standard upgrade](#standard-upgrade-process) or the [Helm chart upgrade](#helm-chart-upgrade). Keep your compose files, Helm values and Railway template as they are. You do not change images, env files or databases.
+
+Do not change or remove `AGENTA_LICENSE`. It picks the default database names (`agenta_oss_*` or `agenta_ee_*`), not the plan. A different value, or no value, can point the install at other, empty databases.
+
+### What the first start does on an open source database
+
+The migration job:
+
+1. Reads the version of the core database, and stops if it is older than v0.104.0 (see below).
+2. Runs the shared migrations.
+3. Writes a project membership row for every member in every project of their organization. The open source code gave every organization member every project. The full schema checks access per project, so these rows keep every member's access as it was.
+4. Adds the Enterprise tables, and one subscription for each organization.
+5. Runs the tracing migrations.
+
+If the job stops partway, the next start runs the steps that did not finish. You do not run `entrypoints.memberships_check --materialize` yourself.
+
+On an Enterprise database, the job runs the new migrations only, and writes no membership rows.
+
+If your env file sets `ALEMBIC_AUTO_MIGRATIONS=false`, the job skips the membership rows and the Enterprise tables at start. Run the [manual migration command](#manual-migration-process) once before people use the instance.
+
+### Installs older than v0.104.0
+
+The migration job cannot upgrade a database older than v0.104.0. It stops before it changes anything and logs:
+
+```text
+The core database is at legacy revision <revision>, which is older than v0.104.0. This image cannot upgrade it. Upgrade to v0.129.x first, then start this version. If this is a new install whose first start was interrupted, delete its databases and start again.
+```
+
+Upgrade to the latest 0.129.x release, let its migrations finish, then upgrade to 0.131.1.
+
+### The limits apply to new projects and organizations only
+
+Without a key, the instance runs on the Community plan. Projects and organizations that exist before the upgrade stay. The [limits by plan](/self-host/license-keys#limits-by-plan) apply to new projects and organizations. See [Upgrade an open source instance](/self-host/license-keys#upgrade-an-open-source-instance) for the full list of changes.
+
+The first time the instance admin opens the app after the upgrade, the app offers to register the instance for a free key, once. **Skip** hides the offer for the whole instance. You can register later from **Settings > License**.
+
+### Enterprise: images
+
+The Enterprise compose files and Helm chart now pull the public API, services and runner images. The Enterprise compose files still pull the private Enterprise build of the classic web app (`ghcr.io/agenta-ai/internal-ee-agenta-web`). The Helm chart pulls the public `ghcr.io/agenta-ai/agenta-web` for both licenses, so an EE Helm install needs no pull secret. To keep the private build on Helm, set `web.image.repository`. The private `internal-ee-agenta-api`, `internal-ee-agenta-services` and `internal-ee-agenta-runner` names still receive the same images, so older compose files and values keep working.
+
 ## Upgrading to 0.128.2: old workspace ids stop working
 
 This release stops reading the old workspace data. The tables stay in the database until a later release drops them. It adds two data migrations: one for projects, one for usage meters (Enterprise). Both repeat the 0.127.0 migrations for data that 0.126.0 pods wrote during that upgrade.
@@ -121,10 +242,11 @@ Creating and renaming a project needs the owner or admin role. Deleting a projec
 
 ### Enterprise: run the preflight before the upgrade
 
-The upgrade adds a unique index on project memberships. It stops when the database holds two membership rows for the same user and project. Before you upgrade, run the preflight from a checkout of the new release, with `POSTGRES_URI_CORE` set to your core database:
+The upgrade adds a unique index on project memberships. It stops when the database holds two membership rows for the same user and project. Before you upgrade, run the preflight from a checkout of the new release, with `POSTGRES_URI_CORE` set to your core database. In 0.124.0 the preflight reads `AGENTA_LICENSE` to run the Enterprise steps, so keep `AGENTA_LICENSE=ee` in this command:
 
 ```bash
 cd api
+export POSTGRES_URI_CORE=postgresql+asyncpg://username:password@localhost:5432/agenta_ee_core
 AGENTA_LICENSE=ee uv run --no-sync python -m entrypoints.memberships_check --apply
 ```
 
@@ -138,7 +260,8 @@ The same unique index is added on open source. If the upgrade stops with `projec
 
 ```bash
 cd api
-AGENTA_LICENSE=oss uv run --no-sync python -m entrypoints.memberships_check --apply
+export POSTGRES_URI_CORE=postgresql+asyncpg://username:password@localhost:5432/agenta_oss_core
+uv run --no-sync python -m entrypoints.memberships_check --apply
 ```
 
 It keeps the oldest row of each duplicate pair and prints each deleted row with its role. Use `--report` first to see what it would change.
@@ -223,11 +346,11 @@ export AGENTA_WEB_MOBILE_IMAGE="ghcr.io/agenta-ai/agenta-web-mobile:v0.121.0"
 ./hosting/railway/oss/scripts/bootstrap.sh
 ```
 
-Then deploy with `deploy-from-images.sh`, with every image at the same tag. It redeploys `web-mobile` only when `AGENTA_WEB_MOBILE_IMAGE` is set. `upgrade.sh` builds from source and does not deploy `web-mobile` at all.
+Then deploy with `deploy-from-images.sh`, with every image at the same tag. It requires `AGENTA_WEB_MOBILE_IMAGE`. `upgrade.sh` redeploys `web-mobile` from `hosting/railway/oss/web-mobile/Dockerfile`, which starts from the `latest` image.
 
 ```bash
 export AGENTA_API_IMAGE="ghcr.io/agenta-ai/agenta-api:v0.121.0"
-export AGENTA_WEB_IMAGE="ghcr.io/agenta-ai/agenta-web:v0.121.0"
+export AGENTA_WEB_MOBILE_IMAGE="ghcr.io/agenta-ai/agenta-web-mobile:v0.121.0"
 export AGENTA_SERVICES_IMAGE="ghcr.io/agenta-ai/agenta-services:v0.121.0"
 export AGENTA_RUNNER_IMAGE="ghcr.io/agenta-ai/agenta-runner:v0.121.0"
 
@@ -294,7 +417,7 @@ Containers read the env file at start, so recreate them after editing it:
 ```bash
 docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
   --env-file hosting/docker-compose/oss/.env.oss.gh \
-  --profile with-web --profile with-traefik up -d
+  --profile with-traefik up -d --remove-orphans
 ```
 
 For Helm, set `gatewayEgress.insecureAllowed` and `gatewayEgress.insecureHttpAllowed` in your values file. The chart ships both commented out, so an upgrade that touches no values file keeps the code defaults and both guards stay on. The chart renders each key you do set into the containers that read it. See [Agenta gateways](/self-host/configuration#agenta-gateways).
@@ -341,20 +464,28 @@ Those rows are the stored OAuth registrations and tokens for MCP connections. De
 
 For most upgrades, follow these steps to update your Agenta instance:
 
-### 1. Pull the Latest Images
+### 1. Update the Files in Your Clone
+
+A release can change the compose files, for example 0.121.0 added the mobile app service. In the folder where you cloned Agenta, get the newest files:
+
+```bash
+git pull
+```
+
+### 2. Pull the Latest Images
 
 Download the newest version of all Agenta Docker images:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml pull
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh pull
 ```
 
-### 2. Restart Services
+### 3. Restart Services
 
 Restart all services with the updated images:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-web --profile with-traefik up -d
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans
 ```
 
 :::info
@@ -374,18 +505,18 @@ Install [docker rollout](https://github.com/wowu/docker-rollout) for rolling upd
 **1. Pull Latest Images**
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml pull
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh pull
 ```
 
 **2. Apply Database Migrations**
 
-Before updating services, apply any database schema changes:
+Before updating services, apply any database schema changes. This runs the `alembic` migration job once, from the image you just pulled:
 
 ```bash
-docker exec -e PYTHONPATH=/app -w /app/oss/databases/postgres/migrations/core <api-container-name> alembic -c alembic.ini upgrade head
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh run --rm -e ALEMBIC_AUTO_MIGRATIONS=true alembic
 ```
 
-Replace `<api-container-name>` with your actual API container name (e.g., `agenta-oss-gh-api-1`).
+Use the compose file and env file of your deployment. On an Enterprise install, they are `hosting/docker-compose/ee/docker-compose.gh.yml` and `hosting/docker-compose/ee/.env.ee.gh`.
 
 **3. Rolling Update Services**
 
@@ -395,7 +526,7 @@ Update each service individually to maintain availability:
 # Update core services one by one
 docker rollout -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh api
 docker rollout -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh services
-docker rollout -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh web
+docker rollout -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh web-mobile
 # Background workers run as two consolidated kinds by default:
 #   worker-streams = records + events + spans
 #   worker-queues  = webhooks + triggers + interactions + evaluations
@@ -414,9 +545,10 @@ Each command will:
 v0.100.3 relocated the Helm chart (from `hosting/helm/agenta-oss/` to `hosting/kubernetes/helm/`), reshaped the `values.yaml` keys, and renamed many env vars. If you are upgrading **across** that boundary, follow [Migrate to v0.100.3 (Helm chart relocation + config reshape)](/self-host/upgrades/v0.100.3-migration) once, then resume using this section for subsequent upgrades.
 :::
 
-If you deployed Agenta on Kubernetes using the Helm chart, upgrade with:
+If you deployed Agenta on Kubernetes using the Helm chart, the chart is a folder in your clone. Get the newest chart first, then upgrade:
 
 ```bash
+git pull
 helm upgrade agenta hosting/kubernetes/helm \
   --namespace agenta \
   -f hosting/kubernetes/oss/.values.oss.yaml
@@ -434,13 +566,13 @@ To pin to a specific version, set the image tags in your `values.yaml`:
 ```yaml
 api:
   image:
-    tag: "v0.86.8"
-web:
+    tag: "v0.132.0"
+webMobile:
   image:
-    tag: "v0.86.8"
+    tag: "v0.132.0"
 services:
   image:
-    tag: "v0.86.8"
+    tag: "v0.132.0"
 ```
 
 For full details, see the [Deploy on Kubernetes](/self-host/guides/deploy-to-kubernetes#upgrade) guide.
@@ -449,7 +581,7 @@ For full details, see the [Deploy on Kubernetes](/self-host/guides/deploy-to-kub
 
 ### PostgreSQL major-version upgrade
 
-Agenta's Docker Compose and Helm deployments pin PostgreSQL to major version 17. If your existing Docker Compose deployment was created with an older major version, do not upgrade by only changing the image tag while reusing the same Postgres data volume.
+Agenta's Docker Compose deployment pins PostgreSQL to major version 17. The Helm chart pins the bundled PostgreSQL image to major version 18. If your existing Docker Compose deployment was created with an older major version, do not upgrade by only changing the image tag while reusing the same Postgres data volume.
 
 PostgreSQL data directories are tied to the major version that created them. A newer major version container cannot start against an older major version data directory. Use a backup and restore flow instead.
 
@@ -498,7 +630,7 @@ docker volume rm "$POSTGRES_VOLUME"
 Do not remove the backup volume until the upgrade is verified. Start the new Postgres version and restore the dump:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh up -d postgres
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh up -d --remove-orphans postgres
 
 cat agenta-postgres-17-backup.sql | docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh exec -T postgres \
   psql -U username -d postgres
@@ -514,14 +646,12 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file ho
   psql -U username -d postgres -c "\l"
 ```
 
-Start the full stack, then run Agenta migrations if your release requires them:
+Start the full stack. The `alembic` job runs the migrations at start. Check its log:
 
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-web --profile with-traefik up -d
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans
 
-docker ps | grep api
-docker exec -e PYTHONPATH=/app -w /app/oss/databases/postgres/migrations/core <api-container-name> \
-  alembic -c alembic.ini upgrade head
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh logs alembic
 ```
 
 Verify the stack:
@@ -536,6 +666,10 @@ Open the Agenta web UI and confirm that existing projects, prompts, traces, and 
 #### Kubernetes / Helm
 
 The Helm chart uses the Bitnami PostgreSQL subchart. These commands use the default release and namespace from the Kubernetes guide: `agenta`.
+
+The chart pins the bundled image `bitnami/postgresql` by digest in `postgresql.image.digest`. The pinned image runs PostgreSQL 18, and it does not change on a pod restart. Before you upgrade, run the version check below. If the server reports PostgreSQL 17, do not upgrade by changing the image. Use the backup and restore flow described here. Do not change `postgresql.image` to a different major version without a dump and restore.
+
+The digest has priority over `postgresql.image.tag`. If you set your own `postgresql.image.tag` or mirror the image in a private registry, also set `postgresql.image.digest` to your own digest, or to an empty string, or Helm ignores your tag. The `run.sh` launcher upgrades with `--reuse-values`, which keeps the values of the first install. A release that was installed before this pin keeps its old image setting until you pass `--reset-then-reuse-values` to `helm upgrade`. That flag does not replace a digest you set yourself. To check, run `helm get values agenta -n agenta`. If `postgresql.image.digest` is in the output, that value stays in use.
 
 Check the current Postgres version:
 
@@ -607,28 +741,15 @@ Check the release notes to see if a version requires database migrations. Not al
 
 ### Manual Migration Process
 
-**1. Find Your API Container Name**
-
-List running containers to identify your API container:
+Apply all pending migrations by running the `alembic` migration job once, from the image in your compose file:
 
 ```bash
-docker ps | grep api
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh run --rm -e ALEMBIC_AUTO_MIGRATIONS=true alembic
 ```
 
-**2. Run the Migration Command**
+Use the compose file and env file of your deployment. On an Enterprise install, they are `hosting/docker-compose/ee/docker-compose.gh.yml` and `hosting/docker-compose/ee/.env.ee.gh`.
 
-Apply all pending migrations:
-
-```bash
-docker exec -e PYTHONPATH=/app -w /app/oss/databases/postgres/migrations/core <api-container-name> alembic -c alembic.ini upgrade head
-```
-
-**Command Breakdown:**
-- `docker exec`: Runs commands inside an existing container
-- `-e PYTHONPATH=/app`: Sets the Python path for the application
-- `-w /app/oss/databases/postgres/migrations/core`: Sets the working directory to the migrations folder
-- `<api-container-name>`: Your actual API container name
-- `alembic -c alembic.ini upgrade head`: Runs all migrations to the latest version
+The job is the same one that runs at every start: every core and tracing migration, in order.
 
 ### Verifying Migrations
 

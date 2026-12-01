@@ -10,7 +10,7 @@ const RETURN_PARAM = "return"
 const segmentsOf = (value: string | string[] | undefined) =>
     value === undefined ? [] : Array.isArray(value) ? value : [value]
 
-export interface OnboardingNavigateOptions {
+interface OnboardingNavigateOptions {
     replace?: boolean
     returnTo?: OnboardingRoute
 }

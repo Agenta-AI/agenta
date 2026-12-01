@@ -4,8 +4,8 @@ import * as React from "react"
 import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
-import {InlineConfirm} from "../../src/components/ui/inline-confirm"
-import {SkeletonRows} from "../../src/components/ui/skeleton-rows"
+import {InlineConfirm} from "../../src/composed/feedback/inline-confirm"
+import {SkeletonRows} from "../../src/composed/feedback/skeleton-rows"
 
 /**
  * The confirm step for a destructive action that is only meaningful next to the thing it acts on:
@@ -39,9 +39,9 @@ describe("InlineConfirm", () => {
         expect(screen.getByRole("button", {name: "Cancel"})).toBeTruthy()
     })
 
-    it("the confirm is the danger variant and the cancel is the text one", () => {
+    it("the confirm is the solid destructive variant and the cancel is the text one", () => {
         setup()
-        expect(screen.getByRole("button", {name: "Remove"}).className).toContain("text-error")
+        expect(screen.getByRole("button", {name: "Remove"}).className).toContain("bg-destructive")
         expect(screen.getByRole("button", {name: "Cancel"}).className).toContain("bg-transparent")
     })
 

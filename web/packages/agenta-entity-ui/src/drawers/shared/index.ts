@@ -6,7 +6,6 @@
 export {RailField, FieldLayoutProvider, railInfoLabel, type RailFieldProps} from "./RailField"
 export {SectionRail, type SectionRailItem, type SectionRailProps} from "./SectionRail"
 export {DrawerFooter} from "./DrawerFooter"
-export {RowRemoveButton} from "./RowRemoveButton"
 export {AddItemMenu, type AddItemGroup, type AddItemMenuItem} from "./AddItemMenu"
 export {AppCard, AppLogo} from "./CatalogAppCard"
 export {CatalogChooser, type CatalogChooserProps, type CatalogItemState} from "./CatalogChooser"
@@ -39,10 +38,5 @@ export {
     type FocusPaths,
 } from "./FocusPathsContext"
 
-// Grouped-section primitives (uppercase sub-headers + collapsible provider cards) shared with the
-// config panel's Tools/Triggers sections, so app-layer previews render identical provider groups.
-export {
-    CollapsibleProviderGroup,
-    ProviderLogo,
-    SubSectionHeader,
-} from "../../DrillInView/SchemaControls/sectionGroups"
+// Grouped-section primitives (sub-headers + provider logos) shared with the config panel's sections.
+export {ProviderLogo, SubSectionHeader} from "../../DrillInView/SchemaControls/sectionGroups"

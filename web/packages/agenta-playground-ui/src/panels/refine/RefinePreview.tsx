@@ -1,12 +1,14 @@
 import {useMemo} from "react"
 
-import {ChatMessageEditor} from "@agenta/ui/chat-message"
+import {ChatMessageEditor} from "@agenta/editor/chat-message"
+import {useT} from "@agenta/i18n"
+import refineCatalog from "@agenta/i18n/catalogs/playground.refine"
 import dynamic from "next/dynamic"
 
 import type {PromptTemplate} from "./refinePromptApi"
 
 // The diff loads only when the user turns it on.
-const DiffView = dynamic(() => import("@agenta/ui/editor").then((module) => module.DiffView), {
+const DiffView = dynamic(() => import("@agenta/editor/editor").then((module) => module.DiffView), {
     ssr: false,
 })
 
@@ -32,6 +34,7 @@ export const RefinePreview = ({
     busy,
     onEditMessage,
 }: RefinePreviewProps) => {
+    const t = useT(refineCatalog)
     // Only the messages change, so only they are compared.
     const originalJson = useMemo(
         () => JSON.stringify(original?.messages ?? [], null, 2),
@@ -42,8 +45,8 @@ export const RefinePreview = ({
     if (!working) {
         return (
             <div className="flex flex-1 items-center justify-center px-4">
-                <p className="m-0 text-center text-xs text-muted-foreground">
-                    Submit instructions to see the refined prompt
+                <p className="m-0 text-center text-meta text-muted-foreground">
+                    {t("playground.refine.submitToSee")}
                 </p>
             </div>
         )
@@ -70,7 +73,7 @@ export const RefinePreview = ({
                             disabled={busy}
                             onChangeRole={(value) => onEditMessage(index, "role", value)}
                             onChangeText={(value) => onEditMessage(index, "content", value)}
-                            placeholder="Enter message content…"
+                            placeholder={t("playground.refine.messagePlaceholder")}
                         />
                     ))}
                 </div>

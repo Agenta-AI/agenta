@@ -9,7 +9,7 @@
  * `apply` decides what applying means (refresh the caches, pin the session, retarget the next
  * send) and when to hold back, for example while the config pane has unsaved edits.
  */
-export interface CommitFollower {
+interface CommitFollower {
     /** Report a commit. Applies it now when the tab is visible, otherwise keeps it pending. */
     report: (revisionId: string) => void
     /** Apply the pending commit, if any, once the tab is visible. */

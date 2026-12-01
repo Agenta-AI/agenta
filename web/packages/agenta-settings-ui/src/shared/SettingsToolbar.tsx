@@ -1,6 +1,9 @@
 import type {ReactNode} from "react"
 
-import {Button, SimpleTooltip} from "@agenta/ui/ui"
+import {useT} from "@agenta/i18n"
+import settingsSharedCatalog from "@agenta/i18n/catalogs/settings.shared"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {Button} from "@agenta/ui/ui"
 import {ArrowClockwise} from "@phosphor-icons/react"
 
 export interface SettingsToolbarProps {
@@ -18,9 +21,11 @@ export const SettingsToolbar = ({
     filters,
     onReload,
     reloading = false,
-    reloadLabel = "Reload",
+    reloadLabel: reloadLabelProp,
     actions,
 }: SettingsToolbarProps) => {
+    const t = useT(settingsSharedCatalog)
+    const reloadLabel = reloadLabelProp ?? t("settings.shared.reload")
     const right =
         onReload || actions ? (
             <div className="ml-auto flex shrink-0 items-center gap-2">

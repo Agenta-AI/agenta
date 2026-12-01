@@ -118,11 +118,11 @@ import {clearTurnClockAtom, startTurnClockAtom} from "../state/turnClock"
 import {useAgentChatQueue, type QueuedMessage} from "./useAgentChatQueue"
 import {useApprovalDock, type ApprovalDock} from "./useApprovalDock"
 import type {ComposerAttachment} from "./useComposerAttachments"
-import {useFileActivityDetector} from "./useFileActivityDetector"
 import {useMountGeneration} from "./useMountGeneration"
 import {useServerSessionInputs} from "./useServerSessionInputs"
 import {useSessionChat} from "./useSessionChat"
 import {useSessionLivePreview} from "./useSessionLivePreview"
+import {useSettledToolEffects} from "./useSettledToolEffects"
 
 /** A stream error/abort is already surfaced via `useChat`'s `onError` + the stamped in-chat
  * error; swallow the floating `sendMessage`/`regenerate` rejection so it doesn't bubble to a
@@ -140,6 +140,11 @@ export interface SendInput {
      * in the tray; without them a refused send with files can only keep its transcript row.
      */
     stagedFiles?: ComposerAttachment[]
+    /**
+     * The text the model reads, when it differs from `text` (the builder chat puts its context
+     * line first). `text` stays the person's words and goes out as `display_content`.
+     */
+    executionText?: string
 }
 
 /** The pure scan result of a rewind request; the skin renders any confirm UI and then calls
@@ -581,8 +586,9 @@ export const useAgentConversation = ({
     // Mid-stream drive signals: a settled write-ish tool call records file activity, which
     // throttle-revalidates this session's mounts. It lives HERE, not in a host, because a host that
     // forgets it gets a drive that never learns about the cwd mount its own run just created —
-    // every file then resolves against the agent mount and 404s (#6535 follow-up).
-    useFileActivityDetector({sessionId, messages})
+    // every file then resolves against the agent mount and 404s (#6535 follow-up). A settled
+    // trigger op also refreshes the automation lists, which a server-side op never signals (#5781).
+    useSettledToolEffects({sessionId, messages})
 
     // A run streamed elsewhere (Home, another device) has no `onFinish` here to re-read mounts.
     const sharedRunWasLiveRef = useRef(sharedReaderRunning)
@@ -1247,7 +1253,7 @@ export const useAgentConversation = ({
     }, [sessionId])
 
     const send = useCallback(
-        async ({text, files, parts, stagedFiles}: SendInput) => {
+        async ({text, files, parts, stagedFiles, executionText}: SendInput) => {
             const trimmed = text.trim()
             const fileObjs = files ?? []
             const refParts = parts ?? []
@@ -1267,7 +1273,9 @@ export const useAgentConversation = ({
             // One path: `submit` sends now or queues behind held messages via the release gate.
             await submit({
                 text: trimmed,
-                executionText: editedExecutionText(editedSourceRef.current, trimmed),
+                // An edit keeps the original message's model text, context line included.
+                executionText:
+                    editedExecutionText(editedSourceRef.current, trimmed) ?? executionText,
                 fileParts,
                 stagedFiles,
             })
@@ -1281,7 +1289,7 @@ export const useAgentConversation = ({
 
     const steerInput = useCallback(
         async (
-            {text, files, parts, stagedFiles}: SendInput,
+            {text, files, parts, stagedFiles, executionText}: SendInput,
             options?: {after?: Promise<unknown>},
         ) => {
             const trimmed = text.trim()
@@ -1291,7 +1299,12 @@ export const useAgentConversation = ({
             const encoded = fileObjs.length ? await filesToParts(fileObjs) : undefined
             const merged = [...(encoded?.parts ?? []), ...refParts]
             await steer(
-                {text: trimmed, fileParts: merged.length ? merged : undefined, stagedFiles},
+                {
+                    text: trimmed,
+                    executionText,
+                    fileParts: merged.length ? merged : undefined,
+                    stagedFiles,
+                },
                 options,
             )
             composerDraftBySession.delete(sessionId)

@@ -50,11 +50,31 @@ export const annotationLinkSchema = z.object({
     attributes: z.record(z.string(), z.unknown()).optional(),
 })
 
+/** Links keyed by role; a create answers a list with the role in each `attributes.key`. */
+export const annotationLinksSchema = z.preprocess(
+    (links) =>
+        Array.isArray(links)
+            ? Object.fromEntries(
+                  links.map((link, index) => {
+                      const role = (link as {attributes?: {key?: unknown}} | null)?.attributes?.key
+                      return [typeof role === "string" && role ? role : String(index), link]
+                  }),
+              )
+            : links,
+    z.record(z.string(), annotationLinkSchema).optional(),
+)
+
 /**
  * A reference to another entity (evaluator, testset, testcase, etc.).
  */
 export const annotationReferenceSchema = z.object({
-    id: z.string().optional(),
+    // The API reference (`Reference`) may carry only a slug, so `id` may be absent or null.
+    // A null id reads as absent, so consumers keep one "no id" value.
+    id: z
+        .string()
+        .nullish()
+        .transform((id) => id ?? undefined)
+        .optional(),
     slug: z.string().optional(),
     version: z.coerce.number().optional(),
     attributes: z.record(z.string(), z.unknown()).optional(),
@@ -86,7 +106,12 @@ export const annotationReferencesSchema = z.object({
 export const annotationMetaSchema = z.object({
     name: z.string().optional(),
     description: z.string().optional(),
+    // Strict on purpose: an edit sends `meta` back whole, so an annotation whose tags this
+    // schema dropped would lose them on the first score change.
     tags: z.array(z.string()).optional(),
+    // A person's review of an automatic evaluator's result: their answer and their note.
+    verdict: z.enum(["agree", "disagree"]).optional().catch(undefined),
+    note: z.string().optional().catch(undefined),
 })
 
 /**
@@ -118,7 +143,7 @@ export const annotationSchema = z.object({
     references: annotationReferencesSchema.optional(),
 
     // Links to invocation traces (keyed by step key)
-    links: z.record(z.string(), annotationLinkSchema).optional(),
+    links: annotationLinksSchema,
 
     // Classification — tolerate unknown/new backend values instead of dropping
     // the whole annotation. A classification we don't recognize degrades to
@@ -130,6 +155,9 @@ export const annotationSchema = z.object({
 
     // Metadata
     meta: annotationMetaSchema.optional(),
+
+    // The judged session turn; only `POST /sessions/feedback/query` returns it.
+    turn_id: z.string().optional(),
 
     // Timestamps & audit
     created_at: z.string().optional(),

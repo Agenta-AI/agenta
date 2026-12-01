@@ -4,21 +4,18 @@ import {EntityModalsProvider} from "@agenta/entity-ui/modals"
 import {configureAgentaSdk} from "@agenta/sdk/config"
 import {ProjectWatch} from "@agenta/sessions/watch"
 import {schedulePersistedQueryGc} from "@agenta/shared/api/persist"
-import {QueryClientProvider} from "@tanstack/react-query"
-import {Provider, getDefaultStore} from "jotai"
-import {useHydrateAtoms} from "jotai/react/utils"
-import {queryClientAtom} from "jotai-tanstack-query"
 
 import {Analytics} from "@/features/analytics/Analytics"
 import {SessionShareHost} from "@/features/chat/SessionShareHost"
 import {isEmbedPath} from "@/features/embed/embedRoute"
 import {ensureAuthInit, tryRefreshSession} from "@/lib/auth"
 import {getApiUrl} from "@/lib/env"
-import {queryClient} from "@/lib/queryClient"
 
 import {AuthGate} from "./AuthGate"
+import {BareProviders} from "./BareProviders"
 import {ContextSync} from "./ContextSync"
 import {registerExecutionHeaders} from "./executionHeaders"
+import {LanguageSync} from "./LanguageSync"
 import {PostAuthLoader} from "./PostAuthLoader"
 
 // Module scope, like the desktop _app: __env.js is beforeInteractive, so
@@ -34,29 +31,20 @@ schedulePersistedQueryGc()
 // Before any page renders, so the first run after a cold load already sends the header.
 registerExecutionHeaders()
 
-const HydrateAtoms = ({children}: PropsWithChildren) => {
-    useHydrateAtoms([[queryClientAtom, queryClient]])
-    return children
-}
-
 export const AppProviders = ({children}: PropsWithChildren) => (
-    <QueryClientProvider client={queryClient}>
-        {/* default store — @agenta/chat's loadSessionMessages writes through getDefaultStore() */}
-        <Provider store={getDefaultStore()}>
-            <HydrateAtoms>
-                <ContextSync />
-                <Analytics />
-                {/* The project's only live revalidation channel — without it every project list
-                    here waits out its stale time and a remount. */}
-                <ProjectWatch refreshSession={tryRefreshSession} />
-                <AuthGate />
-                {/* useEntityActionDispatch throws without this; the modals stay unmounted
-                    until something dispatches, so nothing renders differently today. */}
-                <EntityModalsProvider>{children}</EntityModalsProvider>
-                <PostAuthLoader />
-                {/* The chat Share dialog: the tab strip and every session row menu open it. */}
-                <SessionShareHost />
-            </HydrateAtoms>
-        </Provider>
-    </QueryClientProvider>
+    <BareProviders>
+        <ContextSync />
+        <LanguageSync />
+        <Analytics />
+        {/* The project's only live revalidation channel — without it every project list
+            here waits out its stale time and a remount. */}
+        <ProjectWatch refreshSession={tryRefreshSession} />
+        <AuthGate />
+        {/* useEntityActionDispatch throws without this; the modals stay unmounted
+            until something dispatches, so nothing renders differently today. */}
+        <EntityModalsProvider>{children}</EntityModalsProvider>
+        <PostAuthLoader />
+        {/* The chat Share dialog: the tab strip and every session row menu open it. */}
+        <SessionShareHost />
+    </BareProviders>
 )

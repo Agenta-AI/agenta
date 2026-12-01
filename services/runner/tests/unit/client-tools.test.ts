@@ -14,13 +14,14 @@ import type { ClientToolVerdict, Responder } from "../../src/responder.ts";
 import {
   ApprovalResponder,
   ConversationDecisions,
-  extractApprovalDecisions,
   extractClientToolOutputs,
 } from "../../src/responder.ts";
+import { answeredDecisions } from "../utils/answered-decisions.ts";
 import type { ClientToolRelayRequest } from "../../src/tools/client-tool-relay.ts";
 import {
   bareToolName,
   buildClientToolRelay,
+  internalToolName,
   createToolCallCorrelationIndex,
   emitClientToolInteraction,
   relayWritesPausedAnswer,
@@ -30,6 +31,16 @@ describe("bareToolName", () => {
   it("strips Claude and Codex MCP prefixes at the first server boundary", () => {
     assert.equal(bareToolName("mcp__agenta-tools__foo"), "foo");
     assert.equal(bareToolName("mcp.agenta-tools.foo"), "foo");
+  });
+});
+
+describe("internalToolName", () => {
+  it("names a tool the runner serves, and nothing for another MCP server's tool", () => {
+    assert.equal(internalToolName("mcp__agenta-tools__foo"), "foo");
+    assert.equal(internalToolName("mcp.agenta-tools.foo"), "foo");
+    assert.equal(internalToolName("foo"), "foo"); // a Pi custom tool
+    assert.equal(internalToolName("mcp__external__foo"), undefined);
+    assert.equal(internalToolName("mcp.external.foo"), undefined);
   });
 });
 
@@ -433,7 +444,7 @@ describe("buildClientToolRelay with the real responder (history-driven)", () => 
     const responder = new ApprovalResponder(
       { default: "allow", rules: [] },
       new ConversationDecisions(
-        extractApprovalDecisions(request),
+        answeredDecisions(request),
         extractClientToolOutputs(request),
       ),
     );

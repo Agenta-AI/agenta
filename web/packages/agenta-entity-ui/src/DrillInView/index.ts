@@ -3,7 +3,7 @@
  *
  * Molecule-first drill-in navigation for entities.
  *
- * Core framework (types, renderers, utilities, context) lives in @agenta/ui/drill-in.
+ * Core framework (types, renderers, utilities, context) lives in @agenta/editor/drill-in.
  * This module provides entity-specific wrappers (MoleculeDrillIn*, SchemaControls)
  * and re-exports the core framework for convenience.
  *
@@ -59,7 +59,7 @@ export type {
 } from "./components"
 
 // ============================================================================
-// RE-EXPORTS FROM @agenta/ui/drill-in (core framework)
+// RE-EXPORTS FROM @agenta/editor/drill-in (core framework)
 // ============================================================================
 
 // Types
@@ -84,7 +84,7 @@ export type {
     // Component props
     MoleculeDrillInViewProps,
     MoleculeDrillInAdapter,
-} from "@agenta/ui/drill-in"
+} from "@agenta/editor/drill-in"
 
 // Utils
 export {
@@ -102,28 +102,29 @@ export {
     createEditableDrillInAdapter,
     type AdaptableMolecule,
     type CreateAdapterOptions,
-} from "@agenta/ui/drill-in"
+} from "@agenta/editor/drill-in"
 
 // Context
-export type {DrillInContextValue, DrillInProviderProps} from "@agenta/ui/drill-in"
+export type {DrillInContextValue, DrillInProviderProps} from "@agenta/editor/drill-in"
 
-export {defaultFieldBehaviors} from "@agenta/ui/drill-in"
+export {defaultFieldBehaviors} from "@agenta/editor/drill-in"
 
 // UI Injection Context (for OSS component injection)
-export {DrillInUIProvider, useDrillInUI, defaultShowMessage} from "@agenta/ui/drill-in"
+export {DrillInUIProvider, useDrillInUI, defaultShowMessage} from "@agenta/editor/drill-in"
 export type {
     DrillInUIComponents,
     DrillInUIProviderProps,
     GatewayToolsBridge,
     SkillsBridge,
-    SkillsPickerHostProps,
+    AddSkillsBodyProps,
+    NewSkillBodyProps,
     WorkflowReferenceBridge,
     WorkflowReferenceUI,
     WorkflowReferenceType,
     WorkflowReferencePayload,
     WorkflowConfigPart,
     WorkflowConfigPayload,
-} from "@agenta/ui/drill-in"
+} from "@agenta/editor/drill-in"
 
 // The workflow-as-tool reference bridge every host feeds into its own DrillInUIProvider.
 export {useWorkflowReferenceBridge} from "./bridges/useWorkflowReferenceBridge"
@@ -154,7 +155,7 @@ export type {
     EntityDrillInAPI,
     EntityControllerAPI,
     EntityDualViewEditorProps,
-} from "@agenta/ui/drill-in"
+} from "@agenta/editor/drill-in"
 
 // Core Components
 export {
@@ -162,13 +163,13 @@ export {
     DrillInControls,
     DrillInFieldHeader,
     DrillInContent,
-} from "@agenta/ui/drill-in"
+} from "@agenta/editor/drill-in"
 export type {
     DrillInBreadcrumbProps,
     DrillInControlsProps,
     DrillInFieldHeaderProps,
     DrillInContentWithRenderersProps,
-} from "@agenta/ui/drill-in"
+} from "@agenta/editor/drill-in"
 
 // Core Utilities
 export {
@@ -186,7 +187,7 @@ export {
     formatLabel,
     canToggleRawMode,
     detectDataType,
-} from "@agenta/ui/drill-in"
+} from "@agenta/editor/drill-in"
 
 // Field Renderers
 export {
@@ -209,7 +210,7 @@ export {
     parseMessages,
     getTextModeValue,
     textModeToStorageValue,
-} from "@agenta/ui/drill-in"
+} from "@agenta/editor/drill-in"
 
 // NOTE: For tryParseAsObject, tryParseAsArray, SimpleChatMessage, import from @agenta/shared
 
@@ -220,7 +221,7 @@ export type {
     JsonObjectFieldProps,
     RawModeDisplayProps,
     TextFieldProps,
-} from "@agenta/ui/drill-in"
+} from "@agenta/editor/drill-in"
 
 // ============================================================================
 // SCHEMA CONTROLS (entity-specific, local)
@@ -251,7 +252,6 @@ export {
     TOOL_SPECS,
     // Composite controls
     ObjectSchemaControl,
-    CollapsibleObjectControl,
     SchemaPropertyRenderer,
     // Context providers
     FieldsDetectionProvider,
@@ -329,6 +329,8 @@ export {
     harnessSections,
     SUBSCRIPTION_TAG,
 } from "./SchemaControls/pickerSections"
+// The grouped list order of the Model view, which the composer's model list uses too.
+export {listPickerGroups} from "./SchemaControls/agentTemplate/modelPickerLayout"
 
 export type {
     NumberSliderControlProps,
@@ -380,6 +382,7 @@ export {
 export {
     TriggerManagementSection,
     AddTriggerDropdown,
+    useAutomationDelete,
 } from "./SchemaControls/TriggerManagementSection"
 export type {
     TriggerManagementSectionProps,
@@ -421,11 +424,7 @@ export {SectionDrawer} from "./SchemaControls/SectionDrawer"
 export type {SectionDrawerProps} from "./SchemaControls/SectionDrawer"
 export {SectionQuickAction} from "./SchemaControls/SectionQuickAction"
 export type {SectionQuickActionProps} from "./SchemaControls/SectionQuickAction"
-export {
-    ProviderLogo,
-    SubSectionHeader,
-    CollapsibleProviderGroup,
-} from "./SchemaControls/sectionGroups"
+export {ProviderLogo, SubSectionHeader} from "./SchemaControls/sectionGroups"
 
 // Tool / skill / MCP item + form views. Presentational and prop-driven (the drawer owns the
 // value); surfaced so the Storybook component inventory can render each one.
@@ -443,20 +442,28 @@ export {
 } from "./SchemaControls/agentTemplate/ToolManagementList"
 export {CatalogListRow} from "./SchemaControls/agentTemplate/CatalogListRow"
 export type {CatalogListRowProps} from "./SchemaControls/agentTemplate/CatalogListRow"
-export {AddSubagentDrawer} from "./SchemaControls/agentTemplate/AddSubagentDrawer"
-export type {
-    SubagentOption,
-    SubagentIntegration,
-} from "./SchemaControls/agentTemplate/AddSubagentDrawer"
+export {
+    CatalogGroupSkeleton,
+    CatalogListSkeleton,
+    CatalogRowSkeleton,
+} from "./SchemaControls/agentTemplate/CatalogRowSkeleton"
+export {AddSubagentList} from "./SchemaControls/agentTemplate/AddSubagentList"
+export type {SubagentOption} from "./SchemaControls/agentTemplate/AddSubagentList"
 export type {SubagentListProps} from "./SchemaControls/agentTemplate/ToolManagementList"
 export type {ReferenceToolFormViewProps} from "./SchemaControls/ReferenceToolFormView"
 export {McpServerFormView} from "./SchemaControls/McpServerFormView"
 export type {McpServerFormViewProps} from "./SchemaControls/McpServerFormView"
 export {SkillFormView} from "./SchemaControls/SkillFormView"
-export {SkillFormSkeleton} from "./SchemaControls/DrawerSkeletons"
+export {useSkillViewForm} from "./SchemaControls/SkillUploadStep"
+export type {SkillUploadControl} from "./SchemaControls/SkillUploadStep"
+export {
+    MarkdownBodySkeleton,
+    MarkdownToolbarSkeleton,
+    SkillBodySkeleton,
+    SkillFormSkeleton,
+    SkillViewSkeleton,
+} from "./SchemaControls/DrawerSkeletons"
 export type {SkillFormViewProps} from "./SchemaControls/SkillFormView"
-export {SkillUploadZone} from "./SchemaControls/SkillUploadZone"
-export type {SkillUploadZoneProps} from "./SchemaControls/SkillUploadZone"
 export {scanSkillFromDataTransfer, scanSkillFromFileList} from "./SchemaControls/skillUpload"
 export type {ParsedSkill, SkillScanCandidate, SkillUploadScan} from "./SchemaControls/skillUpload"
 export {
@@ -464,7 +471,26 @@ export {
     composeSkillMarkdown,
     downloadSkill,
 } from "./SchemaControls/skillDownload"
+export {firstBadFile, skillFilesOf} from "./SchemaControls/skillFiles"
+export {slugifySkillName} from "./SchemaControls/skillName"
+export {MarkdownEditor} from "./SchemaControls/MarkdownEditor"
+export type {MarkdownEditorProps} from "./SchemaControls/MarkdownEditor"
+export {
+    SKILL_ACTION_ROW,
+    SkillViewHeader,
+    useSkillDownloadAction,
+} from "./SchemaControls/SkillViewHeader"
+export type {SkillAction, SkillViewHeaderProps} from "./SchemaControls/SkillViewHeader"
 export type {SkillDownload} from "./SchemaControls/skillDownload"
+
+// The agent a container shows now (revision, edit right); its open agent views follow it.
+export {AgentEditorContext} from "./SchemaControls/agentTemplate/useAgentConfigWriter"
+export {
+    SectionMarksContext,
+    type MarkableSectionKey,
+    type SectionMarks,
+} from "./SchemaControls/sectionMarks"
+export type {AgentEditor} from "./SchemaControls/agentTemplate/useAgentConfigWriter"
 
 // Agent config panel — presentational siblings of the AgentTemplateControl container (the
 // control itself stays code-split behind SchemaPropertyRenderer's lazy import). Prop-driven,
@@ -474,11 +500,20 @@ export type {
     AgentTemplateSectionListProps,
     AgentTemplateSectionDescriptor,
 } from "./SchemaControls/agentTemplate/AgentTemplateSectionList"
+export {
+    PhoneSectionsContext,
+    usePhoneSectionScreen,
+} from "./SchemaControls/agentTemplate/phoneSections"
+export type {PhoneSection, PhoneSectionsApi} from "./SchemaControls/agentTemplate/phoneSections"
+export {ConfigSectionGroupsContext} from "./SchemaControls/agentTemplate/sectionGroups"
 export {SectionAddButton} from "./SchemaControls/agentTemplate/SectionAddButton"
 export type {SectionAddButtonProps} from "./SchemaControls/agentTemplate/SectionAddButton"
 // Writes the composer-prefill request atom from @agenta/shared/state: its one atom dependency.
 export {CreateWithAIAddMenu} from "./SchemaControls/agentTemplate/CreateWithAIAddMenu"
-export type {CreateWithAIAddMenuProps} from "./SchemaControls/agentTemplate/CreateWithAIAddMenu"
+export type {
+    CreateWithAIAddMenuProps,
+    CreateWithAIMenuItem,
+} from "./SchemaControls/agentTemplate/CreateWithAIAddMenu"
 export {SectionTitleBadge} from "./SchemaControls/agentTemplate/SectionTitleBadge"
 export type {
     SectionTitleBadgeProps,

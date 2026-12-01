@@ -25,7 +25,7 @@
 #      A single Postgres first-deploy timeout is retried once (proven
 #      transient for volume-backed services in a fresh clone); a second
 #      timeout is fatal.
-#   4. Smoke-checks /w, /api/health and /services/health through the clone's
+#   4. Smoke-checks /m, /api/health and /services/health through the clone's
 #      own gateway domain (same endpoints as scripts/smoke.sh, without the
 #      Railway CLI dependency).
 #
@@ -61,8 +61,8 @@
 #                             from secrets.RAILWAY_TOKEN — never named
 #                             RAILWAY_TOKEN, the CLI treats that name as
 #                             project-scoped).
-#   AGENTA_API_IMAGE_REPO / AGENTA_WEB_IMAGE_REPO /
-#   AGENTA_WEB_MOBILE_IMAGE_REPO / AGENTA_SERVICES_IMAGE_REPO /
+#   AGENTA_API_IMAGE_REPO / AGENTA_WEB_MOBILE_IMAGE_REPO /
+#   AGENTA_SERVICES_IMAGE_REPO /
 #   AGENTA_RUNNER_IMAGE_REPO  Image repository overrides.
 #   RW_INFRA_WAIT_SECONDS     Postgres wait per attempt (default 420).
 #   RW_ALEMBIC_WAIT_SECONDS   Alembic wait (default 420).
@@ -117,17 +117,16 @@ if [ "$VERIFY_ONLY" = false ]; then
 fi
 
 API_REPO="${AGENTA_API_IMAGE_REPO:-ghcr.io/agenta-ai/agenta-api}"
-WEB_REPO="${AGENTA_WEB_IMAGE_REPO:-ghcr.io/agenta-ai/agenta-web}"
 WEB_MOBILE_REPO="${AGENTA_WEB_MOBILE_IMAGE_REPO:-ghcr.io/agenta-ai/agenta-web-mobile}"
 SERVICES_REPO="${AGENTA_SERVICES_IMAGE_REPO:-ghcr.io/agenta-ai/agenta-services}"
 RUNNER_REPO="${AGENTA_RUNNER_IMAGE_REPO:-ghcr.io/agenta-ai/agenta-runner}"
 
-# The nine image-patched app services; the api image backs five of them.
-APP_SERVICES=(api worker-streams worker-queues cron alembic web web-mobile services runner)
+# The eight image-patched app services; the api image backs five of them.
+APP_SERVICES=(api worker-streams worker-queues cron alembic web-mobile services runner)
 # supertokens must deploy AFTER alembic: it needs the agenta_oss_supertokens
 # database that alembic's startCommand creates (spike finding Q12).
 INFRA_SERVICES=(Postgres redis seaweedfs)
-LATE_SERVICES=(supertokens api worker-streams worker-queues runner services cron web web-mobile gateway)
+LATE_SERVICES=(supertokens api worker-streams worker-queues runner services cron web-mobile gateway)
 ALL_SERVICES=("${INFRA_SERVICES[@]}" alembic "${LATE_SERVICES[@]}")
 
 # Services a clone may legitimately not have yet. Adding a service to the
@@ -135,8 +134,7 @@ ALL_SERVICES=("${INFRA_SERVICES[@]}" alembic "${LATE_SERVICES[@]}")
 # environment (template/README.md step 4, "Apply on merge"), so during that
 # window a clone of the OLD template has no such service. A preview must
 # deploy anyway instead of dying on a missing serviceId; every other service
-# staying absent is still fatal. Empty today: web-mobile is in the template and
-# is required like every other app service.
+# staying absent is still fatal. Empty today.
 OPTIONAL_SERVICES=()
 # Filled in by patch_commit_images / deploy_all for the run summary.
 MISSING_SERVICES=""
@@ -159,7 +157,6 @@ emit_output() {
 image_for() {
     case "$1" in
         api | worker-streams | worker-queues | cron | alembic) printf '%s:%s' "$API_REPO" "$IMAGE_TAG" ;;
-        web) printf '%s:%s' "$WEB_REPO" "$IMAGE_TAG" ;;
         web-mobile) printf '%s:%s' "$WEB_MOBILE_REPO" "$IMAGE_TAG" ;;
         services) printf '%s:%s' "$SERVICES_REPO" "$IMAGE_TAG" ;;
         runner) printf '%s:%s' "$RUNNER_REPO" "$IMAGE_TAG" ;;
@@ -232,9 +229,8 @@ apply_ci_auth_key() {
     # Every service legacy configure.sh gave the key to: the workers use it for
     # internal calls while processing evaluation runs, so partial coverage
     # split-brains auth and evaluations finish with status "errors". web-mobile
-    # carries AGENTA_AUTH_KEY for the same reason web does (same image
-    # entrypoint, same runtime config), so it needs the CI key too.
-    for svc in web web-mobile api services worker-queues worker-streams cron alembic; do
+    # carries AGENTA_AUTH_KEY in its runtime config, so it needs the CI key too.
+    for svc in web-mobile api services worker-queues worker-streams cron alembic; do
         svc_id="$(clone_service_id "$svc")"
         if [ -z "$svc_id" ]; then
             # A service the clone does not have yet (see OPTIONAL_SERVICES) is
@@ -249,6 +245,56 @@ apply_ci_auth_key() {
             >/dev/null || return 1
     done
     printf "CI auth key applied to every service that consumes it.\n"
+}
+
+# Without its own key, the API sends telemetry to the built-in self-hosted
+# PostHog project, so every preview counted as a real install there. When CI
+# provides POSTHOG_API_KEY (the "Agenta Test Traffic" project), give it to the
+# services that run API code, with telemetry switched off where the API
+# supports AGENTA_TELEMETRY_ENABLED and the instance kind set to test, so any
+# event, update check or registration that still goes out is marked as test
+# traffic. Without the variable (local runs), the clone keeps the template's
+# values.
+apply_ci_telemetry_project() {
+    [ -n "${POSTHOG_API_KEY:-}" ] || return 0
+    local svc svc_id
+    for svc in api worker-queues worker-streams cron alembic; do
+        svc_id="$(clone_service_id "$svc")"
+        if [ -z "$svc_id" ]; then
+            skip_absent_service "$svc" || return 1
+            continue
+        fi
+        rw_graphql \
+            'mutation($in: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $in) }' \
+            "$(jq -nc --arg p "$PROJECT_ID" --arg e "$CLONE_ENV_ID" --arg s "$svc_id" --arg v "$POSTHOG_API_KEY" \
+                '{in: {projectId: $p, environmentId: $e, serviceId: $s, skipDeploys: true, replace: false, variables: {POSTHOG_API_KEY: $v, AGENTA_TELEMETRY_ENABLED: "false", AGENTA_TELEMETRY_INSTANCE_KIND: "test"}}}')" \
+            >/dev/null || return 1
+    done
+    printf "CI telemetry project applied to every service that runs API code.\n"
+}
+
+# Since the one image, every preview runs the enterprise code path, and outside
+# cloud the plan comes from the instance license key. A clone has no key, so it
+# runs on the community plan and the plan-gated tests skip. When CI provides
+# AGENTA_PREVIEW_LICENSE_KEY (a test key signed for the "ci-previews" customer),
+# give it as AGENTA_LICENSE_KEY to the services that run API code. Without the
+# variable (forks, local runs), the clone stays on the community plan.
+apply_ci_license_key() {
+    [ -n "${AGENTA_PREVIEW_LICENSE_KEY:-}" ] || return 0
+    local svc svc_id
+    for svc in api worker-queues worker-streams cron; do
+        svc_id="$(clone_service_id "$svc")"
+        if [ -z "$svc_id" ]; then
+            skip_absent_service "$svc" || return 1
+            continue
+        fi
+        rw_graphql \
+            'mutation($in: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $in) }' \
+            "$(jq -nc --arg p "$PROJECT_ID" --arg e "$CLONE_ENV_ID" --arg s "$svc_id" --arg v "$AGENTA_PREVIEW_LICENSE_KEY" \
+                '{in: {projectId: $p, environmentId: $e, serviceId: $s, skipDeploys: true, replace: false, variables: {AGENTA_LICENSE_KEY: $v}}}')" \
+            >/dev/null || return 1
+    done
+    printf "CI license key applied to every service that runs API code.\n"
 }
 
 # A write-only vault connection can be resolved only by the trusted platform
@@ -274,6 +320,38 @@ apply_ci_runtime_key() {
             >/dev/null || return 1
     done
     printf "CI runtime key applied to API and Services.\n"
+}
+
+# The clone copies the live template, which can lag template.json until
+# apply.sh runs on it (template/README.md step 4). The alembic service is the
+# one place where that lag breaks a deploy: the API image runs the EE code, so
+# it needs the EE migration chains. Give the clone the committed alembic
+# startCommand and remove the variables that pointed the migrations at the open
+# source chain. Both changes apply without a deploy.
+apply_template_alembic_config() {
+    local svc_id start_command name
+    svc_id="$(clone_service_id alembic)"
+    [ -n "$svc_id" ] || return 1
+    start_command="$(jq -r '.services.alembic.startCommand // ""' "$SCRIPT_DIR/../template/template.json")"
+    [ -n "$start_command" ] || return 1
+    rw_graphql \
+        'mutation($s: String!, $e: String!, $in: ServiceInstanceUpdateInput!) { serviceInstanceUpdate(serviceId: $s, environmentId: $e, input: $in) }' \
+        "$(jq -nc --arg s "$svc_id" --arg e "$CLONE_ENV_ID" --arg c "$start_command" '{s: $s, e: $e, in: {startCommand: $c}}')" \
+        >/dev/null || return 1
+    local live_vars
+    live_vars="$(rw_graphql \
+        'query($p: String!, $e: String!, $s: String!) { variables(projectId: $p, environmentId: $e, serviceId: $s) }' \
+        "$(jq -nc --arg p "$PROJECT_ID" --arg e "$CLONE_ENV_ID" --arg s "$svc_id" '{p: $p, e: $e, s: $s}')" \
+        | jq -r '.data.variables // {} | keys[]')" || return 1
+    for name in ALEMBIC_CFG_PATH_CORE ALEMBIC_CFG_PATH_TRACING; do
+        grep -qx "$name" <<<"$live_vars" || continue
+        rw_graphql \
+            'mutation($in: VariableDeleteInput!) { variableDelete(input: $in) }' \
+            "$(jq -nc --arg p "$PROJECT_ID" --arg e "$CLONE_ENV_ID" --arg s "$svc_id" --arg n "$name" \
+                '{in: {projectId: $p, environmentId: $e, serviceId: $s, name: $n}}')" \
+            >/dev/null || return 1
+    done
+    printf "Template alembic config applied to the clone.\n"
 }
 
 clone_service_id() {
@@ -339,7 +417,7 @@ required_missing_services() {
 #
 # Checks every REQUIRED service by name rather than counting instances. A count
 # is unsound once the set has an optional member: a converged clone that has
-# web-mobile plus 12 of its 13 required services also totals 13, so a count
+# an optional service plus 12 of its 13 required services also totals 13, so a count
 # check would return while a required service was still missing and the deploy
 # loop would fail instead of waiting.
 wait_clone_populated() {
@@ -597,7 +675,7 @@ check_endpoint() {
 smoke_check() {
     local base="https://${GATEWAY_DOMAIN}" path
     printf 'Smoke-checking %s\n' "$base"
-    for path in /w /api/health /services/health; do
+    for path in /m /api/health /services/health; do
         check_endpoint "$base" "$path" || return 1
     done
 }
@@ -632,9 +710,12 @@ main() {
         wait_clone_populated || die "environment '$ENV_NAME' never fully materialized"
         apply_ci_auth_key || die "could not apply the CI auth key to the clone"
         apply_ci_runtime_key || die "could not apply the CI runtime key to the clone"
+        apply_ci_telemetry_project || die "could not apply the CI telemetry project to the clone"
+        apply_ci_license_key || die "could not apply the CI license key to the clone"
+        apply_template_alembic_config || die "could not apply the template alembic config to the clone"
         t_created=$(( $(now) - t0 ))
 
-        # Domain BEFORE app deploys: web/api render
+        # Domain BEFORE app deploys: web-mobile/api render
         # ${{gateway.RAILWAY_PUBLIC_DOMAIN}} into their env at container start.
         ensure_gateway_domain || die "could not ensure a gateway domain"
         deploy_all || die "deploy did not reach green"
@@ -648,7 +729,7 @@ main() {
     total_s=$(( $(now) - t0 ))
     calls=$(( $(rw_call_count) - calls_before ))
 
-    local preview_url="https://${GATEWAY_DOMAIN}/w"
+    local preview_url="https://${GATEWAY_DOMAIN}/m"
     local logs_url="https://railway.com/project/${PROJECT_ID}/logs?environmentId=${CLONE_ENV_ID}"
     printf 'Preview ready (%s): %s\n' "$clone_mode" "$preview_url"
     if [ -n "$MISSING_SERVICES" ]; then

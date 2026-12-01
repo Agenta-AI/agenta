@@ -1,11 +1,24 @@
-import {useCallback, useState} from "react"
+import {useCallback, useMemo, useState} from "react"
 
+import {useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import {useDebouncedAtomSearch} from "@agenta/shared/hooks"
 import {message} from "@agenta/ui/app-message"
 import {LoadError} from "@agenta/ui/components/presentational"
-import {ListTableToolbar} from "@agenta/ui/list-table"
-import {Button} from "@agenta/ui/ui"
-import {Spinner} from "@phosphor-icons/react"
+import {PageToolbar} from "@agenta/ui/composed"
+import {ListTableColumnsMenu} from "@agenta/ui/list-table"
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    Button,
+    Spinner,
+} from "@agenta/ui/ui"
 import dynamic from "next/dynamic"
 
 import {PageTitle} from "@/components/PageTitle"
@@ -14,6 +27,7 @@ import {useBindWorkspaceMembers} from "@/features/members/useBindWorkspaceMember
 
 import {AppOverviewLink} from "../../app-overview/AppOverviewLink"
 import {useBindProjectContext} from "../../context/useBindProjectContext"
+import {useProjectPermission} from "../../context/useProjectPermission"
 import {useDeveloperPageFrame} from "../../developer/developerPageFrame"
 import {AppShell} from "../../nav/AppShell"
 import {NavDrawer} from "../../nav/NavDrawer"
@@ -22,9 +36,11 @@ import {useRevisionParam} from "../../revisions/useRevisionParam"
 
 import {CreateEvaluationMenu, type CreatableKind} from "./CreateEvaluationMenu"
 import {EvaluationKindTabs} from "./EvaluationKindTabs"
-import {EvaluationRunsTable} from "./EvaluationRunsTable"
+import {RunsTable} from "./EvaluationRunsTable"
 import {RunFilterChips} from "./RunFilterChips"
 import {RunFiltersPanel} from "./RunFiltersPanel"
+import {runDisplayName} from "./runReferences"
+import {RunsExportButton} from "./RunsExportButton"
 import {EvaluationsEmpty} from "./states/EvaluationsEmpty"
 import {EvaluationsKeepLooking} from "./states/EvaluationsKeepLooking"
 import {EvaluationsNoMatch} from "./states/EvaluationsNoMatch"
@@ -36,6 +52,7 @@ import {
 import {useEvaluationRunsList} from "./useEvaluationRunsList"
 import {useRunFilterOptions} from "./useRunFilterOptions"
 import {useRunRowActions} from "./useRunRowActions"
+import {useRunsTableLayout} from "./useRunsTableLayout"
 
 // The drawer and its config pane cost nothing until a reader opens a variant.
 const RevisionDrawerHost = dynamic(
@@ -65,8 +82,16 @@ export const EvaluationsScreen = ({
     useBindWorkspaceMembers()
     useBindProjectContext(projectId)
     const filters = useEvaluationRunsFilters()
-    const {kind, appId, search, panel} = filters
-    const list = useEvaluationRunsList({projectId, kind, appId, search, panel})
+    const {kind, appId, evaluatorId, scopePending, search, panel} = filters
+    const list = useEvaluationRunsList({
+        projectId,
+        kind,
+        appId,
+        evaluatorId,
+        scopePending,
+        search,
+        panel,
+    })
     const [panelOpen, setPanelOpen] = useState(false)
     // The choices load when the panel opens, or when a chip needs the names of its ids.
     const filterOptions = useRunFilterOptions({
@@ -75,10 +100,30 @@ export const EvaluationsScreen = ({
         enabled: panelOpen || REFERENCE_FILTERS.some((key) => panel.references[key].length > 0),
     })
     const actions = useRunRowActions({projectId, base: `/w/${workspaceId}/p/${projectId}`})
+    const t = useT(commonCatalog)
     const [revisionId] = useRevisionParam()
     const searchField = useDebouncedAtomSearch(filters.setSearch, 300, search)
     const filtered = search.trim() !== "" || countRunFilters(panel) > 0
     const canCreate = Boolean(onCreate) && actions.canEdit
+    const layout = useRunsTableLayout({
+        runs: list.runs,
+        kind,
+        scope: appId ? "app" : "project",
+        columnsKey: "evaluations",
+    })
+    // Export needs the API key permissions, as in the old list.
+    const canViewKeys = useProjectPermission(projectId, "view_api_keys")
+    const canEditKeys = useProjectPermission(projectId, "edit_api_keys")
+    const canExport = canViewKeys && canEditKeys
+    const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+    // Only the runs on screen count: a run that left the list (another tab, a filter, a delete)
+    // is neither deleted nor exported.
+    const selectedRuns = useMemo(
+        () => list.runs.filter((run) => selected.has(run.id)),
+        [list.runs, selected],
+    )
+    const selectedKeys = useMemo(() => new Set(selectedRuns.map((run) => run.id)), [selectedRuns])
+    const bulkBusy = selectedRuns.some((run) => actions.isBusy(run.id))
 
     const loadMore = useCallback(async () => {
         const result = await list.fetchNextPage()
@@ -101,7 +146,7 @@ export const EvaluationsScreen = ({
                         >
                             <div className="flex min-w-0 flex-wrap items-center gap-2">
                                 <NavDrawer workspaceId={workspaceId} projectId={projectId} />
-                                <h1 className="m-0 min-w-0 flex-1 truncate text-[16px] font-semibold leading-[1.5] text-foreground sm:text-[24px]">
+                                <h1 className="m-0 min-w-0 flex-1 truncate text-heading text-foreground">
                                     Evaluations
                                 </h1>
                                 {filters.appFromPath ? null : (
@@ -129,7 +174,7 @@ export const EvaluationsScreen = ({
                                 onChange={filters.setKind}
                             />
                         </div>
-                        <ListTableToolbar
+                        <PageToolbar
                             search={searchField.value}
                             onSearchChange={searchField.onChange}
                             searchPlaceholder="Search evaluations"
@@ -151,9 +196,26 @@ export const EvaluationsScreen = ({
                                             onChange={filters.setPanel}
                                         />
                                     </div>
-                                    {createMenu ? (
-                                        <div className="ml-auto">{createMenu}</div>
-                                    ) : null}
+                                    <div className="ml-auto flex items-center gap-2">
+                                        <ListTableColumnsMenu
+                                            columns={layout.allColumns}
+                                            hiddenKeys={layout.hiddenKeys}
+                                            onChange={layout.setColumnVisible}
+                                        />
+                                        {canExport ? (
+                                            <RunsExportButton
+                                                projectId={projectId}
+                                                runs={
+                                                    selectedRuns.length > 0
+                                                        ? selectedRuns
+                                                        : list.runs
+                                                }
+                                                plan={layout.plan}
+                                                evaluatorNames={layout.evaluatorNames}
+                                            />
+                                        ) : null}
+                                        {createMenu}
+                                    </div>
                                 </>
                             }
                         />
@@ -166,33 +228,46 @@ export const EvaluationsScreen = ({
                             />
                         ) : (
                             <>
-                                <EvaluationRunsTable
+                                <RunsTable
                                     runs={list.runs}
-                                    kind={kind}
+                                    layout={layout}
                                     isLoading={list.isPending}
-                                    scope={appId ? "app" : "project"}
                                     actions={actions}
+                                    selection={
+                                        // No checkboxes over an empty list: its header row stays hidden.
+                                        list.runs.length > 0 && (actions.canEdit || canExport)
+                                            ? {
+                                                  selectedKeys,
+                                                  onChange: setSelected,
+                                                  rowLabel: (run) =>
+                                                      `Select ${runDisplayName(run)}`,
+                                                  bulkActions: () =>
+                                                      actions.canEdit ? (
+                                                          <Button
+                                                              type="button"
+                                                              size="sm"
+                                                              variant="destructive-ghost"
+                                                              disabled={bulkBusy}
+                                                              onClick={() =>
+                                                                  actions.removeRuns(
+                                                                      selectedRuns,
+                                                                      () => setSelected(new Set()),
+                                                                  )
+                                                              }
+                                                          >
+                                                              Delete
+                                                          </Button>
+                                                      ) : null,
+                                              }
+                                            : undefined
+                                    }
                                     empty={
                                         list.hasNextPage ? (
                                             <EvaluationsKeepLooking />
                                         ) : filtered ? (
                                             <EvaluationsNoMatch onClear={filters.clearFilters} />
                                         ) : (
-                                            <EvaluationsEmpty
-                                                kind={kind}
-                                                onCreate={canCreate ? onCreate : undefined}
-                                                createKinds={createKinds}
-                                                createMenu={
-                                                    canCreate && onCreate ? (
-                                                        <CreateEvaluationMenu
-                                                            tab="all"
-                                                            onCreate={onCreate}
-                                                            kinds={createKinds}
-                                                            label="Start evaluation"
-                                                        />
-                                                    ) : null
-                                                }
-                                            />
+                                            <EvaluationsEmpty kind={kind} />
                                         )
                                     }
                                 />
@@ -205,7 +280,7 @@ export const EvaluationsScreen = ({
                                             onClick={() => void loadMore()}
                                         >
                                             {list.isFetchingNextPage ? (
-                                                <Spinner aria-hidden className="animate-spin" />
+                                                <Spinner aria-hidden />
                                             ) : null}
                                             Load more
                                         </Button>
@@ -216,7 +291,58 @@ export const EvaluationsScreen = ({
                     </div>
                 </ScreenScaffold>
             </AppShell>
-            {actions.modal}
+            <AlertDialog
+                open={Boolean(actions.confirmDialog.request)}
+                onOpenChange={(next) => {
+                    if (!next && !actions.confirmDialog.pending) actions.confirmDialog.close()
+                }}
+            >
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>
+                            {actions.confirmDialog.request?.title ?? ""}
+                        </AlertDialogTitle>
+                        <AlertDialogDescription>
+                            {actions.confirmDialog.request?.message ?? ""}
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    {actions.confirmDialog.error ? (
+                        <p className="m-0 text-body text-destructive">
+                            {actions.confirmDialog.error}
+                        </p>
+                    ) : null}
+                    <AlertDialogFooter>
+                        <AlertDialogCancel asChild>
+                            <Button
+                                variant="outline"
+                                onClick={actions.confirmDialog.close}
+                                disabled={actions.confirmDialog.pending}
+                            >
+                                {actions.confirmDialog.request?.cancelText ?? t("common.cancel")}
+                            </Button>
+                        </AlertDialogCancel>
+                        <AlertDialogAction asChild>
+                            <Button
+                                variant={
+                                    actions.confirmDialog.request?.danger === false
+                                        ? "default"
+                                        : "destructive"
+                                }
+                                disabled={actions.confirmDialog.pending}
+                                onClick={(event) => {
+                                    event.preventDefault()
+                                    void actions.confirmDialog.runConfirm()
+                                }}
+                            >
+                                {actions.confirmDialog.pending
+                                    ? t("common.working")
+                                    : (actions.confirmDialog.request?.okText ??
+                                      t("common.confirm"))}
+                            </Button>
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
             {revisionId ? <RevisionDrawerHost kind="variant" /> : null}
         </>
     )

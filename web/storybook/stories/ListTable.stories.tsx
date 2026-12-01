@@ -1,8 +1,8 @@
 import {useState} from "react"
 
+import {PageToolbar} from "@agenta/ui/composed"
 import {
     ListTable,
-    ListTableToolbar,
     ListTableViewToggle,
     type ListTableColumn,
     type ListTableGroup,
@@ -123,7 +123,7 @@ const Frame = ({
     const [search, setSearch] = useState("")
     return (
         <div className="w-full max-w-[720px]">
-            <ListTableToolbar
+            <PageToolbar
                 search={search}
                 onSearchChange={setSearch}
                 searchPlaceholder="Search…"

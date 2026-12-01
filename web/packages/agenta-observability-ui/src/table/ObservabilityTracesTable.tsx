@@ -1,21 +1,27 @@
-import type {ReactNode} from "react"
-import {useMemo} from "react"
+import type {ComponentType, ReactNode} from "react"
+import {useCallback, useEffect, useMemo} from "react"
 
+import {useT} from "@agenta/i18n"
+import columnsCatalog from "@agenta/i18n/catalogs/observabilityUi.columns"
 import {useObservability} from "@agenta/observability"
 import {
     InfiniteVirtualTableFeatureShell,
     type InfiniteVirtualTableFeatureProps,
+    type ResizableColumnsConfig,
     type TableFeaturePagination,
     type TableScopeConfig,
 } from "@agenta/ui/table"
 import {useStore} from "jotai"
 
-import {
-    getDefaultHiddenObservabilityColumnKeys,
-    getObservabilityColumns,
-} from "../columns/getObservabilityColumns"
+import type {EvaluatorResultsCardProps} from "../cells/EvaluatorSummaryCell"
+import {loadTraceCells} from "../cells/lazyTraceCells"
+import {getObservabilityColumns} from "../columns/getObservabilityColumns"
 import type {TraceRow} from "../columns/getObservabilityColumns"
-import {useEvaluatorSlugs} from "../columns/useEvaluatorSlugs"
+import {useOwnEvaluatorColumns} from "../columns/useEvaluatorSlugs"
+
+import {LazyTracesColumnsPanel} from "./LazyTracesColumnsPanel"
+import {useTracesColumnChoices} from "./TracesDisplayMenu"
+import {ownEvaluatorKey, type TracesView} from "./tracesView"
 
 /**
  * The traces table both surfaces render.
@@ -33,32 +39,31 @@ export interface ObservabilityTracesTableProps extends Omit<
     InfiniteVirtualTableFeatureProps<TraceRow>,
     "columns" | "rowKey" | "tableScope" | "pagination"
 > {
-    /**
-     * Evaluator columns to append. Derived from the loaded traces when omitted, so a surface
-     * gets them without knowing how: `/m` passing nothing is what left it silently without
-     * evaluator columns before.
-     */
-    evaluatorSlugs?: string[]
     /** Replaces the table while the first page is in flight. */
     loadingState?: ReactNode
     /** Rendered inside the table, under the header, when there are no rows. */
     emptyState?: ReactNode
     onRowClick?: (record: TraceRow) => void
-    /** Overrides the default scope, e.g. to persist column visibility under another key. */
     tableScope?: Partial<TableScopeConfig>
+    /** Density, row height, hidden columns and widths; the host keeps it (`useTracesView`). */
+    view: TracesView
+    onViewChange: (change: (current: TracesView) => TracesView) => void
+    /** The card a click on the Evaluators summary opens. */
+    EvaluatorResultsCard?: ComponentType<EvaluatorResultsCardProps>
 }
 
-const DEFAULT_SCOPE_KEY = "observability-table-columns"
 const DEFAULT_PAGE_SIZE = 50
 
 export const ObservabilityTracesTable = ({
-    evaluatorSlugs,
     loadingState,
     emptyState,
     onRowClick,
     tableScope,
     tableProps,
     store,
+    view,
+    onViewChange,
+    EvaluatorResultsCard,
     ...featureProps
 }: ObservabilityTracesTableProps) => {
     const {
@@ -71,25 +76,61 @@ export const ObservabilityTracesTable = ({
         traceCount,
     } = useObservability()
 
+    // Start the cells' chunk now, next to the traces request, so it is there before the rows.
+    useEffect(() => {
+        void loadTraceCells()
+    }, [])
+
     // The cells read page-level atoms; an isolated store leaves them empty.
     const ambientStore = useStore()
 
-    // Derived here so neither host has to; an explicit prop still wins.
-    const derivedSlugs = useEvaluatorSlugs()
-    const slugs = useMemo(() => evaluatorSlugs ?? derivedSlugs, [evaluatorSlugs, derivedSlugs])
-    const columns = useMemo(() => getObservabilityColumns({evaluatorSlugs: slugs}), [slugs])
+    const t = useT(columnsCatalog)
+    const {density, rowHeight, widths} = view
+    const {slugs, hidden, onHide, onResetLayout} = useTracesColumnChoices(view, onViewChange)
+    const shownSlugs = useMemo(
+        () => slugs.filter((slug) => !hidden.has(ownEvaluatorKey(slug))),
+        [slugs, hidden],
+    )
+    const ownEvaluators = useOwnEvaluatorColumns(shownSlugs)
+    const columns = useMemo(
+        () =>
+            getObservabilityColumns({
+                t,
+                density,
+                rowHeight,
+                ownEvaluators,
+                EvaluatorResultsCard,
+                onOpenTrace: onRowClick,
+            }).filter((column) => !hidden.has(String(column.key))),
+        [t, density, rowHeight, ownEvaluators, EvaluatorResultsCard, onRowClick, hidden],
+    )
+    const columnsPanel = useCallback(
+        (_controls: unknown, close: () => void) => (
+            <LazyTracesColumnsPanel
+                evaluatorSlugs={slugs}
+                hidden={hidden}
+                onHide={onHide}
+                onResetLayout={onResetLayout}
+                onClose={close}
+            />
+        ),
+        [slugs, hidden, onHide, onResetLayout],
+    )
+    const resizable = useMemo<ResizableColumnsConfig>(
+        () => ({
+            widths,
+            onWidthsChange: (next) => onViewChange((current) => ({...current, widths: next})),
+        }),
+        [widths, onViewChange],
+    )
 
     const scope = useMemo<TableScopeConfig>(
         () => ({
             scopeId: "observability-traces-table",
             pageSize: DEFAULT_PAGE_SIZE,
-            columnVisibilityStorageKey: DEFAULT_SCOPE_KEY,
-            columnVisibilityDefaults: getDefaultHiddenObservabilityColumnKeys({
-                evaluatorSlugs: slugs,
-            }),
             ...tableScope,
         }),
-        [tableScope, slugs],
+        [tableScope],
     )
 
     // Paging comes from the same hook on both surfaces, so neither has to assemble it.
@@ -117,6 +158,8 @@ export const ObservabilityTracesTable = ({
             store={store ?? ambientStore}
             tableScope={scope}
             columns={columns}
+            resizableColumns={resizable}
+            columnVisibilityMenuRenderer={columnsPanel}
             rowKey={(record) => record.span_id || record.key || ""}
             pagination={pagination}
             tableProps={{

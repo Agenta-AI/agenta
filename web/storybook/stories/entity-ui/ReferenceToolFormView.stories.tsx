@@ -1,5 +1,5 @@
+import type {SubagentDetail, WorkflowReferenceBridge} from "@agenta/editor/drill-in"
 import {DrillInUIProvider, ReferenceToolFormView} from "@agenta/entity-ui/drill-in"
-import type {SubagentDetail, WorkflowReferenceBridge} from "@agenta/ui/drill-in"
 import type {Meta, StoryObj} from "@storybook/nextjs"
 
 // The detail panel for one saved subagent: the calling agent owns only the description.
@@ -65,12 +65,12 @@ const bridgeWith = (detail: SubagentDetail | null) =>
         enabled: true,
         workflows: [],
         workflowsLoading: false,
-        useSubagentDetail: () => ({detail, loading: false}),
+        useSubagentDetail: () => ({detail, loading: false, failed: false, retry: () => undefined}),
         agentHref: (id: string) => `/agents/${id}`,
     }) as unknown as WorkflowReferenceBridge
 
 const Frame = (bridge: WorkflowReferenceBridge | undefined, children: React.ReactNode) => (
-    <div data-vrt-subject className="w-[520px]">
+    <div className="w-[520px]">
         <DrillInUIProvider components={bridge ? {workflowReference: bridge} : {}}>
             {children}
         </DrillInUIProvider>

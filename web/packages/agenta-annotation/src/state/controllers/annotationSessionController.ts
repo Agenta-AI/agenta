@@ -72,6 +72,7 @@ import {getDefaultStore} from "jotai/vanilla"
 import {atomFamily} from "jotai-family"
 import {atomWithQuery} from "jotai-tanstack-query"
 
+import {nextNeedsReviewId} from "../nextNeedsReview"
 import {
     buildAddToTestsetOperations,
     buildTestcaseExportRows,
@@ -99,6 +100,7 @@ import type {
     ScenarioEvaluatorKey,
     ScenarioMetricForEvaluator,
     EvaluatorStepRef,
+    FormEvaluators,
 } from "../types"
 
 // ============================================================================
@@ -494,25 +496,30 @@ const queueDescriptionAtom = atom<string | null>((get) => {
 })
 
 /**
- * Evaluator workflow IDs — derived from evaluation run annotation steps.
+ * Evaluator workflow IDs — derived from the run's human annotation steps.
  * Uses `step.references.evaluator.id` (workflow/artifact ID).
  * Same resolution path as the working queues table (EvaluatorNamesCell).
  */
 const evaluatorIdsAtom = atom<string[]>((get) => {
     const runId = get(activeRunIdAtom)
     if (!runId) return []
-    return get(evaluationRunMolecule.selectors.evaluatorIds(runId))
+    return get(evaluationRunMolecule.selectors.humanAnnotationSteps(runId)).flatMap(
+        (step) => step.references?.evaluator?.id || [],
+    )
 })
 
 /**
- * Evaluator revision IDs — derived from evaluation run annotation steps.
+ * Evaluator revision IDs of every annotation step of the run, human or not: the evaluators the
+ * queue is configured with (its Configuration tab lists them). The form reads
+ * `evaluatorStepRefs`, which keeps the human steps only.
  * Uses `step.references.evaluator_revision.id` (specific revision ID).
- * Kept for revision-level resolution when needed.
  */
 const evaluatorRevisionIdsAtom = atom<string[]>((get) => {
     const runId = get(activeRunIdAtom)
     if (!runId) return []
-    return get(evaluationRunMolecule.selectors.evaluatorRevisionIds(runId))
+    return get(evaluationRunMolecule.selectors.annotationSteps(runId)).flatMap(
+        (step) => step.references?.evaluator_revision?.id || [],
+    )
 })
 
 function deriveEvaluatorSlugFromStepKey(stepKey: string | null | undefined): string | null {
@@ -522,17 +529,36 @@ function deriveEvaluatorSlugFromStepKey(stepKey: string | null | undefined): str
 }
 
 /**
- * Ordered evaluator references from annotation steps.
- * Each entry preserves the queue's pinned evaluator revision while keeping the
- * artifact/variant IDs needed for later annotation submits.
+ * The evaluators a host adds to or hides from the run's form (`setFormEvaluators`). Run scope
+ * only; `openRun` and `closeSession` clear it.
+ */
+const formEvaluatorsAtom = atom<FormEvaluators | null>(null)
+
+/** Slugs the host hides from the form; their refs leave `evaluatorStepRefs`. */
+const hiddenFormSlugsAtom = atom<ReadonlySet<string>>(
+    (get) => new Set(get(formEvaluatorsAtom)?.hidden ?? []),
+)
+
+const setFormEvaluatorsAtom = atom(null, (get, set, next: FormEvaluators | null) => {
+    if (!get(runScopeIdAtom)) return
+    set(formEvaluatorsAtom, next)
+})
+
+/**
+ * Ordered evaluator references from the run's human annotation steps (an automatic judge is not
+ * a form field). Each entry preserves the queue's pinned evaluator revision while keeping the
+ * artifact/variant IDs needed for later annotation submits. In a run session, the hidden slugs
+ * go and the added evaluators follow.
  */
 const evaluatorStepRefsAtom = atom<EvaluatorStepRef[]>((get) => {
     const runId = get(activeRunIdAtom)
     if (!runId) return []
 
-    const annotationSteps = get(evaluationRunMolecule.selectors.annotationSteps(runId))
+    const humanSteps = get(evaluationRunMolecule.selectors.humanAnnotationSteps(runId))
+    const formEvaluators = get(formEvaluatorsAtom)
+    const hidden = get(hiddenFormSlugsAtom)
 
-    return annotationSteps
+    const refs = humanSteps
         .map((step) => ({
             workflowId: step.references?.evaluator?.id ?? null,
             variantId: step.references?.evaluator_variant?.id ?? null,
@@ -546,6 +572,17 @@ const evaluatorStepRefsAtom = atom<EvaluatorStepRef[]>((get) => {
             stepKey: step.key ?? null,
         }))
         .filter((ref) => Boolean(ref.workflowId || ref.revisionId || ref.slug))
+    if (!formEvaluators) return refs
+    const kept = refs.filter((ref) => !ref.slug || !hidden.has(ref.slug))
+    // An added evaluator already in the form (or added twice) would draw two sections on one slug.
+    const slugs = new Set(kept.flatMap((ref) => ref.slug || []))
+    const added = formEvaluators.added.filter((ref) => {
+        if (!ref.slug) return true
+        if (slugs.has(ref.slug)) return false
+        slugs.add(ref.slug)
+        return true
+    })
+    return [...kept, ...added]
 })
 
 /** Evaluator metadata for queue-scoped testcase sync. */
@@ -2137,6 +2174,21 @@ const navigateNextAtom = atom(null, (get, set) => {
 })
 
 /**
+ * Navigate to the next scenario that is not completed, after the current one and then from the
+ * start ("Mark completed and next"). Stays when every other scenario is completed.
+ */
+const navigateNextNeedsReviewAtom = atom(null, (get, set) => {
+    const scenarioId = nextNeedsReviewId(
+        get(navigableScenarioIdsAtom),
+        get(currentScenarioIdAtom),
+        get(scenarioStatusesAtom),
+    )
+    if (scenarioId) {
+        setFocusedScenarioId({get, set, scenarioId, notify: true})
+    }
+})
+
+/**
  * Navigate to previous scenario.
  */
 const navigatePrevAtom = atom(null, (get, set) => {
@@ -2396,6 +2448,7 @@ const closeSessionAtom = atom(null, (get, set) => {
     // clear automatically when activeQueueIdAtom becomes null.
     set(activeQueueIdAtom, null)
     set(runScopeIdAtom, null)
+    set(formEvaluatorsAtom, null)
     set(activeQueueTypeAtom, null)
     set(focusedScenarioIdAtom, null)
     set(completedScenarioIdsAtom, new Set())
@@ -2737,7 +2790,7 @@ async function fetchLatestRevisionWithRows(params: {
         testsetId: params.testsetId,
     })
     if (!latest?.id) {
-        throw new Error("The latest revision for the selected testset could not be resolved.")
+        throw new Error("The latest revision for the selected test set could not be resolved.")
     }
 
     // Re-fetch with a 1-row sample purely for column detection.
@@ -2747,7 +2800,7 @@ async function fetchLatestRevisionWithRows(params: {
         testcaseLimit: 1,
     })
     if (!latestRevision?.id) {
-        throw new Error("The latest revision for the selected testset could not be resolved.")
+        throw new Error("The latest revision for the selected test set could not be resolved.")
     }
 
     return latestRevision as LatestRevisionWithRows
@@ -3036,7 +3089,7 @@ const addScenariosToTestsetAtom = atom(
     null,
     async (get, set, payload: AddScenariosToTestsetPayload): Promise<{jobId: string}> => {
         if (get(isAddToTestsetExportingAtom)) {
-            throw new Error("A testset export is already running")
+            throw new Error("A test set export is already running")
         }
 
         const projectId = getStore().get(projectIdAtom)
@@ -3051,19 +3104,19 @@ const addScenariosToTestsetAtom = atom(
         const targetTestsetId =
             payload.targetMode === "existing" ? get(pendingTestsetSelectionAtom) : null
         if (payload.targetMode === "existing" && !targetTestsetId) {
-            throw new Error("Select a testset before exporting")
+            throw new Error("Select a test set before exporting")
         }
 
         if (payload.targetMode === "new" && !payload.newTestsetName?.trim()) {
-            throw new Error("Enter a testset name before exporting")
+            throw new Error("Enter a test set name before exporting")
         }
 
         const targetTestsetName =
             payload.targetMode === "existing"
                 ? get(pendingTestsetSelectionNameAtom) ||
                   get(defaultTargetTestsetNameAtom) ||
-                  "selected testset"
-                : payload.newTestsetName?.trim() || "new testset"
+                  "selected test set"
+                : payload.newTestsetName?.trim() || "new test set"
         const jobId = createExportJobId()
 
         set(addToTestsetExportJobAtom, {
@@ -3144,7 +3197,7 @@ const addScenariosToTestsetAtom = atom(
                     committedTestsetName = result?.testset?.name ?? committedTestsetName
                 } else {
                     if (!targetTestsetId || !latestRevision) {
-                        throw new Error("The selected testset could not be prepared")
+                        throw new Error("The selected test set could not be prepared")
                     }
 
                     const rowsForCommit = remapRowsToExistingLeafColumns(rows, existingColumns)
@@ -3287,7 +3340,7 @@ async function buildTestsetSyncPreviewForSession(get: Getter) {
     if (!queueId) throw new Error("No active queue")
 
     if (get(queueKindAtom) !== "testcases") {
-        throw new Error("Testset sync is only available for testcase queues")
+        throw new Error("Test set sync is only available for test case queues")
     }
 
     const scenarioIds = get(scenarioIdsAtom)
@@ -3303,7 +3356,7 @@ async function buildTestsetSyncPreviewForSession(get: Getter) {
         .filter((entry) => entry.testcaseId)
 
     if (completedScenarios.length === 0) {
-        throw new Error("No completed testcase scenarios")
+        throw new Error("No completed test case scenarios")
     }
 
     const testcaseIds = Array.from(new Set(completedScenarios.map((entry) => entry.testcaseId)))
@@ -3360,7 +3413,7 @@ const syncToTestsetsAtom = atom(null, async (get, set) => {
     const preview = await buildTestsetSyncPreviewForSession(get)
 
     if (preview.hasBlockingConflicts) {
-        throw new Error("No exportable testcase annotations available for sync")
+        throw new Error("No exportable test case annotations available for sync")
     }
 
     const preparedTargets = await Promise.all(
@@ -3412,7 +3465,7 @@ const syncToTestsetsAtom = atom(null, async (get, set) => {
     )
 
     if (successfulTargets.length === 0) {
-        throw new Error("Failed to sync annotations to testsets")
+        throw new Error("Failed to sync annotations to test sets")
     }
 
     return {
@@ -3513,12 +3566,16 @@ export const annotationSessionController = {
         isAddToTestsetExporting: () => isAddToTestsetExportingAtom,
         /** Whether the current session has exportable data */
         canAddToTestset: () => canAddToTestsetAtom,
-        /** Evaluator workflow IDs from evaluation run annotation steps */
+        /** Evaluator workflow IDs of the active run's human annotation steps */
         evaluatorIds: () => evaluatorIdsAtom,
-        /** Evaluator revision IDs from evaluation run annotation steps */
+        /** Evaluator revision IDs of the active run's human annotation steps */
         evaluatorRevisionIds: () => evaluatorRevisionIdsAtom,
-        /** Ordered evaluator refs from evaluation run annotation steps */
+        /** Ordered evaluator refs of the human annotation steps, without the hidden slugs, then the added evaluators (`setFormEvaluators`) */
         evaluatorStepRefs: () => evaluatorStepRefsAtom,
+        /** Evaluators the host added to or hid from a run's form; null when none */
+        formEvaluators: () => formEvaluatorsAtom,
+        /** Slugs hidden from a run's form: their edits are kept in the draft, not shown, not saved */
+        hiddenFormSlugs: () => hiddenFormSlugsAtom,
         /** Annotation column definitions derived from run mappings + steps */
         annotationColumnDefs: () => annotationColumnDefsAtom,
         /** Trace input keys discovered from the first scenario's trace data */
@@ -3569,8 +3626,12 @@ export const annotationSessionController = {
         openQueue: openQueueAtom,
         /** Open an evaluation run for annotation, without a queue */
         openRun: openRunAtom,
+        /** Add evaluators to or hide them from a run's form (run scope only); null resets */
+        setFormEvaluators: setFormEvaluatorsAtom,
         /** Navigate to next scenario */
         navigateNext: navigateNextAtom,
+        /** Navigate to the next scenario that is not completed */
+        navigateNextNeedsReview: navigateNextNeedsReviewAtom,
         /** Navigate to previous scenario */
         navigatePrev: navigatePrevAtom,
         /** Navigate to specific index */
@@ -3677,7 +3738,10 @@ export const annotationSessionController = {
     set: {
         openQueue: (payload: OpenQueuePayload) => getStore().set(openQueueAtom, payload),
         openRun: (payload: OpenRunPayload) => getStore().set(openRunAtom, payload),
+        setFormEvaluators: (next: FormEvaluators | null) =>
+            getStore().set(setFormEvaluatorsAtom, next),
         navigateNext: () => getStore().set(navigateNextAtom),
+        navigateNextNeedsReview: () => getStore().set(navigateNextNeedsReviewAtom),
         navigatePrev: () => getStore().set(navigatePrevAtom),
         navigateToIndex: (index: number) => getStore().set(navigateToIndexAtom, index),
         syncScenarioOrder: () => getStore().set(syncScenarioOrderAtom),

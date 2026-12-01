@@ -264,8 +264,11 @@ const mount = async () => {
     await settle()
 }
 
+// The select-all checkbox has a header cell of its own, with no name.
 const headers = () =>
-    [...host.querySelectorAll("[role=columnheader]")].map((header) => header.textContent)
+    [...host.querySelectorAll("[role=columnheader]")]
+        .filter((header) => !header.querySelector("[role=checkbox]"))
+        .map((header) => header.textContent)
 const text = () => host.textContent ?? ""
 const callsTo = (path: string) => http.post.mock.calls.filter(([url]) => String(url).endsWith(path))
 
@@ -335,7 +338,7 @@ describe("evaluation runs list columns", () => {
         expect(text()).toContain("0.85")
         expect(text()).toContain("70.0%")
         expect(text()).toContain("$0.0012")
-        expect(text()).toContain("522ms")
+        expect(text()).toContain("522 ms")
     })
 
     it("The metrics of every row on screen come in one request", async () => {

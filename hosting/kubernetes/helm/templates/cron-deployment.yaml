@@ -1,5 +1,12 @@
 {{- $values := include "agenta.values" . | fromYaml -}}
 {{- $cron := default dict $values.cron -}}
+{{- $agenta := default dict $values.agenta -}}
+{{- $apiUrlConfigured := or $agenta.apiInternalUrl (hasKey (default dict $cron.env) "AGENTA_API_INTERNAL_URL") -}}
+{{- range $cron.extraEnv -}}
+  {{- if eq .name "AGENTA_API_INTERNAL_URL" -}}
+    {{- $apiUrlConfigured = true -}}
+  {{- end -}}
+{{- end -}}
 {{- if eq (include "agenta.cron.enabled" .) "true" }}
 apiVersion: apps/v1
 kind: Deployment
@@ -61,6 +68,10 @@ spec:
               exec /usr/local/bin/supercronic /app/crontab
           env:
             {{- include "agenta.commonEnv" . | nindent 12 }}
+            {{- if not $apiUrlConfigured }}
+            - name: AGENTA_API_INTERNAL_URL
+              value: {{ printf "http://%s-api:%s" (include "agenta.fullname" .) (include "agenta.api.port" .) | quote }}
+            {{- end }}
             {{- range $key, $val := $cron.env }}
             - name: {{ $key }}
               value: {{ $val | quote }}

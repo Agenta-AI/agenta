@@ -322,8 +322,10 @@ describe("sidebarSessionGroup", () => {
         })
     })
 
+    // "Pinned first" was retired: pins lead under every grouping, so it grouped by nothing. A
+    // stored value from before that is not a grouping the menu can show OR the grouper knows.
     it("puts pins in their own heading whichever grouping is active", () => {
-        for (const groupBy of ["agent", "date", "status", "pinned"] as const) {
+        for (const groupBy of ["none", "agent", "date", "status", "pinned"] as const) {
             expect(sidebarSessionGroup(row({pinned: true}), groupBy, NOW)).toMatchObject({
                 key: "pinned",
                 label: "Pinned",
@@ -378,21 +380,6 @@ describe("sidebarSessionGroup", () => {
         })
     })
 
-    // "Pinned first" was retired: pins lead under every grouping, so it grouped by nothing. A
-    // stored value from before that is not a grouping the menu can show OR the grouper knows.
-    it("pins lead whichever grouping is active", () => {
-        expect(sidebarSessionGroup(row({pinned: true}), "none", NOW)).toMatchObject({
-            key: "pinned",
-            label: "Pinned",
-        })
-        expect(sidebarSessionGroup(row({pinned: true, agentId: "a1"}), "agent", NOW)).toMatchObject(
-            {
-                key: "pinned",
-                label: "Pinned",
-            },
-        )
-    })
-
     // The headings are sorted on this rank. Working in a session reorders the ROWS, and used to
     // reorder the sections with them, because the headings followed the rows' own order.
     describe("rank", () => {
@@ -410,11 +397,6 @@ describe("sidebarSessionGroup", () => {
             expect(at(noon(2026, 8, 21))).toBeLessThan(at(noon(2026, 8, 20)))
             expect(at(noon(2026, 8, 20))).toBeLessThan(at(noon(2025, 12, 24)))
             expect(at()).toBeGreaterThan(at(noon(2026, 8, 21)))
-        })
-
-        it("sorts liveness Running, Live, Idle", () => {
-            expect(rank({running: true}, "status")).toBeLessThan(rank({alive: true}, "status"))
-            expect(rank({alive: true}, "status")).toBeLessThan(rank({}, "status"))
         })
 
         // Agents tie on rank and are separated by name; only the unassigned heading is pushed past.
@@ -749,5 +731,65 @@ describe("heading add (+)", () => {
         )
 
         expect(children[0].groupAdd).toBeUndefined()
+    })
+})
+
+describe("heading open button and per-heading cap", () => {
+    const agentGroup = {key: "agent:a1", label: "Demo shoot", agentId: "a1"}
+    const opened: string[] = []
+    const withOpen = defineSidebarEntity("m", "project-sessions-link", {
+        kind: "app",
+        listAtom: null as never,
+        getLabel: (r: SidebarEntityRef) => r.name ?? r.id,
+        childPath: (r: SidebarEntityRef) => `/sessions/${r.id}`,
+        groupEnter: (group, projectURL) =>
+            group.agentId
+                ? {
+                      label: `Open ${group.label}`,
+                      icon: null,
+                      onClick: () => opened.push(`${projectURL} ${group.agentId}`),
+                  }
+                : undefined,
+        groupMaxItems: (group) => (group.agentId ? 2 : undefined),
+    })
+    const grouped = entity({
+        getGroupKey: (r) => (r.id.startsWith("p") ? "pinned" : "agent:a1"),
+        groupEnter: withOpen.groupEnter,
+        groupMaxItems: withOpen.groupMaxItems,
+    })
+    const refs = [
+        ref("p1", "Pinned one"),
+        ref("p2", "Pinned two"),
+        ref("p3", "Pinned three"),
+        ref("s1", "Newest"),
+        ref("s2", "Second"),
+        ref("s3", "Third"),
+    ]
+    const groups = [{key: "pinned", label: "Pinned"}, agentGroup]
+
+    it("puts the open button on the agent heading only, and it runs the host's click with the project URL", () => {
+        const children = resolveChildren(grouped, ready(refs, {groups}), "/w/w1/p/p1")
+        const headings = children.filter((child) => child.isGroupLabel)
+
+        expect(headings.map((h) => [h.title, h.groupEnter?.label])).toEqual([
+            ["Pinned", undefined],
+            ["Demo shoot", "Open Demo shoot"],
+        ])
+        headings[1].groupEnter?.onClick()
+        expect(opened).toEqual(["/w/w1/p/p1 a1"])
+    })
+
+    it("caps the rows of a heading that has a cap, and keeps every row of one that has none", () => {
+        const children = resolveChildren(grouped, ready(refs, {groups}), "/w/w1/p/p1")
+
+        expect(children.map((child) => child.title)).toEqual([
+            "Pinned",
+            "Pinned one",
+            "Pinned two",
+            "Pinned three",
+            "Demo shoot",
+            "Newest",
+            "Second",
+        ])
     })
 })

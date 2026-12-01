@@ -317,6 +317,82 @@ describe("buildPiExtensionEnv", () => {
     });
   });
 
+  describe("a Mistral connection", () => {
+    const mistral = (baseUrl: string) =>
+      ({
+        modelConnection: {
+          provider: "mistral",
+          deployment: "direct",
+          endpoint: { baseUrl },
+          credentialMode: "env",
+          credentials: [],
+        },
+      }) as unknown as AgentRunRequest;
+
+    it("gives Pi the unversioned base its Mistral client appends v1 to", () => {
+      for (const [baseUrl, expected] of [
+        ["https://api.mistral.ai/v1", "https://api.mistral.ai"],
+        ["https://api.mistral.ai/v1/", "https://api.mistral.ai"],
+        [
+          "https://gw.example.test/api/gateways/llms/standard/mistral",
+          "https://gw.example.test/api/gateways/llms/standard/mistral",
+        ],
+      ]) {
+        const env = buildPiExtensionEnv(mistral(baseUrl));
+        assert.deepEqual(JSON.parse(env[PI_MODEL_PROVIDER_OVERRIDE_ENV]), {
+          provider: "mistral",
+          baseUrl: expected,
+        });
+      }
+    });
+
+    it("makes an in-process Pi session call Mistral's chat completions route", async () => {
+      const cwd = tempDir("pi-mistral-inprocess-");
+      const opened = await openPiSession({
+        cwd,
+        sessionDir: join(cwd, "sessions"),
+        skillDir: undefined,
+        modelsPath: undefined,
+        modelEnv: { MISTRAL_API_KEY: "not-a-real-mistral-key" },
+        credentials: new InMemoryCredentialStore(),
+        systemPrompt: undefined,
+        appendSystemPrompt: undefined,
+        tools: [],
+        extensionEnv: buildPiExtensionEnv(mistral("https://api.mistral.ai/v1")),
+        uiContext: new ExtensionUiChannel(),
+        log: () => {},
+      });
+      const requested: string[] = [];
+      vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+        requested.push(
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+        );
+        return new Response(JSON.stringify({ message: "stub" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      });
+      try {
+        const model = opened.runtime.getModel("mistral", "mistral-small-latest");
+        assert.ok(model, "Pi's mistral provider lists mistral-small-latest");
+        await opened.runtime.complete(
+          model,
+          { messages: [{ role: "user", content: "hi", timestamp: Date.now() }] },
+          { maxRetries: 0 } as never,
+        );
+
+        assert.ok(requested.length > 0, "Pi sent a request");
+        for (const url of requested) {
+          assert.equal(url, "https://api.mistral.ai/v1/chat/completions");
+        }
+      } finally {
+        vi.unstubAllGlobals();
+        opened.session.dispose();
+        await opened.cleanup();
+      }
+    });
+  });
+
   it("carries only public provider endpoint config for Pi", () => {
     const request = {
       modelConnection: {

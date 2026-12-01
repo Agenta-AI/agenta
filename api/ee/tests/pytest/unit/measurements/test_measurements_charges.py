@@ -159,17 +159,36 @@ def _gemini_charge(model):
 @pytest.mark.parametrize(
     "model", ["google/gemini-3.7-flash", "google/gemini-3.8-flash"]
 )
-def test_gemini_flash_is_priced_at_the_list_price_times_one_point_two(model):
+def test_gemini_flash_is_priced_at_the_list_price_times_one_point_zero_five(model):
     """List price read 2026-10-14 (global, through 2026-12-31): $0.75 input, $0.075
-    cached input, $3.75 output per million tokens. Ours is x 1.2."""
-    # 2457 x 900_000 + 12256 x 90_000 + 68 x 4_500_000
-    # = 2_211_300_000 + 1_103_040_000 + 306_000_000 = 3_620_340_000; / 1e6 up = 3621
-    assert _gemini_charge(model) == (3621, RATE_CARD_VERSION)
+    cached input, $3.75 output per million tokens. Ours is x 1.05."""
+    # 2457 x 787_500 + 12256 x 78_750 + 68 x 3_937_500
+    # = 1_934_887_500 + 965_160_000 + 267_750_000 = 3_167_797_500; / 1e6 up = 3168
+    assert _gemini_charge(model) == (3168, RATE_CARD_VERSION)
 
 
-def test_gemini_argon_is_priced_at_the_list_price_times_one_point_two():
-    """List price read 2026-10-14 (global, through 2026-11-30): $2 input, $0.10 cached
-    input, $10 output per million tokens. Ours is x 1.2."""
-    # 2457 x 2_400_000 + 12256 x 120_000 + 68 x 12_000_000
-    # = 5_896_800_000 + 1_470_720_000 + 816_000_000 = 8_183_520_000; / 1e6 up = 8184
-    assert _gemini_charge("google/gemini-4-argon") == (8184, RATE_CARD_VERSION)
+@pytest.mark.parametrize("model", ["google/gemini-4-argon", "google/gemini-4-carbon"])
+def test_gemini_argon_and_carbon_are_priced_at_the_list_price_times_one_point_zero_five(
+    model,
+):
+    """List price from 2026-12-01, after Google's promotion ended (global): $4 input,
+    $0.20 cached input, $20 output per million tokens. Ours is x 1.05."""
+    # 2457 x 4_200_000 + 12256 x 210_000 + 68 x 21_000_000
+    # = 10_319_400_000 + 2_573_760_000 + 1_428_000_000 = 14_321_160_000; / 1e6 up = 14322
+    assert _gemini_charge(model) == (14322, RATE_CARD_VERSION)
+
+
+def test_gemini_hydrogen_is_priced_at_the_list_price_times_one_point_zero_five():
+    """List price read 2026-11-19 (global, no promotion): $1.50 input, $0.075 cached
+    input, $7.50 output per million tokens. Ours is x 1.05."""
+    # 2457 x 1_575_000 + 12256 x 78_750 + 68 x 7_875_000
+    # = 3_869_775_000 + 965_160_000 + 535_500_000 = 5_370_435_000; / 1e6 up = 5371
+    assert _gemini_charge("google/gemini-4-hydrogen") == (5371, RATE_CARD_VERSION)
+
+
+def test_gemini_neon_is_priced_at_the_list_price_times_one_point_zero_five():
+    """List price read 2026-11-19 (global, no promotion): $3 input, $0.15 cached input,
+    $15 output per million tokens. Ours is x 1.05."""
+    # 2457 x 3_150_000 + 12256 x 157_500 + 68 x 15_750_000
+    # = 7_739_550_000 + 1_930_320_000 + 1_071_000_000 = 10_740_870_000; / 1e6 up = 10741
+    assert _gemini_charge("google/gemini-4-neon") == (10741, RATE_CARD_VERSION)

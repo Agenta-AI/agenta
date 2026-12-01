@@ -2,11 +2,6 @@ import {useEffect, useRef, useState} from "react"
 
 import {PermissionsPickerPanel} from "@agenta/chat/components"
 import {
-    PERMISSION_POLICY_OPTIONS,
-    permissionPolicyLabel,
-    type PermissionPolicy,
-} from "@agenta/entity-ui/drill-in"
-import {
     HintKey,
     PalettePanel,
     RichChatInput,
@@ -15,7 +10,12 @@ import {
     type PaletteSpec,
     type RichChatInputHandle,
     type SlashCommandSection,
-} from "@agenta/ui/rich-chat-input"
+} from "@agenta/editor/rich-chat-input"
+import {
+    PERMISSION_POLICY_OPTIONS,
+    permissionPolicyLabel,
+    type PermissionPolicy,
+} from "@agenta/entity-ui/drill-in"
 import {SelectLLMProviderBase} from "@agenta/ui/select-llm-provider"
 import {
     ChatCircleDots,
@@ -24,7 +24,7 @@ import {
     FileText,
     FolderOpen,
     FolderSimple,
-    GraduationCap,
+    Compass,
     MagnifyingGlass,
     Paperclip,
     ShieldCheck,
@@ -169,14 +169,22 @@ const SLASH_SECTIONS: SlashCommandSection[] = [
                 key: "diagnose",
                 label: "/diagnose",
                 description: "Disciplined diagnosis loop for hard bugs and regressions",
-                icon: <GraduationCap size={14} />,
+                icon: <Compass size={14} />,
                 kind: "insert" as const,
             },
             {
                 key: "handoff",
                 label: "/handoff",
                 description: "Compact this conversation into a handoff document",
-                icon: <GraduationCap size={14} />,
+                icon: <Compass size={14} />,
+                kind: "insert" as const,
+            },
+            {
+                key: "web-search",
+                label: "/web-search",
+                description: "Web Search",
+                tail: "Agenta",
+                icon: <Compass size={14} />,
                 kind: "insert" as const,
             },
         ],

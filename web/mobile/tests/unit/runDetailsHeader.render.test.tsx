@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {act, createElement, type ReactNode} from "react"
 
-import {activeUserIdAtom, projectIdAtom} from "@agenta/shared/state"
+import {activeUserIdAtom, navSimplifiedOverrideAtom, projectIdAtom} from "@agenta/shared/state"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {getDefaultStore, Provider} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
@@ -10,7 +10,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 // Only the HTTP layer and the Fern edit call are fake: the run query, the edit request and its
 // body builder, and the candidate rule are the real package code.
-const fern = vi.hoisted(() => ({editSimpleEvaluation: vi.fn()}))
+const fern = vi.hoisted(() => ({editSimpleEvaluation: vi.fn(), queryMetrics: vi.fn()}))
 vi.mock("@agenta/sdk/resources", async (original) => ({
     ...(await original<typeof import("@agenta/sdk/resources")>()),
     getEvaluationsClient: () => fern,
@@ -81,6 +81,9 @@ vi.mock("@agenta/auth-ui", () => ({
     NotFoundScreen: () => createElement("p", {"data-testid": "not-found"}),
 }))
 
+// The page loads the Configuration tab on demand. Its first import is slow in the test runner
+// (the value view and the reference chips), so load it with this file, before any test's time starts.
+import "@/features/evaluation-run/configuration/ConfigurationTab"
 import EvaluationRunPage from "@/pages/w/[workspace_id]/p/[project_id]/evaluations/results/[evaluation_id]"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true
@@ -241,9 +244,13 @@ beforeEach(() => {
     document.body.appendChild(host)
     root = createRoot(host)
     store.set(activeUserIdAtom, "user-1")
+    // Developer Mode off: it alone would turn every developer view on.
+    store.set(navSimplifiedOverrideAtom, true)
     store.set(projectIdAtom, "pr")
     Object.values(http).forEach((fn) => fn.mockReset())
     fern.editSimpleEvaluation.mockReset()
+    fern.queryMetrics.mockReset()
+    fern.queryMetrics.mockResolvedValue({count: 0, metrics: []})
     toast.success.mockReset()
     toast.error.mockReset()
     permission.allowed = true
@@ -335,8 +342,11 @@ describe("adding an evaluator to a run", () => {
 
     it("A human run offers human evaluators", async () => {
         serveRun({
+            // A human run's app step and evaluators have origin human.
             steps: STEPS.map((step) =>
-                step.type === "annotation" ? {...step, origin: "human"} : step,
+                step.type === "annotation" || step.type === "invocation"
+                    ? {...step, origin: "human"}
+                    : step,
             ),
         })
         await mount()
@@ -447,6 +457,35 @@ describe("run header: edit evaluation", () => {
     })
 })
 
+describe("run header: meta line", () => {
+    it("Shows the status, the test set with its version and the created date under the title", async () => {
+        serveRun()
+        await mount()
+        const line = host.querySelector('[data-testid="run-meta-line"]')
+        expect(line?.textContent).toContain("Success")
+        expect(line?.querySelector('[data-testid="meta-testset-0"]')?.textContent).toMatch(
+            /^Test set .+ v3$/,
+        )
+        expect(line?.querySelector('[data-testid="meta-created"]')?.textContent).toContain("2026")
+    })
+
+    it("A finished run reads its per-test-case metrics once; a running run reads none", async () => {
+        serveRun()
+        await mount()
+        expect(fern.queryMetrics).toHaveBeenCalledTimes(1)
+        expect(fern.queryMetrics.mock.calls[0][0]).toMatchObject({
+            metrics: {scenario_ids: true},
+            windowing: {limit: 5000},
+        })
+        act(() => root.unmount())
+        root = createRoot(host)
+        fern.queryMetrics.mockClear()
+        serveRun({status: "running"})
+        await mount()
+        expect(fern.queryMetrics).not.toHaveBeenCalled()
+    })
+})
+
 describe("run header: chips and Compare", () => {
     it("Shows the run as the pinned chip next to Evaluations:", async () => {
         serveRun()
@@ -467,7 +506,7 @@ describe("run header: chips and Compare", () => {
     })
 
     it("A finished run lists the runs that share its test set and evaluator", async () => {
-        const id = serveRun({}, [
+        serveRun({}, [
             makeRun("run-same", "Capitals: verbose", {description: "Longer prompt"}),
             makeRun("run-other-set", "Support tickets", {
                 steps: [{key: "ts", type: "input", references: {testset: {id: "ts-9"}}}, STEPS[2]],
@@ -488,13 +527,13 @@ describe("run header: chips and Compare", () => {
         await flush()
 
         expect(listReads()).toBe(1)
-        const rows = [...document.querySelectorAll<HTMLAnchorElement>("li a")]
-        expect(rows.map((row) => row.getAttribute("href"))).toEqual([
-            "/w/ws/p/pr/evaluations/results/run-same",
-        ])
-        expect(rows[0].textContent).toContain("Capitals: verbose")
+        const rows = [...document.querySelectorAll<HTMLElement>("li")]
+        expect(
+            rows.map((row) => row.querySelector('[role="checkbox"]')?.getAttribute("aria-label")),
+        ).toEqual(["Capitals: verbose"])
         expect(rows[0].textContent).toContain("Longer prompt")
-        expect(document.body.textContent).not.toContain(`results/${id}`)
+        expect(document.body.textContent).not.toContain("Support tickets")
+        expect(document.body.textContent).not.toContain("Capitals: in progress")
     })
 
     it("A finished run with nothing to compare shows the old app's empty message", async () => {

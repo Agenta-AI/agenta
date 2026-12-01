@@ -6,8 +6,8 @@
     "main": "./src/index.ts",
     "types": "./src/index.ts",
     "scripts": {
-        "build": "tsc --noEmit",
-        "types:check": "tsc --noEmit",
+        "build": "tsgo --noEmit",
+        "types:check": "tsgo --noEmit",
         "lint": "eslint --config ./eslint.config.mjs src/",
         "test": "pnpm run test:unit",
         "test:unit": "vitest run",
@@ -18,7 +18,9 @@
         ".": "./src/index.ts"
     },
     "dependencies": {
+        "@agenta/editor": "workspace:../agenta-editor",
         "@agenta/entity-ui": "workspace:../agenta-entity-ui",
+        "@agenta/i18n": "workspace:../agenta-i18n",
         "@agenta/shared": "workspace:../agenta-shared",
         "@agenta/skills": "workspace:../agenta-skills",
         "@agenta/ui": "workspace:../agenta-ui",
@@ -38,7 +40,7 @@
         "@vitejs/plugin-react-swc": "^4.3.2",
         "jotai": "^2.15.0",
         "jsdom": "^26.1.0",
-        "next": "15.5.28",
+        "next": "15.5.29",
         "react": "^19.0.0",
         "react-dom": "^19.0.0",
         "typescript": "^5.9.3",

@@ -66,6 +66,9 @@ vi.mock("@agenta/ui/ui", async () => {
         },
     }
 })
+vi.mock("@agenta/ui/composed", () => ({
+    SimpleTooltip: ({children}: {children?: React.ReactNode}) => <>{children}</>,
+}))
 import {ChannelAdvancedSection} from "../../src/channels/ChannelAdvancedSection"
 import {NOOP_ACTIONS} from "../../src/channels/helpers"
 import type {ChannelPlatform, ChannelsActions} from "../../src/channels/types"
@@ -166,6 +169,11 @@ it("explains the Telegram limits", async () => {
     )
     await click("channels-advanced-read-only")
     expect(byId("channels-advanced-checklist").textContent).toContain("The bot is in no group yet")
+})
+
+it("shows the Telegram history note only on Telegram", async () => {
+    await open({}, "whatsapp")
+    expect(byId("channels-advanced-telegram-help")).toBeNull()
 })
 
 it("keeps an unsaved channel checklist when the posting switch is saved", async () => {

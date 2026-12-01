@@ -1,15 +1,12 @@
 import type {SessionInteraction} from "@agenta/entities/session"
+import {createT} from "@agenta/i18n"
+import chatMobileApprovalCatalog from "@agenta/i18n/catalogs/chat.mobileApproval"
+
+const tNow = createT(chatMobileApprovalCatalog)
 
 /** Which pending gates a tap answers: one gate (by transcript approval id) or every gate. */
 export type ApprovalTarget = {all: true} | {all?: false; approvalId: string}
 
-/**
- * Pick the interaction rows to respond to.
- *
- * The transcript's approval id is the row's `token` (both come from the runner's
- * `interaction_request` event id), but `/sessions/interactions/{id}/respond` keys on the
- * row's `id` — so a row without an `id` is unanswerable and is dropped.
- */
 /**
  * Has the resume we fired settled?
  *
@@ -27,6 +24,11 @@ export const hasSettledResume = (
     return !submittedApprovalIds.some((id) => pending.has(id))
 }
 
+/**
+ * The transcript's approval id is the row's `token` (both come from the runner's
+ * `interaction_request` event id), but `/sessions/interactions/{id}/respond` keys on the
+ * row's `id` — so a row without an `id` is unanswerable and is dropped.
+ */
 export const selectApprovalTargets = (
     rows: SessionInteraction[] | null | undefined,
     target: ApprovalTarget,
@@ -35,7 +37,7 @@ export const selectApprovalTargets = (
     if (target.all) {
         const executionIds = new Set(pending.map((row) => row.turn_id ?? null))
         if (executionIds.size > 1) {
-            throw new Error("Approve all can only answer approvals from one execution.")
+            throw new Error(tNow("chat.mobileApproval.oneExecutionOnly"))
         }
         return pending
     }

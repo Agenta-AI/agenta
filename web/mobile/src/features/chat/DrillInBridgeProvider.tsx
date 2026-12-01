@@ -1,5 +1,7 @@
 import {type PropsWithChildren, useMemo} from "react"
 
+import {EditorProvider} from "@agenta/editor/editor"
+import {SharedEditor} from "@agenta/editor/shared-editor"
 import {canViewSpansAtom} from "@agenta/entities/access"
 import {
     DrillInUIProvider,
@@ -9,10 +11,8 @@ import {
 } from "@agenta/entity-ui/drill-in"
 import {useLLMProviderConfig} from "@agenta/entity-ui/secretProvider"
 import {openTraceDrawerAtom} from "@agenta/observability/traceDrawer"
-import {isEE} from "@agenta/shared/api"
+import {isCloud} from "@agenta/shared/api"
 import {useSkillsBridge} from "@agenta/skills-ui"
-import {EditorProvider} from "@agenta/ui/editor"
-import {SharedEditor} from "@agenta/ui/shared-editor"
 import {getDefaultStore, useAtomValue} from "jotai"
 import {useRouter} from "next/router"
 
@@ -70,7 +70,7 @@ export const DrillInBridgeProvider = ({
     const permissions = useMemo(() => ({canEditSecrets}), [canEditSecrets])
 
     // Deployment policy never changes at runtime; a stable identity keeps the context value stable.
-    const deployment = useMemo(() => ({isCloud: isEE()}), [])
+    const deployment = useMemo(() => ({isCloud: isCloud()}), [])
 
     const components = useMemo(
         () =>

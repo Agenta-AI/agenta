@@ -34,10 +34,13 @@ Use this section for all new work.
 
 OSS and EE relationship:
 - OSS app is assembled first in `api/entrypoints/routers.py`.
-- When `is_ee()` is true, EE extends that app via:
+- Every API image contains the `ee` package (one image since v0.131.1), so EE always
+  extends that app via:
   - `ee.extend_main(app)` for extra routers/features.
   - `ee.extend_app_schema(app)` for OpenAPI/security metadata.
 - EE is additive over OSS, not a separate API architecture.
+- OSS code may import `ee.*` at module top. Do not add new `is_ee()` guards around
+  imports or code paths; the API never runs without the `ee` package.
 
 RBAC / access enforcement:
 
@@ -50,22 +53,20 @@ RBAC / access enforcement:
   lacks. The plan decides only which roles an invite or a role change may set:
   `AccessService.offered_roles` is the one reader, through `RbacEntitlementInterface`
   (`oss/src/core/access/interfaces.py`); `entrypoints/access.py` wires
-  `PlanRbacEntitlement` (EE, `Flag.RBAC`) or `NoRbacEntitlement` (OSS). With the
+  `PlanRbacEntitlement` (EE, `Flag.RBAC`). With the
   entitlement (Business, Enterprise) every catalog role but `owner` is offered and the
   floor role is `viewer`; without it (OSS, Hobby, Pro) `admin` and `member` are offered
   and the floor role is `member`. The same entitlement limits organization credentials
-  to selected projects (`ee/src/core/secrets/limits.py`). OSS never imports `ee.*` at
-  module top.
+  to selected projects (`ee/src/core/secrets/limits.py`).
 - Custom roles are an EE feature: `AGENTA_ACCESS_ROLES` / `AGENTA_ACCESS_ROLES_OVERLAY`
-  are parsed/applied in `api/ee/src/core/access/permissions/role_overrides.py` and
-  ignored in OSS (which enforces the code-default catalog).
+  are parsed/applied in `api/ee/src/core/access/permissions/role_overrides.py` on top
+  of the code-default catalog.
 
 Project membership and access:
 
 - Membership is decided only by `MembershipsService.resolve` (`oss/src/core/memberships/`) and its uncached form `read_membership` (same policy and DAO read; use it only where another cache keeps the outcome, today the Bearer workspace-only and no-parameter branches). No other membership reader or policy.
-  OSS: every organization member is a member of every project, with the organization role.
-  EE: a member needs an organization row and a `project_members` row; the project row's
-  role applies. The edition policy is picked only in `entrypoints/access.py`.
+  A member needs an organization row and a `project_members` row; the project row's
+  role applies (`MembershipPolicy.PROJECT_ROWS`, set only in `entrypoints/access.py`).
 - Membership writes go only through the four `MembershipsService` writers:
   `set_member_role`, `remove_member`, `create_project` (seeds every organization member in
   the same transaction) and `transfer_ownership`. Each writer clears the access caches with
@@ -215,7 +216,7 @@ active chains:
   (or `tracing_ee/`).
 
 Full model (version tables, fresh-install/upgrade/OSS→EE-switch flows, FK and replay-skew
-rules): `docs/designs/oss-ee-convergence/migration-chains-and-edition-switch.md`. For
+rules): `docs/design/oss-ee-convergence/migration-chains-and-edition-switch.md`. For
 alembic mechanics and docker commands, see the parked `core/README.md` — but always run
 those commands from the appropriate active chain working directory (`core_oss`/`tracing_oss`
 or `core_ee`/`tracing_ee`), not the parked `core/`/`tracing/` dirs.

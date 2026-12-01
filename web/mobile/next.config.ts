@@ -39,6 +39,7 @@ const nextConfig: NextConfig = {
         "@agentaai/api-client",
         "@agenta/shared",
         "@agenta/ui",
+        "@agenta/editor",
         "@agenta/entities",
         "@agenta/entity-ui",
         "@agenta/automation-ui",
@@ -51,6 +52,7 @@ const nextConfig: NextConfig = {
         "@agenta/settings",
         "@agenta/settings-ui",
         "@agenta/home-ui",
+        "@agenta/i18n",
         "@agenta/observability",
         "@agenta/playground",
         "@agenta/playground-ui",
@@ -73,21 +75,27 @@ const nextConfig: NextConfig = {
     typescript: {
         ignoreBuildErrors: true,
     },
+    // Desktop root URLs. Always 307: a cached 308 would loop if /m later moves to basePath "/".
     async redirects() {
+        const legacy = (source: string, destination: string) => ({
+            source,
+            destination,
+            basePath: false as const,
+            permanent: false,
+        })
         return [
-            {
-                // The providers' ONE registered redirect URI is the desktop `/auth/callback/<id>`;
-                // in production the desktop middleware hands a mobile-started landing to
-                // `/m/auth/callback/<id>` (see decideDesktopGate), and behind Traefik this app
-                // never sees the bare path. On a direct-port dev run (`next dev` on the origin
-                // the URI is registered against, no desktop in front) the landing arrives
-                // here and would 404, killing every OAuth sign-in. Mirror the hand-off so
-                // the dev loop completes; Next carries the `code`/`state` query along.
-                source: "/auth/callback/:provider",
-                destination: "/m/auth/callback/:provider",
-                basePath: false,
-                permanent: false,
-            },
+            legacy("/", "/m"),
+            // The providers' registered redirect URI. Provider ids can contain colons.
+            legacy("/auth/callback/:rest*", "/m/auth/callback/:rest*"),
+            legacy("/auth/reset-password", "/m/auth/reset-password"),
+            legacy("/favicon.ico", "/m/assets/favicon.ico"),
+            legacy("/assets/:path*", "/m/assets/:path*"),
+            legacy("/robots.txt", "/m/robots.txt"),
+            // Any other root path goes to `proxy.ts`, which owns the desktop-to-`/m` mapping.
+            legacy(
+                "/:head((?!(?:m|api|services|_next)(?:/|$))[^/]+)/:rest*",
+                "/m/legacy/:head/:rest*",
+            ),
         ]
     },
     async headers() {

@@ -1,7 +1,9 @@
-import {useMemo} from "react"
+import {useMemo, type ReactNode} from "react"
 
 import type {RunnablePort} from "@agenta/entities/runnable"
 import {workflowMolecule} from "@agenta/entities/workflow"
+import {useT} from "@agenta/i18n"
+import evalCatalog from "@agenta/i18n/catalogs/playground.evaluator"
 import {executionItemController, playgroundController} from "@agenta/playground"
 import type {PlaygroundNode} from "@agenta/playground/state"
 import {Badge, Skeleton} from "@agenta/ui/ui"
@@ -18,6 +20,7 @@ interface StageResult {
     status?: string
     output?: unknown
     error?: {message?: string} | null
+    traceId?: string | null
 }
 
 const formatValue = (value: unknown) =>
@@ -35,11 +38,14 @@ const ScoreCard = ({
     rowId,
     rootEntityId,
     node,
+    renderTraceFooter,
 }: {
     rowId: string
     rootEntityId: string
     node: PlaygroundNode
+    renderTraceFooter?: (traceId: string) => ReactNode
 }) => {
+    const t = useT(evalCatalog)
     // An evaluator's result is kept per app revision: `sess:<app>:<evaluator>`.
     const scopedId = `${rootEntityId}:${node.entityId}`
     const result = useAtomValue(
@@ -61,20 +67,29 @@ const ScoreCard = ({
                 <p
                     className={
                         status === "error"
-                            ? "m-0 text-xs text-error"
-                            : "m-0 text-xs italic text-muted-foreground"
+                            ? "m-0 text-label font-normal text-error"
+                            : "m-0 text-meta italic text-muted-foreground"
                     }
                 >
-                    {result?.error?.message || (status === "error" ? "Error" : "Skipped")}
+                    {result?.error?.message ||
+                        (status === "error"
+                            ? t("playground.evaluator.error")
+                            : t("playground.evaluator.skipped"))}
                 </p>
             )
         }
-        const fields = status === "success" ? fieldsOf(result?.output, ports) : []
+        // Before a run, the fields the evaluator will fill, each with a dash, as in /w.
+        const fields =
+            status === "success"
+                ? fieldsOf(result?.output, ports)
+                : ports
+                      .filter((port) => !port.isFallback && port.key)
+                      .map((port): [string, unknown] => [port.key, null])
         if (fields.length === 0) {
-            return <p className="m-0 text-xs text-muted-foreground">—</p>
+            return <p className="m-0 text-meta text-muted-foreground">—</p>
         }
         return (
-            <dl className="m-0 grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1.5 text-xs">
+            <dl className="m-0 grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1.5 text-label font-normal">
                 {fields.map(([key, value]) => {
                     const verdict = isVerdictFieldKey(key) ? parseBooleanLikeValue(value) : null
                     return (
@@ -83,11 +98,15 @@ const ScoreCard = ({
                                 {formatFieldLabel(key)}:
                             </dt>
                             <dd className="m-0 min-w-0 whitespace-pre-wrap break-words text-foreground">
-                                {verdict === null ? (
+                                {value === null && status !== "success" ? (
+                                    <span className="text-muted-foreground">—</span>
+                                ) : verdict === null ? (
                                     formatValue(value)
                                 ) : (
-                                    <Badge variant={verdict ? "success" : "error"}>
-                                        {verdict ? "true" : "false"}
+                                    <Badge variant={verdict ? "success" : "destructive"}>
+                                        {verdict
+                                            ? t("playground.evaluator.true")
+                                            : t("playground.evaluator.false")}
                                     </Badge>
                                 )}
                             </dd>
@@ -103,10 +122,12 @@ const ScoreCard = ({
             data-testid={`evaluator-score-${node.entityId}`}
             className="flex flex-col gap-2 rounded-md border border-solid border-border px-3 py-2"
         >
-            <h4 className="m-0 truncate text-xs font-medium text-foreground">
-                {name?.trim() || node.label || "Evaluator"}
+            <h4 className="m-0 truncate text-label text-foreground">
+                {name?.trim() || node.label || t("playground.evaluator.evaluator")}
             </h4>
             {body}
+            {/* The evaluator's own run: its status, numbers and trace, as the app's output has. */}
+            {result?.traceId && renderTraceFooter ? renderTraceFooter(result.traceId) : null}
         </section>
     )
 }
@@ -116,14 +137,28 @@ const ScoreCard = ({
  * while it runs, then its fields (a pass or fail field shows as true or false), its error, or the
  * reason it was skipped. Nothing shows when no evaluator follows the app.
  */
-export const EvaluatorScoreCards = ({rowId, entityId}: {rowId: string; entityId: string}) => {
+export const EvaluatorScoreCards = ({
+    rowId,
+    entityId,
+    renderTraceFooter,
+}: {
+    rowId: string
+    entityId: string
+    renderTraceFooter?: (traceId: string) => ReactNode
+}) => {
     const nodes = useAtomValue(playgroundController.selectors.nodes())
     const evaluators = nodes.filter((node) => node.depth > 0)
     if (evaluators.length === 0) return null
     return (
         <div className="flex flex-col gap-2">
             {evaluators.map((node) => (
-                <ScoreCard key={node.id} rowId={rowId} rootEntityId={entityId} node={node} />
+                <ScoreCard
+                    key={node.id}
+                    rowId={rowId}
+                    rootEntityId={entityId}
+                    node={node}
+                    renderTraceFooter={renderTraceFooter}
+                />
             ))}
         </div>
     )

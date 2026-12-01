@@ -3,6 +3,8 @@ import {useCallback, useRef, useState} from "react"
 import {groupAnnotationsByReferenceId, queryAllAnnotations} from "@agenta/entities/annotation/dto"
 import type {Chunk, Transform} from "@agenta/entities/etl"
 import {exportMatchingTraces} from "@agenta/entities/trace/etl"
+import {createT, formatNumber} from "@agenta/i18n"
+import exportCatalog from "@agenta/i18n/catalogs/observabilityUi.export"
 import {
     buildTraceQueryParams,
     createAdaptiveTracePageFetcher,
@@ -37,24 +39,12 @@ const flattenLeafTitles = <T>(columns: ColumnDefs<T>): string[] =>
               : [],
     )
 
-/**
- * Evaluator columns are the one group whose leaves carry no title (the header cell is hidden
- * and the cell renders its own label), so `flattenLeafTitles` cannot see them. Their keys ARE
- * the evaluator slugs, which is what the annotation metrics are grouped by.
- */
-export const collectEvaluatorSlugs = <T>(columns: ColumnDefs<T>): string[] =>
-    columns.flatMap((column) =>
-        isColumnGroupDef(column)
-            ? String(column.key) === "evaluators"
-                ? column.children.map((child) => String(child.key))
-                : collectEvaluatorSlugs(column.children)
-            : [],
-    )
-
 interface MetricValue {
     average?: number
     latest?: boolean
 }
+
+const tNow = createT(exportCatalog)
 
 /** Mirrors the cell: booleans read as their latest value, numbers as the average. */
 export const formatEvaluatorMetrics = (
@@ -135,6 +125,8 @@ export const makeEvaluatorMetricsEnrichment = <T extends {trace_id?: string; spa
 
 export interface UseTracesExportOptions {
     columns: ColumnDefs<TraceRow>
+    /** Each evaluator's metrics go in a column named by its slug. */
+    evaluatorSlugs: string[]
     canExportData?: boolean
     /** web/oss reads its current app; /m has none, so both supply their own. */
     resolveAppId?: () => string
@@ -143,6 +135,7 @@ export interface UseTracesExportOptions {
 
 export const useTracesExport = ({
     columns,
+    evaluatorSlugs,
     canExportData = true,
     resolveAppId,
     resolveFilename,
@@ -165,7 +158,7 @@ export const useTracesExport = ({
             buildTraceQueryParams(filters, sort, traceTabs, undefined)
 
         // Papa reads row[field] per header, and createTraceObject emits exactly the
-        // DEFAULT_TRACE_EXPORT_HEADERS keys. A header it cannot fill — the "Evaluators" group,
+        // DEFAULT_TRACE_EXPORT_HEADERS keys. A header it cannot fill — the "Evaluators" summary,
         // or any evaluator column, whose metrics live in annotation atoms rather than on the
         // row — wrote an empty column. So headers come from what the mapper actually emits,
         // narrowed to the columns still visible, in the mapper's order.
@@ -177,7 +170,6 @@ export const useTracesExport = ({
 
         // Evaluator metrics are not on the span — they are annotations linked to it — so they
         // are fetched per batch below and appended under their slug.
-        const evaluatorSlugs = collectEvaluatorSlugs(columns)
         const csvHeaders = [...base, ...evaluatorSlugs]
 
         // Open the native file picker BEFORE starting the scan when the
@@ -191,7 +183,7 @@ export const useTracesExport = ({
             writer = await createExportWriter({filename, headers: csvHeaders})
         } catch (error) {
             console.error(error)
-            message.error({content: "Could not start the export.", key: exportKey})
+            message.error({content: tNow("observabilityUi.export.couldNotStart"), key: exportKey})
             return
         }
         if (writer === PICKER_CANCELLED) return
@@ -201,7 +193,7 @@ export const useTracesExport = ({
 
         setIsExporting(true)
         message.loading({
-            content: "Preparing export",
+            content: tNow("observabilityUi.export.preparing"),
             key: exportKey,
             duration: 0,
         })
@@ -224,9 +216,10 @@ export const useTracesExport = ({
             signal: controller.signal,
             onRateLimitPause: (delayMs) => {
                 message.loading({
-                    content:
-                        `Rate limited — pausing for ${Math.ceil(delayMs / 1000)}s` +
-                        ` (exported ${lastRowCount.toLocaleString()} rows so far)`,
+                    content: tNow("observabilityUi.export.rateLimited", {
+                        seconds: Math.ceil(delayMs / 1000),
+                        rows: formatNumber(lastRowCount),
+                    }),
                     key: exportKey,
                     duration: 0,
                 })
@@ -270,7 +263,9 @@ export const useTracesExport = ({
                 onProgress: ({rows}) => {
                     lastRowCount = rows
                     message.loading({
-                        content: `Exporting ${rows.toLocaleString()} rows`,
+                        content: tNow("observabilityUi.export.exporting", {
+                            rows: formatNumber(rows),
+                        }),
                         key: exportKey,
                         duration: 0,
                     })
@@ -283,7 +278,7 @@ export const useTracesExport = ({
 
             if (!rowCount) {
                 message.info({
-                    content: "No traces to export",
+                    content: tNow("observabilityUi.export.nothingToExport"),
                     key: exportKey,
                 })
                 return
@@ -291,13 +286,17 @@ export const useTracesExport = ({
 
             if (limitReached) {
                 message.warning({
-                    content: `Export limit reached. Downloaded first ${rowCount.toLocaleString()} rows.`,
+                    content: tNow("observabilityUi.export.limitReached", {
+                        rows: formatNumber(rowCount),
+                    }),
                     key: exportKey,
                     duration: 5,
                 })
             } else {
                 message.success({
-                    content: `Exported ${rowCount.toLocaleString()} rows`,
+                    content: tNow("observabilityUi.export.exported", {
+                        rows: formatNumber(rowCount),
+                    }),
                     key: exportKey,
                 })
             }
@@ -307,7 +306,7 @@ export const useTracesExport = ({
 
             if ((error as Error).name === "AbortError") {
                 message.info({
-                    content: "Export cancelled",
+                    content: tNow("observabilityUi.export.cancelled"),
                     key: exportKey,
                 })
 
@@ -316,7 +315,7 @@ export const useTracesExport = ({
 
             console.error("Export error:", error)
             message.error({
-                content: "Export failed",
+                content: tNow("observabilityUi.export.failed"),
                 key: exportKey,
             })
         } finally {
@@ -326,6 +325,7 @@ export const useTracesExport = ({
     }, [
         canExportData,
         columns,
+        evaluatorSlugs,
         filters,
         sort,
         traceTabs,

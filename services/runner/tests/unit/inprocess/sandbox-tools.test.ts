@@ -4,12 +4,12 @@
  * "mount" is a link that goes when the sandbox stops (`tests/utils/local-drive.ts`). A real
  * geesefs mount against a real store is pinned in `tests/integration/inprocess/sandbox-drive.test.ts`.
  */
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { EditDiffs } from "../../../src/engines/inprocess/tools/edit-diffs.ts";
 import { buildFileTools } from "../../../src/engines/inprocess/tools/file-tools.ts";
-import { DRIVE_UNREACHABLE_MESSAGE, geesefsMounter } from "../../../src/engines/inprocess/sandbox/sandbox-drive.ts";
+import { DRIVE_UNREACHABLE_MESSAGE, driveLinkBlockedMessage, geesefsMounter } from "../../../src/engines/inprocess/sandbox/sandbox-drive.ts";
 import { DaytonaCallTimeoutError } from "../../../src/engines/inprocess/sandbox/daytona-api.ts";
 import { readFile as sandboxReadFile, writeFile as sandboxWriteFile } from "../../../src/engines/inprocess/sandbox/sandbox-files.ts";
 import { Readable } from "node:stream";
@@ -129,16 +129,67 @@ describe("a command's changes", () => {
     const stop = new AbortController();
     const run = ws.bash("echo partial > half.txt; sleep 30", { signal: stop.signal });
     while (!ws.daytona.sandboxes.size || !sandboxOf(ws).commands.some((c) => c.includes("setsid"))) await new Promise((r) => setTimeout(r, 20));
-    await new Promise((r) => setTimeout(r, 300));
+    // Stop once the command has written its partial file, so the flush has something to save.
+    await vi.waitFor(() => expect(existsSync(join(ws.cwd, "half.txt")) && readFileSync(join(ws.cwd, "half.txt"), "utf-8")).toContain("partial"), { timeout: 20_000, interval: 10 });
     stop.abort();
     expect((await run).outcome).toEqual({ kind: "aborted" });
     expect(sandboxOf(ws).commands.at(-1)).toMatch(/sync -f .*; exit \$f$/);
-    expect(existsSync(join(ws.cwd, "half.txt"))).toBe(true);
+    expect(readFileSync(join(ws.cwd, "half.txt"), "utf-8")).toContain("partial");
     await ws.workspace.sandbox.delete();
   });
 });
 
 describe("the start of a turn", () => {
+  it("repairs every link once (agent-files and drives/<slug>) when concurrent reads start a turn, and keeps the sandbox", async () => {
+    const ws = createTestWorkspace({ readOnlyProject: "prices" });
+    const { call, text } = tools(ws);
+    expect((await ws.bash("echo first")).output).toContain("first");
+    writeFileSync(join(ws.cwd, "a.md"), "a\n");
+    writeFileSync(join(ws.cwd, "b.md"), "b\n");
+    const link = join(ws.cwd, "drives", "prices");
+    rmSync(link);
+    const sandbox = sandboxOf(ws);
+    const before = sandbox.commands.length;
+    ws.workspace.startTurn();
+    const reads = await Promise.all(["a.md", "b.md", "a.md"].map((path) => call("read", { path })));
+    expect(reads.map((r) => text(r).trim())).toEqual(["a", "b", "a"]);
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(sandbox.commands.slice(before).filter((c) => c.includes("ln -s")).length).toBe(2);
+    expect(ws.daytona.creates).toBe(1);
+    await ws.workspace.sandbox.delete();
+  });
+
+  it("keeps running commands on a later turn once the project drive's link was replaced by a folder, and leaves the folder", async () => {
+    const ws = createTestWorkspace({ readOnlyProject: "prices" });
+    expect((await ws.bash("echo first")).output).toContain("first");
+    const link = join(ws.cwd, "drives", "prices");
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    rmSync(link);
+    mkdirSync(link);
+    writeFileSync(join(link, "kept.md"), "mine");
+    ws.workspace.startTurn();
+    expect((await ws.bash("echo second")).output).toContain("second");
+    expect(ws.workspace.takeDriveNotice()).toBe(driveLinkBlockedMessage("drives/prices"));
+    expect(readFileSync(join(link, "kept.md"), "utf-8")).toBe("mine");
+    expect(ws.daytona.creates).toBe(1);
+    expect(ws.workspace.sandbox.stats.retired).toBe(0);
+    await ws.workspace.sandbox.delete();
+  });
+
+  it("keeps running commands on later turns with a read-only drive, whose view it does not refresh", async () => {
+    const ws = createTestWorkspace({ readOnlyProject: "prices" });
+    expect((await ws.bash("echo first")).output).toContain("first");
+    for (const turn of ["second", "third"]) {
+      const before = sandboxOf(ws).commands.length;
+      ws.workspace.startTurn();
+      expect((await ws.bash(`echo ${turn}`)).output).toContain(turn);
+      const refresh = sandboxOf(ws).commands.slice(before).find((c) => c.includes(": refresh-view"));
+      expect(refresh).toContain(ws.inSandbox(ws.cwd));
+      expect(refresh).not.toContain("-drive-prices");
+    }
+    await ws.workspace.sandbox.delete();
+  });
+
   it("refreshes the running sandbox's view of the drive before its next tool call, and starts nothing when none runs", async () => {
     const ws = createTestWorkspace();
     const { call, text } = tools(ws);
@@ -154,10 +205,75 @@ describe("the start of a turn", () => {
     ws.workspace.startTurn();
     expect(text(await call("read", { path: "from-pane.md" }))).toContain("uploaded");
     const since = sandbox.commands.slice(before);
-    expect(since[0]).toContain(": refresh-view");
+    // The turn's link repair runs first, then the one refresh.
+    const refreshAt = since.findIndex((c) => c.includes(": refresh-view"));
+    expect(refreshAt).toBeGreaterThan(0);
+    expect(since.slice(0, refreshAt).every((c) => c.includes("ln -s"))).toBe(true);
+    const refresh = since[refreshAt] ?? "";
     expect(geesefsMounter(() => {}).refreshCommand(["'/a'", "'/b'"])).toMatch(/^python3 -c .*\.invalidate.* '\/a' '\/b'$/s);
-    expect(since[0]).toContain(ws.inSandbox(ws.cwd));
-    expect(since[0]).toContain(ws.inSandbox(ws.agent));
+    expect(refresh).toContain(ws.inSandbox(ws.cwd));
+    expect(refresh).toContain(ws.inSandbox(ws.agent));
+    expect(ws.daytona.creates).toBe(1);
+    await ws.workspace.sandbox.delete();
+  });
+});
+
+/**
+ * A session folder from before this release can hold a real `agent-files/` (the agent wrote there
+ * while the link was missing), and any session can hold a real `drives/<slug>/`. The link is then
+ * skipped: the folder is never replaced, moved or deleted, commands run on the same sandbox, and
+ * the agent is told once per turn.
+ */
+describe("a drive link that a real folder blocks", () => {
+  const blockedCases = [
+    { name: "agent-files", options: {}, folder: (ws: TestWorkspace) => join(ws.cwd, "agent-files") },
+    { name: "drives/prices", options: { readOnlyProject: "prices" }, folder: (ws: TestWorkspace) => join(ws.cwd, "drives", "prices") },
+  ];
+
+  for (const c of blockedCases) {
+    it(`brings the sandbox up, runs commands on it turn after turn, tells the agent, and leaves ${c.name}/ as it is`, async () => {
+      const ws = createTestWorkspace(c.options);
+      const folder = c.folder(ws);
+      rmSync(folder, { force: true });
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, "notes.md"), "written while the link was missing\n");
+      const { call, text } = tools(ws);
+
+      expect((await ws.bash("echo first")).outcome).toEqual({ kind: "exited", exitCode: 0 });
+      const sandboxId = sandboxOf(ws).id;
+      expect(ws.workspace.takeDriveNotice()).toBe(driveLinkBlockedMessage(c.name));
+      // Told once per turn.
+      expect(text(await call("read", { path: `${c.name}/notes.md` }))).toContain("written while the link was missing");
+      expect(ws.workspace.takeDriveNotice()).toBeUndefined();
+
+      ws.workspace.startTurn();
+      const second = await ws.bash("echo second");
+      expect(second.output).toContain("second");
+      expect(ws.workspace.takeDriveNotice()).toBe(driveLinkBlockedMessage(c.name));
+
+      expect(ws.daytona.creates).toBe(1);
+      expect(sandboxOf(ws).id).toBe(sandboxId);
+      expect(ws.workspace.sandbox.stats.retired).toBe(0);
+      expect(lstatSync(folder).isDirectory()).toBe(true);
+      expect(readdirSync(folder)).toEqual(["notes.md"]);
+      expect(readFileSync(join(folder, "notes.md"), "utf-8")).toBe("written while the link was missing\n");
+      expect(ws.logs.filter((l) => l.includes(`${c.name} link failed`)).length).toBe(1);
+      await ws.workspace.sandbox.delete();
+    });
+  }
+
+  it("links the drive at the next turn once the user moved the folder away, and stops telling the agent", async () => {
+    const ws = createTestWorkspace();
+    const folder = join(ws.cwd, "agent-files");
+    rmSync(folder, { force: true });
+    mkdirSync(folder);
+    await ws.bash("true");
+    expect(ws.workspace.takeDriveNotice()).toBe(driveLinkBlockedMessage("agent-files"));
+    rmSync(folder, { recursive: true });
+    ws.workspace.startTurn();
+    await ws.bash("true");
+    expect(lstatSync(folder).isSymbolicLink()).toBe(true);
+    expect(ws.workspace.takeDriveNotice()).toBeUndefined();
     expect(ws.daytona.creates).toBe(1);
     await ws.workspace.sandbox.delete();
   });
@@ -460,15 +576,20 @@ describe("Codex round 7: a change's outcome is never assumed", () => {
     const target = join(ws.cwd, "big.bin");
     writeFileSync(target, Buffer.alloc(200 * 1024, 1));
     const local = sandboxOf(ws);
+    let streaming!: () => void;
+    const downloading = new Promise<void>((resolve) => (streaming = resolve));
     local.download = async () => {
-      const stalled = new Readable({ read() {} });
+      // Signal once the reader pulls from the stream, so the abort lands on an active download.
+      const stalled = new Readable({ read: () => streaming() });
       stalled.push(Buffer.alloc(1000, 1));
       return stalled;
     };
     const stop = new AbortController();
-    setTimeout(() => stop.abort(), 200);
+    const reading = sandboxReadFile(local, ws.inSandbox(target), 1024 * 1024, stop.signal);
+    await downloading; // the download has started and stalls
     const t0 = Date.now();
-    await expect(sandboxReadFile(local, ws.inSandbox(target), 1024 * 1024, stop.signal)).rejects.toThrow(/abort/i);
+    stop.abort();
+    await expect(reading).rejects.toThrow(/abort/i);
     expect(Date.now() - t0).toBeLessThan(2_000);
     await ws.workspace.sandbox.delete();
   });

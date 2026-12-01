@@ -2742,6 +2742,12 @@ const sidebar: SidebarsConfig = {
         },
         {
           type: "doc",
+          id: "reference/api/ingest-teams-event",
+          label: "Ingest Teams Event",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
           id: "reference/api/ingest-bridge-event",
           label: "Ingest Bridge Event",
           className: "api-method post",
@@ -3286,6 +3292,12 @@ const sidebar: SidebarsConfig = {
         },
         {
           type: "doc",
+          id: "reference/api/query-session-feedback",
+          label: "Query Session Feedback",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
           id: "reference/api/query-sessions",
           label: "Query Sessions",
           className: "api-method post",
@@ -3404,6 +3416,12 @@ const sidebar: SidebarsConfig = {
           type: "doc",
           id: "reference/api/query-mounts",
           label: "Query Mounts",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "reference/api/sign-mount-credentials-by-slug",
+          label: "Sign Mount Credentials By Slug",
           className: "api-method post",
         },
         {
@@ -4122,6 +4140,30 @@ const sidebar: SidebarsConfig = {
     },
     {
       type: "category",
+      label: "Approval Choices",
+      items: [
+        {
+          type: "doc",
+          id: "reference/api/create-approval-choice",
+          label: "Create Approval Choice",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "reference/api/query-approval-choices",
+          label: "Query Approval Choices",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "reference/api/delete-approval-choice",
+          label: "Delete Approval Choice",
+          className: "api-method delete",
+        },
+      ],
+    },
+    {
+      type: "category",
       label: "Gateway",
       items: [
         {
@@ -4266,6 +4308,48 @@ const sidebar: SidebarsConfig = {
     },
     {
       type: "category",
+      label: "Instance",
+      items: [
+        {
+          type: "doc",
+          id: "reference/api/fetch-instance-telemetry",
+          label: "Fetch Instance Telemetry",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
+          id: "reference/api/fetch-instance-license",
+          label: "Fetch Instance License",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
+          id: "reference/api/activate-instance-license",
+          label: "Activate Instance License",
+          className: "api-method put",
+        },
+        {
+          type: "doc",
+          id: "reference/api/fetch-license-usage",
+          label: "Fetch License Usage",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
+          id: "reference/api/create-instance-registration",
+          label: "Create Instance Registration",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "reference/api/dismiss-instance-registration-offer",
+          label: "Dismiss Instance Registration Offer",
+          className: "api-method post",
+        },
+      ],
+    },
+    {
+      type: "category",
       label: "Sharing",
       items: [
         {
@@ -4327,6 +4411,18 @@ const sidebar: SidebarsConfig = {
           id: "reference/api/query-sharing-members",
           label: "Query Sharing Members",
           className: "api-method post",
+        },
+      ],
+    },
+    {
+      type: "category",
+      label: "Releases",
+      items: [
+        {
+          type: "doc",
+          id: "reference/api/fetch-instance-releases",
+          label: "Fetch Instance Releases",
+          className: "api-method get",
         },
       ],
     },

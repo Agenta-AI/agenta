@@ -15,9 +15,8 @@ const CreateEvaluatorFlow = dynamic(
 )
 
 /**
- * The app playground's evaluator picker. In beta developer mode it also offers "Create new
- * evaluator": the template picker, then the editable drawer without a test pane (the playground
- * keeps its state), and the new evaluator runs after the app, as a picked one does.
+ * "Create new evaluator" (beta developer mode) opens the drawer without a test pane, so the
+ * playground keeps its state.
  */
 export const PlaygroundEvaluatorPicker = () => {
     const store = useStore()

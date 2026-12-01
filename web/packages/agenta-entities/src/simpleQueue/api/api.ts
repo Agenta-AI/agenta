@@ -7,8 +7,10 @@
  * Base endpoint: `/simple/queues/`
  */
 
+import {getEvaluationsClient} from "@agenta/sdk/resources"
 import {getAgentaApiUrl, axios} from "@agenta/shared/api"
 
+import {evaluationQueueResponseSchema} from "../../evaluationQueue/core/schema"
 import {safeParseWithLogging} from "../../shared"
 import {
     simpleQueueResponseSchema,
@@ -50,7 +52,7 @@ export interface CreateSimpleQueuePayload {
             batch_offset?: number | null
         } | null
     } | null
-    tags?: string[] | null
+    tags?: Record<string, unknown> | null
     meta?: Record<string, unknown> | null
 }
 
@@ -149,6 +151,67 @@ export async function fetchSimpleQueue({
         "[fetchSimpleQueue]",
     )
     return validated?.queue ?? null
+}
+
+/**
+ * The id of a run's active default queue, or null when it has none (none was made, or it was
+ * archived). The simple queue of a run is its default queue, so the id opens `/annotations/<id>`.
+ *
+ * Endpoint: `GET /evaluations/runs/{run_id}/queues/default`
+ */
+export async function fetchRunDefaultQueue(
+    projectId: string,
+    runId: string,
+): Promise<string | null> {
+    if (!projectId || !runId) return null
+
+    const data = await getEvaluationsClient().fetchDefaultQueue(
+        {run_id: runId},
+        {queryParams: {project_id: projectId}},
+    )
+
+    const validated = safeParseWithLogging(
+        evaluationQueueResponseSchema,
+        data,
+        "[fetchRunDefaultQueue]",
+    )
+    return validated?.queue?.id ?? null
+}
+
+// ============================================================================
+// EDIT
+// ============================================================================
+
+/** The queue fields a user can change after create. */
+export interface EditSimpleQueuePayload {
+    name: string
+    description: string
+}
+
+/**
+ * Save a queue's name and description.
+ *
+ * Endpoint: `PATCH /evaluations/queues/{queue_id}`. `/simple/queues` has no
+ * edit route; a simple queue is an evaluation queue with the same id, and it
+ * reads its name and description from that queue. The API leaves out the
+ * fields this body does not send, so the queue's data and flags stay as they
+ * are.
+ *
+ * @returns true when the server saved the queue.
+ */
+export async function editSimpleQueue(
+    projectId: string,
+    queueId: string,
+    {name, description}: EditSimpleQueuePayload,
+): Promise<boolean> {
+    if (!projectId || !queueId) return false
+
+    const response = await axios.patch(
+        `${getAgentaApiUrl()}/evaluations/queues/${queueId}`,
+        {queue: {id: queueId, name, description}},
+        {params: {project_id: projectId}},
+    )
+    return response.data?.count === 1
 }
 
 // ============================================================================

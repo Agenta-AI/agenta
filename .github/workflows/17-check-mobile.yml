@@ -15,11 +15,10 @@ on:
       - 'web/pnpm-lock.yaml'
       - 'web/pnpm-workspace.yaml'
       - 'web/turbo.json'
-      - 'web/patches/**'
       - '.github/workflows/17-check-mobile.yml'
   # Dispatch builds an ad-hoc image (a preview, a one-off test). It is NOT the release
   # path: `43 - Release to GHCR` in agenta_cloud publishes agenta-web-mobile:vX.Y.Z and
-  # moves :latest, the same as it does for api, web, services and runner. There is
+  # moves :latest, the same as it does for api, services and runner. There is
   # deliberately no `latest` option here — self-hosters pull :latest by default, so a
   # manual build must not be able to take that tag away from the released version.
   workflow_dispatch:
@@ -64,7 +63,7 @@ jobs:
       - name: Install dependencies
         run: cd web && pnpm install --frozen-lockfile
 
-      - name: Typecheck @agenta/mobile
+      - name: Typecheck @agenta/mobile (tsgo)
         run: cd web && pnpm turbo run types:check --filter=@agenta/mobile --filter=@agenta/chat
 
   prepare:
@@ -222,8 +221,8 @@ jobs:
           }
           expect_status /m 200
           expect_status /m/__env.js 200
-          # basePath /m owns the prefix, so the bare root belongs to nothing.
-          expect_status / 404
+          # Root URLs are old desktop links: next.config.ts redirects them into /m.
+          expect_status / 307
           docker rm -f mobile-smoke
 
       - name: Check first-load JavaScript budget (/m must not get heavier)

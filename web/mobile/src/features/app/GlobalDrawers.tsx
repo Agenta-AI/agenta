@@ -1,4 +1,7 @@
+import {useState} from "react"
+
 import {MediaViewerHost} from "@agenta/entity-ui/drive"
+import {loadWithText} from "@agenta/i18n"
 import {isDrawerOpenAtom, traceDrawerAtom} from "@agenta/observability/traceDrawer"
 import {TraceDrawer} from "@agenta/observability-ui/traceDrawer"
 import {useMediaQuery} from "@agenta/ui/hooks"
@@ -8,7 +11,7 @@ import {useRouter} from "next/router"
 
 import {useDeveloperViewEnabled} from "@/features/developer/developerViewAccess"
 import {FeatureGuideDialog} from "@/features/education/FeatureGuideDialog"
-import {WhatsNewDialog} from "@/features/education/WhatsNewDialog"
+import {whatsNewAtom} from "@/features/education/whatsNewAtom"
 import {bindTraceDrawerSeams} from "@/features/observability/bindTraceDrawerSeams"
 import {registerTraceDrawerSlots} from "@/features/observability/registerTraceDrawerSlots"
 import {useTraceDrawerFromUrl} from "@/features/observability/useTraceDrawerFromUrl"
@@ -26,6 +29,23 @@ const QueueSheetGate = () => {
     return enabled ? <CreateQueueSheetHost /> : null
 }
 
+// The what's-new dialog and its text load on first open, not with the shell.
+const WhatsNewDialog = dynamic(
+    () =>
+        loadWithText(() => import("@/features/education/WhatsNewDialog")).then(
+            (m) => m.WhatsNewDialog,
+        ),
+    {ssr: false},
+)
+
+// Stays mounted after the first open, so the dialog can play its closing animation.
+const WhatsNewGate = () => {
+    const open = useAtomValue(whatsNewAtom) !== null
+    const [opened, setOpened] = useState(false)
+    if (open && !opened) setOpened(true)
+    return open || opened ? <WhatsNewDialog /> : null
+}
+
 // The member query loads with the drawer, not with the shell: no page needs it until a trace opens.
 const TraceDrawerMembers = dynamic(() => import("@/features/observability/TraceDrawerMembers"), {
     ssr: false,
@@ -36,15 +56,9 @@ const TraceDrawerMembers = dynamic(() => import("@/features/observability/TraceD
 registerTraceDrawerSlots()
 
 /**
- * Drawers any screen can open, mounted once for the whole app.
- *
- * The trace drawer is opened by an ATOM (`openTraceDrawerAtom`), so whoever renders it decides
- * where it works. It used to be mounted inside the Observability screen alone, which meant the
- * "View trace" action on a chat turn set the atom and nothing appeared — the drawer simply was not
- * on that page.
- *
- * The router seams move with it: they must be bound wherever the drawer can open, not only where
- * the traces table lives. The slots are registered here for the same reason.
+ * Drawers any screen can open, mounted once for the whole app. The trace drawer opens by an atom
+ * (`openTraceDrawerAtom`), so it must be mounted wherever that atom can be set. Its router seams
+ * and slots are bound here for the same reason.
  */
 export const GlobalDrawers = () => {
     const router = useRouter()
@@ -68,7 +82,7 @@ export const GlobalDrawers = () => {
             {traceOpen ? <TraceDrawerMembers /> : null}
             {/* These dialogs open by atom, so they mount wherever an entry point can set them. */}
             <FeatureGuideDialog />
-            <WhatsNewDialog />
+            <WhatsNewGate />
             <MediaViewerHost />
             <QueueSheetGate />
         </>

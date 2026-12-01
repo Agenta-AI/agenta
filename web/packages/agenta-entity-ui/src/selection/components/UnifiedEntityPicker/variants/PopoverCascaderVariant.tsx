@@ -16,12 +16,15 @@
 
 import React, {useCallback, useEffect, useMemo, useRef, useState, type CSSProperties} from "react"
 
-import {cn} from "@agenta/ui"
-import {EntityListItem, SearchInput} from "@agenta/ui/components/selection"
+import {useT} from "@agenta/i18n"
+import selectionCatalog from "@agenta/i18n/catalogs/entityUi.selection"
+import {EntityListItem} from "@agenta/ui/components/selection"
+import {SearchInput} from "@agenta/ui/composed"
+import {EmptyState} from "@agenta/ui/composed"
+import {cn} from "@agenta/ui/styles"
 import {
     Button,
     Checkbox,
-    EmptyState,
     Popover,
     PopoverContent,
     PopoverTrigger,
@@ -34,6 +37,7 @@ import {CaretDown, Plus, X} from "@phosphor-icons/react"
 
 import {useEntitySelectionCore} from "../../../hooks/useEntitySelectionCore"
 import {useLevelData} from "../../../hooks/utilities"
+import {labelInSentence, levelLabelText, tSelection} from "../../../text"
 import type {EntitySelectionResult, HierarchyLevel, SelectionPathItem} from "../../../types"
 import {AutoSelectHandler} from "../shared"
 import type {PopoverCascaderVariantProps} from "../types"
@@ -95,6 +99,7 @@ function ChildPanelContent({
     childItemLabelMode?: "full" | "simple"
     showSelectAll?: boolean
 }) {
+    const t = useT(selectionCatalog)
     const {items, query} = useLevelData({
         levelConfig: childLevelConfig,
         parentId,
@@ -148,16 +153,17 @@ function ChildPanelContent({
         <div data-testid={POPOVER_CASCADER_TEST_IDS.childPanel} style={panelStyle}>
             {/* Child panel header */}
             {multiSelect && (
-                <div className="px-3 py-2 border-0 border-b border-solid border-[var(--ag-rgba-051729-06)] bg-[var(--ag-c-05172905)] h-8 flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div className="px-3 py-2 border-0 border-b border-solid border-border-muted bg-muted h-8 flex items-center justify-between gap-2">
+                    {/* One line, so the header keeps the left panel's height. */}
+                    <div className="flex min-w-0 flex-1 items-baseline gap-2">
                         <span
-                            className="block truncate text-[12px] font-medium"
+                            className="block min-w-0 truncate text-meta font-medium"
                             title={parentLabel}
                         >
                             {parentLabel}
                         </span>
                         {multiSelect && (
-                            <span className="text-colorTextSecondary text-[12px]">
+                            <span className="shrink-0 whitespace-nowrap text-muted-foreground text-meta">
                                 {selectedCount} of {filteredItems.length} selected
                             </span>
                         )}
@@ -169,10 +175,10 @@ function ChildPanelContent({
                                 type="button"
                                 variant="link"
                                 size="sm"
-                                className="shrink-0 h-auto p-0 text-[12px]"
+                                className="shrink-0 h-auto p-0 text-meta"
                                 onClick={handleSelectAll}
                             >
-                                Select all
+                                {t("entityUi.selection.selectAll")}
                             </Button>
                         )}
                 </div>
@@ -181,7 +187,11 @@ function ChildPanelContent({
             {/* Child items */}
             <div className="overflow-y-auto py-1 px-1" style={{maxHeight}}>
                 {filteredItems.length === 0 ? (
-                    <EmptyState description="No items" image="simple" className="my-4" />
+                    <EmptyState
+                        description={t("entityUi.selection.noItems")}
+                        image="simple"
+                        className="my-4"
+                    />
                 ) : multiSelect ? (
                     filteredItems.map((item) => {
                         const itemId = childLevelConfig.getId(item)
@@ -197,7 +207,7 @@ function ChildPanelContent({
                                     "flex items-center gap-2 px-2 py-1.5 rounded-md",
                                     isDisabled
                                         ? "opacity-50 cursor-not-allowed"
-                                        : "cursor-pointer hover:bg-[var(--ag-rgba-051729-04)]",
+                                        : "cursor-pointer hover:bg-accent",
                                 )}
                                 onClick={() => {
                                     if (!isDisabled) onSelect(item)
@@ -209,7 +219,7 @@ function ChildPanelContent({
                                     tabIndex={-1}
                                     className="pointer-events-none"
                                 />
-                                <span className="truncate text-sm" title={label}>
+                                <span className="truncate text-label" title={label}>
                                     {labelNode ?? label}
                                 </span>
                             </div>
@@ -265,7 +275,7 @@ function SelectedChildChips({
             {chips.map((chip) => (
                 <span
                     key={chip.id}
-                    className="inline-flex items-center gap-1 rounded bg-[var(--ag-rgba-051729-06)] px-1.5 py-0.5 text-[12px] leading-none"
+                    className="inline-flex items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-meta leading-none"
                 >
                     {chip.label}
                     <X
@@ -393,7 +403,7 @@ export function PopoverCascaderVariant<TSelection = EntitySelectionResult>({
     className,
     disabled = false,
     size = "small",
-    placeholder = "Select...",
+    placeholder,
     icon,
     showDropdownIcon = true,
     placement = "bottomLeft",
@@ -408,7 +418,7 @@ export function PopoverCascaderVariant<TSelection = EntitySelectionResult>({
     selectedParentId,
     selectedChildId,
     disabledChildIds,
-    disabledChildTooltip = "Already connected",
+    disabledChildTooltip,
     openChildOnHover = false,
     // New props
     multiSelect = false,
@@ -429,6 +439,7 @@ export function PopoverCascaderVariant<TSelection = EntitySelectionResult>({
     showChildSelectAll = false,
     onClearAll,
 }: PopoverCascaderVariantProps<TSelection>) {
+    const t = useT(selectionCatalog)
     const {hierarchyLevels, createSelection} = useEntitySelectionCore({
         adapter: adapterProp,
         instanceId,
@@ -437,7 +448,7 @@ export function PopoverCascaderVariant<TSelection = EntitySelectionResult>({
 
     const totalLevels = hierarchyLevels.length
     const rootLevel = hierarchyLevels[0]
-    const rootLabel = rootLevel?.label ?? "Item"
+    const rootLabel = levelLabelText(rootLevel?.label ?? "Item")
 
     // Popover state
     const [open, setOpen] = useState(false)
@@ -503,9 +514,8 @@ export function PopoverCascaderVariant<TSelection = EntitySelectionResult>({
 
         const selectionCount = selectedChildIds?.size ?? (selectedChildId ? 1 : 0)
 
-        if (selectionCount === 0) return "No selections"
-        if (selectionCount === 1) return "1 selected"
-        return `${selectionCount} selected`
+        if (selectionCount === 0) return tSelection("entityUi.selection.noSelections")
+        return tSelection("entityUi.selection.selectedCount", {count: selectionCount})
     }, [selectionSummary, selectedChildIds, selectedChildId])
 
     const resolvedPanelWidth = panelWidth ?? panelMinWidth
@@ -749,18 +759,20 @@ export function PopoverCascaderVariant<TSelection = EntitySelectionResult>({
     const content = (
         <div className="flex flex-col" data-testid={POPOVER_CASCADER_TEST_IDS.content}>
             {/* HEADER ROW: Search + Action Button */}
-            <div className="flex items-center gap-2 p-2 pb-2 border-0 border-b border-solid border-[var(--ag-rgba-051729-06)]">
+            <div className="flex items-center gap-2 p-2 pb-2 border-0 border-b border-solid border-border-muted">
                 <div className="flex-1">
                     <SearchInput
                         value={searchTerm}
-                        onChange={setSearchTerm}
-                        placeholder={`Search ${rootLabel.toLowerCase()}...`}
+                        onValueChange={setSearchTerm}
+                        placeholder={t("entityUi.selection.searchLevel", {
+                            label: labelInSentence(rootLabel),
+                        })}
                     />
                 </div>
                 {onCreateNew && (
                     <Button type="button" onClick={handleCreateNew}>
                         <Plus size={14} />
-                        {createNewLabel ?? `New ${rootLabel}`}
+                        {createNewLabel ?? t("entityUi.selection.newLevel", {label: rootLabel})}
                     </Button>
                 )}
             </div>
@@ -770,15 +782,13 @@ export function PopoverCascaderVariant<TSelection = EntitySelectionResult>({
                 <Tabs
                     value={activeTabKey}
                     onValueChange={setActiveTabKey}
-                    className={cn(
-                        "border-0 border-b border-solid border-[var(--ag-rgba-051729-06)]",
-                    )}
+                    className={cn("border-0 border-b border-solid border-border-muted")}
                 >
                     {/* Tab bar only — the panels below are rendered outside Tabs, so there is
                         no TabsContent. gap-4 = antd tabBarGutter 16. */}
                     <TabsList className="mb-0 gap-4 border-b-0 px-3">
                         {tabs.map((tab) => (
-                            <TabsTrigger key={tab.key} value={tab.key} className="py-2 text-xs">
+                            <TabsTrigger key={tab.key} value={tab.key} className="py-2 text-meta">
                                 {tab.label}
                             </TabsTrigger>
                         ))}
@@ -791,13 +801,13 @@ export function PopoverCascaderVariant<TSelection = EntitySelectionResult>({
                 {/* ROOT PANEL */}
                 <div
                     data-testid={POPOVER_CASCADER_TEST_IDS.rootPanel}
-                    className="flex flex-col border-0 border-r border-solid border-[var(--ag-rgba-051729-06)]"
+                    className="flex flex-col border-0 border-r border-solid border-border-muted"
                     style={panelStyle}
                 >
                     {/* Selection summary */}
                     {selectionSummaryText ? (
-                        <div className="px-3 py-2 border-0 border-b border-solid border-[var(--ag-rgba-051729-06)] bg-[var(--ag-c-05172905)] h-8 flex items-center justify-between">
-                            <span className="text-colorTextSecondary text-[12px]">
+                        <div className="px-3 py-2 border-0 border-b border-solid border-border-muted bg-muted h-8 flex items-center justify-between">
+                            <span className="text-muted-foreground text-meta">
                                 {selectionSummaryText}
                             </span>
                             {onClearAll && (selectedChildIds?.size ?? 0) > 0 && (
@@ -805,10 +815,10 @@ export function PopoverCascaderVariant<TSelection = EntitySelectionResult>({
                                     type="button"
                                     variant="link"
                                     size="sm"
-                                    className="h-auto p-0 text-[12px]"
+                                    className="h-auto p-0 text-meta"
                                     onClick={onClearAll}
                                 >
-                                    Clear all
+                                    {t("entityUi.selection.clearAll")}
                                 </Button>
                             )}
                         </div>
@@ -822,7 +832,7 @@ export function PopoverCascaderVariant<TSelection = EntitySelectionResult>({
                             </div>
                         ) : tabFilteredRootItems.length === 0 ? (
                             <EmptyState
-                                description="No items found"
+                                description={t("entityUi.selection.noItemsFound")}
                                 image="simple"
                                 className="my-4"
                             />
@@ -834,11 +844,11 @@ export function PopoverCascaderVariant<TSelection = EntitySelectionResult>({
                                         <div key={groupKey}>
                                             {showGroupHeaders && (
                                                 <div className="flex items-center gap-2 px-2 pt-2 pb-1">
-                                                    <span className="text-[12px] font-medium text-colorTextDescription">
+                                                    <span className="text-meta font-medium text-muted-foreground">
                                                         {rootLevel.getGroupLabel?.(groupKey) ??
                                                             groupKey}
                                                     </span>
-                                                    <div className="flex-1 h-px bg-[var(--ag-rgba-051729-06)]" />
+                                                    <div className="flex-1 h-px bg-secondary" />
                                                 </div>
                                             )}
                                             {items.map((item) => (
@@ -855,10 +865,10 @@ export function PopoverCascaderVariant<TSelection = EntitySelectionResult>({
                                     <div>
                                         {showGroupHeaders && groupedItems.groups.size > 0 && (
                                             <div className="flex items-center gap-2 px-2 pt-2 pb-1">
-                                                <span className="text-[12px] font-medium text-colorTextDescription">
+                                                <span className="text-meta font-medium text-muted-foreground">
                                                     Other
                                                 </span>
-                                                <div className="flex-1 h-px bg-[var(--ag-rgba-051729-06)]" />
+                                                <div className="flex-1 h-px bg-secondary" />
                                             </div>
                                         )}
                                         {groupedItems.ungrouped.map((item) => (
@@ -901,7 +911,9 @@ export function PopoverCascaderVariant<TSelection = EntitySelectionResult>({
                             maxHeight={maxHeight}
                             panelStyle={childPanelStyle}
                             disabledIds={disabledChildIds}
-                            disabledTooltip={disabledChildTooltip}
+                            disabledTooltip={
+                                disabledChildTooltip ?? t("entityUi.selection.alreadyConnected")
+                            }
                             multiSelect={multiSelect}
                             selectedChildIds={selectedChildIds}
                             childItemLabelMode={childItemLabelMode}
@@ -941,7 +953,7 @@ export function PopoverCascaderVariant<TSelection = EntitySelectionResult>({
                         }
                     >
                         {icon}
-                        {placeholder}
+                        {placeholder ?? t("entityUi.selection.selectPlaceholder")}
                         {showDropdownIcon ? <CaretDown size={10} /> : null}
                     </Button>
                 </PopoverTrigger>
@@ -950,6 +962,8 @@ export function PopoverCascaderVariant<TSelection = EntitySelectionResult>({
                 <PopoverContent
                     side={PLACEMENT_MAP[placement].side}
                     align={PLACEMENT_MAP[placement].align}
+                    // Keep the panel off the window edge; the child column widens it on hover.
+                    collisionPadding={8}
                     className={popupClassName ? `p-0 ${popupClassName}` : "p-0"}
                 >
                     {content}

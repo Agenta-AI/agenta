@@ -24,7 +24,6 @@ import {EndpointsView, type EndpointsViewState} from "./EndpointsView"
 import {useEndpointEnvironments} from "./useEndpointEnvironments"
 import {useEndpointSnippets} from "./useEndpointSnippets"
 
-/** The page column, shared with the other list pages, so the nav entries line up. */
 /**
  * How to call an app and fetch its config, per environment. The app comes from `?app=`: the
  * rail link has no params, so the page offers a picker and writes the choice back to the address.
@@ -103,7 +102,7 @@ export const EndpointsScreen = ({
                         >
                             <div className="flex min-w-0 items-center gap-2">
                                 <NavDrawer workspaceId={workspaceId} projectId={projectId} />
-                                <h1 className="m-0 flex min-w-0 flex-1 items-center gap-2 truncate text-[16px] font-semibold leading-[1.5] text-foreground sm:text-[24px] sm:leading-[1.3333333333333333]">
+                                <h1 className="m-0 flex min-w-0 flex-1 items-center gap-2 truncate text-heading text-foreground">
                                     <PlugsIcon aria-hidden className="shrink-0" />
                                     API endpoint
                                 </h1>

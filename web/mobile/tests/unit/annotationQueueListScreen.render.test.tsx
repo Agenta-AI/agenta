@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The annotation queues screen: which of the four states shows, and who sees "New Queue".
+ * The annotation queues screen: which of the four states shows, and who sees "New queue".
  * The list hook, the table and the page chrome are replaced, so no request is sent.
  */
 import {act} from "react"
@@ -40,7 +40,6 @@ vi.mock("@/features/annotations/useQueueDelete", () => ({
         cancel: vi.fn(),
     }),
 }))
-vi.mock("@/features/annotations/QueueDeleteDialog", () => ({QueueDeleteDialog: () => null}))
 vi.mock("@/features/annotations/CreateQueueSheetHost", () => ({CreateQueueSheetHost: () => null}))
 vi.mock("@/features/annotations/QueueListTable", () => ({
     QueueListTable: ({rows, empty}: {rows: {id: string}[]; empty: React.ReactNode}) =>
@@ -163,9 +162,9 @@ describe("the annotation queues screen", () => {
 
     it("New Queue is hidden without edit rights", async () => {
         await render()
-        expect(buttonLabels()).toContain("New Queue")
+        expect(buttonLabels()).toContain("New queue")
         fixture.canEdit = false
         await render()
-        expect(buttonLabels()).not.toContain("New Queue")
+        expect(buttonLabels()).not.toContain("New queue")
     })
 })

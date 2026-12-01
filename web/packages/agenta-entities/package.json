@@ -9,7 +9,7 @@
     "types": "./src/index.ts",
     "scripts": {
         "build": "pnpm run types:check",
-        "types:check": "tsc --noEmit",
+        "types:check": "tsgo --noEmit",
         "lint": "eslint --config ../eslint.config.mjs src/ --max-warnings 0",
         "lint:fix": "eslint --config ../eslint.config.mjs src/ --max-warnings 0 --fix",
         "test:tsc": "pnpm run types:check && pnpm run lint",
@@ -32,6 +32,7 @@
         "./access": "./src/access/index.ts",
         "./accountChoice": "./src/accountChoice/index.ts",
         "./annotation": "./src/annotation/index.ts",
+        "./approvalChoice": "./src/approvalChoice/index.ts",
         "./annotation/dto": "./src/annotation/dto/index.ts",
         "./drive": "./src/drive/index.ts",
         "./environment": "./src/environment/index.ts",
@@ -71,6 +72,7 @@
         "./workflow/commitDiff": "./src/workflow/commitDiff/index.ts"
     },
     "dependencies": {
+        "@agenta/editor": "workspace:../agenta-editor",
         "@agenta/sdk": "workspace:../agenta-sdk",
         "@agenta/shared": "workspace:../agenta-shared",
         "@agenta/ui": "workspace:../agenta-ui",
@@ -97,6 +99,7 @@
         "@lexical/rich-text": "^0.46.0",
         "@lexical/table": "^0.46.0",
         "@lexical/utils": "^0.46.0",
+        "@tanstack/query-core": "5.100.9",
         "@tanstack/react-virtual": "^3.13.2",
         "@types/js-yaml": "^4.0.9",
         "@types/json-schema": "^7.0.15",

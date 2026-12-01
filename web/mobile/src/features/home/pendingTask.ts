@@ -8,6 +8,8 @@ export interface PendingTask {
     /** The agent to run it with — the session has no turns yet, so nothing else can name it. */
     agentId: string
     text: string
+    /** The text the model reads, when it differs from `text` (the builder chat's context line). */
+    executionText?: string
     parts?: FileUIPart[]
     delivery?: "sending" | "failed"
     /** The refusal's own sentence, when the send was refused with one. */
@@ -28,8 +30,7 @@ export const stashPendingTaskAtom = atom(
     null,
     (get, set, {sessionId, task}: {sessionId: string; task: PendingTask}) => {
         // A session whose first message waits here is one this browser is creating: it has no
-        // row yet, so it must not wait for a sharing state that cannot exist (QA D1, latency
-        // finding 2: a chat started from an agent's page never sent).
+        // row yet, so it must not wait for a sharing state that cannot exist.
         markSessionFresh(sessionId)
         set(pendingTasksAtom, {...get(pendingTasksAtom), [sessionId]: task})
     },

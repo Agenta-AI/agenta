@@ -7,7 +7,7 @@
     "types": "./src/index.ts",
     "scripts": {
         "build": "pnpm run types:check",
-        "types:check": "tsc --noEmit",
+        "types:check": "tsgo --noEmit",
         "lint": "eslint --config ../eslint.config.mjs src/ --max-warnings 0",
         "lint:fix": "eslint --config ../eslint.config.mjs src/ --max-warnings 0 --fix",
         "test": "pnpm run test:unit",
@@ -35,6 +35,7 @@
         "./utils/dateTime": "./src/utils/dateTime/index.ts"
     },
     "dependencies": {
+        "@agenta/i18n": "workspace:../agenta-i18n",
         "@tanstack/query-persist-client-core": "5.100.9",
         "axios": "1.20.0",
         "dayjs": "^1.11.20",

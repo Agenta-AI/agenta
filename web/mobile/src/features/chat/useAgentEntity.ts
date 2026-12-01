@@ -37,10 +37,7 @@ export const retrieveBoundRevision = async (projectId: string, boundId: string) 
 /**
  * The cache key for an agent's latest revision. It sits UNDER `["workflows", "latestRevision"]`
  * on purpose: that is the prefix `invalidateAgentCommittedRevisionCache` clears after every
- * commit — the config pane's auto-save, the agent committing itself, a `workflow-changed` watch
- * event — and a key of this app's own was reached by none of them. A session that was not
- * pinned then resolved through a snapshot taken when the page first asked, so a new tab, or a
- * switch to one without a pin, showed a revision several commits old.
+ * commit, so an unpinned session never resolves a revision several commits old.
  */
 export const agentLatestRevisionQueryKey = (projectId: string, boundId: string | null) =>
     ["workflows", "latestRevision", "mobile", projectId, boundId] as const
@@ -120,6 +117,8 @@ export const useAgentEntity = (
     return {
         agentId: revisionQuery.data?.workflowId ?? boundId,
         entityId: revisionQuery.data?.revisionId ?? null,
+        /** The session names the agent itself. One bound to a variant or revision stays there. */
+        followsAgent: Boolean(boundId) && revisionQuery.data?.workflowId === boundId,
         resolving: awaitingHeader || (Boolean(boundId) && revisionQuery.isPending),
         /** Ask the server for the latest revision now; the cached answer may be 30 s old. */
         refetchLatest: revisionQuery.refetch,

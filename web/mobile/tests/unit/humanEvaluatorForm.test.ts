@@ -9,7 +9,7 @@ import {
     validateHumanEvaluator,
     withFieldType,
     type HumanEvaluatorDraft,
-} from "@/features/evaluators/human/humanEvaluatorForm"
+} from "@/features/evaluators/human/humanEvaluatorDraft"
 
 const draft = (fields: Partial<HumanEvaluatorDraft["fields"][number]>[]): HumanEvaluatorDraft => ({
     name: "Answer quality",

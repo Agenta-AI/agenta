@@ -5,7 +5,12 @@
 import {act} from "react"
 
 import type {AnnotationDto} from "@agenta/entities/annotation/dto"
-import {activeUserIdAtom, projectIdAtom, userAtom} from "@agenta/shared/state"
+import {
+    activeUserIdAtom,
+    navSimplifiedOverrideAtom,
+    projectIdAtom,
+    userAtom,
+} from "@agenta/shared/state"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {getDefaultStore} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
@@ -170,6 +175,8 @@ beforeEach(() => {
     // As `ContextSync` sets it: the profile, and its login `uid` (not the `id`) as active id.
     store.set(userAtom, {id: ALEX, uid: "login-alex", username: "alex", email: "alex@example.com"})
     store.set(activeUserIdAtom, "login-alex")
+    // Developer Mode off: it alone would turn every developer view on.
+    store.set(navSimplifiedOverrideAtom, true)
     host = document.createElement("div")
     document.body.appendChild(host)
     root = createRoot(host)
@@ -206,9 +213,9 @@ describe("trace annotate sheet", () => {
 
     it("Add Evaluator opens Select Evaluators and Annotate returns with the picked evaluator", async () => {
         await mount()
-        expect(body().textContent).toContain("There are no available annotations")
+        expect(body().textContent).toContain("No annotations yet")
 
-        await click(buttonNamed("Add Evaluator"))
+        await click(buttonNamed("Add evaluator"))
         expect(title()).toBe("Select Evaluators")
         expect(buttonNamed("Annotate")?.disabled).toBe(true)
 
@@ -222,7 +229,7 @@ describe("trace annotate sheet", () => {
 
     it("Back returns to Annotate without a change", async () => {
         await mount()
-        await click(buttonNamed("Add Evaluator"))
+        await click(buttonNamed("Add evaluator"))
         await click(buttonNamed("Back"))
         expect(title()).toBe("Annotate")
     })
@@ -262,6 +269,6 @@ describe("trace annotate sheet", () => {
         await click(buttonNamed("Save"))
 
         expect(body().querySelector("[inert]")?.textContent).toContain("friendly")
-        expect(buttonNamed("Add Evaluator")?.disabled).toBe(true)
+        expect(buttonNamed("Add evaluator")?.disabled).toBe(true)
     })
 })

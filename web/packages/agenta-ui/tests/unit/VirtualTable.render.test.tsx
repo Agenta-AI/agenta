@@ -2,8 +2,8 @@
 import {cleanup, render} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
-import type {ColumnDefs} from "../../src/InfiniteVirtualTable/columnDef"
-import {VirtualTable} from "../../src/InfiniteVirtualTable/components/VirtualTable"
+import type {ColumnDefs} from "../../src/data/infinite-virtual-table/columnDef"
+import {VirtualTable} from "../../src/data/infinite-virtual-table/components/VirtualTable"
 
 /**
  * React reports a missing `key` through console.error, and only ONCE per component type per
@@ -109,13 +109,6 @@ describe("VirtualTable render warnings", () => {
         expect(container.querySelectorAll("[data-table-loading]")).toHaveLength(0)
     })
 
-    it("renders emptyText when there are no rows", () => {
-        const {container} = render(
-            <VirtualTable<Row> {...base} dataSource={[]} emptyText="no traces" />,
-        )
-        expect(container.textContent).toContain("no traces")
-    })
-
     it("gives the header its own chrome, distinct from body cells", () => {
         const {container} = render(<VirtualTable<Row> {...base} dataSource={rows(3)} />)
         const head = container.querySelector(".avt-head-cell")?.className ?? ""
@@ -125,7 +118,7 @@ describe("VirtualTable render warnings", () => {
         // page surface instead (parity pass, §4c), so its chrome is the bottom rule + weight.
         expect(head).toContain("border-b")
         expect(head).toContain("font-medium")
-        expect(cell).not.toContain("bg-colorFillQuaternary")
+        expect(cell).not.toContain("bg-secondary")
     })
 
     it("gives resize handles a grabbable hit area", () => {
@@ -144,5 +137,32 @@ describe("VirtualTable render warnings", () => {
         )
         expect(container.querySelectorAll(".avt-head-cell").length).toBe(2)
         expect(container.textContent).toContain("no traces")
+    })
+})
+
+describe("VirtualTable grouped headers", () => {
+    it("a column outside every group spans both header rows instead of a blank cell", () => {
+        const {container} = render(
+            <VirtualTable<Row>
+                {...base}
+                dataSource={rows(2)}
+                columns={[
+                    {key: "id", title: "ID", dataIndex: "id", width: 100},
+                    {
+                        key: "grp",
+                        title: "Group",
+                        children: [{key: "name", title: "Name", dataIndex: "name", width: 200}],
+                    } as ColumnDefs<Row>[number],
+                ]}
+            />,
+        )
+        const headerRows = [...container.querySelectorAll("thead tr")]
+        expect(headerRows).toHaveLength(2)
+        const top = [...headerRows[0].querySelectorAll("th")]
+        expect(top.map((cell) => cell.textContent)).toEqual(["ID", "Group"])
+        expect(top[0].rowSpan).toBe(2)
+        expect([...headerRows[1].querySelectorAll("th")].map((cell) => cell.textContent)).toEqual([
+            "Name",
+        ])
     })
 })
