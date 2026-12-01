@@ -784,6 +784,16 @@ def _row(**over) -> SessionStream:
 _HEADER_PATH = f"/sessions/streams/header?session_id={_SESSION}"
 
 
+def test_put_and_post_session_header_have_distinct_openapi_operations():
+    response = _client(AsyncMock()).get("/openapi.json")
+    assert response.status_code == 200
+    header = response.json()["paths"]["/sessions/streams/header"]
+    assert header["put"]["operationId"] == "set_session_stream_header"
+    assert header["post"]["operationId"] == "post_session_stream_header"
+    for key in ("parameters", "requestBody", "responses"):
+        assert header["put"][key] == header["post"][key]
+
+
 def test_the_route_defaults_to_a_person():
     # An unmarked caller — a script, a service on an older SDK mid-deploy — is read as a
     # person. That protects a name that maybe did not need it, rather than losing one.

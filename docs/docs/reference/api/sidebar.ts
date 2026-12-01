@@ -3130,7 +3130,7 @@ const sidebar: SidebarsConfig = {
         },
         {
           type: "doc",
-          id: "reference/api/set-session-stream-header",
+          id: "reference/api/post-session-stream-header",
           label: "Set Session Stream Header",
           className: "api-method post",
         },
