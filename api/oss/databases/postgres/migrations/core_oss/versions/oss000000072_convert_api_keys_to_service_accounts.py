@@ -10,8 +10,8 @@ For each (project, creator) that has a key with no service account:
   (`MembershipPolicy.PROJECT_ROWS`): an organization row and a project row are both
   needed, and the project row's role counts. A deleted user, a missing row or a NULL
   role is no role.
-- With a role: one service account named "API keys of {name}" ({name}: the creator's
-  username, else their email) with that role (`owner` becomes `admin`), and every key
+- With a role: one service account named "API keys of {email}" (the creator's email,
+  which is unique; the user id when the email is NULL) with that role (`owner` becomes `admin`), and every key
   of the pair, hidden keys included, points to it.
 - With no role, or with no creator: the keys are deleted.
 
@@ -46,7 +46,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 _BATCH = 500
 
-ACCOUNT_NAME = "API keys of {name}"
+ACCOUNT_NAME = "API keys of {email}"
 
 # One row per key with no service account, with its creator's role in the key's project
 # under today's membership rule. The preview script runs this same statement.
@@ -58,7 +58,7 @@ SELECT
   k.created_by_id,
   k.updated_at AS last_used_at,
   u.id IS NOT NULL AS creator_exists,
-  COALESCE(NULLIF(u.username, ''), u.email) AS creator_name,
+  COALESCE(u.email, CAST(u.id AS text)) AS creator_email,
   (
     SELECT pm.role
     FROM project_members pm
@@ -186,7 +186,7 @@ def plan(connection) -> List[ProjectReport]:
             account = NewAccount(
                 project_id=row["project_id"],
                 created_by_id=row["created_by_id"],
-                name=ACCOUNT_NAME.format(name=row["creator_name"]),
+                name=ACCOUNT_NAME.format(email=row["creator_email"]),
                 role=role,
             )
             accounts[pair] = account

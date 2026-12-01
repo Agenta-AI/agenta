@@ -19,5 +19,5 @@
 
 **Left on purpose:**
 - A shared human-id accessor for every caller was rejected. It adds code, the three handlers that read `users` by `user_id` are listed in task 3.4, and new code reads the principal kind.
-- A new name for converted accounts was rejected. The copy stays "API keys of {name}" until the owner picks other copy.
+- A new name for converted accounts was rejected. The copy stays "API keys of ..."; on 2026-12-01 the owner set it to "API keys of {email}".
 - Owner decisions Q1 to Q4 (2026-12-01) were added after the loop: private default with the visibility field kept; `VIEW_SERVICE_ACCOUNTS` for every default role and `EDIT_SERVICE_ACCOUNTS` for owner and admin; deleting a key does not stop work; `VIEW_API_KEYS` and `EDIT_API_KEYS` in every default role. These decision edits after the loop are not reviewed.

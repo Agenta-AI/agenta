@@ -117,10 +117,10 @@ async def fixture_project():
     )
     await execute("DELETE FROM users WHERE id = :u", {"u": users["deleted"]})
 
-    usernames = {
-        row["id"]: row["username"]
+    emails = {
+        row["id"]: row["email"]
         for row in await _rows(
-            "SELECT id, username FROM users WHERE id = ANY(CAST(:ids AS uuid[]))",
+            "SELECT id, email FROM users WHERE id = ANY(CAST(:ids AS uuid[]))",
             {"ids": list(users.values())},
         )
     }
@@ -129,7 +129,7 @@ async def fixture_project():
         "seeded": seeded,
         "project_id": project_id,
         "users": users,
-        "usernames": usernames,
+        "emails": emails,
         "keys": keys,
     }
     await delete_seeded_organization(seeded)
@@ -159,7 +159,7 @@ async def test_conversion_on_the_fixture(fixture_project):
     project_id = fixture_project["project_id"]
     keys = fixture_project["keys"]
     users = fixture_project["users"]
-    usernames = fixture_project["usernames"]
+    emails = fixture_project["emails"]
     events = []
 
     async with rolled_back_connection() as connection:
@@ -199,7 +199,8 @@ async def test_conversion_on_the_fixture(fixture_project):
     # The owner becomes admin; the hidden key joins the same account.
     assert owner_key.role == "admin"
     assert hidden_key.service_account_id == owner_key.service_account_id
-    assert owner_key.name == f"API keys of {usernames[users['owner']]}"
+    assert owner_key.name == f"API keys of {emails[users['owner']]}"
+    assert editor_key.name == f"API keys of {emails[users['editor']]}"
     assert owner_key.created_by_id == users["owner"]
     assert editor_key.role == "editor"
     # The project role counts, not the organization role.

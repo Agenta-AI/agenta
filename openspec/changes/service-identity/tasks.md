@@ -33,7 +33,7 @@ Prerequisites (CONTRACT.md section 14): M2 is live. Nothing else. One release. P
 ## 5. Conversion
 
 - [x] 5.1 `api/scripts/service_accounts_preview.py`: read-only report per project (accounts to create, keys to move, keys to delete with prefix, creator and last use). It uses the same query as revision 2. Run it on a copy of production; the owner reviews it before the release (the run on a production copy is a deploy checklist step, not done in the pull request). (One-time conversion of existing keys; Role of a converted service account)
-- [x] 5.2 Revision 2 in `core_oss`: batched conversion with the same report logged before any delete. Account name "API keys of {name}" (display name, else email). Test on a fixture with an owner, an editor, an organization admin who is `editor` in the project, an organization member with no project membership, a removed member, a deleted user, a key with no creator and a hidden key. (One-time conversion of existing keys; Role of a converted service account)
+- [x] 5.2 Revision 2 in `core_oss`: batched conversion with the same report logged before any delete. Account name "API keys of {email}" (the creator's email; the user id when the email is NULL). Test on a fixture with an owner, an editor, an organization admin who is `editor` in the project, an organization member with no project membership, a removed member, a deleted user, a key with no creator and a hidden key. (One-time conversion of existing keys; Role of a converted service account)
 - [x] 5.3 Deploy checklist line: list schedules and subscriptions paused with `missing_principal` since the deploy started, and resume them. (Service keys act as their account)
 
 ## 6. `/m`
