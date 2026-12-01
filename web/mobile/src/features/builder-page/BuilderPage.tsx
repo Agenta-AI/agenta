@@ -15,15 +15,17 @@ import {useMediaQuery} from "@agenta/ui/hooks"
 import {Button} from "@agenta/ui/ui"
 import {ArrowsInSimple, ArrowsOutSimple, Eye, EyeSlash, SidebarSimple} from "@phosphor-icons/react"
 import type {UIMessage} from "ai"
-import {useAtomValue} from "jotai"
+import {useAtomValue, useStore} from "jotai"
 
 import {PageTitle} from "@/components/PageTitle"
 import {cn} from "@/lib/utils"
 
 import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 import {openMainSidebar, useSelectedSidebar} from "../agent-sidebar/selectedSidebar"
+import {agentEntryHref} from "../agents/agentEntry"
 import {linkedAgentIdOf} from "../builder/builderChatLink"
 import {newBuilderSessionId} from "../builder/newBuilderSession"
+import {openInNewTab, swapToAgent} from "../builder/swapToAgent"
 import {SessionWorkspaceDrawers} from "../chat/SessionWorkspaceDrawers"
 import {ChatLoading} from "../chat/states/ChatStates"
 import {ChatUnreachable} from "../chat/states/ChatUnreachable"
@@ -50,9 +52,16 @@ import {BUILDER_TAB_ID, BUILDER_TAB_PANEL_ID} from "./BuilderTabButton"
 import {BuilderTabContent} from "./BuilderTabContent"
 import {builderTabKey, FILES_TAB, SETTINGS_TAB, type BuilderTab} from "./builderTabs"
 import {BuilderTabStrip} from "./BuilderTabStrip"
+import {
+    NEXT_STEP_PANE_TABS,
+    NextStepsContext,
+    type NextStepsActions,
+    type PaneTabRequest,
+} from "./nextSteps"
 import {PaneAddMenu} from "./PaneAddMenu"
 import type {AgentRef} from "./paneAgent"
 import type {PaneSessionRequest} from "./paneSessionRequest"
+import {PaneSplitMenu, showsPaneSplitMenu} from "./PaneSplitMenu"
 import type {BuilderSettingsSection} from "./SettingsTabRoot"
 import {useBuilderTabs} from "./useBuilderTabs"
 import {useBuilderTestSessions} from "./useBuilderTestSessions"
@@ -286,6 +295,48 @@ export const BuilderPage = ({
     }
     const showSessionRef = useRef(showSession)
     showSessionRef.current = showSession
+    // A pane tab of an agent ("Connect a channel", "Share access", "Connect an app").
+    const [tabRequest, setTabRequest] = useState<PaneTabRequest | null>(null)
+    const showPaneTab = async (agent: AgentRef, paneTab: PaneTabRequest["tab"]) => {
+        if (!(await openTab({kind: "agent", id: agent.id, name: agent.name}))) return
+        setTabRequest({agentId: agent.id, tab: paneTab})
+        if (phone) setPhonePane(true)
+        else setLayout({hidden: false})
+    }
+    // "Swap with the chat": the agent's new session in this tab, the Builder panel on this chat.
+    const store = useStore()
+    const swapTo = (agentId: string) => {
+        if (!userId) return
+        void swapToAgent({
+            store,
+            userId,
+            workspaceId,
+            projectId,
+            agentId,
+            chatId: sessionId,
+            confirm: leaveActiveTab,
+        })
+    }
+    const openAgentInNewTab = (agentId: string) =>
+        openInNewTab(agentEntryHref(`/w/${workspaceId}/p/${projectId}`, agentId))
+    // The rows of a next steps block (design D7), one stable value for the chat.
+    const nextSteps: NextStepsActions = {
+        testIt: (agent) => void showSession(agent, {session: null, focus: true, follow: false}),
+        openAgent: (agent) => swapTo(agent.id),
+        openAgentInNewTab: (agent) => openAgentInNewTab(agent.id),
+        openStep: (agent, kind) => void showPaneTab(agent, NEXT_STEP_PANE_TABS[kind]),
+    }
+    const nextStepsRef = useRef(nextSteps)
+    nextStepsRef.current = nextSteps
+    const nextStepsActions = useMemo<NextStepsActions>(
+        () => ({
+            testIt: (agent) => nextStepsRef.current.testIt(agent),
+            openAgent: (agent) => nextStepsRef.current.openAgent(agent),
+            openAgentInNewTab: (agent) => nextStepsRef.current.openAgentInNewTab(agent),
+            openStep: (agent, kind) => nextStepsRef.current.openStep(agent, kind),
+        }),
+        [],
+    )
     const testSessionCards = useMemo<TestSessionCards>(
         () => ({
             byCallId: testSessions.byCallId,
@@ -367,7 +418,9 @@ export const BuilderPage = ({
             </header>
             <div className="min-h-0 flex-1">
                 <TestSessionCardsContext.Provider value={testSessionCards}>
-                    {chat}
+                    <NextStepsContext.Provider value={nextStepsActions}>
+                        {chat}
+                    </NextStepsContext.Provider>
                 </TestSessionCardsContext.Provider>
             </div>
         </section>
@@ -443,6 +496,13 @@ export const BuilderPage = ({
                                 {layout.fullScreen ? <ArrowsInSimple /> : <ArrowsOutSimple />}
                             </Button>
                         </SimpleTooltip>
+                        {showsPaneSplitMenu(activeTab) ? (
+                            <PaneSplitMenu
+                                agentName={activeAgentName || t("builder.page.kindAgent")}
+                                onSwap={() => swapTo(activeTab.id)}
+                                onOpenInNewTab={() => openAgentInNewTab(activeTab.id)}
+                            />
+                        ) : null}
                     </>
                 )}
                 <SimpleTooltip title={t("builder.page.hideOpenItems")}>
@@ -494,6 +554,8 @@ export const BuilderPage = ({
                         following={layout.following}
                         sessionRequest={sessionRequest}
                         onSessionRequestDone={() => setSessionRequest(null)}
+                        tabRequest={tabRequest}
+                        onTabRequestDone={() => setTabRequest(null)}
                     />
                 </div>
             )}

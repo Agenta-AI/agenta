@@ -47,6 +47,7 @@ import {useAtomValue, useSetAtom} from "jotai"
 
 import {cn} from "@/lib/utils"
 
+import {NextStepsBlock} from "../builder-page/NextStepsBlock"
 import {TurnTestSessionCards} from "../builder-page/TurnTestSessionCards"
 
 import {AnswerReveal} from "./AnswerReveal"
@@ -362,6 +363,8 @@ const TurnRowInner = ({
                 <McpServerNoticeCard key={`mcp-${item.index}`} notice={item.notice} />
             ))}
             {!live ? <TurnFiles files={writtenFiles} /> : null}
+            {/* A builder chat's next steps, under the report once the turn ends (design D7). */}
+            {!live ? <NextStepsBlock parts={turn.message.parts} /> : null}
             {runFailure ? (
                 <TurnRunFailure failure={runFailure} renderFooter={renderMetaLine} />
             ) : answerless && !traceSummary.isPending ? (

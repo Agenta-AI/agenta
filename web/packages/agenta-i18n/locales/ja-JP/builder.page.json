@@ -111,5 +111,17 @@
     "homeSearchAgents_other": "{{count}} 件のエージェントをすべて検索",
     "homeThisChat": "このチャット",
     "homeFilesLine": "このチャットのファイル",
-    "homeSettingsLine": "モデルプロバイダー"
+    "homeSettingsLine": "モデルプロバイダー",
+    "swapOrOpen": "入れ替えるか新しいタブで開く",
+    "swapWithChat": "チャットと入れ替える",
+    "openAgentInNewTab": "{{agent}} を新しいタブで開く",
+    "nextSteps": "次のステップ",
+    "testIt": "テストする",
+    "testItLine": "このチャットの横で {{agent}} の新しいセッションを開きます",
+    "openAgent": "エージェントを開く",
+    "openAgentLine": "チャットと入れ替えるか、新しいタブで開きます",
+    "openInNewTab": "新しいタブで開く",
+    "stepConnectChannel": "チャネルを接続",
+    "stepShareAccess": "アクセスを共有",
+    "stepConnectApp": "アプリを接続"
 }

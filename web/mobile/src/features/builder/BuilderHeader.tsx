@@ -13,11 +13,23 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {ArrowsInSimple, ArrowsOutSimple, CaretDown, CaretLeft, Plus, X} from "@phosphor-icons/react"
+import {
+    ArrowSquareOut,
+    ArrowsInSimple,
+    ArrowsLeftRight,
+    ArrowsOutSimple,
+    CaretDown,
+    CaretLeft,
+    Plus,
+    X,
+} from "@phosphor-icons/react"
 import Link from "next/link"
+import Router from "next/router"
 
 import {cn} from "@/lib/utils"
 
+import {SplitCaretMenu} from "./SplitCaretMenu"
+import {openInNewTab} from "./swapToAgent"
 import type {BuilderChatRow} from "./useBuilderChatList"
 import {useChatAgeLabel} from "./useChatAgeLabel"
 
@@ -197,6 +209,28 @@ export const BuilderHeader = ({
                         </Link>
                     </Button>
                 </SimpleTooltip>
+            ) : null}
+            {/* Beside the icon on every Builder panel (design D10): the builder page in place or
+                in a new tab, on this chat. */}
+            {openInBuilderHref ? (
+                <SplitCaretMenu
+                    label={t("builder.panel.swapOrOpen")}
+                    testId="builder-panel-split-menu"
+                    items={[
+                        {
+                            key: "swap",
+                            icon: <ArrowsLeftRight aria-hidden />,
+                            label: t("builder.panel.swapWithChat"),
+                            onSelect: () => void Router.push(openInBuilderHref),
+                        },
+                        {
+                            key: "new-tab",
+                            icon: <ArrowSquareOut aria-hidden />,
+                            label: t("builder.panel.openBuilderInNewTab"),
+                            onSelect: () => openInNewTab(openInBuilderHref),
+                        },
+                    ]}
+                />
             ) : null}
             {iconButton(t("builder.panel.close"), <X aria-hidden />, onClose)}
         </div>
