@@ -11,7 +11,7 @@ agenta:
   servicesUrl: "http://localhost/services"
   apiUrl: "http://localhost/api"
   # The runner calls the LLM gateway at the in-cluster API address for a run
-  # on the local sandbox. Unset, the runner gets http://<release>-api:8000.
+  # on the local sandbox. Unset, the runner gets http://<fullname>-api:8000.
   # A Daytona sandbox calls apiUrl instead, so a localhost apiUrl works only
   # with the local sandbox: set a public https address to use Daytona.
   # apiInternalUrl:

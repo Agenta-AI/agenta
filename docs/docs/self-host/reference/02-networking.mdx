@@ -237,7 +237,7 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
 
 The answer is `200`.
 
-**Helm.** The runner calls `agenta.apiInternalUrl`. When it is unset, the chart sets `http://<release>-api:8000`. With `apiUrl: http://localhost/api`, only the local sandbox works. Test it from the runner pod (release `agenta`, namespace `agenta`):
+**Helm.** The runner calls `agenta.apiInternalUrl`. When it is unset, the chart sets `http://<fullname>-api:8000` (`http://agenta-api:8000` for release `agenta`). Test it from the runner pod (release `agenta`, namespace `agenta`):
 
 ```bash
 kubectl -n agenta exec deploy/agenta-runner -- \
@@ -254,11 +254,11 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://agenta.example.com/api/health
 
 The answer is `200`. When the runner starts a Daytona sandbox, it checks from inside the sandbox that the address answers within 10 seconds.
 
-Plain HTTP works only to the deployment's own `AGENTA_API_URL`. Plain HTTP to any other host fails with `gateway_insecure_endpoint`.
+Plain HTTP works only to a loopback address or to the deployment's own `AGENTA_API_URL`. Plain HTTP to any other host fails with `gateway_insecure_endpoint`.
 
 ### 2. The API reaches the model provider
 
-The API container calls the provider, for example `api.openai.com` or `api.anthropic.com`. Give it outbound DNS and HTTPS access to every provider your projects use.
+The API container calls the provider, for example `api.openai.com` or `api.anthropic.com`. The sandbox never calls the provider. Give the API container outbound DNS and HTTPS access to every provider your projects use.
 
 **Docker Compose.** Test it from the API container:
 
@@ -275,7 +275,7 @@ kubectl -n agenta exec deploy/agenta-api -- \
   curl -sS -o /dev/null -w '%{http_code}\n' https://api.openai.com/v1/models
 ```
 
-**Daytona.** The same as for Compose or Helm. The sandbox does not call the provider.
+**Daytona.** No change: test the API container as for Compose or Helm.
 
 An HTTP status such as `401` means the provider is reachable. `000`, or an error such as `Could not resolve host`, means it is not.
 
@@ -293,7 +293,7 @@ grep -A16 'location ~ ^/api/gateways/' hosting/docker-compose/oss/nginx/nginx.co
 
 The answer is `proxy_read_timeout 1820s;`.
 
-**Helm.** A run on the local sandbox calls the API inside the cluster and does not pass the ingress. A Daytona run passes the ingress. Traefik, the chart's default ingress class, sets no response timeout. ingress-nginx cuts a response after 60 seconds by default. See [Long model calls through an ingress](/self-host/guides/deploy-to-kubernetes#long-model-calls-through-an-ingress). Check the annotations of the Ingress:
+**Helm.** A Daytona run passes the ingress. A run on the local sandbox does not. See [Long model calls through an ingress](/self-host/guides/deploy-to-kubernetes#long-model-calls-through-an-ingress). Check the annotations of the Ingress:
 
 ```bash
 kubectl -n agenta get ingress agenta -o jsonpath='{.metadata.annotations}'
@@ -348,7 +348,7 @@ nslookup agenta.mydomain.com 1.1.1.1
 
 ### Agent run errors
 
-Each row starts with the text a failed agent run shows.
+Each row starts with the text a failed agent run shows, or with the symptom when no text shows.
 
 | Error text | Cause | Fix |
 |---|---|---|

@@ -11,7 +11,8 @@ sets it up on an existing deployment. For what the sandbox isolates, see
 [Sandbox isolation and security](/self-host/agent-execution/sandbox-isolation-and-security).
 
 Every variable on this page is set on the `runner` service. Defaults and validation rules are in
-the [runner reference](/self-host/configuration#agent-runner).
+the [runner reference](/self-host/configuration#agent-runner). `AGENTA_API_URL` (step 5) is the
+exception: set it in the env file that every container loads.
 
 ## Before you start
 
@@ -235,8 +236,8 @@ To verify, call the address from a machine outside your network:
 curl -sS -o /dev/null -w '%{http_code}\n' https://agenta.example.com/api/health
 ```
 
-The answer is `200`. When the runner starts a sandbox, it runs the same check from inside the
-sandbox, with a 10 second limit, before the agent starts.
+The answer is `200`. When the runner starts a sandbox, it calls the gateway address from inside
+the sandbox. If no answer comes within 10 seconds, the run stops before the agent starts.
 
 A proxy in front of the API must not cut a long model call. See
 [Network requirements for agent runs](/self-host/infrastructure/networking#network-requirements-for-agent-runs).
