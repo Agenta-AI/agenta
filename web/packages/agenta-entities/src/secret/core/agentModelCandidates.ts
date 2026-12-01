@@ -283,12 +283,11 @@ export const isAgentDeploymentProviderKind = (kind: string | null | undefined): 
 
 /**
  * A Claude inference profile id on Bedrock (`us.anthropic.claude-…`, `us-gov.anthropic.claude-…`,
- * `global.anthropic.claude-…`),
- * also inside a connection's model key. These are the Bedrock ids the LLM gateway serves agents;
+ * `global.anthropic.claude-…`). These are the Bedrock ids the LLM gateway serves agents;
  * a bare foundation id is refused on demand for most Claude models.
  */
 export const isBedrockClaudeProfile = (modelId: string): boolean =>
-    /(^|\/)[a-z-]+\.anthropic\.claude/.test(modelId)
+    /^[a-z-]+\.anthropic\.claude/.test(modelId)
 
 export const agentFamilyFromModelId = (
     modelId: string | null | undefined,
@@ -447,7 +446,8 @@ const connectionCandidates = ({
             for (const id of ids) {
                 // The LLM gateway serves agents only Claude inference profiles on Bedrock; the
                 // list also holds the models a classic prompt calls.
-                if (bedrock && !isBedrockClaudeProfile(id)) continue
+                if (bedrock && !isBedrockClaudeProfile(withoutConnectionNamespace(id, connection)))
+                    continue
                 // With no saved policy, the declared protocol decides; an undeclared (legacy)
                 // record falls back to admitting each model on the family its own id names
                 // (#6692). A policy is the user's own statement and skips the check: the vendor a

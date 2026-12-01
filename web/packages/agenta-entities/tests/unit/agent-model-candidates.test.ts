@@ -273,6 +273,40 @@ describe("a Bedrock connection", () => {
     })
 })
 
+describe("a Bedrock connection named like a Claude profile", () => {
+    it("judges the model id, not the connection name in its key", () => {
+        const named: ProviderConnection = {
+            id: "b2",
+            slug: "us.anthropic.claude-team",
+            name: "us.anthropic.claude-team",
+            kind: "bedrock",
+            title: "AWS Bedrock",
+            secretKind: "custom_provider" as never,
+            hasStoredCredential: true,
+            source: {
+                name: "us.anthropic.claude-team",
+                provider: "bedrock",
+                modelKeys: ["us.anthropic.claude-team/bedrock/meta.llama3-70b-instruct-v1:0"],
+            } as never,
+        }
+
+        expect(
+            buildAgentModelCandidates({
+                connections: [named],
+                capabilities: {
+                    claude: {
+                        providers: ["anthropic"],
+                        deployments: ["bedrock"],
+                        model_selection: "alias",
+                    },
+                },
+                harnessIds: ["claude"],
+                showSubscriptions: false,
+            }),
+        ).toEqual([])
+    })
+})
+
 describe("selectableAgentHarnesses", () => {
     it("hides the mock test harness and the removed pi_agenta from every picker", () => {
         expect(
