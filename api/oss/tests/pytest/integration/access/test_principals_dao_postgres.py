@@ -304,3 +304,58 @@ async def test_list_scope_principals_reads_projects_keys_and_bindings(
 
     empty = await dao.list_scope_principals(project_ids=[uuid4()])
     assert (empty.project_ids, empty.api_key_ids, empty.binding_ids) == ([], [], [])
+
+
+async def _service_account(*, project_id: UUID, role: str, deleted=False) -> UUID:
+    account_id = uuid4()
+    await execute(
+        "INSERT INTO service_accounts (project_id, id, name, role, deleted_at) "
+        "VALUES (:p, :id, 'ci', :role, :deleted)",
+        {
+            "p": project_id,
+            "id": account_id,
+            "role": role,
+            "deleted": datetime.now(timezone.utc) if deleted else None,
+        },
+    )
+    return account_id
+
+
+async def test_service_account_and_its_key_references(seeded, fake_cache):
+    dao = PrincipalsDAO(engine=get_transactions_engine())
+    project_id = seeded.project_ids[0]
+    creator = seeded.user_ids["editor"]
+    live = await _service_account(project_id=project_id, role="viewer")
+    gone = await _service_account(project_id=project_id, role="viewer", deleted=True)
+    key = await _api_key(project_id=project_id, created_by_id=creator)
+    await execute(
+        "UPDATE api_keys SET service_account_id = :s WHERE id = :k",
+        {"s": live, "k": key},
+    )
+
+    account = await dao.fetch_principal(
+        principal=_ref(PrincipalKind.SERVICE_ACCOUNT, live)
+    )
+    assert (
+        account.is_active,
+        account.role,
+        account.project_id,
+        account.acting_user_id,
+        account.organization_id,
+    ) == (True, "viewer", project_id, live, seeded.organization_id)
+
+    deleted = await dao.fetch_principal(
+        principal=_ref(PrincipalKind.SERVICE_ACCOUNT, gone)
+    )
+    assert deleted.is_active is False
+
+    # A stored `(api_key, K)` reference to a service key acts as its account.
+    reference = await dao.fetch_principal(principal=_ref(PrincipalKind.API_KEY, key))
+    assert (reference.is_active, reference.role, reference.acting_user_id) == (
+        True,
+        "viewer",
+        live,
+    )
+
+    scope = await dao.list_scope_principals(project_ids=[project_id])
+    assert {live, gone} <= set(scope.service_account_ids)

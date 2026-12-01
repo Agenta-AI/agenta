@@ -68,5 +68,5 @@ def refuse_service_account(request: Request) -> None:
     management) refuse a service key with 403."""
 
     principal = getattr(request.state, "principal", None)
-    if principal is None or principal.kind == PrincipalKind.SERVICE_ACCOUNT:
+    if principal is not None and principal.kind == PrincipalKind.SERVICE_ACCOUNT:
         raise FORBIDDEN_EXCEPTION
