@@ -17,6 +17,8 @@ export interface PendingTask {
     delivery?: "sending" | "failed"
     /** The refusal's own sentence, when the send was refused with one. */
     failureReason?: string
+    /** Not sent because the model checks did not answer in time; it goes out once they do. */
+    waitedOut?: boolean
 }
 
 /**
@@ -52,7 +54,10 @@ export const failPendingTaskAtom = atom(null, (get, set, sessionId: string) => {
     const tasks = get(pendingTasksAtom)
     const task = tasks[sessionId]
     if (task && task.delivery !== "sending") {
-        set(pendingTasksAtom, {...tasks, [sessionId]: {...task, delivery: "failed"}})
+        set(pendingTasksAtom, {
+            ...tasks,
+            [sessionId]: {...task, delivery: "failed", waitedOut: true},
+        })
     }
 })
 
@@ -112,7 +117,9 @@ export const sendPendingTaskAtom = atom(
     ) => {
         const task = get(pendingTasksAtom)[sessionId]
         if (!task || task.delivery === "sending" || (task.delivery === "failed" && !retry)) return
-        const sending: PendingTask = {...task, delivery: "sending"}
+        // A send attempt ends the late-checks wait: a failed send waits for the person's retry.
+        const {waitedOut: _waitedOut, ...unsent} = task
+        const sending: PendingTask = {...unsent, delivery: "sending"}
         set(pendingTasksAtom, {...get(pendingTasksAtom), [sessionId]: sending})
         try {
             await send(sending)
