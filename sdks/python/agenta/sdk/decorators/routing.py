@@ -538,7 +538,7 @@ async def admit_session_input(
     return JSONResponse(status_code=response.status_code, content=body)
 
 
-def _get_request_tracing_context(req: Request) -> TracingContext:
+def get_request_tracing_context(req: Request) -> TracingContext:
     context = TracingContext.get().model_copy(deep=True)
     otel = getattr(req.state, "otel", None) or {}
 
@@ -973,7 +973,7 @@ class route:
                     )
                     if admission_response is not None:
                         return admission_response
-                with tracing_context_manager(_get_request_tracing_context(req)):
+                with tracing_context_manager(get_request_tracing_context(req)):
                     response = await wf.invoke(
                         request=request,
                         secrets=None,
@@ -997,7 +997,7 @@ class route:
             credentials = req.state.auth.get("credentials")
 
             try:
-                with tracing_context_manager(_get_request_tracing_context(req)):
+                with tracing_context_manager(get_request_tracing_context(req)):
                     if any(
                         (
                             request.revision,

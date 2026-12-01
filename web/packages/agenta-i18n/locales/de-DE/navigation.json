@@ -2,6 +2,8 @@
     "chrome.closeNavigation": "Seitenleiste schließen",
     "chrome.collapseGroup": "{{title}} einklappen",
     "chrome.collapseSidebar": "Seitenleiste einklappen",
+    "chrome.developerModeRequired": "Diese Seite gehört zum Entwicklermodus",
+    "chrome.developerModeRequiredDescription": "Aktivieren Sie den Entwicklermodus, um sie zu öffnen. Unter Einstellungen > Präferenzen können Sie ihn wieder deaktivieren.",
     "chrome.expandGroup": "{{title}} ausklappen",
     "chrome.expandSidebar": "Seitenleiste ausklappen",
     "chrome.itemFallback": "Eintrag",
@@ -109,5 +111,6 @@
     "chrome.backFrom": "Zurück aus {{label}}",
     "items.noSessionsYet": "Noch keine Sitzungen",
     "items.noPromptsYet": "Noch keine Prompts. Erstelle einen unter Prompts.",
-    "chrome.sidebarError": "Die Seitenleiste konnte nicht geladen werden. Lade die Seite neu."
+    "chrome.sidebarError": "Die Seitenleiste konnte nicht geladen werden. Lade die Seite neu.",
+    "chrome.turnOnDeveloperMode": "Entwicklermodus aktivieren"
 }

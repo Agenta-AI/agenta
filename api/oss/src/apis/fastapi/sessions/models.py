@@ -35,6 +35,7 @@ from oss.src.core.sessions.turns.dtos import (
 from oss.src.core.sessions.types import SessionReference
 from oss.src.core.sessions.inputs.dtos import PendingInputUpdate, PendingInput
 from oss.src.core.shared.dtos import OTelSpanId, Windowing, RunUsage
+from oss.src.core.tracing.dtos import SessionFeedbackAnnotation
 from oss.src.dbs.postgres.sessions.streams.dao import MAX_SESSION_QUERY_LIMIT
 
 
@@ -489,6 +490,20 @@ class SessionTurnResponse(BaseModel):
 class SessionTurnsResponse(BaseModel):
     count: int = 0
     turns: List[SessionTurn] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Feedback request/response models
+# ---------------------------------------------------------------------------
+
+
+class SessionFeedbackQueryRequest(BaseModel):
+    session_id: str
+
+
+class SessionFeedbackResponse(BaseModel):
+    count: int = 0
+    annotations: List[SessionFeedbackAnnotation] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------

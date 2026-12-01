@@ -10,7 +10,7 @@
     "types": "./src/index.ts",
     "scripts": {
         "build": "pnpm run types:check",
-        "types:check": "tsc --noEmit",
+        "types:check": "tsgo --noEmit",
         "lint": "eslint --config ../eslint.config.mjs src/ --max-warnings 0",
         "lint:fix": "eslint --config ../eslint.config.mjs src/ --max-warnings 0 --fix",
         "test": "pnpm run test:tsc && pnpm run test:unit",
@@ -53,6 +53,7 @@
         "./surfaces.css": "./src/foundation/styles/surfaces.css",
         "./table": "./src/data/infinite-virtual-table/index.ts",
         "./theme": "./src/foundation/theme/index.ts",
+        "./theme-tokens": "./src/foundation/styles/theme/index.ts",
         "./theme-variables.css": "./src/foundation/styles/theme-variables.css",
         "./type-chip": "./src/data/type-chip/index.ts",
         "./ui": "./src/primitives/index.ts",
@@ -66,6 +67,7 @@
     "peerDependencies": {
         "antd": ">=5.0.0",
         "jotai": ">=2.9.0",
+        "next": ">=14.0.0",
         "react": ">=18.0.0",
         "react-dom": ">=18.0.0",
         "uuid": ">=9.0.0"
@@ -127,6 +129,7 @@
         "ajv": "^8.18.0",
         "jsdom": "^26.1.0",
         "lodash": "^4.17.23",
+        "next": "15.5.28",
         "tsx": "^4.22.4",
         "typescript": "^5.9.3",
         "vitest": "^4.1.11"

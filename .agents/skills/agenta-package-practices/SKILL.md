@@ -13,7 +13,7 @@ state primitives (molecules, bridges, pickers) or package unit tests.
 ## When to use this skill
 
 - Deciding whether new code belongs in `web/mobile` (the app layer) or a package.
-  `web/oss` and `web/ee` are the abandoned desktop app: never add code there.
+  The old desktop app (`web/oss`, `web/ee`) is deleted.
 - Choosing which of the `@agenta/*` packages owns a piece of code, or importing from one.
 - Building with molecules, the loadable bridge, or the EntityPicker.
 - Writing or fixing unit tests inside a package under `web/packages/*/tests/`.
@@ -387,7 +387,7 @@ web/packages/<pkg>/
         └── <feature>.test.ts
 ```
 
-Why tests live in `tests/unit/`, not `src/`: the package build runs `tsc --noEmit` over
+Why tests live in `tests/unit/`, not `src/`: the package build runs `tsgo --noEmit` over
 `src/`. Test files in `src/**/__tests__/**` pull in deps not declared in the package's
 `dependencies`, which CI's stricter resolution fails on even though they resolve locally
 via hoisting. Test runners transpile independently of the package `tsconfig`, so moving

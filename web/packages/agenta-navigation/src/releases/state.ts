@@ -9,11 +9,19 @@ import {
     latestSecurityRelease,
     mergeReleases,
     newerReleases,
+    newerVersions,
     parseNotices,
     updateSize,
 } from "./feed"
 
-import type {InstanceReleases, Notice, Release, UpdateSize, UpgradeMethod} from "./index"
+import type {
+    InstanceReleases,
+    NewerVersion,
+    Notice,
+    Release,
+    UpdateSize,
+    UpgradeMethod,
+} from "./index"
 
 // The API keeps the feed for 12 hours, so asking it at most once an hour is plenty.
 const STALE_TIME_MS = 60 * 60 * 1000
@@ -75,14 +83,22 @@ export const notInstalledReleasesAtom = atom<Release[]>((get) =>
     newerReleases(get(releaseListAtom), get(upgradableVersionAtom)),
 )
 
+/**
+ * Versions newer than the running version (release ids and their patches), newest first, each
+ * with the release whose notes cover it. Empty on cloud.
+ */
+export const notInstalledVersionsAtom = atom<NewerVersion[]>((get) =>
+    newerVersions(get(releaseListAtom), get(upgradableVersionAtom)),
+)
+
 /** The newest security release the instance is below. Null on cloud. */
 export const securityReleaseAtom = atom<Release | null>((get) =>
     latestSecurityRelease(get(releaseListAtom), get(upgradableVersionAtom)),
 )
 
-/** How big the newest missing update is (see `updateSize`). Null on cloud or when up to date. */
+/** How big the newest update that is not installed is (see `updateSize`). Null on cloud or when up to date. */
 export const updateSizeAtom = atom<UpdateSize | null>((get) =>
-    updateSize(get(notInstalledReleasesAtom), get(upgradableVersionAtom)),
+    updateSize(get(notInstalledVersionsAtom), get(upgradableVersionAtom)),
 )
 
 const UPGRADE_METHODS: readonly string[] = ["compose", "helm", "railway"] satisfies UpgradeMethod[]

@@ -10,6 +10,7 @@ import {useAtomValue} from "jotai"
 
 import type {MessageUsageMetrics} from "../assets"
 
+import {TurnFeedback} from "./TurnFeedback"
 import {TurnMetrics} from "./TurnMetrics"
 import {TurnTimestamp} from "./TurnTimestamp"
 
@@ -41,6 +42,7 @@ export const TurnFooter = ({
     onViewTrace,
     metrics,
     onRetry,
+    feedback,
 }: {
     messageId: string
     /** The turn's own trace, for the trace button only: the footer reads no trace. */
@@ -65,6 +67,8 @@ export const TurnFooter = ({
     metrics?: ("latency" | "tokens" | "cost")[]
     /** Send the failed turn again. Omitted hides the button. */
     onRetry?: () => void
+    /** The session turn an answer's thumbs rate. Omitted hides them, as does streaming. */
+    feedback?: {sessionId: string; turnId: string} | null
 }) => {
     const t = useT(chatTurnFooterCatalog)
     const inspectorEnabled = useAtomValue(playgroundInspectorEnabledAtom)
@@ -93,7 +97,8 @@ export const TurnFooter = ({
 
     const showTrace = !!traceId && !!onViewTrace && inspectorEnabled
     const showCopy = !!copyText && !isStreaming
-    const hasActions = showCopy || !!onRewind || showTrace || !!onRetry
+    const showFeedback = !!feedback && !isUser && !isStreaming
+    const hasActions = showCopy || !!onRewind || showTrace || !!onRetry || showFeedback
 
     return (
         <>
@@ -143,6 +148,9 @@ export const TurnFooter = ({
                     icon={<TreeStructure size={14} />}
                     onClick={() => onViewTrace?.(traceId as string)}
                 />
+            ) : null}
+            {showFeedback && feedback ? (
+                <TurnFeedback sessionId={feedback.sessionId} turnId={feedback.turnId} />
             ) : null}
         </>
     )

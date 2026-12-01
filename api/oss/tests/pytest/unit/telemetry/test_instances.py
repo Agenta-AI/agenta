@@ -23,6 +23,18 @@ from oss.src.utils.env import env
         ("http://192.168.1.20", False, "development"),
         ("http://10.0.0.5/agenta", False, "development"),
         ("https://agenta.example.com", False, "production"),
+        ("http://agenta.10.0.2.15.sslip.io", False, "development"),
+        ("http://agenta-10-0-2-15.sslip.io:8080", False, "development"),
+        ("http://127-0-0-1.nip.io", False, "development"),
+        ("http://app.192.168.1.20.traefik.me", False, "development"),
+        ("http://build-999.10.0.2.15.sslip.io", False, "development"),
+        ("http://agenta.10.0.2.15.sslip.io.", False, "development"),
+        ("http://app-1.10.0.2.15.sslip.io", False, "development"),
+        ("http://localhost.:8080", False, "development"),
+        ("http://agenta.8.8.8.8.sslip.io", False, "production"),
+        ("http://agenta-8-8-8-8.nip.io", False, "production"),
+        ("http://agenta.sslip.io", False, "production"),
+        ("http://10.0.2.15.example.com", False, "production"),
         ("https://agenta.example.com", True, "ci"),
     ],
 )
@@ -33,11 +45,8 @@ def test_instance_kind(monkeypatch, web_url, ci, kind):
     assert instances_service.get_instance_kind() == kind
 
 
-@pytest.mark.parametrize(("ee", "edition"), [(True, "ee"), (False, "oss")])
-def test_edition(monkeypatch, ee, edition):
-    monkeypatch.setattr(instances_service, "is_ee", lambda: ee)
-
-    assert instances_service.get_edition() == edition
+def test_edition_is_ee_in_every_image():
+    assert instances_service.get_edition() == "ee"
 
 
 @pytest.mark.asyncio

@@ -2110,12 +2110,18 @@
         "working": "49bf5144e2f5"
     },
     "chat.turnFooter": {
+        "badAnswer": "c5795bcb1344",
         "copied": "8d525e5f158b",
         "copy": "e21f935f11d7",
         "editAndRerun": "2e8eba7ecafc",
+        "goodAnswer": "9a118677c238",
         "rerunTurn": "46a2747b93c7",
+        "saveFailed": "d55d46db1d91",
+        "send": "f6f4688ff23d",
+        "skip": "28d03596d24e",
         "tryAgain": "d8b8392e2c54",
-        "viewTrace": "bd38ee3d5263"
+        "viewTrace": "bd38ee3d5263",
+        "whyPrompt": "f6e9bf1e9720"
     },
     "chat.unhandledClientTool": {
         "notHandled": "a4d545c42752"
@@ -7024,8 +7030,6 @@
         "channelDebugDescription": "4c9f911f99d2",
         "channelProbe": "e36ab5ba91d5",
         "channelProbeDescription": "2819d26ee578",
-        "classicApp": "6b61670c2bec",
-        "classicAppDescription": "976288dfce28",
         "debugging": "47fc5bfb5680",
         "debuggingDescription": "e264f29eccde",
         "developerMode": "6f7c506d045e",

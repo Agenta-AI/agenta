@@ -2445,24 +2445,34 @@ Past that limit the call is refused: then do the work yourself.
 
 {_CHILD_RESULT_NOTE}"""
 
-_SEND_SESSION_MESSAGE_DESCRIPTION = f"""Send a message to a child session that this session started, to answer its question or
-give it more work.
+_SEND_SESSION_MESSAGE_DESCRIPTION = f"""Send a message to another session, to answer its question or give it more work: a child
+session that this session started, or any other session of this project that the person
+you act for could send to themselves, such as a session that another session of theirs
+started. For a configured agent, that other session must run its own agent or an agent
+it may start with `start_session`; otherwise the call answers `agent_not_allowed`.
 
-`session_id` is the `session_id` that `start_session` returned. When the child runs a
-turn or waits for the person, the message waits in its queue, and the result is the
-JSON `{{"session_id": ..., "status": "running"}}`. A message never answers the child's
-approvals; only the person does.
+`session_id` is the `session_id` from `start_session` or `list_sessions`. The message is
+marked as coming from this session, never as a message from the person. When the
+session runs a turn or waits for the person, the message waits in its queue, and the
+result is the JSON `{{"session_id": ..., "status": "running"}}`. A message never answers
+the session's approvals; only the person does. The reply of the turn that your message
+starts comes back to you, as from a child; the session keeps the session that started
+it. A session that the person may read but not send to answers `session_not_writable`.
+When this turn answers a message from that same session, end the turn instead: your
+last message goes back to it.
 
 {_CHILD_TIMING_NOTE}
 
 {_CHILD_RESULT_NOTE}"""
 
-_WAIT_FOR_SESSIONS_DESCRIPTION = f"""Wait until one of the named child sessions ends or pauses its turn, or until `wait_ms`
-passes (1000 to 600000, default 300000).
+_WAIT_FOR_SESSIONS_DESCRIPTION = f"""Wait until one of the named sessions ends or pauses the turn that you started in it, or
+until `wait_ms` passes (1000 to 600000, default 300000).
 
-`session_ids` lists 1 to 10 child sessions that this session started. The result has
-one marked block per named session: the session whose turn ended or paused, and the
-current `status` of each other one (`running` while it still works).
+`session_ids` lists 1 to 10 sessions that you started or sent a message to. Any other
+session that you can see is accepted too, but it gives only its current `status`,
+because only a turn that you started reports back to you. The result has one marked
+block per named session: the session whose turn ended or paused, and the current
+`status` of each other one (`running` while it still works).
 
 {_CHILD_RESULT_NOTE}"""
 
@@ -2522,9 +2532,9 @@ _SEND_SESSION_MESSAGE_INPUT_SCHEMA: Dict[str, Any] = {
     "properties": {
         "session_id": {
             **_SESSION_ID_SCHEMA,
-            "description": "The `session_id` of the child session.",
+            "description": "The `session_id` of the session to send to.",
         },
-        "text": _CHILD_TEXT_SCHEMA,
+        "text": {**_CHILD_TEXT_SCHEMA, "description": "The message for the session."},
         "wait_ms": _WAIT_MS_SHORT_SCHEMA,
         "update_after_minutes": _UPDATE_AFTER_MINUTES_SCHEMA,
         "tool_call_id": _BOUND_FROM_RUN_SCHEMA,
@@ -2541,7 +2551,7 @@ _WAIT_FOR_SESSIONS_INPUT_SCHEMA: Dict[str, Any] = {
             "minItems": 1,
             "maxItems": 10,
             "items": _SESSION_ID_SCHEMA,
-            "description": "The child sessions to wait for.",
+            "description": "The sessions to wait for, usually ones you started or messaged.",
         },
         "wait_ms": {
             "type": "integer",

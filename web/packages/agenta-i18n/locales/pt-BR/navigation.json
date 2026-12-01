@@ -2,6 +2,8 @@
     "chrome.closeNavigation": "Fechar a barra lateral",
     "chrome.collapseGroup": "Recolher {{title}}",
     "chrome.collapseSidebar": "Recolher a barra lateral",
+    "chrome.developerModeRequired": "Esta página faz parte do modo de desenvolvedor",
+    "chrome.developerModeRequiredDescription": "Ative o modo de desenvolvedor para abri-la. Você pode desativá-lo de novo em Configurações > Preferências.",
     "chrome.expandGroup": "Expandir {{title}}",
     "chrome.expandSidebar": "Expandir a barra lateral",
     "chrome.itemFallback": "Item",
@@ -110,5 +112,6 @@
     "chrome.backFrom": "Voltar de {{label}}",
     "items.noSessionsYet": "Ainda não há sessões",
     "items.noPromptsYet": "Ainda não há prompts. Crie um em Prompts.",
-    "chrome.sidebarError": "Não foi possível carregar a barra lateral. Recarregue a página."
+    "chrome.sidebarError": "Não foi possível carregar a barra lateral. Recarregue a página.",
+    "chrome.turnOnDeveloperMode": "Ativar o modo de desenvolvedor"
 }

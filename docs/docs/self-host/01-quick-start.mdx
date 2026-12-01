@@ -47,7 +47,7 @@ See [Configuration](/self-host/configuration#agenta-core) for what the key does.
 
 4. Start Agenta:
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-web --profile with-traefik up -d
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans
 ```
 
 5. Access Agenta at `http://localhost`.
@@ -60,13 +60,20 @@ Anyone who can reach your instance can sign up and gets their own organization. 
 
 To use a different port (e.g., 90):
 
-Change the following variables in the environment file `/hosting/docker-compose/oss/.env.oss.gh` then restart the services:
+1. Change the following variables in `hosting/docker-compose/oss/.env.oss.gh`:
 ```bash
 TRAEFIK_PORT=90
 AGENTA_SERVICES_URL=http://localhost:90/services
 AGENTA_API_URL=http://localhost:90/api
 AGENTA_WEB_URL=http://localhost:90
 ```
+
+2. Run the start command again. Docker Compose recreates the containers whose settings changed:
+```bash
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans
+```
+
+3. Open Agenta at `http://localhost:90`.
 
 ## Upgrading to the Latest Version of Agenta
 
@@ -79,7 +86,7 @@ git pull
 
 2. Pull the latest version:
 ```bash
-docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh  --profile with-web --profile with-traefik up -d --pull always
+docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans --pull always
 ```
 
 3. Run migrations if needed:
