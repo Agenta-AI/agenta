@@ -772,7 +772,9 @@ class LLMGatewayService:
             connection_scope=connection_scope,
         )
         if target.deployment_kind == LLMDeploymentKind.BEDROCK and (
-            "anthropic.claude" not in model
+            # The upstream id, not the qualified key: a connection slug may itself
+            # contain "anthropic.claude".
+            "anthropic.claude" not in target.upstream_model(model)
             or not bedrock_route_known(
                 base_url=target.route_data.base_url, region=target.route_data.region
             )

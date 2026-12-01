@@ -154,12 +154,16 @@ const withoutConnectionNamespace = (id: string, connection: ProviderConnection):
     )
     if (matched.length) return matched.reduce((a, b) => (b.length > a.length ? b : a))
 
-    // A legacy record keeps only the keys. Fall back to the storage shape, whose second segment is
-    // the kind: `<provider-slug>/<kind>/<model-slug>`.
+    // A legacy record keeps only the keys. Fall back to the storage shape
+    // `<provider-slug>/<kind>/<model-slug>`. The provider slug may contain "/", so take the last
+    // segment that names the kind and still leaves a model after it.
     const parts = id.split("/")
     const kind = (connection.kind ?? "").toLowerCase()
-    if (parts.length < 3 || !kind || parts[1].toLowerCase() !== kind) return id
-    return parts.slice(2).join("/")
+    if (!kind) return id
+    for (let i = parts.length - 2; i >= 1; i--) {
+        if (parts[i].toLowerCase() === kind) return parts.slice(i + 1).join("/")
+    }
+    return id
 }
 
 /**

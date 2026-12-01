@@ -513,7 +513,9 @@ async def test_an_anthropic_shaped_vertex_endpoint_keeps_its_deployment():
 
 
 def _bedrock_row(
-    models: List[str], model_keys: Optional[List[str]] = None
+    models: List[str],
+    model_keys: Optional[List[str]] = None,
+    provider_slug: str = "my-bedrock",
 ) -> LLMEndpoint:
     """The endpoint row the vault registrar writes for a Bedrock card saved from the UI."""
     endpoint = map_custom_provider_secret_to_endpoint(
@@ -531,9 +533,9 @@ def _bedrock_row(
                 },
                 "models": [{"slug": slug} for slug in models],
                 "model_keys": model_keys or [],
-                "provider_slug": "my-bedrock",
+                "provider_slug": provider_slug,
             },
-            header={"name": "my-bedrock"},
+            header={"name": provider_slug},
         )
     )
     row = _custom_row(
@@ -653,6 +655,26 @@ async def test_a_model_other_than_claude_on_a_bedrock_connection_is_sent_to_the_
 
     assert refused.value.code == "llm_gateway_disabled"
     assert resolver.resolve_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_bedrock_connection_named_like_claude_does_not_make_its_models_claude():
+    """Resolve judges the upstream model id. A qualified key also holds the connection's
+    name, which may itself contain "anthropic.claude"."""
+    llama = "meta.llama3-70b-instruct-v1:0"
+    key = f"us.anthropic.claude-team/bedrock/{llama}"
+    dao = _MockLlmEndpointsDAO()
+    dao.rows_by_slug["my-bedrock"] = _bedrock_row(
+        [llama], model_keys=[key], provider_slug="us.anthropic.claude-team"
+    )
+    resolver = _MockResolver(
+        secret=_bedrock_secret({"aws_bearer_token_bedrock": "bedrock-api-key-test"})
+    )
+
+    with pytest.raises(LLMGatewayConnectionNotServedError):
+        await _service(dao=dao, resolver=resolver).resolve_agent_connection(
+            scope=_scope(), model=key, provider_key=None, connection_slug="my-bedrock"
+        )
 
 
 @pytest.mark.asyncio
