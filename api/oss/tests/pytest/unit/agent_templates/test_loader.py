@@ -43,6 +43,7 @@ from oss.src.core.agent_templates.provenance import (
     read_template_origin,
 )
 from oss.src.core.sessions.starts.dtos import SessionStartResult
+from oss.src.core.sharing.dtos import AgentReadScope
 from oss.src.core.shared.idempotency import resource_identity, request_key_hash
 from oss.src.core.skills.dtos import InstalledSkillRef, SkillCreated
 from oss.src.core.workflows.dtos import (
@@ -50,6 +51,7 @@ from oss.src.core.workflows.dtos import (
     SimpleWorkflowCreateResult,
     WorkflowRevisionData,
 )
+from oss.src.core.workflows.types import AgentReferenceUnresolved
 from oss.tests.pytest.utils.principals import make_envelope
 
 
@@ -231,6 +233,8 @@ class _SimpleWorkflows:
         self.records = {}
         self.create_calls = 0
         self.access_calls = []
+        # Agents the caller's read scope hides (on a retry).
+        self.hidden = set()
 
     async def fetch_idempotent_root(
         self, *, project_id, namespace, request_key, component
@@ -261,12 +265,15 @@ class _SimpleWorkflows:
         trusted_meta=None,
         access=None,
         first_agent_owner_user_id=None,
+        read_scope=None,
     ):
         self.events.append("workflow")
         self.create_calls += 1
         self.access_calls.append((access, first_agent_owner_user_id))
         workflow_id = resource_identity(project_id, namespace, request_key, component)
         replayed = workflow_id in self.records
+        if replayed and read_scope is not None and workflow_id in self.hidden:
+            raise AgentReferenceUnresolved()
         if not replayed:
             metadata = merge_platform_meta(
                 None,
@@ -1280,3 +1287,29 @@ def test_create_only_fingerprint_keeps_old_requests_and_changes_when_set(
     assert "create_only" not in captured[-1]
     module.template_request_fingerprint(_create_only_command())
     assert captured[-1]["create_only"] is True
+
+
+@pytest.mark.asyncio
+async def test_create_only_retry_of_a_hidden_agent_is_refused_before_any_write():
+    loader, events, _, workflows, _, mounts, _ = _loader()
+    first = await loader.load(
+        project_id=PROJECT_ID,
+        user_id=USER_ID,
+        command=_create_only_command(),
+        envelope=make_envelope(),
+    )
+    # The agent became private to another owner after the load.
+    workflows.hidden.add(first.workflow_id)
+    events.clear()
+
+    with pytest.raises(AgentReferenceUnresolved):
+        await loader.load(
+            project_id=PROJECT_ID,
+            user_id=USER_ID,
+            command=_create_only_command(),
+            envelope=make_envelope(),
+            read_scope=AgentReadScope(owner_user_id=USER_ID),
+        )
+
+    assert "workspace" not in events
+    assert len(mounts.calls) == 1

@@ -28,6 +28,7 @@ from oss.src.core.agent_templates.exceptions import (
 )
 from oss.src.core.sessions.inputs.types import SessionInputIdempotencyConflict
 from oss.src.core.sessions.starts.types import SessionStartNotDurable
+from oss.src.core.workflows.types import AgentReferenceUnresolved
 
 
 CATALOG = AgentTemplateCatalog(
@@ -909,3 +910,17 @@ async def test_load_without_create_only_sends_the_default(monkeypatch):
     assert response.status_code == 201
     assert response.json()["first_message"] is None
     assert loader.load.await_args.kwargs["command"].create_only is False
+
+
+@pytest.mark.asyncio
+async def test_load_passes_the_read_scope_and_hides_an_unseen_replay(monkeypatch):
+    loader = AsyncMock()
+    loader.load.side_effect = AgentReferenceUnresolved()
+    monkeypatch.setattr(
+        router_module, "check_action_access", AsyncMock(return_value=True)
+    )
+
+    response = await _post(_app(loader), body={**_body(), "create_only": True})
+
+    assert response.status_code == 404
+    assert loader.load.await_args.kwargs["read_scope"] is not None

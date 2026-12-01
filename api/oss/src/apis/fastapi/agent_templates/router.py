@@ -5,12 +5,14 @@ from fastapi.responses import JSONResponse
 
 from oss.src.apis.fastapi.sharing.utils import (
     agent_creation_failed_exception,
+    agent_read_scope_for_request,
     allow_resource,
     not_found_exception,
     policy_for_request,
     session_resource,
 )
 from oss.src.core.sessions.streams.types import SessionIdTombstoned
+from oss.src.core.workflows.types import AgentReferenceUnresolved
 from oss.src.core.sharing.dtos import SharedItemKind
 from oss.src.core.sharing.types import AdmissionDenied, AgentCreationFailed
 from oss.src.core.access.principals import access_denied_error
@@ -385,9 +387,13 @@ class AgentTemplatesRouter:
                     kind=SharedItemKind.SESSION,
                     requested=payload.visibility,
                 ),
+                read_scope=await agent_read_scope_for_request(request),
             )
         except AgentCreationFailed as exc:
             raise agent_creation_failed_exception(exc) from exc
+        except AgentReferenceUnresolved as exc:
+            # A retry that finds an agent the caller can no longer see.
+            raise not_found_exception() from exc
         except SessionIdTombstoned as exc:
             # A reserved session id (a deleted private session's, or a channel thread's):
             # answered as a hidden session, as the session routes do.
