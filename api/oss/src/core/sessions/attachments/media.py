@@ -51,6 +51,8 @@ _DOCX_MEDIA_TYPE = (
 # many entries cannot make ZipFile build a large entry list.
 _ZIP_MAX_DIRECTORY_BYTES = 1024 * 1024
 _ZIP_END_RECORD = b"PK\x05\x06"
+_ZIP64_END_LOCATOR = b"PK\x06\x07"
+_ZIP64_END_LOCATOR_SIZE = 20
 _ZIP_END_RECORD_SIZE = 22
 _ZIP_MAX_COMMENT_BYTES = 0xFFFF
 
@@ -93,6 +95,12 @@ def _canonical_zip_media_type(
     end_record = data.rfind(_ZIP_END_RECORD, search_from)
     if end_record < 0 or end_record + _ZIP_END_RECORD_SIZE > len(data):
         return inspected_media_type
+
+    # ZipFile reads a ZIP64 directory size from the record this locator points to.
+    # A DOCX upload is never ZIP64, so these archives are not read.
+    locator = end_record - _ZIP64_END_LOCATOR_SIZE
+    if locator >= 0 and data[locator : locator + 4] == _ZIP64_END_LOCATOR:
+        return _ZIP_MEDIA_TYPE
 
     directory_size = int.from_bytes(
         data[end_record + 12 : end_record + 16], byteorder="little"

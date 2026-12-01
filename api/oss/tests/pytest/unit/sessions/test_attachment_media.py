@@ -1,3 +1,4 @@
+import struct
 from io import BytesIO
 from zipfile import ZipFile
 
@@ -132,6 +133,47 @@ def test_large_zip_directory_is_not_read(monkeypatch):
 
     def fail_zip_file(*_args, **_kwargs):
         raise AssertionError("ZipFile must not read a large directory")
+
+    monkeypatch.setattr(
+        "oss.src.core.sessions.attachments.media.ZipFile",
+        fail_zip_file,
+    )
+
+    result = classify(data=data, declared_media_type="application/zip")
+
+    assert result.media_type == "application/zip"
+    assert result.kind == AttachmentKind.OTHER
+
+
+def test_zip64_archive_is_not_read(monkeypatch):
+    data = _zip_bytes(
+        files=[
+            ("[Content_Types].xml", "<Types />"),
+            ("word/document.xml", "<document />"),
+        ]
+    )
+    end_record = data.rfind(b"PK\x05\x06")
+    directory_size, directory_offset = struct.unpack(
+        "<LL", data[end_record + 12 : end_record + 20]
+    )
+    zip64_end_record = struct.pack(
+        "<4sQHHLLQQQQ",
+        b"PK\x06\x06",
+        44,
+        45,
+        45,
+        0,
+        0,
+        2,
+        2,
+        directory_size,
+        directory_offset,
+    )
+    zip64_locator = struct.pack("<4sLQL", b"PK\x06\x07", 0, end_record, 1)
+    data = data[:end_record] + zip64_end_record + zip64_locator + data[end_record:]
+
+    def fail_zip_file(*_args, **_kwargs):
+        raise AssertionError("ZipFile must not read a ZIP64 archive")
 
     monkeypatch.setattr(
         "oss.src.core.sessions.attachments.media.ZipFile",
