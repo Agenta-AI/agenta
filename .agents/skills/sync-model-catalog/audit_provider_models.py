@@ -410,6 +410,19 @@ def _dict_entry(source: str, variable: str, key: str) -> Optional[tuple]:
     return None
 
 
+def _dict_list(source: str, variable: str, key: str) -> List[str]:
+    """The ids now in `key: [...]` of the dict literal assigned to `variable`."""
+    for node in ast.parse(source).body:
+        target = node.target if isinstance(node, ast.AnnAssign) else None
+        targets = node.targets if isinstance(node, ast.Assign) else [target]
+        if not any(isinstance(t, ast.Name) and t.id == variable for t in targets):
+            continue
+        for k, v in zip(node.value.keys, node.value.values):
+            if isinstance(k, ast.Constant) and k.value == key:
+                return ast.literal_eval(v)
+    return []
+
+
 def replace_list(
     source: str, variable: str, key: str, ids: List[str], comment: str
 ) -> str:
@@ -508,7 +521,9 @@ def apply(
     """`capabilities.py` and `assets.py` with the proposal written in."""
     for provider, change in recommended_changes(proposal, exclude).items():
         ids = change["after"]
-        if ids != change["before"]:
+        # Compare with the list in the file, not the saved proposal: a retry with
+        # `--exclude` must also undo an earlier apply of the same proposal.
+        if ids != _dict_list(capabilities, "PROVIDER_DEFAULT_MODELS", provider):
             capabilities = replace_list(
                 capabilities,
                 "PROVIDER_DEFAULT_MODELS",
@@ -526,8 +541,12 @@ def apply(
                 f"Set by audit_provider_models.py on {date}: {RULE_COMMENTS['openrouter']}.",
             )
         else:
+            present = _dict_list(assets, "supported_llm_models", provider)
             assets = append_to_list(
-                assets, "supported_llm_models", provider, change["add"]
+                assets,
+                "supported_llm_models",
+                provider,
+                [model_id for model_id in change["add"] if model_id not in present],
             )
     return capabilities, assets
 

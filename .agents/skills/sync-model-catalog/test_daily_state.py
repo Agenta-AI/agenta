@@ -605,6 +605,12 @@ def test_a_failed_model_stays_out_until_a_real_run_passes_it():
     assert daily_state.excluded_models(kept) == ["openrouter/a/b"]
 
 
+def test_an_old_owner_item_without_a_model_excludes_nothing():
+    old = [{"kind": "price_check", "subject": "a price", "first_seen": "2026-12-01"}]
+
+    assert daily_state.excluded_models(old) == []
+
+
 def test_the_case_list_follows_the_order_of_daily_md():
     cases = daily_state.build_cases(
         recommended={

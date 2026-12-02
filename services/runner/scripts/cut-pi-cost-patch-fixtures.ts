@@ -16,6 +16,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import patchSpec from "../src/tools/pi-provider-cost-patch.json" with { type: "json" };
 import { piAiBundlePaths, piCliBundlePaths } from "./pi-ai-bundles.ts";
@@ -58,7 +59,7 @@ export function cutCliSection(bundle: string): string {
   return bundle.slice(start - CLI_PREFIX_CHARS, end + header.length);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   writeFileSync(PACKAGE_FIXTURE, cutPackageSection(installedPackageBundle()));
   writeFileSync(CLI_FIXTURE, cutCliSection(installedCliBundle()));
   console.log(`wrote ${PACKAGE_FIXTURE} and ${CLI_FIXTURE}`);

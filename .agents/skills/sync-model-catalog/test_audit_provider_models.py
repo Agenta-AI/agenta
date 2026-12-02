@@ -298,6 +298,38 @@ def test_apply_adds_prompt_models_at_the_end_of_the_list():
     )
 
 
+def test_an_exclusion_retry_undoes_an_earlier_apply_of_the_same_proposal():
+    proposal = {
+        "providers": {
+            "openai": {
+                "status": "checked",
+                "current": ["openai/gpt-6-astra", "openai/gpt-6-sol"],
+                "proposed": [
+                    "openai/gpt-6.2-astra",
+                    "openai/gpt-6-astra",
+                    "openai/gpt-6-sol",
+                ],
+            }
+        },
+        "supported_llm_models": {"openai": {"add": ["openai/gpt-6.2-astra"]}},
+    }
+    assets = (
+        'supported_llm_models = {\n    "openai": [\n        "openai/a",\n    ],\n}\n'
+    )
+
+    first, assets_first = audit.apply(proposal, SOURCE, assets, [], "2026-12-02")
+    retry, assets_retry = audit.apply(
+        proposal, first, assets_first, ["openai/gpt-6.2-astra"], "2026-12-02"
+    )
+
+    assert audit._dict_list(retry, "PROVIDER_DEFAULT_MODELS", "openai") == [
+        "openai/gpt-6-astra",
+        "openai/gpt-6-sol",
+    ]
+    assert assets_retry == assets_first
+    assert assets_first.count("openai/gpt-6.2-astra") == 1
+
+
 OVERLAY = """{
   "schema_version": "1",
   "overlay": {

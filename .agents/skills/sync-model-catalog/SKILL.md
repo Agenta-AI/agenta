@@ -193,13 +193,15 @@ uv run .agents/skills/sync-model-catalog/audit_provider_models.py --out proposal
 The script proposes `PROVIDER_DEFAULT_MODELS` for OpenRouter, Anthropic, OpenAI and Google, and
 the `supported_llm_models` changes, by the rules in its docstring. For OpenRouter it calls the
 public `GET /api/v1/models` with `sort=most-popular`, `supported_parameters=tools`, and
-`output_modalities=text`, and takes the first 10 results the catalog lists, in response order,
-for both lists. The endpoint's `name` field is the human-readable label. Anthropic needs
+`output_modalities=text`, and takes the first 10 non-free results the catalog lists, for both
+lists. The order of the recommended list follows the stable-order rule below, not the response
+order. The endpoint's `name` field is the human-readable label. Anthropic needs
 `AGENTA_MODEL_CHECK_ANTHROPIC_API_KEY`. Write the proposal with `--apply` (`daily.md`, step 4);
 never edit the lists by hand.
 
 The ranking changes with usage, so the script keeps the order stable: the first model stays
-first while it is among the 3 most used, else the most used model is first, and the others keep
+first while it is among the 3 most used non-free models that the catalog lists, else the most
+used of those is first, and the others keep
 their order while the same 10 models lead. Review
 removals because a saved connection may still use a model that fell out of the top 10. The
 daily job applies the proposal and lists every removed id in its pull request for the owner's

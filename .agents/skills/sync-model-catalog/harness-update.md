@@ -15,10 +15,11 @@ version OLD and the version `updates_needed` names NEW.
 ## 1. Read what changed
 
 - [ ] Unpack both versions. For each package of the table, with `V` each of OLD and NEW:
-      `mkdir -p $CACHE/npm/V && npm pack <package>@V --pack-destination $CACHE/npm/V >/dev/null && tar -xzf $CACHE/npm/V/*.tgz -C $CACHE/npm/V`
-      (the package is then in `$CACHE/npm/V/package`).
+      `D=$CACHE/npm/$(echo <package> | tr / _)/V && mkdir -p $D && tar -xzf "$D/$(npm pack <package>@V --pack-destination $D | tail -1)" -C $D`
+      (the package is then in `$CACHE/npm/<package with / as _>/V/package`; one folder per package
+      and version, so two packages of the same version do not share a folder).
 - [ ] Read the changelog lines between the two versions that can break the runner:
-      `awk '/^## \[NEW\]/,/^## \[OLD\]/' $CACHE/npm/NEW/package/CHANGELOG.md | grep -n -i -E 'breaking|removed|renamed|rpc|models\.json|openai-codex'`.
+      `awk '/^## \[NEW\]/,/^## \[OLD\]/' $CACHE/npm/@earendil-works_pi-coding-agent/NEW/package/CHANGELOG.md | grep -n -i -E 'breaking|removed|renamed|rpc|models\.json|openai-codex'`.
       (Pi's pi-ai changes are in the pi-coding-agent changelog.)
 - [ ] For each hit, grep `$RUNNER/src`, `$RUNNER/scripts` and `$RUNNER/images` for the named API or
       setting, and act on each use.
@@ -118,7 +119,10 @@ A saved agent names a model id. After the update it must still run.
       updated harness (daily job step 7).
 
 Any failed check other than the real-run check is a stop rule: revert this harness's commit
-(`git revert --no-edit <commit>` when it is committed, else `git checkout -- services/runner`), keep
+(`git revert --no-edit <commit>` when it is committed, else `git checkout --` on every path the
+harness update changed: `services/runner` and, for Pi, `PI_SUBSCRIPTION_MODELS` in
+`sdks/python/agenta/sdk/agents/capabilities.py`, which the other catalog changes of the day may
+also touch, so restore only that block), keep
 the rest of the pull request, and report the failed check as an owner item of kind
 `harness_update_failed`. Run the other checks before the real-run check, so the revert happens
 before the stack tests the pull request. A failed case of the real-run check follows step 7 of

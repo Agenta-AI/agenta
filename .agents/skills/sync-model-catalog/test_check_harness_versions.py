@@ -158,7 +158,7 @@ def test_an_update_an_open_pull_request_already_makes_is_pending(monkeypatch, tm
         ),
     )
     latest = {**PINNED, "pi_coding_agent": "1.7.0"}
-    open_pins = {"@earendil-works/pi-coding-agent": 8783}
+    open_pins = {"@earendil-works/pi-coding-agent": (8783, "1.7.0")}
 
     result = harness.check(PINNED, latest, "1.5.2", tmp_path, CATALOG, open_pins)
 
@@ -172,3 +172,23 @@ def test_an_update_an_open_pull_request_already_makes_is_pending(monkeypatch, tm
             "pull_request": 8783,
         }
     ]
+
+
+def test_a_pull_request_that_makes_only_part_of_an_update_does_not_make_it_pending(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setattr(harness, "pi_ai_version", lambda version: version)
+    monkeypatch.setattr(
+        harness,
+        "pi_codex_models",
+        lambda version: (
+            ["gpt-6-luna"] if version == "1.5.2" else ["gpt-6.2-sol", "gpt-6-luna"]
+        ),
+    )
+    latest = {**PINNED, "pi_coding_agent": "1.7.0"}
+    older = {"@earendil-works/pi-coding-agent": (8783, "1.6.0")}
+
+    result = harness.check(PINNED, latest, "1.5.2", tmp_path, CATALOG, older)
+
+    assert result["pending"] == []
+    assert [u["harness"] for u in result["updates_needed"]] == ["pi_core"]

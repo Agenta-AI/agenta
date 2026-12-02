@@ -185,7 +185,8 @@ def merge_owner_items(
 
 def excluded_models(owner_items: List[Dict[str, Any]]) -> List[str]:
     """The models that open owner items keep out of the recommended lists."""
-    models = [i["model"] for i in owner_items if i["kind"] in EXCLUDING_KINDS]
+    # Items saved before owner items kept `model` have none; they exclude nothing.
+    models = [i.get("model") for i in owner_items if i["kind"] in EXCLUDING_KINDS]
     return sorted({m for m in models if m})
 
 

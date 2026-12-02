@@ -255,7 +255,7 @@ decision). The tiers, in list order:
 | `anthropic` | Sonnet (balanced), Fable, Opus, Haiku: the newest active model of each line |
 | `gemini` | newest Flash that is not Lite (balanced; the newest by release date, also when it is of an older generation than the largest models), largest (Pro, Argon, Carbon), Neon, Hydrogen, Flash Lite |
 | `openai` | middle tier, today Terra (balanced), Astra (largest), Sol (large), Luna or mini (small) |
-| `openrouter` | the 10 most used; a `:free` id is never in the list. The order is stable: today's first model stays first while it is among the 3 most used, else the most used model is first; the others keep today's order when the 10 models are the same, else they follow usage order |
+| `openrouter` | the 10 most used; a `:free` id is never in the list. The order is stable: today's first model stays first while it is among the 3 most used non-free models that the Pi catalog lists, else the most used of those is first; the others keep today's order when the 10 models are the same, else they follow usage order |
 
 - `status: not_checked`: that provider stays as it is; name the reason in the report.
 - `unplaced`: place the family with a pattern in `TIERS` or `IGNORED` of the script (judgment, a
@@ -404,6 +404,10 @@ the local branch. Before the deploy, check each condition; one that fails means 
 - `git diff --name-only origin/<release_branch>...HEAD -- api/oss/databases/postgres/migrations api/ee/databases/postgres/migrations hosting`
   is empty (else owner item `stack_refused`). Workers, cron and web bind-mount the same worktree,
   so a merge reaches them too, and a reset cannot undo a migration.
+- The same command with `"$(git -C "$AGENTA_MODEL_CHECK_STACK_DIR" rev-parse HEAD)" origin/<release_branch>`
+  in place of `origin/<release_branch>...HEAD` is empty (else owner item `stack_refused`). A stack
+  that is behind or ahead of the release branch on these paths would get migrations from the
+  merge that the first check does not see.
 
 Deploy, run the cases, then put the stack back. `env $(...compose-unset)` keeps the session's
 variables out of the containers:
@@ -436,17 +440,22 @@ Then always run the restore, also when a case, `run.sh` or the health check fail
 
 ```bash
 cd "$AGENTA_MODEL_CHECK_STACK_DIR"
-if [ "$(git rev-parse HEAD)" = "$STACK_BEFORE" ]; then rm -f "$AGENTA_MODEL_SYNC_HOME/stack-before"
-elif [ "$(git rev-parse HEAD^1)" = "$STACK_BEFORE" ] && [ -z "$(git status --porcelain --untracked-files=no)" ]; then
-  git reset -q --hard "$STACK_BEFORE" && rm "$AGENTA_MODEL_SYNC_HOME/stack-before"
+if [ "$(git rev-parse HEAD^1)" = "$STACK_BEFORE" ] && [ -z "$(git status --porcelain --untracked-files=no)" ]; then
+  git reset -q --hard "$STACK_BEFORE"
+fi
+if [ "$(git rev-parse HEAD)" = "$STACK_BEFORE" ] && [ -f "$AGENTA_MODEL_SYNC_HOME/stack-before" ]; then
   docker image inspect model-sync-runner:before >/dev/null 2>&1 \
     && docker tag model-sync-runner:before "$AGENTA_MODEL_CHECK_RUNNER_IMAGE" && docker rmi model-sync-runner:before
   env $(uv run "$AGENTA_MODEL_SYNC_WORKTREE/$SKILL/daily_state.py" compose-unset) \
-    bash ./hosting/docker-compose/run.sh $AGENTA_MODEL_CHECK_RUNSH_ARGS --recreate api --recreate services --recreate runner
+    bash ./hosting/docker-compose/run.sh $AGENTA_MODEL_CHECK_RUNSH_ARGS --recreate api --recreate services --recreate runner \
+    && curl -fsS --retry 12 --retry-delay 10 --retry-all-errors "$AGENTA_MODEL_CHECK_BASE/api/health" \
+    && rm "$AGENTA_MODEL_SYNC_HOME/stack-before"
 fi
 ```
 
-When neither test holds, another session changed the stack: do not reset; owner item
+The marker `stack-before` goes away only after the restored stack answers the health check, so a
+failed restore is retried by the next run. When `HEAD` is neither `STACK_BEFORE` nor a merge on
+top of it, another session changed the stack: do not reset; owner item
 `stack_not_restored`. The restore never builds. Never push from the stack's worktree.
 
 Cases (`harness,provider,model,route`). `daily_state.py cases` builds the list by these rules,
