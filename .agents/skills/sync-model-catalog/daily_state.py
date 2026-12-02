@@ -124,6 +124,8 @@ def check_draft(report: Dict[str, Any]) -> List[str]:
     for pr in report.get("pull_requests", []):
         if pr.get("kind") not in PR_KINDS or pr.get("action") not in PR_ACTIONS:
             problems.append(f"pull request entry {pr} needs a kind and an action")
+        elif not isinstance(pr.get("number"), int) or not pr.get("branch"):
+            problems.append(f"pull request entry {pr} needs a number and a branch")
     for item in report.get("owner_items", []):
         if not item.get("kind") or not item.get("subject"):
             problems.append(f"owner item {item} needs a kind and a subject")

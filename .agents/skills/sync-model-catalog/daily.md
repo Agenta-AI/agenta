@@ -103,7 +103,7 @@ the next: start each command with the env line of step 1, and write `$RUN`, `$ST
 ### 1. Start
 
 ```bash
-set -a; . ~/.agenta-model-check.env; set +a; : "${AGENTA_MODEL_SYNC_HOME:=$HOME/agenta-model-sync}" "${AGENTA_MODEL_SYNC_WORKTREE:=$AGENTA_MODEL_SYNC_HOME/worktree}"
+SKILL=.agents/skills/sync-model-catalog; set -a; . ~/.agenta-model-check.env; set +a; : "${AGENTA_MODEL_SYNC_HOME:=$HOME/agenta-model-sync}" "${AGENTA_MODEL_SYNC_WORKTREE:=$AGENTA_MODEL_SYNC_HOME/worktree}"
 git fetch -q origin
 uv run $SKILL/daily_state.py start
 ```
@@ -233,8 +233,8 @@ the local branch. Deploy, run the cases, then put the stack back:
 cd "$AGENTA_MODEL_CHECK_STACK_DIR"
 test -z "$(git status --porcelain --untracked-files=no)"   # not clean: every case not_run, owner item stack_not_clean
 STACK_BEFORE=$(git rev-parse HEAD)
-git merge --no-ff --no-edit <branch>     # conflict: git merge --abort, every case not_run, owner item stack_merge_conflict
-echo "$STACK_BEFORE" > "$AGENTA_MODEL_SYNC_HOME/stack-before"   # only after the merge made a commit
+echo "$STACK_BEFORE" > "$AGENTA_MODEL_SYNC_HOME/stack-before"   # before the merge, so a crash right after it is restored
+git merge --no-ff --no-edit <branch> || { git merge --abort; rm -f "$AGENTA_MODEL_SYNC_HOME/stack-before"; }   # conflict: every case not_run, owner item stack_merge_conflict
 bash ./hosting/docker-compose/run.sh $AGENTA_MODEL_CHECK_RUNSH_ARGS --recreate api --recreate services --recreate runner
 curl -fsS "$AGENTA_BASE/api/health"
 # ... run the cases (below) from $AGENTA_MODEL_SYNC_WORKTREE ...
@@ -369,7 +369,7 @@ Run this step on every run, also after a stop with `error`. Write `$RUN/report-d
     { "kind": "catalog", "action": "opened", "number": 0, "url": "...", "branch": "chore/model-catalog-2026-12-02", "base": "release/v0.132.1" }
   ],
   "changes": { "models_added": 0, "models_removed": 0, "prices_changed": 0, "recommended_changed": 0, "harness_updates": [] },
-  "owner_items": [ { "kind": "no_credit", "subject": "openai key of the test stack has no credit" } ],
+  "owner_items": [ { "kind": "no_credit", "subject": "OpenAI key of the test stack has no credit" } ],
   "cases_over_limit": 0,
   "errors": []
 }

@@ -78,6 +78,14 @@ def test_a_draft_needs_a_date_and_complete_entries():
     assert daily_state.check_draft(draft()) == []
 
 
+def test_a_pull_request_entry_needs_a_number_and_a_branch():
+    problems = daily_state.check_draft(
+        draft(pull_requests=[{"kind": "catalog", "action": "opened", "branch": "b"}])
+    )
+
+    assert len(problems) == 1
+
+
 def test_an_owner_item_keeps_its_first_date_and_a_resolved_one_leaves():
     previous = [
         {"kind": "no_credit", "subject": "OpenAI key", "first_seen": "2026-12-01"},
