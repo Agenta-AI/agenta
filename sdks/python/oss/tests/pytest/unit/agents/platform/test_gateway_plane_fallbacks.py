@@ -175,11 +175,11 @@ async def test_a_refused_llm_plane_resolves_the_model_from_the_vault(
     assert routes.paths() == [RESOLVE_PATH, SECRETS_PATH]
 
 
-async def test_a_bedrock_connection_the_gateway_does_not_serve_runs_from_the_vault(
+async def test_a_bedrock_model_the_gateway_does_not_serve_runs_from_the_vault(
     platform, monkeypatch
 ):
-    """An organization on the gateway: resolve still refuses a Bedrock connection with the
-    vault-fallback code, so Claude Code drives Bedrock natively with the project's key, as
+    """An organization on the gateway: resolve refuses a model other than Claude on a
+    Bedrock connection with the vault-fallback code, so the run takes the project's key, as
     before the gateway."""
     bedrock = {
         "slug": "my-bedrock",

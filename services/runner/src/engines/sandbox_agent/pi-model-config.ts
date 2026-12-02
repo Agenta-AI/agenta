@@ -29,6 +29,9 @@ import type {
 } from "./pi-builtin-registry.ts";
 import { GATEWAY_CREDENTIALS_VALUE_ENV } from "./run-plan.ts";
 import { GATEWAY_PLACEHOLDER_API_KEY } from "../../extensions/model-provider-override.ts";
+import piModelsGenerated from "../../../config/pi-models.generated.json" with {
+  type: "json",
+};
 
 /**
  * The dialects Pi speaks to a custom provider: OpenAI chat completions, or Google's native
@@ -66,7 +69,7 @@ export interface PiModelConfigPlan {
    */
   apiKeyEnv: typeof OPENAI_API_KEY_ENV;
   /** The exact selected model(s). v1 registers exactly one. */
-  models: Array<{ id: string }>;
+  models: PiModelEntry[];
   /**
    * Gateway credentials use `$ENV_VAR` indirection so raw values never reach this file.
    * Absent when the connection is not gateway-routed.
@@ -80,6 +83,7 @@ export interface PiModelConfigPlan {
  */
 export interface PiModelEntry {
   id: string;
+  name?: string;
   api?: string;
   compat?: Record<string, unknown>;
   reasoning?: boolean;
@@ -88,6 +92,8 @@ export interface PiModelEntry {
   cost?: Record<string, unknown>;
   contextWindow?: number;
   maxTokens?: number;
+  inputLimits?: Record<string, unknown>;
+  promptCache?: Record<string, unknown>;
 }
 
 /**
@@ -185,67 +191,31 @@ function entryFromBuiltin(id: string, builtin: PiBuiltinModel): PiModelEntry {
   };
 }
 
+/** `config/pi-models.generated.json`: Pi's own entries from the newest pi-ai on npm. */
+interface PiModelsGenerated {
+  _generator: { sources: { pi_ai: { version: string } } };
+  providers: Record<string, { models: PiModelEntry[] }>;
+}
+
+const PI_MODELS_GENERATED = piModelsGenerated as unknown as PiModelsGenerated;
+
+/** The newest pi-ai version the runner file lists, for the message when the installed Pi is older. */
+export const PI_MODELS_GENERATED_VERSION =
+  PI_MODELS_GENERATED._generator.sources.pi_ai.version;
+
 /**
- * Models that are newer than the pinned Pi catalog, keyed by `<provider>/<id>`, each described as
- * the built-in model of the same line it inherits from plus the facts that differ. Without an entry
- * the fallback below registers the id with no metadata, and Pi then prices every turn at $0, runs
- * without reasoning, and assumes its default context window.
- *
- * Prices are per million tokens and must match the SDK's curated catalog additions
- * (`sdks/python/agenta/sdk/agents/data/pi_models.curated.json`); a unit test holds the two
- * together. Drop an entry once a Pi bump carries the model, since a built-in id is never
- * registered.
+ * The runner file's entry for `modelId` under the Pi provider `piProvider`, as a fresh copy, or
+ * `undefined` when the file does not list it.
  */
-interface PiModelCostRates {
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheWrite: number;
-}
-
-interface PiModelCost extends PiModelCostRates {
-  /** Rates for the whole request once its input passes `inputTokensAbove`. */
-  tiers?: Array<PiModelCostRates & { inputTokensAbove: number }>;
-}
-
-interface PiModelAheadOfCatalog {
-  /** The built-in id on the same provider whose metadata this model inherits. */
-  inheritsFrom: string;
-  /** Pi's cost table: per-million rates, plus optional long-prompt `tiers`. */
-  cost: PiModelCost;
-  contextWindow?: number;
-  maxTokens?: number;
-  thinkingLevelMap?: Record<string, string | null>;
-  /** `compat` keys to drop from the inherited definition. */
-  withoutCompat?: string[];
-}
-
-// Earlier entries (Claude Opus 5.5, Grok 4.7, Claude Sonnet 5.5, Claude Haiku 5.5, GPT-6.2 Sol,
-// GPT-6.2 Astra, Hy4 Flash) were dropped once a Pi bump carried each model at the prices the entry
-// supplied.
-export const PI_MODELS_AHEAD_OF_CATALOG: Record<string, PiModelAheadOfCatalog> = {};
-
-function entryAheadOfCatalog(
-  provider: string,
+export function generatedPiModel(
+  piProvider: string,
   modelId: string,
-  builtins: PiBuiltinModel[],
 ): PiModelEntry | undefined {
-  const known = PI_MODELS_AHEAD_OF_CATALOG[`${provider}/${modelId}`];
-  if (!known) return undefined;
-  const base = builtins.find((builtin) => builtin.id === known.inheritsFrom);
-  if (!base) return undefined;
-  const entry = entryFromBuiltin(modelId, base);
-  if (entry.compat && known.withoutCompat) {
-    entry.compat = Object.fromEntries(
-      Object.entries(entry.compat).filter(([key]) => !known.withoutCompat?.includes(key)),
-    );
-  }
-  entry.cost = structuredClone(known.cost) as unknown as Record<string, unknown>;
-  if (known.contextWindow !== undefined) entry.contextWindow = known.contextWindow;
-  if (known.maxTokens !== undefined) entry.maxTokens = known.maxTokens;
-  if (known.thinkingLevelMap !== undefined)
-    entry.thinkingLevelMap = { ...known.thinkingLevelMap };
-  return entry;
+  const providers = PI_MODELS_GENERATED.providers;
+  const entry = Object.hasOwn(providers, piProvider)
+    ? providers[piProvider].models.find((model) => model.id === modelId)
+    : undefined;
+  return entry ? structuredClone(entry) : undefined;
 }
 
 /**
@@ -311,10 +281,14 @@ export function piProviderBaseUrl(piProvider: string | undefined, baseUrl: strin
  *     Pi's own definition (that is the documented merge rule) and downgrade its metadata, so a
  *     catalog model must produce no entry at all.
  *
- * Metadata comes from Pi's own table wherever it can: the routing-variant base model when there is
- * one, then a model listed in `PI_MODELS_AHEAD_OF_CATALOG`, else the request dialect (`compat`)
- * that its closest built-in siblings share (`closestSiblingsCompat`), so the call is shaped the
- * way that provider expects. What cannot be derived is simply left out and Pi defaults it.
+ * A model the runner file (`config/pi-models.generated.json`, the newest pi-ai's list) carries is
+ * registered with that whole entry. Pi takes the endpoint from a built-in model of the same
+ * provider and API, so an entry whose API no built-in model of the provider uses cannot run on the
+ * installed Pi and stops the run with a `PiModelConfigError`. For an id the file lacks, metadata
+ * comes from Pi's own table: the routing-variant base model when there is one, else the request
+ * dialect (`compat`) that its closest built-in siblings share (`closestSiblingsCompat`), so the
+ * call is shaped the way that provider expects. What cannot be derived is left out and Pi
+ * defaults it.
  */
 export function buildPiModelRegistrationPlan(
   request: AgentRunRequest,
@@ -335,6 +309,18 @@ export function buildPiModelRegistrationPlan(
   const builtins = registry.models(provider);
   if (builtins.some((builtin) => builtin.id === modelId)) return undefined;
 
+  const generated = generatedPiModel(provider, modelId);
+  if (generated) {
+    if (!builtins.some((builtin) => builtin.api === generated.api)) {
+      throw new PiModelConfigError(
+        `The model ${provider}/${modelId} needs a newer Pi: it uses the API ` +
+          `"${generated.api}", which the installed Pi does not support for ${provider}. ` +
+          `Pi ${PI_MODELS_GENERATED_VERSION} lists this model.`,
+      );
+    }
+    return { builtinProvider: provider, models: [generated] };
+  }
+
   const baseId = variantBaseId(modelId);
   const base = baseId
     ? builtins.find((builtin) => builtin.id === baseId)
@@ -345,9 +331,6 @@ export function buildPiModelRegistrationPlan(
       models: [entryFromBuiltin(modelId, base)],
     };
   }
-
-  const ahead = entryAheadOfCatalog(provider, modelId, builtins);
-  if (ahead) return { builtinProvider: provider, models: [ahead] };
 
   // No base model to inherit from: carry only the request dialect the closest siblings agree on,
   // so the call is at least shaped the way that provider expects.
@@ -456,6 +439,39 @@ function isDefaultGatewayRoute(request: AgentRunRequest): boolean {
 }
 
 /**
+ * The `models.json` entry for `id` on a custom provider, with the runner file's facts when it
+ * lists the model: under Pi's `google` provider on the Gemini-protocol route, else under the
+ * provider prefix of `id`. An id the file does not list stays `{ id }`.
+ *
+ * The provider sets the API, so the entry's own `api` is dropped. `compat`, `reasoning` and
+ * `thinkingLevelMap` shape the requests of the entry's API; on a provider that speaks another API
+ * they are dropped, and the run keeps the request shape it has without them. On the Gemini-protocol
+ * route `reasoning` and `thinkingLevelMap` are dropped too, so the gateway keeps setting built-in
+ * Gemini's thinking level (see `buildPiModelConfigPlan`).
+ */
+function customProviderModel(id: string, geminiProtocol: boolean): PiModelEntry {
+  const separator = id.indexOf("/");
+  const facts = geminiProtocol
+    ? generatedPiModel("google", id)
+    : separator > 0
+      ? generatedPiModel(piProviderId(id.slice(0, separator)) as string, id.slice(separator + 1))
+      : undefined;
+  if (!facts) return { id };
+
+  const { api, compat, reasoning, thinkingLevelMap, ...rest } = facts;
+  const providerApi: PiProviderApi = geminiProtocol ? "google-generative-ai" : "openai-completions";
+  const sameApi = api === providerApi;
+  const shapesRequests = sameApi && !geminiProtocol;
+  return {
+    ...rest,
+    id,
+    ...(sameApi && compat ? { compat } : {}),
+    ...(shapesRequests && reasoning !== undefined ? { reasoning } : {}),
+    ...(shapesRequests && thinkingLevelMap ? { thinkingLevelMap } : {}),
+  };
+}
+
+/**
  * Build the Pi model-config plan from the neutral run request and the materialized model
  * environment, or return `undefined` when the request is not a managed OpenAI-compatible custom
  * Pi run (current behavior).
@@ -539,7 +555,7 @@ export function buildPiModelConfigPlan(
       baseUrl: (baseUrl as string).replace(/\/v1\/?$/, "/v1beta"),
       apiKey: GATEWAY_PLACEHOLDER_API_KEY,
       apiKeyEnv: OPENAI_API_KEY_ENV,
-      models: [{ id: modelId.replace(/^google\//, "") }],
+      models: [customProviderModel(modelId.replace(/^google\//, ""), true)],
       headers: { [gatewayCredentials.header]: `$${GATEWAY_CREDENTIALS_VALUE_ENV}` },
     };
   }
@@ -557,7 +573,7 @@ export function buildPiModelConfigPlan(
       ? GATEWAY_PLACEHOLDER_API_KEY
       : `$${OPENAI_API_KEY_ENV}`,
     apiKeyEnv: OPENAI_API_KEY_ENV,
-    models: [{ id: modelId }],
+    models: [customProviderModel(modelId, false)],
     ...(gatewayCredentials
       ? { headers: { [gatewayCredentials.header]: `$${GATEWAY_CREDENTIALS_VALUE_ENV}` } }
       : {}),
@@ -584,7 +600,7 @@ export function serializePiModelsJson(plan: PiModelsJsonPlan): string {
         api: plan.api,
         apiKey: plan.apiKey,
         ...(plan.headers ? { headers: plan.headers } : {}),
-        models: plan.models.map((model) => ({ id: model.id })),
+        models: plan.models,
       };
   const document = { providers: { [piModelsJsonProviderId(plan)]: block } };
   return `${JSON.stringify(document, null, 2)}\n`;

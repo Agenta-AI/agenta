@@ -134,7 +134,9 @@ def test_resume_stops_when_alice_lost_agent(sharing_cast):
     makes it private; Alice's approval does not resume the run."""
 
     alice, dana = sharing_cast["alice"], sharing_cast["dana"]
-    agent = new_agent(dana, visibility="project", behavior="approval", tool="deploy")
+    agent = new_agent(
+        dana, visibility="project", home_drive=False, behavior="approval", tool="deploy"
+    )
     session_id = new_session_id()
     parked = invoke(alice, session_id=session_id, agent=agent, text="deploy it")
     assert parked.status_code == 200, parked.text
