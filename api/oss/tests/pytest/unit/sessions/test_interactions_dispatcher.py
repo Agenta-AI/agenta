@@ -1658,3 +1658,36 @@ async def test_a_failed_answer_save_dispatches_nothing():
             envelope=make_envelope(),
         )
     dispatch_fn.assert_not_awaited()
+
+
+async def test_a_failed_records_read_saves_and_dispatches_nothing_for_a_client_tool():
+    form = _client_tool_interaction(
+        token="tok-form",
+        tool_call_id="form-call",
+        tool="request_input",
+        args={},
+        turn_id="turn-1",
+    )
+    interactions_service = MagicMock()
+    interactions_service.fetch_interaction = AsyncMock(return_value=form)
+    records_service = MagicMock()
+    records_service.get_records = AsyncMock(side_effect=RuntimeError("db down"))
+    records_service.append_many = AsyncMock(return_value=[])
+    dispatch_fn = AsyncMock()
+    dispatcher = InteractionsDispatcher(
+        run_admission=NoopRunAdmission(),
+        workflows_service=MagicMock(),
+        interactions_service=interactions_service,
+        records_service=records_service,
+        dispatch_fn=dispatch_fn,
+    )
+
+    with pytest.raises(RuntimeError):
+        await dispatcher.respond_many(
+            project_id=form.project_id,
+            user_id=uuid4(),
+            interaction_answers=[(form.id, {"outcome": "completed", "output": {}})],
+            envelope=make_envelope(),
+        )
+    records_service.append_many.assert_not_awaited()
+    dispatch_fn.assert_not_awaited()

@@ -629,6 +629,13 @@ class InteractionsDispatcher:
                         session_id=interaction.session_id,
                     )
                 except Exception as e:  # degrade to synthesized-anchor replay
+                    if any(
+                        item.kind == SessionInteractionKind.client_tool
+                        for item, _ in resolved
+                    ):
+                        # Without the records, an answer saved by an earlier delivery looks
+                        # unsaved and would be saved again out of place: retry instead.
+                        raise
                     log.warning(
                         "[interactions] records replay unavailable for "
                         f"session={interaction.session_id}: {e}"
