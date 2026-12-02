@@ -111,11 +111,11 @@ A key SHALL be personal only when this release's code marked it personal at crea
 - **THEN** the request SHALL act as the key's creator with no private reads, and the agent it creates SHALL have no owner
 
 #### Scenario: Conversion run again, account exists
-- **WHEN** the conversion runs again after a legacy key was created, and its (project, creator) already has a service account
+- **WHEN** the conversion runs again after a legacy key was created, its creator has a role in the project, and its (project, creator) already has a service account
 - **THEN** the key SHALL move to that account, and no second account SHALL be created
 
 #### Scenario: Conversion run again, no account yet
-- **WHEN** the conversion runs again and the legacy key is the first key of its (project, creator)
+- **WHEN** the conversion runs again, the legacy key is the first key of its (project, creator), and its creator has a role in the project
 - **THEN** a service account SHALL be created for the pair and the key SHALL move to it
 
 #### Scenario: Conversion run again, account deleted or creator without access

@@ -163,6 +163,10 @@ class TestRequirementsOfUserItems:
                 assert item["reason"] == "not_found"
                 continue
             assert item["reason"] == "needs_personal_account"
+            if key == "subscription:user/claude":
+                # A login is set up in the app only: no fix on any credential.
+                assert "fix" not in item
+                continue
             # A personal key is its user (service-identity): the user sets up
             # their own account, so the item carries the fix.
             assert "fix" in item
