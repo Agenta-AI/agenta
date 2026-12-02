@@ -48,9 +48,10 @@ from agenta.sdk.agents import (
     TraceContext,
 )
 from agenta.sdk.agents.platform_instructions import compose_platform_instructions
-from agenta.sdk.agents.connections import EnvironmentCredentialBinding
+from agenta.sdk.agents.connections import EnvironmentCredentialBinding, ModelRef
 from agenta.sdk.agents.dtos import ResolvedSandboxCredential
 from agenta.sdk.agents.platform.gateway import _derived_tool_specs
+from agenta.sdk.agents.platform import connections
 from agenta.sdk.agents.tools import (
     CallbackToolSpec,
     CompiledTool,
@@ -1373,6 +1374,83 @@ def test_request_to_wire_carries_consumer_owned_model_connection():
         "credentialMode",
     ):
         assert removed not in payload
+
+
+def _pi_wire_model(resolved: ResolvedConnection) -> str:
+    return request_to_wire(
+        harness=HarnessKind.PI,
+        sandbox="local",
+        config=PiAgentTemplate(resolved_connection=resolved),
+        messages=[Message(role="user", content="hi")],
+    )["model"]
+
+
+def _custom_provider_record(model: str) -> dict:
+    return {
+        "kind": "custom_provider",
+        "slug": "groqc",
+        "header": {"name": "groqc"},
+        "data": {
+            "kind": "custom",
+            "provider_slug": "groqc",
+            "provider": {"url": "https://api.groq.com/openai/v1", "key": "sk-own"},
+            "models": [{"slug": model}],
+            "model_keys": [f"groqc/custom/{model}"],
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    ("upstream_model", "wire_model"),
+    [
+        # The runner strips one `openai/` from a custom route, so this one keeps its own.
+        ("openai/gpt-oss-120b", "openai/openai/gpt-oss-120b"),
+        ("llama-3.3-70b", "openai/llama-3.3-70b"),
+    ],
+)
+@pytest.mark.parametrize("gateway", [False, True])
+def test_pi_wire_model_keeps_a_custom_model_id_that_starts_with_the_provider(
+    upstream_model, wire_model, gateway
+):
+    routes = (
+        {
+            "gateway_base_url": "https://api.x/api",
+            "gateway_credentials_value": "Secret gateway-token",
+        }
+        if gateway
+        else {}
+    )
+    resolved = connections._resolve_from_secrets(
+        secrets=[_custom_provider_record(upstream_model)],
+        model=ModelRef(
+            provider="openai",
+            model=f"groqc/custom/{upstream_model}",
+            connection={"mode": "agenta", "slug": "groqc"},
+        ),
+        harness="pi_core",
+        **routes,
+    )
+    assert resolved.deployment == "custom"
+    assert resolved.model == upstream_model
+    assert _pi_wire_model(resolved) == wire_model
+
+
+def test_pi_wire_model_keeps_a_provider_model_id_that_starts_with_the_provider():
+    # OpenRouter's own router is `openrouter/auto`; Pi also has a model named `auto`.
+    resolved = ResolvedConnection(
+        provider="openrouter",
+        model="openrouter/auto",
+        deployment="direct",
+        credential_mode="env",
+        credentials=[
+            {
+                "binding": {"kind": "environment", "name": "OPENROUTER_API_KEY"},
+                "value": "sk-or",
+                "usage": "local_use",
+            }
+        ],
+    )
+    assert _pi_wire_model(resolved) == "openrouter/openrouter/auto"
 
 
 def test_request_to_wire_carries_the_hosted_subscription_block():

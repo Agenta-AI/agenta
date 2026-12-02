@@ -1423,10 +1423,10 @@ class PiAgentTemplate(HarnessAgentTemplate):
             return wire
         provider = self.resolved_connection.provider
         model = self.resolved_connection.model
-        prefix = f"{provider}/" if provider else ""
-        wire["model"] = (
-            model if not prefix or model.startswith(prefix) else f"{prefix}{model}"
-        )
+        # Always prefixed, even when the id already starts with the provider: the resolved id
+        # is the upstream's own name (`openai/gpt-oss-120b` on Groq, `openrouter/auto`), and
+        # the runner takes exactly one `<provider>/` off the front.
+        wire["model"] = f"{provider}/{model}" if provider else model
         return wire
 
     tool_specs: List[ToolSpec] = Field(
