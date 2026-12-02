@@ -21,7 +21,9 @@ from oss.src.core.gateways.llms.dtos import (
     LLMModelFilter,
 )
 from oss.src.core.gateways.llms.types import (
+    LLMAgentModelNotAvailableError,
     LLMConnectionProviderRequiredError,
+    LLMCustomProviderNotRegisteredError,
     LLMEndpointNotFoundError,
     LLMEndpointProviderMissingError,
 )
@@ -474,7 +476,7 @@ def test_resolve_of_a_provider_less_endpoint_refuses_with_a_code(
 
 def test_resolve_of_a_missing_endpoint_refuses_with_a_code(client, service, allow):
     service.resolve_raises = LLMEndpointNotFoundError(
-        namespace=GatewayEndpointNamespace.CUSTOM, name="absent-gw"
+        namespace=GatewayEndpointNamespace.STANDARD, name="absent-gw"
     )
 
     response = client.post(
@@ -484,9 +486,50 @@ def test_resolve_of_a_missing_endpoint_refuses_with_a_code(client, service, allo
     assert response.status_code == 404
     envelope = _envelope_of(response)
     assert envelope["code"] == "endpoint_not_found"
-    assert envelope["message"] == "LLM endpoint not found: custom/absent-gw"
-    assert envelope["details"]["target"] == "custom/absent-gw"
+    assert envelope["message"] == "LLM endpoint not found: standard/absent-gw"
+    assert envelope["details"]["target"] == "standard/absent-gw"
+    assert "fix" not in envelope["details"]
     assert envelope["next_step"]
+
+
+def test_resolve_of_an_unregistered_custom_provider_says_to_save_it(
+    client, service, allow
+):
+    service.resolve_raises = LLMCustomProviderNotRegisteredError(name="vllm")
+
+    response = client.post(
+        "/resolve", json={"model": "llama3.3", "connection_slug": "vllm"}
+    )
+
+    assert response.status_code == 404
+    envelope = _envelope_of(response)
+    assert envelope["code"] == "endpoint_not_found"
+    assert envelope["message"] == "Open the provider vllm in Settings and save it once."
+    assert envelope["details"] == {
+        "target": "custom/vllm",
+        "fix": "Open the provider vllm in Settings and save it once.",
+    }
+
+
+def test_resolve_of_a_model_outside_a_custom_list_refuses_with_its_text(
+    client, service, allow
+):
+    service.resolve_raises = LLMAgentModelNotAvailableError(
+        model="llama3.3", namespace=GatewayEndpointNamespace.CUSTOM, name="ollama"
+    )
+
+    response = client.post(
+        "/resolve", json={"model": "llama3.3", "connection_slug": "ollama"}
+    )
+
+    assert response.status_code == 422
+    envelope = _envelope_of(response)
+    assert envelope["code"] == "model_not_available"
+    assert envelope["message"] == (
+        "The model llama3.3 is not in the model list of the provider ollama. "
+        "Open the provider in Settings and add the model."
+    )
+    assert envelope["details"]["fix"] == envelope["message"]
 
 
 def test_resolve_of_a_deactivated_endpoint_refuses_with_a_code(client, service, allow):
@@ -564,16 +607,17 @@ def test_edit_endpoint_omitting_provider_key_says_nothing_about_it(
     assert captured["endpoint"].provider_key is None
 
 
-def test_resolve_of_a_bedrock_connection_answers_the_vault_fallback_code(
+def test_resolve_of_a_model_the_gateway_does_not_serve_answers_the_vault_fallback_code(
     client, service, allow
 ):
     """The envelope the agent SDK reads as "resolve from the vault": the same 403 and code
-    as an organization outside the rollout, so a Bedrock run takes the direct path."""
+    as an organization outside the rollout, so a model other than Claude on a Bedrock
+    connection takes the direct path."""
     service.resolve_raises = LLMGatewayConnectionNotServedError()
 
     response = client.post(
         "/resolve",
-        json={"model": "anthropic.claude-haiku-4-5", "connection_slug": "my-bedrock"},
+        json={"model": "openai.gpt-oss-20b", "connection_slug": "my-bedrock"},
     )
 
     assert response.status_code == 403

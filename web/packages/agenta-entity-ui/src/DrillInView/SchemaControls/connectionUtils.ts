@@ -25,6 +25,7 @@ import {
     connectionNamespaceFrom,
     connectionScopeFrom,
     explicitAgentConnection,
+    isBedrockClaudeProfile,
     type AgentConnectionNamespace,
     type SecretOwnerScope,
 } from "@agenta/entities/secret"
@@ -697,7 +698,11 @@ export function vaultModelGroups(
     for (const secret of secrets) {
         const slug = vaultSourceSlug(secret)
         const kind = secret.provider?.toLowerCase() || null
-        const models = (secret.models ?? []).filter(Boolean)
+        // The LLM gateway serves agents only Claude inference profiles on Bedrock; the list
+        // also holds the models a classic prompt calls.
+        const models = (secret.models ?? []).filter(
+            (id) => !!id && (kind !== "bedrock" || isBedrockClaudeProfile(id)),
+        )
         if (!slug || !models.length) continue
         if (kind && !harnessReachesCustomProviderKind(capabilities, harness, kind)) continue
         groups.push({

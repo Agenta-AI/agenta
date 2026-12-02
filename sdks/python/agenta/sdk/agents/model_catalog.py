@@ -79,6 +79,8 @@ class ModelCatalogEntry(BaseModel):
     pricing: Optional[ModelPricing] = None
     context_window: Optional[int] = None
     modalities: Optional[List[str]] = None
+    # Claude tier aliases only: the concrete model the alias runs in the pinned Claude Code build.
+    resolved_id: Optional[str] = None
 
     # curated judgments (subjective)
     label: Optional[str] = None

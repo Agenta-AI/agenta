@@ -2923,14 +2923,13 @@
         "vertexCredentialsPlaceholder": "6925b91526dc",
         "bearerTokenLabel": "52f1fd4be250",
         "bearerTokenPlaceholder": "4a45aff90810",
-        "bearerTokenNote": "4144092645e4",
         "accessKeyIdLabel": "14eb0f962eda",
         "accessKeyIdPlaceholder": "dd7adcbdeabb",
         "accessKeyLabel": "d2aeacd6dbcf",
         "accessKeyPlaceholder": "345c88fd77c6",
         "sessionTokenLabel": "65fdc7ba028b",
         "sessionTokenPlaceholder": "de8d6aaa79d0",
-        "bedrockAuthRequired": "46390d102a30"
+        "bedrockAuthRequired": "2c6442055512"
     },
     "entityUi.deleteModal": {
         "title": "e2d0a54968ea",
@@ -3901,11 +3900,6 @@
         "update": "c1c1009d3f37",
         "updatingList": "f57444063784",
         "unreachable": "5d4693b28159",
-        "signInWith": "11aaa14268df",
-        "bedrockApiKey": "16f0ee47f993",
-        "bedrockApiKeyHint": "dd3e901ff8ac",
-        "bedrockAccessKeys": "81b42f5d8dd2",
-        "bedrockAccessKeysHint": "97450ac20218",
         "secretAccessKey": "3de6b754f572",
         "apiKeyOptional": "c52dc612ce3a",
         "theCustomEndpoint": "ae20e223c36d"
@@ -6784,7 +6778,7 @@
         "allProjects": "4b87271b6b81",
         "apiKey": "16f0ee47f993",
         "azureFields": "8711dee40834",
-        "bedrockFields": "2fc410aa02a6",
+        "bedrockFields": "6fd31821067f",
         "chatgptHint": "0d413c06222f",
         "claudeHint": "7c60738f68f4",
         "cloudPlatforms": "694cb26ea8cf",

@@ -3,7 +3,7 @@
     "allProjects": "Todos los proyectos",
     "apiKey": "Clave de API",
     "azureFields": "Endpoint, versión de la API y clave de API",
-    "bedrockFields": "Región de AWS y una clave de API o claves de acceso",
+    "bedrockFields": "Región de AWS y una clave de API de Bedrock",
     "chatgptHint": "Inicia sesión con tu cuenta",
     "claudeHint": "Pega un token de Claude Code",
     "cloudPlatforms": "Plataformas en la nube",

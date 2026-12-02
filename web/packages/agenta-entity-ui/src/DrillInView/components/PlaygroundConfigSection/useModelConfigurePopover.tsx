@@ -387,10 +387,15 @@ export function useModelConfigurePopover({
             typeof promptModelInfo?.llmConfigValue?.model === "string"
                 ? promptModelInfo.llmConfigValue.model
                 : ""
+        const schemaDefaultModel = promptModelInfo?.modelSchema?.default
         setFallbackDetail({
             mode: "new",
             index: null,
-            draft: {model: primaryModel || "gpt-5.6-luna"},
+            draft: {
+                model:
+                    primaryModel ||
+                    (typeof schemaDefaultModel === "string" ? schemaDefaultModel : ""),
+            },
         })
     }, [promptModelInfo])
 
@@ -427,6 +432,11 @@ export function useModelConfigurePopover({
 
     const handleCommitFallbackDetail = useCallback(() => {
         if (!fallbackDetail) return
+        // A new fallback with no model chosen is dropped, not saved.
+        if (fallbackDetail.mode === "new" && !fallbackDetail.draft.model) {
+            setFallbackDetail(null)
+            return
+        }
         const nextConfigs =
             fallbackDetail.mode === "edit" && fallbackDetail.index !== null
                 ? fallbackConfigs.map((config, configIndex) =>

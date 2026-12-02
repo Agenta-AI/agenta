@@ -96,8 +96,6 @@ agenta:
 #   mcpGateway.enabled            -> AGENTA_MCP_GATEWAY_ENABLED
 #   mcpGateway.hostAllowlist      -> AGENTA_MCP_GATEWAY_HOST_ALLOWLIST
 #   gatewayEgress.insecureAllowed -> AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED
-#   gatewayEgress.insecureHttpAllowed
-#                                 -> AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED
 #   gatewayCredentials.ttlSeconds -> AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS
 #
 # Docs: https://docs.agenta.ai/self-host/reference/configuration#agenta-gateways
@@ -130,28 +128,23 @@ mcpGateway:
 llmGateway:
   enabled: false
 
-# Two guards on the gateway's outbound boundary. Both are left unset on
-# purpose, so the application's own defaults apply and a chart upgrade does
-# not change either one. Those defaults require https and refuse a private
-# or loopback address.
-#
-# Set insecureAllowed: true if an MCP server or a custom workflow URL in one
-# of your projects sits on a private network or answers over plain http.
-# Workflow URLs under AGENTA_SERVICES_URL are your own services and are not
-# affected. It lifts the https
-# requirement and the address check for every gateway target, at save time
-# and at call time. On a deployment where people you do not trust can create
-# MCP connections, leave it unset and name the one server you want reachable
-# in mcpGateway.hostAllowlist instead.
-#
-# Set insecureHttpAllowed: true if your own Agenta deployment is reached over
-# plain http at an address that is not loopback, such as an IP or a LAN name.
-# It lets a run's gateway credential travel there, which otherwise fails with
-# `gateway_insecure_endpoint`. This is the hop into Agenta, not the hop out
-# to an MCP server. Read by the services and runner containers only.
+# The guard on the gateway's outbound boundary, the hop out of Agenta to an
+# MCP server, a custom model provider or a custom workflow URL. Left unset on
+# purpose, so the application's own default (false) applies: the gateway
+# refuses plain http and private, loopback and link-local addresses. True
+# lifts the https requirement and the address check for every gateway target
+# at call time, and for an MCP server URL at save time. That lets any user who
+# can create a custom provider or an MCP connection make the API call an
+# address inside your network and read the answer. Set it to true only when
+# everyone who can create those connections is trusted, for example to use a
+# custom provider such as Ollama on a private address. To admit one server
+# only, name it in mcpGateway.hostAllowlist instead. The example values files
+# in hosting/kubernetes/oss and hosting/kubernetes/ee set it to true for a
+# single-team install. The connection test of a custom provider in Settings
+# follows agenta.insecureEgressAllowed instead. Workflow URLs under
+# AGENTA_SERVICES_URL are your own services and are not affected.
 # gatewayEgress:
 #   insecureAllowed: true
-#   insecureHttpAllowed: true
 
 # How long the sandbox-scoped gateway credential a run carries stays valid,
 # in seconds. Left unset on purpose so the application's own default (43200,
