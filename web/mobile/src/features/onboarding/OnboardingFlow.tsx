@@ -25,6 +25,7 @@ import {OnboardingQuestion} from "./OnboardingQuestion"
 import {
     onboardingQuestion,
     recommendedCategory,
+    type OnboardingAnswer,
     type OnboardingQuestionId,
 } from "./onboardingQuestions"
 import {
@@ -61,6 +62,8 @@ export interface OnboardingFlowProps {
     /** The first message's staged files; the host sends them with the create. */
     attachments: ReturnType<typeof useComposerAttachments>
     onStepCompleted: (step: OnboardingStep, draft: OnboardingDraft) => void
+    /** The person answered a question. */
+    onAnswer?: (question: OnboardingQuestionId, value: OnboardingAnswer) => void
     /** Called after the last step when the flow ends on a question. */
     onQuestionsDone?: () => void
     /** Resolves `false` when no agent was created. */
@@ -98,6 +101,7 @@ export const OnboardingFlow = ({
     error,
     attachments,
     onStepCompleted,
+    onAnswer,
     onQuestionsDone,
     onCreate,
     onSkip,
@@ -213,7 +217,10 @@ export const OnboardingFlow = ({
                 choices={asked.choices}
                 multiple={asked.multiple}
                 value={draft.answers[id]}
-                onAnswer={(value) => dispatch({type: "answer", question: id, value})}
+                onAnswer={(value) => {
+                    dispatch({type: "answer", question: id, value})
+                    onAnswer?.(id, value)
+                }}
                 onAdvance={() => advance(id, nextStep(id, steps))}
             />
         )

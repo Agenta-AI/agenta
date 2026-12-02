@@ -34,9 +34,7 @@ export interface LoadAgentTemplateFromEphemeralParams {
     /** A catalog template, or `source` for a package from outside the catalog. */
     template?: AgentStarterTemplate
     source?: AgentTemplateSource
-    /** Preserve the host's editable template prompt when it differs from the card default. */
-    stagingSessionId?: string
-    attachmentIds?: string[]
+    /** The host's template prompt, when it differs from the card default. */
     initialMessage?: string
     /** Sharing (M3): sent as the load request's top-level `visibility`. */
     visibility?: Visibility
@@ -123,8 +121,6 @@ export const loadAgentTemplateFromEphemeralAtom = atom(
             template,
             source = template?.source,
             initialMessage,
-            stagingSessionId,
-            attachmentIds,
             visibility,
         }: LoadAgentTemplateFromEphemeralParams,
     ): Promise<AgentTemplateLoadResult> => {
@@ -160,8 +156,6 @@ export const loadAgentTemplateFromEphemeralAtom = atom(
                         initial_message:
                             initialMessage?.trim() ||
                             (template ? templateBuilderMessage(template) : ""),
-                        staging_session_id: stagingSessionId,
-                        attachment_ids: attachmentIds,
                         ui_build_kit_enabled: buildKitState.enabled,
                         ui_disabled_ops: buildKitState.disabledOps,
                         ui_op_permissions: resolveBuildKitPermissions(overlay, buildKitState),
@@ -169,6 +163,8 @@ export const loadAgentTemplateFromEphemeralAtom = atom(
                             ? templateConnectionChoices(template, await usableIntegrationSlugs())
                             : [],
                         ...(visibility ? {visibility} : {}),
+                        // The agent only: the builder, not a first session, finishes the setup.
+                        create_only: true,
                     },
                 }
             }

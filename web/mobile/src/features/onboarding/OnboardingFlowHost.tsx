@@ -35,6 +35,7 @@ import {
 } from "./onboardingDraft"
 import {OnboardingFlow} from "./OnboardingFlow"
 import {endOnboarding, isOnboardingInvited, isOnboardingPending} from "./onboardingPending"
+import {storeOnboardingPersona} from "./onboardingPersona"
 import {personProperties, signupSurveyProperties} from "./onboardingQuestions"
 import {
     isFixedStep,
@@ -59,7 +60,7 @@ export const OnboardingFlowHost = ({
 }: {
     base: string
     projectId: string
-    /** The local draft agent Create commits; `null` while it is still being minted. */
+    /** The local draft agent a template loads over; `null` while it is still being minted. */
     entityId: string | null
     userId: string | null
     /** Answers the signup survey's email question on cloud. */
@@ -189,34 +190,38 @@ export const OnboardingFlowHost = ({
         apps: chosenApps,
         templateKey,
     }: FirstAgentInput) => {
-        if (!entityId) return false
-        updateConfiguration(
-            entityId,
-            onboardingConfiguration(configuration ?? {}, {apps: chosenApps, connections}),
-        )
+        // Only a template loads over the configured draft; a typed request creates no agent.
+        if (templateKey) {
+            if (!entityId) return false
+            updateConfiguration(
+                entityId,
+                onboardingConfiguration(configuration ?? {}, {apps: chosenApps, connections}),
+            )
+        }
         track("onboarding_create_clicked")
         trackIntent(templateKey ?? null, firstMessage)
         const staged = attachments.files
         const parts = staged.length > 0 ? stagedFilesToParts(staged, sessionId) : undefined
-        // Cleared before the hand-off: the chat route seeds its tray from this session's store.
+        // Cleared before the hand-off: the builder page seeds its tray from this session's store.
         attachments.clearAttachments(staged.map((file) => file.uid))
-        // A template's package sets its own name, instructions, tools, trigger and model.
-        const created = await newAgent.createFromPrompt({
+        // A template's package sets its own name, instructions, tools, trigger and model. A typed
+        // request creates no agent: the builder does, so only a template reports a created agent.
+        const handedOff = await newAgent.createFromPrompt({
             text: firstMessage,
-            // Empty for a blank start: the create core's default, which the agent renames from its task.
             name: name || undefined,
-            entityId,
+            entityId: entityId ?? undefined,
             templateKey: templateKey ?? undefined,
             sessionId,
             parts,
             onCreated: (agent) => {
-                if (userId) endOnboarding(userId)
                 track("onboarding_agent_created", {revision_id: agent.revisionId})
                 if (icon) void applyIcon(agent.appId, icon).catch(() => undefined)
             },
         })
-        if (!created) attachments.restoreAttachments(staged)
-        return created
+        // Onboarding ends once the builder page has opened; a failed hand-off keeps it.
+        if (handedOff && userId) endOnboarding(userId)
+        if (!handedOff) attachments.restoreAttachments(staged)
+        return handedOff
     }
 
     const onQuestionsDone = () => {
@@ -243,6 +248,9 @@ export const OnboardingFlowHost = ({
             error={newAgent.error}
             attachments={attachments}
             onStepCompleted={onStepCompleted}
+            onAnswer={(question, value) => {
+                if (userId && question === "persona") storeOnboardingPersona(userId, value)
+            }}
             onQuestionsDone={invited ? onQuestionsDone : undefined}
             onCreate={onCreate}
             onSkip={onSkip}
