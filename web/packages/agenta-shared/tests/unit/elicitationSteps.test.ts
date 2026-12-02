@@ -71,14 +71,16 @@ describe("buildElicitationSteps — totality", () => {
     })
 
     it("ignores a required name that has no property", () => {
-        const form = formOf({
+        // Straight to the builder: the parser may already reject this payload, and the builder
+        // must not crash on it either way.
+        const form = buildElicitationSteps({
             message: "m",
             requestedSchema: {
                 type: "object",
                 properties: {answer: {type: "string"}},
                 required: ["", "answer"],
             },
-        })
+        } as ElicitationRequestPayload)
         expect(form.steps.map((step) => step.name)).toEqual(["answer"])
     })
 
