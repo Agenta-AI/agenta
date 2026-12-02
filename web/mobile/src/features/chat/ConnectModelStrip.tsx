@@ -18,19 +18,9 @@ const ADD_PROVIDER_REQUEST = {view: providerAddView, params: {}, target: {kind: 
  * which is project-wide, not per-provider). The composer is disabled alongside it, and the task
  * parked by Home waits instead of being spent on a run that would fail (see `pendingTaskPolicy`).
  *
- * Before this, /m had no gate at all: a first message on a keyless project went out, the runner
- * answered 422 "no usable credential", and the user got a red "The agent run failed" bubble with a
- * raw backend reason and nothing to click. The vault lived only in Settings, which a new user has
- * no reason to open.
- *
- * The button opens "Add a provider or subscription" in a drawer, the same view as Settings and the
- * panel. The user chooses the provider instead of being sent directly to the current model's key
- * form; the form checks the key by itself.
- *
  * Always mounted so it can animate IN (gate activates) and OUT (key saved) through `RevealCollapse`
- * — the shared composer-chrome idiom this app already uses for the mic notice — instead of
- * popping. The sheet sits outside the collapse: it must survive the strip closing under it, which
- * is exactly what happens when the key lands.
+ * instead of popping. The sheet sits outside the collapse: it must survive the strip closing under
+ * it, which is exactly what happens when the key lands.
  */
 export const ConnectModelStrip = ({gateActive}: Pick<AgentModelKeyStatus, "gateActive">) => {
     const t = useT(chatMobileComposerCatalog)

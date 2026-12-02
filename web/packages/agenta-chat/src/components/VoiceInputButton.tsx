@@ -1,9 +1,10 @@
 import {useCallback, useEffect, useRef, useState, type RefObject} from "react"
 
+import type {ComposerSurface, RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {useT} from "@agenta/i18n"
 import chatVoiceInputButtonCatalog from "@agenta/i18n/catalogs/chat.voiceInputButton"
 import {pushToTalkLabel} from "@agenta/shared/utils"
-import type {ComposerSurface, RichChatInputHandle} from "@agenta/ui/rich-chat-input"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {
     Button,
     DropdownMenu,
@@ -11,7 +12,6 @@ import {
     DropdownMenuRadioGroup,
     DropdownMenuRadioItem,
     DropdownMenuTrigger,
-    SimpleTooltip,
 } from "@agenta/ui/ui"
 import {CaretDown, Microphone, Stop, Waveform} from "@phosphor-icons/react"
 import {useAtom} from "jotai"

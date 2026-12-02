@@ -441,9 +441,11 @@ def requirement(
     reason: str,
     code: Optional[str] = None,
     kind: Optional[str] = None,
+    message: Optional[str] = None,
 ) -> Dict[str, Any]:
     """The requirement shape for one item. ``kind`` overrides the item's kind, for the
-    MCP sign-in requirement that reads the MCP server's reference."""
+    MCP sign-in requirement that reads the MCP server's reference. ``message`` is the
+    exact fix, when the refusal names one."""
     kind = kind or item.kind
     key = item.key if kind == item.kind else f"{kind}:{item.key.split(':', 1)[1]}"
     value: Dict[str, Any] = {
@@ -458,6 +460,8 @@ def requirement(
     }
     if code:
         value["detail"] = {"code": code}
+        if message:
+            value["detail"]["message"] = message
     return value
 
 
@@ -466,7 +470,8 @@ class AgentNeedsSetupError(ErrorStatus, ValueError):
 
     ``failure_details`` carries the requirements, which reach the client as
     ``status.details``. Each requirement keeps the code the run failed with before as
-    ``detail.code``, so logs and tests can still match it.
+    ``detail.code``, so logs and tests can still match it. The message is the exact fix a
+    requirement names (``detail.message``), else the general sentence.
     """
 
     code: int = 422
@@ -475,8 +480,18 @@ class AgentNeedsSetupError(ErrorStatus, ValueError):
     failure_code = AGENT_NEEDS_SETUP
 
     def __init__(self, requirements: List[Dict[str, Any]]) -> None:
+        specific = next(
+            (
+                item["detail"]["message"]
+                for item in requirements
+                if (item.get("detail") or {}).get("message")
+            ),
+            None,
+        )
         super().__init__(
-            code=self.code, type=self.type, message=AGENT_NEEDS_SETUP_MESSAGE
+            code=self.code,
+            type=self.type,
+            message=specific or AGENT_NEEDS_SETUP_MESSAGE,
         )
         self.requirements = requirements
         self.failure_details = {"requirements": requirements}
@@ -504,14 +519,27 @@ _CLASS_CODES = (
 )
 
 
+def _gateway_fix(error: BaseException) -> Optional[str]:
+    """The sentence a gateway refusal wrote for the person (``details.fix``), or None.
+
+    An API that predates the field sends none, and the general sentence stays."""
+    detail = getattr(error, "error_detail", None)
+    details = detail.get("details") if isinstance(detail, dict) else None
+    fix = details.get("fix") if isinstance(details, dict) else None
+    return fix if isinstance(fix, str) and fix.strip() else None
+
+
 def model_requirement_from_error(
     error: BaseException, llm: LlmReference
 ) -> Optional[Dict[str, Any]]:
     """The model-item requirement a run-start resolve failure means, or None when the
     failure is not a missing item (an outage, a malformed configuration, a refusal)."""
     code = getattr(error, "failure_code", None)
+    fix = _gateway_fix(error)
     if code == "model_not_available":
-        return requirement(llm.model_item(), reason=REASON_NOT_AVAILABLE, code=code)
+        return requirement(
+            llm.model_item(), reason=REASON_NOT_AVAILABLE, code=code, message=fix
+        )
     # The harness cannot drive this provider or deployment: the same pair check the
     # API's needs-setup check applies.
     for error_class, unsupported_code in _UNSUPPORTED_CODES:
@@ -537,7 +565,9 @@ def model_requirement_from_error(
     if item is None:
         return None
     if isinstance(code, str) and code in _CONNECTION_REASONS:
-        return requirement(item, reason=_CONNECTION_REASONS[code], code=code)
+        return requirement(
+            item, reason=_CONNECTION_REASONS[code], code=code, message=fix
+        )
     for error_class, class_code, reason in _CLASS_CODES:
         if isinstance(error, error_class):
             return requirement(item, reason=reason, code=class_code)

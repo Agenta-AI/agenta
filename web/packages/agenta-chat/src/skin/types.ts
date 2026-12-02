@@ -85,6 +85,7 @@ export type ApprovalChangeSection =
     | "mcps"
     | "integrations"
     | "tools"
+    | "drives"
     | "permissions"
     | "settings"
 
@@ -163,6 +164,9 @@ export interface ApprovalPreview {
     agentName?: string
     /** The slug or id of an agent the card looks up, then re-describes with the agent's name. */
     agentRef?: string
+    /** The slugs of the drives the changes name; the card looks them up, then re-describes with
+     * their names. */
+    driveRefs?: string[]
     /** The card's own header, for a call that is more than its changes (`create_agent`). */
     header?: {title: string; path: string[]}
     /**
@@ -189,6 +193,8 @@ export type ApprovalDescriber = (
     changePreview?: unknown,
     /** The name of the agent that `agentRef` of an earlier description named, once known. */
     agentName?: string,
+    /** The names of the drives that `driveRefs` of an earlier description named, by slug. */
+    driveNames?: Readonly<Record<string, string>>,
 ) => ApprovalPreview | null
 
 /** Best-effort tool family, inferred from the wire-name shape and the call's arguments. */

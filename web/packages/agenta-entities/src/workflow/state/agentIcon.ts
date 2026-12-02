@@ -6,7 +6,7 @@
  * `agentIconAtomFamily` is the ONLY public seam. Its write is optimistic and never rejects, so a
  * call site can hand it straight to the picker's `onChange`.
  */
-import {isHexColor, loadAgentIconCatalog} from "@agenta/ui/agent-icon"
+import {agentIconForId, isHexColor, loadAgentIconCatalog} from "@agenta/ui/agent-icon"
 import {message} from "@agenta/ui/app-message"
 import {atom} from "jotai"
 import {atomWithRefresh, atomWithStorage, unwrap} from "jotai/utils"
@@ -125,11 +125,20 @@ let pendingSeq = 0
 /** One save at a time per agent, so two quick picks reach the server in the order made. */
 const saveChain = new Map<string, Promise<unknown>>()
 
-/** The stored icon: the apps list, then a by-id fetch for an agent it lacks, then the legacy value. */
+/** The id's default look, for an agent nobody styled. */
+const defaultSetting = (workflowId: string): AgentIconSetting => {
+    const {icon, color} = agentIconForId(workflowId)
+    return {name: icon, color}
+}
+
+/**
+ * The icon: the apps list, then a by-id fetch for an agent it lacks, then the legacy value, then
+ * the id's default look. Null only while the tags are still loading.
+ */
 const agentIconSettingAtomFamily = atomFamily((workflowId: string) =>
     atom((get): AgentIconSetting | null => {
         const pending = get(pendingIconAtom)[workflowId]
-        if (pending) return pending.setting
+        if (pending) return pending.setting ?? defaultSetting(workflowId)
         const list = get(appWorkflowsListQueryAtom)
         const ref = list.data?.refs.find((candidate) => candidate.id === workflowId)
         let tags: Workflow["tags"]
@@ -139,13 +148,20 @@ const agentIconSettingAtomFamily = atomFamily((workflowId: string) =>
             // Wait for the list rather than fire a by-id fetch per agent on first paint.
             return null
         } else {
-            tags = get(workflowArtifactQueryAtomFamily(workflowId)).data?.tags
+            const artifact = get(workflowArtifactQueryAtomFamily(workflowId))
+            // A default drawn before the tags land would flash over a stored pick.
+            if (artifact.isPending) return null
+            tags = artifact.data?.tags
         }
-        return readAgentIconTag(tags) ?? readLegacySetting(get(legacyIconMapAtom)?.[workflowId])
+        return (
+            readAgentIconTag(tags) ??
+            readLegacySetting(get(legacyIconMapAtom)?.[workflowId]) ??
+            defaultSetting(workflowId)
+        )
     }),
 )
 
-/** Read/write one agent's icon. Writing `null` clears it back to the default chrome. */
+/** Read/write one agent's icon. Writing `null` clears the pick back to the id's default look. */
 export const agentIconAtomFamily = atomFamily((workflowId: string) =>
     atom(
         (get): AgentIconRecord | null => {

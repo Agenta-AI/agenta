@@ -7,11 +7,11 @@
 
 import {memo, useState, useMemo} from "react"
 
+import {SharedEditor} from "@agenta/editor/shared-editor"
 import {useT} from "@agenta/i18n"
 import presetModalCatalog from "@agenta/i18n/catalogs/entityUi.presetModal"
-import {SharedEditor} from "@agenta/ui/shared-editor"
+import {Divider, SearchInput, Segmented} from "@agenta/ui/composed"
 import {cn} from "@agenta/ui/styles"
-import {Divider, SearchInput, Segmented} from "@agenta/ui/ui"
 import yaml from "js-yaml"
 
 import type {PresetContentProps} from "./types"

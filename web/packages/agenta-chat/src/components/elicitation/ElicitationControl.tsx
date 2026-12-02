@@ -10,14 +10,8 @@ import {useEffect, useId, useMemo, useRef} from "react"
 import {createT, useT} from "@agenta/i18n"
 import chatElicitationCatalog from "@agenta/i18n/catalogs/chat.elicitation"
 import {dayjs, type ElicitationStep} from "@agenta/shared/utils"
-import {
-    AutosizeTextarea,
-    DatePicker,
-    DateTimePicker,
-    Input,
-    SimpleTooltip,
-    Spinner,
-} from "@agenta/ui/ui"
+import {AutosizeTextarea, DateTimePicker, SimpleTooltip} from "@agenta/ui/composed"
+import {DatePicker, Input, Spinner} from "@agenta/ui/ui"
 import {Check, Info} from "@phosphor-icons/react"
 
 import {ElicitationChips} from "./ElicitationChips"
@@ -87,6 +81,38 @@ export const selectedRowFor = (step: ElicitationStep | null, value: unknown): nu
     return typeof value === "string" && value.trim() !== "" ? rows.length - 1 : -1
 }
 
+const listedValues = (step: ElicitationStep): Set<string> =>
+    new Set((step.options ?? []).map((option) => option.value))
+
+/**
+ * The text typed into the "Other" field. A single choice holds it as the value itself, while the
+ * Other row is the active one; a multiple choice holds it as the one entry no option lists.
+ */
+export const otherTextFor = (
+    step: ElicitationStep,
+    value: unknown,
+    otherActive: boolean,
+): string => {
+    if (!isMultiSelect(step)) return otherActive ? String(value ?? "") : ""
+    const listed = listedValues(step)
+    const picked = Array.isArray(value) ? (value as string[]) : []
+    return picked.find((item) => !listed.has(item)) ?? ""
+}
+
+/**
+ * The answer after `text` is typed into the "Other" field. A multiple choice's Other is one MORE
+ * answer, never a replacement for the toggled ones: writing the scalar straight through dropped
+ * every picked option and put a string on a wire the schema declared as an array.
+ */
+export const withOtherText = (step: ElicitationStep, value: unknown, text: string): unknown => {
+    if (!isMultiSelect(step)) return text
+    const listed = listedValues(step)
+    const kept = (Array.isArray(value) ? (value as string[]) : []).filter((item) =>
+        listed.has(item),
+    )
+    return text.trim() ? [...kept, text] : kept
+}
+
 /** Marks the card's root, so a control can tell focus inside the card from focus elsewhere. */
 export const CARD_ATTR = "data-elicitation-card"
 
@@ -131,6 +157,11 @@ export interface ElicitationControlProps {
      * own use for the key, so only text and number hand it back to the form. */
     onSubmit: () => void
     /** Enter in a single-line field: commit this answer and move on. */
+    /** Focus the field when the step shows. Off where several questions share one screen. */
+    autoFocus?: boolean
+    /** Print the "⌘/Ctrl+Enter to continue" hint in the textarea. Off on one screen, where the
+     * Accept button's tooltip names the shortcut. */
+    shortcutHint?: boolean
 }
 
 const inputCls =
@@ -147,6 +178,8 @@ export const ElicitationControl = ({
     onPick,
     onCursor,
     onSubmit,
+    autoFocus = true,
+    shortcutHint = true,
 }: ElicitationControlProps) => {
     const t = useT(chatElicitationCatalog)
     const rows = useMemo(() => optionRowsFor(step), [step])
@@ -197,7 +230,7 @@ export const ElicitationControl = ({
     // answer never needs a click first. `preventScroll` is non-negotiable: a bare .focus() inside
     // the transcript's scroller fights the same frame's scroll write, which was a named jitter cause.
     useEffect(() => {
-        if (rows.length) return
+        if (rows.length || !autoFocus) return
         const frame = requestAnimationFrame(() => {
             const card = (fieldRef.current ?? dateBoxRef.current)?.closest(`[${CARD_ATTR}]`)
             if (isEditingOutside(card)) return
@@ -219,26 +252,13 @@ export const ElicitationControl = ({
             }
         })
         return () => cancelAnimationFrame(frame)
-    }, [step.name, step.kind, rows.length])
+    }, [step.name, step.kind, rows.length, autoFocus])
 
     if (rows.length) {
-        // A multi-select's Other row is one MORE answer, never a replacement for the toggled ones:
-        // writing the scalar straight through dropped every picked option and put a string on a
-        // wire the schema declared as an array.
-        const listed = new Set((step.options ?? []).map((option) => option.value))
-        const picked = Array.isArray(value) ? (value as string[]) : []
         const otherActive =
             !multi && selected === rows.length - 1 && rows[rows.length - 1].value === null
-        const otherText = multi
-            ? (picked.find((item) => !listed.has(item)) ?? "")
-            : otherActive
-              ? String(value ?? "")
-              : ""
-        const nextOtherValue = (text: string): unknown => {
-            if (!multi) return text
-            const kept = picked.filter((item) => listed.has(item))
-            return text.trim() ? [...kept, text] : kept
-        }
+        const otherText = otherTextFor(step, value, otherActive)
+        const nextOtherValue = (text: string): unknown => withOtherText(step, value, text)
 
         return (
             <div
@@ -429,7 +449,9 @@ export const ElicitationControl = ({
                 value={String(value ?? "")}
                 // Enter is the newline here, as it is in any textarea. The key worth teaching is
                 // the one that leaves the step.
-                placeholder={touch ? undefined : t("chat.elicitation.continueShortcut")}
+                placeholder={
+                    touch || !shortcutHint ? undefined : t("chat.elicitation.continueShortcut")
+                }
                 // Capped: past this the card scrolls the textarea rather than growing the dock.
                 autoSize={{minRows: 3, maxRows: 8}}
                 onChange={(event) => onChange(event.target.value)}

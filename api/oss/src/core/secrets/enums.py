@@ -1,5 +1,7 @@
 from enum import Enum
 
+from agenta.sdk.agents.capabilities import CLAUDE_MODEL_ALIASES, PI_SUBSCRIPTION_MODELS
+
 
 class SecretKind(str, Enum):
     PROVIDER_KEY = "provider_key"
@@ -123,31 +125,12 @@ class SubscriptionLoginState(str, Enum):
     NEEDS_LOGIN = "needs_login"
 
 
-# The models each subscription can drive, and the harnesses that can drive them. Copied
-# from `sdks/python/agenta/sdk/agents/capabilities.py` rather than imported: the API must
-# not depend on the SDK's agent catalog. ChatGPT follows `PI_SUBSCRIPTION_MODELS
-# ["openai-codex"]` and Claude follows `CLAUDE_MODEL_ALIASES`; keep each in agreement when
-# the pinned harness changes its model set.
+# The models each subscription can drive, and the harnesses that can drive them. Each list
+# reads the SDK list its harness offers for that subscription, so the two cannot drift:
+# ChatGPT reads `PI_SUBSCRIPTION_MODELS["openai-codex"]`, Claude reads `CLAUDE_MODEL_ALIASES`.
 SUBSCRIPTION_PROVIDER_MODELS = {
-    SubscriptionProviderKind.CHATGPT: [
-        "gpt-6.1-sol",
-        "gpt-6.1-terra",
-        "gpt-6-astra",
-        "gpt-6-sol",
-        "gpt-6-luna",
-        "gpt-5.6-sol",
-        "gpt-5.6-terra",
-        "gpt-5.6-luna",
-        "gpt-5.5",
-        "gpt-5.3-codex-spark",
-    ],
-    SubscriptionProviderKind.CLAUDE: [
-        "default",
-        "sonnet",
-        "haiku",
-        "opus",
-        "fable",
-    ],
+    SubscriptionProviderKind.CHATGPT: list(PI_SUBSCRIPTION_MODELS["openai-codex"]),
+    SubscriptionProviderKind.CLAUDE: list(CLAUDE_MODEL_ALIASES),
 }
 
 SUBSCRIPTION_PROVIDER_HARNESSES = {
@@ -232,6 +215,35 @@ SUBSCRIPTION_PROVIDER_MODEL_SNAPSHOTS = {
                 "gpt-5.6-luna",
                 "gpt-5.5",
                 "gpt-5.3-codex-spark",
+            }
+        ),
+        # After dropping gpt-5.5 and gpt-5.3-codex-spark, which a ChatGPT account refuses
+        # and Pi 1.5.2 no longer lists.
+        frozenset(
+            {
+                "gpt-6.1-sol",
+                "gpt-6.1-terra",
+                "gpt-6-sol",
+                "gpt-6-astra",
+                "gpt-6-luna",
+                "gpt-5.6-sol",
+                "gpt-5.6-terra",
+                "gpt-5.6-luna",
+            }
+        ),
+        # After the GPT-6.2 Sol and Astra addition (pi-ai 1.7.0 catalog).
+        frozenset(
+            {
+                "gpt-6.1-sol",
+                "gpt-6.2-sol",
+                "gpt-6.2-astra",
+                "gpt-6.1-terra",
+                "gpt-6-sol",
+                "gpt-6-astra",
+                "gpt-6-luna",
+                "gpt-5.6-sol",
+                "gpt-5.6-terra",
+                "gpt-5.6-luna",
             }
         ),
     ),

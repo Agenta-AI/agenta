@@ -18,8 +18,9 @@ import {
     useSessionsList,
 } from "@agenta/sessions/state"
 import {useDebouncedAtomSearch} from "@agenta/shared/hooks"
+import {PageToolbar} from "@agenta/ui/composed"
 import {useFilterMenuView} from "@agenta/ui/filter-menu"
-import {Button, PageToolbar} from "@agenta/ui/ui"
+import {Button} from "@agenta/ui/ui"
 import {Plus} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 import Link from "next/link"
@@ -29,6 +30,9 @@ import {useStartBlankSession} from "@/features/chat/useStartBlankSession"
 
 import {AgentBuilderButton} from "../agent-pages/AgentBuilderButton"
 import {LockedAgentChip} from "../agent-pages/LockedAgentChip"
+import {AskBuilder} from "../builder/AskBuilder"
+import type {BuilderSubject} from "../builder/pageContext"
+import {usePublishPickOptions} from "../builder/pickOptions"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {useDeveloperViewEnabled} from "../developer/developerViewAccess"
 import {FeatureOnboarding} from "../education/FeatureOnboarding"
@@ -48,6 +52,8 @@ import {
 import {sessionScopeFromRoute} from "./sessionRouteScope"
 import {showSessionsOnboarding, useProjectHasSessions} from "./useProjectHasSessions"
 import {useSessionRowMenu} from "./useSessionRowMenu"
+
+const ASK_SUBJECT: BuilderSubject = {kind: "sessions"}
 
 /**
  * The sessions page — the same table, toolbar and filter menu the automations page renders, over
@@ -124,11 +130,7 @@ const SessionListBody = ({
 
     // Computed once per mount and per facet change, never per render — a floor read from
     // `Date.now()` on every render would mint a fresh query key each time and refetch forever.
-    //
-    // So it does NOT follow the clock: a tab left open all day keeps the floor it started with,
-    // and "Last 7 days" quietly becomes seven days and a bit. That is a boundary drifting, not a
-    // wrong answer, and a timer to correct it would cost a refetch of the whole list to move a
-    // line nobody is looking at.
+    // So the floor does not follow the clock; a timer would refetch the whole list to move it.
     const activityFloor = useMemo(() => activityFloorIso(view.activity), [view.activity])
 
     // The SAME arguments `SessionListTable` passes, so both hooks resolve to one query rather
@@ -140,6 +142,19 @@ const SessionListBody = ({
         automationPolicy: {origin: "trigger-only", expansions: ["trigger"]},
         hideChildSessions: true,
     })
+    // The rows on screen are what the context chip offers, never the agent page's own list.
+    usePublishPickOptions(
+        useMemo(
+            () =>
+                lockedAgentId
+                    ? []
+                    : list.groups.flatMap((group) =>
+                          group.rows.map((row) => ({id: row.id, name: row.title})),
+                      ),
+            [list.groups, lockedAgentId],
+        ),
+        list.isPending,
+    )
 
     // Debounced: the search is a server predicate on two queries, so every keystroke would
     // otherwise refetch both. Seeded from the atom, which outlives this mount — coming back to a
@@ -292,6 +307,11 @@ const SessionListBody = ({
                             {projectEmpty ? null : (
                                 <HowThisWorksButton guide="sessions" className="max-sm:hidden" />
                             )}
+                            <AskBuilder
+                                subject={ASK_SUBJECT}
+                                workspaceId={workspaceId}
+                                projectId={projectId}
+                            />
                             {/* Sessions start from Home's composer. */}
                             {projectEmpty ? (
                                 <Button asChild>

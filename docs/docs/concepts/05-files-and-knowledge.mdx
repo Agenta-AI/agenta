@@ -53,7 +53,7 @@ Each agent that lists a drive gets one of two kinds of access:
 - **Read**: the agent can open the files but cannot change them. Use this for reference material that people maintain, such as the price list.
 - **Read-write**: the agent can also add, change, and delete files. Use this for a folder that a team of agents builds together, such as shared research notes.
 
-An agent that does not list a drive cannot see it. An agent also cannot change its own drives; a person decides which drives each agent gets.
+An agent that does not list a drive cannot see it. An agent also cannot change its own drives; a person decides which drives each agent gets. The Builder can also create a drive, and attach it to another agent or detach it, after the person approves each change.
 
 A drive is shared or private, like an agent. A shared drive is open to every project member whose role allows it. A private drive is open only to its owner. A shared agent can attach only shared drives. A private agent can also attach its owner's private drives, and its home drive must be one of them. When a private agent becomes shared, its owner's private drives that it lists become shared too.
 
@@ -64,6 +64,17 @@ When several agents write the same drive, a write replaces the whole file, and t
 | **Session** | The task in front of you | This month's campaign spreadsheet |
 | **Home drive** | Work and knowledge worth reusing | The brand guide and approved launch email |
 | **Other drive** | Files several agents use | The price list the launch and support agents both read |
+
+## Manage drives in Settings
+
+Open **Settings > Drives** to see the project's drives. Each row shows whether the drive is private or shared, the agents that use it, who created it, and when.
+
+- **Create drive** makes a shared drive. Give it a name, and the slug follows the name. Agents open the drive at `drives/<slug>/`.
+- **Open** shows the drive's files in the file viewer. There you can add folders and files, and upload files.
+- **Edit** changes the name and the description. The slug does not change.
+- **Archive** takes the drive out of the list. Agents that use it can no longer open its files. An agent's own drive has no Archive.
+
+In a session's Files pane, **Open in new tab** opens the page of the drive that holds the current folder. At the root of the Files pane, it opens the same session in a new tab.
 
 ## Patterns for using files
 

@@ -1,6 +1,5 @@
 import {SkeletonBlock} from "@agenta/ui/ui"
 
-/** The template page's frame while the catalog loads. */
 export const TemplatePageSkeleton = () => (
     <div aria-busy className="flex flex-col gap-8 lg:flex-row lg:items-start lg:gap-12">
         <div className="flex min-w-0 flex-1 flex-col gap-3">

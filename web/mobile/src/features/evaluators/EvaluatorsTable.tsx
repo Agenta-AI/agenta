@@ -43,10 +43,6 @@ const NARROW_COLUMNS = [NARROW_NAME, col("updated", "Last modified", "96px")]
 /** Tailwind's `sm`. Below it the table shows the name and the last change only. */
 const WIDE_QUERY = "(min-width: 640px)"
 
-/**
- * The live evaluators in the shared list frame: one row per evaluator on its latest revision,
- * with its older revisions under an expand. An evaluator row can be selected for Archive.
- */
 export const EvaluatorsTable = ({
     rows,
     category,

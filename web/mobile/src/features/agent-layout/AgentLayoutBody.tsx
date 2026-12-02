@@ -21,6 +21,7 @@ import {useAtom, useAtomValue, useStore, type ExtractAtomValue} from "jotai"
 import dynamic from "next/dynamic"
 import {useRouter} from "next/router"
 
+import type {BuilderSubject} from "../builder/pageContext"
 import {ChatLoading} from "../chat/states/ChatStates"
 import {ConfigPaneLoading} from "../chat/states/ConfigPaneLoading"
 import {useDriveUrlSync} from "../chat/useDriveUrlSync"
@@ -71,7 +72,6 @@ export interface AgentLayoutProps {
     conversation: ReactNode
 }
 
-/** The body of the agent layout, below the leave guard. */
 export const AgentLayoutBody = ({
     agentId,
     sessionId,
@@ -90,13 +90,14 @@ export const AgentLayoutBody = ({
     const [state, setState] = useAtom(agentPanelStateAtomFamily(panelKey))
     const phone = !useMediaQuery(`(min-width: ${PHONE_BELOW}px)`)
     // Files, Configuration and Builder share this one width, drag and widen.
-    const {pushWidth, mode, width, resize, wide, setWide} = usePanelSize({
+    const {pushWidth, mode, width, resize, wide, setWide, full, setFull} = usePanelSize({
         phone,
         storedWidth: state.width,
         storeWidth: (next) => setState({width: next}),
     })
     // The widen belongs to one session: another session opens at the stored width.
     useEffect(() => setWide(false), [sessionId, setWide])
+    useEffect(() => setFull(false), [sessionId, setFull])
 
     // Files keeps its production open state and URL sync; the panel follows it.
     const filesScope = agentId ?? sessionId
@@ -299,6 +300,10 @@ export const AgentLayoutBody = ({
         if (prefillRequest && phone && content) void close()
     }, [prefillRequest, phone, content, close])
 
+    const builderSubject = useMemo<BuilderSubject>(
+        () => ({kind: "agent", id: agentId ?? "", name: ""}),
+        [agentId],
+    )
     const api = useMemo<AgentPanelApi>(
         () => ({
             content,
@@ -313,6 +318,12 @@ export const AgentLayoutBody = ({
         }),
         [content, toggle, close, state.configTab, setState, wide, setWide, phone, available],
     )
+    // Only the builder fills the page; leaving it or the session gives the page back.
+    useEffect(() => {
+        if (content !== "builder") setFull(false)
+    }, [content, setFull])
+    const closeBuilder = useCallback(() => void close(), [close])
+    const toggleFull = useCallback(() => setFull((was) => !was), [setFull])
 
     // Contents stay mounted after first use (hidden), so a swap keeps their state and an upload
     // in Files is never aborted.
@@ -354,7 +365,7 @@ export const AgentLayoutBody = ({
                         />
                     ) : null}
                     <div className="min-h-0 flex-1">
-                        <DriveLinkContext.Provider value={driveLink.copyLink}>
+                        <DriveLinkContext.Provider value={driveLink.links}>
                             <SessionFilesPane
                                 scope={filesScope}
                                 sessionId={sessionId}
@@ -392,11 +403,14 @@ export const AgentLayoutBody = ({
             ) : null}
             {available.builder && (mounted.has("builder") || content === "builder") ? (
                 <div className={shown === "builder" ? "ag-view-enter h-full min-h-0" : "hidden"}>
-                    {/* No page session id goes into the builder: it runs its own chat (design D6). */}
+                    {/* No page session id goes into the builder: it runs its own chat. */}
                     <BuilderPanel
-                        agentId={agentId!}
+                        subject={builderSubject}
                         workspaceId={workspaceId}
                         projectId={projectId}
+                        onClose={closeBuilder}
+                        phone={api.phone}
+                        expand={api.phone ? undefined : {full, onToggle: toggleFull}}
                     />
                 </div>
             ) : null}

@@ -24,7 +24,6 @@ import {EndpointsView, type EndpointsViewState} from "./EndpointsView"
 import {useEndpointEnvironments} from "./useEndpointEnvironments"
 import {useEndpointSnippets} from "./useEndpointSnippets"
 
-/** The page column, shared with the other list pages, so the nav entries line up. */
 /**
  * How to call an app and fetch its config, per environment. The app comes from `?app=`: the
  * rail link has no params, so the page offers a picker and writes the choice back to the address.

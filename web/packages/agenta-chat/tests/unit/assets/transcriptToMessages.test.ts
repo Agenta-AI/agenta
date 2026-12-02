@@ -617,6 +617,50 @@ describe("transcriptToMessages approval resume", () => {
         })
     })
 
+    it("settles a gate with no saved row once a later user turn ran", () => {
+        // Production shape: the runner lost the gate's row during an API restart, the paused run
+        // expired, and the person sent a new message that ran to the end. Nothing cancels a gate
+        // that has no row, so it stayed docked above the composer.
+        const lostGate = [
+            record("r-user", {type: "message", text: "create hello.md"}, "user"),
+            ...approvalRecords(),
+            record("r-done-paused", {type: "done", stopReason: "paused"}),
+            record("r-user-2", {type: "message", text: "try again"}, "user"),
+            record("r-msg", {type: "message", text: "Done."}),
+            record("r-done", {type: "done"}),
+        ]
+        const otherRow: SessionInteractionRowState = {
+            token: "other-gate",
+            status: "responded",
+            kind: "client_tool",
+        }
+
+        const lost = transcriptToMessages(lostGate, {
+            interactionRowStates: new Map([[otherRow.token, otherRow]]),
+        })!
+        expect(
+            (lost[1].parts as unknown as Record<string, unknown>[]).find(
+                (part) => part.toolCallId === "tool-1",
+            ),
+        ).toMatchObject({state: "output-denied"})
+        expect(getPendingApprovals(lost)).toEqual([])
+
+        // A gate whose row is still pending is not lost: it keeps waiting for its answer.
+        const pendingRow: SessionInteractionRowState = {
+            token: "approval-1",
+            status: "pending",
+            kind: "user_approval",
+        }
+        const kept = transcriptToMessages(lostGate, {
+            interactionRowStates: new Map([[pendingRow.token, pendingRow]]),
+        })!
+        expect(getPendingApprovals(kept).map((gate) => gate.approvalId)).toEqual(["approval-1"])
+
+        // A session whose only gate was lost has no rows at all, and that gate leaves the dock too.
+        const noRows = transcriptToMessages(lostGate, {interactionRowStates: new Map()})!
+        expect(getPendingApprovals(noRows)).toEqual([])
+    })
+
     it("leaves a denied call denied across the pause boundary", () => {
         const messages = transcriptToMessages([
             record("r-user", {type: "message", text: "create hello.md"}, "user"),

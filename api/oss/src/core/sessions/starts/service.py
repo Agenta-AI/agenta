@@ -32,7 +32,10 @@ from oss.src.core.sessions.starts.dtos import (
     SessionInputEnqueueResult,
     SessionStartResult,
 )
-from oss.src.core.sessions.starts.types import SessionStartNotDurable
+from oss.src.core.sessions.starts.types import (
+    SessionStartNotDurable,
+    SessionStartRejected,
+)
 from oss.src.core.sharing.service import (
     cache_created_session_access,
     channel_binding_of,
@@ -53,7 +56,10 @@ from oss.src.core.sharing.admission import TEMPLATE_START_BOUNDARY, RunAdmission
 from oss.src.core.sharing.dtos import AccessPolicy
 from oss.src.core.shared.idempotency import resource_identity
 from oss.src.core.workflows.service import WorkflowsService
-from oss.src.core.workflows.types import invoke_never_dispatched
+from oss.src.core.workflows.types import (
+    WorkflowDetachedStartRejected,
+    invoke_never_dispatched,
+)
 from oss.src.utils.env import env
 from oss.src.utils.logging import get_module_logger
 
@@ -485,6 +491,14 @@ class SessionStartsService:
                         input_id=claimed.id,
                         execution_id=execution_id,
                     )
+                if isinstance(error, WorkflowDetachedStartRejected):
+                    # The service said why the turn did not start: the caller can tell
+                    # the person (for example that the agent's model needs setup).
+                    raise SessionStartRejected(
+                        session_id=session_id,
+                        failure_code=error.failure_code,
+                        failure_details=error.failure_details,
+                    ) from error
                 raise SessionStartNotDurable() from error
             raise SessionStartNotDurable()
 

@@ -1,6 +1,12 @@
-import {useCallback, useEffect, useRef} from "react"
+import {useCallback, useEffect, useMemo, useRef} from "react"
 
-import {driveQuickLookAtomFamily, type DriveLinkItem, useCopyText} from "@agenta/entity-ui/drive"
+import {
+    driveQuickLookAtomFamily,
+    type DriveLinkItem,
+    type DriveLinks,
+    type DriveTabItem,
+    useCopyText,
+} from "@agenta/entity-ui/drive"
 import {createT} from "@agenta/i18n"
 import chatMobileSessionsCatalog from "@agenta/i18n/catalogs/chat.mobileSessions"
 import {
@@ -12,6 +18,9 @@ import {
     shareUrlWithQueryParam,
 } from "@agenta/shared/utils"
 import {useSetAtom} from "jotai"
+import {useRouter} from "next/router"
+
+import {drivePageUrl} from "@/lib/context"
 
 const tNow = createT(chatMobileSessionsCatalog)
 
@@ -34,6 +43,7 @@ export const useDriveUrlSync = ({
     enabled: boolean
 }) => {
     const setQuickLook = useSetAtom(driveQuickLookAtomFamily(sessionId))
+    const router = useRouter()
 
     const hydratedRef = useRef<string | null>(null)
     useEffect(() => {
@@ -81,5 +91,25 @@ export const useDriveUrlSync = ({
         [copy],
     )
 
-    return enabled ? {onSelectionChange, copyLink} : {onSelectionChange: undefined, copyLink: null}
+    // A drive that belongs to no session has its own page; a session folder opens this view.
+    const {workspace_id: workspaceId, project_id: projectId} = router.query
+    const basePath = router.basePath
+    const openInNewTab = useCallback(
+        ({mount, mountPath, path, isFolder}: DriveTabItem) => {
+            const url =
+                !mount.session_id && mount.slug && typeof workspaceId === "string"
+                    ? `${window.location.origin}${basePath}${drivePageUrl(
+                          {workspaceId, projectId: String(projectId ?? "")},
+                          mount.slug,
+                          driveParam({path: mountPath, isFolder}),
+                      )}`
+                    : shareUrlWithQueryParam(DRIVE_QUERY_PARAM, driveParam({path, isFolder}))
+            window.open(url, "_blank", "noopener")
+        },
+        [workspaceId, projectId, basePath],
+    )
+
+    const links = useMemo<DriveLinks>(() => ({copyLink, openInNewTab}), [copyLink, openInNewTab])
+
+    return enabled ? {onSelectionChange, links} : {onSelectionChange: undefined, links: null}
 }

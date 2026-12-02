@@ -119,9 +119,14 @@ def world(monkeypatch):
             request.state.project_id = str(sales)
             if state["credential"] == "run_credential":
                 request.state.token_grants = (SECRET_RESOLVE_GRANT,)
+            kind = state.get("kind", "human")
             access = make_request_access(
-                envelope=make_envelope(kind="human", principal_id=state["user"]),
+                envelope=make_envelope(
+                    kind=kind,
+                    principal_id=state["user"] if kind == "human" else uuid4(),
+                ),
                 credential_kind=state["credential"],
+                acting_user_id=state["user"],
             )
             token = set_request_access(access)
             try:
@@ -199,13 +204,16 @@ def test_a_caller_who_does_not_manage_the_organization_gets_403_and_reads_nothin
     world,
 ):
     client, _ = world["client"]()
-    for user, credential in (
-        (world["editor"], "bearer_session"),
-        (uuid4(), "bearer_session"),
-        (world["owner"], "api_key"),
-        (world["owner"], "run_credential"),
+    # The owner's personal key acts as the owner (owner decision, 2026-12-02); a
+    # service key and a legacy key of the owner's project are refused.
+    for user, credential, kind in (
+        (world["editor"], "bearer_session", "human"),
+        (uuid4(), "bearer_session", "human"),
+        (world["owner"], "api_key", "service_account"),
+        (world["owner"], "api_key", "api_key"),
+        (world["owner"], "run_credential", "human"),
     ):
-        world["state"].update(user=user, credential=credential)
+        world["state"].update(user=user, credential=credential, kind=kind)
         for method, path, body in _routes(uuid4()):
             response = _call(client, method, path, body)
             read_by_id = (
@@ -218,6 +226,7 @@ def test_a_caller_who_does_not_manage_the_organization_gets_403_and_reads_nothin
                 continue
             assert response.status_code == 403, (method, path, credential)
             assert response.json() == {"detail": ORGANIZATION_DENIED_MESSAGE}
+    world["state"].update(kind="human")
     # Only the run's release read touched storage, and only the project's own entry.
     assert set(world["dao"].calls) <= {"load_effective"}
 
@@ -364,11 +373,11 @@ def test_create_refused_by_a_limit_leaves_no_row(world):
     assert world["dao"].records == {}
 
 
-def test_kind_family_bedrock_refusals_answer_422(world):
+def test_kind_family_sagemaker_refusals_answer_422(world):
     client, _ = world["client"]()
     for body in (
         org_secret_payload(family="composio"),
-        org_secret_payload(kind="custom_provider", family="bedrock"),
+        org_secret_payload(kind="custom_provider", family="sagemaker"),
         org_secret_payload(key="m5key12"),
         org_secret_payload(key="  m5key12  "),
     ):
@@ -618,3 +627,12 @@ def test_an_unnamed_organization_login_is_named_and_a_second_one_is_its_own(worl
 
     # A project login still needs a name, as before.
     assert client.post("/secrets/", json=login).status_code == 422
+
+
+def test_the_owner_s_personal_key_lists_like_the_owner(world):
+    """A personal key acts fully as its user, organization credentials included."""
+    world["state"].update(user=world["owner"], credential="api_key", kind="human")
+    client, _ = world["client"]()
+    response = client.get("/secrets/?scope=organization")
+    assert response.status_code == 200, response.text
+    world["state"].update(credential="bearer_session")

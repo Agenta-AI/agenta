@@ -72,6 +72,9 @@ class TemplateLoadRequest(_StrictRequestModel):
     )
     # Requested visibility of the new agent (see `WorkflowCreate.visibility`).
     visibility: Visibility | None = None
+    # Create the agent and its files without starting a session; the answer carries
+    # the composed `first_message` for the caller to send.
+    create_only: bool = False
 
     @model_validator(mode="before")
     @classmethod

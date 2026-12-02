@@ -12,6 +12,7 @@ import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
 import {message} from "@agenta/ui/app-message"
+import {EmptyState} from "@agenta/ui/composed"
 import {
     Alert,
     AlertDialog,
@@ -22,7 +23,6 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
     Button,
-    EmptyState,
 } from "@agenta/ui/ui"
 import {useViewForm, useViewTitle, ViewFooterStart, type ViewProps} from "@agenta/ui/view-stack"
 import {Lightning, Trash} from "@phosphor-icons/react"
@@ -33,7 +33,6 @@ import type {AutomationViewParams} from "./automationView"
 
 const tNow = createT(automationsScreensCatalog)
 
-/** The body of the automation view: the shared body in a panel column, with this app's Run now. */
 const AutomationViewBody = ({params, target, nav}: ViewProps<AutomationViewParams>) => {
     const t = useT(automationsScreensCatalog, automationsPanelCatalog)
     const tEditor = useT(automationsEditorCatalog)
@@ -156,7 +155,6 @@ const AutomationViewBody = ({params, target, nav}: ViewProps<AutomationViewParam
                     }
                 />
             </div>
-            {/* The chrome's action row: Delete at its start, quiet, as "Remove from agent". */}
             <ViewFooterStart>
                 <Button
                     type="button"

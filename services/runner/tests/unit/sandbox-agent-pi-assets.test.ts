@@ -26,6 +26,7 @@ import { dirname, join } from "node:path";
 import type { AgentRunRequest } from "../../src/protocol.ts";
 import { PI_MODEL_PROVIDER_OVERRIDE_ENV } from "../../src/extensions/model-provider-override.ts";
 import { PI_GATEWAY_MCP_SERVERS_ENV } from "../../src/extensions/pi-mcp.ts";
+import { buildPiModelConfigPlan } from "../../src/engines/sandbox_agent/pi-model-config.ts";
 import {
   buildPiExtensionEnv,
   configurePiSkillSnapshot,
@@ -53,7 +54,12 @@ import {
   writeSystemPromptLocal,
 } from "../../src/engines/sandbox_agent/pi-assets.ts";
 import { PUBLIC_SPECS_FILE_ENV } from "../../src/tools/tool-mcp-env.ts";
-import type { PiModelConfigPlan } from "../../src/engines/sandbox_agent/pi-model-config.ts";
+import {
+  PI_BUILTIN_PROVIDER_HOSTS,
+  piBuiltinServesBaseUrl,
+  type PiModelConfigPlan,
+} from "../../src/engines/sandbox_agent/pi-model-config.ts";
+import { loadPiBuiltinRegistry } from "../../src/engines/sandbox_agent/pi-builtin-registry.ts";
 import { InMemoryCredentialStore } from "pi-coding-agent-pi-ai";
 import { createAgentaExtension } from "../../src/extensions/agenta.ts";
 import { daytonaEnvVars } from "../../src/engines/sandbox_agent/daytona.ts";
@@ -180,6 +186,7 @@ describe("buildPiExtensionEnv", () => {
 
   describe("a direct Gemini connection", () => {
     const DEFAULT_GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta";
+    const GEMINI_PROXY_BASE = "https://proxy.example.test/gemini";
     const gemini = (baseUrl: string) =>
       ({
         modelConnection: {
@@ -195,7 +202,6 @@ describe("buildPiExtensionEnv", () => {
       // Pi's Gemini models and GEMINI_API_KEY belong to its provider `google`; an override
       // named `gemini` reaches no Pi provider and the endpoint is ignored.
       for (const baseUrl of [
-        DEFAULT_GEMINI_BASE,
         "https://proxy.example.test/gemini",
         "https://proxy.example.test",
       ]) {
@@ -240,7 +246,7 @@ describe("buildPiExtensionEnv", () => {
         const plan = piPlan(isDaytona);
         const runtime = buildRuntimeEnvironment({
           plan,
-          request: gemini(DEFAULT_GEMINI_BASE),
+          request: gemini(GEMINI_PROXY_BASE),
           piSkillSnapshot: undefined,
           log: (() => {}) as never,
           deps: { buildDaemonEnv: (() => ({})) as never },
@@ -260,13 +266,16 @@ describe("buildPiExtensionEnv", () => {
         } as never);
 
         assert.deepEqual(registered, [
-          { name: "google", config: { baseUrl: DEFAULT_GEMINI_BASE } },
+          { name: "google", config: { baseUrl: GEMINI_PROXY_BASE } },
         ]);
       }
     });
 
     it("makes an in-process Pi session call Gemini under the given base URL", async () => {
-      for (const baseUrl of [DEFAULT_GEMINI_BASE, "https://proxy.example.test/gemini"]) {
+      for (const baseUrl of [
+        DEFAULT_GEMINI_BASE,
+        "https://proxy.example.test/gemini",
+      ]) {
         const cwd = tempDir("pi-gemini-inprocess-");
         const opened = await openPiSession({
           cwd,
@@ -285,19 +294,30 @@ describe("buildPiExtensionEnv", () => {
         const requested: string[] = [];
         vi.stubGlobal("fetch", async (input: string | URL | Request) => {
           requested.push(
-            typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+            typeof input === "string"
+              ? input
+              : input instanceof URL
+                ? input.href
+                : input.url,
           );
-          return new Response(JSON.stringify({ error: { code: 400, message: "stub" } }), {
-            status: 400,
-            headers: { "Content-Type": "application/json" },
-          });
+          return new Response(
+            JSON.stringify({ error: { code: 400, message: "stub" } }),
+            {
+              status: 400,
+              headers: { "Content-Type": "application/json" },
+            },
+          );
         });
         try {
           const model = opened.runtime.getModel("google", "gemini-2.5-flash");
           assert.ok(model, "Pi's google provider lists gemini-2.5-flash");
           await opened.runtime.complete(
             model,
-            { messages: [{ role: "user", content: "hi", timestamp: Date.now() }] },
+            {
+              messages: [
+                { role: "user", content: "hi", timestamp: Date.now() },
+              ],
+            },
             { maxRetries: 0 } as never,
           );
 
@@ -312,6 +332,272 @@ describe("buildPiExtensionEnv", () => {
           vi.unstubAllGlobals();
           opened.session.dispose();
           await opened.cleanup();
+        }
+      }
+    });
+  });
+
+  describe("a Mistral connection", () => {
+    const mistral = (baseUrl: string) =>
+      ({
+        modelConnection: {
+          provider: "mistral",
+          deployment: "direct",
+          endpoint: { baseUrl },
+          credentialMode: "env",
+          credentials: [],
+        },
+      }) as unknown as AgentRunRequest;
+
+    it("gives Pi the unversioned base its Mistral client appends v1 to", () => {
+      for (const [baseUrl, expected] of [
+        ["https://proxy.example.test/mistral/v1", "https://proxy.example.test/mistral"],
+        ["https://proxy.example.test/mistral/v1/", "https://proxy.example.test/mistral"],
+        [
+          "https://gw.example.test/api/gateways/llms/standard/mistral",
+          "https://gw.example.test/api/gateways/llms/standard/mistral",
+        ],
+      ]) {
+        const env = buildPiExtensionEnv(mistral(baseUrl));
+        assert.deepEqual(JSON.parse(env[PI_MODEL_PROVIDER_OVERRIDE_ENV]), {
+          provider: "mistral",
+          baseUrl: expected,
+        });
+      }
+    });
+
+    it("makes an in-process Pi session call Mistral's chat completions route", async () => {
+      const cwd = tempDir("pi-mistral-inprocess-");
+      const opened = await openPiSession({
+        cwd,
+        sessionDir: join(cwd, "sessions"),
+        skillDir: undefined,
+        modelsPath: undefined,
+        modelEnv: { MISTRAL_API_KEY: "not-a-real-mistral-key" },
+        credentials: new InMemoryCredentialStore(),
+        systemPrompt: undefined,
+        appendSystemPrompt: undefined,
+        tools: [],
+        extensionEnv: buildPiExtensionEnv(mistral("https://api.mistral.ai/v1")),
+        uiContext: new ExtensionUiChannel(),
+        log: () => {},
+      });
+      const requested: string[] = [];
+      vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+        requested.push(
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+        );
+        return new Response(JSON.stringify({ message: "stub" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      });
+      try {
+        const model = opened.runtime.getModel("mistral", "mistral-small-latest");
+        assert.ok(model, "Pi's mistral provider lists mistral-small-latest");
+        await opened.runtime.complete(
+          model,
+          { messages: [{ role: "user", content: "hi", timestamp: Date.now() }] },
+          { maxRetries: 0 } as never,
+        );
+
+        assert.ok(requested.length > 0, "Pi sent a request");
+        for (const url of requested) {
+          assert.equal(url, "https://api.mistral.ai/v1/chat/completions");
+        }
+      } finally {
+        vi.unstubAllGlobals();
+        opened.session.dispose();
+        await opened.cleanup();
+      }
+    });
+  });
+
+  describe("a route to the provider's own host", () => {
+    const direct = (provider: string, baseUrl: string) =>
+      ({
+        modelConnection: {
+          provider,
+          deployment: "direct",
+          endpoint: { baseUrl },
+          credentialMode: "env",
+          credentials: [],
+        },
+      }) as unknown as AgentRunRequest;
+
+    /** The URLs an in-process Pi session requests for one completion under `extensionEnv`. */
+    async function requestedUrls(
+      extensionEnv: Record<string, string>,
+      modelEnv: Record<string, string>,
+      piProvider: string,
+      modelId: string,
+    ): Promise<string[]> {
+      const cwd = tempDir("pi-direct-host-inprocess-");
+      const opened = await openPiSession({
+        cwd,
+        sessionDir: join(cwd, "sessions"),
+        skillDir: undefined,
+        modelsPath: undefined,
+        modelEnv,
+        credentials: new InMemoryCredentialStore(),
+        systemPrompt: undefined,
+        appendSystemPrompt: undefined,
+        tools: [],
+        extensionEnv,
+        uiContext: new ExtensionUiChannel(),
+        log: () => {},
+      });
+      const requested: string[] = [];
+      vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+        requested.push(
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+        );
+        return new Response(JSON.stringify({ error: { message: "stub" } }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      });
+      try {
+        const model = opened.runtime.getModel(piProvider, modelId);
+        assert.ok(model, `Pi's ${piProvider} provider lists ${modelId}`);
+        await opened.runtime.complete(
+          model,
+          { messages: [{ role: "user", content: "hi", timestamp: Date.now() }] },
+          { maxRetries: 0 } as never,
+        );
+      } finally {
+        vi.unstubAllGlobals();
+        opened.session.dispose();
+        await opened.cleanup();
+      }
+      assert.ok(requested.length > 0, "Pi sent a request");
+      return requested.map((url) => url.replace(/\?.*$/, ""));
+    }
+
+    it("sends no override when the base is on the host Pi's provider already calls", () => {
+      for (const [provider, baseUrl] of [
+        ["minimax", "https://api.minimax.io/v1"],
+        ["openrouter", "https://openrouter.ai/api/v1"],
+        ["mistral", "https://api.mistral.ai/v1"],
+        ["openai", "https://api.openai.com/v1"],
+        ["anthropic", "https://api.anthropic.com"],
+        ["gemini", "https://generativelanguage.googleapis.com/v1beta"],
+      ]) {
+        const env = buildPiExtensionEnv(direct(provider, baseUrl));
+        assert.equal(env[PI_MODEL_PROVIDER_OVERRIDE_ENV], undefined, provider);
+      }
+    });
+
+    it("keeps the override for another port on the provider's host", () => {
+      const env = buildPiExtensionEnv(direct("openai", "https://api.openai.com:8443/v1"));
+      assert.equal(
+        JSON.parse(env[PI_MODEL_PROVIDER_OVERRIDE_ENV]).baseUrl,
+        "https://api.openai.com:8443/v1",
+      );
+    });
+
+    it("keeps the override for Together, whose resolved host is not the one Pi calls", () => {
+      const env = buildPiExtensionEnv(direct("together_ai", "https://api.together.xyz/v1"));
+      assert.deepEqual(JSON.parse(env[PI_MODEL_PROVIDER_OVERRIDE_ENV]), {
+        provider: "together",
+        baseUrl: "https://api.together.xyz/v1",
+      });
+    });
+
+    it("keeps the gateway override on a gateway route", () => {
+      const request = {
+        modelConnection: {
+          provider: "openrouter",
+          deployment: "direct",
+          endpoint: { baseUrl: "https://gw.example.test/api/gateways/llms/standard/openrouter/v1" },
+          credentialMode: "none",
+          credentials: [],
+          gatewayCredentials: { header: "X-AG-Credentials", value: "ApiKey mock" },
+        },
+      } as unknown as AgentRunRequest;
+      assert.deepEqual(JSON.parse(buildPiExtensionEnv(request)[PI_MODEL_PROVIDER_OVERRIDE_ENV]), {
+        provider: "openrouter",
+        baseUrl: "https://gw.example.test/api/gateways/llms/standard/openrouter/v1",
+        headers: { "X-AG-Credentials": "ApiKey mock" },
+        apiKey: "agenta-gateway",
+      });
+    });
+
+    it("makes Pi call MiniMax's Anthropic route", async () => {
+      const urls = await requestedUrls(
+        buildPiExtensionEnv(direct("minimax", "https://api.minimax.io/v1")),
+        { MINIMAX_API_KEY: "not-a-real-key" },
+        "minimax",
+        "MiniMax-M2.7",
+      );
+      for (const url of urls) assert.equal(url, "https://api.minimax.io/anthropic/v1/messages");
+    });
+
+    it("makes Pi call OpenRouter's Anthropic route for a Claude model", async () => {
+      const urls = await requestedUrls(
+        buildPiExtensionEnv(direct("openrouter", "https://openrouter.ai/api/v1")),
+        { OPENROUTER_API_KEY: "not-a-real-key" },
+        "openrouter",
+        "anthropic/claude-haiku-4.5",
+      );
+      for (const url of urls) assert.equal(url, "https://openrouter.ai/api/v1/messages");
+    });
+
+    it("makes Pi call OpenRouter's chat completions route for an OpenAI-style model", async () => {
+      const urls = await requestedUrls(
+        buildPiExtensionEnv(direct("openrouter", "https://openrouter.ai/api/v1")),
+        { OPENROUTER_API_KEY: "not-a-real-key" },
+        "openrouter",
+        "openai/gpt-4o-mini",
+      );
+      for (const url of urls) assert.equal(url, "https://openrouter.ai/api/v1/chat/completions");
+    });
+
+    it("makes Pi call Together on the resolved host", async () => {
+      const urls = await requestedUrls(
+        buildPiExtensionEnv(direct("together_ai", "https://api.together.xyz/v1")),
+        { TOGETHER_API_KEY: "not-a-real-key" },
+        "together",
+        "zai-org/GLM-5.3",
+      );
+      for (const url of urls) assert.equal(url, "https://api.together.xyz/v1/chat/completions");
+    });
+
+    // The gateway serves these exact paths (`api/.../gateways/llms/proxy.py`): Pi's
+    // Anthropic-style client appends `/v1/messages` to the provider's one `/v1` base.
+    for (const [provider, modelId, path] of [
+      ["openrouter", "anthropic/claude-haiku-4.5", "/v1/v1/messages"],
+      ["openrouter", "openai/gpt-4o-mini", "/v1/chat/completions"],
+      ["minimax", "MiniMax-M2.7", "/v1/v1/messages"],
+    ]) {
+      it(`makes Pi call the gateway's ${path} route for ${provider}/${modelId}`, async () => {
+        const base = `https://gw.example.test/api/gateways/llms/standard/${provider}`;
+        const request = {
+          modelConnection: {
+            provider,
+            deployment: "direct",
+            endpoint: { baseUrl: `${base}/v1` },
+            credentialMode: "none",
+            credentials: [],
+            gatewayCredentials: { header: "X-AG-Credentials", value: "ApiKey mock" },
+          },
+        } as unknown as AgentRunRequest;
+        const urls = await requestedUrls(buildPiExtensionEnv(request), {}, provider, modelId);
+        for (const url of urls) assert.equal(url, `${base}${path}`);
+      });
+    }
+
+    it("names the host every built-in model of Pi's providers calls", async () => {
+      const registry = await loadPiBuiltinRegistry();
+      assert.ok(registry, "Pi's built-in catalog loads");
+      for (const provider of Object.keys(PI_BUILTIN_PROVIDER_HOSTS)) {
+        const models = registry.models(provider).filter((model) => model.baseUrl);
+        assert.ok(models.length > 0, `Pi lists ${provider} models`);
+        for (const model of models) {
+          assert.ok(
+            piBuiltinServesBaseUrl(provider, model.baseUrl as string),
+            `${provider}/${model.id} calls ${model.baseUrl}`,
+          );
         }
       }
     });
@@ -380,6 +666,75 @@ describe("buildPiExtensionEnv", () => {
       baseUrl: "https://gateway.example.com/gateways/llms/standard/anthropic",
       headers: { "X-AG-Credentials": "ApiKey mock-gateway-credentials" },
       apiKey: "agenta-gateway",
+    });
+  });
+
+  describe("a gateway run on a Gemini key", () => {
+    const geminiKeyRun = (
+      provider: string,
+      deployment: string,
+      model: string,
+      version: string,
+    ) =>
+      ({
+        harness: "pi_core",
+        model,
+        modelConnection: {
+          provider,
+          deployment,
+          endpoint: {
+            baseUrl: `https://gateway.example.com/gateways/llms/standard/gemini/${version}`,
+          },
+          credentialMode: "none",
+          credentials: [],
+          gatewayCredentials: {
+            header: "X-AG-Credentials",
+            value: "ApiKey mock-gateway-credentials",
+          },
+        },
+      }) as AgentRunRequest;
+
+    // `v1beta` from an agent service that knows the native own-key route, `v1` from an older
+    // one; the API serves Google's native operation under both.
+    for (const version of ["v1beta", "v1"]) {
+      it(`points Pi's own google provider at the ${version} route`, () => {
+        // Pi keeps its Google client and its catalog facts for the model; no models.json
+        // entry replaces them.
+        const request = geminiKeyRun(
+          "gemini",
+          "direct",
+          "gemini/gemini-3.5-flash",
+          version,
+        );
+
+        const env = buildPiExtensionEnv(request);
+
+        assert.deepEqual(JSON.parse(env[PI_MODEL_PROVIDER_OVERRIDE_ENV]), {
+          provider: "google",
+          baseUrl: `https://gateway.example.com/gateways/llms/standard/gemini/${version}`,
+          headers: { "X-AG-Credentials": "ApiKey mock-gateway-credentials" },
+          apiKey: "agenta-gateway",
+        });
+        assert.equal(buildPiModelConfigPlan(request, {}), undefined);
+      });
+    }
+
+    it("keeps the OpenAI-compatible plan for an older API's openai + custom answer", () => {
+      const request = geminiKeyRun(
+        "openai",
+        "custom",
+        "openai/gemini-3.5-flash",
+        "v1",
+      );
+
+      const plan = buildPiModelConfigPlan(request, {});
+
+      assert.equal(plan?.api, "openai-completions");
+      assert.equal(
+        plan?.baseUrl,
+        "https://gateway.example.com/gateways/llms/standard/gemini/v1",
+      );
+      assert.deepEqual(plan?.models, [{ id: "gemini-3.5-flash" }]);
     });
   });
 

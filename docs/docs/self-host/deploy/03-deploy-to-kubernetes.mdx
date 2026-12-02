@@ -178,6 +178,7 @@ Configuration is done through Helm values. Defaults live in `hosting/kubernetes/
 | `agenta.webUrl` | Public web URL | derived from `ingress.host` |
 | `agenta.apiUrl` | Public API URL | derived from `ingress.host`, plus `/api` |
 | `agenta.servicesUrl` | Public services URL | derived from `ingress.host`, plus `/services` |
+| `agenta.apiInternalUrl` | API address inside the cluster. The runner calls the LLM gateway here for a run on the local sandbox | `http://<fullname>-api:8000` for the runner |
 | `global.imagePullSecrets` | Image pull secrets (Bitnami subchart convention) | `[]` |
 
 The three URLs have no fixed default. The chart derives each one from `ingress.host` when
@@ -204,7 +205,7 @@ To use an existing Kubernetes Secret instead of having the chart create one, set
 
 `AGENTA_RUNNER_TOKEN` is the one exception. You can leave it out of the Secret if you point the runner at a Secret of its own with `agentRunner.auth.tokenSecretRef`.
 
-If you enable secret-backed settings such as OAuth, LLM provider keys, SendGrid, Composio, or Turnstile, add those keys to the same Secret too. When `secrets.existingSecret` is set, the chart does not create or update the Secret for you, and it does not read `agenta.authKey`, `agenta.cryptKey`, `agenta.servicesInternalKey`, `agenta.runnerToken` or `postgres.password`. From version 0.122.0 the install notes no longer warn that those values still hold their placeholders, because nothing reads them.
+If you enable secret-backed settings such as OAuth, LLM provider keys, SMTP, SendGrid, Composio, or Turnstile, add those keys to the same Secret too. When `secrets.existingSecret` is set, the chart does not create or update the Secret for you, and it does not read `agenta.authKey`, `agenta.cryptKey`, `agenta.servicesInternalKey`, `agenta.runnerToken` or `postgres.password`. From version 0.122.0 the install notes no longer warn that those values still hold their placeholders, because nothing reads them.
 
 :::caution Bundled PostgreSQL needs a matching subchart setting
 When `secrets.existingSecret` is set **and** the bundled PostgreSQL is enabled (the default), you must also point the Bitnami subchart at the same Secret:
@@ -246,12 +247,20 @@ People can store their own accounts (custom secrets, Composio connections, MCP s
 |-------|---------|---------|
 | `agenta.access.personalAccountsEnabled` | Allow personal accounts. During an upgrade, set `false` until every pod runs the release | `true` |
 
-### Email (SendGrid)
+### Email
 
-To enable transactional emails (invitations and password resets), configure SendGrid.
+Agenta sends invitation emails and one-time sign-in codes through SMTP or SendGrid. SMTP is used when `smtp.host` and `smtp.fromEmail` are set; otherwise SendGrid is used when `sendgrid.apiKey` and `sendgrid.fromEmail` are set. For setup steps and what changes when email is on, see [Set Up Email for Invitations](/self-host/access-control/set-up-email).
 
 | Value | Purpose | Default |
 |-------|---------|---------|
+| `smtp.host` | SMTP server host. Setting it turns on SMTP | `""` |
+| `smtp.port` | SMTP server port | `587` |
+| `smtp.username` | SMTP login | `""` |
+| `smtp.password` | SMTP password (stored in the Secret as `SMTP_PASSWORD`) | `""` |
+| `smtp.fromEmail` | Sender email address | `""` |
+| `smtp.useTls` | Use STARTTLS | `true` |
+| `smtp.useSsl` | Use implicit TLS (usually port 465) | `false` |
+| `smtp.timeout` | Connection timeout in seconds | `""` |
 | `sendgrid.apiKey` | SendGrid API key | `""` |
 | `sendgrid.fromEmail` | Sender email address | `""` |
 
@@ -490,6 +499,26 @@ Some controllers ignore the field. GKE reacts only to the legacy `kubernetes.io/
 annotation, so there you set `ingress.className: ""` and route with the annotation. See
 [Prepare a Kubernetes deployment for production](/self-host/guides/kubernetes-production#settings-that-are-required-on-google-kubernetes-engine).
 :::
+
+### Long model calls through an ingress {#long-model-calls-through-an-ingress}
+
+A Daytona run calls the LLM gateway through the ingress on paths that start with
+`/api/gateways/`. A model can send nothing for minutes while it thinks, and the API waits up to
+600 seconds between two parts of an answer. Traefik, the chart's default class, sets no response
+timeout. ingress-nginx cuts a response after 60 seconds by default. On ingress-nginx, raise the
+timeouts to 1820 seconds:
+
+```yaml
+ingress:
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "1820"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "1820"
+```
+
+The annotations apply to every path of the Ingress. A run on the local sandbox calls the API
+inside the cluster and does not pass the ingress. If a load balancer sits in front of the
+ingress, raise its backend response timeout for the API too.
 
 ### Path Handling {#path-prefix-stripping}
 

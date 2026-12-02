@@ -6,7 +6,7 @@ import type {ListTableGroup, ListTableView} from "@agenta/ui/list-table"
 // Grouping and filtering for the skills list; search runs server-side in the query.
 
 /** `all` is every source, `project` the unsourced skills; anything else is a repository. */
-export type SkillSourceFilter = string
+type SkillSourceFilter = string
 export type SkillUsedByFilter = "any" | "used" | "unused"
 export type SkillGrouping = "source" | "none"
 
@@ -72,11 +72,9 @@ export const noDescriptionLabel = (): string => tNow("skills.list.noDescription"
 export const provenanceLabel = (row: SkillListRow, group: SkillGrouping): string =>
     group === "source" ? row.creatorName || "—" : row.repository || projectLabel()
 
-/** The "Used by" cell: how many agents run it, or "No agents". */
 export const usedByLabel = (count: number): string =>
     count === 0 ? tNow("skills.list.usedByNone") : tNow("skills.list.usedByCount", {count})
 
-/** The "Last updated" cell; no date reads as an em dash. */
 export const lastUpdatedLabel = (age: string | null): string => age || "—"
 
 /** The one place a list item becomes a row. */

@@ -6,6 +6,7 @@ import {type DriveId} from "@agenta/entities/drive"
 import {useT} from "@agenta/i18n"
 import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
 import {getShortcut, shortcutAria, shortcutFaces} from "@agenta/shared/utils"
+import {SimpleTooltip as Tooltip} from "@agenta/ui/composed"
 import {ShortcutKeys} from "@agenta/ui/shortcuts"
 import {
     Button,
@@ -14,7 +15,6 @@ import {
     DropdownMenuItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
-    SimpleTooltip as Tooltip,
 } from "@agenta/ui/ui"
 import {PaneHeader} from "@agenta/ui/view-stack"
 import {
@@ -33,7 +33,7 @@ import {
     X,
 } from "@phosphor-icons/react"
 
-import {DriveBreadcrumb} from "./DriveBreadcrumb"
+import {DriveBreadcrumb, type DriveCrumbs} from "./DriveBreadcrumb"
 import {DriveRetryButton} from "./DriveFileRow"
 import {SelectedMark} from "./DriveMenuMark"
 
@@ -45,6 +45,8 @@ export interface DriveHeaderProps {
     selectedPath: string | null
     isFolder: boolean
     rootLabel: string
+    /** A drive page's own parent crumb and drive root. */
+    crumbs?: DriveCrumbs
     onNavigate: (path: string) => void
     canGoBack: boolean
     canGoForward: boolean
@@ -74,12 +76,15 @@ export interface DriveHeaderProps {
     partialErrored?: boolean
     onRetry?: () => void
     retrying?: boolean
+    /** Row 2's controls on this line (one bar); unset keeps row 2 its own row. */
+    toolsRef?: (element: HTMLElement | null) => void
 }
 
 export const DriveHeader = ({
     selectedPath,
     isFolder,
     rootLabel,
+    crumbs,
     onNavigate,
     canGoBack,
     canGoForward,
@@ -105,6 +110,7 @@ export const DriveHeader = ({
     partialErrored,
     onRetry,
     retrying,
+    toolsRef,
 }: DriveHeaderProps) => {
     const t = useT(driveExplorerCatalog)
     const expandLabel =
@@ -145,6 +151,13 @@ export const DriveHeader = ({
             onClose={panel ? onClose : undefined}
             actions={
                 <>
+                    {toolsRef ? (
+                        <div
+                            ref={toolsRef}
+                            data-header-tools=""
+                            className="flex min-w-0 flex-[999_1_0%] items-center justify-end gap-1 empty:hidden"
+                        />
+                    ) : null}
                     <DrivePartialError
                         partialErrored={partialErrored}
                         onRetry={onRetry}
@@ -278,6 +291,7 @@ export const DriveHeader = ({
                         rootLabel={rootLabel}
                         isFile={!isFolder}
                         onNavigate={onNavigate}
+                        crumbs={crumbs}
                     />
                 </div>
             </div>

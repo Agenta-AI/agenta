@@ -9,10 +9,13 @@ export type ToolCacheEffect = "trigger-schedules" | "trigger-subscriptions"
 /** Server-side platform ops (`op_catalog.py`) whose only browser signal is the settled tool part. */
 const CACHE_EFFECT_BY_TOOL = new Map<string, ToolCacheEffect>([
     ["create_schedule", "trigger-schedules"],
+    // The builder's tools that create one on another agent.
+    ["create_agent_schedule", "trigger-schedules"],
     ["remove_schedule", "trigger-schedules"],
     ["pause_schedule", "trigger-schedules"],
     ["resume_schedule", "trigger-schedules"],
     ["create_subscription", "trigger-subscriptions"],
+    ["create_agent_subscription", "trigger-subscriptions"],
     ["remove_subscription", "trigger-subscriptions"],
     ["pause_subscription", "trigger-subscriptions"],
     ["resume_subscription", "trigger-subscriptions"],

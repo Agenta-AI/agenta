@@ -175,6 +175,9 @@ class _MockResolver(SecretsResolverInterface):
     async def has_connection(self, *, scope, slug):
         return slug in self.connections
 
+    async def unnamed_connection(self, *, scope, provider_key, model):
+        return None
+
 
 class _MockPolicy:
     def __init__(self, *, allowed: bool = True, admitted: bool = True):
@@ -416,10 +419,9 @@ async def test_resolve_agent_connection_returns_standard_metadata_without_readin
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("model", ["gemini-3.7-flash", "gemini/gemini-3.7-flash"])
-async def test_a_gemini_provider_key_resolves_to_an_openai_compatible_route(model):
-    """Behind the gateway a Gemini key is Google's OpenAI-compatible endpoint. A harness that
-    speaks Gemini's own protocol would find no gateway route, so the route says `openai` +
-    `custom`, and the model loses the catalogue prefix Google's endpoint does not accept."""
+async def test_a_gemini_provider_key_resolves_as_a_direct_gemini_connection(model):
+    """A Gemini key keeps its provider and deployment, so Pi's own Google client drives it
+    through the gateway's native route, with the model id the direct path uses."""
     resolved = await _service(
         resolver=_MockResolver(secret=_secret())
     ).resolve_agent_connection(
@@ -428,9 +430,10 @@ async def test_a_gemini_provider_key_resolves_to_an_openai_compatible_route(mode
 
     assert resolved.namespace == GatewayEndpointNamespace.STANDARD
     assert resolved.name == "gemini"
-    assert resolved.provider_key == "openai"
-    assert resolved.deployment_kind == LLMDeploymentKind.CUSTOM
-    assert resolved.model == "gemini-3.7-flash"
+    assert resolved.provider_key == "gemini"
+    assert resolved.deployment_kind == LLMDeploymentKind.DIRECT
+    assert resolved.model == model
+    assert resolved.protocol is None
 
 
 def _vertex_row(
@@ -509,7 +512,11 @@ async def test_an_anthropic_shaped_vertex_endpoint_keeps_its_deployment():
     assert resolved.deployment_kind == LLMDeploymentKind.VERTEX
 
 
-def _bedrock_row(models: List[str]) -> LLMEndpoint:
+def _bedrock_row(
+    models: List[str],
+    model_keys: Optional[List[str]] = None,
+    provider_slug: str = "my-bedrock",
+) -> LLMEndpoint:
     """The endpoint row the vault registrar writes for a Bedrock card saved from the UI."""
     endpoint = map_custom_provider_secret_to_endpoint(
         SecretResponseDTO(
@@ -525,54 +532,149 @@ def _bedrock_row(models: List[str]) -> LLMEndpoint:
                     }
                 },
                 "models": [{"slug": slug} for slug in models],
-                "provider_slug": "my-bedrock",
+                "model_keys": model_keys or [],
+                "provider_slug": provider_slug,
             },
-            header={"name": "my-bedrock"},
+            header={"name": provider_slug},
         )
     )
-    return _custom_row(
+    row = _custom_row(
         slug="my-bedrock",
         provider_key=endpoint.provider_key,
         deployment_kind=endpoint.deployment_kind,
         models=endpoint.data.models,
+        secret_id=endpoint.secret_id,
+    )
+    row.data.route = endpoint.data.route
+    return row
+
+
+BEDROCK_CLAUDE = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+
+
+def _bedrock_secret(extras: Dict[str, str]) -> ResolvedSecret:
+    return ResolvedSecret(
+        secret=SecretResponseDTO(
+            kind=SecretKind.CUSTOM_PROVIDER,
+            data={
+                "kind": "bedrock",
+                "provider": {"extras": {"aws_region_name": "us-east-1", **extras}},
+                "models": [{"slug": BEDROCK_CLAUDE}],
+            },
+            header={"name": "my-bedrock"},
+        ),
+        owner=SecretOwner(kind=SecretOwnerKind.PROJECT, id=uuid4()),
+        origin=SecretOrigin.VAULT,
     )
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("is_active", [True, False])
 @pytest.mark.parametrize(
-    "model",
-    [
-        "anthropic.claude-haiku-4-5",
-        "my-bedrock/bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0",
-        "openai.gpt-oss-20b",
-    ],
+    "model", [BEDROCK_CLAUDE, f"my-bedrock/bedrock/{BEDROCK_CLAUDE}"]
 )
-async def test_an_agent_on_a_bedrock_connection_is_sent_to_the_vault_path(
-    model, is_active
-):
-    """The gateway relays Bedrock to `bedrock-mantle`, whose model ids are not the runtime ids
-    people save, and which has no Claude in some regions. Resolve answers with the code the
-    agent SDK reads as "resolve from the vault", for an organization the gateway serves."""
+async def test_a_claude_model_on_a_bedrock_connection_resolves_to_anthropic(model):
+    """The gateway relays Claude to Bedrock's Anthropic Messages route, so Claude Code and
+    Pi drive it as Anthropic, and the deployment tells the runner the upstream is Bedrock."""
     dao = _MockLlmEndpointsDAO()
     dao.rows_by_slug["my-bedrock"] = _bedrock_row(
-        [
-            "anthropic.claude-haiku-4-5",
-            "us.anthropic.claude-haiku-4-5-20251001-v1:0",
-            "openai.gpt-oss-20b",
-        ]
+        [BEDROCK_CLAUDE], model_keys=[f"my-bedrock/bedrock/{BEDROCK_CLAUDE}"]
     )
-    # A deactivated gateway endpoint does not stop the run: the gateway takes no part in it.
+
+    resolver = _MockResolver(
+        secret=_bedrock_secret({"aws_bearer_token_bedrock": "bedrock-api-key-test"})
+    )
+
+    resolved = await _service(dao=dao, resolver=resolver).resolve_agent_connection(
+        scope=_scope(), model=model, provider_key=None, connection_slug="my-bedrock"
+    )
+
+    assert resolved.provider_key == "anthropic"
+    assert resolved.deployment_kind == LLMDeploymentKind.BEDROCK
+    assert resolved.model == BEDROCK_CLAUDE
+
+
+@pytest.mark.asyncio
+async def test_a_bedrock_connection_with_no_region_is_sent_to_the_vault_path():
+    """The relay could not name a bedrock-runtime host, so the run keeps the vault path."""
+    dao = _MockLlmEndpointsDAO()
+    dao.rows_by_slug["my-bedrock"] = _bedrock_row([BEDROCK_CLAUDE])
+    dao.rows_by_slug["my-bedrock"].data.route.region = None
+    resolver = _MockResolver(
+        secret=_bedrock_secret({"aws_bearer_token_bedrock": "bedrock-api-key-test"})
+    )
+
+    with pytest.raises(LLMGatewayConnectionNotServedError):
+        await _service(dao=dao, resolver=resolver).resolve_agent_connection(
+            scope=_scope(),
+            model=BEDROCK_CLAUDE,
+            provider_key=None,
+            connection_slug="my-bedrock",
+        )
+
+
+@pytest.mark.asyncio
+async def test_a_bedrock_connection_with_only_access_keys_is_sent_to_the_vault_path():
+    """The gateway sends Bedrock only a Bedrock API key. A connection saved with an AWS
+    access key pair keeps the vault path, where Claude Code signs with the pair itself."""
+    dao = _MockLlmEndpointsDAO()
+    dao.rows_by_slug["my-bedrock"] = _bedrock_row([BEDROCK_CLAUDE])
+    resolver = _MockResolver(
+        secret=_bedrock_secret(
+            {"aws_access_key_id": "access-key-id", "aws_secret_access_key": "secret"}
+        )
+    )
+
+    with pytest.raises(LLMGatewayConnectionNotServedError):
+        await _service(dao=dao, resolver=resolver).resolve_agent_connection(
+            scope=_scope(),
+            model=BEDROCK_CLAUDE,
+            provider_key=None,
+            connection_slug="my-bedrock",
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("is_active", [True, False])
+async def test_a_model_other_than_claude_on_a_bedrock_connection_is_sent_to_the_vault_path(
+    is_active,
+):
+    """The gateway serves only Claude on Bedrock. Resolve answers with the code the agent
+    SDK reads as "resolve from the vault", before any endpoint check."""
+    dao = _MockLlmEndpointsDAO()
+    dao.rows_by_slug["my-bedrock"] = _bedrock_row(["openai.gpt-oss-20b"])
     dao.rows_by_slug["my-bedrock"].flags.is_active = is_active
     resolver = _MockResolver()
 
     with pytest.raises(LLMGatewayConnectionNotServedError) as refused:
         await _service(dao=dao, resolver=resolver).resolve_agent_connection(
-            scope=_scope(), model=model, provider_key=None, connection_slug="my-bedrock"
+            scope=_scope(),
+            model="openai.gpt-oss-20b",
+            provider_key=None,
+            connection_slug="my-bedrock",
         )
 
     assert refused.value.code == "llm_gateway_disabled"
     assert resolver.resolve_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_bedrock_connection_named_like_claude_does_not_make_its_models_claude():
+    """Resolve judges the upstream model id. A qualified key also holds the connection's
+    name, which may itself contain "anthropic.claude"."""
+    llama = "meta.llama3-70b-instruct-v1:0"
+    key = f"us.anthropic.claude-team/bedrock/{llama}"
+    dao = _MockLlmEndpointsDAO()
+    dao.rows_by_slug["my-bedrock"] = _bedrock_row(
+        [llama], model_keys=[key], provider_slug="us.anthropic.claude-team"
+    )
+    resolver = _MockResolver(
+        secret=_bedrock_secret({"aws_bearer_token_bedrock": "bedrock-api-key-test"})
+    )
+
+    with pytest.raises(LLMGatewayConnectionNotServedError):
+        await _service(dao=dao, resolver=resolver).resolve_agent_connection(
+            scope=_scope(), model=key, provider_key=None, connection_slug="my-bedrock"
+        )
 
 
 @pytest.mark.asyncio
@@ -827,9 +929,21 @@ async def test_relaying_through_a_provider_family_still_scans_for_a_key():
     assert isinstance(resolver.resolve_calls[0][1], ProviderKeyRef)
 
 
+class _VaultHolds(_MockResolver):
+    """A vault that holds a custom provider under these slugs, with no gateway record."""
+
+    def __init__(self, *slugs: str):
+        super().__init__()
+        self.held = set(slugs)
+
+    async def has_connection(self, *, scope, slug):
+        return slug in self.held
+
+
 @pytest.mark.asyncio
 async def test_an_unknown_slug_still_fails_as_a_custom_endpoint():
-    """The familiar refusal survives: a slug naming nothing is still `custom/<slug>`."""
+    """A slug the vault does not hold keeps the plain `custom/<slug>` miss: there is no
+    provider in Settings to open."""
     with pytest.raises(LLMEndpointNotFoundError) as raised:
         await _service().resolve_agent_connection(
             scope=_scope(),
@@ -838,7 +952,27 @@ async def test_an_unknown_slug_still_fails_as_a_custom_endpoint():
             connection_slug="nothing-here",
         )
 
-    assert "custom/nothing-here" in raised.value.message
+    assert raised.value.namespace == GatewayEndpointNamespace.CUSTOM
+    assert raised.value.message == "LLM endpoint not found: custom/nothing-here"
+    assert getattr(raised.value, "person_fix", None) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("namespace", [None, GatewayEndpointNamespace.CUSTOM])
+async def test_a_custom_provider_with_no_gateway_record_says_to_save_it(namespace):
+    with pytest.raises(LLMEndpointNotFoundError) as raised:
+        await _service(resolver=_VaultHolds("nogw")).resolve_agent_connection(
+            scope=_scope(),
+            model="llama3.3",
+            provider_key=None,
+            connection_slug="nogw",
+            connection_namespace=namespace,
+        )
+
+    assert (
+        raised.value.message == "Open the provider nogw in Settings and save it once."
+    )
+    assert raised.value.person_fix == raised.value.message
 
 
 @pytest.mark.asyncio
@@ -1113,13 +1247,26 @@ async def test_resolve_picks_the_model_the_qualified_key_names_among_nested_ids(
 async def test_resolve_refuses_a_model_the_endpoint_does_not_list():
     """Needs setup: a model the custom endpoint does not offer stops the run at resolve,
     before a sandbox starts. The relay refuses the same model at call time."""
-    with pytest.raises(LLMAgentModelNotAvailableError):
+    with pytest.raises(LLMAgentModelNotAvailableError) as raised:
         await _service(dao=_fireworks_dao(["kimi-k3-fast"])).resolve_agent_connection(
             scope=_scope(),
             model="Fireworks/custom/other-model",
             provider_key=None,
             connection_slug=_FIREWORKS_SLUG,
         )
+
+    assert raised.value.message == (
+        "The model Fireworks/custom/other-model is not in the model list of the "
+        f"provider {_FIREWORKS_SLUG}. Open the provider in Settings and add the model."
+    )
+
+
+def test_a_builtin_model_refusal_keeps_its_text():
+    error = LLMAgentModelNotAvailableError(
+        model="gpt-9", namespace=GatewayEndpointNamespace.BUILTIN, name="agenta"
+    )
+
+    assert error.message == "Model gpt-9 is not offered by builtin/agenta"
 
 
 @pytest.mark.asyncio
@@ -1805,7 +1952,24 @@ async def test_requirement_of_a_named_key_that_is_gone_is_not_found():
         provider_key="openai",
         connection_slug="gone-key",
     )
-    assert outcome == ("model_key", "not_found")
+    assert outcome == ("model_key", "not_found", None)
+
+
+@pytest.mark.asyncio
+async def test_the_setup_check_carries_the_fix_for_a_provider_with_no_record():
+    outcome, _ = await _service(
+        resolver=_VaultHolds("nogw")
+    ).agent_connection_requirement(
+        scope=_scope(), model="llama3.3", provider_key=None, connection_slug="nogw"
+    )
+    assert outcome == (
+        "model_key",
+        "not_found",
+        {
+            "code": "endpoint_not_found",
+            "message": "Open the provider nogw in Settings and save it once.",
+        },
+    )
 
 
 @pytest.mark.asyncio
@@ -1817,7 +1981,7 @@ async def test_requirement_of_a_turned_off_endpoint_is_turned_off():
     outcome, _ = await _service(dao=dao).agent_connection_requirement(
         scope=_scope(), model="gpt-4o", provider_key=None, connection_slug="acme"
     )
-    assert outcome == ("model_key", "turned_off")
+    assert outcome == ("model_key", "turned_off", None)
 
 
 @pytest.mark.asyncio
@@ -1827,7 +1991,7 @@ async def test_requirement_of_an_unnamed_key_without_a_project_key_is_not_chosen
     ).agent_connection_requirement(
         scope=_scope(), model="gpt-4o", provider_key="openai", connection_slug=None
     )
-    assert outcome == ("model_key", "not_chosen")
+    assert outcome == ("model_key", "not_chosen", None)
 
 
 @pytest.mark.asyncio
@@ -1850,7 +2014,15 @@ async def test_requirement_of_a_model_the_endpoint_does_not_offer_is_not_availab
         provider_key=None,
         connection_slug=_FIREWORKS_SLUG,
     )
-    assert outcome == ("model", "not_available")
+    assert outcome == (
+        "model",
+        "not_available",
+        {
+            "code": "model_not_available",
+            "message": "The model other-model is not in the model list of the provider "
+            f"{_FIREWORKS_SLUG}. Open the provider in Settings and add the model.",
+        },
+    )
 
 
 @pytest.mark.asyncio

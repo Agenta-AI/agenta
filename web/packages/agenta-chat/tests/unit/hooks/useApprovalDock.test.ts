@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type {SessionInteractionRowStates} from "@agenta/entities/session"
+import {ApprovalNotPendingError, type SessionInteractionRowStates} from "@agenta/entities/session"
 import {act, renderHook} from "@testing-library/react"
 import type {UIMessage} from "ai"
 import {describe, expect, it, vi} from "vitest"
@@ -205,6 +205,21 @@ describe("useApprovalDock", () => {
         expect(respond).toHaveBeenCalledTimes(2)
     })
 
+    it("says the approval was lost when it has no saved row to answer", async () => {
+        // The runner never saved the gate's row, so a refresh cannot bring it back.
+        const respond = vi.fn(() => Promise.reject(new ApprovalNotPendingError()))
+        const {result} = renderHook(() =>
+            useApprovalDock({messages: [assistantWithGates("g1")], respond}),
+        )
+
+        await act(async () => result.current.respond(true))
+
+        expect(result.current.responding).toBe(false)
+        expect(result.current.errorText).toBe(
+            "This approval was lost. Send a new message to continue.",
+        )
+    })
+
     it("preserves a recoverable durable response for the shared card", async () => {
         const respond = vi.fn(() => Promise.resolve({durable: true, recoverable: true}))
         const {result} = renderHook(() =>
@@ -276,6 +291,24 @@ describe("host-driven dismiss", () => {
 
         expect(respond).toHaveBeenCalledExactlyOnceWith({id: "g1", approved: false})
         expect(result.current.open).toBe(true)
+    })
+
+    it("lets a new message through over a lost approval and closes the dock", async () => {
+        // "Send a new message to continue" must work: a gate with no saved row has nothing to deny.
+        const respondAll = vi.fn().mockRejectedValue(new ApprovalNotPendingError())
+        const {result} = renderHook(() =>
+            useApprovalDock({
+                messages: [userTurn, assistantWithGates("g1")],
+                respond: vi.fn(),
+                respondAll,
+            }),
+        )
+
+        await act(async () => {
+            await expect(result.current.dismiss()).resolves.toBeUndefined()
+        })
+
+        expect(result.current.open).toBe(false)
     })
 
     it("gives the gates back instead of letting a message steer into a run that will not resume", async () => {

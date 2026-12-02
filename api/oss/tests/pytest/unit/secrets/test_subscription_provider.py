@@ -351,7 +351,6 @@ class TestPostgresRoundTrip:
 
 
 def test_the_claude_model_list_matches_the_sdk_catalog():
-    # The API copies the list rather than importing the SDK's agent catalog, so this pins the copy.
     assert (
         SUBSCRIPTION_PROVIDER_MODELS[SubscriptionProviderKind.CLAUDE]
         == CLAUDE_MODEL_ALIASES

@@ -23,6 +23,8 @@
  */
 import {memo, useCallback, useContext, useEffect, useMemo, useRef, useState} from "react"
 
+import {useDrillInUI} from "@agenta/editor/drill-in"
+import {removeAgentDrive} from "@agenta/entities/drive"
 import {
     toolActionAvailabilityKey,
     useToolActionAvailability,
@@ -43,7 +45,6 @@ import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationV
 import {draftConfigChangeSignalAtom, openAgentConfigSectionAtom} from "@agenta/shared/state"
 import {stripAgentaMetadataDeep} from "@agenta/shared/utils"
 import {useRecentFlag, type SectionIndicatorTone} from "@agenta/ui/components/presentational"
-import {useDrillInUI} from "@agenta/ui/drill-in"
 import {cn} from "@agenta/ui/styles"
 import {
     useViewOpener,
@@ -82,6 +83,7 @@ import {
 } from "./agentTemplate/sectionChanges"
 import {advancedSection} from "./agentTemplate/sections/AdvancedSection"
 import {agentMcpSection} from "./agentTemplate/sections/AgentMcpSection"
+import {drivesSection, useAgentDriveRows} from "./agentTemplate/sections/DrivesSection"
 import {instructionsSection} from "./agentTemplate/sections/InstructionsSection"
 import {integrationsSection} from "./agentTemplate/sections/IntegrationsSection"
 import {ModelHarnessSectionBody} from "./agentTemplate/sections/ModelHarnessSectionBody"
@@ -97,6 +99,7 @@ import {useAgentTools} from "./agentTemplate/useAgentTools"
 import {useConfigItemDrawer} from "./agentTemplate/useConfigItemDrawer"
 import {useModelHarness} from "./agentTemplate/useModelHarness"
 import {advancedView, type AdvancedViewParams} from "./agentTemplate/views/advancedViews"
+import {driveAttachView} from "./agentTemplate/views/driveAttachView"
 import {instructionsView} from "./agentTemplate/views/instructionsView"
 import {integrationAddView} from "./agentTemplate/views/integrationAddView"
 import {integrationView} from "./agentTemplate/views/integrationView"
@@ -271,6 +274,19 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             if (viewTarget) void openView(secretAttachView, {envVar}, viewTarget)
         },
         [openView, viewTarget],
+    )
+
+    // A drive row and the Drives "+" open "Attach a drive".
+    const openDriveAttach = useCallback(
+        (slug?: string) => {
+            if (viewTarget) void openView(driveAttachView, {slug}, viewTarget)
+        },
+        [openView, viewTarget],
+    )
+    const agentDrives = useAgentDriveRows(config, revisionId ?? "")
+    const removeDrive = useCallback(
+        (slug: string) => onChange(removeAgentDrive(configRef.current, slug)),
+        [onChange],
     )
 
     // Remote request to open a section's view (e.g. the chat's connect-a-model banner → the Model view).
@@ -499,6 +515,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     const hasTools = Boolean(props.tools)
     const hasMcp = Boolean(props.mcps) && mh.mcpSupported
     const hasSkills = Boolean(props.skills)
+    const hasDrives = Boolean(props.drives)
 
     // Per-field section headers read their label from the template schema (`props.<field>.title`),
     // so a field rename propagates without editing this file; the literal is a fallback. Composite
@@ -925,6 +942,15 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             closeEditor,
             skillStatusFor,
         }),
+        hasDrives &&
+            drivesSection({
+                sectionIndicator,
+                revisionId,
+                drives: agentDrives,
+                disabled,
+                openAttach: openDriveAttach,
+                removeDrive,
+            }),
         secretsSection({
             sectionIndicator,
             bindings: secretBindings,

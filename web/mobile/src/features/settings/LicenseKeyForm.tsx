@@ -4,7 +4,6 @@ import {useT} from "@agenta/i18n"
 import settingsLicenseCatalog from "@agenta/i18n/catalogs/settings.license"
 import {Button, Textarea} from "@agenta/ui/ui"
 
-/** Paste a license key and add it. */
 export const LicenseKeyForm = ({
     pending,
     error,

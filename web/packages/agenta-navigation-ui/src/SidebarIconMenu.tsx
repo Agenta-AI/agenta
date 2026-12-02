@@ -1,13 +1,8 @@
 import {memo} from "react"
 
 import type {SidebarConfig} from "@agenta/navigation"
-import {
-    Button,
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuTrigger,
-    SimpleTooltip,
-} from "@agenta/ui/ui"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger} from "@agenta/ui/ui"
 
 import {FlyoutChildren} from "./NavMenu"
 
@@ -33,7 +28,7 @@ const SidebarIconMenu = ({item}: {item: SidebarConfig}) => (
                 </DropdownMenuTrigger>
             </span>
         </SimpleTooltip>
-        {/* Opens upward and rightward; popover-md fits the update row label ("New minor version: v0.131.0") in every language. */}
+        {/* Opens upward and rightward; popover-md fits the update row label ("New version: v0.131.0") in every language. */}
         <DropdownMenuContent
             side="top"
             align="start"

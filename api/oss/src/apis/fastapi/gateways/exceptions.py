@@ -5,6 +5,8 @@ from typing import Any, Dict, Optional
 
 from fastapi import HTTPException, status
 
+from agenta.sdk.agents.platform.connections import AMBIGUOUS_CONNECTION_CODE
+
 from oss.src.utils.logging import get_module_logger
 
 from oss.src.core.gateways.types import (
@@ -12,6 +14,8 @@ from oss.src.core.gateways.types import (
     GatewayPlaneDisabledError,
 )
 from oss.src.core.gateways.llms.types import (
+    LLMAmbiguousConnectionError,
+    LLMConnectionNotRoutableError,
     LLMConnectionProviderRequiredError,
     LLMEndpointNotFoundError,
     LLMEndpointProviderMissingError,
@@ -136,6 +140,15 @@ def _target_of(exc) -> str:
     return "/".join(part for part in parts if part)
 
 
+def _with_fix(details: dict, exc) -> dict:
+    """`details` plus `fix`, the sentence a person reads, for a refusal written for one.
+
+    The agent runtime shows `fix` in place of its general "needs setup" sentence. An API
+    that sends no `fix` leaves that sentence in place."""
+    fix = getattr(exc, "person_fix", None)
+    return {**details, "fix": fix} if fix else details
+
+
 def handle_gateway_exceptions():
     """Map gateway domain exceptions to HTTP.
 
@@ -160,7 +173,7 @@ def handle_gateway_exceptions():
                         next_step=(
                             "Register the endpoint, or name one that already exists."
                         ),
-                        details={"target": _target_of(e)},
+                        details=_with_fix({"target": _target_of(e)}, e),
                     ),
                 ) from e
             except LLMNamedConnectionNotFoundError as e:
@@ -176,6 +189,26 @@ def handle_gateway_exceptions():
                             "organization admin to make this one available to it."
                         ),
                         details={"scope": e.scope.value, "slug": e.slug},
+                    ),
+                ) from e
+            except LLMAmbiguousConnectionError as e:
+                # The SDK reads the code back into its own error, so the agent fails with
+                # the same type and text as on the direct route.
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=gateway_error_envelope(
+                        code=AMBIGUOUS_CONNECTION_CODE,
+                        message=e.message,
+                        details={"provider": e.provider, "candidates": e.candidates},
+                    ),
+                ) from e
+            except LLMConnectionNotRoutableError as e:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=gateway_error_envelope(
+                        code="connection_not_routable",
+                        message=e.message,
+                        details={"provider": e.provider, "slug": e.slug},
                     ),
                 ) from e
             except LLMOrganizationConnectionSlugRequiredError as e:
@@ -293,7 +326,9 @@ def handle_gateway_exceptions():
                         code="model_not_available",
                         message=e.message,
                         next_step="Pick a model this connection offers.",
-                        details={"target": _target_of(e), "model": e.model},
+                        details=_with_fix(
+                            {"target": _target_of(e), "model": e.model}, e
+                        ),
                     ),
                 ) from e
             except (LLMModelNotAllowedError, MCPToolNotAllowedError) as e:

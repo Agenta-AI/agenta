@@ -1,6 +1,6 @@
 {
     "name": "@agenta/mobile",
-    "version": "0.132.0",
+    "version": "0.133.0",
     "private": true,
     "engines": {
         "node": "24.x"
@@ -31,6 +31,7 @@
         "@agenta/auth-ui": "workspace:../packages/agenta-auth-ui",
         "@agenta/automation-ui": "workspace:../packages/agenta-automation-ui",
         "@agenta/chat": "workspace:../packages/agenta-chat",
+        "@agenta/editor": "workspace:../packages/agenta-editor",
         "@agenta/entities": "workspace:../packages/agenta-entities",
         "@agenta/entity-ui": "workspace:../packages/agenta-entity-ui",
         "@agenta/home-ui": "workspace:../packages/agenta-home-ui",
@@ -63,12 +64,10 @@
         "motion": "^12.0.0",
         "next": "16.4.5",
         "posthog-js": "^1.223.3",
-        "radix-ui": "^1.6.2",
         "react": "^19.0.0",
         "react-dom": "^19.0.0",
         "streamdown": "^2.5.0",
         "supertokens-web-js": "^0.16.0",
-        "tailwind-merge": "^3.3.1",
         "zod": "^4.3.6"
     },
     "devDependencies": {

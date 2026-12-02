@@ -215,6 +215,14 @@ class SharingRouter:
         await self._require_agent(request, artifact_id=workflow_id)
 
         drives, homes = await self._listed_drives(request, artifact_id=workflow_id)
+        home_drive_used_by_others = (
+            body.visibility == Visibility.PRIVATE
+            and await self.workflows_service.has_other_agents_using_drives(
+                project_id=_project_id(request),
+                artifact_id=workflow_id,
+                slugs=[drive.slug for drive in homes if drive.slug],
+            )
+        )
         # Built before the change, so it names the private drives the change shares and
         # the other agents that use them.
         disclosure = await self._agent_disclosure(request, artifact_id=workflow_id)
@@ -224,6 +232,7 @@ class SharingRouter:
             visibility=body.visibility,
             drives=drives,
             home_drives=homes,
+            home_drive_used_by_others=home_drive_used_by_others,
         )
         return AgentSharingResponse(sharing=state, disclosure=disclosure)
 

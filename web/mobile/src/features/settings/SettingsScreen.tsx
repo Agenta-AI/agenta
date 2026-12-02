@@ -24,20 +24,25 @@ import {
     getMobileSettingsTabDocs,
 } from "@/lib/integrationsTabDetails"
 
+import {AskBuilder} from "../builder/AskBuilder"
+import type {BuilderSubject} from "../builder/pageContext"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {openFeatureGuideAtom} from "../education/featureGuideAtom"
 import {AppShell} from "../nav/AppShell"
 import {NavDrawer} from "../nav/NavDrawer"
+import {PageBackControl} from "../page-layout/PageBackControl"
 import {PageLayout} from "../page-layout/PageLayout"
 
 import {LicenseNotices} from "./LicenseNotices"
 import {isNestedSettingsNavEnabled} from "./nestedNav"
 import {useSettingsNavScope} from "./settingsNavScope"
 import {SettingsTabContent} from "./SettingsTabContent"
+import {settingsTabQuery} from "./settingsTabQuery"
 import {SettingsTabRail} from "./SettingsTabRail"
 import {preloadAllSettingsTabs, preloadSettingsTab} from "./settingsTabRegistry"
 import {useActiveSettingsTab, useMobileSettingsAccess} from "./settingsTabs"
 import {SETTINGS_WALKTHROUGHS} from "./settingsWalkthroughs"
+import {useServiceAccountHeader} from "./useServiceAccountHeader"
 
 /** Warms a tab's code when the pointer reaches its nav link, and every tab once the page is idle. */
 const usePreloadSettingsTabs = () => {
@@ -58,6 +63,9 @@ const usePreloadSettingsTabs = () => {
         }
     }, [])
 }
+
+/** The Integrations tab asks the Builder about the project's connections. */
+const ASK_SUBJECT: BuilderSubject = {kind: "connections"}
 
 /**
  * Settings on /m: the desktop's own tab model, with one tab open at a time.
@@ -89,12 +97,13 @@ export const SettingsScreen = ({
     const selectTab = useCallback(
         (tab: SettingsTabKey) =>
             void router.replace(
-                {pathname: router.pathname, query: {...router.query, tab}},
+                {pathname: router.pathname, query: settingsTabQuery(router.query, tab)},
                 undefined,
                 {shallow: true},
             ),
         [router],
     )
+    const accountHeader = useServiceAccountHeader(active, getMobileSettingsTabLabel(active, access))
 
     // Every tab's body fades at an edge with more to scroll, top and bottom.
     const scrollRef = useRef<HTMLDivElement>(null)
@@ -134,20 +143,37 @@ export const SettingsScreen = ({
                 workspaceId={workspaceId}
                 projectId={projectId}
                 scope={settingsScope}
-                title={getMobileSettingsTabLabel(active, access)}
+                title={accountHeader?.title ?? getMobileSettingsTabLabel(active, access)}
                 documentTitle={t("common.settings")}
+                documentContext={accountHeader?.name || undefined}
+                back={accountHeader?.back}
                 description={
-                    // An element skips PageLayout's own text style, so it is set here.
-                    <p className="m-0 mt-1 text-body text-muted-foreground">
-                        <SettingsPageDescription
-                            description={getMobileSettingsTabDescription(active, access)}
-                            docs={getMobileSettingsTabDocs(active)}
-                        />
-                    </p>
+                    accountHeader ? (
+                        accountHeader.description ? (
+                            <p className="m-0 mt-1 text-body text-muted-foreground">
+                                {accountHeader.description}
+                            </p>
+                        ) : null
+                    ) : (
+                        // An element skips PageLayout's own text style, so it is set here.
+                        <p className="m-0 mt-1 text-body text-muted-foreground">
+                            <SettingsPageDescription
+                                description={getMobileSettingsTabDescription(active, access)}
+                                docs={getMobileSettingsTabDocs(active)}
+                            />
+                        </p>
+                    )
                 }
                 actions={
                     <>
                         {video ? <SettingsVideoButton video={video} /> : null}
+                        {active === "tools" ? (
+                            <AskBuilder
+                                subject={ASK_SUBJECT}
+                                workspaceId={workspaceId}
+                                projectId={projectId}
+                            />
+                        ) : null}
                         <div
                             ref={setActionsSlot}
                             className="flex items-center gap-2 empty:hidden"
@@ -181,9 +207,18 @@ export const SettingsScreen = ({
                 scrollRef={scrollRef}
                 scrollClassName="ag-scroll-fade"
                 variant={getSettingsTabVariant(active)}
-                title={getMobileSettingsTabLabel(active, access)}
-                description={getMobileSettingsTabDescription(active, access)}
-                docs={getMobileSettingsTabDocs(active)}
+                back={
+                    accountHeader ? (
+                        <PageBackControl back={accountHeader.back} className="mb-2" />
+                    ) : undefined
+                }
+                title={accountHeader?.title ?? getMobileSettingsTabLabel(active, access)}
+                description={
+                    accountHeader
+                        ? accountHeader.description
+                        : getMobileSettingsTabDescription(active, access)
+                }
+                docs={accountHeader ? undefined : getMobileSettingsTabDocs(active)}
                 video={video}
             >
                 <LicenseNotices projectId={projectId} />

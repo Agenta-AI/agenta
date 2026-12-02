@@ -3,6 +3,7 @@ import {Fragment, useLayoutEffect, useRef} from "react"
 import {driveRootLabel} from "@agenta/entities/drive"
 import {useT} from "@agenta/i18n"
 import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {
     Breadcrumb,
     BreadcrumbItem,
@@ -11,11 +12,17 @@ import {
     BreadcrumbPage,
     BreadcrumbSeparator,
     Button,
-    SimpleTooltip,
 } from "@agenta/ui/ui"
-import {House} from "@phosphor-icons/react"
+import {HardDrive, House} from "@phosphor-icons/react"
 
 import {DriveFolderGlyph, DriveTypeMark} from "./DriveTypeMark"
+
+/** A host's own crumbs: a parent before the drive, and the drive itself as the root. */
+export interface DriveCrumbs {
+    parent: {label: string; onNavigate: () => void}
+    /** The drive's name, drawn with the `HardDrive` mark in place of "All files". */
+    root: string
+}
 
 /** Clickable path breadcrumb: each folder segment (and the home root) navigates via `onNavigate`
  * (a folder path, "" = root). The last segment is the current file/folder (plain). Scrolls
@@ -27,6 +34,7 @@ export const DriveBreadcrumb = ({
     onNavigate,
     variant = "default",
     isFile = false,
+    crumbs,
 }: {
     shown: string
     rootLabel: string
@@ -34,6 +42,8 @@ export const DriveBreadcrumb = ({
     variant?: "default" | "icons"
     /** The leaf is a file. */
     isFile?: boolean
+    /** `variant="icons"` only: the parent crumb and the drive root of a drive's own page. */
+    crumbs?: DriveCrumbs
 }) => {
     const t = useT(driveExplorerCatalog)
     const segs = shown.split("/").filter(Boolean)
@@ -55,8 +65,44 @@ export const DriveBreadcrumb = ({
             >
                 {/* Parts never shrink: a long path scrolls instead of cutting the last part. */}
                 <BreadcrumbList className="flex-nowrap gap-0.5 whitespace-nowrap text-label sm:gap-0.5 [&>li]:shrink-0">
+                    {crumbs ? (
+                        <>
+                            <BreadcrumbItem>
+                                <BreadcrumbLink asChild>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={crumbs.parent.onNavigate}
+                                        className={crumbLink}
+                                    >
+                                        {crumbs.parent.label}
+                                    </Button>
+                                </BreadcrumbLink>
+                            </BreadcrumbItem>
+                            <BreadcrumbSeparator className="mx-0.5 h-auto text-muted-foreground" />
+                        </>
+                    ) : null}
                     <BreadcrumbItem>
-                        {segs.length === 0 ? (
+                        {crumbs ? (
+                            segs.length === 0 ? (
+                                <BreadcrumbPage className="flex h-control-xs items-center gap-1.5 px-1.5 py-0">
+                                    <HardDrive size={14} />
+                                    {crumbs.root}
+                                </BreadcrumbPage>
+                            ) : (
+                                <BreadcrumbLink asChild>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => onNavigate("")}
+                                        className={crumbLink}
+                                    >
+                                        <HardDrive size={14} />
+                                        {crumbs.root}
+                                    </Button>
+                                </BreadcrumbLink>
+                            )
+                        ) : segs.length === 0 ? (
                             <BreadcrumbPage className="flex h-control-xs items-center gap-1.5 px-1.5 py-0">
                                 <House size={14} />
                                 {t("entityUi.driveExplorer.allFiles")}

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The slots the builder chat fills in the live conversation (task 24.1): the empty state, the
+ * The slots the builder chat fills in the live conversation: the empty state, the
  * chip inside the composer, the part under the composer, the composer placeholder and input
  * handle, no `/` palette, and what shows with a sent user message. With none of them set, the
  * session's own conversation renders as before.
@@ -24,6 +24,13 @@ const calls = vi.hoisted(() => ({
 const dialog = vi.hoisted(() => ({confirm: vi.fn()}))
 const modelSetup = vi.hoisted(() => ({blocked: false, loading: false, canFix: false}))
 const engine = vi.hoisted(() => ({isEmpty: false, isHydrating: false}))
+const builderModel = vi.hoisted(() => ({pending: false}))
+const tasks = vi.hoisted(() => ({
+    value: {"session-1": {text: "held task", delivery: "failed", parts: []}} as Record<
+        string,
+        unknown
+    >,
+}))
 
 const approval = {approvalId: "gate-1", toolName: "send_email"}
 
@@ -101,7 +108,9 @@ vi.mock("@agenta/chat/hooks", () => ({
 }))
 
 vi.mock("@agenta/chat/components", () => ({
-    ModelSetupBanner: () => null,
+    ModelSetupBanner: ({onSetUp}: {onSetUp: () => void}) => (
+        <button data-testid="model-set-up" onClick={onSetUp} />
+    ),
     ConnectionFocusProvider: ({children}: {children: ReactNode}) => children,
     ConnectionWarningStrip: () => null,
     ConnectionDock: () => <div data-testid="connection-dock" />,
@@ -166,7 +175,12 @@ vi.mock("@agenta/entities/workflow", async () => {
     const {atom} = await import("jotai")
     const ready = atom(true)
     const name = atom("Support triage")
+    // Read per store: each render makes a new one.
+    const builderModelPending = atom(() => builderModel.pending)
+    const notPending = atom(false)
     return {
+        builderAgentModelPendingAtomFamily: (revisionId: string) =>
+            revisionId ? builderModelPending : notPending,
         invalidateAgentCommittedRevisionCache: vi.fn(),
         workflowBuildKitOverlayReadyAtomFamily: () => ready,
         workflowMolecule: {selectors: {artifactName: () => name}},
@@ -197,7 +211,7 @@ vi.mock("@agenta/ui/app-message", () => ({
     modal: dialog,
 }))
 vi.mock("@agenta/ui/components/presentational", () => ({ChatBubble: () => null}))
-vi.mock("@agenta/ui/quote-selection", () => ({QuoteSelectionLayer: () => null}))
+vi.mock("@agenta/editor/quote-selection", () => ({QuoteSelectionLayer: () => null}))
 vi.mock("@agenta/ui/shortcuts", () => ({
     isAltChord: (e: KeyboardEvent) => e.altKey && !e.ctrlKey && !e.metaKey,
 }))
@@ -236,9 +250,7 @@ vi.mock("@/features/context/useProjectPermission", () => ({useProjectPermission:
 vi.mock("@/features/home/pendingTask", async () => {
     const {atom} = await import("jotai")
     return {
-        pendingTasksAtom: atom({
-            "session-1": {text: "held task", delivery: "failed", parts: []},
-        }),
+        pendingTasksAtom: atom(() => tasks.value),
         sendPendingTaskAtom: atom(null, (_get, _set, input: unknown) =>
             calls.sendPendingTask(input),
         ),
@@ -278,6 +290,14 @@ vi.mock("@/features/chat/states/PendingTaskError", () => ({
 vi.mock("@/features/chat/ConnectModelStrip", () => ({ConnectModelStrip: () => null}))
 vi.mock("@/features/wallet/CreditAlertStrip", () => ({CreditAlertStrip: () => null}))
 vi.mock("@/features/chat/useOpenModelSetup", () => ({useOpenModelSetup: () => vi.fn()}))
+vi.mock("@/features/chat/useManageModelProviders", () => ({
+    useManageModelProviders: () => ({
+        open: vi.fn(),
+        setUp: providers.setUp,
+        drawerOpen: false,
+        closeDrawer: vi.fn(),
+    }),
+}))
 vi.mock("@/features/chat/Composer", () => ({
     Composer: ({
         placeholder,
@@ -285,14 +305,18 @@ vi.mock("@/features/chat/Composer", () => ({
         hideSlashCommands,
         inputRef,
         modelButtonHidden,
+        modelPickerRef,
     }: {
         placeholder?: string
         headerExtra?: ReactNode
         hideSlashCommands?: boolean
         inputRef?: {current: unknown}
         modelButtonHidden?: boolean
+        modelPickerRef?: {current: (() => void) | null}
     }) => {
         composerSeen.inputRef = inputRef
+        // The real composer offers its picker only where its model button shows.
+        if (modelPickerRef) modelPickerRef.current = modelButtonHidden ? null : picker.open
         return (
             <div
                 data-testid="composer"
@@ -306,6 +330,8 @@ vi.mock("@/features/chat/Composer", () => ({
     },
 }))
 const composerSeen = vi.hoisted(() => ({inputRef: undefined as undefined | {current: unknown}}))
+const picker = vi.hoisted(() => ({open: vi.fn()}))
+const providers = vi.hoisted(() => ({setUp: vi.fn()}))
 vi.mock("@/features/chat/TranscriptTurns", () => ({
     TranscriptTurns: ({
         readUserMessageAccessory: read,
@@ -329,6 +355,7 @@ vi.mock("@/features/chat/useTranscriptAutoScroll", () => ({
     useTranscriptAutoScroll: () => ({ref: {current: null}, onScroll: vi.fn(), edgeMask: ""}),
 }))
 
+import {BuilderChatContext} from "@/features/chat/builderChat"
 import {LiveConversation} from "@/features/chat/LiveConversation"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true
@@ -470,5 +497,90 @@ describe("LiveConversation slots", () => {
         } finally {
             modelSetup.blocked = false
         }
+    })
+})
+
+describe("the builder's first message", () => {
+    const parked = {"session-1": {text: "Build me a PR reviewer", parts: []}}
+
+    afterEach(() => {
+        builderModel.pending = false
+        tasks.value = {"session-1": {text: "held task", delivery: "failed", parts: []}}
+        calls.sendPendingTask.mockReset()
+    })
+
+    const renderBuilderChat = async () => {
+        await act(async () => {
+            root.render(
+                <Provider store={createStore()}>
+                    <BuilderChatContext.Provider value>
+                        <LiveConversation {...base} />
+                    </BuilderChatContext.Provider>
+                </Provider>,
+            )
+        })
+    }
+
+    // A new project's builder has no model until the default one is committed. Staging sent the
+    // parked message in that window and the gateway refused it ("the request carried only a
+    // model"); the retry worked because the commit had landed by then.
+    it("waits while the builder's default model is not committed yet", async () => {
+        tasks.value = parked
+        builderModel.pending = true
+        await renderBuilderChat()
+        expect(calls.sendPendingTask).not.toHaveBeenCalled()
+    })
+
+    it("goes out once the builder has its model", async () => {
+        tasks.value = parked
+        await renderBuilderChat()
+        expect(calls.sendPendingTask).toHaveBeenCalledTimes(1)
+    })
+
+    it("does not wait in another agent's chat", async () => {
+        tasks.value = parked
+        builderModel.pending = true
+        await render()
+        expect(calls.sendPendingTask).toHaveBeenCalledTimes(1)
+    })
+})
+
+describe("the builder's model when it needs setup", () => {
+    afterEach(() => {
+        modelSetup.blocked = false
+        picker.open.mockReset()
+        providers.setUp.mockReset()
+    })
+
+    const renderChat = async (builder: boolean) => {
+        await act(async () => {
+            root.render(
+                <Provider store={createStore()}>
+                    <BuilderChatContext.Provider value={builder}>
+                        <LiveConversation {...base} />
+                    </BuilderChatContext.Provider>
+                </Provider>,
+            )
+        })
+    }
+
+    // Staging: a builder pinned to a connection that needs setup had no model button, and Set up
+    // led to the providers list, where no model can be picked for the builder.
+    it("keeps the model button, and Set up opens the model picker", async () => {
+        modelSetup.blocked = true
+        await renderChat(true)
+        expect(byId("composer")!.getAttribute("data-model-button-hidden")).toBe("false")
+        await act(async () => (byId("model-set-up") as HTMLButtonElement).click())
+        expect(picker.open).toHaveBeenCalledTimes(1)
+        expect(providers.setUp).not.toHaveBeenCalled()
+    })
+
+    it("sends Set up to the providers in another agent's chat", async () => {
+        modelSetup.blocked = true
+        await renderChat(false)
+        expect(byId("composer")!.getAttribute("data-model-button-hidden")).toBe("true")
+        await act(async () => (byId("model-set-up") as HTMLButtonElement).click())
+        expect(providers.setUp).toHaveBeenCalledTimes(1)
+        expect(picker.open).not.toHaveBeenCalled()
     })
 })

@@ -49,12 +49,12 @@ import {useT} from "@agenta/i18n"
 import driveBrowserCatalog from "@agenta/i18n/catalogs/entityUi.driveBrowser"
 import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
 import {projectIdAtom} from "@agenta/shared/state"
-import {InputAffix as Input} from "@agenta/ui/ui"
+import {InputAffix as Input} from "@agenta/ui/composed"
 import {MagnifyingGlass} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 import dynamic from "next/dynamic"
 
-import {DriveBreadcrumb, driveRootLabel} from "./DriveBreadcrumb"
+import {DriveBreadcrumb, type DriveCrumbs, driveRootLabel} from "./DriveBreadcrumb"
 import {DriveEditorSkeleton} from "./DriveEditorFrame"
 import {DriveExplorerSkeleton} from "./DriveExplorerSkeleton"
 import {DriveEmptyState, DriveErrorState} from "./DriveExplorerStates"
@@ -135,6 +135,8 @@ export function DriveExplorer({
     closeVariant = "close",
     readOnly = false,
     touch = false,
+    crumbs,
+    browseEmpty = false,
 }: {
     drive: SessionDriveData
     /** Render this flat list instead of the mount's lazy-loaded tree — the local-file mode used to
@@ -174,6 +176,10 @@ export function DriveExplorer({
     readOnly?: boolean
     /** A touch screen (a phone): the header and the toolbar share one row. */
     touch?: boolean
+    /** A drive page's own crumbs: its parent page, then the drive as the root. */
+    crumbs?: DriveCrumbs
+    /** An empty drive opens as an empty folder, so the first files can be added. */
+    browseEmpty?: boolean
 }) {
     const t = useT(driveExplorerCatalog, driveBrowserCatalog)
     const chrome = chromeProp ?? onClose != null
@@ -450,6 +456,9 @@ export function DriveExplorer({
     )
     // Row 2's slot for the editor's formatting bar.
     const [toolbarEl, setToolbarEl] = useState<HTMLDivElement | null>(null)
+    // Row 1's slot for row 2's controls: on a desktop the two rows are one bar.
+    const [headerToolsEl, setHeaderToolsEl] = useState<HTMLElement | null>(null)
+    const headerSlot = touch ? null : headerToolsEl
     const {save: saveDraft, discard: discardDraft} = editor
     const onSave = useCallback(() => void saveDraft(), [saveDraft])
 
@@ -595,10 +604,23 @@ export function DriveExplorer({
     const onCopyCurrentPath = selectedPath
         ? () => copyText(selectedPath, t("entityUi.driveExplorer.pathCopied"))
         : undefined
-    const copyLink = useContext(DriveLinkContext)
+    const links = useContext(DriveLinkContext)
     const onCopyCurrentLink =
-        copyLink && selectedPath != null
-            ? () => copyLink({path: selectedPath, isFolder: selectedIsFolder})
+        links && selectedPath != null
+            ? () => links.copyLink({path: selectedPath, isFolder: selectedIsFolder})
+            : undefined
+    const openInNewTab = links?.openInNewTab
+    const currentResolved =
+        openInNewTab && selectedPath != null ? drive.resolveMount(selectedPath) : null
+    const onOpenCurrentInNewTab =
+        openInNewTab && currentResolved && selectedPath != null
+            ? () =>
+                  openInNewTab({
+                      path: selectedPath,
+                      isFolder: selectedIsFolder,
+                      mount: currentResolved.mount,
+                      mountPath: currentResolved.path,
+                  })
             : undefined
     const onDownloadCurrent =
         selectedPath === "" || selectedPath == null
@@ -616,6 +638,7 @@ export function DriveExplorer({
         selectedPath,
         isFolder: selectedIsFolder,
         rootLabel,
+        crumbs,
         onNavigate: select,
         canGoBack,
         canGoForward,
@@ -666,7 +689,7 @@ export function DriveExplorer({
                 phone={headerInToolbar}
             />
         )
-    } else if (drive.fileCount === 0 && !drive.otherDrives?.length) {
+    } else if (drive.fileCount === 0 && !drive.otherDrives?.length && !browseEmpty) {
         body = <DriveEmptyState scope={scope} />
     } else {
         // The folder's verbs — row 2's ⋯ and the blank-space right-click menu share them.
@@ -683,6 +706,7 @@ export function DriveExplorer({
                           : undefined,
                       onCopyPath: onCopyCurrentPath,
                       onCopyLink: onCopyCurrentLink,
+                      onOpenInNewTab: onOpenCurrentInNewTab,
                       onDownloadAll: onDownloadCurrent,
                       downloadingAll,
                       readOnly,
@@ -704,6 +728,7 @@ export function DriveExplorer({
                               rootLabel={rootLabel}
                               isFile={!selectedIsFolder}
                               onNavigate={select}
+                              crumbs={crumbs}
                           />
                           <DrivePartialError {...headerProps} />
                       </>
@@ -721,12 +746,14 @@ export function DriveExplorer({
                 setSort={setSort}
                 {...folderMenu}
                 phone={phoneRowParts}
+                headerSlot={headerSlot}
             />
         ) : editableMarkdown ? (
             <DriveToolbar
                 variant="markdown"
                 path={selectedPath ?? ""}
                 toolbarRef={setToolbarEl}
+                headerSlot={headerSlot}
                 mode={editorMode}
                 setMode={setEditorMode}
                 status={editor.status}
@@ -734,6 +761,7 @@ export function DriveExplorer({
                 actions={fileActions}
                 onCopyPath={onCopyCurrentPath}
                 onCopyLink={onCopyCurrentLink}
+                onOpenInNewTab={onOpenCurrentInNewTab}
                 onDownload={onDownloadCurrent}
             />
         ) : (
@@ -756,9 +784,11 @@ export function DriveExplorer({
                 previewKind={selectedKind === "html" && !htmlRunning ? undefined : selectedKind}
                 onCopyPath={onCopyCurrentPath}
                 onCopyLink={onCopyCurrentLink}
+                onOpenInNewTab={onOpenCurrentInNewTab}
                 onDownload={onDownloadCurrent}
                 readOnly={readOnly}
                 phone={phoneRowParts}
+                headerSlot={headerSlot}
             />
         )
 
@@ -940,7 +970,12 @@ export function DriveExplorer({
             {lazyTree.subscribers}
             {chrome ? (
                 <div ref={paneRef} className="relative flex h-full min-h-0 w-full flex-col">
-                    {headerInToolbar ? null : <DriveHeader {...headerProps} />}
+                    {headerInToolbar ? null : (
+                        <DriveHeader
+                            {...headerProps}
+                            toolsRef={touch ? undefined : setHeaderToolsEl}
+                        />
+                    )}
                     <input
                         ref={uploadInputRef}
                         type="file"

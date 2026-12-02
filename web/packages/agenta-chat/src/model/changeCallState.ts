@@ -4,7 +4,9 @@
  * and the result rows read it; there is no second state enum.
  *
  * A change call is a tool that saves a version of an agent: `edit_agent_config` and
- * `create_agent` in the builder chat, `commit_revision` in an agent's own chat. The approval card
+ * `create_agent` in the builder chat, `commit_revision` in an agent's own chat. The builder's
+ * agent write tools (a schedule, a trigger, a file on another agent) end in a result row the same
+ * way, "saved" meaning the tool made what it was asked. The approval card
  * reads the same function for every gate it shows: before a result, any gate waits, is answered
  * or is read only in the same way.
  */
@@ -22,6 +24,21 @@ const CHANGE_TOOLS = new Set(["edit_agent_config", "create_agent", "commit_revis
 
 export const isChangeTool = (toolName: string): boolean =>
     CHANGE_TOOLS.has(canonicalClientToolName(toolName))
+
+/** The builder's tools that write to another agent without saving a version of it. They answer
+ * with what they made, not a `status`, and their answer ends in a result row too. */
+const AGENT_WRITE_TOOLS = new Set([
+    "create_agent_schedule",
+    "create_agent_subscription",
+    "write_agent_file",
+])
+
+export const isAgentWriteTool = (toolName: string): boolean =>
+    AGENT_WRITE_TOOLS.has(canonicalClientToolName(toolName))
+
+/** A tool whose answer ends in a result row: a change tool or an agent write tool. */
+const hasResultRow = (toolName: string): boolean =>
+    isChangeTool(toolName) || isAgentWriteTool(toolName)
 
 /** Why a call saved nothing, in the words the row uses. */
 export type NotSavedReason =
@@ -58,6 +75,8 @@ export interface ChangeCallInput {
     answered?: boolean
     /** The reader can read the chat but not send to it. */
     readOnly?: boolean
+    /** The call's tool: an agent write tool's result has no `status`. */
+    toolName?: string
 }
 
 /** A tool result, which reaches the chat either parsed or still JSON-encoded. */
@@ -124,6 +143,10 @@ export const changeCallState = (input: ChangeCallInput): ChangeCallState => {
     }
     if (partState === "output-available") {
         const result = toolOutputRecord(input.output)
+        // A refusal arrives as an error, so any result is what the tool made.
+        if (input.toolName && isAgentWriteTool(input.toolName)) {
+            return result ? savedOf(result) : {kind: "not_saved", reason: "failed"}
+        }
         const outcome = result?.status
         if (outcome === "committed" || outcome === "created") return savedOf(result!)
         if (outcome === "no_change") return {kind: "not_saved", reason: "no_change"}
@@ -145,6 +168,8 @@ export interface ChangeCall {
     baseRevisionId?: string
     /** The person's "always approve" ran the call with no card (`data-auto-approved`). */
     autoApproved?: true
+    /** The tool result, once it arrived: an agent write tool's done row names what it made. */
+    output?: unknown
 }
 
 /**
@@ -178,7 +203,7 @@ export const autoApprovedCalls = (parts: readonly unknown[] = []): AutoApprovedC
         const part = raw as ToolUIPart
         if (!isToolPart(part?.type as string) || !ids.has(part.toolCallId ?? "")) continue
         const toolName = partToolName(part)
-        if (isChangeTool(toolName)) continue
+        if (hasResultRow(toolName)) continue
         calls.push({toolCallId: part.toolCallId, toolName, input: part.input})
     }
     return calls
@@ -206,6 +231,7 @@ export const changeCallStateOfPart = (
         errorText: (part as {errorText?: string}).errorText,
         readOnly: options.readOnly,
         answered: options.answered,
+        toolName: partToolName(part),
     })
 }
 
@@ -224,7 +250,7 @@ export const answeredChangeCalls = (
         const part = raw as ToolUIPart
         if (!isToolPart(part?.type as string)) continue
         const toolName = partToolName(part)
-        if (!isChangeTool(toolName)) continue
+        if (!hasResultRow(toolName)) continue
         // An auto-approved call keeps its card as a row, answered by the person's choice.
         const auto = autoApproved.has(part.toolCallId ?? "")
         // A call that never asked (an "allow" permission) shows as a step only.
@@ -244,6 +270,7 @@ export const answeredChangeCalls = (
             toolName,
             input: part.input,
             state,
+            ...(part.output !== undefined ? {output: part.output} : {}),
             ...(baseRevisionId ? {baseRevisionId} : {}),
             ...(auto ? {autoApproved: true as const} : {}),
         })

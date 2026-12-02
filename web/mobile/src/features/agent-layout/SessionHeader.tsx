@@ -8,9 +8,10 @@ import {agentDisplayNameAtomFamily} from "@agenta/navigation"
 import {agentAutoCommitStatusAtomFamily} from "@agenta/playground/state"
 import {AgentRevisionStatus} from "@agenta/playground-ui/agent-page-header"
 import {BuilderIcon} from "@agenta/ui/agent-icon"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {KeyboardShortcutsSheet, useShortcutsSheetHotkey} from "@agenta/ui/shortcuts"
 import {cn} from "@agenta/ui/styles"
-import {Button, SimpleTooltip} from "@agenta/ui/ui"
+import {Button} from "@agenta/ui/ui"
 import {DotsThree, FolderSimple, LockSimpleIcon, SlidersHorizontal} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
@@ -51,7 +52,7 @@ interface SessionHeaderProps {
 
 /**
  * The session header: the agent and its menu, the save status, the session menu, Share and the
- * three panel icons. It replaces the old top bar and the session tab row.
+ * three panel icons.
  */
 export const SessionHeader = ({
     agentId,

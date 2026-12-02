@@ -2,6 +2,7 @@
     "agentNotReady": "The agent is not ready to accept input.",
     "alreadyUploading": "This file is already uploading. Retry in {{seconds}}s.",
     "approvalFailed": "Approval failed. Please try again.",
+    "approvalLost": "This approval was lost. Send a new message to continue.",
     "approvalNotResumed": "The approval was answered, but the run didn't resume.",
     "backendNoAttachments": "This backend does not support attachments yet.",
     "cannotEditQueued": "This queued message cannot be edited.",
