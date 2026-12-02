@@ -255,7 +255,7 @@ decision). The tiers, in list order:
 | `anthropic` | Sonnet (balanced), Fable, Opus, Haiku: the newest active model of each line |
 | `gemini` | newest Flash that is not Lite (balanced; the newest by release date, also when it is of an older generation than the largest models), largest (Pro, Argon, Carbon), Neon, Hydrogen, Flash Lite |
 | `openai` | middle tier, today Terra (balanced), Astra (largest), Sol (large), Luna or mini (small) |
-| `openrouter` | the 10 most used; a `:free` id is never in the list. The order is stable: same 10 models as today, the list stays as it is; else today's first model stays first while it is among the 10 (else the most used one is first), and the others follow in usage order |
+| `openrouter` | the 10 most used; a `:free` id is never in the list. The order is stable: today's first model stays first while it is among the 3 most used, else the most used model is first; the others keep today's order when the 10 models are the same, else they follow usage order |
 
 - `status: not_checked`: that provider stays as it is; name the reason in the report.
 - `unplaced`: place the family with a pattern in `TIERS` or `IGNORED` of the script (judgment, a

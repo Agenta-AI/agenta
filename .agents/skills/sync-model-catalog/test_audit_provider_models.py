@@ -343,19 +343,28 @@ def test_openrouter_keeps_the_current_order_when_only_usage_moved():
     assert proposal["usage_order"][0] == "openrouter/v/b"
 
 
-def test_openrouter_keeps_the_first_model_while_it_stays_in_the_top_list():
-    live = [{"id": "v/new"}, {"id": "v/b"}, {"id": "v/a"}]
+def test_openrouter_keeps_the_first_model_only_while_it_is_in_the_top_3():
+    live = [{"id": "v/free:free"}] + [{"id": f"v/m{n}"} for n in range(5)]
     catalog = {f"openrouter/{model['id']}" for model in live}
+    ranked = [f"openrouter/v/m{n}" for n in range(5)]
 
-    kept = audit.openrouter_proposal(
-        live, catalog, ["openrouter/v/a", "openrouter/v/b", "openrouter/v/gone"]
+    third = audit.openrouter_proposal(live, catalog, [ranked[2], *ranked[:2]])
+    fourth = audit.openrouter_proposal(live, catalog, [ranked[3], *ranked[:3]])
+    fourth_same_set = audit.openrouter_proposal(
+        live, catalog, [ranked[3], ranked[4], ranked[2], ranked[1], ranked[0]]
     )
-    replaced = audit.openrouter_proposal(
-        live, catalog, ["openrouter/v/gone", "openrouter/v/a"]
-    )
+    gone = audit.openrouter_proposal(live, catalog, ["openrouter/v/gone", ranked[1]])
 
-    assert kept["proposed"] == ["openrouter/v/a", "openrouter/v/new", "openrouter/v/b"]
-    assert replaced["proposed"][0] == "openrouter/v/new"
+    assert third["proposed"] == [ranked[2], ranked[0], ranked[1], *ranked[3:]]
+    assert fourth["proposed"] == ranked
+    assert fourth_same_set["proposed"] == [
+        ranked[0],
+        ranked[3],
+        ranked[4],
+        ranked[2],
+        ranked[1],
+    ]
+    assert gone["proposed"][0] == ranked[0]
 
 
 def test_recommended_changes_name_what_enters_and_leaves_each_list():

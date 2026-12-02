@@ -198,8 +198,9 @@ for both lists. The endpoint's `name` field is the human-readable label. Anthrop
 `AGENTA_MODEL_CHECK_ANTHROPIC_API_KEY`. Write the proposal with `--apply` (`daily.md`, step 4);
 never edit the lists by hand.
 
-The ranking changes with usage, so the script keeps the order stable: the list does not change
-while the same 10 models lead, and the first model stays first while it is among them. Review
+The ranking changes with usage, so the script keeps the order stable: the first model stays
+first while it is among the 3 most used, else the most used model is first, and the others keep
+their order while the same 10 models lead. Review
 removals because a saved connection may still use a model that fell out of the top 10. The
 daily job applies the proposal and lists every removed id in its pull request for the owner's
 approval (`--changes-out` writes them); by hand, read the `current` and `proposed` lists of

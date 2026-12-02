@@ -16,9 +16,9 @@ The rules (design D10 of the model-catalog-automation change):
   `supported_llm_models["openrouter"]` and `PROVIDER_DEFAULT_MODELS["openrouter"]`. The
   ranking is public; no key is needed. Free variants (`:free`) are never proposed: they carry no
   price, so the real-run check cannot pass them. Usage order moves every day, so the order is
-  kept stable: when the 10 models are the ones listed today, the list stays as it is; when the
-  set changes, the current first model stays first while it is still among the 10, and the
-  others follow in usage order.
+  kept stable: the current first model stays first while it is among the 3 most used (owner
+  decision, 2026-12-02), else the most used model is first. When the 10 models are the ones
+  listed today, the others keep their current order; else they follow in usage order.
 - Anthropic: the newest `active` model of each `line`, from `GET /v1/models`, in the order of
   `ANTHROPIC_LINES`. Needs `AGENTA_MODEL_CHECK_ANTHROPIC_API_KEY`; without it the provider is
   reported `not_checked`.
@@ -28,8 +28,8 @@ The rules (design D10 of the model-catalog-automation change):
 
 The first model of a list is the default of a new agent. It is a balanced model (owner decision,
 2026-12-02): the first tier of `TIERS` and the first line of `ANTHROPIC_LINES` are the balanced
-ones. OpenRouter's first model is the current one while it stays among the 10, else the most
-used one.
+ones. OpenRouter's first model is the current one while it stays among the 3 most used, else
+the most used one.
 
 A model is proposed only when the Pi catalog lists it. A newer model the catalog lacks is
 reported under `not_in_catalog`. A model the tier table does not place, and that `IGNORED`
@@ -164,18 +164,20 @@ def fetch_anthropic(api_key: str) -> List[Dict[str, Any]]:
         after = page["last_id"]
 
 
+OPENROUTER_FIRST_HOLD = 3
+
+
 def stable_order(ranked: List[str], current: List[str]) -> List[str]:
-    """The ranked ids in an order that does not move with daily usage: the current list when
-    the set is the same, else the current first id first while it is still ranked, then the
-    others in rank order."""
-    if set(ranked) == set(current):
-        return list(current)
-    if current and current[0] in ranked:
-        return [
-            current[0],
-            *(model_id for model_id in ranked if model_id != current[0]),
-        ]
-    return ranked
+    """The ranked ids in an order that does not move with daily usage. The current first id
+    stays first while it is among the OPENROUTER_FIRST_HOLD most used, else the most used id
+    is first. The others keep their current order when the set is the same, else they follow
+    in rank order."""
+    if not ranked:
+        return []
+    held = bool(current) and current[0] in ranked[:OPENROUTER_FIRST_HOLD]
+    first = current[0] if held else ranked[0]
+    others = current if set(ranked) == set(current) else ranked
+    return [first, *(model_id for model_id in others if model_id != first)]
 
 
 def openrouter_proposal(
