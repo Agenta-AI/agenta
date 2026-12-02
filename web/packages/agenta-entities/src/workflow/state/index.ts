@@ -343,4 +343,6 @@ export {
     type AgentCreationPrefs,
 } from "./agentCreationPrefs"
 
+export {DEFAULT_AGENT_TOOLS, isDefaultAgentTool} from "./defaultAgentTools"
+
 export {agentRosterSearchAtom, matchesAgentQuery} from "./agentRoster"

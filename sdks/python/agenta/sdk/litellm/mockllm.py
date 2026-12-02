@@ -116,6 +116,16 @@ def prepare_aws_call_kwargs(
         if kwargs[name] is None:
             kwargs.pop(name)
 
+    # litellm reads a Bedrock API key only from `api_key`; the connection stores it under
+    # its own name.
+    bearer_token = kwargs.pop("aws_bearer_token_bedrock", None)
+    if (
+        provider == "bedrock"
+        and _has_value(bearer_token)
+        and not _has_value(kwargs.get("api_key"))
+    ):
+        kwargs["api_key"] = bearer_token
+
     # litellm fills a missing session token from `AWS_SESSION_TOKEN`. A key pair the call
     # carries must not sign with a token the host set for its own identity.
     if (

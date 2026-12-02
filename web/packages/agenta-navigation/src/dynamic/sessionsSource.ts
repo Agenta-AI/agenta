@@ -10,7 +10,7 @@ import {
     builderAgentWorkflowIdAtom,
     workflowMolecule,
 } from "@agenta/entities/workflow"
-import {isAutomationSession, sessionOpenTarget} from "@agenta/sessions/row"
+import {isAutomationSession, sessionActivityAt, sessionOpenTarget} from "@agenta/sessions/row"
 import {actionableInteractionsQueryOptions, pinnedSessionIdsAtom} from "@agenta/sessions/state"
 import {idleReadyAtom, projectIdAtom} from "@agenta/shared/state"
 import {atom, type Getter} from "jotai"
@@ -625,7 +625,7 @@ const toSidebarRef = (row: SessionStream, pinned: Set<string>): SessionSidebarRe
         ownerUserId: row.owner_user_id ?? null,
         running: Boolean(row.flags?.is_running),
         isAutomation: isAutomationSession(row),
-        activityAt: row.updated_at ?? row.created_at ?? null,
+        activityAt: sessionActivityAt(row),
     }
 }
 

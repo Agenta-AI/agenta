@@ -1,6 +1,6 @@
 ---
 name: sync-model-catalog
-description: Refresh Agenta's harness catalogs, provider model lists, recommended defaults, and provider-supplied display names. Use for new OpenAI, Anthropic, Codex, Pi, or OpenRouter models and before releases that need current model choices.
+description: Refresh Agenta's harness catalogs, provider model lists, recommended defaults, prices, and provider-supplied display names. Use for new OpenAI, Anthropic, Codex, Pi, or OpenRouter models, before releases that need current model choices, and when a session is asked to "Run the daily job of the sync-model-catalog skill."
 allowed-tools: Read, Edit, Write, Grep, Glob, Bash, WebSearch, WebFetch
 user-invocable: true
 ---
@@ -182,19 +182,20 @@ official models overview and deprecation page before changing recommendations or
 Keep the current four product tiers in `PROVIDER_DEFAULT_MODELS["anthropic"]`; do not remove a
 deprecated model from the canonical list until Anthropic marks it retired.
 
-### 6. Refresh OpenRouter by weekly usage
+### 6. Refresh recommended models by rule
 
-Run:
+Run, after job 1:
 
 ```bash
-python .agents/skills/sync-model-catalog/audit_provider_models.py
+uv run .agents/skills/sync-model-catalog/audit_provider_models.py --out proposal.json
 ```
 
-The script calls OpenRouter's public `GET /api/v1/models` with `sort=most-popular`,
-`supported_parameters=tools`, and `output_modalities=text`. Use the first 10 results for both
-`supported_llm_models["openrouter"]` and `PROVIDER_DEFAULT_MODELS["openrouter"]`, preserving
-response order. The endpoint's `name` field is
-the human-readable label.
+The script proposes `PROVIDER_DEFAULT_MODELS` for OpenRouter, Anthropic, OpenAI and Google, and
+the `supported_llm_models` changes, by the rules in its docstring. For OpenRouter it calls the
+public `GET /api/v1/models` with `sort=most-popular`, `supported_parameters=tools`, and
+`output_modalities=text`, and takes the first 10 results the catalog lists, in response order,
+for both lists. The endpoint's `name` field is the human-readable label. Anthropic needs
+`ANTHROPIC_API_KEY`. The daily job (`daily.md`, step 4) says how to apply the proposal.
 
 The ranking changes with usage. Review removals before applying them because a saved connection
 may still use a model that fell out of the top 10.
@@ -206,6 +207,20 @@ Provider probes keep ids in `DiscoveryResult.models` for compatibility and retur
 Gemini supplies `displayName`. Save selected names in each model's existing `extras.name` field so
 the settings list and model picker still show the friendly name after reload. OpenAI's Models API
 supplies ids only, so its friendly names come from the curated catalog.
+
+## Daily job
+
+A scheduled session runs the fixed jobs once a day and opens at most one catalog pull request
+and one rate card pull request. The procedure, the state file, the pull request template, the
+stop rules and the cost limit are in [daily.md](daily.md). A harness update inside that job
+follows [harness-update.md](harness-update.md). The scripts it adds:
+
+- `check_harness_versions.py`: pinned harness versions against npm `latest`, and the models a
+  newer build adds.
+- `daily_state.py`: the state file and the report.
+
+Unit tests of the scripts:
+`uv run --with pytest pytest .agents/skills/sync-model-catalog/test_audit_provider_models.py .agents/skills/sync-model-catalog/test_check_harness_versions.py .agents/skills/sync-model-catalog/test_daily_state.py`.
 
 ## Validate
 

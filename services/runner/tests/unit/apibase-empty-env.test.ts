@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import {
   apiBase,
   inNetworkApiRoute,
-  isInNetworkApiEndpoint,
+  isOwnApiEndpoint,
   trustedApiBase,
 } from "../../src/apiBase.ts";
 import {
@@ -60,7 +60,7 @@ describe("api base env vars: blank means unset", () => {
 
     it(`does not treat a ${label} internal url as an in-network endpoint`, () => {
       setEnv(blank, "http://host/api");
-      assert.equal(isInNetworkApiEndpoint("http://host/api/x"), false);
+      assert.equal(isOwnApiEndpoint("http://api:8000/x"), false);
       assert.equal(inNetworkApiRoute("http://host/api/x"), undefined);
     });
 

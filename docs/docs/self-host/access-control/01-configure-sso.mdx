@@ -108,12 +108,12 @@ BOXY_SAML_URL=https://your-boxy-instance.com
 
 Restart your deployment. The SAML login option will appear on the login page.
 
-## Disabling password login
+## Disable email sign-in
 
-If you want users to authenticate exclusively through SSO, you can disable email/password login by setting:
+To make users sign in only through SSO or OAuth, turn off email sign-in:
 
 ```bash
 AGENTA_ACCESS_EMAIL_DISABLED=true
 ```
 
-With this set, the login page will only show the SSO and OAuth buttons you have configured. Make sure you have at least one SSO or OAuth provider configured before disabling email login, otherwise users will have no way to sign in.
+This turns off both email sign-in methods: password and one-time code. The login page then shows only the SSO and OAuth buttons you have configured. With Docker Compose, set it in your env file. With Helm, set `agenta.access.emailDisabled: true`. Make sure you have at least one SSO or OAuth provider configured before disabling email login, otherwise users will have no way to sign in.
