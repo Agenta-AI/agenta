@@ -1,0 +1,21 @@
+{
+    "drives": "Unidades",
+    "attachTitle": "Adjuntar una unidad",
+    "noDrives": "No hay unidades adjuntas.",
+    "home": "Inicio",
+    "readOnly": "Solo lectura",
+    "readOnlyNote": "El agente puede abrir los archivos.",
+    "readWrite": "Lectura y escritura",
+    "readWriteNote": "El agente también puede añadir, cambiar y eliminar archivos.",
+    "notAvailable": "No disponible",
+    "limitReached": "Un agente puede tener hasta 8 unidades.",
+    "removeBody": "La unidad permanece en el proyecto.",
+    "drive": "Unidad",
+    "selectDrive": "Selecciona una unidad",
+    "newDrive": "Nueva unidad",
+    "createNewDrive": "Crear una unidad nueva",
+    "access": "Acceso",
+    "attach": "Adjuntar",
+    "attachLeaveDescription": "¿Guardar los cambios para adjuntar esta unidad al agente o descartarlos?",
+    "removedState": "Esta unidad ya no está en el agente."
+}

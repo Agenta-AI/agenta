@@ -309,7 +309,8 @@ L's name — write the selector instead of the list name, never both.
 The keyed lists: `skills` and `mcps` by `name`, `tools` by the tool's `name` (a `reference` tool
 by `name`, else its `slug`; a `gateway_connection` by the derived key
 `gateway_connection:<provider>:<integration>`, e.g. `gateway_connection:composio:github`, since
-it carries no `name`), and a skill's `files` by `path`. Any other list takes no selector.
+it carries no `name`), a skill's `files` by `path`, and `drives` by `slug`. Any other list takes
+no selector.
 
 ### The seven operations
 

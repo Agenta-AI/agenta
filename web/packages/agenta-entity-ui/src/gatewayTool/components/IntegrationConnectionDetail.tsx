@@ -7,7 +7,7 @@ import {
     toolIntegrationDetailQueryFamily,
     type ToolConnection,
 } from "@agenta/entities/gatewayTool"
-import {useUserDisplayName} from "@agenta/entities/shared"
+import {useActorName} from "@agenta/entities/shared"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
@@ -56,7 +56,7 @@ export const IntegrationConnectionDetail = ({
     const actions = (firstPage?.actions ?? []).slice(0, ACTION_PREVIEW)
     const actionTotal = firstPage?.total ?? integration?.actions_count ?? actions.length
 
-    const connectedBy = useUserDisplayName(connection.created_by_id)
+    const connectedBy = useActorName(connection.created_by_id)
     const connectedWhen = stamp(connection.created_at)
     const works = isConnectionActive(connection) && isConnectionValid(connection)
     const scheme = String(connection.data?.auth_scheme ?? "")

@@ -33,7 +33,9 @@ export class MountsClient {
      *
      * @example
      *     await client.mounts.createMount({
-     *         mount: {}
+     *         mount: {
+     *             slug: "slug"
+     *         }
      *     })
      */
     public createMount(

@@ -352,6 +352,49 @@ async def test_the_agents_that_use_a_drive():
         assert names == ["Legacy", "Lister", "Reserved"]
 
 
+async def test_the_agents_that_use_each_drive():
+    async with seeded("alice", "bob") as org:
+        project_id = org.project_ids[0]
+        alice, bob = org.user_ids["alice"], org.user_ids["bob"]
+        await _drive(project_id, slug="notes", policy=_shared())
+        lister = await _agent(
+            project_id,
+            name="Lister",
+            agent_config={"drives": [{"slug": "notes"}], "home_drive": None},
+        )
+        own = await _agent(project_id, name="Own", policy=_private(alice))
+        await _drive(project_id, slug="own-files", agent_id=own)
+        reserved = await _agent(
+            project_id,
+            name="Reserved",
+            agent_config={
+                "drives": [
+                    {"slug": "notes"},
+                    {"slug": f"__ag__agent__{own}__default"},
+                ],
+                "home_drive": None,
+            },
+        )
+        await _agent(
+            project_id,
+            name="Hidden",
+            policy=_private(bob),
+            agent_config={"drives": [{"slug": "notes"}], "home_drive": None},
+        )
+        await _drive(project_id, slug="unused", policy=_shared())
+
+        used_by = await _workflows().fetch_drives_used_by(
+            project_id=project_id,
+            slugs=["notes", "own-files", "unused"],
+            read_scope=AgentReadScope(owner_user_id=alice),
+        )
+
+        assert used_by == {
+            "notes": [lister, reserved],
+            "own-files": [own, reserved],
+        }
+
+
 async def test_sharing_refuses_a_drive_whose_agent_changed_owner():
     """The decision saw the drive's agent private to alice; it was transferred to bob
     before the write. The write locks that agent, sees bob, and conflicts."""

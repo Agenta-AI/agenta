@@ -8,10 +8,18 @@ import {
     useVaultSecret,
     type AgentSecretBinding,
 } from "@agenta/entities/secret"
-import {commitAgentCredentialsAtom, workflowMolecule} from "@agenta/entities/workflow"
-import {useT} from "@agenta/i18n"
+import {
+    commitAgentCredentialsAtom,
+    retrievedWorkflowRevisionFamilyKey,
+    retrievedWorkflowRevisionQueryAtomFamily,
+    retrievedWorkflowRevisionQueryKey,
+    workflowMolecule,
+} from "@agenta/entities/workflow"
+import {richText, useT} from "@agenta/i18n"
 import clientToolsCatalog from "@agenta/i18n/catalogs/entityUi.clientTools"
 import type {ClientToolMeta} from "@agenta/shared/clientTools"
+import {projectIdAtom} from "@agenta/shared/state"
+import {isValidUUID} from "@agenta/shared/utils"
 import {LoadingButton} from "@agenta/ui/composed"
 import {
     Button,
@@ -22,8 +30,9 @@ import {
     Input,
     Textarea,
 } from "@agenta/ui/ui"
-import {DotsThree, PencilSimple} from "@phosphor-icons/react"
+import {DotsThree, PencilSimple, Robot} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
+import {queryClientAtom} from "jotai-tanstack-query"
 
 import {ACCOUNT_COPY} from "../accounts/copy"
 import {useAccountChoice} from "../accounts/useAccountChoice"
@@ -46,8 +55,10 @@ import {
 
 interface SecretRequestDockProps {
     meta: ClientToolMeta
+    /** The chat's own agent. A request that names another agent targets that agent instead. */
     revisionId: string
     canEditSecrets?: boolean
+    /** Moves the chat to the agent's new version; not called for another agent's secret. */
     onAdoptRevision: (revisionId: string) => void
     /** Settle channel; resolving `false` means the write did not land, so the buttons come back. */
     onOutput: (args: {
@@ -79,13 +90,151 @@ const typingElsewhere = () => {
         : false
 }
 
-export const SecretRequestDock = ({
+/** The card's frame, for the states before the request has an agent to bind to. */
+const DockFrame = ({
+    title,
+    detail,
+    alert = false,
+    onNotNow,
+}: {
+    title: string
+    detail: string
+    alert?: boolean
+    onNotNow?: () => void
+}) => {
+    const t = useT(clientToolsCatalog)
+    return (
+        <div
+            className="rounded-lg border border-solid border-border-muted bg-background p-3 text-foreground"
+            role="region"
+            aria-label={t("entityUi.clientTools.secretRequestAria")}
+        >
+            <p className="m-0 truncate text-body font-medium">{title}</p>
+            <p
+                className={`m-0 mt-0.5 line-clamp-2 text-meta ${alert ? "text-destructive" : "text-muted-foreground"}`}
+            >
+                {detail}
+            </p>
+            {onNotNow ? (
+                <div className="mt-2 flex justify-end">
+                    <Button variant="ghost" size="sm" onClick={onNotNow}>
+                        {t("entityUi.clientTools.notNow")}
+                    </Button>
+                </div>
+            ) : null}
+        </div>
+    )
+}
+
+/**
+ * The builder asks a secret for the agent it builds (`agent` on the request): the card binds it to
+ * that agent's latest version, never to the builder's own. An agent the reader cannot find
+ * answers the call with an error, so the builder does not wait on a card that cannot work.
+ */
+const OtherAgentSecretDock = ({
+    agentRef,
+    ...props
+}: SecretRequestDockProps & {agentRef: string}) => {
+    const t = useT(clientToolsCatalog)
+    const {meta, onOutput} = props
+    const key = retrievedWorkflowRevisionFamilyKey({
+        workflow: isValidUUID(agentRef) ? {id: agentRef} : {slug: agentRef},
+    })
+    const revision = useAtomValue(retrievedWorkflowRevisionQueryAtomFamily(key))
+    const queryClient = useAtomValue(queryClientAtom)
+    const projectId = useAtomValue(projectIdAtom)
+    const revisionId = revision.data?.workflowId ? revision.data.id : undefined
+    // Only an answer that names no agent, or a 404, says the agent does not exist; a failed read
+    // leaves the call open, so the builder is not told a false fact.
+    const status = (revision.error as {statusCode?: number} | null | undefined)?.statusCode
+    const missing = (revision.isSuccess && !revisionId) || status === 404
+    const answered = useRef(false)
+    useEffect(() => {
+        if (!missing || meta.settled || answered.current) return
+        answered.current = true
+        // Read by the builder, not shown: English, like the other tool results.
+        void onOutput({
+            toolName: meta.toolName,
+            toolCallId: meta.toolCallId,
+            output: {
+                status: "error",
+                error: "agent_not_found",
+                agent: agentRef,
+                message: `No agent matches "${agentRef}". Use a slug or id from list_agents.`,
+            },
+        })
+    }, [missing, meta.settled, meta.toolName, meta.toolCallId, agentRef, onOutput])
+
+    // The person can skip a card that cannot work, also when the answer did not land.
+    const notNow = () =>
+        void onOutput({
+            toolName: meta.toolName,
+            toolCallId: meta.toolCallId,
+            output: {status: "cancelled"},
+        })
+    const name = parseSecretRequest(meta.input)?.name ?? ""
+    if (missing) {
+        return (
+            <DockFrame
+                title={t("entityUi.clientTools.secretSetupUnavailable")}
+                detail={t("entityUi.clientTools.agentNotFound", {agent: agentRef})}
+                alert
+                onNotNow={notNow}
+            />
+        )
+    }
+    if (revision.isError) {
+        // The read failed: the person can skip, so the builder does not wait for a reload.
+        return (
+            <DockFrame
+                title={t("entityUi.clientTools.secretSetupUnavailable")}
+                detail={name}
+                onNotNow={notNow}
+            />
+        )
+    }
+    if (!revisionId) {
+        return <DockFrame title={name} detail={t("entityUi.clientTools.checking")} />
+    }
+    return (
+        <SecretRequestCard
+            {...props}
+            revisionId={revisionId}
+            // The agent's latest version moved. The next request for it must bind on the new
+            // version at once, or its commit conflicts with this one.
+            onAdoptRevision={(next) => {
+                const queryKey = retrievedWorkflowRevisionQueryKey(projectId, key)
+                queryClient.setQueryData(queryKey, (old: typeof revision.data) =>
+                    old ? {...old, id: next} : old,
+                )
+                void queryClient.invalidateQueries({queryKey, exact: true})
+            }}
+            forOtherAgent
+        />
+    )
+}
+
+export const SecretRequestDock = (props: SecretRequestDockProps) => {
+    const agentRef = parseSecretRequest(props.meta.input)?.agent
+    return agentRef ? (
+        <OtherAgentSecretDock {...props} agentRef={agentRef} />
+    ) : (
+        <SecretRequestCard {...props} />
+    )
+}
+
+const SecretRequestCard = ({
     meta,
     revisionId,
     canEditSecrets = false,
     onAdoptRevision,
     onOutput,
-}: SecretRequestDockProps) => {
+    forOtherAgent = false,
+}: Omit<SecretRequestDockProps, "onAdoptRevision"> & {
+    onAdoptRevision?: (revisionId: string) => void
+    /** The secret is for another agent: the card names it, and the answer names it too. */
+    forOtherAgent?: boolean
+}) => {
     const t = useT(clientToolsCatalog)
     const [targetId, setTargetId] = useState(revisionId)
     const [typing, setTyping] = useState(false)
@@ -123,7 +272,7 @@ export const SecretRequestDock = ({
         | undefined
     const bindings = agent?.sandbox?.credentials ?? []
     const request = parseSecretRequest(meta.input)
-    const label = artifactName || t("entityUi.clientTools.thisAgent")
+    const label = artifactName || request?.agent || t("entityUi.clientTools.thisAgent")
 
     // The vault query never refetches itself; `refetchVault` changes identity, so it is not a dep.
     useEffect(() => {
@@ -208,8 +357,14 @@ export const SecretRequestDock = ({
     const configured = (secret: Secret, name: string, nextRevisionId: string) => {
         // If the answer does not land, Continue resends it rather than resolving the card again.
         setRetry({kind: "settle", secret, envName: name, revisionId: nextRevisionId})
-        onAdoptRevision(nextRevisionId)
-        settle({status: "configured", secret, env_var: name, revision_id: nextRevisionId})
+        onAdoptRevision?.(nextRevisionId)
+        settle({
+            status: "configured",
+            secret,
+            env_var: name,
+            revision_id: nextRevisionId,
+            ...(forOtherAgent ? {agent: {id: workflowId, name: artifactName ?? ""}} : {}),
+        })
     }
 
     const commitBinding = async ({
@@ -404,6 +559,18 @@ export const SecretRequestDock = ({
                 role="region"
                 aria-label={t("entityUi.clientTools.secretRequestAria")}
             >
+                {forOtherAgent ? (
+                    <p className="m-0 mb-1 flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground">
+                        <Robot size={12} className="shrink-0" aria-hidden />
+                        <span className="truncate">
+                            {richText(t("entityUi.clientTools.forAgent", {agent: label}), {
+                                agent: (text: string) => (
+                                    <strong className="font-medium text-foreground">{text}</strong>
+                                ),
+                            })}
+                        </span>
+                    </p>
+                ) : null}
                 <p className="m-0 truncate text-body font-medium">{title}</p>
                 <p
                     className={`m-0 mt-0.5 line-clamp-2 text-meta ${alert ? "text-destructive" : "text-muted-foreground"}`}

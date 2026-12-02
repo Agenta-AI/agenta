@@ -66,7 +66,10 @@ def _client() -> tuple[TestClient, FakeMountStorage, str]:
         request.state.user_id = str(uuid4())
         return await call_next(request)
 
-    app.include_router(MountsRouter(mounts_service=service).router, prefix="/mounts")
+    app.include_router(
+        MountsRouter(mounts_service=service, workflows_service=AsyncMock()).router,
+        prefix="/mounts",
+    )
     return TestClient(app), store, f"/mounts/{mount.id}/files"
 
 
@@ -259,7 +262,9 @@ def test_every_file_body_route_is_capped():
             for method in route.methods
         }
 
-    mounts = MountsRouter(mounts_service=AsyncMock()).router
+    mounts = MountsRouter(
+        mounts_service=AsyncMock(), workflows_service=AsyncMock()
+    ).router
     assert capped_paths(mounts) == {
         ("/{mount_id}/files/upload", "POST"),
         ("/{mount_id}/files", "PUT"),

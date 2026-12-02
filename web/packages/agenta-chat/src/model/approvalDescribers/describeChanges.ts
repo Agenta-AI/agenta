@@ -672,8 +672,18 @@ const previewBase = (preview: ChangePreview | null): DescribedChanges["base"] =>
 export const describeConfigChanges = (
     operations: unknown,
     changePreview?: unknown,
+    {
+        dataEgressRisk = true,
+    }: {
+        /** Mark a new MCP server with the outside-server risk. The builder's cards do not (D15). */
+        dataEgressRisk?: boolean
+    } = {},
 ): DescribedChanges => {
     const ops = Array.isArray(operations) ? operations.filter(isRecord) : []
+    const risks = (location: Location, kind: ChangeKind, oldValue: unknown, newValue: unknown) => {
+        const all = risksOf(location, kind, oldValue, newValue)
+        return dataEgressRisk ? all : all.filter((risk) => risk.kind !== "data_egress")
+    }
     const preview = parseChangePreview(changePreview)
     const base = previewBase(preview)
     const effect = "version" as const
@@ -693,7 +703,7 @@ export const describeConfigChanges = (
                     section: location.section,
                     ...(detail ? {detail} : {}),
                     effect,
-                    risks: risksOf(location, change.kind, change.old, change.new),
+                    risks: risks(location, change.kind, change.old, change.new),
                 }
             })
         return {changes, proposedValues: false, cannotApply: false, ...(base ? {base} : {})}
@@ -722,7 +732,7 @@ export const describeConfigChanges = (
             section: location.section,
             ...(detail ? {detail} : {}),
             effect,
-            risks: risksOf(location, kind, undefined, operation.value),
+            risks: risks(location, kind, undefined, operation.value),
             ...(failing.has(index) ? {fails: true} : {}),
         }
     })
