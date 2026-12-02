@@ -354,9 +354,9 @@ def test_unpushed_work_is_an_error_in_a_real_run(tmp_path, monkeypatch):
     monkeypatch.setattr(
         daily_state,
         "unpushed_work",
-        lambda worktree, release: "worktree has 3 commits"
-        if worktree.name == "worktree"
-        else None,
+        lambda worktree, release: (
+            "worktree has 3 commits" if worktree.name == "worktree" else None
+        ),
     )
     report_path = tmp_path / "draft.json"
     report_path.write_text(json.dumps(draft()))

@@ -133,9 +133,9 @@ def test_a_pi_model_the_catalog_lacks_needs_no_update(monkeypatch, tmp_path):
     monkeypatch.setattr(
         harness,
         "pi_codex_models",
-        lambda version: ["gpt-6-luna"]
-        if version == "1.5.2"
-        else ["gpt-6-luna", "gpt-7"],
+        lambda version: (
+            ["gpt-6-luna"] if version == "1.5.2" else ["gpt-6-luna", "gpt-7"]
+        ),
     )
     latest = {**PINNED, "pi_coding_agent": "1.7.0"}
 
@@ -149,9 +149,9 @@ def test_an_update_an_open_pull_request_already_makes_is_pending(monkeypatch, tm
     monkeypatch.setattr(
         harness,
         "pi_codex_models",
-        lambda version: ["gpt-6-luna"]
-        if version == "1.5.2"
-        else ["gpt-6.2-sol", "gpt-6-luna"],
+        lambda version: (
+            ["gpt-6-luna"] if version == "1.5.2" else ["gpt-6.2-sol", "gpt-6-luna"]
+        ),
     )
     latest = {**PINNED, "pi_coding_agent": "1.7.0"}
     open_pins = {"@earendil-works/pi-coding-agent": 8783}
