@@ -1,5 +1,5 @@
 {
     "openFailed": "Agent erstellt, konnte aber nicht geöffnet werden – Sie finden ihn unter Agents",
-    "builderOpenFailed": "Der Builder konnte nicht geöffnet werden – bitte versuchen Sie es erneut",
+    "builderOpenFailed": "Der Builder konnte nicht geöffnet werden. Bitte versuchen Sie es erneut.",
     "templateRetry": "Diese Vorlage konnte nicht geladen werden – bitte versuchen Sie es erneut"
 }

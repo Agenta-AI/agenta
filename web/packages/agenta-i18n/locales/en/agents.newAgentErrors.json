@@ -1,5 +1,5 @@
 {
     "openFailed": "Agent created, but couldn't open it — find it under Agents",
-    "builderOpenFailed": "Couldn't open the builder — please retry",
+    "builderOpenFailed": "Couldn't open the builder. Please try again.",
     "templateRetry": "Couldn't load this template — please retry"
 }
