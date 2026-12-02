@@ -18,11 +18,11 @@ The multi-organization release flips OSS from invite-only to open signup. If you
 
 ## Upgrading to 0.132.1: API keys become personal keys and service accounts
 
-This release splits API keys into two kinds. A personal API key acts as the member who made it. A service key acts as an Agenta service account, a project member that is not a person. See [API keys and service accounts](/administration/access-control/api-keys-and-service-accounts). The upgrade converts every existing key, in one direction, with no down migration.
+This release splits API keys into two kinds. A personal API key acts as the member who made it. A service key acts as an Agenta service account, a project member that is not a person. See [API keys and service accounts](/administration/access-control/api-keys-and-service-accounts). The upgrade converts every existing key.
 
 ### Take a database dump first
 
-The conversion moves and deletes keys. Take a dump of your core database before you start the upgrade.
+The conversion moves and deletes keys. Its down migration is lossy: it removes the service accounts and the keys act as their creators again, but the keys the conversion deleted do not come back. Take a dump of your core database before you start the upgrade.
 
 ### What the conversion does
 
@@ -51,7 +51,7 @@ The script is read only. It prints the same report the migration prints.
 ### During a rolling upgrade
 
 - A key that an old pod creates during the rollout acts as its creator, as keys did before. The next release converts these keys too.
-- An old pod pauses an automation that a new pod saved with a service key, with the reason `missing_principal`. After the upgrade, resume the automations paused for this reason since the upgrade started.
+- An old pod pauses an automation that a new pod saved with a service key, with the reason `missing_principal`. After the upgrade, resume the automations paused for this reason since the upgrade started. The new pods read their service-account principal, so the resume succeeds. An automation whose principal is gone (a deleted user or service account) stays paused; save it as an active member or service account first.
 
 ## Upgrading past 0.131.3: the `web` service is removed
 
