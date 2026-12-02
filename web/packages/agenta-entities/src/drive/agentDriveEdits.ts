@@ -15,7 +15,8 @@ const configOf = (agent: AgentConfig) => agentDriveConfig({agent})
 /**
  * Add `entry` to the agent's drives. A configuration without a `drives` list has only its legacy
  * home drive: the first attach writes the list with that drive kept first, read and write, and
- * names it `home_drive`. An entry whose slug is already listed changes nothing.
+ * names it `home_drive`, also when `entry` is that drive. An entry whose slug is already listed
+ * changes nothing.
  */
 export const attachAgentDrive = (
     agent: AgentConfig,
@@ -27,7 +28,13 @@ export const attachAgentDrive = (
         if (config.entries.some((e) => e.slug === entry.slug)) return agent
         return {...agent, drives: [...config.entries, entry]}
     }
-    if (!legacyHomeSlug || legacyHomeSlug === entry.slug) return {...agent, drives: [entry]}
+    if (!legacyHomeSlug) return {...agent, drives: [entry]}
+    if (legacyHomeSlug === entry.slug)
+        return {
+            ...agent,
+            drives: [{slug: legacyHomeSlug, access: "read-write"}],
+            home_drive: legacyHomeSlug,
+        }
     return {
         ...agent,
         drives: [{slug: legacyHomeSlug, access: "read-write"}, entry],

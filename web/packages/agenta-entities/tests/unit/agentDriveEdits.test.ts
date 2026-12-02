@@ -44,6 +44,14 @@ describe("attachAgentDrive", () => {
         expect(next.home_drive).toBe("docs-qa-files")
     })
 
+    it("keeps the legacy home read and write and named home when it is the entry", () => {
+        const next = attachAgentDrive({}, {slug: "docs-qa-files", access: "read"}, "docs-qa-files")
+        expect(next).toEqual({
+            drives: [{slug: "docs-qa-files", access: "read-write"}],
+            home_drive: "docs-qa-files",
+        })
+    })
+
     it("writes the entry alone when the agent has no drive of its own", () => {
         const next = attachAgentDrive({}, {slug: "price-lists", access: "read-write"}, null)
         expect(next).toEqual({drives: [{slug: "price-lists", access: "read-write"}]})
