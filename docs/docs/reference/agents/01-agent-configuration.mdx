@@ -306,7 +306,7 @@ A support agent that reads a playbook and keeps nothing:
 }
 ```
 
-The agent cannot change its own `drives`, `home_drive` or `has_session_drive` with its commit tool. A person changes all three. The Builder can change the `drives` of other agents, to attach, detach or change the access of a drive, but not their `home_drive` or `has_session_drive`.
+The agent cannot change its own `drives`, `home_drive` or `has_session_drive` with its commit tool. A person changes all three. An agent that edits other agents (`edit_agent_config`, `create_agent`), such as the Builder, can change their `drives`, to attach, detach or change the access of a drive, but not their `home_drive` or `has_session_drive`.
 
 ### Save errors
 

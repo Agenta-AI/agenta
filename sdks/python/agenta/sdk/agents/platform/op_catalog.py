@@ -2263,7 +2263,7 @@ _CREATE_DRIVE_INPUT_SCHEMA: Dict[str, Any] = {
             "maxLength": 100,
             "description": (
                 "The drive's id in agent configurations and the folder name an agent sees "
-                "(`drives/<slug>/`): lowercase letters, digits and dashes, e.g. "
+                "(`drives/<slug>/`): letters, digits, dashes, dots and underscores, e.g. "
                 "`support-playbooks`. It cannot change later."
             ),
         },

@@ -616,9 +616,9 @@ AGENT_COMMIT_SCOPE: ScopePolicy = subtree_scope(
     ["parameters", "agent"],
     refused=(*_PLATFORM_OWNED_AGENT_PATHS, ["parameters", "agent", "drives"]),
 )
-# The builder's edits of another agent (`edit_agent_config`, `create_agent`): the agent
-# scope, except that `drives` is writable. The save's drive checks still apply. An agent
-# still cannot change its own drives.
+# An agent's edit of another agent (`edit_agent_config`, `create_agent`, the Builder's
+# tools): the agent scope, except that `drives` is writable. The save's drive checks still
+# apply. An agent still cannot change its own drives.
 OTHER_AGENT_COMMIT_SCOPE: ScopePolicy = subtree_scope(
     ["parameters", "agent"],
     refused=_PLATFORM_OWNED_AGENT_PATHS,

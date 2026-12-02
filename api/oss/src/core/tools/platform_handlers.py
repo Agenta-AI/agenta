@@ -74,6 +74,7 @@ from oss.src.core.sharing.admission import (
     session_allowed,
 )
 from oss.src.core.sharing.dtos import (
+    OWNERLESS_PROJECT_POLICY,
     AgentReadScope,
     Visibility,
 )
@@ -928,11 +929,11 @@ async def _commit_as_agent(
     commit: Any,
     attribution: Optional[str] = None,
     first_agent_owner_user_id: Optional[UUID] = None,
-    other_agent: bool = False,
+    scope_policy: Any = None,
 ) -> Any:
     """Commit a change an agent authored, under the agent's scope and transformations.
-    `other_agent` marks the builder's edit of another agent, whose scope lets it write
-    `drives`.
+    `scope_policy` defaults to `AGENT_COMMIT_SCOPE`, an agent's commit of itself; an edit
+    of another agent passes `OTHER_AGENT_COMMIT_SCOPE`.
 
     The one commit path for an agent, its own configuration or another agent's: the scope,
     the selector normalization, the build-kit rejection, the stale-base check and the derived
@@ -948,11 +949,7 @@ async def _commit_as_agent(
         NonEmbeddableWorkflowReferenceError,
     )
     from oss.src.core.git.types import CommitLockTimeout, VariantNotFound
-    from oss.src.core.workflows.change_set import (
-        AGENT_COMMIT_SCOPE,
-        OTHER_AGENT_COMMIT_SCOPE,
-        ChangeSetError,
-    )
+    from oss.src.core.workflows.change_set import AGENT_COMMIT_SCOPE, ChangeSetError
     from oss.src.core.workflows.service import RevisionConflictError
     from oss.src.core.workflows.types import (
         AgentDriveError,
@@ -969,9 +966,7 @@ async def _commit_as_agent(
             project_id=project_id,
             user_id=user_id,
             workflow_revision_commit=commit,
-            scope_policy=OTHER_AGENT_COMMIT_SCOPE
-            if other_agent
-            else AGENT_COMMIT_SCOPE,
+            scope_policy=scope_policy or AGENT_COMMIT_SCOPE,
             # An agent's commit: selector normalization, the build-kit rejection and the
             # derived message all apply here and nowhere else.
             agent_context=True,
@@ -1841,6 +1836,7 @@ async def handle_edit_agent_config(
     owner of this history did not watch the change happen, and the scope lets it write
     `drives` (`OTHER_AGENT_COMMIT_SCOPE`).
     """
+    from oss.src.core.workflows.change_set import OTHER_AGENT_COMMIT_SCOPE
     from oss.src.core.workflows.dtos import WorkflowRevisionCommit
 
     if workflows_service is None:
@@ -1905,7 +1901,7 @@ async def handle_edit_agent_config(
                 caller_id=caller_id,
                 session_id=session_id,
             ),
-            other_agent=True,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
         )
     except _Refusal as e:
         return PlatformHandlerResult.failure(e.error)
@@ -2570,16 +2566,14 @@ async def handle_read_drive(
     )
 
 
-def _drive_answer(
-    mount: Any, *, visibility: Visibility, used_by: List[Dict[str, Any]]
-) -> Dict[str, Any]:
+def _drive_answer(mount: Any, *, used_by: List[Dict[str, Any]]) -> Dict[str, Any]:
     """One drive as `list_drives` and `create_drive` answer it."""
     return {
         "drive_id": str(mount.id),
         "slug": mount.slug,
         "name": mount.name,
         "description": mount.description,
-        "visibility": visibility.value,
+        "visibility": mount.access.visibility.value if mount.access else None,
         "used_by": used_by,
     }
 
@@ -2602,6 +2596,7 @@ async def handle_list_drives(
     them for the Settings list: no session drives, no archived drives, each with its
     sharing policy and the agents in the caller's read scope that use it."""
     from oss.src.core.mounts.dtos import MountQuery
+    from oss.src.core.mounts.listing import with_access_and_users
 
     if workflows_service is None or mounts_service is None:
         raise PlatformToolHandlerRefused("list_drives is unavailable.")
@@ -2612,26 +2607,24 @@ async def handle_list_drives(
     except _Refusal as e:
         return PlatformHandlerResult.failure(e.error)
 
-    mounts = [
-        mount
-        for mount in await mounts_service.query_mounts(
-            project_id=project_id, mount_query=MountQuery()
-        )
-        if await _allowed_on_drive(project_id=project_id, mount_id=mount.id)
-    ]
-    used_by = (
-        await workflows_service.fetch_drives_used_by(
-            project_id=project_id,
-            slugs=[mount.slug for mount in mounts if mount.slug],
-            read_scope=read_scope,
-        )
-        if mounts
-        else {}
+    mounts = await with_access_and_users(
+        [
+            mount
+            for mount in await mounts_service.query_mounts(
+                project_id=project_id, mount_query=MountQuery()
+            )
+            if await _allowed_on_drive(project_id=project_id, mount_id=mount.id)
+        ],
+        project_id=project_id,
+        workflows_service=workflows_service,
+        read_scope=read_scope,
     )
-    agent_ids = {agent_id for ids in used_by.values() for agent_id in ids}
+    agent_ids = {ref.id for mount in mounts for ref in mount.used_by or []}
     agents = (
         {
-            workflow.id: workflow
+            workflow.id: _agent_summary(
+                workflow, project_id=project_id, organization_id=organization_id
+            )
             for workflow in await workflows_service.query_workflows(
                 project_id=project_id,
                 read_scope=read_scope,
@@ -2641,29 +2634,21 @@ async def handle_list_drives(
         if agent_ids
         else {}
     )
-    sharing = get_sharing_service()
-    drives = []
-    for mount in mounts:
-        policy = await sharing.fetch_mount_policy(
-            project_id=project_id, mount_id=mount.id
-        )
-        drives.append(
-            _drive_answer(
-                mount,
-                # A drive with no policy row is ownerless, so the project sees it.
-                visibility=policy.visibility if policy else Visibility.PROJECT,
-                used_by=[
-                    _agent_summary(
-                        agents[agent_id],
-                        project_id=project_id,
-                        organization_id=organization_id,
-                    )
-                    for agent_id in used_by.get(mount.slug or "", [])
-                    if agent_id in agents
-                ],
-            )
-        )
-    return PlatformHandlerResult(content={"drives": drives})
+    return PlatformHandlerResult(
+        content={
+            "drives": [
+                _drive_answer(
+                    mount,
+                    used_by=[
+                        agents[ref.id]
+                        for ref in mount.used_by or []
+                        if ref.id in agents
+                    ],
+                )
+                for mount in mounts
+            ]
+        }
+    )
 
 
 def _required_text(parsed: Dict[str, Any], field: str, example: str) -> str:
@@ -2734,7 +2719,11 @@ async def handle_create_drive(
 
     return PlatformHandlerResult(
         content={
-            "drive": _drive_answer(mount, visibility=Visibility.PROJECT, used_by=[])
+            "drive": _drive_answer(
+                # `create_mount` gives every drive it creates this policy.
+                mount.model_copy(update={"access": OWNERLESS_PROJECT_POLICY}),
+                used_by=[],
+            )
         }
     )
 
@@ -2792,11 +2781,6 @@ async def handle_write_drive(
                     f"`text` is longer than {WRITE_DRIVE_TEXT_MAX_BYTES} bytes.",
                     next_step="Split the text into several smaller files.",
                 )
-        elif text is not None:
-            raise _ArgumentsRefused(
-                "`text` is only for `write`.",
-                next_step="Send `delete` without `text`.",
-            )
         mount = await _open_drive(
             mounts_service,
             project_id=project_id,
@@ -2805,7 +2789,7 @@ async def handle_write_drive(
         )
         if _is_hidden_drive_path(path):
             raise _agent_refusal(
-                "drive_path_invalid",
+                "drive_path_reserved",
                 "This path belongs to the platform and cannot be written.",
                 "Pick a path outside `.git`, `agents/` and `.agenta-*`.",
             )

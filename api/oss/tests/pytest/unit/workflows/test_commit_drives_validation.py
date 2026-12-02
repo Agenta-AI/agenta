@@ -709,3 +709,22 @@ async def test_application_rename_without_data_is_refused_before_the_rename(
     applications_service.fetch_application_revision.assert_awaited_once()
     applications_service.edit_application.assert_not_awaited()
     applications_service.commit_application_revision.assert_not_awaited()
+
+
+async def test_a_full_drive_list_leaves_no_place_for_the_own_drive(world, drives):
+    """The first commit adds the agent's own drive, so 8 stated drives would save 9,
+    which no run can use. It is refused before any drive is created."""
+    for i in range(8):
+        drives.add(f"team-notes-{i}")
+    service, dao = _service(drives)
+
+    with pytest.raises(InvalidAgentDrivesError) as caught:
+        await _commit_ok(
+            service,
+            world,
+            _commit(drives=[{"slug": f"team-notes-{i}"} for i in range(8)]),
+        )
+
+    assert caught.value.to_detail()["details"]["field"] == "parameters.agent.drives"
+    assert drives.created == []
+    dao.commit_revision.assert_not_awaited()

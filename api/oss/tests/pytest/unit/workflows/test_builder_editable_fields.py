@@ -382,6 +382,7 @@ async def test_an_edit_of_another_agent_cannot_reach_the_builders_drives(
     """The scope of another agent's edit writes `drives`; the builder stays read-only
     to an agent's commit all the same."""
     from oss.src.core.tools import platform_handlers
+    from oss.src.core.workflows.change_set import OTHER_AGENT_COMMIT_SCOPE
 
     with pytest.raises(platform_handlers._Refusal) as caught:
         await platform_handlers._commit_as_agent(
@@ -389,7 +390,7 @@ async def test_an_edit_of_another_agent_cannot_reach_the_builders_drives(
             project_id=uuid4(),
             user_id=uuid4(),
             commit=_delta_commit(["parameters", "agent", "drives"], [], CODE.id),
-            other_agent=True,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
         )
 
     assert caught.value.error.code == "static_workflow_read_only"

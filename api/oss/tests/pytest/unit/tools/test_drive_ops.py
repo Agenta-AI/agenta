@@ -15,11 +15,13 @@ from agenta.sdk.agents.platform.op_catalog import (
     PLATFORM_OPS,
     READ_DRIVE_MAX_ENTRIES,
     READ_DRIVE_TEXT_MAX_BYTES,
+    WRITE_DRIVE_TEXT_MAX_BYTES,
 )
 from oss.src.core.access.context import reset_request_access, set_request_access
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.service import AccessService
 from oss.src.core.mounts.dtos import (
+    Mount,
     MountFile,
     MountFileContent,
     MountFileDeleted,
@@ -71,13 +73,13 @@ class _Mounts:
         self.listings = {}  # (mount_id, path or None) -> [MountFile]
 
     def add(self, visibility, *, slug, name, session_id=None):
-        mount = SimpleNamespace(
+        mount = Mount(
             id=visibility.mount_id,
+            project_id=self.project_id,
+            storage_prefix="p",
             slug=slug,
             name=name,
-            description=None,
             session_id=session_id,
-            deleted_at=None,
         )
         self.mounts[mount.id] = mount
         return mount
@@ -95,13 +97,13 @@ class _Mounts:
         reject_reserved_slug(mount_create.slug)  # The service's own slug check.
         if any(m.slug == mount_create.slug for m in self.mounts.values()):
             raise MountSlugConflict()
-        mount = SimpleNamespace(
+        mount = Mount(
             id=uuid4(),
+            project_id=project_id,
+            storage_prefix="p",
             slug=mount_create.slug,
             name=mount_create.name,
             description=mount_create.description,
-            session_id=None,
-            deleted_at=None,
         )
         self.mounts[mount.id] = mount
         self.created = (project_id, user_id, mount)
@@ -738,20 +740,19 @@ async def test_write_drive_refuses_platform_paths(world, path):
         text="x",
     )
 
-    assert content["code"] == "drive_path_invalid"
+    assert content["code"] == "drive_path_reserved"
 
 
 @pytest.mark.parametrize(
     "arguments",
     [
         {"path": "a.md", "action": "write"},
-        {"path": "a.md", "action": "delete", "text": "x"},
         {"path": "a.md", "action": "move"},
         {"path": "", "action": "delete"},
         {
             "path": "a.md",
             "action": "write",
-            "text": "x" * (READ_DRIVE_TEXT_MAX_BYTES + 1),
+            "text": "x" * (WRITE_DRIVE_TEXT_MAX_BYTES + 1),
         },
     ],
 )

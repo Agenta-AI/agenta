@@ -63,6 +63,7 @@ from agenta.sdk.agents import (
     ToolConfigurationError,
     InvalidHomeDriveError as HomeDriveShapeError,
     InvalidSessionDriveError as SessionDriveShapeError,
+    MAX_AGENT_DRIVES,
     validate_agent_drives,
     validate_agent_instructions,
     validate_has_session_drive,
@@ -891,6 +892,18 @@ class WorkflowsService:
             )
             is None
         ):
+            drives = agent.get("drives")
+            if isinstance(drives, list) and len(drives) >= MAX_AGENT_DRIVES:
+                # The own drive takes one place, so the stated list must leave it.
+                raise InvalidAgentDrivesError(
+                    field="drives",
+                    value=len(drives),
+                    message=(
+                        f"An agent uses at most {MAX_AGENT_DRIVES} drives, and its own "
+                        "drive takes one of them."
+                    ),
+                    next_step="Remove a drive from parameters.agent.drives, then commit again.",
+                )
             own = await self.ensure_agent_drive(
                 project_id=project_id,
                 user_id=user_id,
@@ -899,7 +912,6 @@ class WorkflowsService:
                 first_agent_owner_user_id=first_agent_owner_user_id,
             )
             if own is not None:
-                drives = agent.get("drives")
                 return _with_agent_config(
                     data,
                     {
@@ -6071,7 +6083,7 @@ class SimpleWorkflowsService:
         self, operations: Optional[List[Any]]
     ) -> tuple[dict, Optional[str], List[CommitWarning]]:
         """The first data of a new agent: the "New agent" template with ``operations``
-        applied the way the builder's edit of another agent applies them. Returns the data, the derived
+        applied the way an agent's edit of another agent applies them. Returns the data, the derived
         message clauses and the engine's warnings. Writes nothing: `create_agent` saves
         it, and the approval preview of `create_agent` shows it."""
         data = new_agent_revision_data()

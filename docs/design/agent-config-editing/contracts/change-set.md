@@ -699,8 +699,9 @@ operation index, and the tree stays untouched.
 For the legacy form the engine builds targets: it walks the `set` tree to the policy's
 prefix depth and splits each `remove` path on the dot.
 
-`read-config.md` section 11 defines the two policies: `PARAMETERS_ONLY` for a run override,
-and `AGENT_COMMIT_SCOPE` for a platform-tool commit. A refusal is `out_of_scope`, 422, not
+`read-config.md` section 11 defines the policies: `PARAMETERS_ONLY` for a run override,
+`AGENT_COMMIT_SCOPE` for an agent's commit of itself, and `OTHER_AGENT_COMMIT_SCOPE` for an
+agent's edit of another agent. A refusal is `out_of_scope`, 422, not
 retryable.
 
 ## 11. Platform-kind tool entries are rejected
