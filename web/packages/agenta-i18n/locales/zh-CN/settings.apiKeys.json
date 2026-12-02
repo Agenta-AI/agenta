@@ -8,7 +8,6 @@
     "lastUsed": "最近使用",
     "never": "永不",
     "neverUsed": "从未使用",
-    "noAccess": "你无权访问此项目中的 API 密钥。",
     "createKey": "创建密钥",
     "loadError": "无法加载 API 密钥",
     "revokeKey": "吊销密钥"

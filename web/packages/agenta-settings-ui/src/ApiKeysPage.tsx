@@ -3,6 +3,7 @@ import {useMemo, type ReactNode} from "react"
 import {formatLocale, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import settingsApiKeysCatalog from "@agenta/i18n/catalogs/settings.apiKeys"
+import settingsServiceAccountsCatalog from "@agenta/i18n/catalogs/settings.serviceAccounts"
 import {getSettingsSidebarIcon, type ApiKeyRow} from "@agenta/settings"
 import {LoadError, StatusIndicator} from "@agenta/ui/components/presentational"
 import {formatListDateTime, ListTable, type ListTableColumn} from "@agenta/ui/list-table"
@@ -26,38 +27,14 @@ export interface ApiKeysPageProps {
     onCreate: () => void
     onDelete: (row: ApiKeyRow) => void
     /**
-     * `personal`: the caller's own keys. `service`: one service account's keys, with no last
-     * use (the service key items carry none).
+     * Set for one service account's keys: no last use (service key items carry none) and a
+     * one-row empty state that names the account. Absent for the caller's personal keys.
      */
-    variant?: "personal" | "service"
-    /** The service variant's empty state: one quiet row. */
-    empty?: {title: ReactNode; description: ReactNode}
+    serviceAccountName?: string
     /** Above the table: the migration notice. */
     notice?: ReactNode
 }
 
-const columnsFor = (
-    t: ReturnType<typeof useT>,
-    variant: ApiKeysPageProps["variant"],
-): ListTableColumn[] =>
-    variant === "service"
-        ? [
-              {key: "prefix", label: t("settings.apiKeys.apiKey"), width: "minmax(0,2fr)"},
-              {key: "created_at", label: t("common.created"), width: "minmax(0,1fr)"},
-              {key: "expires_at", label: t("settings.apiKeys.expires"), width: "minmax(0,1.4fr)"},
-              {key: "actions", label: t("common.actions"), srOnly: true, width: "32px"},
-          ]
-        : [
-              {key: "prefix", label: t("settings.apiKeys.apiKey"), width: "minmax(0,2fr)"},
-              {key: "created_at", label: t("common.created"), width: "minmax(0,1fr)"},
-              {key: "expires_at", label: t("settings.apiKeys.expires"), width: "minmax(0,1fr)"},
-              {
-                  key: "last_used_at",
-                  label: t("settings.apiKeys.lastUsed"),
-                  width: "minmax(0,1.4fr)",
-              },
-              {key: "actions", label: t("common.actions"), srOnly: true, width: "32px"},
-          ]
 const PHONE_KEYS = ["prefix", "expires_at", "actions"]
 
 const ExpiresCell = ({value}: {value?: string | null}) => {
@@ -86,13 +63,31 @@ export const ApiKeysPage = ({
     canEdit,
     onCreate,
     onDelete,
-    variant = "personal",
-    empty,
+    serviceAccountName,
     notice,
 }: ApiKeysPageProps) => {
-    const t = useT(commonCatalog, settingsApiKeysCatalog)
+    const t = useT(commonCatalog, settingsApiKeysCatalog, settingsServiceAccountsCatalog)
+    const service = serviceAccountName !== undefined
     const {columns, shows} = usePhoneColumns(
-        useMemo(() => columnsFor(t, variant), [t, variant]),
+        useMemo<ListTableColumn[]>(
+            () =>
+                [
+                    {key: "prefix", label: t("settings.apiKeys.apiKey"), width: "minmax(0,2fr)"},
+                    {key: "created_at", label: t("common.created"), width: "minmax(0,1fr)"},
+                    {
+                        key: "expires_at",
+                        label: t("settings.apiKeys.expires"),
+                        width: "minmax(0,1fr)",
+                    },
+                    {
+                        key: "last_used_at",
+                        label: t("settings.apiKeys.lastUsed"),
+                        width: "minmax(0,1.4fr)",
+                    },
+                    {key: "actions", label: t("common.actions"), srOnly: true, width: "32px"},
+                ].filter((column) => !(service && column.key === "last_used_at")),
+            [service, t],
+        ),
         PHONE_KEYS,
     )
 
@@ -108,82 +103,80 @@ export const ApiKeysPage = ({
             </Button>
         ) : null
 
-    if (failed) {
-        return (
-            <section className="flex flex-col gap-4">
-                <SettingsPageActions>{create(true)}</SettingsPageActions>
-                {notice}
+    return (
+        <section className="flex flex-col gap-4">
+            <SettingsPageActions>{create(true)}</SettingsPageActions>
+            {notice}
+            {failed ? (
                 <LoadError
                     title={t("settings.apiKeys.loadError")}
                     description=""
                     onRetry={onRetry}
                 />
-            </section>
-        )
-    }
-
-    return (
-        <section className="flex flex-col gap-4">
-            <SettingsPageActions>{create(true)}</SettingsPageActions>
-            {notice}
-            <ListTable<ApiKeyRow>
-                columns={columns}
-                minWidth={0}
-                groups={[{key: "keys", label: null, rows}]}
-                wrapRow={hoverableRow}
-                rowKey={(record) => record.key}
-                loading={listing && rows.length === 0}
-                hideHeader={!listing && rows.length === 0}
-                empty={
-                    empty ? (
-                        <SettingsEmpty
-                            compact
-                            icon={getSettingsSidebarIcon("apiKeys")}
-                            title={empty.title}
-                            description={empty.description}
-                            action={create(false)}
-                        />
-                    ) : (
-                        <SettingsEmpty
-                            icon={getSettingsSidebarIcon("apiKeys")}
-                            title={t("settings.apiKeys.emptyTitle")}
-                            description={t("settings.apiKeys.emptyDescription")}
-                            action={create(false)}
-                        />
-                    )
-                }
-                renderRow={(record) => (
-                    <>
-                        <span className="truncate text-code">{record.prefix.padEnd(20, "•")}</span>
-                        {shows("created_at") ? (
-                            <span className="truncate">
-                                {formatListDateTime(record.created_at, formatLocale())}
+            ) : (
+                <ListTable<ApiKeyRow>
+                    columns={columns}
+                    minWidth={0}
+                    groups={[{key: "keys", label: null, rows}]}
+                    wrapRow={hoverableRow}
+                    rowKey={(record) => record.key}
+                    loading={listing && rows.length === 0}
+                    hideHeader={!listing && rows.length === 0}
+                    empty={
+                        service ? (
+                            <SettingsEmpty
+                                compact
+                                icon={getSettingsSidebarIcon("apiKeys")}
+                                title={t("settings.serviceAccounts.keysEmptyTitle")}
+                                description={t("settings.serviceAccounts.keysEmptyDescription", {
+                                    name: serviceAccountName,
+                                })}
+                                action={create(false)}
+                            />
+                        ) : (
+                            <SettingsEmpty
+                                icon={getSettingsSidebarIcon("apiKeys")}
+                                title={t("settings.apiKeys.emptyTitle")}
+                                description={t("settings.apiKeys.emptyDescription")}
+                                action={create(false)}
+                            />
+                        )
+                    }
+                    renderRow={(record) => (
+                        <>
+                            <span className="truncate text-code">
+                                {record.prefix.padEnd(20, "•")}
                             </span>
-                        ) : null}
-                        <ExpiresCell value={record.expires_at} />
-                        {variant === "personal" && shows("last_used_at") ? (
-                            <span className="truncate text-muted-foreground">
-                                {record.last_used_at
-                                    ? formatListDateTime(record.last_used_at, formatLocale())
-                                    : t("settings.apiKeys.neverUsed")}
-                            </span>
-                        ) : null}
-                        <SettingsRowMenu
-                            label={t("settings.apiKeys.keyActions")}
-                            items={[
-                                {
-                                    key: "revoke",
-                                    label: t("settings.apiKeys.revokeKey"),
-                                    icon: <Prohibit size={14} />,
-                                    danger: true,
-                                    hidden: !canEdit,
-                                    onClick: () => onDelete(record),
-                                },
-                            ]}
-                        />
-                    </>
-                )}
-            />
+                            {shows("created_at") ? (
+                                <span className="truncate">
+                                    {formatListDateTime(record.created_at, formatLocale())}
+                                </span>
+                            ) : null}
+                            <ExpiresCell value={record.expires_at} />
+                            {shows("last_used_at") ? (
+                                <span className="truncate text-muted-foreground">
+                                    {record.last_used_at
+                                        ? formatListDateTime(record.last_used_at, formatLocale())
+                                        : t("settings.apiKeys.neverUsed")}
+                                </span>
+                            ) : null}
+                            <SettingsRowMenu
+                                label={t("settings.apiKeys.keyActions")}
+                                items={[
+                                    {
+                                        key: "revoke",
+                                        label: t("settings.apiKeys.revokeKey"),
+                                        icon: <Prohibit size={14} />,
+                                        danger: true,
+                                        hidden: !canEdit,
+                                        onClick: () => onDelete(record),
+                                    },
+                                ]}
+                            />
+                        </>
+                    )}
+                />
+            )}
         </section>
     )
 }

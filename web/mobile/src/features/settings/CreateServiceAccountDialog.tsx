@@ -24,6 +24,7 @@ import {
 
 import {apiErrorMessage} from "./apiErrorMessage"
 import {memberRoleLabel} from "./MemberRoleCell"
+import {RolesLoadFailed} from "./RolesLoadFailed"
 import {useServiceAccountRoles} from "./useServiceAccountRoles"
 
 /** "Create service account": a name, an optional description and a role. */
@@ -40,7 +41,7 @@ export const CreateServiceAccountDialog = ({
     onCreate: (input: ServiceAccountInput) => Promise<void>
 }) => {
     const t = useT(commonCatalog, settingsMemberRolesCatalog, settingsServiceAccountsCatalog)
-    const roles = useServiceAccountRoles(projectId, open)
+    const offered = useServiceAccountRoles(projectId, open)
     const [name, setName] = useState("")
     const [description, setDescription] = useState("")
     const [role, setRole] = useState("")
@@ -114,21 +115,29 @@ export const CreateServiceAccountDialog = ({
                     </label>
                     <div className="flex flex-col gap-1.5">
                         <span className="text-label font-medium">{t("common.role")}</span>
-                        <Select value={role} onValueChange={setRole}>
+                        <Select
+                            value={role}
+                            onValueChange={setRole}
+                            disabled={offered.loading || offered.failed}
+                        >
                             <SelectTrigger className="w-full" aria-label={t("common.role")}>
                                 <SelectValue placeholder={t("common.role")} />
                             </SelectTrigger>
                             <SelectContent>
-                                {roles.map((entry) => (
+                                {offered.roles.map((entry) => (
                                     <SelectItem key={entry} value={entry}>
                                         {memberRoleLabel(entry, t)}
                                     </SelectItem>
                                 ))}
                             </SelectContent>
                         </Select>
-                        <span className="text-meta text-muted-foreground">
-                            {t("settings.serviceAccounts.roleHint")}
-                        </span>
+                        {offered.failed ? (
+                            <RolesLoadFailed onRetry={offered.retry} />
+                        ) : (
+                            <span className="text-meta text-muted-foreground">
+                                {t("settings.serviceAccounts.roleHint")}
+                            </span>
+                        )}
                     </div>
                     {error ? (
                         <p role="alert" className="m-0 text-body text-destructive">

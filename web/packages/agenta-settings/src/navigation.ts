@@ -34,7 +34,6 @@ export interface SettingsAccess {
     /** Whether this deployment serves the MCP gateway the endpoints tab manages. */
     canShowMcpEndpoints: boolean
     canShowTools: boolean
-    canViewApiKeys: boolean
     /** Whether the reader may list the project's service accounts (`view_service_accounts`). */
     canViewServiceAccounts?: boolean
     canViewEvents: boolean
@@ -271,8 +270,6 @@ export const getSettingsTabLabel = (key: SettingsTabKey, access: SettingsAccess)
 // to, so membership is enough. Its destructive row actions gate on ownership per row.
 export const isSettingsTabVisible = (key: SettingsTabKey, access: SettingsAccess) => {
     switch (key) {
-        case "apiKeys":
-            return access.canViewApiKeys
         case "serviceAccounts":
             return Boolean(access.canViewServiceAccounts)
         case "tools":

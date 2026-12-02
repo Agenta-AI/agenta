@@ -12,6 +12,7 @@ const fixture = vi.hoisted(() => ({
     remove: vi.fn(),
     retry: vi.fn(),
     failed: false,
+    keys: [] as {key: string; id: string; prefix: string}[],
 }))
 
 vi.mock("../../src/features/context/useProjectPermission", () => ({
@@ -40,7 +41,7 @@ vi.mock("@agenta/settings", async (importOriginal) => ({
     useApiKeys: (options: UseApiKeysOptions) => {
         fixture.options = options
         return {
-            keys: [],
+            keys: fixture.keys,
             listing: false,
             failed: fixture.failed,
             retry: fixture.retry,
@@ -69,6 +70,7 @@ describe("ApiKeysTab", () => {
     beforeEach(() => {
         fixture.canEdit = true
         fixture.failed = false
+        fixture.keys = []
         fixture.options = null
         fixture.create.mockReset()
         fixture.remove.mockReset()
@@ -120,24 +122,34 @@ describe("ApiKeysTab", () => {
         expect(document.body.textContent).not.toContain("ag-secret-123")
     })
 
-    it("answers the hook's revoke confirmation from the modal, naming the key", async () => {
+    it("revokes a key only after the confirm, which names it in monospace", async () => {
+        const row = {key: "pK4vR8sD", id: "pK4vR8sD", prefix: "pK4vR8sD"}
+        fixture.keys = [row]
         mount()
 
-        let answer: boolean | undefined
-        act(() => {
-            void fixture
-                .options!.confirmDelete({key: "pK4vR8sD", id: "pK4vR8sD", prefix: "pK4vR8sD"})
-                .then((ok: boolean) => (answer = ok))
+        await act(async () => {
+            document
+                .querySelector('[aria-label="Key actions"]')
+                ?.dispatchEvent(
+                    new MouseEvent("pointerdown", {bubbles: true, cancelable: true, button: 0}),
+                )
         })
+        const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+            (entry) => entry.textContent?.includes("Revoke key"),
+        )
+        await act(async () => item!.click())
+
         expect(document.body.textContent).toContain("Revoke API key")
         expect(document.body.textContent).toContain(
             "Revoke pK4vR8sD? Requests signed with this key stop working immediately.",
         )
+        expect(document.querySelector('[role="alertdialog"] code')?.textContent).toBe("pK4vR8sD")
+        expect(fixture.remove).not.toHaveBeenCalled()
 
         await act(async () => {
             button("Revoke")!.click()
         })
-        expect(answer).toBe(true)
+        expect(fixture.remove).toHaveBeenCalledWith(row)
         expect(document.body.textContent).not.toContain("Revoke API key")
     })
 

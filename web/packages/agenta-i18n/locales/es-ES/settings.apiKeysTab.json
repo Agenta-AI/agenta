@@ -2,7 +2,6 @@
     "copyError": "No hemos podido copiarla. Selecciona la clave de arriba y cópiala",
     "copyKey": "Copiar clave",
     "createError": "No se ha podido crear la clave",
-    "deleteError": "No se ha podido eliminar la clave",
     "revealDescription": "Solo se muestra una vez. No se podrá recuperar cuando cierres esto.",
     "revealTitle": "Guarda tu clave de API",
     "workspacePending": "Tu espacio de trabajo todavía se está cargando. Inténtalo de nuevo en un momento.",
@@ -13,5 +12,6 @@
     "revokeBody": "¿Revocar <code>{{prefix}}</code>? Las solicitudes firmadas con esta clave dejan de funcionar de inmediato.",
     "revokeTitle": "Revocar clave de API",
     "stillWorkBody": "Ahora pertenecen a la cuenta de servicio {{name}}. La gestionan los propietarios y administradores. Para llamar a la API como tú, crea una clave personal.",
-    "stillWorkTitle": "Tus claves de API antiguas siguen funcionando"
+    "stillWorkTitle": "Tus claves de API antiguas siguen funcionando",
+    "revokeError": "No se ha podido revocar la clave"
 }

@@ -2,7 +2,6 @@
     "copyError": "Couldn't copy — select the key above and copy it",
     "copyKey": "Copy key",
     "createError": "Could not create the key",
-    "deleteError": "Could not delete the key",
     "revealDescription": "Shown once. It cannot be retrieved again after you close this.",
     "revealTitle": "Save your API key",
     "workspacePending": "Your workspace is still loading. Try again in a moment.",
@@ -13,5 +12,6 @@
     "revokeBody": "Revoke <code>{{prefix}}</code>? Requests signed with this key stop working immediately.",
     "revokeTitle": "Revoke API key",
     "stillWorkBody": "They now belong to the service account {{name}}. Owners and admins manage it. To call the API as yourself, create a personal key.",
-    "stillWorkTitle": "Your old API keys still work"
+    "stillWorkTitle": "Your old API keys still work",
+    "revokeError": "Could not revoke the key"
 }

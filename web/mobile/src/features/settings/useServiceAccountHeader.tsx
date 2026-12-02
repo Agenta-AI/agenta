@@ -16,7 +16,8 @@ export interface ServiceAccountHeader {
     name: string
     back: PageBack
     title: ReactNode
-    description: ReactNode
+    /** The account's description; empty when it has none. */
+    description: string
 }
 
 /** On an open service account, the page's top names it, with Back to the list. */
@@ -42,8 +43,6 @@ export const useServiceAccountHeader = (
                 </h1>
             </div>
         ),
-        description: account?.description ? (
-            <p className="m-0 mt-1 text-body text-muted-foreground">{account.description}</p>
-        ) : null,
+        description: account?.description ?? "",
     }
 }

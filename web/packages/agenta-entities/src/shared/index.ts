@@ -197,6 +197,7 @@ export {
     workspaceMembersAtom,
     // Hooks
     useActorName,
+    useActorNames,
     useIsCurrentUser,
     // Components
     UserAuthorLabel,

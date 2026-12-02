@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from "react"
+import {useEffect, useState} from "react"
 
 import {richText, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
@@ -40,29 +40,16 @@ export const ServiceAccountDetailView = ({
     const accounts = useServiceAccounts()
     const open = useOpenServiceAccount()
     const account = accounts.accounts.find((item) => item.id === accountId)
-    const roles = useServiceAccountRoles(projectId, canEdit)
+    const offered = useServiceAccountRoles(projectId, canEdit)
     const [rolePending, setRolePending] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [deleting, setDeleting] = useState(false)
     const [createdKey, setCreatedKey] = useState<string | null>(null)
-    const [pendingRevoke, setPendingRevoke] = useState<{
-        row: ApiKeyRow
-        resolve: (ok: boolean) => void
-    } | null>(null)
-
-    const confirmDelete = useCallback(
-        (row: ApiKeyRow) => new Promise<boolean>((resolve) => setPendingRevoke({row, resolve})),
-        [],
-    )
-    const answerRevoke = (ok: boolean) => {
-        pendingRevoke?.resolve(ok)
-        setPendingRevoke(null)
-    }
+    const [revoking, setRevoking] = useState<ApiKeyRow | null>(null)
 
     const keys = useServiceAccountKeys({
         serviceAccountId: accountId,
         canEdit,
-        confirmDelete,
         onCreated: (secret) => {
             setError(null)
             setCreatedKey(secret)
@@ -71,15 +58,18 @@ export const ServiceAccountDetailView = ({
             setError(
                 verb === "create"
                     ? t("settings.apiKeysTab.createError")
-                    : t("settings.apiKeysTab.deleteError"),
+                    : t("settings.apiKeysTab.revokeError"),
             ),
     })
 
-    // An account that is gone (deleted elsewhere, or a stale link) sends the reader to the list.
-    const missing = accounts.loaded && !account
+    // An account missing from a cached list is checked against a fresh list; one missing from a
+    // fresh list is gone (deleted, or a stale link), and the page is replaced by the list.
+    const {stale, fresh, retry} = accounts
     useEffect(() => {
-        if (missing) open("")
-    }, [missing, open])
+        if (account) return
+        if (stale) retry()
+        else if (fresh) open("", {replace: true})
+    }, [account, fresh, open, retry, stale])
 
     if (accounts.failed) {
         return (
@@ -106,7 +96,7 @@ export const ServiceAccountDetailView = ({
                 role={
                     <ServiceAccountRolePicker
                         account={account}
-                        roles={roles}
+                        offered={offered}
                         canChange={canEdit}
                         pending={rolePending}
                         onChange={async (role) => {
@@ -125,26 +115,20 @@ export const ServiceAccountDetailView = ({
                 }
                 keys={
                     <ApiKeysPage
-                        variant="service"
+                        serviceAccountName={account.name}
                         rows={keys.keys}
                         listing={keys.listing}
                         failed={keys.failed}
                         onRetry={keys.retry}
                         creating={keys.creating}
                         canEdit={canEdit}
-                        empty={{
-                            title: t("settings.serviceAccounts.keysEmptyTitle"),
-                            description: t("settings.serviceAccounts.keysEmptyDescription", {
-                                name: account.name,
-                            }),
-                        }}
                         onCreate={() => {
                             setError(null)
                             void keys.create()
                         }}
                         onDelete={(row) => {
                             setError(null)
-                            void keys.remove(row)
+                            setRevoking(row)
                         }}
                     />
                 }
@@ -152,10 +136,10 @@ export const ServiceAccountDetailView = ({
 
             <RevokeKeyDialog
                 body={
-                    pendingRevoke
+                    revoking
                         ? richText(
                               t("settings.serviceAccounts.revokeBody", {
-                                  prefix: pendingRevoke.row.prefix,
+                                  prefix: revoking.prefix,
                                   name: account.name,
                               }),
                               {code: (text) => <code className="text-code-sm">{text}</code>},
@@ -163,7 +147,11 @@ export const ServiceAccountDetailView = ({
                         : null
                 }
                 busy={keys.deleting}
-                onAnswer={answerRevoke}
+                onCancel={() => setRevoking(null)}
+                onConfirm={async () => {
+                    if (revoking) await keys.remove(revoking)
+                    setRevoking(null)
+                }}
             />
 
             <KeyRevealDialog
@@ -183,9 +171,9 @@ export const ServiceAccountDetailView = ({
                 account={deleting ? account : null}
                 onClose={() => setDeleting(false)}
                 onDelete={async (target) => {
+                    // The fresh list no longer holds it, so the effect above replaces the page.
                     await accounts.remove(target)
                     setDeleting(false)
-                    open("")
                 }}
             />
         </>

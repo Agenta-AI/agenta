@@ -19,7 +19,6 @@ const baseAccess: SettingsAccess = {
     billingEnabled: true,
     canShowMcpEndpoints: true,
     canShowTools: true,
-    canViewApiKeys: true,
     canViewEvents: true,
     isEE: true,
     isOwner: true,
@@ -45,7 +44,7 @@ describe("resolveSettingsTab", () => {
     })
 
     it("falls back to workspace when a tab is hidden", () => {
-        expect(resolveSettingsTab("apiKeys", {...baseAccess, canViewApiKeys: false})).toBe(
+        expect(resolveSettingsTab("organization", {...baseAccess, isOwner: false})).toBe(
             "workspace",
         )
     })

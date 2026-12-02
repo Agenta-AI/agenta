@@ -8,7 +8,6 @@
     "lastUsed": "最終使用日時",
     "never": "なし",
     "neverUsed": "未使用",
-    "noAccess": "このプロジェクトの API キーにアクセスする権限がありません。",
     "createKey": "キーを作成",
     "loadError": "API キーを読み込めませんでした",
     "revokeKey": "キーを取り消す"

@@ -1,8 +1,11 @@
 import type {ServiceAccount} from "@agenta/entities/serviceAccount"
 import {atomWithStorage} from "jotai/utils"
 
-/** The update named each converted account "API keys of {email}"; nothing else marks it. */
-const CONVERTED_PREFIX = "API keys of "
+/** What migration `oss000000073` (the key conversion) writes on each account it makes. */
+const CONVERTED = {namePrefix: "API keys of ", description: "Made from old API keys"}
+
+const isConverted = (account: ServiceAccount) =>
+    account.name.startsWith(CONVERTED.namePrefix) && account.description === CONVERTED.description
 
 /** Closed once per browser: the notice on Service accounts that old keys moved there. */
 export const serviceAccountsNoticeClosedAtom = atomWithStorage(
@@ -17,8 +20,7 @@ export const personalKeysNoticeClosedAtom = atomWithStorage(
 )
 
 /** The accounts the update made from old keys. */
-export const convertedAccounts = (accounts: ServiceAccount[]) =>
-    accounts.filter((account) => account.name.startsWith(CONVERTED_PREFIX))
+export const convertedAccounts = (accounts: ServiceAccount[]) => accounts.filter(isConverted)
 
 /** The account the update made from this person's old keys in the project, if any. */
 export const ownConvertedAccount = (
@@ -28,8 +30,9 @@ export const ownConvertedAccount = (
     me?.id && me.email
         ? accounts.find(
               (account) =>
+                  isConverted(account) &&
                   account.created_by_id === me.id &&
-                  account.name === `${CONVERTED_PREFIX}${me.email}`,
+                  account.name === `${CONVERTED.namePrefix}${me.email}`,
           )
         : undefined
 

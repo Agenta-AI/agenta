@@ -16,8 +16,6 @@ import type {ApiKeyRow} from "./useApiKeys"
 export interface UseServiceAccountKeysOptions {
     serviceAccountId: string
     canEdit: boolean
-    /** Confirm a revoke; resolving false leaves the key alone. */
-    confirmDelete: (row: ApiKeyRow) => Promise<boolean>
     /** The raw key, returned once: the host shows it at once and offers a copy. */
     onCreated: (secret: string) => void
     onError?: (verb: "create" | "delete", error: unknown) => void
@@ -27,7 +25,6 @@ export interface UseServiceAccountKeysOptions {
 export const useServiceAccountKeys = ({
     serviceAccountId,
     canEdit,
-    confirmDelete,
     onCreated,
     onError,
 }: UseServiceAccountKeysOptions) => {
@@ -73,10 +70,10 @@ export const useServiceAccountKeys = ({
         }
     }, [canEdit, onCreated, onError, projectId, refresh, serviceAccountId])
 
+    /** Revokes a key the reader already confirmed. */
     const remove = useCallback(
         async (row: ApiKeyRow) => {
             if (!canEdit || !projectId) return
-            if (!(await confirmDelete(row))) return
             setDeleting(true)
             try {
                 await deleteServiceAccountKey(projectId, serviceAccountId, row.id)
@@ -88,7 +85,7 @@ export const useServiceAccountKeys = ({
                 setDeleting(false)
             }
         },
-        [canEdit, confirmDelete, onError, projectId, refresh, serviceAccountId],
+        [canEdit, onError, projectId, refresh, serviceAccountId],
     )
 
     return {

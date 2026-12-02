@@ -8,7 +8,6 @@
     "lastUsed": "Last used",
     "never": "Never",
     "neverUsed": "Never used",
-    "noAccess": "You do not have access to API keys in this project.",
     "createKey": "Create key",
     "loadError": "Could not load the API keys",
     "revokeKey": "Revoke key"

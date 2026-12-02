@@ -46,6 +46,7 @@ export {
     workspaceMembersAtom,
     // Hooks
     useActorName,
+    useActorNames,
     useIsCurrentUser,
     // Types
     type UserAtomConfig,

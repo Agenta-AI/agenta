@@ -93,7 +93,6 @@ const useSettingsAccess = ({
             billingEnabled,
             canShowMcpEndpoints: mcpGatewayEnabled,
             canShowTools: toolsEnabled,
-            canViewApiKeys: true,
             canViewServiceAccounts: serviceAccounts.allowed,
             canViewEvents: true,
             // The API always runs the enterprise code path; the plan decides the features.

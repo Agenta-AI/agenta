@@ -2,7 +2,6 @@
     "copyError": "Não foi possível copiar. Selecione a chave acima e copie-a",
     "copyKey": "Copiar chave",
     "createError": "Não foi possível criar a chave",
-    "deleteError": "Não foi possível excluir a chave",
     "revealDescription": "Exibida uma única vez. Não será possível recuperá-la depois que você fechar isto.",
     "revealTitle": "Salve sua chave de API",
     "workspacePending": "Seu espaço de trabalho ainda está carregando. Tente novamente em instantes.",
@@ -13,5 +12,6 @@
     "revokeBody": "Revogar <code>{{prefix}}</code>? As requisições assinadas com esta chave deixam de funcionar imediatamente.",
     "revokeTitle": "Revogar chave de API",
     "stillWorkBody": "Agora elas pertencem à conta de serviço {{name}}. Proprietários e admins a gerenciam. Para chamar a API como você, crie uma chave pessoal.",
-    "stillWorkTitle": "Suas chaves de API antigas continuam funcionando"
+    "stillWorkTitle": "Suas chaves de API antigas continuam funcionando",
+    "revokeError": "Não foi possível revogar a chave"
 }

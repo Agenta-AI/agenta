@@ -167,6 +167,24 @@ export function useActorName(actorId: string | null | undefined): string | null 
     return useAtomValue(useMemo(() => actorNameFamily(actorId), [actorId]))
 }
 
+/** The names of several actor ids at once (a list that sorts by them); unknown ids are left out. */
+export function useActorNames(actorIds: readonly string[]): ReadonlyMap<string, string> {
+    const key = [...new Set(actorIds)].sort().join(",")
+    const namesAtom = useMemo(
+        () =>
+            atom((get) => {
+                const names = new Map<string, string>()
+                for (const id of key ? key.split(",") : []) {
+                    const name = get(actorNameFamily(id))
+                    if (name) names.set(id, name)
+                }
+                return names as ReadonlyMap<string, string>
+            }),
+        [key],
+    )
+    return useAtomValue(namesAtom)
+}
+
 /**
  * Check if a user ID matches the current logged-in user
  */

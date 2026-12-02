@@ -20,12 +20,14 @@ const accounts = [
     account({
         id: "b",
         name: "API keys of ada@example.com",
+        description: "Made from old API keys",
         created_by_id: "u1",
         created_at: "2026-12-01T09:00:02Z",
     }),
     account({
         id: "c",
         name: "API keys of grace@example.com",
+        description: "Made from old API keys",
         created_by_id: "u2",
         created_at: "2026-12-01T09:00:01Z",
     }),
@@ -34,6 +36,12 @@ const accounts = [
 describe("service identity notices", () => {
     it("finds the accounts the update made from old keys", () => {
         expect(convertedAccounts(accounts).map(({id}) => id)).toEqual(["b", "c"])
+    })
+
+    it("does not count an account that only borrows the name", () => {
+        const lookalike = account({id: "d", name: "API keys of the billing job"})
+        expect(convertedAccounts([lookalike])).toEqual([])
+        expect(conversionDate([lookalike])).toBeUndefined()
     })
 
     it("dates the update by the first converted account", () => {

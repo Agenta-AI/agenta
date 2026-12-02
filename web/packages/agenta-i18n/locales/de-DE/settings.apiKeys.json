@@ -8,7 +8,6 @@
     "lastUsed": "Zuletzt verwendet",
     "never": "Nie",
     "neverUsed": "Nie verwendet",
-    "noAccess": "Sie haben in diesem Projekt keinen Zugriff auf API-Schlüssel.",
     "createKey": "Schlüssel erstellen",
     "loadError": "Die API-Schlüssel konnten nicht geladen werden",
     "revokeKey": "Schlüssel widerrufen"

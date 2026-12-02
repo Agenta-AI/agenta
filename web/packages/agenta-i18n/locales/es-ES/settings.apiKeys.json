@@ -8,7 +8,6 @@
     "lastUsed": "Último uso",
     "never": "Nunca",
     "neverUsed": "Nunca usada",
-    "noAccess": "No tienes acceso a las claves de API de este proyecto.",
     "createKey": "Crear clave",
     "loadError": "No se han podido cargar las claves de API",
     "revokeKey": "Revocar clave"

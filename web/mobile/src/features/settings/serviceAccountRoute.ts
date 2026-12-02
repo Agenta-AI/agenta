@@ -8,15 +8,20 @@ export const useOpenServiceAccountId = (): string => {
     return typeof router.query.account === "string" ? router.query.account : ""
 }
 
-/** Opens one account (an id) or goes back to the list (empty), in place. */
+/**
+ * Opens one account (an id) or goes back to the list (empty), in place. `replace` swaps the
+ * history entry, for a page that is gone.
+ */
 export const useOpenServiceAccount = () => {
     const router = useRouter()
     return useCallback(
-        (accountId: string) => {
+        (accountId: string, {replace = false}: {replace?: boolean} = {}) => {
             const query = {...router.query}
             if (accountId) query.account = accountId
             else delete query.account
-            void router.push({pathname: router.pathname, query}, undefined, {shallow: true})
+            const url = {pathname: router.pathname, query}
+            if (replace) void router.replace(url, undefined, {shallow: true})
+            else void router.push(url, undefined, {shallow: true})
         },
         [router],
     )

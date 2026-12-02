@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useState} from "react"
 
-import {serviceAccountNamesAtom} from "@agenta/entities/serviceAccount"
+import {useActorNames} from "@agenta/entities/shared/user"
 import type {SkillUploadScan} from "@agenta/entity-ui/drill-in"
 import {formatList, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
@@ -41,6 +41,7 @@ import type {BuilderSubject} from "../builder/pageContext"
 import {usePublishPickOptions} from "../builder/pickOptions"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {FeatureOnboarding} from "../education/FeatureOnboarding"
+import {bindUserLookup} from "../members/workspaceMembersListAtom"
 import {PageLayout} from "../page-layout/PageLayout"
 
 import {pendingSkillUploadAtom} from "./pendingSkillUpload"
@@ -59,6 +60,9 @@ import {skillCreateHref, skillPageHref} from "./skillRoutes"
 import {SkillsNoMatch} from "./states/SkillsNoMatch"
 import {useSkillActions} from "./useSkillActions"
 import {useSkillBulkArchiveAgents} from "./useSkillBulkArchiveAgents"
+
+// The actor resolver names a service-account creator; it reads its sources from this binding.
+bindUserLookup()
 
 const EMPTY_KEYS: ReadonlySet<string> = new Set()
 
@@ -84,8 +88,18 @@ export const SkillListScreen = ({
     const setShowArchived = useSetAtom(skillsShowArchivedAtom)
     // Shared with the agents roster: resolves a creator id to a name.
     const {ownerNames} = useAgentOwners()
-    // A skill made with a service key names its service account.
-    const accountNames = useAtomValue(serviceAccountNamesAtom)
+    // A creator the roster does not hold (a service account) goes through the actor resolver, once
+    // the roster has loaded, so a list made only by people fetches no service accounts.
+    const unknownCreators = useMemo(
+        () =>
+            ownerNames.size === 0
+                ? []
+                : projectSkills
+                      .map((item) => String(item.created_by_id ?? ""))
+                      .filter((id) => id && id !== String(me?.id ?? "") && !ownerNames.has(id)),
+        [me?.id, ownerNames, projectSkills],
+    )
+    const actorNames = useActorNames(unknownCreators)
 
     // Only grouping and view mode survive a reload.
     const [view, setView] = useFilterMenuView<SkillListView>({
@@ -106,7 +120,7 @@ export const SkillListScreen = ({
         const creatorName = (id: string) =>
             me?.id && id === String(me.id)
                 ? youLabel
-                : (ownerNames.get(id) ?? accountNames.get(id) ?? "")
+                : (ownerNames.get(id) ?? actorNames.get(id) ?? "")
         return buildRegistrySections(projectSkills)
             .sections.flatMap((section) => section.skills)
             .map((item) => {
@@ -118,7 +132,7 @@ export const SkillListScreen = ({
                     Number.isNaN(date) ? 0 : date,
                 )
             })
-    }, [accountNames, me?.id, ownerNames, projectSkills, youLabel])
+    }, [actorNames, me?.id, ownerNames, projectSkills, youLabel])
     const repositories = useMemo(() => listRepositories(rows), [rows])
     usePublishPickOptions(
         useMemo(() => rows.map((row) => ({id: row.id, name: row.title})), [rows]),

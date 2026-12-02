@@ -19,19 +19,22 @@ import {
 export const RevokeKeyDialog = ({
     body,
     busy,
-    onAnswer,
+    onCancel,
+    onConfirm,
 }: {
     /** Null keeps the dialog closed. */
     body: ReactNode | null
+    /** The revoke is running: the dialog stays open and its buttons wait. */
     busy: boolean
-    onAnswer: (ok: boolean) => void
+    onCancel: () => void
+    onConfirm: () => void
 }) => {
     const t = useT(commonCatalog, settingsApiKeysTabCatalog)
     return (
         <AlertDialog
             open={body !== null}
             onOpenChange={(next) => {
-                if (!next && !busy) onAnswer(false)
+                if (!next && !busy) onCancel()
             }}
         >
             <AlertDialogContent>
@@ -44,7 +47,7 @@ export const RevokeKeyDialog = ({
                 <div className="text-body">{body}</div>
                 <AlertDialogFooter>
                     <AlertDialogCancel asChild>
-                        <Button variant="outline" onClick={() => onAnswer(false)} disabled={busy}>
+                        <Button variant="outline" onClick={onCancel} disabled={busy}>
                             {t("common.cancel")}
                         </Button>
                     </AlertDialogCancel>
@@ -54,7 +57,7 @@ export const RevokeKeyDialog = ({
                             disabled={busy}
                             onClick={(event) => {
                                 event.preventDefault()
-                                onAnswer(true)
+                                onConfirm()
                             }}
                         >
                             {busy ? t("common.working") : t("common.revoke")}

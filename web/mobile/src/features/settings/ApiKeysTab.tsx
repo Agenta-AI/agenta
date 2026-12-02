@@ -1,4 +1,4 @@
-import {useCallback, useState} from "react"
+import {useState} from "react"
 
 import {useProfile} from "@agenta/entities/profile"
 import {richText, useT} from "@agenta/i18n"
@@ -26,30 +26,13 @@ export const ApiKeysTab = ({workspaceId, projectId}: SettingsTabProps) => {
     const canEdit = useProjectPermission(projectId, "edit_api_keys")
     const project = useCurrentProject(workspaceId, projectId)
     const {user} = useProfile()
-    const [pendingRevoke, setPendingRevoke] = useState<{
-        row: ApiKeyRow
-        resolve: (ok: boolean) => void
-    } | null>(null)
+    const [revoking, setRevoking] = useState<ApiKeyRow | null>(null)
     const [createdKey, setCreatedKey] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
 
-    const confirmDelete = useCallback(
-        (row: ApiKeyRow) => new Promise<boolean>((resolve) => setPendingRevoke({row, resolve})),
-        [],
-    )
-    const answerRevoke = useCallback(
-        (ok: boolean) => {
-            pendingRevoke?.resolve(ok)
-            setPendingRevoke(null)
-        },
-        [pendingRevoke],
-    )
-
     const keys = useApiKeys({
         workspaceId,
-        canView: true,
         canEdit,
-        confirmDelete,
         onCreated: (secret) => {
             setError(null)
             setCreatedKey(secret)
@@ -59,7 +42,7 @@ export const ApiKeysTab = ({workspaceId, projectId}: SettingsTabProps) => {
             setError(
                 verb === "create"
                     ? t("settings.apiKeysTab.createError")
-                    : t("settings.apiKeysTab.deleteError"),
+                    : t("settings.apiKeysTab.revokeError"),
             ),
     })
 
@@ -84,23 +67,24 @@ export const ApiKeysTab = ({workspaceId, projectId}: SettingsTabProps) => {
                 }}
                 onDelete={(row) => {
                     setError(null)
-                    void keys.remove(row)
+                    setRevoking(row)
                 }}
             />
 
             <RevokeKeyDialog
                 body={
-                    pendingRevoke
-                        ? richText(
-                              t("settings.apiKeysTab.revokeBody", {
-                                  prefix: pendingRevoke.row.prefix,
-                              }),
-                              {code: (text) => <code className="text-code-sm">{text}</code>},
-                          )
+                    revoking
+                        ? richText(t("settings.apiKeysTab.revokeBody", {prefix: revoking.prefix}), {
+                              code: (text) => <code className="text-code-sm">{text}</code>,
+                          })
                         : null
                 }
                 busy={keys.deleting}
-                onAnswer={answerRevoke}
+                onCancel={() => setRevoking(null)}
+                onConfirm={async () => {
+                    if (revoking) await keys.remove(revoking)
+                    setRevoking(null)
+                }}
             />
 
             <KeyRevealDialog

@@ -30,12 +30,14 @@ import {useBindProjectContext} from "../context/useBindProjectContext"
 import {openFeatureGuideAtom} from "../education/featureGuideAtom"
 import {AppShell} from "../nav/AppShell"
 import {NavDrawer} from "../nav/NavDrawer"
+import {PageBackControl} from "../page-layout/PageBackControl"
 import {PageLayout} from "../page-layout/PageLayout"
 
 import {LicenseNotices} from "./LicenseNotices"
 import {isNestedSettingsNavEnabled} from "./nestedNav"
 import {useSettingsNavScope} from "./settingsNavScope"
 import {SettingsTabContent} from "./SettingsTabContent"
+import {settingsTabQuery} from "./settingsTabQuery"
 import {SettingsTabRail} from "./SettingsTabRail"
 import {preloadAllSettingsTabs, preloadSettingsTab} from "./settingsTabRegistry"
 import {useActiveSettingsTab, useMobileSettingsAccess} from "./settingsTabs"
@@ -93,13 +95,12 @@ export const SettingsScreen = ({
     const active = useActiveSettingsTab()
 
     const selectTab = useCallback(
-        (tab: SettingsTabKey) => {
-            // An open service account belongs to its tab; another tab starts on its list.
-            const {account: _account, ...query} = router.query
-            void router.replace({pathname: router.pathname, query: {...query, tab}}, undefined, {
-                shallow: true,
-            })
-        },
+        (tab: SettingsTabKey) =>
+            void router.replace(
+                {pathname: router.pathname, query: settingsTabQuery(router.query, tab)},
+                undefined,
+                {shallow: true},
+            ),
         [router],
     )
     const accountHeader = useServiceAccountHeader(active, getMobileSettingsTabLabel(active, access))
@@ -148,7 +149,11 @@ export const SettingsScreen = ({
                 back={accountHeader?.back}
                 description={
                     accountHeader ? (
-                        accountHeader.description
+                        accountHeader.description ? (
+                            <p className="m-0 mt-1 text-body text-muted-foreground">
+                                {accountHeader.description}
+                            </p>
+                        ) : null
                     ) : (
                         // An element skips PageLayout's own text style, so it is set here.
                         <p className="m-0 mt-1 text-body text-muted-foreground">
@@ -202,9 +207,18 @@ export const SettingsScreen = ({
                 scrollRef={scrollRef}
                 scrollClassName="ag-scroll-fade"
                 variant={getSettingsTabVariant(active)}
-                title={getMobileSettingsTabLabel(active, access)}
-                description={getMobileSettingsTabDescription(active, access)}
-                docs={getMobileSettingsTabDocs(active)}
+                back={
+                    accountHeader ? (
+                        <PageBackControl back={accountHeader.back} className="mb-2" />
+                    ) : undefined
+                }
+                title={accountHeader?.title ?? getMobileSettingsTabLabel(active, access)}
+                description={
+                    accountHeader
+                        ? accountHeader.description
+                        : getMobileSettingsTabDescription(active, access)
+                }
+                docs={accountHeader ? undefined : getMobileSettingsTabDocs(active)}
                 video={video}
             >
                 <LicenseNotices projectId={projectId} />

@@ -2,7 +2,6 @@
     "copyError": "无法复制，请选中上方的密钥手动复制",
     "copyKey": "复制密钥",
     "createError": "无法创建密钥",
-    "deleteError": "无法删除密钥",
     "revealDescription": "仅显示一次。关闭后将无法再次获取。",
     "revealTitle": "保存你的 API 密钥",
     "workspacePending": "工作区仍在加载，请稍后重试。",
@@ -13,5 +12,6 @@
     "revokeBody": "要吊销 <code>{{prefix}}</code> 吗？使用此密钥签名的请求将立即失效。",
     "revokeTitle": "吊销 API 密钥",
     "stillWorkBody": "它们现在属于服务账号 {{name}}，由所有者和管理员管理。要以你的身份调用 API，请创建一个个人密钥。",
-    "stillWorkTitle": "你的旧 API 密钥仍然可用"
+    "stillWorkTitle": "你的旧 API 密钥仍然可用",
+    "revokeError": "无法吊销密钥"
 }

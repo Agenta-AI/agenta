@@ -1,4 +1,4 @@
-import {useCallback, useState} from "react"
+import {useCallback} from "react"
 
 import {
     createServiceAccount,
@@ -21,7 +21,6 @@ import {useAtomValue} from "jotai"
 export const useServiceAccounts = () => {
     const projectId = useAtomValue(projectIdAtom) ?? ""
     const query = useAtomValue(serviceAccountsQueryAtom)
-    const [saving, setSaving] = useState(false)
 
     const refresh = useCallback(
         () =>
@@ -33,14 +32,9 @@ export const useServiceAccounts = () => {
 
     const run = useCallback(
         async <T>(work: () => Promise<T>): Promise<T> => {
-            setSaving(true)
-            try {
-                const result = await work()
-                await refresh()
-                return result
-            } finally {
-                setSaving(false)
-            }
+            const result = await work()
+            await refresh()
+            return result
         },
         [refresh],
     )
@@ -70,11 +64,12 @@ export const useServiceAccounts = () => {
     return {
         accounts: query.data ?? [],
         loading: query.isPending && query.fetchStatus === "fetching",
-        /** The list has answered at least once. */
-        loaded: query.isSuccess,
+        /** The list answered after this screen mounted, and no refetch is running: a fresh list. */
+        fresh: query.isFetchedAfterMount && query.fetchStatus !== "fetching",
+        /** The list is from the cache and was not fetched for this screen. */
+        stale: query.isSuccess && !query.isFetchedAfterMount && query.fetchStatus !== "fetching",
         failed: query.isError && query.fetchStatus !== "fetching",
         retry: () => void query.refetch(),
-        saving,
         create,
         setRole,
         remove,

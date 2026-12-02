@@ -2,7 +2,6 @@
     "copyError": "Impossible de copier. Sélectionnez la clé ci-dessus et copiez-la",
     "copyKey": "Copier la clé",
     "createError": "Impossible de créer la clé",
-    "deleteError": "Impossible de supprimer la clé",
     "revealDescription": "Affichée une seule fois. Elle ne pourra plus être récupérée après la fermeture de cette fenêtre.",
     "revealTitle": "Enregistrez votre clé API",
     "workspacePending": "Votre espace de travail est encore en cours de chargement. Réessayez dans un instant.",
@@ -13,5 +12,6 @@
     "revokeBody": "Révoquer <code>{{prefix}}</code> ? Les requêtes signées avec cette clé cessent de fonctionner immédiatement.",
     "revokeTitle": "Révoquer la clé API",
     "stillWorkBody": "Elles appartiennent maintenant au compte de service {{name}}. Les propriétaires et les admins le gèrent. Pour appeler l'API en votre nom, créez une clé personnelle.",
-    "stillWorkTitle": "Vos anciennes clés API fonctionnent toujours"
+    "stillWorkTitle": "Vos anciennes clés API fonctionnent toujours",
+    "revokeError": "Impossible de révoquer la clé"
 }
