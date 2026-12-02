@@ -177,6 +177,29 @@ def project_key(admin_api, *, project_id, user_id):
     )
 
 
+def service_key(manager: "Caller", *, role="admin", name="ci") -> "Caller":
+    """A service account of the manager's project with one key: a caller that acts as
+    the account. `user_id` is the account id (the request's actor id)."""
+
+    response = manager(
+        "POST",
+        "/service-accounts/",
+        json={"service_account": {"name": name, "role": role}},
+    )
+    assert response.status_code == 200, response.text
+    account_id = response.json()["service_account"]["id"]
+    response = manager("POST", f"/service-accounts/{account_id}/keys/")
+    assert response.status_code == 200, response.text
+    caller = Caller(
+        api_url=manager.api_url,
+        credentials="ApiKey " + response.json()["value"],
+        project_id=manager.project_id,
+        user_id=account_id,
+    )
+    caller.key_id = response.json()["api_key"]["id"]
+    return caller
+
+
 def bearer(api_url, *, email, password):
     response = requests.post(
         f"{api_url}/auth/signin",
@@ -230,10 +253,8 @@ def new_agent(
     `variant_id`, `revision_id`, `slug`, `access`.
 
     By default the API creates the agent's own drive with the agent's visibility and
-    sets it as home. A shared agent's home drive is then shared, and the home rule
-    refuses to make that agent private (409 `home_drive_not_allowed`). A test that
-    makes a shared agent private passes `home_drive=False`: the first revision states
-    `"drives": []` and `"home_drive": null`, so the API creates no drive."""
+    sets it as home. With `home_drive=False` the first revision states `"drives": []`
+    and `"home_drive": null`, so the API creates no drive."""
 
     slug = f"m3-{uuid4().hex[:12]}"
     parameters = mock_parameters(behavior, **behavior_kwargs)

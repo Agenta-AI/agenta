@@ -7,7 +7,7 @@ the implementation) holds.
 """
 
 from abc import ABC, abstractmethod
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 from uuid import UUID
 
 from oss.src.core.git.dtos import (
@@ -188,6 +188,18 @@ class WorkflowsDAOInterface(GitDAOInterface):
         `drives: null` does not count), in one indexed read."""
 
     @abstractmethod
+    async def fetch_drives_used_by(
+        self,
+        *,
+        project_id: UUID,
+        slugs: List[str],
+        read_scope: AgentReadScope,
+    ) -> Dict[str, List[UUID]]:
+        """The ids of the agents in `read_scope` that use each drive (by slug): a latest
+        revision lists it, or it is their own drive and they state no `drives`. A slug no
+        visible agent uses is absent."""
+
+    @abstractmethod
     async def fetch_agents_using_drives(
         self,
         *,
@@ -199,6 +211,17 @@ class WorkflowsDAOInterface(GitDAOInterface):
         """The names of the other agents in `read_scope` that use one of the drives
         (by slug): a latest revision lists it, or it is their own drive and they state
         no `drives`."""
+
+    @abstractmethod
+    async def has_other_agents_using_drives(
+        self,
+        *,
+        project_id: UUID,
+        artifact_id: UUID,
+        slugs: List[str],
+    ) -> bool:
+        """True when any other agent of the project uses one of the drives, also a
+        private agent of another owner. The use rule of `fetch_agents_using_drives`."""
 
     @abstractmethod
     async def query_artifacts(  # type: ignore[override]

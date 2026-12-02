@@ -155,19 +155,18 @@ def _probe_defaults(**overrides: str) -> str:
     return lines[-1]
 
 
-def test_a_deployment_that_sets_nothing_gets_the_llm_gateway_off_and_mcp_on():
-    # The release contract: an upgrade must not reroute anyone's model traffic, and the MCP
-    # gateway is the feature being shipped, so its switch is a kill switch rather than an
-    # opt-in.
-    assert _probe_defaults() == "llm=False mcp=True"
+def test_a_deployment_that_sets_nothing_gets_both_gateways_on():
+    # Both switches are kill switches rather than opt-ins: a deployment turns a gateway off
+    # by saying so.
+    assert _probe_defaults() == "llm=True mcp=True"
 
 
 def test_both_switches_are_settable_from_the_environment():
     assert (
         _probe_defaults(
-            **{LLM_FLAG: "true", MCP_FLAG: "false"},
+            **{LLM_FLAG: "false", MCP_FLAG: "false"},
         )
-        == "llm=True mcp=False"
+        == "llm=False mcp=False"
     )
 
 

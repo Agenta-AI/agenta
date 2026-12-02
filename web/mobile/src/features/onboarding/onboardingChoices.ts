@@ -78,6 +78,7 @@ const TEMPLATE_GLYPH: Record<string, string> = {
 export const templateGlyph = (template: AgentStarterTemplate) =>
     TEMPLATE_GLYPH[template.key] ?? CATEGORY_GLYPH[template.category] ?? "robot"
 
+/** The first three are also the builder's new-agent ideas (`builder.page` catalog): keep them in step. */
 export const FIRST_MESSAGE_STARTERS = [
     "Summarize my unread email from today",
     "Draft a weekly update for my team",

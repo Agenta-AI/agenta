@@ -49,6 +49,7 @@
     "tableSize": "{{rows}} × {{columns}}",
     "textEditor": "Texteditor",
     "textStyle": "Textstil",
+    "formatting": "Formatierung",
     "textType": "Text ({{type}})",
     "errorCount_one": "{{count}} Fehler",
     "errorCount_other": "{{count}} Fehler",

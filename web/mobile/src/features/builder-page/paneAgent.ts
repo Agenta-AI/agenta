@@ -14,14 +14,17 @@ export interface AgentRef {
     name: string
 }
 
-/** The builder tools whose result names the agent they created or saved. */
-const AGENT_RESULT_TOOLS = new Set(["create_agent", "edit_agent_config"])
+/** The builder tools whose result names the agent they created or saved. A `request_secret` for
+ * another agent names it once the secret card saved the secret on it. */
+const AGENT_RESULT_TOOLS = new Set(["create_agent", "edit_agent_config", "request_secret"])
 
 /** The result fields read here (builder-backend spec, task 9.3). */
 interface AgentToolResult {
     status?: unknown
     agent?: {id?: unknown; name?: unknown}
     revision?: {id?: unknown}
+    /** The version the secret card saved (`request_secret`). */
+    revision_id?: unknown
 }
 
 const parseResult = (output: unknown): AgentToolResult | null => {
@@ -29,7 +32,7 @@ const parseResult = (output: unknown): AgentToolResult | null => {
     return value && typeof value === "object" ? (value as AgentToolResult) : null
 }
 
-/** The agent of one settled `create_agent` or `edit_agent_config` call, or null. */
+/** The agent of one settled `create_agent`, `edit_agent_config` or `request_secret` call, or null. */
 const agentOfToolPart = (part: UIMessage["parts"][number]): AgentRef | null => {
     if (!isToolPart(part.type)) return null
     const tool = part as ToolUIPart
@@ -43,7 +46,7 @@ const agentOfToolPart = (part: UIMessage["parts"][number]): AgentRef | null => {
     return {id, name}
 }
 
-/** One settled `create_agent` or `edit_agent_config` call that names an agent. */
+/** One settled agent tool call that names an agent. */
 export interface AgentResult {
     toolCallId: string
     agent: AgentRef
@@ -55,7 +58,8 @@ export interface AgentResult {
     changedSections: MarkableSectionKey[]
 }
 
-/** Every settled `create_agent` and `edit_agent_config` call that names an agent, in order. */
+/** Every settled agent tool call that names an agent, in order. A secret saved on another agent
+ * reads as a save of that agent's Secrets. */
 export const agentResults = (messages: readonly UIMessage[]): AgentResult[] => {
     const results: AgentResult[] = []
     for (const message of messages) {
@@ -66,15 +70,19 @@ export const agentResults = (messages: readonly UIMessage[]): AgentResult[] => {
             const tool = part as ToolUIPart
             const result = parseResult(tool.output)
             const status = result?.status
-            const revisionId = result?.revision?.id
             const input = tool.input as {operations?: unknown} | undefined
+            const secret = status === "configured"
+            const revisionId = secret ? result?.revision_id : result?.revision?.id
             results.push({
                 toolCallId: tool.toolCallId,
                 agent,
-                saved: status === "committed" || status === "created",
+                saved: secret || status === "committed" || status === "created",
                 revisionId: typeof revisionId === "string" && revisionId ? revisionId : null,
-                changedSections:
-                    status === "committed" ? sectionsOfOperations(input?.operations) : [],
+                changedSections: secret
+                    ? ["secrets"]
+                    : status === "committed"
+                      ? sectionsOfOperations(input?.operations)
+                      : [],
             })
         }
     }

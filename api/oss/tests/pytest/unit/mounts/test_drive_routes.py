@@ -1,5 +1,5 @@
 """The drive routes: `POST /mounts/sign` (by slug), the legacy `POST /mounts/agents/sign`,
-`POST /mounts/` and the `POST /mounts/query` filter."""
+`POST /mounts/`, and `POST /mounts/query` with its filter, `access` and `used_by`."""
 
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
@@ -14,6 +14,7 @@ from sqlalchemy.dialects import postgresql
 from oss.src.apis.fastapi.mounts import router as router_module
 from oss.src.apis.fastapi.mounts.router import MountsRouter
 from oss.src.core.access.permissions.types import Permission
+from oss.src.core.mounts import listing as listing_module
 from oss.src.core.mounts.dtos import MountCreate, MountQuery
 from oss.src.core.mounts.service import MountsService
 from oss.src.core.sharing.dtos import AccessPolicy, MountVisibility, Visibility
@@ -59,12 +60,19 @@ class _Workflows:
 
     def __init__(self, *, states_drives=False):
         self.states_drives = states_drives
+        # slug -> agent ids `fetch_drives_used_by` answers, and the calls it got.
+        self.used_by = {}
+        self.used_by_calls = []
 
     async def has_revision_with_drives(self, *, project_id, artifact_id):
         return self.states_drives
 
     async def fetch_workflow(self, *, project_id, workflow_ref, include_archived=True):
         return SimpleNamespace(slug="quote", name="Quote")
+
+    async def fetch_drives_used_by(self, *, project_id, slugs, read_scope):
+        self.used_by_calls.append({"slugs": slugs, "read_scope": read_scope})
+        return {slug: self.used_by[slug] for slug in slugs if slug in self.used_by}
 
 
 def _private(owner) -> AccessPolicy:
@@ -129,7 +137,10 @@ class _Project:
             return await call_next(request)
 
         app.include_router(
-            MountsRouter(mounts_service=self.service).router, prefix="/mounts"
+            MountsRouter(
+                mounts_service=self.service, workflows_service=self.workflows
+            ).router,
+            prefix="/mounts",
         )
         return TestClient(app)
 
@@ -152,6 +163,9 @@ def project(monkeypatch):
     )
     monkeypatch.setattr(
         workflows_module, "get_sharing_service", lambda: project.sharing.service
+    )
+    monkeypatch.setattr(
+        listing_module, "get_sharing_service", lambda: project.sharing.service
     )
     with patch(
         "oss.src.apis.fastapi.mounts.router.check_action_access",
@@ -223,7 +237,9 @@ async def test_an_unknown_access_is_refused(project):
 async def test_the_route_is_not_captured_by_mount_id(project):
     paths = [
         route.path
-        for route in MountsRouter(mounts_service=project.service).router.routes
+        for route in MountsRouter(
+            mounts_service=project.service, workflows_service=project.workflows
+        ).router.routes
     ]
     assert paths.index("/sign") < paths.index("/{mount_id}")
     assert "/projects/sign" not in paths
@@ -326,6 +342,57 @@ async def test_create_writes_a_shared_row(project):
     assert project.dao.visibility[mount_id].owner_user_id is None
 
 
+async def test_create_without_a_slug_is_422(project):
+    response = project.client().post("/mounts/", json={"mount": {"name": "Notes"}})
+    assert response.status_code == 422
+    assert project.dao.mounts == {}
+
+
+async def test_query_answers_a_created_drive_as_shared(project):
+    project.client().post(
+        "/mounts/", json={"mount": {"slug": "notes", "name": "Notes"}}
+    )
+    response = project.client().post("/mounts/query", json={})
+    [mount] = response.json()["mounts"]
+    assert mount["access"] == {"visibility": "project"}
+    assert mount["used_by"] == []
+
+
+async def test_query_answers_a_private_agents_drive_with_its_owner(project):
+    owner = uuid4()
+    agent = project.agent(_private(owner))
+    await project.drive("quote-files", agent_id=str(agent))
+    response = project.client().post("/mounts/query", json={})
+    [mount] = response.json()["mounts"]
+    assert mount["access"] == {"visibility": "private", "owner_user_id": str(owner)}
+
+
+async def test_query_answers_the_agents_that_use_each_drive(project):
+    first, second = uuid4(), uuid4()
+    await project.drive("price-lists")
+    await project.drive("team-notes")
+    project.workflows.used_by = {"price-lists": [first, second]}
+    response = project.client().post("/mounts/query", json={})
+    used_by = {m["slug"]: m["used_by"] for m in response.json()["mounts"]}
+    assert used_by == {
+        "price-lists": [{"id": str(first)}, {"id": str(second)}],
+        "team-notes": [],
+    }
+    # One lookup over the kept drives, with the caller's agent read scope.
+    [call] = project.workflows.used_by_calls
+    assert sorted(call["slugs"]) == ["price-lists", "team-notes"]
+    assert call["read_scope"].owner_user_id is None
+
+
+async def test_fetch_by_id_has_no_access_or_used_by(project):
+    drive = await project.drive("price-lists")
+    project.workflows.used_by = {"price-lists": [uuid4()]}
+    response = project.client().get(f"/mounts/{drive.id}")
+    assert response.status_code == 200
+    assert "access" not in response.json()["mount"]
+    assert "used_by" not in response.json()["mount"]
+
+
 async def test_query_drops_drives_the_caller_may_not_open(project, monkeypatch):
     open_drive = await project.drive("open")
     hidden = await project.drive("hidden")
@@ -375,3 +442,20 @@ async def test_the_dao_filters_by_slugs():
     )
     assert "mounts.slug IN" in with_slugs
     assert "mounts.slug IN" not in without
+
+
+async def test_the_dao_lists_session_drives_only_for_a_session():
+    engine = _CapturingEngine()
+    dao = MountsDAO(engine=engine)
+    await dao.query_mounts(project_id=uuid4(), mount_query=MountQuery())
+    await dao.query_mounts(project_id=uuid4())
+    await dao.query_mounts(
+        project_id=uuid4(), mount_query=MountQuery(session_id="sess-1")
+    )
+    without, no_query, with_session = (
+        str(stmt.compile(dialect=postgresql.dialect())) for stmt in engine.statements
+    )
+    assert "mounts.session_id IS NULL" in without
+    assert "mounts.session_id IS NULL" in no_query
+    assert "mounts.session_id IS NULL" not in with_session
+    assert "mounts.session_id =" in with_session

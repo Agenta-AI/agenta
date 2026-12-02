@@ -13,6 +13,10 @@ const state = vi.hoisted(() => ({
     replace: vi.fn(),
     endOnboarding: vi.fn(),
     flow: null as Record<string, (...args: never[]) => unknown> | null,
+    createInput: null as null | {
+        onCreated?: (agent: {appId: string; revisionId: string}) => void
+    },
+    handedOff: true,
     billing: false,
     dismissOffer: vi.fn(),
     license: {
@@ -69,7 +73,10 @@ vi.mock("@/features/agents/useNewAgentAction", () => ({
     useNewAgentAction: () => ({
         creating: false,
         error: null,
-        createFromPrompt: () => Promise.resolve(true),
+        createFromPrompt: (input: typeof state.createInput) => {
+            state.createInput = input
+            return Promise.resolve(state.handedOff)
+        },
     }),
 }))
 vi.mock("@agenta/chat/hooks", () => ({
@@ -162,6 +169,8 @@ beforeEach(() => {
     state.billing = false
     state.dismissOffer.mockReset().mockResolvedValue(undefined)
     state.license = {isInstanceAdmin: true, data: {license: null}}
+    state.createInput = null
+    state.handedOff = true
     window.localStorage.clear()
 })
 
@@ -265,6 +274,54 @@ describe("the onboarding's PostHog events", () => {
             source: "composer",
             intentValue: "research",
         })
+    })
+
+    const typed = {
+        name: "",
+        firstMessage: "Summarize my unread email every morning",
+        templateKey: null,
+        icon: {icon: "a", color: "b"},
+        apps: [],
+    }
+
+    it("keeps onboarding when the hand-off to the builder fails", async () => {
+        state.handedOff = false
+        mount()
+        await act(() => flow().onCreate(typed))
+        expect(state.endOnboarding).not.toHaveBeenCalled()
+    })
+
+    it("hands a typed request off with no draft agent yet", async () => {
+        mount()
+        rendered = {...rendered!, entityId: null}
+        rerender()
+        expect(await act(() => flow().onCreate(typed))).toBe(true)
+    })
+
+    it("ends onboarding at the hand-off and reports a created agent only for a template", async () => {
+        mount()
+        await act(() => flow().onCreate(typed))
+        expect(state.capture).toHaveBeenCalledWith("onboarding_create_clicked", undefined)
+        expect(state.endOnboarding).toHaveBeenCalledWith("user-1")
+        // A typed request creates no agent; the event fires only when a template created one.
+        expect(state.capture).not.toHaveBeenCalledWith(
+            "onboarding_agent_created",
+            expect.anything(),
+        )
+        state.createInput?.onCreated?.({appId: "agent-1", revisionId: "rev-1"})
+        expect(state.capture).toHaveBeenCalledWith("onboarding_agent_created", {
+            revision_id: "rev-1",
+        })
+    })
+
+    it("stores the persona answer for this user in local storage", () => {
+        mount()
+        act(() => flow().onAnswer?.("persona", "Engineer (AI, SWE, ML)"))
+        act(() => flow().onAnswer?.("size", "Solo"))
+        expect(window.localStorage.getItem("agenta:onboarding:persona:user-1")).toBe(
+            "Engineer (AI, SWE, ML)",
+        )
+        expect(window.localStorage.length).toBe(1)
     })
 
     it("reports Skip for now as skipped", () => {

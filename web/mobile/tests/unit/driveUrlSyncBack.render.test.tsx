@@ -21,6 +21,11 @@ vi.mock("@agenta/entity-ui/drive", async () => {
     }
 })
 
+// The hook reads the project from the route for "Open in new tab".
+vi.mock("next/router", () => ({
+    useRouter: () => ({query: {workspace_id: "ws", project_id: "pr"}, basePath: ""}),
+}))
+
 const {driveQuickLookAtomFamily} = await import("@agenta/entity-ui/drive")
 // The source module: its test reset is not part of the package entry.
 const {resetSystemBackForTests, useSystemBack} =
