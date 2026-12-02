@@ -1204,6 +1204,24 @@ class TestCreateAgent:
             "agent"
         ]
         assert agent["llm"] == chosen
+        # The caller's Claude harness does not come along with another model.
+        template = new_agent_revision_data()["parameters"]["agent"]
+        assert agent["harness"] == template["harness"]
+
+    async def test_a_caller_the_read_scope_hides_gives_no_model(
+        self, service, hidden, create
+    ):
+        # A direct call names the caller; a hidden agent's configuration is not read.
+        hidden.add(CALLER)
+        service.fetch_workflow_revision.return_value = _caller_with_model()
+
+        result = await _call(handle_create_agent, service, **self._args())
+
+        assert result.ok, result.content
+        agent = create.await_args.kwargs["simple_workflow_create"].data.parameters[
+            "agent"
+        ]
+        assert agent == new_agent_revision_data()["parameters"]["agent"]
 
     async def test_other_arguments_make_another_agent(self, service, create):
         await _call(handle_create_agent, service, **self._args())

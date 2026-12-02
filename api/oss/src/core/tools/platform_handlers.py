@@ -1555,11 +1555,23 @@ async def _caller_agent_config(
     *,
     workflows_service: WorkflowsService,
     project_id: UUID,
+    read_scope: AgentReadScope,
     caller_id: UUID,
 ) -> Optional[Dict[str, Any]]:
     """The calling agent's ``parameters.agent``, from its latest revision: a new agent starts
     with its model and harness (``with_caller_model``). For the builder that is the project's
-    commit of its editable fields. None when the caller has no readable revision."""
+    commit of its editable fields. None when the caller has no readable revision, or when the
+    read scope hides it (a direct `/tools/call` names the caller, as `_attribution` says)."""
+    static = workflows_service.static_catalog
+    if not (static is not None and static.is_static_id(caller_id)) and not (
+        await _visible(
+            workflows_service=workflows_service,
+            project_id=project_id,
+            read_scope=read_scope,
+            workflow_id=caller_id,
+        )
+    ):
+        return None
     revision = await workflows_service.fetch_workflow_revision(
         project_id=project_id,
         workflow_ref=Reference(id=caller_id),
@@ -2072,6 +2084,7 @@ async def handle_create_agent(
                 caller_agent=await _caller_agent_config(
                     workflows_service=workflows_service,
                     project_id=project_id,
+                    read_scope=read_scope,
                     caller_id=caller_id,
                 ),
             )
@@ -2180,6 +2193,7 @@ async def handle_preview_agent_change(
     from oss.src.core.workflows.dtos import WorkflowRevisionCommit
     from oss.src.core.workflows.new_agent import (
         new_agent_revision_data,
+        operations_set_model,
         with_caller_model,
     )
     from oss.src.core.workflows.service import (
@@ -2208,10 +2222,15 @@ async def handle_preview_agent_change(
             if call_ref == CREATE_AGENT_CALL_REF:
                 # The base carries the caller's model as the save does, so the card shows
                 # only the call's own changes.
-                caller_agent = await _caller_agent_config(
-                    workflows_service=workflows_service,
-                    project_id=project_id,
-                    caller_id=_bound_caller(call),
+                caller_agent = (
+                    None
+                    if operations_set_model(operations)
+                    else await _caller_agent_config(
+                        workflows_service=workflows_service,
+                        project_id=project_id,
+                        read_scope=read_scope,
+                        caller_id=_bound_caller(call),
+                    )
                 )
                 base = with_caller_model(new_agent_revision_data(), caller_agent)
                 result, _, _ = SimpleWorkflowsService(

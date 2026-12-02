@@ -17,7 +17,7 @@ this takes the deployment's default provider, the one a run without a sandbox ki
 
 import re
 from copy import deepcopy
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from oss.src.resources.workflows.catalog import get_workflow_catalog_template
 from oss.src.utils.env import env
@@ -60,6 +60,21 @@ def new_agent_slug(name: str) -> str:
     slug = re.sub(r"[^a-z0-9_.\-\s]", "", name.lower().strip())
     slug = re.sub(r"-+", "-", re.sub(r"\s+", "-", slug)).strip("-.").lstrip("_")
     return slug or "agent"
+
+
+_MODEL_FIELDS = ("llm", "harness")
+
+
+def operations_set_model(operations: Optional[List[Any]]) -> bool:
+    """Whether ``operations`` write the new agent's model or harness (or the whole agent). The
+    creating agent's model then stays out: its harness may not reach the chosen model."""
+    for operation in operations or []:
+        target = operation.get("target") if isinstance(operation, dict) else None
+        if not isinstance(target, list) or target[:2] != ["parameters", "agent"]:
+            continue
+        if len(target) == 2 or target[2] in _MODEL_FIELDS:
+            return True
+    return False
 
 
 def with_caller_model(

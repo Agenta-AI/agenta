@@ -175,6 +175,7 @@ from oss.src.core.workflows.change_set import (
 from oss.src.core.workflows.new_agent import (
     new_agent_revision_data,
     new_agent_slug,
+    operations_set_model,
     with_caller_model,
 )
 from oss.src.core.workflows.read_config import (
@@ -6066,6 +6067,8 @@ class SimpleWorkflowsService:
         applies them. Returns the data, the derived message clauses and the engine's
         warnings. Writes nothing: `create_agent` saves it, and the approval preview of
         `create_agent` shows it."""
+        if operations_set_model(operations):
+            caller_agent = None
         data = with_caller_model(new_agent_revision_data(), caller_agent)
         if not operations:
             return data, None, []
