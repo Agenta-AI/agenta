@@ -81,6 +81,18 @@ describe("buildPiModelConfigPlan (applicable + complete)", () => {
     );
   });
 
+  it("strips one provider prefix, so a model id that starts with the family keeps it", () => {
+    // The SDK always prefixes a custom route's model with its family: `openai/gpt-oss-120b`
+    // on Groq arrives as `openai/openai/gpt-oss-120b`, and a bare id as `openai/<id>`.
+    for (const [wire, id] of [
+      ["openai/openai/gpt-oss-120b", "openai/gpt-oss-120b"],
+      ["openai/llama-3.3-70b", "llama-3.3-70b"],
+    ]) {
+      const plan = buildPiModelConfigPlan(completeRequest({ model: wire }), completeSecrets);
+      assert.deepEqual(plan?.models, [{ id }]);
+    }
+  });
+
   it("holds only the env var NAME — never the raw key value", () => {
     const plan = buildPiModelConfigPlan(completeRequest(), completeSecrets);
     assert.ok(plan);
