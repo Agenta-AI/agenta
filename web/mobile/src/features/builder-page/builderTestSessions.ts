@@ -8,11 +8,19 @@ import type {SessionStream} from "@agenta/entities/session"
 import {canonicalClientToolName} from "@agenta/shared/clientTools"
 import type {ToolUIPart, UIMessage} from "ai"
 
-/** One `start_session` call of the builder chat that has a result. */
+/**
+ * One `start_session` call of the builder chat: with a result, or still waiting for it
+ * (`pending`). A start writes its session row before it waits for the child's first update, so a
+ * waiting call can already match its session.
+ */
 export interface TestSessionCall {
     toolCallId: string
     /** The agent the call names: a slug or an id, as the builder wrote it. */
     agentRef: string | null
+    /** The call answered an error: its session, if one was made, never ran a turn. */
+    failed?: true
+    /** The call has no result yet: the start may still wait for the child (up to `wait_ms`). */
+    pending?: true
 }
 
 /** What the chat's messages say about its test sessions. */
@@ -76,7 +84,10 @@ export const testSessionFacts = (messages: readonly UIMessage[]): TestSessionFac
         for (const part of message.parts) {
             if (!isToolPart(part.type)) continue
             const tool = part as ToolUIPart
-            if (tool.state !== "output-available" || !tool.toolCallId) continue
+            const failed = tool.state === "output-error"
+            const pending = tool.state === "input-available"
+            if ((tool.state !== "output-available" && !failed && !pending) || !tool.toolCallId)
+                continue
             const name = canonicalClientToolName(partToolName(tool))
             if (CHILD_TURN_TOOLS.has(name))
                 for (const [sessionId, status] of reportedChildTurns(tool.output))
@@ -86,6 +97,8 @@ export const testSessionFacts = (messages: readonly UIMessage[]): TestSessionFac
             calls.push({
                 toolCallId: tool.toolCallId,
                 agentRef: typeof agent === "string" && agent.trim() ? agent.trim() : null,
+                ...(failed ? {failed: true as const} : {}),
+                ...(pending ? {pending: true as const} : {}),
             })
         }
     }
@@ -97,12 +110,15 @@ export const sameTestSessionFacts = (a: TestSessionFacts, b: TestSessionFacts): 
 
 /**
  * The card state: running while the session runs, else the last child update the chat holds.
- * A session that stopped before its update reached the chat still reads as running.
+ * A session that stopped before its update reached the chat still reads as running, unless its
+ * `start_session` call answered an error (`failed`): then no turn ran, and it reads as failed.
  */
 export const testSessionStatus = (
     session: SessionStream,
     update: ChildUpdateStatus | undefined,
-): TestSessionStatus => (session.flags?.is_running ? "running" : (update ?? "running"))
+    failed = false,
+): TestSessionStatus =>
+    session.flags?.is_running ? "running" : (update ?? (failed ? "failed" : "running"))
 
 /**
  * Each call matched to the session whose `calling_session.tool_call_id` is the call's id. A
@@ -125,7 +141,7 @@ export const matchTestSessions = (
         matched.set(call.toolCallId, {
             ...call,
             session,
-            status: testSessionStatus(session, facts.updates[session.session_id]),
+            status: testSessionStatus(session, facts.updates[session.session_id], call.failed),
         })
     }
     return matched

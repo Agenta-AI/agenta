@@ -487,19 +487,37 @@ export const BuilderPage = ({
                             className="hidden h-4 w-px shrink-0 bg-border-muted [[data-tab-strip]:has([data-fade-left=true],[data-fade-right=true])+&]:block"
                         />
                         {activeTab?.kind === "agent" ? (
-                            <Button
-                                variant="ghost"
-                                size="compact"
-                                data-testid="builder-follow-switch"
-                                aria-pressed={layout.following}
-                                className={cn("shrink-0", layout.following && "bg-accent")}
-                                onClick={() => setLayout({following: !layout.following})}
+                            <SimpleTooltip
+                                title={
+                                    layout.following
+                                        ? t("builder.page.followingBuilderTooltip")
+                                        : t("builder.page.followBuilderTooltip")
+                                }
                             >
-                                {layout.following ? <Eye aria-hidden /> : <EyeSlash aria-hidden />}
-                                {layout.following
-                                    ? t("builder.page.followingBuilder")
-                                    : t("builder.page.followBuilder")}
-                            </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="compact"
+                                    data-testid="builder-follow-switch"
+                                    aria-pressed={layout.following}
+                                    className={cn("shrink-0", layout.following && "bg-accent")}
+                                    onClick={(event) => {
+                                        setLayout({following: !layout.following})
+                                        // A pointer click lets go of focus, so the next key press
+                                        // does not draw the keyboard ring on it; Enter or Space
+                                        // (detail 0) keeps focus for keyboard use.
+                                        if (event.detail > 0) event.currentTarget.blur()
+                                    }}
+                                >
+                                    {layout.following ? (
+                                        <Eye aria-hidden />
+                                    ) : (
+                                        <EyeSlash aria-hidden />
+                                    )}
+                                    {layout.following
+                                        ? t("builder.page.followingBuilder")
+                                        : t("builder.page.followBuilder")}
+                                </Button>
+                            </SimpleTooltip>
                         ) : null}
                         {showsPaneSplitMenu(activeTab) ? (
                             <PaneSplitMenu

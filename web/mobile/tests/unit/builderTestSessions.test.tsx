@@ -127,6 +127,21 @@ describe("testSessionStatus", () => {
     it("still reads running when the session stopped before its update reached the chat", () => {
         expect(testSessionStatus(session("s-1", "call-1"), undefined)).toBe("running")
     })
+
+    it("reads failed for a session whose start answered an error, so it has a card", () => {
+        // The start made the session row, then could not confirm the first turn (for example
+        // the agent's model needs setup): the call is an error, the session never ran.
+        const facts = testSessionFacts([
+            assistant("m1", [{...startCall("call-1", "output-error"), output: undefined}]),
+        ])
+        expect(facts.calls).toEqual([
+            {toolCallId: "call-1", agentRef: "email-summary", failed: true},
+        ])
+        const matched = matchTestSessions(facts, [session("s-1", "call-1")])
+        expect(matched.get("call-1")?.status).toBe("failed")
+        // A child update still wins once one reached the chat.
+        expect(testSessionStatus(session("s-1", "call-1"), "completed", true)).toBe("completed")
+    })
 })
 
 describe("child turns reported in a session tool's result", () => {
@@ -226,6 +241,60 @@ describe("useBuilderTestSessions", () => {
         expect(result.current.claimNew("call-1")).toBe(false)
         expect(result.current.claimNew("call-2")).toBe(true)
         expect(result.current.claimNew("call-2")).toBe(false)
+    })
+
+    it("finds the session of a start that still waits, and shows it as running", async () => {
+        server.sessions = []
+        const asked = server.asked.length
+        const {result} = renderHook(
+            () => useBuilderTestSessions({projectId: "p1", chatId: "chat-5"}),
+            {wrapper},
+        )
+        act(() => result.current.onMessagesChanged([assistant("m0", [])]))
+        // The builder calls start_session; the call has no result while it waits for the child.
+        act(() =>
+            result.current.onMessagesChanged([
+                assistant("m0", []),
+                assistant("m1", [{...startCall("call-5", "input-available"), output: undefined}]),
+            ]),
+        )
+        // The first read finds no session: the start writes its row a moment later.
+        await waitFor(() => expect(server.asked.length).toBeGreaterThan(asked))
+        await act(async () => await new Promise((resolve) => setTimeout(resolve, 50)))
+        expect(result.current.byCallId.size).toBe(0)
+        // The waiting call keeps polling, and finds the row.
+        server.sessions = [session("s-5", "call-5")]
+        await waitFor(() => expect(result.current.byCallId.get("call-5")?.status).toBe("running"), {
+            timeout: 5_000,
+        })
+        expect(result.current.claimNew("call-5")).toBe(true)
+    })
+
+    it("reads the list again when a waiting start settles, so a failed start gets its card", async () => {
+        server.sessions = []
+        const asked = server.asked.length
+        const {result} = renderHook(
+            () => useBuilderTestSessions({projectId: "p1", chatId: "chat-6"}),
+            {wrapper},
+        )
+        act(() => result.current.onMessagesChanged([assistant("m0", [])]))
+        const pending = {...startCall("call-6", "input-available"), output: undefined}
+        act(() =>
+            result.current.onMessagesChanged([assistant("m0", []), assistant("m1", [pending])]),
+        )
+        // The read while the call waits finds no session yet.
+        await waitFor(() => expect(server.asked.length).toBeGreaterThan(asked))
+        const before = server.asked.length
+        // The start wrote its row, then answered an error before the next poll.
+        server.sessions = [session("s-6", "call-6")]
+        act(() =>
+            result.current.onMessagesChanged([
+                assistant("m0", []),
+                assistant("m1", [{...pending, state: "output-error"}]),
+            ]),
+        )
+        await waitFor(() => expect(result.current.byCallId.get("call-6")?.status).toBe("failed"))
+        expect(server.asked.length).toBeGreaterThan(before)
     })
 
     it("names the agent from the session's own references when the list does not hold it", async () => {

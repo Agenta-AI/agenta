@@ -20,6 +20,12 @@ import {
 /** A chat starts few test sessions; this is far more than one chat holds. */
 const TEST_SESSIONS_LIMIT = 50
 
+/**
+ * The read cadence while a `start_session` call waits for its result (up to a minute): its
+ * session row exists from the start, so the card and the pane show it while the builder waits.
+ */
+export const PENDING_START_POLL_MS = 2_000
+
 /** A matched test session with its agent, as the agent list names it. */
 export interface BuilderTestSession extends TestSession {
     /** Null when the agent list does not hold the agent the call names. */
@@ -65,11 +71,15 @@ export const useBuilderTestSessions = ({
     const current = held?.chatId === chatId ? held : null
     const callCount = current?.facts.calls.length ?? 0
     const updates = JSON.stringify(current?.facts.updates ?? {})
+    const pendingCount = current?.facts.calls.filter((call) => call.pending).length ?? 0
+    const waiting = pendingCount > 0
 
     const query = useQuery({
         // A new call or a new child update reads the list again at once, so the card never
         // shows an ended session as running from an older read.
-        queryKey: ["builder-test-sessions", projectId, chatId, callCount, updates],
+        // A waiting call that settles reads the list again too: its session may have come
+        // after the last read, and the poll stops once no call waits.
+        queryKey: ["builder-test-sessions", projectId, chatId, callCount, pendingCount, updates],
         queryFn: async ({signal}) => {
             const page = await querySessionsFlatPage({
                 projectId,
@@ -83,7 +93,8 @@ export const useBuilderTestSessions = ({
         enabled: callCount > 0,
         placeholderData: keepPreviousData,
         // A failed read keeps polling, so the cards come back when the server does.
-        refetchInterval: livenessRefetchInterval,
+        refetchInterval: (query) =>
+            waiting ? PENDING_START_POLL_MS : livenessRefetchInterval(query),
     })
 
     const agents = useAtomValue(agentWorkflowsListQueryStateAtom).data

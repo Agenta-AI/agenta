@@ -97,6 +97,8 @@
     "switchSession": "Cambiar de sesión",
     "followingBuilder": "Siguiendo al builder",
     "followBuilder": "Seguir al builder",
+    "followingBuilderTooltip": "El panel muestra lo que hace el builder. Haz clic para dejar de seguirlo.",
+    "followBuilderTooltip": "Haz clic para volver a seguir al builder.",
     "testRunning": "Sesión de prueba en curso",
     "testCompleted": "Sesión de prueba completada",
     "testFailed": "La sesión de prueba falló",

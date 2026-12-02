@@ -97,6 +97,8 @@
     "switchSession": "切换会话",
     "followingBuilder": "正在跟随构建器",
     "followBuilder": "跟随构建器",
+    "followingBuilderTooltip": "面板显示构建器正在做的事。点击停止跟随。",
+    "followBuilderTooltip": "点击重新跟随构建器。",
     "testRunning": "测试会话运行中",
     "testCompleted": "测试会话已完成",
     "testFailed": "测试会话失败",
