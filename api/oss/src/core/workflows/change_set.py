@@ -239,6 +239,7 @@ KEY_FIELDS: Dict[str, str] = {
     "mcps": "name",
     "files": "path",
     "tools": "__tool_name__",  # computed, see `item_key`
+    "drives": "slug",
 }
 
 _EMBED_KEY = "@ag.embed"
@@ -1514,7 +1515,7 @@ def _apply_operation(
             raise _Fail(
                 Reason.UNKEYED_COLLECTION,
                 f"'{list_name}' is not a keyed list (keyed lists: skills and mcps by "
-                f"name, files by path, tools by their type's key rule)",
+                f"name, files by path, drives by slug, tools by their type's key rule)",
             )
         collection = _walk(root, segments)
         if not isinstance(collection, list):
@@ -1566,7 +1567,7 @@ def _apply_operation(
 
 
 def _require_keyed_list(list_name: Any) -> None:
-    """Only the four keyed lists are addressed by name. Contract 4.1.
+    """Only the keyed lists are addressed by name. Contract 4.1.
 
     `add_item` has always said this precisely. Its two siblings went straight to the lookup,
     so selecting an entry of an unkeyed list reported that the list did not exist, or that
@@ -1577,7 +1578,7 @@ def _require_keyed_list(list_name: Any) -> None:
         raise _Fail(
             Reason.UNKEYED_COLLECTION,
             f"'{list_name}' is not a keyed list (keyed lists: skills and mcps by "
-            f"name, files by path, tools by their type's key rule)",
+            f"name, files by path, drives by slug, tools by their type's key rule)",
         )
 
 
@@ -1591,7 +1592,7 @@ def _warn_wholesale(
     # Only when every entry has a key. An entry without one (an `@ag.embed`) is out of
     # reach of the item operations, so replacing the whole list was the only way to write it.
     if (
-        name in ("tools", "skills", "mcps")
+        name in ("tools", "skills", "mcps", "drives")
         and isinstance(value, list)
         and all(item_key(name, entry) is not None for entry in value)
     ):

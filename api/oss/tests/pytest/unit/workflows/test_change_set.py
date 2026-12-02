@@ -2322,6 +2322,59 @@ class TestOtherAgentCommitScope:
         )
         assert result["parameters"]["agent"]["drives"] == drives[:1]
 
+    def test_drives_are_a_list_keyed_by_slug(self):
+        base = {"parameters": {"agent": {"drives": [{"slug": "agent-files"}]}}}
+        entry = AGENT + [{"list": "drives", "key": "playbooks"}]
+
+        added = apply(
+            ops(
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["drives"],
+                    "value": {"slug": "playbooks", "access": "read"},
+                }
+            ),
+            base,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert added["parameters"]["agent"]["drives"][1] == {
+            "slug": "playbooks",
+            "access": "read",
+        }
+
+        changed = apply(
+            ops(
+                {
+                    "operation": "set",
+                    "target": entry + ["access"],
+                    "value": "read-write",
+                }
+            ),
+            added,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert changed["parameters"]["agent"]["drives"][1]["access"] == "read-write"
+
+        removed = apply(
+            ops({"operation": "remove_item", "target": entry}),
+            changed,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert removed["parameters"]["agent"]["drives"] == [{"slug": "agent-files"}]
+
+        duplicate = failure(
+            ops(
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["drives"],
+                    "value": {"slug": "agent-files"},
+                }
+            ),
+            base,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert duplicate.reason == Reason.ITEM_ALREADY_EXISTS
+
     @pytest.mark.parametrize(
         "target",
         [

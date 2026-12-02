@@ -787,8 +787,10 @@ it before you write a tool, skill or model entry. Never set `harness.kind`, \
 
 A drive is a folder of files in the project. An agent's `drives` lists the drives it uses, \
 as `{"slug": ..., "access": "read"}` or `{"slug": ..., "access": "read-write"}`. The agent \
-sees each one as the folder `drives/<slug>/`. To attach, detach or change the access of a \
-drive, `set` the agent's whole new `drives` list with `edit_agent_config`.
+sees each one as the folder `drives/<slug>/`. Change them with `edit_agent_config`: attach a \
+drive with `add_item` on `drives`, detach it with `remove_item` on \
+`{"list": "drives", "key": "<slug>"}`, and change its access with `set` on that entry's \
+`access`.
 - The entry of the `home_drive` is the agent's own drive. Never remove it or change its access.
 - An agent uses at most 8 drives.
 - An agent that the project can see uses only drives that the project can see \

@@ -166,13 +166,14 @@ key-field mistake disappeared.
 
 ### 4.1 Keyed lists
 
-Only these four lists take a selector and item operations.
+Only these lists take a selector and item operations.
 
 | List | Key |
 |---|---|
 | `skills` | `name` |
 | `mcps` | `name` |
 | `files` | `path` |
+| `drives` | `slug` |
 | `tools` | the canonical tool name, section 4.2 |
 
 Any other list has no key. A selector on it gives `unkeyed_collection`.
@@ -925,7 +926,7 @@ committed.
 
 TARGET: an array of segments from the configuration root. A string segment names an
 object field. An object segment {"list": L, "key": K} names one entry of list L and
-stands in place of L's name. Keyed lists: skills, mcps, tools (by name), files (by path).
+stands in place of L's name. Keyed lists: skills, mcps, tools (by name), files (by path), drives (by slug).
 
     ["parameters","agent",{"list":"skills","key":"release-qa"},
      {"list":"files","key":"checklist.md"},"content"]
