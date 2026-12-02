@@ -1,7 +1,6 @@
 {
     "newChat": "新对话",
     "close": "关闭构建器",
-    "openInBuilder": "在构建器中打开",
     "expandFull": "扩展到整页",
     "exitFull": "退出整页",
     "chatHistory": "对话历史",
@@ -17,6 +16,7 @@
     "untitledChat": "未命名对话",
     "noChatsYet": "还没有关于这个 Agent 的对话。",
     "noChatMatches": "没有与搜索匹配的对话。",
+    "historyEmptyLine": "你在这里开始的对话会显示在此列表中。",
     "listFailed": "无法加载对话。",
     "tryAgain": "重试",
     "ageMinutes": "{{value}} 分钟",

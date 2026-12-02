@@ -1,7 +1,6 @@
 {
     "newChat": "New chat",
     "close": "Close the builder",
-    "openInBuilder": "Open in the builder",
     "expandFull": "Expand to full page",
     "exitFull": "Exit full page",
     "chatHistory": "Chat history",
@@ -17,6 +16,7 @@
     "untitledChat": "Untitled chat",
     "noChatsYet": "No chats about this agent yet.",
     "noChatMatches": "No chat matches your search.",
+    "historyEmptyLine": "Chats you start here show in this list.",
     "listFailed": "The chats could not be loaded.",
     "tryAgain": "Try again",
     "ageMinutes": "{{value}}m",

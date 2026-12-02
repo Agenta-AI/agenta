@@ -136,6 +136,7 @@ export const SkillListScreen = ({
     usePublishPickOptions(
         useMemo(() => rows.map((row) => ({id: row.id, name: row.title})), [rows]),
         query.isPending,
+        query.isError,
     )
     // The group headings are text, so the groups are cut again when the language changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps

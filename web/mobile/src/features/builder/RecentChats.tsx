@@ -1,5 +1,6 @@
 import {useT} from "@agenta/i18n"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
+import {Button} from "@agenta/ui/ui"
 
 import {cn} from "@/lib/utils"
 
@@ -26,7 +27,7 @@ export const RecentChats = ({
     onRetry: () => void
     onOpen: (sessionId: string) => void
     onViewAll: () => void
-    /** On a phone (M04): 44 px rows and a 44 px hit area on "View all". */
+    /** On a phone (M04): the rows sit 4 px in from the edge. */
     phone?: boolean
 }) => {
     const t = useT(builderPanelCatalog)
@@ -34,32 +35,21 @@ export const RecentChats = ({
     if (!failed && rows.length === 0) return null
     return (
         <div
-            // One-line rows are 4 px apart (ROW-04); the phone's 44 px rows keep their 1 px.
-            className={cn("flex flex-col", phone ? "gap-px" : "gap-1")}
+            // One-line rows are 4 px apart (ROW-04).
+            className="flex flex-col gap-1"
             data-testid="builder-recent-chats"
         >
             <div
                 className={cn(
-                    "flex items-center text-muted-foreground",
-                    // The 44 px hit area of "View all" reaches 14 px below the line: the gap
-                    // keeps it off the first row.
-                    phone ? "px-1 pb-3.5 text-label" : "px-2 pb-1 text-meta leading-5",
+                    "flex items-center pb-1 text-meta text-muted-foreground",
+                    phone ? "px-1" : "px-2",
                 )}
             >
                 <span className="flex-1">{t("builder.panel.recentChats")}</span>
                 {failed ? null : (
-                    <button
-                        type="button"
-                        onClick={onViewAll}
-                        className={cn(
-                            "cursor-pointer border-0 bg-transparent font-medium text-foreground underline underline-offset-2",
-                            phone
-                                ? "relative p-0 text-label after:absolute after:-inset-x-1 after:-inset-y-3.5 after:content-['']"
-                                : "-mr-1.5 rounded-md px-1.5 py-0.5 text-meta leading-5 hover:bg-accent",
-                        )}
-                    >
+                    <Button variant="link" size="xs" onClick={onViewAll} className="-mr-2">
                         {t("builder.panel.viewAll")}
-                    </button>
+                    </Button>
                 )}
             </div>
             {failed ? (

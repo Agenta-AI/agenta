@@ -99,6 +99,7 @@ export const ListTable = <Row,>({
     headerClassName,
     selection,
     flashKeys,
+    ref,
     className,
 }: ListTableProps<Row>) => {
     const t = useT(uiControlsCatalog)
@@ -206,8 +207,11 @@ export const ListTable = <Row,>({
         // wrapper (the headings align to it) and drops the scroller.
         // `relative` contains the absolute sr-only header cells, or they widen the whole window.
         <div
+            ref={ref}
             className={cn(
-                "relative -mx-3 px-3",
+                // `min-w-0`: in a flex row the table must not grow to its own minWidth, or
+                // `useListTableFits` would never see it narrower.
+                "relative -mx-3 min-w-0 px-3",
                 !stickyHeader && !isGrid && "overflow-x-auto",
                 className,
             )}
