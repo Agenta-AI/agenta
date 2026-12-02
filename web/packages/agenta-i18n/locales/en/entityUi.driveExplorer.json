@@ -13,6 +13,7 @@
     "someFilesFailed": "Some files couldn’t be loaded",
     "someFilesFailedRetry": "Some files couldn’t be loaded — open to retry",
     "copyLink": "Copy link",
+    "openInNewTab": "Open in new tab",
     "preparingDownload": "Preparing download…",
     "copied": "Copied",
     "couldNotCopy": "Couldn't copy",

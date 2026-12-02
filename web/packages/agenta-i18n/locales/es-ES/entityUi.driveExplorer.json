@@ -13,6 +13,7 @@
     "someFilesFailed": "No se han podido cargar algunos archivos",
     "someFilesFailedRetry": "No se han podido cargar algunos archivos; ábrelo para reintentarlo",
     "copyLink": "Copiar enlace",
+    "openInNewTab": "Abrir en una pestaña nueva",
     "preparingDownload": "Preparando la descarga…",
     "copied": "Copiado",
     "couldNotCopy": "No se ha podido copiar",

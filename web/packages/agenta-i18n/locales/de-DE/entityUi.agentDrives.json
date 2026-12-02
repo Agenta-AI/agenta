@@ -1,0 +1,21 @@
+{
+    "drives": "Laufwerke",
+    "attachTitle": "Laufwerk zuordnen",
+    "noDrives": "Keine Laufwerke zugeordnet.",
+    "home": "Home",
+    "readOnly": "Nur lesen",
+    "readOnlyNote": "Der Agent kann die Dateien öffnen.",
+    "readWrite": "Lesen und schreiben",
+    "readWriteNote": "Der Agent kann auch Dateien hinzufügen, ändern und löschen.",
+    "notAvailable": "Nicht verfügbar",
+    "limitReached": "Ein Agent kann bis zu 8 Laufwerke haben.",
+    "removeBody": "Das Laufwerk bleibt im Projekt.",
+    "drive": "Laufwerk",
+    "selectDrive": "Laufwerk auswählen",
+    "newDrive": "Neues Laufwerk",
+    "createNewDrive": "Neues Laufwerk erstellen",
+    "access": "Zugriff",
+    "attach": "Zuordnen",
+    "attachLeaveDescription": "Änderungen speichern, um dieses Laufwerk dem Agenten zuzuordnen, oder verwerfen?",
+    "removedState": "Dieses Laufwerk ist nicht mehr im Agenten."
+}

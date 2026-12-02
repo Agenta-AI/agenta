@@ -9,17 +9,17 @@ import {
     useSessionActions,
     type SessionActionTarget,
 } from "@agenta/sessions-ui"
-import {DotsIcon} from "@agenta/ui/icons"
 import {Button} from "@agenta/ui/ui"
+import {CaretDown} from "@phosphor-icons/react"
 import {useRouter} from "next/router"
 
 import {builderChatHref} from "../builder/builderChatHref"
 import {SessionRowMenu} from "../sessions/SessionRowMenu"
 
 // The session header's agent name: the kit small button text, medium weight.
-const titleClass = "min-w-0 flex-1 truncate text-btn-sm font-medium text-foreground"
+const titleClass = "min-w-0 flex-1 truncate text-label text-foreground"
 
-/** A saved builder chat's title and its "⋯" menu: the session row's actions (B03). */
+/** A saved builder chat's title as a menu trigger, like the session header's agent name (CONS-02). */
 export const BuilderChatTitle = ({
     title,
     session,
@@ -79,27 +79,32 @@ export const BuilderChatTitle = ({
                     className={`${titleClass} rounded-md border border-solid border-border bg-background px-1.5 py-0.5`}
                 />
             ) : (
-                <span className={titleClass}>{title}</span>
+                <SessionRowMenu
+                    entries={actions.menuItems(target)}
+                    // "Rename" mounts the input once the menu has closed (the menu's deferred select).
+                    onSelect={(key) =>
+                        key === "rename" ? rename.start : actions.onMenuClick(target)({key})
+                    }
+                    label={title}
+                    align="start"
+                    trigger={
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={actionsLabel}
+                            className="min-w-0 shrink gap-1.5 px-2 text-foreground"
+                        >
+                            <span className="truncate">{title}</span>
+                            <CaretDown
+                                aria-hidden
+                                className="ag-caret size-3.5 shrink-0 text-muted-foreground"
+                            />
+                        </Button>
+                    }
+                />
             )}
-            <SessionRowMenu
-                entries={actions.menuItems(target)}
-                // "Rename" mounts the input once the menu has closed (the menu's deferred select).
-                onSelect={(key) =>
-                    key === "rename" ? rename.start : actions.onMenuClick(target)({key})
-                }
-                label={title}
-                trigger={
-                    <Button
-                        variant="ghost"
-                        size="icon-compact"
-                        aria-label={actionsLabel}
-                        title={actionsLabel}
-                        className="shrink-0"
-                    >
-                        <DotsIcon aria-hidden />
-                    </Button>
-                }
-            />
+            {/* The title is as wide as its name; the header's buttons stay at the end. */}
+            {rename.renaming ? null : <div className="flex-1" />}
         </>
     )
 }

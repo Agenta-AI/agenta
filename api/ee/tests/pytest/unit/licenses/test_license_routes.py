@@ -146,8 +146,8 @@ async def test_a_user_who_is_not_the_instance_admin_gets_403(wired):
 
 
 @pytest.mark.asyncio
-async def test_an_api_key_of_the_instance_admin_gets_403(wired, monkeypatch):
-    access = _access(kind=RequestCredentialKind.API_KEY)
+async def test_a_run_credential_of_the_instance_admin_gets_403(wired, monkeypatch):
+    access = _access(kind=RequestCredentialKind.RUN_CREDENTIAL)
     monkeypatch.setattr(licenses_router, "get_request_access", lambda: access)
 
     with pytest.raises(HTTPException) as error:

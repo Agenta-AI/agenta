@@ -19,6 +19,7 @@ import {
     Cpu,
     FileText,
     GearSix,
+    HardDrive,
     Plugs,
     Plus,
     ShieldCheck,
@@ -44,6 +45,7 @@ const SECTION_ICON: Record<ApprovalChangeSection, Icon> = {
     mcps: Plugs,
     integrations: SquaresFour,
     tools: Wrench,
+    drives: HardDrive,
     permissions: ShieldCheck,
     settings: GearSix,
 }

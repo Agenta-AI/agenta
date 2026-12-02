@@ -11,7 +11,7 @@ import {
     type LiveQueryRevision,
     type RunListColumns,
 } from "@agenta/entities/evaluationRun"
-import {userByIdFamily} from "@agenta/entities/shared"
+import {actorNameFamily} from "@agenta/entities/shared"
 import {testsetMolecule} from "@agenta/entities/testset"
 import {appWorkflowsListQueryStateAtom} from "@agenta/entities/workflow"
 import {downloadCsv} from "@agenta/ui/list-table"
@@ -82,7 +82,7 @@ export const exportRuns = async ({
         const testset = refs.testsetId
             ? store.get(testsetMolecule.selectors.data(refs.testsetId))
             : null
-        const author = store.get(userByIdFamily(run.created_by_id))
+        const author = store.get(actorNameFamily(run.created_by_id))
         const stats = withMetrics
             ? buildRunStatsMap(
                   run,
@@ -102,8 +102,7 @@ export const exportRuns = async ({
                     ? (queryText(queryRevisions.find((rev) => rev.id === refs.queryRevisionId)) ??
                       refs.queryRevisionId)
                     : null,
-                createdBy:
-                    trimmed(author?.username) ?? trimmed(author?.name) ?? trimmed(author?.email),
+                createdBy: author,
             },
         })
     })

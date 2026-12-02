@@ -625,6 +625,8 @@ async def test_an_agent_starts_a_copy_of_itself_with_the_calling_turns_authority
     assert record.id == "s-calling" and record.agent_id == research.id
     assert record.turn_id == execution_id == start["calling_turn_id"]
     assert record.revision_id == research.latest
+    # The chat finds the session its call started by this id.
+    assert record.tool_call_id == "call-1"
     # The result is the marked form of the running child turn.
     lines = _lines(result.content)
     assert result.content.startswith("[Update from child session child-ag:start:")
@@ -728,7 +730,11 @@ async def test_a_draft_run_starts_its_own_agent_and_the_record_names_no_revision
     # turn ran no saved revision.
     assert start["revision_id"] == research.latest
     assert start["calling_session"] == SessionCallingSession(
-        id="s-calling", turn_id=execution_id, agent_id=research.id, revision_id=None
+        id="s-calling",
+        turn_id=execution_id,
+        agent_id=research.id,
+        revision_id=None,
+        tool_call_id="t",
     )
 
 
@@ -794,6 +800,7 @@ async def test_the_builder_starts_from_the_turn_row_the_runner_writes(world):
         turn_id=execution_id,
         agent_id=BUILDER_AGENT_ID,
         revision_id=builder_revision,
+        tool_call_id="t",
     )
 
 
@@ -2198,6 +2205,71 @@ async def test_a_start_that_cannot_be_confirmed_is_a_retryable_refusal(world):
     assert error["code"] == "dispatch_not_confirmed"
     assert error["retryable"] is True
     assert "list_sessions" in error["next_step"]
+
+
+@pytest.mark.asyncio
+async def test_a_start_whose_model_needs_setup_says_so_and_leaves_no_session(world):
+    """QA 2026-12-02: the agent service answered 422 needs-setup, the builder read
+    "could not confirm" and retried, and each try left an empty session."""
+    from oss.src.core.sessions.starts.types import (  # noqa: PLC0415
+        SessionStartRejected,
+    )
+
+    research = world.workflows.add("market-research")
+    caller, _ = world.calling(agent=research)
+    abandoned = []
+
+    async def abandon_claimed_session(*, project_id, session_id):
+        abandoned.append(session_id)
+        return True
+
+    world.store.abandon_claimed_session = abandon_claimed_session
+
+    async def rejected(**_):
+        raise SessionStartRejected(
+            session_id="child-1",
+            failure_code="agent_needs_setup",
+            failure_details={"missing": ["model"]},
+        )
+
+    world.starts.start_once = rejected
+    result = await _call(
+        world,
+        "start_session",
+        caller,
+        agent="market-research",
+        text="Go",
+        tool_call_id="t",
+    )
+    error = _error(result)
+    assert error["code"] == "agent_needs_setup"
+    assert error["retryable"] is False
+    assert "Set up the model" in error["next_step"]
+    assert abandoned == ["child-1"]
+
+
+@pytest.mark.asyncio
+async def test_another_rejected_start_stays_not_confirmed(world):
+    from oss.src.core.sessions.starts.types import (  # noqa: PLC0415
+        SessionStartRejected,
+    )
+
+    research = world.workflows.add("market-research")
+    caller, _ = world.calling(agent=research)
+
+    async def rejected(**_):
+        raise SessionStartRejected(session_id="child-1", failure_code="other")
+
+    world.starts.start_once = rejected
+    result = await _call(
+        world,
+        "start_session",
+        caller,
+        agent="market-research",
+        text="Go",
+        tool_call_id="t",
+    )
+    assert _error(result)["code"] == "dispatch_not_confirmed"
 
 
 @pytest.mark.asyncio

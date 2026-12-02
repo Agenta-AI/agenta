@@ -1,0 +1,21 @@
+{
+    "drives": "Drives",
+    "attachTitle": "Anexar um drive",
+    "noDrives": "Nenhum drive anexado.",
+    "home": "Início",
+    "readOnly": "Somente leitura",
+    "readOnlyNote": "O agente pode abrir os arquivos.",
+    "readWrite": "Leitura e escrita",
+    "readWriteNote": "O agente também pode adicionar, alterar e excluir arquivos.",
+    "notAvailable": "Indisponível",
+    "limitReached": "Um agente pode ter até 8 drives.",
+    "removeBody": "O drive permanece no projeto.",
+    "drive": "Drive",
+    "selectDrive": "Selecione um drive",
+    "newDrive": "Novo drive",
+    "createNewDrive": "Criar novo drive",
+    "access": "Acesso",
+    "attach": "Anexar",
+    "attachLeaveDescription": "Salvar suas alterações para anexar este drive ao agente ou descartá-las?",
+    "removedState": "Este drive não está mais no agente."
+}

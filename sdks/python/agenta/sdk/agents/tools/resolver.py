@@ -160,7 +160,8 @@ def _validate_declared_config_names(tool_configs: Sequence[ToolConfig]) -> None:
 # The playground build kit embeds these client tools for every agent. A revision saved before
 # a tool joined the kit may carry its own copy, embedded by hand, and the playground overlay
 # merges tools by embed slug or by name, so an inline copy or an id-based embed survives next to
-# the kit's entry. Two identical copies are one tool, not a name clash.
+# the kit's entry. An agent can also list its own form of one of them (the builder's
+# `request_secret` names the agent that gets the secret). Either way it is one tool.
 RESERVED_CLIENT_TOOL_NAMES = frozenset(
     {"request_connection", "request_input", "request_secret"}
 )
@@ -169,28 +170,26 @@ RESERVED_CLIENT_TOOL_NAMES = frozenset(
 def _drop_duplicate_reserved_client_tools(
     tool_configs: Sequence[ToolConfig],
 ) -> List[ToolConfig]:
-    """Keep the first of two identical reserved client tools; leave everything else alone.
+    """Keep the first copy of each reserved client tool; leave everything else alone.
 
-    Only an exact duplicate is dropped: same reserved name, same description, same input
-    schema. Two DIFFERENT tools that share a reserved name still reach the duplicate check and
-    are refused, because that is a real conflict the author must resolve.
+    The agent's own tools come before the overlays the playground appends (the build kit, the
+    secret setup), so the first copy is the agent's: its form of the tool wins over the kit's.
     """
     kept: List[ToolConfig] = []
-    seen: Dict[str, ClientToolConfig] = {}
+    seen: set[str] = set()
     for tool_config in tool_configs:
         if (
             isinstance(tool_config, ClientToolConfig)
             and tool_config.name in RESERVED_CLIENT_TOOL_NAMES
         ):
-            earlier = seen.get(tool_config.name)
-            if earlier is not None and earlier.model_dump() == tool_config.model_dump():
+            if tool_config.name in seen:
                 log.warning(
-                    "tool %r: a second identical copy of this platform tool was dropped "
-                    "(the build kit already provides it)",
+                    "tool %r: a second copy of this platform tool was dropped; the first "
+                    "copy is kept",
                     tool_config.name,
                 )
                 continue
-            seen.setdefault(tool_config.name, tool_config)
+            seen.add(tool_config.name)
         kept.append(tool_config)
     return kept
 

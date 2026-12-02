@@ -9,7 +9,7 @@ vi.mock("@agenta/sdk/resources", () => ({
     getLowPriorityMountsClient: vi.fn(),
 }))
 
-import {querySessions, querySessionsPage} from "../../src/session/api/api"
+import {querySessions, querySessionsFlatPage, querySessionsPage} from "../../src/session/api/api"
 
 const row = {
     id: "session-row-1",
@@ -85,6 +85,17 @@ describe("querySessionsPage", () => {
         const request = fernQuerySessions.mock.calls[0][0]
         expect(request.include_ended).toBeUndefined()
         expect(request.include_archived).toBeUndefined()
+    })
+
+    it("sends callingSessionIds as the calling session predicate", async () => {
+        await querySessionsFlatPage({projectId: "project-1", callingSessionIds: ["chat-1"]})
+
+        expect(fernQuerySessions.mock.calls[0][0].session).toEqual({
+            search: undefined,
+            liveness: undefined,
+            origins: undefined,
+            calling_session: {ids: ["chat-1"]},
+        })
     })
 
     it("adapts querySessions flat options without sending compatibility fields", async () => {

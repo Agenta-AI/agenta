@@ -1,6 +1,7 @@
 import {safeParseWithLogging} from "@agenta/entities/shared"
 import {getOrganizationsClient, getProjectsClient} from "@agenta/sdk/resources"
 import {isBillingEnabled} from "@agenta/shared/api"
+import {DRIVE_QUERY_PARAM, withQueryParam} from "@agenta/shared/utils"
 import {z} from "zod"
 
 import {refreshSessionOutcome} from "./auth"
@@ -47,6 +48,8 @@ export const projectSwitchUrl = (asPath: string, next: LastContext): string => {
     const url = new URL(match[3], "http://x")
     const section = url.pathname.split("/")[1] ?? ""
     const base = `/w/${encodeURIComponent(next.workspaceId)}/p/${encodeURIComponent(next.projectId)}`
+    // A drive is the old project's: the next project's drive list.
+    if (section === "drives") return `${base}/settings?tab=drives`
     if (section === "settings") {
         const tab = url.searchParams.get("tab")
         return tab ? `${base}/settings?tab=${encodeURIComponent(tab)}` : `${base}/settings`
@@ -114,6 +117,20 @@ export function forgetTemplateKey(): void {
 /** Settings -> LLM providers: where a key is added or a subscription signed in again. */
 export const llmProvidersUrl = ({workspaceId, projectId}: LastContext): string =>
     `/w/${encodeURIComponent(workspaceId)}/p/${encodeURIComponent(projectId)}/settings?tab=llms`
+
+/** Settings -> Drives: the project's drive list. */
+export const drivesUrl = ({workspaceId, projectId}: LastContext): string =>
+    `/w/${encodeURIComponent(workspaceId)}/p/${encodeURIComponent(projectId)}/settings?tab=drives`
+
+/** One drive's page; `drive` is the `?drive=` selection (a trailing slash marks a folder). */
+export const drivePageUrl = (
+    {workspaceId, projectId}: LastContext,
+    slug: string,
+    drive?: string,
+): string => {
+    const page = `/w/${encodeURIComponent(workspaceId)}/p/${encodeURIComponent(projectId)}/drives/${encodeURIComponent(slug)}`
+    return drive == null ? page : withQueryParam(`http://x${page}`, DRIVE_QUERY_PARAM, drive)
+}
 
 export const billingUrl = ({workspaceId, projectId}: LastContext): string =>
     `/w/${encodeURIComponent(workspaceId)}/p/${encodeURIComponent(projectId)}/settings?tab=billing`

@@ -2,6 +2,8 @@
     "newChat": "新しいチャット",
     "close": "ビルダーを閉じる",
     "openInBuilder": "ビルダーで開く",
+    "expandFull": "ページ全体に広げる",
+    "exitFull": "ページ全体表示を終了",
     "chatHistory": "チャット履歴",
     "back": "戻る",
     "chat": "チャット",
@@ -31,5 +33,7 @@
     "optimizeRequest": "{{agent}} を最適化して。最近のセッションからテストリクエストを 3 つ作って実行し、次により安いか速いモデルを試して、コストと回答を並べて見せて。",
     "explain": "仕組みを説明する",
     "explainLine": "指示、ツール、自動化を要約します",
-    "explainRequest": "{{agent}} が何をするか、どのツールと自動化を使うか、どこで間違える可能性があるかを説明して。"
+    "explainRequest": "{{agent}} が何をするか、どのツールと自動化を使うか、どこで間違える可能性があるかを説明して。",
+    "swapWithChat": "チャットと入れ替える",
+    "openBuilderInNewTab": "ビルダーを新しいタブで開く"
 }

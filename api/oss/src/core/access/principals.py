@@ -25,6 +25,7 @@ from uuid import UUID
 from pydantic import ValidationError
 
 from oss.src.core.access.dtos import (
+    RequestAccess,
     Decision,
     PrincipalKind,
     PrincipalRef,
@@ -158,7 +159,35 @@ def child_envelope(*, parent: RunEnvelope) -> RunEnvelope:
     )
 
 
-_PERSON_CREDENTIAL_KINDS = (
+def is_person_principal(principal: Optional[PrincipalRef]) -> bool:
+    """Whether a principal is a person: a human (a browser session, a personal key, or
+    a run a person started). A service account, a legacy key (`api_key`) and an
+    installation are not. The one test of "acts as a person" for the routes that
+    manage identity, organizations and channel setup."""
+
+    return principal is not None and principal.kind == PrincipalKind.HUMAN
+
+
+def is_person_request(access: Optional[RequestAccess]) -> bool:
+    """Whether the request is a person acting as themselves: a browser session of a
+    human, or a personal key (it acts fully as its user; owner decision, 2026-12-02).
+    A service key, a legacy key and every run credential, also one exchanged from a
+    personal key, are not. The one rule of organization actions: organization writes,
+    organization credentials and licenses."""
+
+    return (
+        access is not None
+        and access.credential_kind
+        in (RequestCredentialKind.BEARER_SESSION, RequestCredentialKind.API_KEY)
+        and access.envelope is None
+        and is_person_principal(access.principal)
+        and access.principal.id == access.acting_user_id
+    )
+
+
+# The request credentials whose answer may approve: a browser session and every API key
+# (personal or service). A service key is not a person, hence the name.
+_ANSWERING_CREDENTIAL_KINDS = (
     RequestCredentialKind.BEARER_SESSION,
     RequestCredentialKind.API_KEY,
 )
@@ -187,7 +216,7 @@ def approval_from_request(
         user_id=user_id,
         external_key=external_key,
         is_run_credential=(
-            not is_channel_answer and credential_kind not in _PERSON_CREDENTIAL_KINDS
+            not is_channel_answer and credential_kind not in _ANSWERING_CREDENTIAL_KINDS
         ),
     )
 

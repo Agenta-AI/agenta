@@ -90,6 +90,7 @@ from oss.src.dbs.postgres.git.dao import GitDAO
 from oss.src.dbs.postgres.workflows.dao import WorkflowsDAO
 from oss.src.dbs.postgres.evaluations.dao import EvaluationsDAO
 from oss.src.dbs.postgres.folders.dao import FoldersDAO
+from oss.src.dbs.postgres.service_accounts.dao import ServiceAccountsDAO
 
 # Services
 from oss.src.core.secrets.services import VaultService
@@ -108,6 +109,7 @@ from oss.src.core.queries.service import SimpleQueriesService
 from oss.src.core.applications.service import ApplicationsService
 from oss.src.core.applications.service import SimpleApplicationsService
 from oss.src.core.folders.service import FoldersService
+from oss.src.core.service_accounts.service import ServiceAccountsService
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.workflows.service import SimpleWorkflowsService
 from oss.src.core.workflows.static_catalog import StaticWorkflowCatalog
@@ -139,6 +141,7 @@ from oss.src.apis.fastapi.queries.router import SimpleQueriesRouter
 from oss.src.apis.fastapi.applications.router import ApplicationsRouter
 from oss.src.apis.fastapi.applications.router import SimpleApplicationsRouter
 from oss.src.apis.fastapi.folders.router import FoldersRouter
+from oss.src.apis.fastapi.service_accounts.router import ServiceAccountsRouter
 from oss.src.apis.fastapi.workflows.router import WorkflowsRouter
 from oss.src.apis.fastapi.agent_templates.router import AgentTemplatesRouter
 from oss.src.apis.fastapi.skills.router import SkillsRouter
@@ -518,7 +521,11 @@ _OPENAPI_TAGS = [
     # --
     {
         "name": "Keys",
-        "description": "Create and revoke API keys used to authenticate programmatic requests.",
+        "description": "Create and revoke your personal API keys. A personal key acts as you.",
+    },
+    {
+        "name": "Service Accounts",
+        "description": "Service accounts of a project and their API keys. A service key acts as its service account, with the account's role.",
     },
     # --
     {
@@ -1266,6 +1273,13 @@ folders = FoldersRouter(
     folders_service=folders_service,
 )
 
+service_accounts = ServiceAccountsRouter(
+    service_accounts_service=ServiceAccountsService(
+        service_accounts_dao=ServiceAccountsDAO(engine=_transactions_engine),
+        access_service=get_access_service(),
+    ),
+)
+
 workflows = WorkflowsRouter(
     workflows_service=workflows_service,
     environments_service=environments_service,
@@ -1689,6 +1703,7 @@ invocations = InvocationsRouter(
 
 mounts = MountsRouter(
     mounts_service=mounts_service,
+    workflows_service=workflows_service,
 )
 
 # AI SERVICES ------------------------------------------------------------------
@@ -2035,6 +2050,12 @@ app.include_router(
     router=folders.router,
     prefix="/folders",
     tags=["Folders"],
+)
+
+app.include_router(
+    router=service_accounts.router,
+    prefix="/service-accounts",
+    tags=["Service Accounts"],
 )
 
 app.include_router(
