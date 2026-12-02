@@ -247,15 +247,31 @@ const buildStep = (
     return withHint({...base, required: false}, "unsupported")
 }
 
-/** The payload's questions, in the order the agent wrote them; never reordered (required first, say). */
+/**
+ * The payload's questions: the required ones in the order of `required`, then the optional ones,
+ * then optional multiline free text ("Anything to change?") last.
+ *
+ * The property order alone cannot be trusted: on the way from the harness to the API the
+ * `properties` object can arrive with its keys sorted alphabetically, and when the agent sent no
+ * `x-ag-order` the API builds one from that order. The `required` list is an array, so it keeps
+ * the order the agent wrote. Inside the optional groups `x-ag-order` decides, so an
+ * `x-ag-order` the agent sent itself is followed there.
+ */
 export function buildElicitationSteps(payload: ElicitationRequestPayload): ElicitationForm {
     const {properties} = payload.requestedSchema
     const required = new Set(payload.requestedSchema.required ?? [])
+    const order = payload.requestedSchema["x-ag-order"] ?? Object.keys(properties)
+    const isFreeText = (name: string) =>
+        normalizeStringFormat(properties[name].format) === "multiline"
+    const optional = order.filter((name) => !required.has(name))
+    const names = [
+        ...required,
+        ...optional.filter((name) => !isFreeText(name)),
+        ...optional.filter(isFreeText),
+    ]
     return {
         message: payload.message,
-        steps: (payload.requestedSchema["x-ag-order"] ?? Object.keys(properties)).map((name) =>
-            buildStep(name, properties[name], required.has(name)),
-        ),
+        steps: names.map((name) => buildStep(name, properties[name], required.has(name))),
         groupHint: payload.requestedSchema["x-ag-stepper"] === true,
     }
 }

@@ -412,6 +412,32 @@ def test_a_key_pair_never_takes_the_host_session_token(
     assert kwargs["aws_session_token"] == expected_token
 
 
+@pytest.mark.asyncio
+async def test_hosted_mode_runs_a_bedrock_call_with_only_a_bedrock_api_key(
+    monkeypatch, fake_litellm
+):
+    """A Bedrock connection stores its API key as `aws_bearer_token_bedrock`; litellm reads
+    it only as `api_key`."""
+    monkeypatch.setenv("AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED", "false")
+    _settings_by_task(
+        monkeypatch,
+        {
+            "model-a": {
+                "model": "bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0",
+                "aws_bearer_token_bedrock": "bedrock-api-key",
+                "aws_region_name": "us-east-1",
+            }
+        },
+    )
+
+    await _run("a", "model-a")
+
+    kwargs = fake_litellm.calls["a"]["kwargs"]
+    assert kwargs["api_key"] == "bedrock-api-key"
+    assert "aws_bearer_token_bedrock" not in kwargs
+    assert kwargs["aws_region_name"] == "us-east-1"
+
+
 def test_a_keyless_call_keeps_the_host_session_token(monkeypatch):
     monkeypatch.setenv("AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED", "true")
 

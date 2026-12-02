@@ -202,17 +202,20 @@ def test_policy_exceptions():
     assert ceiling.requested == 8192
 
 
-def test_secret_resolver_interface_is_abstract_with_four_methods():
+def test_secret_resolver_interface_is_abstract_with_five_methods():
     # `provider_connection_by_slug` joined the two originals when a standard connection
     # became addressable by its own slug (OR53): the slug names a stored secret, so only
     # the resolver can say which connection it is and which provider family it speaks.
     # `has_connection` lets the retired starter-credits alias confirm the vault row is gone.
+    # `unnamed_connection` chooses the row for an agent that names none, as the direct
+    # route does.
     assert SecretsResolverInterface.__abstractmethods__ == frozenset(
         {
             "resolve",
             "available_provider_keys",
             "provider_connection_by_slug",
             "has_connection",
+            "unnamed_connection",
         }
     )
     with pytest.raises(TypeError):
