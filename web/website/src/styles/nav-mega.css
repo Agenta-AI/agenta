@@ -760,3 +760,12 @@ a.ag-mega__head:focus-visible svg {
     display: none;
   }
 }
+
+/* Product menu: six groups in three columns, preview on the right. */
+.ag-mega--product {
+  width: 1040px;
+  grid-template-columns: minmax(0, 1fr) 260px;
+}
+.ag-mega--product .ag-mega__cols {
+  gap: 24px 28px;
+}
