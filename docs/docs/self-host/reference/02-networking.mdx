@@ -288,7 +288,8 @@ A model can think for minutes before it sends the next part of its answer. The A
 **Docker Compose.** The bundled Traefik sets no response timeout. The bundled nginx (`--profile with-nginx`) sets 1820 seconds on the gateway paths. If you keep your own copy of `nginx.conf`, check it:
 
 ```bash
-grep -A16 'location ~ ^/api/gateways/' hosting/docker-compose/oss/nginx/nginx.conf | grep proxy_read_timeout
+awk 'index($0, "location ~ ^/api/gateways/") {f=1} f && /proxy_read_timeout/ {print; exit}' \
+  hosting/docker-compose/oss/nginx/nginx.conf
 ```
 
 The answer is `proxy_read_timeout 1820s;`.
