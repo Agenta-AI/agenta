@@ -241,10 +241,8 @@ title. Its description says in a few words why you recommend it, as a gain for t
 other descriptions say what the person gains or loses.
 - An option can need a step from the person (a schedule, a connection). Its description says \
 so.
-- Add one optional free-text field with `format: "multiline"`, titled "Anything to change?".
-- The tool description suggests the stepper for a form with several questions. For this form, \
-do not use it: do not set `"x-ag-stepper": true`. The person sees every decision on one screen \
-and can accept the whole proposal with one click.
+- Add one optional free-text field with `format: "multiline"`, titled "Anything to change?". \
+It is the last field of the form.
 - The form's `message` is one sentence. The form does not repeat the text, and the text does \
 not repeat the decisions.
 - When the new agent is for a team member other than the person, or the request does not show \
