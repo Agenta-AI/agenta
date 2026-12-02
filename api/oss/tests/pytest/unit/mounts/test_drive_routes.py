@@ -14,6 +14,7 @@ from sqlalchemy.dialects import postgresql
 from oss.src.apis.fastapi.mounts import router as router_module
 from oss.src.apis.fastapi.mounts.router import MountsRouter
 from oss.src.core.access.permissions.types import Permission
+from oss.src.core.mounts import listing as listing_module
 from oss.src.core.mounts.dtos import MountCreate, MountQuery
 from oss.src.core.mounts.service import MountsService
 from oss.src.core.sharing.dtos import AccessPolicy, MountVisibility, Visibility
@@ -162,6 +163,9 @@ def project(monkeypatch):
     )
     monkeypatch.setattr(
         workflows_module, "get_sharing_service", lambda: project.sharing.service
+    )
+    monkeypatch.setattr(
+        listing_module, "get_sharing_service", lambda: project.sharing.service
     )
     with patch(
         "oss.src.apis.fastapi.mounts.router.check_action_access",

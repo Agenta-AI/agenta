@@ -51,6 +51,9 @@ BUILDER_AGENT_TOOLS: dict[str, str] = {
     "cancel_session": "allow",
     "list_agent_drives": "allow",
     "read_drive": "allow",
+    "list_drives": "allow",
+    "create_drive": "ask",
+    "write_drive": "ask",
     # The builder's writes on the agents it builds. Each shows the person a card, like a
     # save; the next steps only show rows under the report.
     "write_agent_file": "ask",
@@ -813,13 +816,29 @@ continue that session instead of starting a new one.
 calls and tool calls of one turn: `read_session_spans`.
 - The files an agent keeps in its drives: `list_agent_drives`, then `read_drive`. Write a file \
 into the drive created with the agent: `write_agent_file`.
+- The drives of the project: `list_drives`. Create one: `create_drive`. Write or delete a file \
+in one: `write_drive`.
 - Show the person the next steps when an agent is ready: `suggest_next_steps`, last.
 
 `references/config-fields.md` gives the shape of every field of an agent's configuration. Read \
 it before you write a tool, skill or model entry. Never set `harness.kind`, \
 `harness.permissions`, `runner.permissions`, `sandbox.kind`, `sandbox.permissions`, \
-`sandbox.credentials`, `drives`, `home_drive` or `has_session_drive`, alone or inside a whole \
+`sandbox.credentials`, `home_drive` or `has_session_drive`, alone or inside a whole \
 `harness`, `runner` or `sandbox` object: the platform owns them.
+
+## Drives
+
+A drive is a folder of files in the project. An agent's `drives` lists the drives it uses, \
+as `{"slug": ..., "access": "read"}` or `{"slug": ..., "access": "read-write"}`. The agent \
+sees each one as the folder `drives/<slug>/`. Change them with `edit_agent_config`: attach a \
+drive with `add_item` on `drives`, detach it with `remove_item` on \
+`{"list": "drives", "key": "<slug>"}`, and change its access with `set` on that entry's \
+`access`.
+- The entry of the `home_drive` is the agent's own drive. Never remove it or change its access.
+- An agent uses at most 8 drives.
+- An agent that the project can see uses only drives that the project can see \
+(`visibility: project` in `list_drives`).
+- A drive is archived in Settings, by a person.
 
 `references/playbooks.md` lists the tricky parts of common kinds of job and good defaults. \
 Read the section for the kind of job before you propose a scope.

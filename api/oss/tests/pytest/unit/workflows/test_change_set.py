@@ -16,6 +16,7 @@ import pytest
 
 from oss.src.core.workflows.change_set import (
     AGENT_COMMIT_SCOPE,
+    OTHER_AGENT_COMMIT_SCOPE,
     ChangeSetError,
     PARAMETERS_ONLY,
     Reason,
@@ -2296,6 +2297,154 @@ class TestAgentCommitScope:
         )
         assert error.reason == Reason.OUT_OF_SCOPE
         assert error.retryable is False
+
+
+class TestTheSelfCommitScopeRefusesDriveSelectors:
+    """`drives` is keyed, so an entry is reached through a selector. The self-commit scope
+    refuses `drives`, and a selector in its place is the same list."""
+
+    @pytest.mark.parametrize(
+        "operation",
+        [
+            {
+                "operation": "remove_item",
+                "target": AGENT + [{"list": "drives", "key": "playbooks"}],
+            },
+            {
+                "operation": "set",
+                "target": AGENT + [{"list": "drives", "key": "playbooks"}, "access"],
+                "value": "read-write",
+            },
+            {
+                "operation": "add_item",
+                "target": AGENT + ["drives"],
+                "value": {"slug": "other"},
+            },
+        ],
+    )
+    def test_a_drive_selector_is_refused(self, operation):
+        base = {
+            "parameters": {
+                "agent": {
+                    "drives": [
+                        {"slug": "own"},
+                        {"slug": "playbooks", "access": "read"},
+                    ],
+                    "home_drive": "own",
+                }
+            }
+        }
+        error = failure(ops(operation), base, scope_policy=AGENT_COMMIT_SCOPE)
+        assert error.reason == Reason.OUT_OF_SCOPE
+
+
+class TestOtherAgentCommitScope:
+    """The builder's edit of another agent may write `drives`; nothing else widens."""
+
+    def test_the_builder_may_attach_detach_and_change_drives(self):
+        drives = [
+            {"slug": "agent-files", "access": "read-write"},
+            {"slug": "playbooks", "access": "read"},
+        ]
+        result = apply(
+            ops({"operation": "set", "target": AGENT + ["drives"], "value": drives}),
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert result["parameters"]["agent"]["drives"] == drives
+
+        result = apply(
+            ops(
+                {"operation": "set", "target": AGENT + ["drives"], "value": drives[:1]}
+            ),
+            {"parameters": {"agent": {"drives": drives}}},
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert result["parameters"]["agent"]["drives"] == drives[:1]
+
+    def test_drives_are_a_list_keyed_by_slug(self):
+        base = {"parameters": {"agent": {"drives": [{"slug": "agent-files"}]}}}
+        entry = AGENT + [{"list": "drives", "key": "playbooks"}]
+
+        added = apply(
+            ops(
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["drives"],
+                    "value": {"slug": "playbooks", "access": "read"},
+                }
+            ),
+            base,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert added["parameters"]["agent"]["drives"][1] == {
+            "slug": "playbooks",
+            "access": "read",
+        }
+
+        changed = apply(
+            ops(
+                {
+                    "operation": "set",
+                    "target": entry + ["access"],
+                    "value": "read-write",
+                }
+            ),
+            added,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert changed["parameters"]["agent"]["drives"][1]["access"] == "read-write"
+
+        removed = apply(
+            ops({"operation": "remove_item", "target": entry}),
+            changed,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert removed["parameters"]["agent"]["drives"] == [{"slug": "agent-files"}]
+
+        duplicate = failure(
+            ops(
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["drives"],
+                    "value": {"slug": "agent-files"},
+                }
+            ),
+            base,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert duplicate.reason == Reason.ITEM_ALREADY_EXISTS
+
+    @pytest.mark.parametrize(
+        "target",
+        [
+            ["uri"],
+            ["parameters", "agent", "harness", "kind"],
+            ["parameters", "agent", "sandbox", "credentials"],
+            ["parameters", "agent", "home_drive"],
+            ["parameters", "agent", "has_session_drive"],
+        ],
+    )
+    def test_the_other_platform_owned_targets_stay_refused(self, target):
+        error = failure(
+            ops({"operation": "set", "target": target, "value": "x"}),
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert error.reason == Reason.OUT_OF_SCOPE
+
+    def test_a_whole_agent_object_cannot_change_the_home_drive(self):
+        base = {"parameters": {"agent": {"drives": [], "home_drive": "a-files"}}}
+        error = failure(
+            ops(
+                {
+                    "operation": "set",
+                    "target": AGENT,
+                    "value": {"drives": [], "home_drive": "other"},
+                }
+            ),
+            base,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert error.reason == Reason.OUT_OF_SCOPE
 
 
 class TestMalformedEntriesAndBounds:
