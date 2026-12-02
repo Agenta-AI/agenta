@@ -364,11 +364,11 @@ def test_create_refused_by_a_limit_leaves_no_row(world):
     assert world["dao"].records == {}
 
 
-def test_kind_family_bedrock_refusals_answer_422(world):
+def test_kind_family_sagemaker_refusals_answer_422(world):
     client, _ = world["client"]()
     for body in (
         org_secret_payload(family="composio"),
-        org_secret_payload(kind="custom_provider", family="bedrock"),
+        org_secret_payload(kind="custom_provider", family="sagemaker"),
         org_secret_payload(key="m5key12"),
         org_secret_payload(key="  m5key12  "),
     ):

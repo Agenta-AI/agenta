@@ -679,21 +679,14 @@
     "gatewayEgress": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The two transport escape hatches around the gateways. They govern opposite directions and land in different containers, which is why they are separate keys.",
+      "description": "The transport escape hatch on the gateways' outbound boundary.",
       "properties": {
         "insecureAllowed": {
           "type": [
             "boolean",
             "string"
           ],
-          "description": "AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED \u2014 whether the gateway's outbound guard (egress OUT of Agenta, to an MCP server or a model provider) enforces its range and https checks. Chart default true, matching the compose self-host template, where an MCP server on a private network is the normal case. Distinct from agenta.insecureEgressAllowed, which governs webhooks and OIDC probes. Rendered into the API, services, workers, cron and alembic containers."
-        },
-        "insecureHttpAllowed": {
-          "type": [
-            "boolean",
-            "string"
-          ],
-          "description": "AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED \u2014 whether a gateway credential may cross a plain-http hop INTO Agenta from a routable host (https, and plain http to loopback, are always allowed). Chart default true, matching the compose self-host template: a deployment reached at an IP or a LAN name otherwise fails every gateway-routed run with `gateway_insecure_endpoint`. Read by the agenta SDK and the runner, so it is rendered into the services and runner containers only, never the API."
+          "description": "AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED \u2014 whether the gateway's outbound guard (egress OUT of Agenta, to an MCP server or a model provider) enforces its range and https checks. Unset in the chart, so the application's own default (false) applies. True lets any user who can create a custom provider or an MCP connection make the API call private addresses; set it only when those users are trusted. The oss and ee example values files set it to true for a single-team install. Distinct from agenta.insecureEgressAllowed, which governs webhooks and OIDC probes. Rendered into the API, services, workers, cron and alembic containers."
         }
       }
     },

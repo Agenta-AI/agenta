@@ -22,9 +22,10 @@ The provider lists are the REAL harness facts, derived from
   the ``openai`` family only — the runner's ``models.json`` builder speaks openai-completions.
   The published ``custom`` capability lets the UI surface the connection; server-side pair
   validation (:func:`harness_allows_pair`) is authoritative because the flat ``providers`` and
-  ``deployments`` lists cannot express the openai-only cross-product on their own. Pi's cloud
-  deployments (azure/bedrock/vertex) are *declared* but Pi *consumption* of them stages with the
-  model-config sibling, so v1 fails loud for those.
+  ``deployments`` lists cannot express the openai-only cross-product on their own. Pi also
+  consumes ``bedrock`` for Claude models, only through the LLM gateway: the gateway resolves
+  them to ``anthropic`` and relays Pi's Anthropic Messages calls to Bedrock. Azure and Vertex
+  are not consumed by Pi.
 - **Claude** reaches anthropic only, direct, via a custom gateway, or through Anthropic on
   Bedrock/Vertex. The runner passes the selected model id through to Claude Code and lets the
   configured backend fail loudly if it rejects it.
@@ -353,9 +354,9 @@ class HarnessConnectionCapabilities(BaseModel):
     """The connection-relevant capabilities of one harness (the ``/inspect`` ``meta`` shape).
 
     - ``providers``: the provider families the harness can reach (a literal list; never ``"*"``).
-    - ``deployments``: the deployment surfaces it can *consume* in v1 (``direct`` and ``custom``
-      for Pi, where ``custom`` is the OpenAI-compatible surface; Claude additionally consumes the
-      Anthropic custom gateway, Bedrock, and Vertex deployments). The list is per-axis only;
+    - ``deployments``: the deployment surfaces it can *consume* in v1 (``direct``, ``custom`` and
+      ``bedrock`` for Pi, where ``custom`` is the OpenAI-compatible surface; Claude additionally
+      consumes the Anthropic custom gateway and Vertex deployments). The list is per-axis only;
       cross-product pairing (which provider a ``custom`` deployment accepts) lives in
       :func:`harness_allows_pair`.
     - ``connection_modes``: which :class:`Connection` ``mode`` values it supports
@@ -403,7 +404,7 @@ HARNESS_CONNECTION_CAPABILITIES: Dict[str, HarnessConnectionCapabilities] = {
         # openai-only pairing is enforced server-side by ``harness_allows_pair``, not by this
         # flat list (which cannot express the cross-product on its own).
         providers=list(PI_VAULT_PROVIDERS) + list(PI_SUBSCRIPTION_PROVIDERS),
-        deployments=["direct", "custom"],
+        deployments=["direct", "custom", "bedrock"],
         connection_modes=list(_ALL_MODES),
         model_selection="provider/id",
         models=_pi_models(),
@@ -518,8 +519,8 @@ def harness_allows_deployment(harness: str, deployment: str) -> bool:
 
     A harness with no entry is unknown, so it gets no capability (closed). The cloud surfaces
     are allowed only when the harness lists them as consumable. ``pi_core`` lists
-    ``direct`` and ``custom`` (the OpenAI-compatible surface); Claude also lists
-    ``bedrock``/``vertex_ai``.
+    ``direct``, ``custom`` (the OpenAI-compatible surface) and ``bedrock``; Claude also lists
+    ``vertex_ai``.
     """
     entry = HARNESS_CONNECTION_CAPABILITIES.get(harness)
     if entry is None:
@@ -556,6 +557,7 @@ def harness_allows_pair(harness: str, provider: str, deployment: str) -> bool:
     The allowed triples:
 
     - ``pi_core`` + ``openai`` + ``direct`` or ``custom`` -> allowed;
+    - ``pi_core`` + ``anthropic`` + ``bedrock`` -> allowed;
     - ``pi_core`` + any other family + ``custom`` -> rejected;
     - ``claude`` + ``anthropic`` + ``direct``/``custom``/``bedrock``/``vertex_ai`` -> allowed;
     - ``claude`` + ``openai`` + anything -> rejected (Claude reaches anthropic only);
