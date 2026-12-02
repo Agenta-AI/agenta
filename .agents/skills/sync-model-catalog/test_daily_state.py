@@ -4,6 +4,7 @@ Run: uv run --with pytest pytest .agents/skills/sync-model-catalog/test_daily_st
 """
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -22,9 +23,16 @@ CATALOG_PR = {
 }
 
 
+@pytest.fixture(autouse=True)
+def no_env_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(daily_state, "ENV_FILE", tmp_path / "absent.env")
+    monkeypatch.delenv("AGENTA_MODEL_SYNC_WORKTREE", raising=False)
+
+
 def draft(**fields):
     return {
         "date": "2026-12-02",
+        "release_branch": "release/v0.132.1",
         "pull_requests": [],
         "changes": {"models_added": 0, "harness_updates": []},
         "owner_items": [],
@@ -75,6 +83,10 @@ def test_a_draft_needs_a_date_and_complete_entries():
     )
 
     assert len(problems) == 3
+    assert daily_state.check_draft(draft(release_branch="main"))
+    assert daily_state.check_draft(
+        draft(pull_requests=[{"kind": "catalog", "action": "opened"}])
+    )
     assert daily_state.check_draft(draft()) == []
 
 
@@ -191,7 +203,10 @@ def test_finish_writes_the_report_and_the_state(tmp_path, monkeypatch):
     assert report["run_check"] == {"pass": 2, "fail": 0, "no_credit": 1, "not_run": 2}
     assert (run_dir / "report.md").read_text() == text
     assert "- OpenAI key (since 2026-12-01)" in text
-    assert "| gemini/gemini-4-argon | 1.5.2 | 2 | 4 |" in text
+    assert (
+        report["installed_pi_price_differences"][0]["model"] == "gemini/gemini-4-argon"
+    )
+    assert "Installed Pi prices that differ from the catalog: 1 rows" in text
 
 
 def test_finish_without_step_outputs_keeps_the_versions_seen(tmp_path, monkeypatch):
@@ -259,3 +274,134 @@ def test_start_removes_the_outputs_of_an_earlier_run_that_day(tmp_path, monkeypa
     daily_state.start()
 
     assert not old.exists()
+
+
+def test_start_refuses_an_env_file_that_sets_a_compose_variable(tmp_path, monkeypatch):
+    compose = tmp_path / "repo/hosting/docker-compose/oss/docker-compose.dev.yml"
+    compose.parent.mkdir(parents=True)
+    compose.write_text("environment:\n  AGENTA_API_KEY: ${AGENTA_API_KEY:-}\n")
+    env_file = tmp_path / "check.env"
+    env_file.write_text("AGENTA_MODEL_CHECK_API_KEY=x\nAGENTA_API_KEY=y\n")
+    monkeypatch.setattr(daily_state, "REPO_ROOT", tmp_path / "repo")
+    monkeypatch.setattr(daily_state, "ENV_FILE", env_file)
+    monkeypatch.setenv("AGENTA_MODEL_SYNC_HOME", str(tmp_path / "home"))
+
+    with pytest.raises(SystemExit, match="AGENTA_API_KEY"):
+        daily_state.start()
+
+
+def git(repo, *args):
+    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+
+
+def test_unpushed_commits_and_edits_are_found(tmp_path):
+    origin = tmp_path / "origin"
+    git(tmp_path, "init", "-q", "-b", "release/v0.132.1", str(origin))
+    git(
+        origin,
+        "-c",
+        "user.email=a@b",
+        "-c",
+        "user.name=a",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "base",
+    )
+    work = tmp_path / "work"
+    git(tmp_path, "clone", "-q", str(origin), str(work))
+    git(work, "checkout", "-q", "-b", "chore/model-catalog-2026-12-02")
+
+    assert daily_state.unpushed_work(work, "release/v0.132.1") is None
+    git(
+        work,
+        "-c",
+        "user.email=a@b",
+        "-c",
+        "user.name=a",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "change",
+    )
+    assert "1 commits" in daily_state.unpushed_work(work, "release/v0.132.1")
+    assert daily_state.unpushed_work(tmp_path / "absent", "release/v0.132.1") is None
+
+
+def test_a_dry_run_reports_unpushed_work_and_keeps_the_state(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENTA_MODEL_SYNC_HOME", str(tmp_path))
+    (tmp_path / "runs/2026-12-02").mkdir(parents=True)
+    monkeypatch.setattr(
+        daily_state,
+        "unpushed_work",
+        lambda worktree, release: f"{worktree.name}: 3 commits",
+    )
+    report_path = tmp_path / "draft.json"
+    report_path.write_text(json.dumps(draft()))
+
+    text = daily_state.finish(report_path, dry_run=True)
+
+    assert "Dry run. Nothing was pushed." in text
+    assert "## Not pushed" in text
+    assert not (tmp_path / "state.json").exists()
+
+
+def test_unpushed_work_is_an_error_in_a_real_run(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENTA_MODEL_SYNC_HOME", str(tmp_path))
+    (tmp_path / "runs/2026-12-02").mkdir(parents=True)
+    monkeypatch.setattr(
+        daily_state,
+        "unpushed_work",
+        lambda worktree, release: "worktree has 3 commits"
+        if worktree.name == "worktree"
+        else None,
+    )
+    report_path = tmp_path / "draft.json"
+    report_path.write_text(json.dumps(draft()))
+
+    daily_state.finish(report_path)
+
+    saved = json.loads((tmp_path / "state.json").read_text())
+    assert saved["last_run"]["outcome"] == "error"
+
+
+def test_the_report_puts_decisions_first_and_long_tables_in_files():
+    report = {
+        "date": "2026-12-02",
+        "outcome": "pr_opened",
+        "owner_items": [
+            {
+                "kind": "held_price",
+                "subject": "openrouter/moonshotai/kimi-k3.1-pro: price held",
+                "detail": "held $2 input, upstream $0.2403, OpenRouter $0.253",
+                "first_seen": "2026-12-02",
+            }
+        ],
+        "first_defaults": {"gemini": {"before": "gemini/a", "after": "gemini/a"}},
+        "details": [
+            {"title": "Price changes", "path": "price-changes.md", "count": 50}
+        ],
+    }
+
+    text = daily_state.render_report(report)
+
+    assert text.index("## Needs your decision") < text.index(
+        "## First recommended model"
+    )
+    assert "held $2 input, upstream $0.2403, OpenRouter $0.253" in text
+    assert "- gemini: gemini/a -> gemini/a" in text
+    assert "- Price changes: 50 rows, in price-changes.md" in text
+
+
+def test_compose_unset_names_only_compose_variables_that_are_set(tmp_path, monkeypatch):
+    compose = tmp_path / "hosting/docker-compose/ee/docker-compose.dev.yml"
+    compose.parent.mkdir(parents=True)
+    compose.write_text("a: ${AGENTA_API_KEY:-}\nb: $POSTGRES_PORT\nc: ${UNSET_ONE}\n")
+
+    assert daily_state.compose_variables(tmp_path) == {
+        "AGENTA_API_KEY",
+        "POSTGRES_PORT",
+        "UNSET_ONE",
+    }
