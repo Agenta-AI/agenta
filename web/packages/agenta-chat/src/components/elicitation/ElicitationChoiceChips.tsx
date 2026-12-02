@@ -76,7 +76,22 @@ export const ElicitationChoiceChips = ({
     // While the field is open on a single choice, the value is the typed text, even when that
     // text matches a listed option on the way ("Red" while typing "Redwood").
     const typingOther = !multi && otherIndex >= 0 && otherOpen
-    const otherText = typingOther ? String(value ?? "") : typedOther
+    // On a multiple choice the typed text is one more entry, which can match a listed option on
+    // the way ("link" while typing "links only"). Keep it as a draft, so it never turns into a pick
+    // and the next keystroke replaces it.
+    const [draft, setDraft] = useState<string | null>(null)
+    const otherText = typingOther ? String(value ?? "") : multi ? (draft ?? typedOther) : typedOther
+    /** The multiple choice answer without the typed entry: drop its last occurrence. */
+    const withoutDraft = (): string[] => {
+        const typed = draft ?? typedOther
+        const at = typed ? picked.lastIndexOf(typed) : -1
+        return at < 0 ? picked : [...picked.slice(0, at), ...picked.slice(at + 1)]
+    }
+    const typeOther = (text: string) => {
+        if (!multi) return onChange(text)
+        setDraft(text)
+        onChange(withOtherText(step, withoutDraft(), text))
+    }
 
     const isOn = (index: number) =>
         index === otherIndex
@@ -104,7 +119,8 @@ export const ElicitationChoiceChips = ({
             if (multi) {
                 if (showOther) {
                     setOtherOpen(false)
-                    onChange(withOtherText(step, value, ""))
+                    onChange(withOtherText(step, withoutDraft(), ""))
+                    setDraft(null)
                 } else {
                     setOtherOpen(true)
                     focusOther()
@@ -206,7 +222,7 @@ export const ElicitationChoiceChips = ({
                     placeholder={t("chat.elicitation.otherTypeValue")}
                     value={otherText}
                     disabled={disabled}
-                    onChange={(event) => onChange(withOtherText(step, value, event.target.value))}
+                    onChange={(event) => typeOther(event.target.value)}
                     className={INPUT}
                 />
             ) : null}

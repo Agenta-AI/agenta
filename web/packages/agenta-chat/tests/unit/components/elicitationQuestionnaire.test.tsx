@@ -4,13 +4,12 @@
  * The question card's one-screen layout: every question of a form at once, options as chips, one
  * Accept for the whole form, and the switch back to one question at a time.
  */
+import {buildElicitationSteps} from "@agenta/shared/utils"
 import {cleanup, fireEvent, render, screen, within} from "@testing-library/react"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
-import {buildElicitationSteps} from "@agenta/shared/utils"
-
-import {ElicitationDock} from "../../../src/components/ElicitationDock"
 import {ElicitationChoiceChips} from "../../../src/components/elicitation/ElicitationChoiceChips"
+import {ElicitationDock} from "../../../src/components/ElicitationDock"
 import type {ElicitationDockState} from "../../../src/hooks/useElicitationDock"
 import {ELICITATION_LAYOUT_KEY} from "../../../src/hooks/useElicitationLayout"
 import type {ClientToolMeta} from "../../../src/skin"
@@ -303,6 +302,30 @@ describe("edge cases", () => {
         expect(group.getAttribute("aria-invalid")).toBe("true")
         const message = document.getElementById(group.getAttribute("aria-errormessage") ?? "")
         expect(message?.textContent).toBe("Pick one to continue")
+    })
+
+    it("keeps a multiple choice Other draft apart from the options it passes through", () => {
+        const {onOutput, container} = setup()
+        const include = within(
+            container.querySelector('[data-elicitation-question="include"]') as HTMLElement,
+        )
+        fireEvent.click(include.getByRole("checkbox", {name: "image"}))
+        fireEvent.click(include.getByRole("checkbox", {name: "Other…"}))
+        const field = include.getByLabelText("Other — type a value") as HTMLInputElement
+
+        fireEvent.change(field, {target: {value: "link"}})
+        expect(field.value).toBe("link")
+        fireEvent.change(field, {target: {value: "links only"}})
+        fireEvent.click(
+            within(
+                container.querySelector('[data-elicitation-question="source"]') as HTMLElement,
+            ).getByRole("radio", {name: "daily"}),
+        )
+        fireEvent.click(screen.getByText("Accept"))
+
+        expect(onOutput.mock.calls[0][0].output).toMatchObject({
+            content: {include: ["image", "links only"]},
+        })
     })
 
     it("keeps a typed Other answer that arrives after mount when Other is pressed", () => {
