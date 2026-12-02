@@ -3,9 +3,10 @@ from uuid import UUID
 
 from oss.src.utils.logging import get_module_logger
 
-from oss.src.core.access.dtos import RequestCredentialKind, RoleRequirement
+from oss.src.core.access.dtos import RoleRequirement
 from oss.src.core.access.permissions.types import Permission, RequiredRole
 from oss.src.core.access.context import get_request_access
+from oss.src.core.access.principals import is_person_request
 from oss.src.core.access.types import RequestAccessMismatch, RequestAccessMissing
 from oss.src.core.access.service import get_access_service
 
@@ -92,33 +93,16 @@ async def check_action_access(
     return decision.allowed
 
 
-async def check_organization_write(
-    user_uid: str,
-    organization_id: str,
-    permission: Permission,
-) -> bool:
-    """An organization-level write by an API key or a run credential must come from
-    the organization's default project, as the workspace routes require: each checks
-    `check_action_access` on the default project, and a credential of another project
-    is refused there. The route still runs its own owner or admin check.
-
-    A browser session is not confined to a project, so it passes here unchanged.
-    """
+async def check_organization_write() -> bool:
+    """An organization-level write (invites and resends, member roles and removal,
+    organization settings, transfer and delete, domains and SSO, billing). Only a
+    person: a browser session of a human, or a personal key (it acts fully as its
+    user; owner decision, 2026-12-02). Refused: a service key, a legacy key and every
+    run credential, also one exchanged from a personal key, so no agent run acts on
+    the organization. The route still runs its own owner or admin check with the
+    user's organization role."""
 
     access = get_request_access()
     if access is None:
         raise RequestAccessMissing()
-    if access.credential_kind == RequestCredentialKind.BEARER_SESSION:
-        return True
-
-    # The organization's default project, by the rule every reader uses.
-    default = await db_manager.fetch_default_project(
-        organization_id=str(organization_id)
-    )
-    if default is None:
-        return False
-    return await check_action_access(
-        user_uid=user_uid,
-        project_id=str(default.project_id),
-        permission=permission,
-    )
+    return is_person_request(access)
