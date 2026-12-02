@@ -2,7 +2,6 @@
 title: Configuration of Environment Variables
 sidebar_label: Configuring Environment
 description: Learn how to configure the environment variables to self-host Agenta through Docker Compose or Helm
-slug: /self-host/configuration
 sidebar_position: 1
 ---
 
@@ -26,7 +25,7 @@ or update the Secret object; it just wires `envFrom`/`secretKeyRef` references
 to the name you provide. Your Secret must contain the canonical env-var keys
 (`AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `POSTGRES_PASSWORD`, and any optional
 keys such as `SUPERTOKENS_API_KEY`, `OPENAI_API_KEY`, OAuth client secrets,
-etc.). See [Deploy to Kubernetes Secrets](/self-host/guides/deploy-to-kubernetes#secrets).
+etc.). See [Deploy to Kubernetes Secrets](/self-host/deploy/deploy-to-kubernetes#secrets).
 This key has no env-var or `env.py` equivalent.
 :::
 
@@ -61,7 +60,7 @@ plan or the features: a [license key](#license) does.
 :::warning Do not change or remove `AGENTA_LICENSE` on an install that has data
 A database that has neither its `POSTGRES_URI_*` variable nor `POSTGRES_DB_PREFIX` set then opens
 another database name, which is empty, and the install looks as if its data is gone. To move to a paid plan, add a
-[license key](/self-host/license-keys) instead.
+[license key](/self-host/reference/license-keys) instead.
 :::
 
 `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, and `AGENTA_RUNNER_TOKEN`
@@ -109,9 +108,9 @@ is never sent to the runner or into a sandbox.
 
 The first four variables (allowed/blocked domains and emails, allowed owner
 emails) apply to both the open source and Enterprise editions. See
-[Restrict Sign-ups and Organization Creation](/self-host/guides/restrict-organization-creation)
+[Restrict Sign-ups and Organization Creation](/self-host/access-control/restrict-organization-creation)
 for how they behave. The plan and role variables are Enterprise-only; see
-[Dynamic Access Controls](/self-host/dynamic-access-controls).
+[Dynamic Access Controls](/self-host/access-control/dynamic-access-controls).
 
 | Env var | env.py path | values.yaml path |
 |---|---|---|
@@ -304,14 +303,14 @@ runner variable, its default, its Helm path, and the errors an invalid value pro
 The runner parses all of its `AGENTA_RUNNER_*` variables once before it starts listening. An
 invalid value fails startup with the error shown in [Startup validation](#startup-validation).
 
-For the model behind these settings, see [How agents run](/self-host/agent-execution/how-agents-run).
+For the model behind these settings, see [How agents run](/self-host/concepts/how-agents-run).
 The local subscription mount variables (`PI_CODING_AGENT_DIR` and `CLAUDE_CONFIG_DIR`) are covered
-by [Use your own subscription](/self-host/use-your-own-subscription).
+by [Use your own subscription](/self-host/agents/use-your-own-subscription).
 
 `AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS` and `AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER` are read by
 both the runner and the Services API. Setting the enabled list to `daytona` only keeps agent code
 out of the runner container on a shared deployment. See
-[Sandbox isolation and security](/self-host/agent-execution/sandbox-isolation-and-security).
+[Sandbox isolation and security](/self-host/concepts/sandbox-isolation-and-security).
 
 The bundled Compose env examples group these variables under `Agenta - Agent runner` in the same
 order as the sections below, so the file and this page mirror each other.
@@ -472,7 +471,7 @@ Rules:
 
 The enabled list applies to the whole deployment, not to a user or a run. It decides what isolation
 a run can get; see
-[Sandbox isolation and security](/self-host/agent-execution/sandbox-isolation-and-security).
+[Sandbox isolation and security](/self-host/concepts/sandbox-isolation-and-security).
 
 ### Daytona
 
@@ -492,8 +491,8 @@ Read by the `runner` service. Required only when `daytona` is enabled.
 When neither `AGENTA_RUNNER_DAYTONA_SNAPSHOT` nor `AGENTA_RUNNER_DAYTONA_IMAGE` is set, the runner
 starts from its pinned default snapshot `agenta-agent-sandbox-v8`. The two variables are mutually
 exclusive. The autostop and autodelete values must be positive integers. See
-[Run agents in a cloud sandbox (Daytona)](/self-host/agent-execution/daytona) for the setup flow,
-and [Customize the agent runtime](/self-host/agent-execution/customize-the-agent-runtime) for the
+[Run agents in a cloud sandbox (Daytona)](/self-host/agents/daytona) for the setup flow,
+and [Customize the agent runtime](/self-host/agents/customize-the-agent-runtime) for the
 CPU, memory, and disk each sandbox gets.
 
 #### Hiding API keys from the sandbox
@@ -719,7 +718,7 @@ after it. An invalid value falls back to the default.
 
 The runner image ships a pinned Codex adapter. At startup, the runner copies it into the data
 directory that the harness daemon reads (`$XDG_DATA_HOME`, or `$HOME/.local/share`). A container
-started with a different `HOME`, as in [Use your own subscription](/self-host/use-your-own-subscription),
+started with a different `HOME`, as in [Use your own subscription](/self-host/agents/use-your-own-subscription),
 then uses the pinned adapter and does not download one on its first Codex run. The runner logs one
 line for what it did:
 
@@ -883,7 +882,7 @@ runner.
 **Cause:** The subscription mount is missing, or `PI_CODING_AGENT_DIR` / `CLAUDE_CONFIG_DIR` does
 not point at it.
 
-**Solution:** See [Use your own subscription](/self-host/use-your-own-subscription).
+**Solution:** See [Use your own subscription](/self-host/agents/use-your-own-subscription).
 
 #### A run fails with `The <harness> harness did not start within 2 minutes`
 
@@ -899,7 +898,7 @@ again. To allow a longer startup, raise `AGENTA_RUNNER_ACP_INIT_TIMEOUT_MS`.
 **Cause:** Personal subscriptions are local-only.
 
 **Solution:** Run Daytona with a model API key. See
-[Sandbox isolation and security](/self-host/agent-execution/sandbox-isolation-and-security).
+[Sandbox isolation and security](/self-host/concepts/sandbox-isolation-and-security).
 
 #### The runner fails to start with a Daytona authentication error
 
@@ -913,7 +912,7 @@ again. To allow a longer startup, raise `AGENTA_RUNNER_ACP_INIT_TIMEOUT_MS`.
 mount-degradation warning.
 
 **Solution:** Make the store publicly reachable. See
-[Run agents in a cloud sandbox (Daytona)](/self-host/agent-execution/daytona).
+[Run agents in a cloud sandbox (Daytona)](/self-host/agents/daytona).
 
 ## Store (durable object store) {#store-durable-object-store}
 
@@ -1120,7 +1119,7 @@ Saving a custom MCP server URL is checked under `AGENTA_GATEWAYS_INSECURE_EGRESS
 and `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` below, which are also what the relay enforces when
 it calls the server. In 0.119.0 only, that save-time check read
 `AGENTA_INSECURE_EGRESS_ALLOWED` instead. See
-[Use an MCP server on a private network or over plain HTTP](/self-host/app-tools-and-triggers#use-an-mcp-server-on-a-private-network-or-over-plain-http).
+[Use an MCP server on a private network or over plain HTTP](/self-host/agents/tools-and-triggers#use-an-mcp-server-on-a-private-network-or-over-plain-http).
 :::
 
 ## Agenta gateways
@@ -1275,7 +1274,7 @@ This setting and the allowlist also govern what the API accepts when someone sav
 server URL, so a URL that saves is one the relay is willing to call. The save-time check
 resolves no hostnames, so it refuses a literal private IP address but defers a hostname to
 the call-time check. See
-[Use an MCP server on a private network or over plain HTTP](/self-host/app-tools-and-triggers#use-an-mcp-server-on-a-private-network-or-over-plain-http).
+[Use an MCP server on a private network or over plain HTTP](/self-host/agents/tools-and-triggers#use-an-mcp-server-on-a-private-network-or-over-plain-http).
 :::
 
 :::note Reaching the gateway over plain HTTP
@@ -1446,7 +1445,7 @@ own `AGENTA_RUNNER_DAYTONA_SNAPSHOT`; see the [runner Daytona section](#daytona)
 ## license
 
 How to add a key, and what an instance gets without one, is on the
-[license keys page](/self-host/license-keys).
+[license keys page](/self-host/reference/license-keys).
 
 | Env var | env.py path | values.yaml path |
 |---|---|---|
@@ -1464,7 +1463,7 @@ the app, and the License page then shows the key but does not let you change it.
 On a self-hosted instance, the plan of every organization comes from the key. With no valid key, or after the
 key expires, the instance runs on `self_hosted_community`, which has no enterprise features and
 allows 1 project per organization and 1 organization per instance. No data is deleted when a key
-expires. See [Limits by plan](/self-host/license-keys#limits-by-plan). `AGENTA_ACCESS_DEFAULT_PLAN`, `AGENTA_ACCESS_PLANS` and
+expires. See [Limits by plan](/self-host/reference/license-keys#limits-by-plan). `AGENTA_ACCESS_DEFAULT_PLAN`, `AGENTA_ACCESS_PLANS` and
 `AGENTA_ACCESS_DEFAULT_PLAN_OVERLAY` cannot turn on enterprise features without a key.
 
 Do not confuse it with [`AGENTA_LICENSE`](#agenta-core), which picks the default database names.
@@ -1593,7 +1592,7 @@ The Helm chart has no values for these. Set them through each component's `extra
 
 ## releases
 
-What users see, and who sees it, is on the [update notices page](/self-host/update-notices).
+What users see, and who sees it, is on the [update notices page](/self-host/upgrade-and-migrate/update-notices).
 
 | Env var | env.py path | values.yaml path |
 |---|---|---|
@@ -1674,7 +1673,7 @@ cloud license key.
 ## telemetry
 
 What a self-hosted instance sends to Agenta, and what each setting stops, is on the
-[telemetry page](/self-host/telemetry).
+[telemetry page](/self-host/reference/telemetry).
 
 | Env var | env.py path | values.yaml path |
 |---|---|---|
@@ -1739,7 +1738,7 @@ future major release.
 
 ## Removed environment variables
 
-Some variables were removed without a replacement. Agenta ignores them, and the behavior they used to switch is always on. For the list removed in 0.121.0 and what each one did, see [Upgrading to 0.121.0](/self-host/upgrading#upgrading-to-01210).
+Some variables were removed without a replacement. Agenta ignores them, and the behavior they used to switch is always on. For the list removed in 0.121.0 and what each one did, see [Upgrading to 0.121.0](/self-host/upgrade-and-migrate/upgrading#upgrading-to-01210).
 
 From 0.122.6 the images no longer include the New Relic agent. Agenta ignores `NEWRELIC_LICENSE_KEY`, `NEW_RELIC_LICENSE_KEY` and `NRIA_LICENSE_KEY`, and the Helm chart ignores `newrelic.licenseKey` and `observability.newRelic.licenseKey`. You can delete them.
 

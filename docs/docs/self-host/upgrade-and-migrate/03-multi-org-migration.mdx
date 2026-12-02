@@ -1,6 +1,5 @@
 ---
 title: Migrate to Multi-Organization OSS (v0.104.0)
-slug: /self-host/upgrades/multi-org-migration
 sidebar_label: pre-v0.104.0 → v0.104.0 (multi-org OSS)
 description: 'What changes for self-hosted OSS deployments upgrading to v0.104.0, when Agenta becomes multi-organization: open signup replaces invite-only, membership rows are backfilled, and the access env vars are now enforced. Covers what to set before upgrading.'
 ---
@@ -23,11 +22,11 @@ AGENTA_ACCESS_ALLOWED_OWNER_EMAILS=admin@company.com
 AGENTA_ACCESS_ALLOWED_DOMAINS=company.com
 ```
 
-See [Restrict Sign-ups and Organization Creation](/self-host/guides/restrict-organization-creation) for all options. If your instance is on a private network or open signup is what you want, there is nothing to do.
+See [Restrict Sign-ups and Organization Creation](/self-host/access-control/restrict-organization-creation) for all options. If your instance is on a private network or open signup is what you want, there is nothing to do.
 
 ## What the migration does to your data
 
-The schema migrations run as part of the normal [upgrade process](/self-host/upgrading). For existing deployments they:
+The schema migrations run as part of the normal [upgrade process](/self-host/upgrade-and-migrate/upgrading). For existing deployments they:
 
 - Create the `organization_members`, `workspace_members`, and `project_members` tables and backfill them: the organization owner becomes an `owner` member, and every user who joined through an invitation becomes a member with the role from their invitation.
 - Keep your existing organization as a normal organization. Its members, projects, and data are untouched; it just stops being special.
@@ -39,7 +38,7 @@ The schema migrations run as part of the normal [upgrade process](/self-host/upg
 - Users in your organization see an organization switcher and a "New organization" entry in the sidebar. Whether new organizations can actually be created depends on `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS`.
 - Organization owners can rename, transfer, and delete organizations from the sidebar.
 - Inviting users works as before. Accepted invitations now create explicit membership records.
-- Role-based access control, SSO providers per organization, SSO enforcement, and domain verification remain EE features. SSO login that you configure with environment variables works on OSS too. See [Configure SSO](/self-host/guides/configure-sso). OSS roles stay coarse (owner and member).
+- Role-based access control, SSO providers per organization, SSO enforcement, and domain verification remain EE features. SSO login that you configure with environment variables works on OSS too. See [Configure SSO](/self-host/access-control/configure-sso). OSS roles stay coarse (owner and member).
 
 ## Rollback
 

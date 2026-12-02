@@ -39,7 +39,7 @@ cp hosting/docker-compose/oss/env.oss.gh.example hosting/docker-compose/oss/.env
 ```bash
 openssl rand -hex 32
 ```
-See [Configuration](/self-host/configuration#agenta-core) for what the key does.
+See [Configuration](/self-host/reference/configuration#agenta-core) for what the key does.
 
 4. Start Agenta:
 ```bash
@@ -49,7 +49,7 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file ho
 5. Access Agenta at `http://localhost`.
 
 :::info Sign-ups are open by default
-Anyone who can reach your instance can sign up and gets their own organization. If people you do not fully trust can reach it, see [Restrict Sign-ups and Organization Creation](/self-host/guides/restrict-organization-creation).
+Anyone who can reach your instance can sign up and gets their own organization. If people you do not fully trust can reach it, see [Restrict Sign-ups and Organization Creation](/self-host/access-control/restrict-organization-creation).
 :::
 
 ## Use another port
@@ -85,7 +85,7 @@ git pull
 docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh --profile with-traefik up -d --remove-orphans --pull always
 ```
 
-Consult the [upgrading guide](/self-host/upgrading) for more details.
+Consult the [upgrading guide](/self-host/upgrade-and-migrate/upgrading) for more details.
 
 ## Fix common problems
 
@@ -99,7 +99,7 @@ Consult the [upgrading guide](/self-host/upgrading) for more details.
   docker logs agenta-oss-gh-api-1
   ```
 
-For the Docker networks and which services attach to them, see [Networking](/self-host/infrastructure/networking).
+For the Docker networks and which services attach to them, see [Networking](/self-host/reference/networking).
 
 ### The web app keeps restarting
 
@@ -111,7 +111,7 @@ If you use the Agenta SDK from outside Docker to connect to your localhost Agent
 
 ### The runner does not start
 
-Docker reports `error gathering device information while adding custom device "/dev/fuse"`: the host has no FUSE device. See [Run agents locally](/self-host/agent-execution/run-agents-locally#troubleshooting).
+Docker reports `error gathering device information while adding custom device "/dev/fuse"`: the host has no FUSE device. See [Run agents locally](/self-host/agents/run-agents-locally#troubleshooting).
 
 ### Permission denied on docker.sock
 
@@ -123,7 +123,7 @@ Docker reports `failed to resolve reference ... not found` or `manifest unknown`
 
 ## Next steps
 
-- [Deploy on Kubernetes](/self-host/guides/deploy-to-kubernetes) installs Agenta with the Helm chart.
-- [How agents run](/self-host/agent-execution/how-agents-run) explains the runner service and where agent code runs.
+- [Deploy on Kubernetes](/self-host/deploy/deploy-to-kubernetes) installs Agenta with the Helm chart.
+- [How agents run](/self-host/concepts/how-agents-run) explains the runner service and where agent code runs.
 - [Development guide](/contributing/guides/development-mode) sets up a development environment with hot-reloading.
 - Need help? [Create a GitHub issue](https://github.com/Agenta-AI/agenta/issues/new/choose) or join our [Slack community](https://join.slack.com/t/agenta-hq/shared_invite/zt-37pnbp5s6-mbBrPL863d_oLB61GSNFjw).

@@ -1,6 +1,5 @@
 ---
 title: Deploy on Kubernetes
-slug: /self-host/guides/deploy-to-kubernetes
 sidebar_label: Deploy on Kubernetes
 description: 'Deploy Agenta on Kubernetes using the official Helm chart. Covers prerequisites, quick start, configuration, ingress, TLS, external databases, upgrading, and troubleshooting.'
 ---
@@ -10,7 +9,7 @@ This guide walks you through deploying Agenta on Kubernetes using the Helm chart
 Database migrations run automatically as a post-install or post-upgrade hook.
 
 Before other people depend on the deployment, work through
-[Prepare a Kubernetes deployment for production](/self-host/guides/kubernetes-production). It covers
+[Prepare a Kubernetes deployment for production](/self-host/deploy/kubernetes-production). It covers
 replicas, disruption budgets, rollout settings, and the settings that are required on Google
 Kubernetes Engine.
 
@@ -92,7 +91,7 @@ postgres:
   password: "<openssl rand -hex 16>"
 ```
 
-For Enterprise Edition, keep `agenta.license: ee` and review `hosting/kubernetes/helm/LICENSE.ee`. A [license key](/self-host/license-keys) decides the plan, on either value.
+For Enterprise Edition, keep `agenta.license: ee` and review `hosting/kubernetes/helm/LICENSE.ee`. A [license key](/self-host/reference/license-keys) decides the plan, on either value.
 
 ### 3. Install
 
@@ -228,7 +227,7 @@ When `supertokens.apiKey` is empty, the SuperTokens instance runs without authen
 You can restrict who can sign up and create organizations.
 
 :::info
-These settings work on every plan. See [Restrict sign-ups and organization creation](/self-host/guides/restrict-organization-creation).
+These settings work on every plan. See [Restrict sign-ups and organization creation](/self-host/access-control/restrict-organization-creation).
 :::
 
 | Value | Purpose | Default |
@@ -319,7 +318,7 @@ pod each.
 
 `agentRunner.replicas` is read, but do not raise it. The API does not route a session to the runner
 pod that owns it. See
-[Prepare a Kubernetes deployment for production](/self-host/guides/kubernetes-production#survive-a-node-going-away).
+[Prepare a Kubernetes deployment for production](/self-host/deploy/kubernetes-production#survive-a-node-going-away).
 :::
 
 ### Availability and Rollout {#availability-and-rollout}
@@ -328,7 +327,7 @@ The chart renders a PodDisruptionBudget for every workload, `maxUnavailable: 1` 
 and topologySpreadConstraints for each workload that runs two or more replicas. A workload with one
 replica gets no constraints. The chart also sets rollout and shutdown defaults per workload,
 whatever its replica count.
-[Prepare a Kubernetes deployment for production](/self-host/guides/kubernetes-production) explains
+[Prepare a Kubernetes deployment for production](/self-host/deploy/kubernetes-production) explains
 what each one does, what the defaults give you, and what they do not.
 
 | Value | Purpose | Default |
@@ -363,7 +362,7 @@ The chart includes Bitnami PostgreSQL as a subchart. It is enabled by default an
 - EE: `agenta_ee_core`, `agenta_ee_tracing`, `agenta_ee_supertokens`
 
 :::caution
-The bundled PostgreSQL init scripts run only when the database volume is first created. If you change `agenta.license` later, the install points at other database names, which are empty. The chart does not rename or copy the databases. To move to a paid plan, add a [license key](/self-host/license-keys) and keep `agenta.license` as it is.
+The bundled PostgreSQL init scripts run only when the database volume is first created. If you change `agenta.license` later, the install points at other database names, which are empty. The chart does not rename or copy the databases. To move to a paid plan, add a [license key](/self-host/reference/license-keys) and keep `agenta.license` as it is.
 :::
 
 | Value | Purpose | Default |
@@ -488,7 +487,7 @@ You can check which ingress classes are available in your cluster with `kubectl 
 
 Some controllers ignore the field. GKE reacts only to the legacy `kubernetes.io/ingress.class`
 annotation, so there you set `ingress.className: ""` and route with the annotation. See
-[Prepare a Kubernetes deployment for production](/self-host/guides/kubernetes-production#settings-that-are-required-on-google-kubernetes-engine).
+[Prepare a Kubernetes deployment for production](/self-host/deploy/kubernetes-production#settings-that-are-required-on-google-kubernetes-engine).
 :::
 
 ### Path Handling {#path-prefix-stripping}
