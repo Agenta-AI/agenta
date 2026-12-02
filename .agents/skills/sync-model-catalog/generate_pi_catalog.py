@@ -90,8 +90,10 @@ HELD_PRICES: Dict[str, Dict[str, Any]] = {
     "openrouter/moonshotai/kimi-k3.1-pro": {
         "cost": {"input": 2, "output": 10, "cacheRead": 0.2, "cacheWrite": 0},
         "reason": (
-            "pi-ai 1.7.0 lists input at $0.2403 per million tokens, below its own cache-read "
-            "price of $0.2; held at the pi-ai 1.5.2 price until the upstream value is checked."
+            "pi-ai 1.7.0 cut the input price from $2 to $0.2403 per million tokens (88% "
+            "lower) while the output price barely moved ($10 to $8.4023). OpenRouter's own API "
+            "listed $0.253 input, $8.80 output and $0.18 cache read on 2026-12-02. Held at the "
+            "pi-ai 1.5.2 price until the price is checked again."
         ),
     },
 }
