@@ -16,6 +16,43 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrades/multi-org-migration).
 :::
 
+## Upgrading to 0.132.1: API keys become personal keys and service accounts
+
+This release splits API keys into two kinds. A personal API key acts as the member who made it. A service key acts as an Agenta service account, a project member that is not a person. See [API keys and service accounts](/administration/access-control/api-keys-and-service-accounts). The upgrade converts every existing key, in one direction, with no down migration.
+
+### Take a database dump first
+
+The conversion moves and deletes keys. Take a dump of your core database before you start the upgrade.
+
+### What the conversion does
+
+- For each person who has keys in a project, the upgrade creates one service account named `API keys of` followed by that person's email, with the description "Made from old API keys". It gets the person's role in the project, or Admin for the Owner. The person's keys in that project become keys of this service account. They keep their value and work as before.
+- Keys whose creator no longer has access to the project (removed member, deleted user, no creator) are deleted.
+- The migration prints its report in the migration log before it writes: per project, the service accounts it creates, the keys it moves, and each key it deletes with its prefix and creator.
+- Personal API keys start empty. Members create them in **Settings** → **Personal API keys**.
+
+### Preview the conversion
+
+To see the report before you upgrade, restore the dump into a separate database, upgrade only that copy to revision `oss000000072` with the new API image, and run the preview script from the Agenta repository against it:
+
+```bash
+uv run api/scripts/service_accounts_preview.py --postgres-uri \
+    postgresql+asyncpg://user:password@host:5432/agenta_ee_core
+```
+
+The script is read only. It prints the same report the migration prints.
+
+### What changes for API keys
+
+- No API key and no run credential can act on the organization: invites, role changes, member removal, SSO and billing settings return `403`. These need a person signed in to Agenta. Before this release, a key of the organization's default project could do these.
+- A service key cannot set up channels such as Slack.
+- Automations, schedules and evaluations that an old key created keep running as the key's service account.
+
+### During a rolling upgrade
+
+- A key that an old pod creates during the rollout acts as its creator, as keys did before. The next release converts these keys too.
+- An old pod pauses an automation that a new pod saved with a service key, with the reason `missing_principal`. After the upgrade, resume the automations paused for this reason since the upgrade started.
+
 ## Upgrading past 0.131.3: the `web` service is removed
 
 The release after 0.131.3 removes the `web` service (image `agenta-web`), the old desktop web app. The `web-mobile` service (image `agenta-web-mobile`) is now the only web app. It answers every path that the API and services do not: `/` redirects to `/m`, and old desktop links (`/w/...`, `/auth/...`, links in emails and in traces logged by older SDKs) redirect to the matching `/m` page. The API, workers, services, runner and databases do not change.
