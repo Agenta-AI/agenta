@@ -82,12 +82,17 @@
     "sessionsFailed": "The sessions could not be loaded.",
     "newSessionShort": "New",
     "openItem": "Open an item",
+    "homeAgents": "Agents",
     "closeTab": "Close {{name}}",
-    "moreTabs": "{{count}} more",
     "kindAgent": "Agent",
     "kindAutomation": "Automation",
     "kindTool": "Tool",
     "kindApp": "App",
+    "kindFiles": "Files",
+    "kindSettings": "Settings",
+    "slashNewDescription": "Start a new builder session",
+    "changeAgent": "Pick another agent",
     "itemNotShown": "This item cannot be shown here yet.",
-    "changedByBuilder": "Changed by the builder"
+    "changedByBuilder": "Changed by the builder",
+    "switchSession": "Switch session"
 }

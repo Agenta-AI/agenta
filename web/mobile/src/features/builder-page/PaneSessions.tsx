@@ -3,11 +3,7 @@ import {useState} from "react"
 import {sessionMessagesAtom, sessionStatusAtomFamily} from "@agenta/chat/state"
 import type {SessionStream} from "@agenta/entities/session"
 import {sessionListQueryOptions} from "@agenta/entities/session"
-import {useT} from "@agenta/i18n"
-import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {livePollInterval} from "@agenta/navigation"
-import {LoadError} from "@agenta/ui/components/presentational"
-import {SkeletonRows} from "@agenta/ui/composed"
 import {useQuery} from "@tanstack/react-query"
 import {useStore} from "jotai"
 
@@ -84,7 +80,7 @@ export const usePaneSessionPick = (projectId: string, agentId: string) => {
 }
 export type PaneSessionPick = ReturnType<typeof usePaneSessionPick>
 
-/** The Sessions pane tab (B04, B07): the session the picker shows. */
+/** The open session of the Sessions pane tab (B04, B07); its name and "+" are on the path bar. */
 export const PaneSessions = ({
     pick,
     agentId,
@@ -96,27 +92,8 @@ export const PaneSessions = ({
     projectId: string
     workspaceId: string
 }) => {
-    const t = useT(builderPageCatalog)
-    const {query, session} = pick
-    // A picked or new session shows even when the list fails, as "New session" still works.
-    if (!session) {
-        if (query.isPending) return <SkeletonRows count={6} className="p-4" />
-        if (query.isError)
-            return (
-                <div className="p-4">
-                    <LoadError
-                        framed
-                        title={t("builder.page.sessionsFailed")}
-                        onRetry={() => void query.refetch()}
-                    />
-                </div>
-            )
-        return (
-            <p className="m-0 p-4 text-body text-muted-foreground">
-                {t("builder.page.noSessions")}
-            </p>
-        )
-    }
+    const {session} = pick
+    if (!session) return null
     return (
         <div className="h-full min-h-0" data-testid="pane-sessions">
             <AutomationRunConversation

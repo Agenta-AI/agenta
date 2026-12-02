@@ -30,7 +30,6 @@ import {
     type BuilderTabsState,
 } from "@/features/builder-page/builderTabs"
 import {sectionsOfOperations} from "@/features/builder-page/changedSections"
-import {fitTabs} from "@/features/builder-page/fitTabs"
 import {followAction} from "@/features/builder-page/followBuilder"
 import type {AgentResult} from "@/features/builder-page/paneAgent"
 import {useBuilderTabs} from "@/features/builder-page/useBuilderTabs"
@@ -273,25 +272,6 @@ describe("builder tab storage", () => {
         })
         expect(read.tabs.map(builderTabKey)).toEqual(["agent:a"])
         expect(read.active).toBe("agent:a")
-    })
-})
-
-describe("fitTabs", () => {
-    const keys = ["lead", "email", "daily", "enrich", "dentist"]
-    const widths = {lead: 120, email: 130, daily: 140, enrich: 140, dentist: 200}
-    it("shows every tab that fits", () => {
-        expect(
-            fitTabs({keys, active: "email", widths, room: 2000, moreWidth: 90, gap: 4}).hidden,
-        ).toEqual([])
-    })
-
-    it("puts the tabs that do not fit into the list, keeping the active tab", () => {
-        const fit = fitTabs({keys, active: "email", widths, room: 520, moreWidth: 90, gap: 4})
-        expect(fit.visible).toEqual(["lead", "email", "daily"])
-        expect(fit.hidden).toEqual(["enrich", "dentist"])
-        const picked = fitTabs({keys, active: "enrich", widths, room: 520, moreWidth: 90, gap: 4})
-        expect(picked.visible).toContain("enrich")
-        expect(picked.hidden).toHaveLength(2)
     })
 })
 

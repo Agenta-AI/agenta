@@ -96,7 +96,7 @@ export function DriveMarkdownEditor({
                     onViewApplied={onViewApplied}
                     showToolbar
                     toolbarContainer={toolbarContainer}
-                    toolbarLayout="inline"
+                    toolbarWrap={false}
                     hideHeader
                     bordered={false}
                     grow

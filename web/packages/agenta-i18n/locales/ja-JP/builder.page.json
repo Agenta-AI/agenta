@@ -81,13 +81,18 @@
     "sessionsFailed": "セッションを読み込めませんでした。",
     "newSessionShort": "新規",
     "openItem": "項目を開く",
+    "homeAgents": "エージェント",
     "closeTab": "{{name}} を閉じる",
-    "moreTabs": "他 {{count}} 件",
     "kindAgent": "エージェント",
     "kindAutomation": "自動化",
     "kindTool": "ツール",
     "kindApp": "アプリ",
+    "kindFiles": "ファイル",
+    "kindSettings": "設定",
+    "slashNewDescription": "新しいビルダーチャットを開始",
+    "changeAgent": "別のエージェントを選ぶ",
     "itemNotShown": "この項目はまだここに表示できません。",
     "changedByBuilder": "ビルダーが変更",
-    "noChatsYet": "まだセッションはありません。「新しいセッション」で開始してください。"
+    "noChatsYet": "まだセッションはありません。「新しいセッション」で開始してください。",
+    "switchSession": "セッションを切り替え"
 }

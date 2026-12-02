@@ -33,6 +33,7 @@ export const PanelViewChrome = ({
     showBack,
     form,
     footerStartRef,
+    headerEndRef,
     onBack,
     onCancel,
     onSave,
@@ -59,6 +60,14 @@ export const PanelViewChrome = ({
                 <PaneHeader
                     back={back ? {title: back.title, onBack: back.onSelect} : null}
                     title={showBack ? undefined : crumbs[crumbs.length - 1]?.title || undefined}
+                    // The top view's tools share the path's line: one bar per view.
+                    actions={
+                        <div
+                            ref={headerEndRef}
+                            data-header-tools=""
+                            className="flex min-w-0 flex-[999_1_0%] items-center justify-end gap-1 empty:hidden"
+                        />
+                    }
                     onWiden={
                         widen ? {wide: widen.wide, onToggle: () => setWide(!widen.wide)} : undefined
                     }

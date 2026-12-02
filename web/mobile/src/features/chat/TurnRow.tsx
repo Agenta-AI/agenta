@@ -31,13 +31,11 @@ import {canViewSpansAtom} from "@agenta/entities/access"
 import {traceDataSummaryAtomFamily} from "@agenta/entities/loadable"
 import {useDriveHomeSlug} from "@agenta/entity-ui/drive"
 import {useT} from "@agenta/i18n"
-import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import chatMobileTurnCatalog from "@agenta/i18n/catalogs/chat.mobileTurn"
 import {openTraceDrawerAtom} from "@agenta/observability/traceDrawer"
 import {buildRenderMap} from "@agenta/playground/agent-chat"
 import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
 import {hasPriorElicitationDegradation} from "@agenta/shared/utils"
-import {BuilderIcon} from "@agenta/ui/agent-icon"
 import {
     ChatBubble,
     turnToolbarClass,
@@ -51,7 +49,6 @@ import {cn} from "@/lib/utils"
 
 import {AnswerReveal} from "./AnswerReveal"
 import {AssistantMarkdown, UserMarkdown} from "./AssistantMarkdown"
-import {useIsBuilderChat} from "./builderChat"
 import {ChangeResults} from "./ChangeResults"
 import {isLiveTextItem} from "./markdownStream"
 import {quotedMessageParts} from "./quotedMessageParts"
@@ -62,7 +59,7 @@ import {turnFiles} from "./turnFileList"
 import {TurnFiles} from "./TurnFiles"
 import {mobileTurnRowClass} from "./turnRowClass"
 import {TurnRunFailure} from "./TurnRunFailure"
-import {UserMessageAccessoryContext} from "./userMessageAccessory"
+import {UserMessageAccessoryContext, UserMessageStartedAtContext} from "./userMessageAccessory"
 import {UserQuoteBlock} from "./UserQuoteBlock"
 import {ARRIVED_ANSWER_ATTR, LAST_TURN_ATTR} from "./useTranscriptAutoScroll"
 
@@ -118,8 +115,7 @@ const TurnRowInner = ({
     /** Names and links the child session of a child update row. */
     renderChildSession?: (update: ChildUpdate) => ReactNode
 }) => {
-    const t = useT(chatMobileTurnCatalog, builderPageCatalog)
-    const builderChat = useIsBuilderChat()
+    const t = useT(chatMobileTurnCatalog)
     const inspectorEnabled = useAtomValue(playgroundInspectorEnabledAtom)
     // A reader whose role has no trace access gets no trace action and no trace read.
     const canViewSpans = useAtomValue(canViewSpansAtom)
@@ -332,15 +328,6 @@ const TurnRowInner = ({
                 streamedHere={streamedHereRef.current}
                 runStartedAt={runStartedAt}
                 renderClientTool={renderClientTool}
-                // The builder signs its answer on the timeline's row.
-                leading={
-                    builderChat ? (
-                        <>
-                            <BuilderIcon size={12} aria-hidden />
-                            {t("builder.page.builder")}
-                        </>
-                    ) : undefined
-                }
                 failure={
                     runFailure
                         ? describeRunFailure({...runFailure, can: NO_WAYS_OUT}).failure
@@ -351,13 +338,6 @@ const TurnRowInner = ({
             <ChangeResults parts={turn.message.parts} finished={!runOpen} latest={turn.isLast} />
             {answered ? (
                 <div {...quoteProps} className="flex min-w-0 flex-col gap-3">
-                    {/* No timeline row (no step, run settled, no failure): sign the answer here. */}
-                    {builderChat && !activity.steps.length && !runOpen && !runFailure ? (
-                        <div className="-mb-2 flex items-center gap-1.5 text-meta text-muted-foreground">
-                            <BuilderIcon size={12} aria-hidden />
-                            {t("builder.page.builder")}
-                        </div>
-                    ) : null}
                     {activity.messages.map((message, at) => (
                         <AnswerReveal
                             key={message.index}
@@ -411,7 +391,12 @@ const TurnRowInner = ({
         [turn.items],
     )
     const readAccessory = useContext(UserMessageAccessoryContext)
-    const accessory = turn.isUser && readAccessory ? readAccessory(turn.message.id) : null
+    const accessory =
+        turn.isUser && readAccessory ? (
+            <UserMessageStartedAtContext.Provider value={sessionTurn.startedAt ?? null}>
+                {readAccessory(turn.message.id)}
+            </UserMessageStartedAtContext.Provider>
+        ) : null
     const attachmentStrip = files.length ? (
         <AttachmentStrip files={files} align={turn.isUser ? "end" : "start"} />
     ) : null
