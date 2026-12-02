@@ -179,7 +179,10 @@ class LicensesRouter:
         if not is_person_request(access):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only a person signed in to the app can read the usage.",
+                detail=(
+                    "Only a person can read the usage: sign in to the app, or use a "
+                    "personal API key."
+                ),
             )
         return LicenseUsageResponse(
             projects=await project_usage(_organization_id(request)),

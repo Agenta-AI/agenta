@@ -39,6 +39,7 @@ class _DAO:
     def __init__(self):
         self.accounts = {}
         self.keys = {}
+        self.bindings = {}
 
     async def create(self, *, project_id, user_id, service_account_create):
         account = ServiceAccount(
@@ -72,7 +73,7 @@ class _DAO:
         )
 
     async def list_binding_ids(self, *, project_id, service_account_id):
-        return []
+        return self.bindings.get(service_account_id, [])
 
     async def list_keys(self, *, project_id, service_account_id):
         return self.keys.get(service_account_id, [])
@@ -213,3 +214,32 @@ async def test_key_delete_clears_its_state(world):
         await world.service.delete_key(
             service_account_id=account_id, key_id=key.id, **world.scope
         )
+
+
+async def test_edit_and_delete_clear_the_bindings_the_account_created(world):
+    """A binding a service account created carries the account's role in its cached
+    record: a role change and a delete clear it."""
+    account = await world.service.create(
+        organization_id=uuid4(),
+        user_id=uuid4(),
+        service_account_create=ServiceAccountCreate(name="ci", role="admin"),
+        **world.scope,
+    )
+    binding = uuid4()
+    world.dao.bindings[account.id] = [binding]
+    binding_ref = PrincipalRef(kind=PrincipalKind.INSTALLATION, id=binding)
+
+    await world.service.edit(
+        organization_id=uuid4(),
+        user_id=uuid4(),
+        service_account_id=account.id,
+        service_account_edit=ServiceAccountEdit(name="ci", role="member"),
+        **world.scope,
+    )
+    assert binding_ref in world.access.invalidated
+
+    world.access.invalidated.clear()
+    await world.service.delete(
+        user_id=uuid4(), service_account_id=account.id, **world.scope
+    )
+    assert binding_ref in world.access.invalidated

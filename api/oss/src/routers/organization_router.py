@@ -356,8 +356,9 @@ async def _check_org_owner(
     organization_id: str,
     user_id: str,
 ) -> bool:
-    """The organization owner, signed in: organization writes refuse every API key
-    and run credential (`check_organization_write`)."""
+    """The organization owner acting as a person, in the app or with a personal key:
+    service keys, legacy keys and run credentials are refused
+    (`check_organization_write`)."""
 
     if not await _is_org_owner(organization_id, user_id):
         return False

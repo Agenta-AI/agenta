@@ -1662,7 +1662,7 @@ class BillingRouter:
             permission=Permission.EDIT_BILLING,
         ):
             return FORBIDDEN_RESPONSE
-        # Billing is organization-level: only a person signed in.
+        # Billing is organization-level: only a person, in the app or with a personal key.
         if not await check_organization_write():
             return FORBIDDEN_RESPONSE
 
@@ -1692,7 +1692,7 @@ class BillingRouter:
             permission=Permission.EDIT_BILLING,
         ):
             return FORBIDDEN_RESPONSE
-        # Billing is organization-level: only a person signed in.
+        # Billing is organization-level: only a person, in the app or with a personal key.
         if not await check_organization_write():
             return FORBIDDEN_RESPONSE
 
@@ -1729,7 +1729,7 @@ class BillingRouter:
             permission=Permission.EDIT_BILLING,
         ):
             return FORBIDDEN_RESPONSE
-        # Billing is organization-level: only a person signed in.
+        # Billing is organization-level: only a person, in the app or with a personal key.
         if not await check_organization_write():
             return FORBIDDEN_RESPONSE
 
@@ -1802,7 +1802,7 @@ class BillingRouter:
             permission=Permission.EDIT_BILLING,
         ):
             return FORBIDDEN_RESPONSE
-        # Billing is organization-level: only a person signed in.
+        # Billing is organization-level: only a person, in the app or with a personal key.
         if not await check_organization_write():
             return FORBIDDEN_RESPONSE
 
@@ -1849,7 +1849,7 @@ class BillingRouter:
             permission=Permission.EDIT_BILLING,
         ):
             return FORBIDDEN_RESPONSE
-        # Billing is organization-level: only a person signed in.
+        # Billing is organization-level: only a person, in the app or with a personal key.
         if not await check_organization_write():
             return FORBIDDEN_RESPONSE
 

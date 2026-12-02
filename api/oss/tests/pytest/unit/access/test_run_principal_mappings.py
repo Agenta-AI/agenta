@@ -97,3 +97,60 @@ def test_envelope_fields_are_not_in_responses():
     for model in (PendingInput, SessionInteraction):
         schema = model.model_json_schema(mode="serialization")
         assert "run_envelope" not in schema.get("properties", {}), model
+
+
+def _binding_row(*, creator_account_role, creator_account_live):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        id=uuid4(),
+        project_id=uuid4(),
+        created_by_id=uuid4(),
+        agent_live=True,
+        agent_active=True,
+        connection_exists=True,
+        connection_live=True,
+        connection_active=True,
+        creator_account_role=creator_account_role,
+        creator_account_live=creator_account_live,
+        organization_id=uuid4(),
+    )
+
+
+def test_a_binding_of_a_live_service_account_carries_its_role():
+    from oss.src.dbs.postgres.access.mappings import (
+        map_channel_agent_dbe_to_principal_record,
+    )
+
+    record = map_channel_agent_dbe_to_principal_record(
+        _binding_row(creator_account_role="editor", creator_account_live=True)
+    )
+    assert (record.role, record.has_stored_role) == ("editor", True)
+
+
+def test_a_binding_whose_service_account_is_deleted_has_no_role():
+    from oss.src.dbs.postgres.access.mappings import (
+        map_channel_agent_dbe_to_principal_record,
+    )
+
+    record = map_channel_agent_dbe_to_principal_record(
+        _binding_row(creator_account_role="editor", creator_account_live=False)
+    )
+    assert (record.role, record.organization_id, record.has_stored_role) == (
+        None,
+        None,
+        False,
+    )
+    # The binding itself stays active: a linked sender keeps their own role.
+    assert record.is_active is True
+
+
+def test_a_binding_of_a_person_has_no_role():
+    from oss.src.dbs.postgres.access.mappings import (
+        map_channel_agent_dbe_to_principal_record,
+    )
+
+    record = map_channel_agent_dbe_to_principal_record(
+        _binding_row(creator_account_role=None, creator_account_live=None)
+    )
+    assert record.role is None

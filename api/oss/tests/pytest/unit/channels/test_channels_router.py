@@ -758,6 +758,29 @@ async def test_list_telegram_hosted_bindings_reads_the_project_scoped_list():
     )
 
 
+async def test_a_service_account_cannot_make_a_telegram_bind_link():
+    """The hosted Telegram link binds the Telegram account of the person who opens
+    it to the caller; a service account is no person, so the route refuses it."""
+    binding_service = AsyncMock()
+    router = ChannelsRouter(
+        channels_service=AsyncMock(),
+        adapter_registry=AsyncMock(keys=lambda: ["slack"]),
+        telegram_binding_service=binding_service,
+    )
+    request = _make_request(uuid4(), uuid4())
+    request.state.principal = PrincipalRef(
+        kind=PrincipalKind.SERVICE_ACCOUNT, id=uuid4()
+    )
+    with _patched_access(True):
+        with pytest.raises(HTTPException) as exc_info:
+            await router.create_telegram_hosted_bind_link(
+                request, body=TelegramHostedBindLinkRequest(references={})
+            )
+    assert exc_info.value.status_code == 403
+    assert exc_info.value.detail == "A service account cannot link a Telegram account."
+    binding_service.issue_bind_link.assert_not_awaited()
+
+
 async def test_the_setup_request_url_is_the_public_https_api_url(monkeypatch):
     """Live QA 2026-09-23: behind the TLS-terminating proxy the API process
     sees http, and the manifest built from `request.base_url` told Slack to

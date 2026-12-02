@@ -59,10 +59,13 @@ def map_service_account_dbe_to_principal_record(row) -> PrincipalRecord:
 
 def map_channel_agent_dbe_to_principal_record(row) -> PrincipalRecord:
     """A binding. When a live service account created it, the record carries the
-    account's role, which decides for an unlinked sender. A deleted account gives no
-    role, so the creator id reads no membership and the turn is refused, as for a
-    removed member."""
+    account's role, which decides for an unlinked sender.
 
+    Rule: a binding whose service account is deleted has no role. The creator id then
+    names no member, so an unlinked sender's turn is refused (`not_member`), as for
+    a removed member; a linked sender keeps their own role."""
+
+    role = row.creator_account_role if row.creator_account_live else None
     return PrincipalRecord(
         principal=PrincipalRef(kind=PrincipalKind.INSTALLATION, id=row.id),
         project_id=row.project_id,
@@ -75,10 +78,8 @@ def map_channel_agent_dbe_to_principal_record(row) -> PrincipalRecord:
             and row.connection_live
             and row.connection_active
         ),
-        role=row.creator_account_role,
-        organization_id=(
-            row.organization_id if row.creator_account_role is not None else None
-        ),
+        role=role,
+        organization_id=row.organization_id if role is not None else None,
     )
 
 

@@ -72,8 +72,8 @@ async def verify_user_org_admin(user_id: str, organization_id: str) -> None:
 
 
 async def verify_org_write() -> None:
-    """Domain and SSO writes are organization-level: only a person signed in
-    (`check_organization_write`)."""
+    """Domain and SSO writes are organization-level: only a person, in the app or with
+    a personal key (`check_organization_write`)."""
     if not await check_organization_write():
         raise HTTPException(
             status_code=403,
