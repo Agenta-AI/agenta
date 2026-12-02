@@ -295,12 +295,15 @@ def client_tool_answer_records(
     The runner records the result of a tool it ran, but a client tool's result is the
     person's answer, which reaches the runner only inside the resume conversation. Without
     this record a later replay of the session shows the call with no result, and the agent
-    asks the same question again. The id is stable, so a redelivered resume upserts the
-    same row.
+    asks the same question again. The id is stable: a redelivered resume finds the record
+    already saved and saves nothing, so the answer keeps its place in the transcript.
     """
+    record_ids = {record.record_id for record in records}
     events: List[SessionRecordEvent] = []
     for interaction, answer in interaction_answers:
         if interaction.kind != SessionInteractionKind.client_tool:
+            continue
+        if _answer_record_id(interaction) in record_ids:
             continue
         output, is_error = _client_tool_result(answer)
         events.append(
@@ -677,15 +680,9 @@ class InteractionsDispatcher:
 
         if answer_records and self.records_service is not None:
             # Saved before the resume runs, so the answers come before the resumed turn's
-            # records. The resume itself already carries them in `inputs`.
-            try:
-                await self.records_service.append_many(events=answer_records)
-            except Exception:
-                log.warning(
-                    "[interactions] could not save the client-tool answers for "
-                    f"session={interaction.session_id}",
-                    exc_info=True,
-                )
+            # records. A failed save raises: a resume without the saved answer would lose it
+            # again on the next replay, so the delivery retries instead.
+            await self.records_service.append_many(events=answer_records)
 
         if self._dispatch_fn is not None:
             # Detached path: hand off to the runner, return immediately.

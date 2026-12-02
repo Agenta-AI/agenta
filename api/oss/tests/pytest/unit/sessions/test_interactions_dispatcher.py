@@ -115,6 +115,7 @@ def _dispatcher_with(interaction, records, dispatch_fn):
     interactions_service.fetch_interaction = AsyncMock(return_value=interaction)
     records_service = MagicMock()
     records_service.get_records = AsyncMock(return_value=records)
+    records_service.append_many = AsyncMock(return_value=[])
     return InteractionsDispatcher(
         run_admission=NoopRunAdmission(),
         workflows_service=MagicMock(),
@@ -1558,12 +1559,13 @@ async def test_a_client_tool_answer_survives_the_next_pause():
     ]
     assert saved[0].timestamp is not None
 
-    # A redelivery of the same answer finds its record and does not add the result again.
+    # A redelivery of the same answer finds its record: the result is not added again,
+    # and nothing is saved again, so the answer keeps its place in the transcript.
     redelivered, saved_again = await _answer(
         form, [*turn_1, _saved(saved[0])], form_answer
     )
     assert len(_tool_results(redelivered, "form-call")) == 1
-    assert saved_again[0].record_id == saved[0].record_id
+    assert saved_again == []
 
     connect = _client_tool_interaction(
         token="tok-connect",
@@ -1608,3 +1610,51 @@ async def test_an_approval_answer_saves_no_tool_result_record():
     )
 
     assert saved == []
+
+
+async def test_a_client_tool_error_answer_is_saved_as_an_error_result():
+    form = _client_tool_interaction(
+        token="tok-form",
+        tool_call_id="form-call",
+        tool="request_input",
+        args={},
+        turn_id="turn-1",
+    )
+    _, saved = await _answer(
+        form, [], {"outcome": "error", "error": "The form could not be shown"}
+    )
+
+    assert saved[0].attributes["output"] == "The form could not be shown"
+    assert saved[0].attributes["isError"] is True
+
+
+async def test_a_failed_answer_save_dispatches_nothing():
+    form = _client_tool_interaction(
+        token="tok-form",
+        tool_call_id="form-call",
+        tool="request_input",
+        args={},
+        turn_id="turn-1",
+    )
+    interactions_service = MagicMock()
+    interactions_service.fetch_interaction = AsyncMock(return_value=form)
+    records_service = MagicMock()
+    records_service.get_records = AsyncMock(return_value=[])
+    records_service.append_many = AsyncMock(side_effect=RuntimeError("db down"))
+    dispatch_fn = AsyncMock()
+    dispatcher = InteractionsDispatcher(
+        run_admission=NoopRunAdmission(),
+        workflows_service=MagicMock(),
+        interactions_service=interactions_service,
+        records_service=records_service,
+        dispatch_fn=dispatch_fn,
+    )
+
+    with pytest.raises(RuntimeError):
+        await dispatcher.respond_many(
+            project_id=form.project_id,
+            user_id=uuid4(),
+            interaction_answers=[(form.id, {"outcome": "completed", "output": {}})],
+            envelope=make_envelope(),
+        )
+    dispatch_fn.assert_not_awaited()
