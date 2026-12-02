@@ -31,13 +31,11 @@ import {canViewSpansAtom} from "@agenta/entities/access"
 import {traceDataSummaryAtomFamily} from "@agenta/entities/loadable"
 import {useDriveHomeSlug} from "@agenta/entity-ui/drive"
 import {useT} from "@agenta/i18n"
-import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import chatMobileTurnCatalog from "@agenta/i18n/catalogs/chat.mobileTurn"
 import {openTraceDrawerAtom} from "@agenta/observability/traceDrawer"
 import {buildRenderMap} from "@agenta/playground/agent-chat"
 import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
 import {hasPriorElicitationDegradation} from "@agenta/shared/utils"
-import {BuilderIcon} from "@agenta/ui/agent-icon"
 import {
     ChatBubble,
     turnToolbarClass,
@@ -49,20 +47,23 @@ import {useAtomValue, useSetAtom} from "jotai"
 
 import {cn} from "@/lib/utils"
 
+import {NextStepsBlock} from "../builder-page/NextStepsBlock"
+import {TurnTestSessionCards} from "../builder-page/TurnTestSessionCards"
+
 import {AnswerReveal} from "./AnswerReveal"
 import {AssistantMarkdown, UserMarkdown} from "./AssistantMarkdown"
-import {useIsBuilderChat} from "./builderChat"
 import {ChangeResults} from "./ChangeResults"
 import {isLiveTextItem} from "./markdownStream"
 import {quotedMessageParts} from "./quotedMessageParts"
 import {describeRunFailure, type RunFailureView} from "./RunErrorMessage"
 import {runRetryAction} from "./runRetry"
 import {refreshOnSetupFailure} from "./setupFailureRefresh"
+import {hasTestSessionCard, useTestSessionCards} from "./testSessionCards"
 import {turnFiles} from "./turnFileList"
 import {TurnFiles} from "./TurnFiles"
 import {mobileTurnRowClass} from "./turnRowClass"
 import {TurnRunFailure} from "./TurnRunFailure"
-import {UserMessageAccessoryContext} from "./userMessageAccessory"
+import {UserMessageAccessoryContext, UserMessageStartedAtContext} from "./userMessageAccessory"
 import {UserQuoteBlock} from "./UserQuoteBlock"
 import {ARRIVED_ANSWER_ATTR, LAST_TURN_ATTR} from "./useTranscriptAutoScroll"
 
@@ -118,8 +119,7 @@ const TurnRowInner = ({
     /** Names and links the child session of a child update row. */
     renderChildSession?: (update: ChildUpdate) => ReactNode
 }) => {
-    const t = useT(chatMobileTurnCatalog, builderPageCatalog)
-    const builderChat = useIsBuilderChat()
+    const t = useT(chatMobileTurnCatalog)
     const inspectorEnabled = useAtomValue(playgroundInspectorEnabledAtom)
     // A reader whose role has no trace access gets no trace action and no trace read.
     const canViewSpans = useAtomValue(canViewSpansAtom)
@@ -332,15 +332,6 @@ const TurnRowInner = ({
                 streamedHere={streamedHereRef.current}
                 runStartedAt={runStartedAt}
                 renderClientTool={renderClientTool}
-                // The builder signs its answer on the timeline's row.
-                leading={
-                    builderChat ? (
-                        <>
-                            <BuilderIcon size={12} aria-hidden />
-                            {t("builder.page.builder")}
-                        </>
-                    ) : undefined
-                }
                 failure={
                     runFailure
                         ? describeRunFailure({...runFailure, can: NO_WAYS_OUT}).failure
@@ -349,15 +340,10 @@ const TurnRowInner = ({
             />
             {/* What each answered change call came to; outside the fold, which starts closed. */}
             <ChangeResults parts={turn.message.parts} finished={!runOpen} latest={turn.isLast} />
+            {/* A builder chat's test sessions, each where its call's result shows (design D8). */}
+            <TurnTestSessionCards parts={turn.message.parts} />
             {answered ? (
                 <div {...quoteProps} className="flex min-w-0 flex-col gap-3">
-                    {/* No timeline row (no step, run settled, no failure): sign the answer here. */}
-                    {builderChat && !activity.steps.length && !runOpen && !runFailure ? (
-                        <div className="-mb-2 flex items-center gap-1.5 text-meta text-muted-foreground">
-                            <BuilderIcon size={12} aria-hidden />
-                            {t("builder.page.builder")}
-                        </div>
-                    ) : null}
                     {activity.messages.map((message, at) => (
                         <AnswerReveal
                             key={message.index}
@@ -377,6 +363,8 @@ const TurnRowInner = ({
                 <McpServerNoticeCard key={`mcp-${item.index}`} notice={item.notice} />
             ))}
             {!live ? <TurnFiles files={writtenFiles} /> : null}
+            {/* A builder chat's next steps, under the report once the turn ends (design D7). */}
+            {!live ? <NextStepsBlock parts={turn.message.parts} chatId={sessionId} /> : null}
             {runFailure ? (
                 <TurnRunFailure failure={runFailure} renderFooter={renderMetaLine} />
             ) : answerless && !traceSummary.isPending ? (
@@ -411,7 +399,13 @@ const TurnRowInner = ({
         [turn.items],
     )
     const readAccessory = useContext(UserMessageAccessoryContext)
-    const accessory = turn.isUser && readAccessory ? readAccessory(turn.message.id) : null
+    const testSessionCards = useTestSessionCards()
+    const accessory =
+        turn.isUser && readAccessory ? (
+            <UserMessageStartedAtContext.Provider value={sessionTurn.startedAt ?? null}>
+                {readAccessory(turn.message.id)}
+            </UserMessageStartedAtContext.Provider>
+        ) : null
     const attachmentStrip = files.length ? (
         <AttachmentStrip files={files} align={turn.isUser ? "end" : "start"} />
     ) : null
@@ -455,6 +449,8 @@ const TurnRowInner = ({
     // A turn a child update started: a notice, not the person's message. Only the server part on
     // the stored record makes it one; its text is for the model and never shows here.
     const childUpdate = turn.isUser ? getMessageChildUpdate(turn.message) : null
+    // A builder chat's test session card says it in place: its notice row renders nothing.
+    if (childUpdate && hasTestSessionCard(testSessionCards, childUpdate.sessionId)) return null
     if (childUpdate) {
         return (
             <div className={`${mobileTurnRowClass} justify-start`} {...rowMarkers}>

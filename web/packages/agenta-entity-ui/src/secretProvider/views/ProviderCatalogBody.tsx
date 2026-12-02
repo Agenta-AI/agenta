@@ -226,8 +226,8 @@ export const ProviderCatalogBody = ({open}: {open: OpenProviderView}) => {
 
     return (
         <div className="flex min-h-0 flex-1 flex-col">
-            {/* Fixed above the scroll; pt-1 keeps the focus ring inside the body's clip. */}
-            <div className="flex shrink-0 px-4 pb-2 pt-1">
+            {/* Fixed above the scroll; the top padding keeps the focus ring inside the body's clip. */}
+            <div className="flex shrink-0 px-4 pb-2 pt-3">
                 <SearchInput
                     className="min-w-0 flex-1 border-border-muted"
                     placeholder={t("entityUi.providerDrawer.searchProviders")}

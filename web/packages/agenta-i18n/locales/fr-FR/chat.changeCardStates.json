@@ -33,5 +33,8 @@
     "turnOffFailed": "Réessayer de désactiver",
     "valueFromTo": "{{old}} vers {{new}}",
     "view": "Voir",
-    "waiting": "En attente de l’agent"
+    "waiting": "En attente de l’agent",
+    "createdSchedule": "Planification {{name}} créée",
+    "createdTrigger": "Déclencheur {{name}} créé",
+    "wroteFile": "{{path}} écrit"
 }

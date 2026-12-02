@@ -16,6 +16,61 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrades/multi-org-migration).
 :::
 
+## Upgrading to 0.133.0: the LLM gateway is on by default {#upgrading-to-0133-0}
+
+From this release, agent model calls go through the LLM gateway by default. The provider key stays in the API and never reaches the sandbox. The classic prompt playground and the completion and chat apps do not use the gateway and do not change.
+
+Check each item that applies to your deployment:
+
+- **The gateway stays off if your env file says so.** The env templates of earlier releases set `AGENTA_LLM_GATEWAY_ENABLED=false`. An env file with that line keeps the gateway off. To turn it on, set the line to `true` or remove it, then recreate the containers.
+- **To turn the gateway off,** set `AGENTA_LLM_GATEWAY_ENABLED=false` in the env file, or `llmGateway.enabled: false` in your Helm values, and recreate the containers. Agents then read the provider key from the vault and put it into the sandbox.
+- **The sandbox must reach the Agenta API, and the API must reach the model provider.** See [Network requirements for agent runs](/self-host/infrastructure/networking#network-requirements-for-agent-runs).
+- **Daytona:** set `AGENTA_API_URL` to an address that a Daytona sandbox can reach, such as `https://agenta.example.com/api`. A `localhost` address stops every Daytona run before the sandbox starts. See [Make the Agenta API reachable from the sandbox](/self-host/agent-execution/daytona#5-make-the-agenta-api-reachable-from-the-sandbox).
+- **Plain HTTP installs:** delete `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED` from your env file; it is removed. Plain HTTP to the deployment's own `AGENTA_API_URL` needs no setting. Deploy the new runner image together with the new services image: an older runner refuses a plain HTTP gateway address on a LAN host.
+- **Helm:** delete `gatewayEgress.insecureHttpAllowed` from your values file. The schema refuses the key, so `helm upgrade` fails while it is there.
+- **Helm, custom provider on a private address** (for example Ollama or vLLM at `http://10.0.0.7:11434/v1`): set `gatewayEgress.insecureAllowed: true`. The chart leaves the egress guard on, so the gateway refuses private addresses. The example values files set it to `true`. The Docker Compose templates set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true` already.
+- **Helm with ingress-nginx and Daytona:** raise the read timeout of the gateway paths to 1820 seconds. See [Long model calls through an ingress](/self-host/guides/deploy-to-kubernetes#long-model-calls-through-an-ingress).
+- **Docker Compose with your own copy of `nginx.conf`** (`--profile with-nginx`): copy the `/api/gateways/` location block from the new `hosting/docker-compose/oss/nginx/nginx.conf`. Without it, nginx cuts a model answer after 30 seconds of silence and limits the gateway calls from one address to 10 requests per second.
+- **Custom providers:** if a run fails with `Open the provider <slug> in Settings and save it once.`, open that provider in **Settings**, then save it.
+- **Pi on Bedrock** runs only through the gateway. With the gateway off, a Pi agent on a Bedrock connection fails. An agent on Bedrock through the gateway needs a connection with a Bedrock API key.
+
+## Upgrading to 0.133.0: API keys become personal keys and service accounts
+
+This release splits API keys into two kinds. A personal API key acts as the member who made it. A service key acts as an Agenta service account, a project member that is not a person. See [API keys and service accounts](/administration/access-control/api-keys-and-service-accounts). The upgrade converts every existing key.
+
+### Take a database dump first
+
+The conversion moves and deletes keys. Its down migration is lossy: it removes the service accounts and the keys act as their creators again, but the keys the conversion deleted do not come back. Take a dump of your core database before you start the upgrade.
+
+### What the conversion does
+
+- For each person who has keys in a project, the upgrade creates one service account named `API keys of` followed by that person's email, with the description "Made from old API keys". It gets the person's role in the project, or Admin for the Owner. The person's keys in that project become keys of this service account. They keep their value and work as before.
+- Keys whose creator no longer has access to the project (removed member, deleted user, no creator) are deleted.
+- The migration prints its report in the migration log before it writes: per project, the service accounts it creates, the keys it moves, and each key it deletes with its prefix and creator.
+- Personal API keys start empty. Members create them in **Settings** → **Personal API keys**.
+
+### Preview the conversion
+
+To see the report before you upgrade, restore the dump into a separate database, upgrade only that copy to revision `oss000000072` with the new API image, and run the preview script from the Agenta repository against it:
+
+```bash
+uv run api/scripts/service_accounts_preview.py --postgres-uri \
+    postgresql+asyncpg://user:password@host:5432/agenta_ee_core
+```
+
+The script is read only. It prints the same report the migration prints.
+
+### What changes for API keys
+
+- Organization actions (invites, role changes, member removal, SSO and billing settings, organization credentials and licenses) accept a personal API key, with its member's role. They return `403` for a service key, for a key that an old pod created during the rollout, and for an agent run. A converted key is a service key, so a script that used an old key for these actions stops working: create a personal key for it.
+- A service key can set up Slack and Telegram connections and choose the agents that answer in them. It cannot link a Telegram account to a person. A sender who is not linked to an Agenta user acts with the service account's role.
+- Automations, schedules and evaluations that an old key created keep running as the key's service account.
+
+### During a rolling upgrade
+
+- A key that an old pod creates during the rollout acts as its creator, as keys did before. The next release converts these keys too.
+- An old pod pauses an automation that a new pod saved with a service key, with the reason `missing_principal`. After the upgrade, resume the automations paused for this reason since the upgrade started. The new pods read their service-account principal, so the resume succeeds. An automation whose principal is gone (a deleted user or service account) stays paused; save it as an active member or service account first.
+
 ## Upgrading past 0.131.3: the `web` service is removed
 
 The release after 0.131.3 removes the `web` service (image `agenta-web`), the old desktop web app. The `web-mobile` service (image `agenta-web-mobile`) is now the only web app. It answers every path that the API and services do not: `/` redirects to `/m`, and old desktop links (`/w/...`, `/auth/...`, links in emails and in traces logged by older SDKs) redirect to the matching `/m` page. The API, workers, services, runner and databases do not change.
@@ -402,14 +457,6 @@ If an MCP server in one of your projects is on `http://` or on a private address
 AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true
 ```
 
-A second setting applies only if your own Agenta deployment is reached over plain HTTP at an address that is not loopback, such as an IP address or a LAN name. It governs the hop into Agenta, not the hop out to an MCP server, and without it a gateway-routed run fails with `gateway_insecure_endpoint`:
-
-```bash
-# Let gateway credentials travel when your own deployment is reached over plain HTTP
-# at a non-loopback address. Code default: false. The 0.119.x env templates ship true.
-AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED=true
-```
-
 On a deployment where people you do not trust can create MCP connections, leave `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` at `false` and name the servers you want reachable with `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` instead. Both postures are set out in [Use an MCP server on a private network or over plain HTTP](/self-host/app-tools-and-triggers#use-an-mcp-server-on-a-private-network-or-over-plain-http).
 
 Containers read the env file at start, so recreate them after editing it:
@@ -420,7 +467,7 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
   --profile with-traefik up -d --remove-orphans
 ```
 
-For Helm, set `gatewayEgress.insecureAllowed` and `gatewayEgress.insecureHttpAllowed` in your values file. The chart ships both commented out, so an upgrade that touches no values file keeps the code defaults and both guards stay on. The chart renders each key you do set into the containers that read it. See [Agenta gateways](/self-host/configuration#agenta-gateways).
+For Helm, set `gatewayEgress.insecureAllowed` in your values file. The chart leaves it unset, so an upgrade that touches no values file keeps the code default and the guard stays on. The chart renders the key you set into the containers that read it. See [Agenta gateways](/self-host/configuration#agenta-gateways).
 
 Two more things change for Helm in this release. The chart now implements all five gateway keys, so a key you added under `api.extraEnv`, `services.extraEnv` or `agentRunner.extraEnv` to work around their absence now duplicates the one the chart renders. Remove the `extraEnv` copy. And the schema now rejects an unknown key under `mcpGateway`, `llmGateway`, `gatewayEgress` or `gatewayCredentials`, where 0.119.0 accepted and ignored it, so `helm upgrade` fails on a typo it used to swallow. For the same reason a real key that used to do nothing now takes effect: if you set `mcpGateway.enabled: false` against 0.119.0 and saw no change, it now turns the MCP gateway off.
 

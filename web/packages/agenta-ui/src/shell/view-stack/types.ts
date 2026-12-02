@@ -178,6 +178,8 @@ export interface ViewChromeProps {
     form: ViewChromeForm | null
     /** The slot at the left of the action row, where the top view's `ViewFooterStart` renders. */
     footerStartRef: (element: HTMLElement | null) => void
+    /** The slot at the end of the header, before Widen and Close, for the top view's tools. */
+    headerEndRef?: (element: HTMLElement | null) => void
     /** Guarded back one level. */
     onBack: () => void
     /** Discard the top view's form and go back one level, without a question. */

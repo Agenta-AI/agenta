@@ -24,7 +24,7 @@ import {
     type ComposerAttachment,
     type useComposerAttachments,
 } from "@agenta/chat/hooks"
-import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
+import type {RichChatInputHandle, SlashCommandSection} from "@agenta/editor/rich-chat-input"
 import {useT} from "@agenta/i18n"
 import chatMobileComposerCatalog from "@agenta/i18n/catalogs/chat.mobileComposer"
 import uiLlmProviderCatalog from "@agenta/i18n/catalogs/ui.llmProvider"
@@ -86,6 +86,7 @@ export const Composer = ({
     onNewSession,
     headerExtra,
     hideSlashCommands = false,
+    slashSections,
     modelButtonHidden = false,
     className,
 }: {
@@ -138,6 +139,8 @@ export const Composer = ({
      * agent is the platform's builder, whose model and permissions are not the person's to change.
      */
     hideSlashCommands?: boolean
+    /** The host's own `/` palette, in place of the agent's commands (the builder's agents). */
+    slashSections?: SlashCommandSection[]
     /**
      * The model needs setup (the "Connect a model" strip shows): no model button. The button
      * shows with no palette too: the builder chats pick the builder's model with it.
@@ -479,7 +482,9 @@ export const Composer = ({
                             attachmentsBlocked={attachmentsBlocked}
                             initialMarkdown={draft.initialDraft}
                             onChange={draft.handleComposerChange}
-                            slashCommands={hideSlashCommands ? undefined : slash.sections}
+                            slashCommands={
+                                slashSections ?? (hideSlashCommands ? undefined : slash.sections)
+                            }
                             headerExtra={headerExtra}
                             beforeSend={
                                 modelButtonModel ? (

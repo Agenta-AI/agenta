@@ -191,7 +191,12 @@ function PaletteRow({
                     {item.icon}
                 </span>
             ) : null}
-            <span className="whitespace-nowrap font-mono text-label font-medium leading-tight text-foreground">
+            <span
+                className={clsx(
+                    "whitespace-nowrap text-label font-medium leading-tight text-foreground",
+                    item.labelFont !== "text" && "font-mono",
+                )}
+            >
                 {parts ? (
                     <>
                         {parts.before}

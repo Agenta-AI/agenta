@@ -227,6 +227,8 @@ export const shareDisclosureCopy = {
         t("sessions.shareDisclosure.bodyAgent", {project, accounts: joinNames(accounts)}),
     bodyAgentNoAccounts: (project: string) =>
         t("sessions.shareDisclosure.bodyAgentNoAccounts", {project}),
+    bodyAgentNoAccountsDrive: (project: string) =>
+        t("sessions.shareDisclosure.bodyAgentNoAccountsDrive", {project}),
     get cancel() {
         return t("sessions.shareDisclosure.cancel")
     },

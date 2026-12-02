@@ -1,0 +1,21 @@
+{
+    "drives": "Lecteurs",
+    "attachTitle": "Associer un lecteur",
+    "noDrives": "Aucun lecteur associé.",
+    "home": "Accueil",
+    "readOnly": "Lecture seule",
+    "readOnlyNote": "L’agent peut ouvrir les fichiers.",
+    "readWrite": "Lecture et écriture",
+    "readWriteNote": "L’agent peut aussi ajouter, modifier et supprimer des fichiers.",
+    "notAvailable": "Indisponible",
+    "limitReached": "Un agent peut avoir jusqu’à 8 lecteurs.",
+    "removeBody": "Le lecteur reste dans le projet.",
+    "drive": "Lecteur",
+    "selectDrive": "Sélectionnez un lecteur",
+    "newDrive": "Nouveau lecteur",
+    "createNewDrive": "Créer un nouveau lecteur",
+    "access": "Accès",
+    "attach": "Associer",
+    "attachLeaveDescription": "Enregistrer vos modifications pour associer ce lecteur à l’agent, ou les abandonner ?",
+    "removedState": "Ce lecteur n’est plus dans l’agent."
+}

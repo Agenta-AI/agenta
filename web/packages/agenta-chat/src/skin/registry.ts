@@ -185,6 +185,8 @@ const PLATFORM_OPS = new Set([
     "send_channel_message",
     "commit_revision",
     "create_agent",
+    "create_agent_schedule",
+    "create_agent_subscription",
     "create_schedule",
     "create_subscription",
     "discover_tools",
@@ -204,6 +206,7 @@ const PLATFORM_OPS = new Set([
     "read_agent_config",
     "read_skill",
     "search_skills",
+    "suggest_next_steps",
     "read_config",
     "remove_schedule",
     "remove_subscription",
@@ -219,6 +222,7 @@ const PLATFORM_OPS = new Set([
     "update_schedule",
     "update_skill",
     "update_subscription",
+    "write_agent_file",
 ])
 
 /** The platform tool name behind a harness wrapper. Re-exported from @agenta/shared so
@@ -440,6 +444,12 @@ const describeReadSession = (_input: unknown, output: unknown): ToolActivity => 
  * is in the language the reader has chosen at that moment. */
 type DefaultEntry = ToolDisplayEntry & {sentence?: SentenceId; verbId?: VerbId}
 
+/** The agent a builder tool on another agent reports it acted on; nothing before the result. */
+const resultAgentName = (_input: unknown, output: unknown): string | null => {
+    const agent = toolOutputRecord(output)?.agent
+    return (isRecord(agent) && stringAt(agent.name)) || null
+}
+
 /** An entry as the resolver reads it: a built-in one also carries its verb's frame. */
 type LookedUpEntry = ToolDisplayEntry & {frame?: ToolActivity}
 
@@ -471,6 +481,22 @@ const DEFAULT_TOOL_DISPLAY: Record<string, DefaultEntry> = {
     },
     create_agent: {sentence: "createAgent", verbId: "create", summary: summarizeAgentCall},
     edit_agent_config: {sentence: "editAgent", verbId: "commit", summary: summarizeAgentCall},
+    // The builder's tools on another agent read like the agent's own tool ("Created a schedule");
+    // the settled row names the other agent.
+    create_agent_schedule: {
+        activity: () => parseShape("create_schedule", undefined, true).activity?.activity,
+        summary: resultAgentName,
+    },
+    create_agent_subscription: {
+        activity: () => parseShape("create_subscription", undefined, true).activity?.activity,
+        summary: resultAgentName,
+    },
+    write_agent_file: {
+        icon: "file-write",
+        sentence: "writeFile",
+        verbId: "write",
+        summary: resultAgentName,
+    },
     start_session: {icon: "agent", describe: describeStartSession, agentRef: startSessionAgentRef},
     send_session_message: {describe: describeSendSessionMessage},
     wait_for_sessions: {describe: describeWaitForSessions},

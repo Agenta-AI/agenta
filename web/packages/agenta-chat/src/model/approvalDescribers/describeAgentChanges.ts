@@ -46,7 +46,10 @@ export const describeEditAgentConfig = (
     if (!agent) return null
     const operations = asRecord(input)?.operations
     const items = describeOperationItems(operations)
-    const described = describeConfigChanges(operations, changePreview, driveNames)
+    const described = describeConfigChanges(operations, changePreview, {
+        dataEgressRisk: false,
+        driveNames,
+    })
     // The preview names the revision it ran on; without one the call names it by id only.
     const baseRevisionId = stringField(input, "base_revision_id")
     const base = described.base ?? (baseRevisionId ? {revisionId: baseRevisionId} : undefined)
@@ -79,7 +82,10 @@ export const describeCreateAgent = (
         stringField(input, "visibility") === "project"
             ? "Everyone in this project will see it."
             : "Only you will see it."
-    const described = describeConfigChanges(asRecord(input)?.operations, changePreview, driveNames)
+    const described = describeConfigChanges(asRecord(input)?.operations, changePreview, {
+        dataEgressRisk: false,
+        driveNames,
+    })
     // A new agent has no base version: the card has its own header and the sentence as detail.
     return {
         sentence: `${create} ${audience}`,

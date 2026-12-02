@@ -136,6 +136,16 @@ export const CONTEXT_LINE_PREFIX = "[agenta page context v2]"
 /** The prefix of the first format: always an agent, never a subject. Read, never written. */
 const CONTEXT_LINE_PREFIX_V1 = "[agenta page context v1]"
 
+/** The context of a message about one agent: the agent is the subject and the agent of the screen. */
+export const agentPageContext = (
+    agent: {id: string; name: string},
+    hasUnsavedDraft: boolean,
+): PageContext => ({
+    subject: {kind: "agent", id: agent.id, name: agent.name},
+    agent: {id: agent.id, name: agent.name},
+    has_unsaved_draft: hasUnsavedDraft,
+})
+
 /** The text the model reads: the context line, a blank line, then the person's words. */
 export const withContextLine = (context: PageContext, text: string): string =>
     `${CONTEXT_LINE_PREFIX} ${JSON.stringify(context)}\n\n${text}`

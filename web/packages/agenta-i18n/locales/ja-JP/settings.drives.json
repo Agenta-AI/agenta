@@ -1,0 +1,15 @@
+{
+    "createDrive": "ドライブを作成",
+    "searchDrives": "ドライブを検索",
+    "visibility": "公開範囲",
+    "all": "すべて",
+    "private": "非公開",
+    "shared": "共有",
+    "usedBy": "使用中のエージェント",
+    "createdBy": "作成者",
+    "moreAgents": "+{{count}}",
+    "driveActions": "ドライブの操作",
+    "emptyTitle": "ドライブはまだありません",
+    "emptyBody": "複数のエージェントが使うファイルを保管するには、ドライブを作成します。",
+    "loadFailed": "ドライブを読み込めませんでした"
+}

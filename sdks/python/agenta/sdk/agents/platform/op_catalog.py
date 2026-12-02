@@ -73,6 +73,10 @@ _HANDLER_CALL_REFS = frozenset(
         f"{PLATFORM_OP_NAMESPACE}list_drives",
         f"{PLATFORM_OP_NAMESPACE}create_drive",
         f"{PLATFORM_OP_NAMESPACE}write_drive",
+        f"{PLATFORM_OP_NAMESPACE}write_agent_file",
+        f"{PLATFORM_OP_NAMESPACE}create_agent_schedule",
+        f"{PLATFORM_OP_NAMESPACE}create_agent_subscription",
+        f"{PLATFORM_OP_NAMESPACE}suggest_next_steps",
         f"{PLATFORM_OP_NAMESPACE}list_sessions",
         f"{PLATFORM_OP_NAMESPACE}read_session",
         f"{PLATFORM_OP_NAMESPACE}read_session_spans",
@@ -2368,6 +2372,33 @@ _WRITE_DRIVE_INPUT_SCHEMA: Dict[str, Any] = {
     },
 }
 
+_WRITE_AGENT_FILE_DESCRIPTION = f"""Write a text file into the drive created with another agent of this project.
+
+Send `agent` (the exact `slug` or `id` from `list_agents`), `path`, relative to the drive
+root, and `content`, the whole text of the file (at most {READ_DRIVE_TEXT_MAX_BYTES} bytes).
+A file at the same path is replaced. Folders in the path are created.
+
+    {{"agent": "job-hunt-k3x9", "path": "job-hunt/profile.md", "content": "# Profile\\n..."}}
+
+The answer carries the `drive_id` and the `path`, so `read_drive` can read the file back. An
+agent with no drive created with it is refused."""
+
+_WRITE_AGENT_FILE_INPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["agent", "path", "content"],
+    "properties": {
+        "agent": _AGENT_REF_SCHEMA,
+        "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "A file path relative to the drive root, e.g. `notes/profile.md`.",
+        },
+        "content": {"type": "string", "description": "The whole text of the file."},
+    },
+}
+
 _DRIVE_OPS: tuple = (
     PlatformOp(
         op="list_agent_drives",
@@ -2407,6 +2438,127 @@ _DRIVE_OPS: tuple = (
         handler=f"{PLATFORM_OP_NAMESPACE}write_drive",
         input_schema=_WRITE_DRIVE_INPUT_SCHEMA,
         read_only=False,
+        timeout_ms=15000,
+    ),
+    PlatformOp(
+        op="write_agent_file",
+        description=_WRITE_AGENT_FILE_DESCRIPTION,
+        handler=f"{PLATFORM_OP_NAMESPACE}write_agent_file",
+        input_schema=_WRITE_AGENT_FILE_INPUT_SCHEMA,
+        read_only=False,
+        timeout_ms=30000,
+    ),
+)
+
+
+# -- the builder's writes on another agent: triggers and next steps ----------------------
+#
+# Builder only, like the drive ops: the server answers `agent_not_allowed` to any other
+# agent, and they bind no caller id. `create_schedule` and `create_subscription` stay
+# self-only for every agent; these name the target agent instead.
+
+_CREATE_AGENT_SCHEDULE_DESCRIPTION = """Create a cron schedule that runs another agent of this project.
+
+Send `agent` (the exact `slug` or `id` from `list_agents`), a `name`, and `data` with
+`event_key` (a label for each run) and `schedule` (a five-field cron expression in UTC).
+
+    {"agent": "email-summary-k3x9", "name": "Morning summary",
+     "data": {"event_key": "morning-summary", "schedule": "0 7 * * 1-5"}}
+
+The schedule runs as the person you work for. Each run uses the agent's latest saved version
+at that time, so a later edit reaches it. The answer names the agent and the schedule."""
+
+_CREATE_AGENT_SUBSCRIPTION_DESCRIPTION = """Create an event trigger that runs another agent of this project when an event arrives from a connected app.
+
+Send `agent` (the exact `slug` or `id` from `list_agents`), a `name`, `connection_id` (a
+ready connection from `list_connections`) and `data` with `event_key` (from
+`discover_triggers`) and the event's `trigger_config`.
+
+The trigger runs as the person you work for. Each run uses the agent's latest saved version
+at that time. The answer names the agent and the trigger."""
+
+
+def _with_agent(schema: Dict[str, Any]) -> Dict[str, Any]:
+    """A create payload schema with the target agent in front of it."""
+    return {
+        **schema,
+        "properties": {"agent": _AGENT_REF_SCHEMA, **schema["properties"]},
+        "required": ["agent", *schema["required"]],
+    }
+
+
+# Shared with the API handler, so the kinds the model reads are the ones it may send.
+SUGGEST_NEXT_STEPS_KINDS = ("connect_channel", "share_access", "connect_app")
+SUGGEST_NEXT_STEPS_MAX_STEPS = 3
+SUGGEST_NEXT_STEPS_DETAIL_MAX_CHARS = 80
+
+_SUGGEST_NEXT_STEPS_DESCRIPTION = f"""Show the person the next steps for an agent you built or changed. The app shows them under your report.
+
+Call it once, last, after a turn that built or changed an agent and tested it. Write nothing
+after it. Do not call it for a question or a small change.
+
+The app always shows "Test it" and "Open agent" first. Add at most
+{SUGGEST_NEXT_STEPS_MAX_STEPS} steps of your own, each with a `kind` and a `detail`: one line,
+at most {SUGGEST_NEXT_STEPS_DETAIL_MAX_CHARS} characters, on what the person gains.
+
+- `connect_channel`: talk to the agent from Slack or another channel.
+- `share_access`: let teammates use the agent.
+- `connect_app`: connect an app the agent can use but does not have yet.
+
+    {{"agent": "email-summary-k3x9",
+     "steps": [{{"kind": "connect_channel", "detail": "Read the summary in Slack"}}]}}"""
+
+_SUGGEST_NEXT_STEPS_INPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["agent", "steps"],
+    "properties": {
+        "agent": _AGENT_REF_SCHEMA,
+        "steps": {
+            "type": "array",
+            "maxItems": SUGGEST_NEXT_STEPS_MAX_STEPS,
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["kind", "detail"],
+                "properties": {
+                    "kind": {"type": "string", "enum": list(SUGGEST_NEXT_STEPS_KINDS)},
+                    "detail": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": SUGGEST_NEXT_STEPS_DETAIL_MAX_CHARS,
+                        "description": "One line on what the person gains.",
+                    },
+                },
+            },
+            "description": "Your steps, in order. Can be empty.",
+        },
+    },
+}
+
+_BUILDER_AGENT_WRITE_OPS: tuple = (
+    PlatformOp(
+        op="create_agent_schedule",
+        description=_CREATE_AGENT_SCHEDULE_DESCRIPTION,
+        handler=f"{PLATFORM_OP_NAMESPACE}create_agent_schedule",
+        input_schema=_with_agent(_CREATE_SCHEDULE_INPUT_SCHEMA),
+        read_only=False,
+        timeout_ms=30000,
+    ),
+    PlatformOp(
+        op="create_agent_subscription",
+        description=_CREATE_AGENT_SUBSCRIPTION_DESCRIPTION,
+        handler=f"{PLATFORM_OP_NAMESPACE}create_agent_subscription",
+        input_schema=_with_agent(_CREATE_SUBSCRIPTION_INPUT_SCHEMA),
+        read_only=False,
+        timeout_ms=30000,
+    ),
+    PlatformOp(
+        op="suggest_next_steps",
+        description=_SUGGEST_NEXT_STEPS_DESCRIPTION,
+        handler=f"{PLATFORM_OP_NAMESPACE}suggest_next_steps",
+        input_schema=_SUGGEST_NEXT_STEPS_INPUT_SCHEMA,
+        read_only=True,
         timeout_ms=15000,
     ),
 )
@@ -2844,6 +2996,7 @@ PLATFORM_OPS: Dict[str, PlatformOp] = {
     + _CHANNEL_TOOL_OPS
     + _OTHER_AGENT_OPS
     + _DRIVE_OPS
+    + _BUILDER_AGENT_WRITE_OPS
     + _SESSION_READ_OPS
     + _SESSION_WRITE_OPS
     + (

@@ -19,6 +19,7 @@ import {
     Copy,
     DownloadSimple,
     FilePlus,
+    ArrowSquareOut,
     FolderPlus,
     LinkSimple,
     UploadSimple,
@@ -42,6 +43,8 @@ export interface DriveFolderMenuProps {
     onCopyPath?: () => void
     /** Absent where the URL does not mirror the drive. */
     onCopyLink?: () => void
+    /** Absent where no drive page holds the folder. */
+    onOpenInNewTab?: () => void
     onDownloadAll?: () => void
     downloadingAll?: boolean
     /** The explorer is read only (a phone): the write entries are left out, not disabled. */
@@ -91,6 +94,7 @@ export const driveFolderMenuEntries = ({
     actions,
     onCopyPath,
     onCopyLink,
+    onOpenInNewTab,
     onDownloadAll,
     downloadingAll,
     readOnly,
@@ -116,6 +120,17 @@ export const driveFolderMenuEntries = ({
                   label: tNow("entityUi.driveExplorer.copyLink"),
                   disabled: false,
                   onSelect: onCopyLink,
+              },
+          ]
+        : []),
+    ...(onOpenInNewTab
+        ? [
+              {
+                  key: "open-in-new-tab",
+                  icon: <ArrowSquareOut />,
+                  label: tNow("entityUi.driveExplorer.openInNewTab"),
+                  disabled: false,
+                  onSelect: onOpenInNewTab,
               },
           ]
         : []),

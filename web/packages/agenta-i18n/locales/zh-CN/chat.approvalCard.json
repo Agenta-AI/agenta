@@ -8,10 +8,15 @@
     "approve": "审批",
     "approveAll": "全部审批",
     "cancel": "取消",
+    "createAgentSchedule": "为 Agent {{agent}} 创建定时任务：{{when}}。定时任务每次运行时都会启动该 Agent 的一个会话。",
+    "createAgentSubscription": "为 Agent {{agent}} 创建触发器：{{name}}。触发器每次触发时都会启动该 Agent 的一个会话。",
     "deny": "拒绝",
     "denyAll": "全部拒绝",
     "denyAndSend": "拒绝并发送",
     "hideDetails": "隐藏详情",
+    "itemContent": "内容",
+    "itemEvent": "事件",
+    "itemName": "名称",
     "needsApproval": "需要你的审批",
     "redirect": "改变方向",
     "seeWhatChanges": "查看将变更的内容（{{count}}）",
@@ -20,5 +25,6 @@
     "startSessionMessage": "第一条消息",
     "startSessionName": "会话名称",
     "steerHint": "拒绝此步骤，并告诉 Agent 改做什么。你的备注会作为下一条消息发送。",
-    "steerPlaceholder": "例如：写入测试环境，而不是生产环境，或者让它做完全不同的事"
+    "steerPlaceholder": "例如：写入测试环境，而不是生产环境，或者让它做完全不同的事",
+    "writeAgentFile": "将文件 {{path}} 写入 Agent {{agent}} 的云盘。如果文件已存在，将替换它。"
 }

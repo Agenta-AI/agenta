@@ -77,6 +77,8 @@ export interface MarkdownEditorProps {
     toolbarContainer?: HTMLElement | null
     /** `inline` for the compact H1/H2/H3 bar. */
     toolbarLayout?: "default" | "inline"
+    /** False keeps the toolbar on one scrolling line (a header bar). */
+    toolbarWrap?: boolean
     /** Initial view when uncontrolled. @default "source" */
     defaultView?: MarkdownView
     /** Controlled view. When set, the toggle calls `onViewChange` instead of local state. */
@@ -227,6 +229,7 @@ export function MarkdownEditor({
     showToolbar = false,
     toolbarContainer,
     toolbarLayout,
+    toolbarWrap,
     defaultView = "source",
     view,
     onViewChange,
@@ -335,7 +338,11 @@ export function MarkdownEditor({
     // Toolbar row pinned above a scroll area this component owns, so it never moves with content.
     // `justify-between` puts formatting on the left and the source/rich toggle hard-right.
     const toolbarControls = (
-        <MarkdownToolbar disabled={editorDisabled || markdownView} layout={toolbarLayout} />
+        <MarkdownToolbar
+            disabled={editorDisabled || markdownView}
+            layout={toolbarLayout}
+            wrap={toolbarWrap}
+        />
     )
     // `null` = the host's slot isn't mounted yet (render nothing); `undefined` = no slot.
     const toolbar =

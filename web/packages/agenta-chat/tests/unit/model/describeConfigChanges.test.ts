@@ -719,7 +719,7 @@ describe("drives", () => {
             section: "drives",
             detail: {kind: "item", change: "added", name: "support-playbooks"},
         })
-        const named = describeConfigChanges(ops, preview, NAMES)
+        const named = describeConfigChanges(ops, preview, {driveNames: NAMES})
         expect(named.changes[0].detail).toEqual({
             kind: "item",
             change: "added",
@@ -747,7 +747,7 @@ describe("drives", () => {
                     new: "read-write",
                 },
             ]),
-            NAMES,
+            {driveNames: NAMES},
         )
         expect(changes[0]).toEqual({
             title: "Change a drive",
@@ -775,7 +775,7 @@ describe("drives", () => {
                     old: {slug: "support-playbooks", access: "read"},
                 },
             ]),
-            NAMES,
+            {driveNames: NAMES},
         )
         expect(changes[0]).toMatchObject({
             title: "Remove a drive",
@@ -803,7 +803,7 @@ describe("drives", () => {
                     ],
                 },
             ]),
-            NAMES,
+            {driveNames: NAMES},
         )
         expect(changes.map((change) => [change.title, change.path])).toEqual([
             ["Change a drive", ["Drives", "Support playbooks"]],

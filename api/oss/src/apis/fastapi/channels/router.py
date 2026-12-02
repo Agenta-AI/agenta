@@ -83,6 +83,7 @@ from oss.src.core.channels.types import (
     ChannelThreadNotFound,
 )
 from oss.src.core.gateway.connections.utils import decode_oauth_state, make_oauth_state
+from oss.src.core.access.dtos import PrincipalKind
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.permissions.service import check_action_access
 from oss.src.apis.fastapi.shared.exceptions import FORBIDDEN_EXCEPTION
@@ -563,9 +564,16 @@ class ChannelsRouter:
     ) -> TelegramHostedBindLinkResponse:
         """Prepare the hosted Telegram connection and its agent, then mint the
         one-time deep link the connect UI shows. 404 when the deployment has no
-        hosted bot configured."""
+        hosted bot configured. The link binds the Telegram account of the person who
+        opens it to the caller, so a service account (no person) gets 403."""
 
         await self._check(request, Permission.EDIT_CHANNELS)
+        principal = getattr(request.state, "principal", None)
+        if principal is not None and principal.kind == PrincipalKind.SERVICE_ACCOUNT:
+            raise HTTPException(
+                status_code=403,
+                detail="A service account cannot link a Telegram account.",
+            )
 
         if self.telegram_binding_service is None:
             raise HTTPException(

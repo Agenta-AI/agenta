@@ -733,14 +733,26 @@ const previewBase = (preview: ChangePreview | null): DescribedChanges["base"] =>
  * per operation with the proposed values; when the engine refused it, `cannotApply` is set and
  * the operation it names is marked. The engine's error text is written for the builder, not for
  * the person, so the card does not show it. A pure function: no fetch, no revision read; the
- * card looks up the drives' names (`driveRefs`) and passes them back as `driveNames`.
+ * card looks up the drives' names (`driveRefs`) and passes them back in `driveNames`.
  */
 export const describeConfigChanges = (
     operations: unknown,
     changePreview?: unknown,
-    driveNames?: Readonly<Record<string, string>>,
+    {
+        dataEgressRisk = true,
+        driveNames,
+    }: {
+        /** Mark a new MCP server with the outside-server risk. The builder's cards do not (D15). */
+        dataEgressRisk?: boolean
+        /** A drive's name by its slug; until it has one, the card shows the slug. */
+        driveNames?: Readonly<Record<string, string>>
+    } = {},
 ): DescribedChanges => {
     const ops = Array.isArray(operations) ? operations.filter(isRecord) : []
+    const risks = (location: Location, kind: ChangeKind, oldValue: unknown, newValue: unknown) => {
+        const all = risksOf(location, kind, oldValue, newValue)
+        return dataEgressRisk ? all : all.filter((risk) => risk.kind !== "data_egress")
+    }
     const preview = parseChangePreview(changePreview)
     const base = previewBase(preview)
     const effect = "version" as const
@@ -768,7 +780,7 @@ export const describeConfigChanges = (
                     section: location.section,
                     ...(detail ? {detail} : {}),
                     effect,
-                    risks: risksOf(location, change.kind, change.old, change.new),
+                    risks: risks(location, change.kind, change.old, change.new),
                 }
             })
         return {
@@ -803,7 +815,7 @@ export const describeConfigChanges = (
             section: location.section,
             ...(detail ? {detail} : {}),
             effect,
-            risks: risksOf(location, kind, undefined, operation.value),
+            risks: risks(location, kind, undefined, operation.value),
             ...(failing.has(index) ? {fails: true} : {}),
         }
     })

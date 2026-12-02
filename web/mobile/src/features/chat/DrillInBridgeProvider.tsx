@@ -65,9 +65,13 @@ export const DrillInBridgeProvider = ({
     )
 
     const canEditSecrets = useProjectPermission(projectId, "edit_secret")
+    const canEditMounts = useProjectPermission(projectId, "edit_mounts")
     // No trace access, no trace openers: the config pane and the delivery rows hide theirs.
     const canViewSpans = useAtomValue(canViewSpansAtom)
-    const permissions = useMemo(() => ({canEditSecrets}), [canEditSecrets])
+    const permissions = useMemo(
+        () => ({canEditSecrets, canEditMounts}),
+        [canEditSecrets, canEditMounts],
+    )
 
     // Deployment policy never changes at runtime; a stable identity keeps the context value stable.
     const deployment = useMemo(() => ({isCloud: isCloud()}), [])

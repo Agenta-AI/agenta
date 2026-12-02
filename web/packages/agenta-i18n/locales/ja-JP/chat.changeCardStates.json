@@ -25,5 +25,8 @@
     "turnOffFailed": "もう一度オフにする",
     "valueFromTo": "{{old}} から {{new}}",
     "view": "表示",
-    "waiting": "エージェントを待っています"
+    "waiting": "エージェントを待っています",
+    "createdSchedule": "スケジュール {{name}} を作成しました",
+    "createdTrigger": "トリガー {{name}} を作成しました",
+    "wroteFile": "{{path}} を書き込みました"
 }

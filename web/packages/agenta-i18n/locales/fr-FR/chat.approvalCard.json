@@ -8,10 +8,15 @@
     "approve": "Approuver",
     "approveAll": "Tout approuver",
     "cancel": "Annuler",
+    "createAgentSchedule": "Créer une planification pour l’agent {{agent}} : {{when}}. La planification démarre une session de cet agent à chaque exécution.",
+    "createAgentSubscription": "Créer un déclencheur pour l’agent {{agent}} : {{name}}. Le déclencheur démarre une session de cet agent chaque fois qu’il se déclenche.",
     "deny": "Refuser",
     "denyAll": "Tout refuser",
     "denyAndSend": "Refuser et envoyer",
     "hideDetails": "Masquer les détails",
+    "itemContent": "Contenu",
+    "itemEvent": "Événement",
+    "itemName": "Nom",
     "needsApproval": "Votre approbation est requise",
     "redirect": "Rediriger",
     "seeWhatChanges": "Voir ce qui change ({{count}})",
@@ -20,5 +25,6 @@
     "startSessionMessage": "Premier message",
     "startSessionName": "Nom de la session",
     "steerHint": "Refusez cette étape et dites à l’agent quoi faire à la place. Votre note est exécutée comme message suivant.",
-    "steerPlaceholder": "p. ex. écris sur staging, pas sur la production, ou demande tout autre chose"
+    "steerPlaceholder": "p. ex. écris sur staging, pas sur la production, ou demande tout autre chose",
+    "writeAgentFile": "Écrire le fichier {{path}} dans le lecteur de l’agent {{agent}}. Si le fichier existe, il est remplacé."
 }

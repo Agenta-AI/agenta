@@ -238,7 +238,7 @@ export const describeCommitRevision = (
         (op) => isRecord(op) && OPERATIONS_WITH_VALUES.has(String(op.operation)),
     )
     if (!shown) return {sentence, items}
-    const described = describeConfigChanges(ops, undefined, driveNames)
+    const described = describeConfigChanges(ops, undefined, {driveNames})
     const baseRevisionId = stringField(commit, "base_revision_id")
     return {
         sentence,

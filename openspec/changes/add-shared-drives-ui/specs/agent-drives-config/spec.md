@@ -2,7 +2,7 @@
 
 ### Requirement: The agent configuration has a Drives section
 
-The configuration panel SHALL show a "Drives" section with the `HardDrives` icon after Secrets, in the "uses" group. Its summary SHALL be "{{count}} attached" or "None". Its header SHALL have an add button labelled "Attach a drive".
+The configuration panel SHALL show a "Drives" section with the `HardDrives` icon between Skills and Secrets (board 6), in the "uses" group. Its summary SHALL be "{{count}} attached" or "None". Its header SHALL have an add button labelled "Attach a drive".
 
 #### Scenario: An agent with three drives
 

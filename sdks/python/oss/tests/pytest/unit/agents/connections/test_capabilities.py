@@ -76,12 +76,15 @@ def test_two_modes_supported_on_all_known_harnesses():
 
 def test_openai_harnesses_consume_direct_and_custom_deployment_in_v1():
     # Pi and Codex publish `custom` (the OpenAI-compatible surface) alongside `direct` so the UI
-    # can surface those connections. The cloud surfaces remain unconsumed in v1. The openai-only
-    # pairing on `custom` is enforced by `harness_allows_pair`, not this per-axis list.
+    # can surface those connections. Pi also consumes Bedrock, for Claude through the gateway;
+    # the other cloud surfaces remain unconsumed. The openai-only pairing on `custom` is
+    # enforced by `harness_allows_pair`, not this per-axis list.
     for harness in ("pi_core",):
         assert harness_allows_deployment(harness, "direct") is True
         assert harness_allows_deployment(harness, "custom") is True
-        for deployment in ("bedrock", "vertex_ai", "azure"):
+        assert harness_allows_deployment(harness, "bedrock") is True
+        assert harness_allows_pair(harness, "anthropic", "bedrock") is True
+        for deployment in ("vertex_ai", "azure"):
             assert harness_allows_deployment(harness, deployment) is False
 
 
@@ -125,7 +128,7 @@ def test_capabilities_document_shape():
         PI_SUBSCRIPTION_PROVIDERS
     )
     assert doc["pi_core"]["connection_modes"] == ["agenta", "self_managed"]
-    assert doc["pi_core"]["deployments"] == ["direct", "custom"]
+    assert doc["pi_core"]["deployments"] == ["direct", "custom", "bedrock"]
     assert doc["claude"]["deployments"] == [
         "direct",
         "custom",
@@ -238,17 +241,19 @@ def test_pi_publishes_current_models_for_both_openai_providers():
     for harness in ("pi_core",):
         models = HARNESS_CONNECTION_CAPABILITIES[harness].models
         assert models["openai"][:10] == gpt_6 + gpt_5_6
-        # The ChatGPT subscription set mirrors the pinned Pi catalog (pi-ai 1.5.2 adds
-        # GPT-6.1 Terra to `openai-codex`; GPT-6.1 Sol stays the Codex default).
+        # The ChatGPT subscription set follows the Pi catalog (pi-ai 1.7.0 adds GPT-6.2 Sol
+        # and Astra to `openai-codex`; GPT-6.1 Sol stays the Codex default).
         codex = models["openai-codex"]
-        assert codex[:5] == [
+        assert codex[:7] == [
             "gpt-6.1-sol",
+            "gpt-6.2-sol",
+            "gpt-6.2-astra",
             "gpt-6.1-terra",
             "gpt-6-sol",
             "gpt-6-astra",
             "gpt-6-luna",
         ]
-        assert codex[5:8] == gpt_5_6
+        assert codex[7:10] == gpt_5_6
         assert "openrouter/openai/gpt-6-luna" in models["openrouter"]
         assert "gpt-5.4" not in codex and "gpt-5.4-mini" not in codex
         for provider in ("openai", "openai-codex"):
