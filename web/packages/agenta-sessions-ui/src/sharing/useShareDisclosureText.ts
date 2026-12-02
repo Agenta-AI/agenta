@@ -17,10 +17,15 @@ const titleOf = (target: ShareDisclosureTarget) => {
     return copy.titleAgent(target.agentName)
 }
 
-const bodyOf = (target: ShareDisclosureTarget, accounts: readonly string[]) => {
+const bodyOf = (
+    target: ShareDisclosureTarget,
+    accounts: readonly string[],
+    opensDrive: boolean,
+) => {
     if (target.kind === "agent") {
-        return accounts.length
-            ? copy.bodyAgent(target.projectName, accounts)
+        if (accounts.length) return copy.bodyAgent(target.projectName, accounts)
+        return opensDrive
+            ? copy.bodyAgentNoAccountsDrive(target.projectName)
             : copy.bodyAgentNoAccounts(target.projectName)
     }
     return accounts.length ? copy.bodySession(accounts) : copy.bodySessionNoAccounts
@@ -42,7 +47,7 @@ export const useShareDisclosureText = (
     const isAgent = target.kind === "agent"
     return {
         title: titleOf(target),
-        body: bodyOf(target, accounts),
+        body: bodyOf(target, accounts, Boolean(disclosure?.private_drives?.length)),
         personalAccounts,
         cancelLabel: isAgent ? copy.cancel : copy.back,
         confirmLabel: isAgent ? copy.shareWithProject : copy.share,

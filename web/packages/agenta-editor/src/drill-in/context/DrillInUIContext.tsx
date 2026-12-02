@@ -402,7 +402,7 @@ export interface DrillInUIComponents {
     }
 
     /** Host-owned permissions for package surfaces. Missing capabilities fail closed. */
-    permissions?: {canEditSecrets: boolean}
+    permissions?: {canEditSecrets: boolean; canEditMounts: boolean}
 
     /** Adopt a workflow revision created by a package-owned configuration action. */
     onWorkflowRevisionCommitted?: (revisionId: string) => void

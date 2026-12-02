@@ -251,6 +251,7 @@ export function ItemRow({
                         className={cn(
                             "block truncate text-meta text-muted-foreground",
                             status?.reason ? "leading-5" : "leading-4",
+                            descriptor.monoDescription && !status?.reason && "font-mono",
                         )}
                     />
                 </div>

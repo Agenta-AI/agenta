@@ -5,6 +5,7 @@
  * which markdown renderer, the bearer token) arrives as a parameter or a registration.
  */
 export * from "./agentDrive"
+export * from "./agentDriveEdits"
 export * from "./configDrive"
 export * from "./driveDraft"
 export * from "./driveHistory"

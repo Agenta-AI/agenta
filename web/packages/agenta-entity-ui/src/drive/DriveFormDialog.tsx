@@ -24,6 +24,8 @@ import {useAtomValue} from "jotai"
 export interface DriveFormDialogProps {
     /** The drive to edit; absent creates one. */
     mount?: Mount | null
+    /** The drive was saved ("Attach a drive" selects a new drive). */
+    onSaved?: (mount: Mount) => void
     /** The dialog has closed: the host drops it. */
     onClosed: () => void
 }
@@ -32,7 +34,7 @@ export interface DriveFormDialogProps {
  * Create or edit a drive in a dialog, or a bottom sheet on a phone. A new drive is always shared.
  * The slug follows the name until it is edited, and never changes after the create.
  */
-export const DriveFormDialog = ({mount, onClosed}: DriveFormDialogProps) => {
+export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps) => {
     const t = useT(commonCatalog, driveFormCatalog)
     const phone = useIsPhone()
     const projectId = useAtomValue(projectIdAtom) ?? ""
@@ -70,9 +72,10 @@ export const DriveFormDialog = ({mount, onClosed}: DriveFormDialogProps) => {
         setError(null)
         const fields = {name: trimmedName, description: description.trim() || null}
         try {
-            await (mount
-                ? editMount({projectId, mountId: mount.id, ...fields})
-                : createMount({projectId, slug, ...fields}))
+            const saved = mount
+                ? await editMount({projectId, mountId: mount.id, ...fields})
+                : await createMount({projectId, slug, ...fields})
+            onSaved?.(saved)
             close()
         } catch (cause) {
             if (!editing && isConflictError(cause)) setSlugError(t("entityUi.driveForm.slugTaken"))
