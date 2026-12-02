@@ -239,6 +239,54 @@ cd sdks/python && uv run --no-sync python -m pytest \
 A malformed data file fails loud there, and at import of `capabilities.py` and of the API's
 tracing price module.
 
+## Check models with real runs
+
+A catalog entry is right only when a real agent run of that model works. `check_model_runs.py`
+sends real runs to a deployment and checks each model on one harness and one route:
+
+```bash
+export AGENTA_BASE=http://localhost  AGENTA_PROJECT_ID=...  AGENTA_API_KEY=...
+uv run .agents/skills/sync-model-catalog/check_model_runs.py \
+  --case pi_core,gemini,gemini/gemini-3.8-flash,gateway \
+  --case claude,anthropic,haiku,gateway \
+  --case codex,openai,gpt-5.6-luna,gateway \
+  --case pi_core,agenta,google/gemini-3.8-flash,builtin \
+  --case claude,anthropic,sonnet,subscription \
+  --out ./model-runs
+```
+
+`--case` is `harness,provider,model,route[,connection]`. Harness is `pi_core`, `claude` or
+`codex`. The command sends no run when one of the three variables is missing.
+
+| Route | What the run uses |
+| --- | --- |
+| `direct` | No Agenta credential. The harness reads the provider key from the runner's environment. |
+| `gateway` | The project's vault key for the provider, or the named connection in the fifth field (for example a Bedrock connection). The deployment must run with the gateway on. |
+| `builtin` | The built-in `agenta` connection (Agenta's Vertex account). Pi only. |
+| `subscription` | The login mounted on the runner: Pi with provider `openai-codex`, Codex with the ChatGPT login, Claude with the Claude login. Start it with the `subscription-sidecar` skill. |
+
+Each case runs the release gate's `chat` and `tool` journeys (two runs), reads the runs' spans,
+and reads the model's entry from `GET /workflows/catalog/harnesses/`. Six checks:
+
+- `answered`: the run finishes and answers PONG.
+- `tool_call`: a real bash call runs, proven by a token only the shell can print.
+- `model_matches`: the runner did not run another model (`agenta.model.substituted` on the span),
+  and the provider's response model, when reported, equals the requested id without its provider
+  prefix (for a Claude alias, the catalog's `resolved_id`). A Claude concrete id that the build
+  runs on its tier alias fails here. So does a run whose spans do not carry the flag: the
+  check needs a runner that records the selected model.
+- `run_cost_set`: the run's span cost is above zero. `not_reported` when the harness reports no
+  cost, or the model runs on a custom connection (not priced).
+- `catalog_price_set`, `catalog_context_window_set`: the catalog entry has both. Not applicable
+  to a custom connection.
+
+The status of a case is `pass`, `fail`, `no_credit` (the provider refused for credit: "key has no
+credit", not a broken model) or `not_run` (the route is not set up on the deployment, no
+subscription login, or a route the harness cannot use). Output: a table on stdout, the same table
+in `<out>/results.md`, and `<out>/results.json`. Exit code 1 when any case is `fail`.
+
+Unit tests: `uv run --with pytest --with httpx pytest .agents/skills/sync-model-catalog/test_check_model_runs.py`.
+
 ## Harness bumps change the Daytona snapshot
 
 A bump of a pinned harness version (Pi, Pi ACP, Codex ACP, Claude ACP) changes a Daytona snapshot
@@ -260,5 +308,6 @@ the first and regenerates the fingerprint instead of bumping the version again.
 - Jobs 2 and 3 before a release or on demand (need a live session and a web lookup).
 - Jobs 4 and 5 when OpenAI or Anthropic announce a model or deprecation.
 - Job 6 weekly or before a release; it is safe to run without a credential.
+- The real-run check for each added or changed model, on a deployment that runs the branch.
 
 The skill writes files and a proposal; a human reviews the curated changes and commits.
