@@ -2,7 +2,12 @@ import {useLayoutEffect, useState} from "react"
 
 const contentWidth = (el: HTMLElement) => {
     const style = getComputedStyle(el)
-    return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    // `|| 0`: an unset padding reads "", and NaN would never fit.
+    return (
+        el.clientWidth -
+        (parseFloat(style.paddingLeft) || 0) -
+        (parseFloat(style.paddingRight) || 0)
+    )
 }
 
 /**
