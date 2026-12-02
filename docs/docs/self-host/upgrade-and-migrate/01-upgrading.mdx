@@ -44,8 +44,7 @@ The script is read only. It prints the same report the migration prints.
 
 ### What changes for API keys
 
-- Organization actions (invites, role changes, member removal, SSO and billing settings) accept a personal API key, with its member's role. They return `403` for a service key, for a key that an old pod created during the rollout, and for an agent run. A converted key is a service key, so a script that used an old key for these actions stops working: create a personal key for it.
-- A service key cannot set up channels such as Slack.
+- Organization actions (invites, role changes, member removal, SSO and billing settings, organization credentials and licenses) accept a personal API key, with its member's role. They return `403` for a service key, for a key that an old pod created during the rollout, and for an agent run. A converted key is a service key, so a script that used an old key for these actions stops working: create a personal key for it.
 - Automations, schedules and evaluations that an old key created keep running as the key's service account.
 
 ### During a rolling upgrade
