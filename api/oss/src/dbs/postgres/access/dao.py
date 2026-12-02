@@ -23,13 +23,19 @@ from oss.src.core.access.interfaces import PrincipalsDAOInterface
 from oss.src.dbs.postgres.access.mappings import (
     map_api_key_dbe_to_principal_record,
     map_channel_agent_dbe_to_principal_record,
+    map_service_account_dbe_to_principal_record,
     map_user_dbe_to_principal_record,
 )
 from oss.src.models.db_models import APIKeyDB, UserDB  # noqa: F401  (tables read here)
 from oss.src.utils.caching import get_cache, invalidate_cache, set_cache
 
 
-_NAMESPACE = "fetch_principal"
+# Records carry fields (`role`, `organization_id`) that pods before service accounts
+# refuse, so this release caches them under a new name. Invalidation clears the old
+# name too, for the pods of the previous release during the rollout.
+# Remove `_PREVIOUS_NAMESPACE` in the next release (service-identity tasks.md 5.5).
+_NAMESPACE = "principal_record"
+_PREVIOUS_NAMESPACE = "fetch_principal"
 
 
 class _CachedPrincipal(BaseModel):
@@ -48,14 +54,30 @@ _FETCH_USER_SQL = """
 SELECT u.id FROM users u WHERE u.id = :id
 """
 
-# The key is active only when its creator is a user: today a key whose creator has no
-# `users` row fails every request, and the Agenta channel refuses it.
+# A key with no service account is active only when its creator is a user: a key
+# whose creator has no `users` row fails every request, and the Agenta channel refuses
+# it. A service key is active while its account is not deleted.
 _FETCH_API_KEY_SQL = """
 SELECT k.id, k.project_id, k.created_by_id, k.expiration_date,
-       u.id IS NOT NULL AS creator_exists
+       u.id IS NOT NULL AS creator_exists,
+       k.service_account_id,
+       s.role AS account_role,
+       (s.id IS NOT NULL AND s.deleted_at IS NULL) AS account_live,
+       p.organization_id
 FROM api_keys k
 LEFT JOIN users u ON u.id = k.created_by_id
+LEFT JOIN service_accounts s
+       ON s.id = k.service_account_id AND s.project_id = k.project_id
+LEFT JOIN projects p ON p.id = k.project_id
 WHERE k.id = :id
+"""
+
+_FETCH_SERVICE_ACCOUNT_SQL = """
+SELECT s.id, s.project_id, s.role, s.deleted_at IS NULL AS account_live,
+       p.organization_id
+FROM service_accounts s
+JOIN projects p ON p.id = s.project_id
+WHERE s.id = :id
 """
 
 _FETCH_INSTALLATION_SQL = """
@@ -64,10 +86,16 @@ SELECT a.id, a.project_id, a.created_by_id,
        COALESCE((a.flags->>'is_active')::boolean, true) AS agent_active,
        c.id IS NOT NULL AS connection_exists,
        c.deleted_at IS NULL AS connection_live,
-       COALESCE((c.flags->>'is_active')::boolean, true) AS connection_active
+       COALESCE((c.flags->>'is_active')::boolean, true) AS connection_active,
+       s.role AS creator_account_role,
+       s.deleted_at IS NULL AS creator_account_live,
+       p.organization_id
 FROM channel_agents a
 LEFT JOIN channel_connections c
        ON c.id = a.connection_id AND c.project_id = a.project_id
+LEFT JOIN service_accounts s
+       ON s.id = a.created_by_id AND s.project_id = a.project_id
+LEFT JOIN projects p ON p.id = a.project_id
 WHERE a.id = :id
 """
 
@@ -99,7 +127,9 @@ SELECT
   ARRAY(SELECT k.id FROM api_keys k WHERE k.project_id IN (SELECT id FROM scoped))
     AS api_key_ids,
   ARRAY(SELECT a.id FROM channel_agents a WHERE a.project_id IN (SELECT id FROM scoped))
-    AS binding_ids
+    AS binding_ids,
+  ARRAY(SELECT s.id FROM service_accounts s WHERE s.project_id IN (SELECT id FROM scoped))
+    AS service_account_ids
 """
 
 
@@ -171,6 +201,7 @@ class PrincipalsDAO(PrincipalsDAOInterface):
             project_ids=list(row.project_ids or []),
             api_key_ids=list(row.api_key_ids or []),
             binding_ids=list(row.binding_ids or []),
+            service_account_ids=list(row.service_account_ids or []),
         )
 
     async def invalidate_principal(self, *, principal: PrincipalRef) -> Optional[bool]:
@@ -216,6 +247,11 @@ class PrincipalsDAO(PrincipalsDAOInterface):
                 _FETCH_INSTALLATION_SQL,
                 map_channel_agent_dbe_to_principal_record,
             )
+        elif principal.kind == PrincipalKind.SERVICE_ACCOUNT:
+            sql, mapper = (
+                _FETCH_SERVICE_ACCOUNT_SQL,
+                map_service_account_dbe_to_principal_record,
+            )
         else:  # pragma: no cover - the enum is closed
             return None
 
@@ -234,4 +270,7 @@ async def invalidate_principal_cache(*, principal: PrincipalRef) -> Optional[boo
     from oss.src.core.access.context import clear_request_memo  # noqa: PLC0415
 
     clear_request_memo()
-    return await invalidate_cache(namespace=_NAMESPACE, key=_cache_key(principal))
+    cleared = await invalidate_cache(namespace=_NAMESPACE, key=_cache_key(principal))
+    if principal.kind != PrincipalKind.SERVICE_ACCOUNT:
+        await invalidate_cache(namespace=_PREVIOUS_NAMESPACE, key=_cache_key(principal))
+    return cleared

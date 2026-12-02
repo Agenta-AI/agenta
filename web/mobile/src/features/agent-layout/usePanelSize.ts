@@ -22,9 +22,11 @@ export const usePanelSize = ({
 }) => {
     const pushWidth = useMediaQuery(`(min-width: ${OVERLAY_BELOW}px)`)
     const [wide, setWide] = useState(false)
+    // The panel covers the whole page (the builder's expand), as on a phone.
+    const [full, setFull] = useState(false)
     // The width while a drag runs; null shows the stored width.
     const [liveWidth, setLiveWidth] = useState<number | null>(null)
-    const mode: PanelMode = phone ? "full" : !pushWidth || wide ? "overlay" : "push"
+    const mode: PanelMode = phone || full ? "full" : !pushWidth || wide ? "overlay" : "push"
     const resize: PanelResize | null =
         mode === "full" || wide
             ? null
@@ -44,5 +46,7 @@ export const usePanelSize = ({
         resize,
         wide,
         setWide,
+        full,
+        setFull,
     }
 }

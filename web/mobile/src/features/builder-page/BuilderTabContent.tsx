@@ -9,11 +9,16 @@ import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 import {AgentTabContent} from "./AgentTabContent"
 import {AutomationTabContent} from "./AutomationTabContent"
 import type {BuilderTab} from "./builderTabs"
+import {FilesTabContent} from "./FilesTabContent"
+import type {PaneTabRequest} from "./nextSteps"
 import {PaneNotice} from "./PaneNotice"
+import type {PaneSessionRequest} from "./paneSessionRequest"
+import {SettingsTabContent} from "./SettingsTabContent"
+import type {BuilderSettingsSection} from "./SettingsTabRoot"
 
 /**
  * The view of the active builder tab. An agent tab shows the agent's pane tabs, an automation tab
- * the automation view. A tool tab and an app tab show a line until their views exist
+ * the automation view, the Files tab the files of this chat, the Settings tab the builder settings. A tool tab and an app tab show a line until their views exist
  * (OPEN-QUESTIONS 3.24). `guardRef` holds the open views of the tab, so the page can ask before
  * it changes the tab.
  */
@@ -23,8 +28,16 @@ export const BuilderTabContent = ({
     builderSaveRevisionId,
     onSectionOpened,
     guardRef,
+    builderSessionId,
     workspaceId,
     projectId,
+    settingsRequest,
+    onSettingsRequestDone,
+    following,
+    sessionRequest,
+    onSessionRequestDone,
+    tabRequest,
+    onTabRequestDone,
 }: {
     tab: BuilderTab
     /** The builders latest save of this tabs agent in this visit (the pane follows it). */
@@ -33,8 +46,20 @@ export const BuilderTabContent = ({
     /** The person opened or used a section of this agent tab marked "Changed by the builder". */
     onSectionOpened: (section: MarkableSectionKey) => void
     guardRef: MutableRefObject<PageViewStackGuardApi | null>
+    builderSessionId: string
     workspaceId: string
     projectId: string
+    /** A section the Settings tab opens on. */
+    settingsRequest: BuilderSettingsSection | null
+    onSettingsRequestDone: () => void
+    /** "Following the builder" is on. */
+    following: boolean
+    /** A session the agent tab shows in its Sessions tab. */
+    sessionRequest: PaneSessionRequest | null
+    onSessionRequestDone: () => void
+    /** A pane tab the agent tab shows (a next steps row). */
+    tabRequest: PaneTabRequest | null
+    onTabRequestDone: () => void
 }) => {
     const t = useT(builderPageCatalog)
     if (tab.kind === "agent")
@@ -48,6 +73,11 @@ export const BuilderTabContent = ({
                 guardRef={guardRef}
                 workspaceId={workspaceId}
                 projectId={projectId}
+                following={following}
+                sessionRequest={sessionRequest}
+                onSessionRequestDone={onSessionRequestDone}
+                tabRequest={tabRequest}
+                onTabRequestDone={onTabRequestDone}
             />
         )
     if (tab.kind === "automation")
@@ -58,6 +88,16 @@ export const BuilderTabContent = ({
                 guardRef={guardRef}
                 workspaceId={workspaceId}
                 projectId={projectId}
+            />
+        )
+    if (tab.kind === "files") return <FilesTabContent builderSessionId={builderSessionId} />
+    if (tab.kind === "settings")
+        return (
+            <SettingsTabContent
+                guardRef={guardRef}
+                projectId={projectId}
+                request={settingsRequest}
+                onRequestDone={onSettingsRequestDone}
             />
         )
     return <PaneNotice>{t("builder.page.itemNotShown")}</PaneNotice>

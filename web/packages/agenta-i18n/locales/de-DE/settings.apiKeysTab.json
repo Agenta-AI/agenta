@@ -2,10 +2,16 @@
     "copyError": "Kopieren fehlgeschlagen. Markieren Sie den Schlüssel oben und kopieren Sie ihn",
     "copyKey": "Schlüssel kopieren",
     "createError": "Der Schlüssel konnte nicht erstellt werden",
-    "deleteBody": "Anfragen, die mit diesem Schlüssel signiert sind, funktionieren sofort nicht mehr.",
-    "deleteError": "Der Schlüssel konnte nicht gelöscht werden",
-    "deleteTitle": "API-Schlüssel löschen",
     "revealDescription": "Wird nur einmal angezeigt. Nach dem Schließen kann er nicht erneut abgerufen werden.",
     "revealTitle": "API-Schlüssel speichern",
-    "workspacePending": "Ihr Arbeitsbereich wird noch geladen. Versuchen Sie es gleich erneut."
+    "workspacePending": "Ihr Arbeitsbereich wird noch geladen. Versuchen Sie es gleich erneut.",
+    "movedBody": "Sie funktionieren wie bisher. Sie finden sie unter <link>Dienstkonten</link>. Um die API als Sie selbst aufzurufen, erstellen Sie einen persönlichen Schlüssel.",
+    "movedTitle": "Ihre alten API-Schlüssel sind jetzt Schlüssel von Dienstkonten",
+    "revealActsAsYou": "Dieser Schlüssel handelt als Sie, mit Ihrer Rolle in {{project}} ({{role}}).",
+    "revealStopsIfYouLeave": "Er funktioniert nicht mehr, wenn Sie das Projekt verlassen.",
+    "revokeBody": "<code>{{prefix}}</code> widerrufen? Anfragen, die mit diesem Schlüssel signiert sind, funktionieren sofort nicht mehr.",
+    "revokeTitle": "API-Schlüssel widerrufen",
+    "stillWorkBody": "Sie gehören jetzt zum Dienstkonto {{name}}. Inhaber und Admins verwalten es. Um die API als Sie selbst aufzurufen, erstellen Sie einen persönlichen Schlüssel.",
+    "stillWorkTitle": "Ihre alten API-Schlüssel funktionieren weiter",
+    "revokeError": "Der Schlüssel konnte nicht widerrufen werden"
 }

@@ -33,5 +33,8 @@
     "turnOffFailed": "Tentar desativar de novo",
     "valueFromTo": "{{old}} para {{new}}",
     "view": "Ver",
-    "waiting": "Aguardando o agente"
+    "waiting": "Aguardando o agente",
+    "createdSchedule": "Agendamento {{name}} criado",
+    "createdTrigger": "Gatilho {{name}} criado",
+    "wroteFile": "{{path}} gravado"
 }

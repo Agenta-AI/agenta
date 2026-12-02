@@ -1,5 +1,7 @@
 from uuid import uuid4
 
+from oss.tests.pytest.utils.sessions import session_headers
+
 
 def _create_account(admin_api, *, email):
     resp = admin_api(
@@ -63,7 +65,9 @@ class TestWorkspaceMembers:
                 "POST",
                 f"/organizations/{organization_id}/workspaces/{workspace_id}/invite",
                 params={"project_id": project_id},
-                headers=headers,
+                headers=session_headers(
+                    admin_api, user_id=account["user"]["id"], email=owner_email
+                ),
                 # `member` is offered on every plan; `viewer` needs the RBAC
                 # entitlement, which the default plan does not have.
                 json=[{"email": invite_email, "roles": ["member"]}],
@@ -87,7 +91,10 @@ class TestWorkspaceMembers:
                     "organization_id": organization_id,
                     "email": invite_email,
                 },
-                headers=headers,
+                # Removing a member is an organization write: every key is refused.
+                headers=session_headers(
+                    admin_api, user_id=account["user"]["id"], email=owner_email
+                ),
             )
             assert remove_resp.status_code == 200, remove_resp.text
             assert remove_resp.json() is True

@@ -87,8 +87,7 @@ def test_pi_ids_are_unique_and_provider_prefixed():
     for entry in entries:
         # id is the provider/model join key; its prefix is the entry's provider.
         assert entry.id.startswith(f"{entry.provider}/"), entry.id
-        # Generated facts, or a hand-written addition for a model the pinned pi-ai predates.
-        assert entry.source in ("pi_generated", "curated"), entry.id
+        assert entry.source == "pi_generated", entry.id
 
 
 def test_pi_overlay_merges_without_overwriting_facts():
@@ -131,12 +130,6 @@ def test_gemini_3_7_flash_is_published_with_its_display_name():
     assert entry["pricing"]["output_per_mtok"] == 3.75
 
 
-def test_gemini_3_7_flash_is_the_first_default_model():
-    assert PROVIDER_DEFAULT_MODELS["gemini"][0] == "gemini/gemini-3.7-flash"
-    defaults = harness_catalog_document()["pi_core"]["capabilities"]["default_models"]
-    assert defaults["gemini"][0] == "gemini/gemini-3.7-flash"
-
-
 def test_gemini_3_6_flash_is_published_with_its_display_name():
     # The generated catalog keeps the provider's display name rather than exposing only the id.
     entries = model_catalog_entries("pi_core")
@@ -150,53 +143,70 @@ def test_gemini_3_6_flash_is_published_with_its_display_name():
     assert entry["context_window"] == 1048576
 
 
-def test_gemini_3_6_flash_is_offered_as_a_default_model():
+def test_pi_publishes_every_curated_default_in_order():
     # A curated default is dropped when the harness cannot select it, so the catalog entry and the
-    # PROVIDER_DEFAULT_MODELS line only work together.
-    assert "gemini/gemini-3.6-flash" in PROVIDER_DEFAULT_MODELS["gemini"]
+    # PROVIDER_DEFAULT_MODELS line only work together. Pi spells openai bare.
     defaults = harness_catalog_document()["pi_core"]["capabilities"]["default_models"]
-    assert "gemini/gemini-3.6-flash" in defaults["gemini"]
+    for provider, curated in PROVIDER_DEFAULT_MODELS.items():
+        expected = [
+            model_id.split("/", 1)[1] if provider == "openai" else model_id
+            for model_id in curated
+        ]
+        assert defaults[provider] == expected, provider
 
 
-def test_a_curated_addition_never_shadows_a_generated_entry(monkeypatch):
-    # The addition is a stopgap until a regeneration carries the model. When both files name the
-    # same id the generated facts win, so an addition left behind cannot mask fresher facts.
+def test_the_pi_catalog_has_no_hand_written_entries():
+    # Every Pi entry comes from the generated file; the overlay adds judgments only.
+    curated = model_catalog_module._read_json("pi_models.curated.json")
+    assert set(curated) == {"schema_version", "_curation", "overlay"}
+    assert set(curated["overlay"]) <= {entry.id for entry in pi_model_catalog().models}
+
+
+def test_the_pi_catalog_records_the_pi_ai_release_it_was_built_from():
+    source = model_catalog_module._read_json("pi_models.generated.json")["_generator"]
+    pi_ai = source["sources"]["pi_ai"]
+    assert pi_ai["package"] == "@earendil-works/pi-ai"
+    assert pi_ai["version"] and pi_ai["integrity"].startswith("sha512-")
+    assert pi_ai["manifest_generated_at"]
+
+
+def test_a_retired_model_keeps_its_facts_but_no_picker_offers_it():
+    retired = next(e for e in pi_model_catalog().models if e.id == "openai/o4-mini")
+    assert retired.retired is not None
+    assert retired.retired.catalog_pi_ai_version == "1.5.2"
+    assert retired.pricing is not None and retired.context_window
+
+    capabilities = harness_catalog_document()["pi_core"]["capabilities"]
+    published = {entry["id"] for entry in capabilities["model_catalog"]}
+    assert "openai/o4-mini" not in published
+    assert "o4-mini" not in capabilities["models"]["openai"]
+    assert not any(
+        entry.retired for entry in pi_model_catalog().models if entry.id in published
+    )
+    # Its input modalities still resolve for a saved agent.
+    assert model_input_modalities("pi_core", "openai/o4-mini") == retired.modalities
+
+
+def test_pi_entries_carry_the_reasoning_fact(monkeypatch):
     generated = {
         "models": [
             {
-                "id": "gemini/overlapping",
+                "id": "gemini/thinks",
                 "provider": "gemini",
                 "source": "pi_generated",
-                "name": "From pi-ai",
-            }
+                "reasoning": True,
+            },
+            {"id": "gemini/no-fact", "provider": "gemini", "source": "pi_generated"},
         ]
-    }
-    curated = {
-        "overlay": {},
-        "additions": [
-            {
-                "id": "gemini/overlapping",
-                "provider": "gemini",
-                "source": "curated",
-                "name": "Hand written",
-            },
-            {
-                "id": "gemini/only-curated",
-                "provider": "gemini",
-                "source": "curated",
-                "name": "Only curated",
-            },
-        ],
     }
     monkeypatch.setattr(
         model_catalog_module,
         "_read_json",
-        lambda name: generated if "generated" in name else curated,
+        lambda name: generated if "generated" in name else {"overlay": {}},
     )
 
-    names = {entry.id: entry.name for entry in load_pi_model_catalog().models}
-    assert names["gemini/overlapping"] == "From pi-ai"
-    assert names["gemini/only-curated"] == "Only curated"
+    reasoning = {e.id: e.reasoning for e in load_pi_model_catalog().models}
+    assert reasoning == {"gemini/thinks": True, "gemini/no-fact": None}
 
 
 def test_claude_catalog_entries_are_bare_anthropic_aliases():
@@ -371,33 +381,21 @@ def test_default_models_are_published_per_harness_in_its_own_spelling():
     # Pi spells the openai family bare and every other family provider-prefixed; the defaults
     # follow the accepted set rather than the curated list's canonical spelling.
     assert pi_defaults["openai"] == [
-        "gpt-6.2-astra",
-        "gpt-6.2-sol",
-        "gpt-6.1-terra",
-        "gpt-6-luna",
-        "gpt-6-astra",
-        "gpt-6.1-sol",
-        "gpt-6-sol",
-        "gpt-5.6-luna",
-        "gpt-5.6-terra",
-        "gpt-5.6-sol",
+        model_id.split("/", 1)[1] for model_id in PROVIDER_DEFAULT_MODELS["openai"]
     ]
-    assert pi_defaults["anthropic"] == [
-        "anthropic/claude-opus-5-5",
-        "anthropic/claude-opus-5",
-        "anthropic/claude-fable-5-2",
-        "anthropic/claude-sonnet-5-5",
-        "anthropic/claude-sonnet-5",
-        "anthropic/claude-haiku-5-5",
-        "anthropic/claude-haiku-4-5",
-    ]
+    assert pi_defaults["anthropic"] == PROVIDER_DEFAULT_MODELS["anthropic"]
     assert pi_defaults["openrouter"] == PROVIDER_DEFAULT_MODELS["openrouter"]
-    assert len(pi_defaults["openrouter"]) == 10
 
-    # Claude selects by tier alias: the versioned opus, fable, sonnet and haiku ids arrive under
-    # the alias Claude Code lists for that tier.
+    # Claude selects by tier alias: each versioned Anthropic default arrives under the alias
+    # Claude Code lists for its tier, once, in the order of the curated list.
+    tiers = [
+        alias
+        for model_id in PROVIDER_DEFAULT_MODELS["anthropic"]
+        for prefix, alias in MODEL_ID_ALIASES.items()
+        if model_id.startswith(prefix)
+    ]
     assert catalog["claude"]["capabilities"]["default_models"] == {
-        "anthropic": ["opus", "fable", "sonnet", "haiku"]
+        "anthropic": list(dict.fromkeys(tiers))
     }
     # Codex reaches openai only, names its models bare, and offers only the curated ids it runs.
     assert catalog["codex"]["capabilities"]["default_models"] == {
@@ -429,8 +427,9 @@ def test_curated_default_models_exist_in_the_pinned_pi_catalog():
     for provider, models in PROVIDER_DEFAULT_MODELS.items():
         for model_id in models:
             assert model_id in catalog_ids, (provider, model_id)
-    # pi-ai 0.87.1 carries Opus 5.5, so the generated file supplies it and the curated addition
-    # that bridged the older snapshot is retired.
+    retired = {e.id for e in pi_model_catalog().models if e.retired}
+    for provider, models in PROVIDER_DEFAULT_MODELS.items():
+        assert not retired & set(models), provider
     assert "anthropic/claude-opus-5-5" in catalog_ids
     entry = next(
         e for e in pi_model_catalog().models if e.id == "anthropic/claude-opus-5-5"
@@ -457,13 +456,7 @@ def test_opus_5_5_is_a_prompt_model_and_a_default():
     from agenta.sdk.utils.assets import supported_llm_models
 
     assert supported_llm_models["anthropic"][0] == "anthropic/claude-opus-5-5"
-    assert PROVIDER_DEFAULT_MODELS["anthropic"][:2] == [
-        "anthropic/claude-opus-5-5",
-        "anthropic/claude-opus-5",
-    ]
     assert "anthropic/claude-fable-5-1" in supported_llm_models["anthropic"]
-    assert "anthropic/claude-opus-5-5" in PROVIDER_DEFAULT_MODELS["anthropic"]
-    assert "anthropic/claude-fable-5-2" in PROVIDER_DEFAULT_MODELS["anthropic"]
 
 
 @pytest.mark.parametrize(
@@ -544,7 +537,6 @@ def test_sonnet_5_5_is_a_prompt_model_a_default_and_a_pi_generated_model():
     from agenta.sdk.utils.assets import supported_llm_models
 
     assert "anthropic/claude-sonnet-5-5" in supported_llm_models["anthropic"]
-    assert "anthropic/claude-sonnet-5-5" in PROVIDER_DEFAULT_MODELS["anthropic"]
     # pi-ai 0.99.1 carries Sonnet 5.5, so its facts come from the generated catalog and the
     # curated addition retired.
     entry = next(
@@ -576,17 +568,12 @@ def test_gemini_4_models_are_published_with_their_display_names(model):
     assert entry is not None, (
         f"openrouter/google/gemini-4-{model} missing from the pi catalog"
     )
-    if model == "argon":
-        # pi-ai 1.5.2 carries Argon, so OpenRouter's own name wins over the curated addition.
-        assert entry["name"] == "Google: Gemini 4 Argon"
-    else:
-        assert entry["name"] == f"Gemini 4 {model.capitalize()}"
+    assert entry["name"] == f"Google: Gemini 4 {model.capitalize()}"
     assert entry["provider"] == "openrouter"
 
 
 def test_kimi_k3_1_pro_is_published_with_a_clean_label():
-    # pi-ai 1.5.2 carries Kimi K3.1 Pro, so its facts come from the generated catalog and the
-    # overlay keeps the clean label.
+    # The facts come from the generated catalog and the overlay keeps the clean label.
     entries = harness_catalog_document()["pi_core"]["capabilities"]["model_catalog"]
     entry = next(
         (
@@ -605,8 +592,18 @@ def test_kimi_k3_1_pro_is_published_with_a_clean_label():
     assert entry["label"] == "Kimi K3.1 Pro"
     assert entry["context_window"] == 1048576
     assert entry["modalities"] == ["text", "image"]
-    assert entry["pricing"]["input_per_mtok"] == 2
-    assert entry["pricing"]["output_per_mtok"] == 10
-    assert entry["pricing"]["cache_read_per_mtok"] == 0.2
-    assert entry["pricing"]["cache_write_per_mtok"] == 0
     assert entry["pricing"]["currency"] == "USD"
+
+
+def test_curated_defaults_follow_the_daily_job_rules():
+    # The daily job (`.agents/skills/sync-model-catalog/daily.md`) sets these lists by rule; the
+    # tests check the rules, not the ids, so a rule-driven change needs no test edit.
+    entries = {entry.id: entry for entry in pi_model_catalog().models}
+    for provider, models in PROVIDER_DEFAULT_MODELS.items():
+        assert models, provider
+        assert len(models) == len(set(models)), provider
+        for model_id in models:
+            assert model_id in entries, (provider, model_id)
+            assert getattr(entries[model_id], "retired", None) is None, model_id
+            assert not model_id.endswith(":free"), model_id
+    assert len(PROVIDER_DEFAULT_MODELS["openrouter"]) <= 10

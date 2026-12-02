@@ -291,6 +291,43 @@ async def test_missing_execution_row_fails_after_handshake_readback(start_error)
 
 
 @pytest.mark.asyncio
+async def test_a_start_the_service_rejects_says_why():
+    """A stamped refusal of the first turn (here: the model needs setup) is raised with
+    the service's failure code and the session the start wrote, still a
+    `SessionStartNotDurable` for callers that do not read it."""
+    from oss.src.core.sessions.starts.types import (  # noqa: PLC0415
+        SessionStartRejected,
+    )
+    from oss.src.core.workflows.types import (  # noqa: PLC0415
+        WorkflowDetachedStartRejected,
+    )
+
+    inputs = AsyncMock()
+    executions = AsyncMock()
+    workflows = AsyncMock()
+
+    async def claim(**kwargs):
+        return _input(kwargs["content"])
+
+    inputs.claim_for_execution.side_effect = claim
+    executions.fetch_execution.return_value = None
+    workflows.invoke_workflow_detached.side_effect = WorkflowDetachedStartRejected(
+        "HTTP 422",
+        failure_code="agent_needs_setup",
+        failure_details={"missing": ["model"]},
+    )
+    service = _service(inputs=inputs, executions=executions, workflows=workflows)
+
+    with pytest.raises(SessionStartRejected) as raised:
+        await service.start_once(**_args())
+
+    assert isinstance(raised.value, SessionStartNotDurable)
+    assert raised.value.failure_code == "agent_needs_setup"
+    assert raised.value.failure_details == {"missing": ["model"]}
+    assert raised.value.session_id
+
+
+@pytest.mark.asyncio
 async def test_two_concurrent_same_key_starts_dispatch_once():
     row = {"value": None}
     invocation_count = 0

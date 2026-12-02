@@ -115,9 +115,9 @@ export const useCreateAgent = ({onError}: UseCreateAgentOptions = {}) => {
                         appId: result.workflow_id,
                         revisionId: result.revision_id,
                         name: agentName,
-                        sessionId: result.session_id,
-                        executionId: result.execution_id,
-                        inputId: result.input_id,
+                        sessionId: result.session_id ?? undefined,
+                        executionId: result.execution_id ?? undefined,
+                        inputId: result.input_id ?? undefined,
                         replayed: result.replayed,
                     }
                 }

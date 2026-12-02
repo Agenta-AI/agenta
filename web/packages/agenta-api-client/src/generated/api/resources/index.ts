@@ -52,6 +52,8 @@ export * from "./queries/types/index.js";
 export * from "./secrets/client/requests/index.js";
 export * as secrets from "./secrets/index.js";
 export * from "./secrets/types/index.js";
+export * from "./serviceAccounts/client/requests/index.js";
+export * as serviceAccounts from "./serviceAccounts/index.js";
 export * from "./sessions/client/requests/index.js";
 export * as sessions from "./sessions/index.js";
 export * from "./sessions/types/index.js";

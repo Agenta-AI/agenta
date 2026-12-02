@@ -7,7 +7,10 @@ from oss.src.core.gateways.llms.dtos import (
     LLMProtocol,
     LLMResolvedRoute,
 )
-from oss.src.core.gateways.llms.providers.passthrough.routing import build_url
+from oss.src.core.gateways.llms.providers.passthrough.routing import (
+    DIRECT_BASE_URLS,
+    build_url,
+)
 from oss.src.core.gateways.llms.types import (
     LLMModelIdentifierInvalidError,
     LLMUpstreamError,
@@ -392,3 +395,65 @@ def test_a_traversing_model_is_unaffected_on_the_doors_that_never_route_it():
         build_url(route, LLMProtocol.CHAT_COMPLETIONS)
         == "https://acme.internal/v1/chat/completions"
     )
+
+
+@pytest.mark.parametrize(
+    "provider_key,model,protocol,url",
+    [
+        (
+            "openrouter",
+            "anthropic/claude-haiku-4.5",
+            LLMProtocol.MESSAGES,
+            "https://openrouter.ai/api/v1/messages",
+        ),
+        (
+            "openrouter",
+            "openai/gpt-4o-mini",
+            LLMProtocol.CHAT_COMPLETIONS,
+            "https://openrouter.ai/api/v1/chat/completions",
+        ),
+        (
+            "openrouter",
+            "openai/gpt-4o-mini",
+            LLMProtocol.RESPONSES,
+            "https://openrouter.ai/api/v1/responses",
+        ),
+        (
+            "minimax",
+            "MiniMax-M2.7",
+            LLMProtocol.MESSAGES,
+            "https://api.minimax.io/anthropic/v1/messages",
+        ),
+        (
+            "minimax",
+            "MiniMax-M2.7",
+            LLMProtocol.CHAT_COMPLETIONS,
+            "https://api.minimax.io/v1/chat/completions",
+        ),
+        (
+            "minimax",
+            "MiniMax-M2.7",
+            LLMProtocol.RESPONSES,
+            "https://api.minimax.io/v1/responses",
+        ),
+    ],
+)
+def test_standard_openrouter_and_minimax_reach_each_protocols_endpoint(
+    provider_key, model, protocol, url
+):
+    # A standard route carries the catalogued base URL, as `catalog._route` sets it.
+    route = _route(
+        provider_key=provider_key,
+        model=model,
+        base_url=DIRECT_BASE_URLS[provider_key],
+    )
+    assert build_url(route, protocol) == url
+
+
+def test_direct_minimax_messages_keep_a_row_base_url_on_another_host():
+    route = _route(
+        provider_key="minimax",
+        model="MiniMax-M2.7",
+        base_url="https://proxy.example/v1",
+    )
+    assert build_url(route, LLMProtocol.MESSAGES) == "https://proxy.example/v1/messages"

@@ -7,27 +7,48 @@
 Run from the repository root, after the Pi catalog is regenerated:
 
     uv run .agents/skills/sync-model-catalog/audit_provider_models.py --out proposal.json
+    uv run .agents/skills/sync-model-catalog/audit_provider_models.py --apply proposal.json \\
+        [--exclude <model id> ...] [--overlay drafts.json] [--date YYYY-MM-DD]
 
 The rules (design D10 of the model-catalog-automation change):
 
-- OpenRouter: the 10 most used models that support tools, in response order, for both
+- OpenRouter: the 10 most used models that support tools, for both
   `supported_llm_models["openrouter"]` and `PROVIDER_DEFAULT_MODELS["openrouter"]`. The
-  ranking is public; no key is needed.
-- Anthropic: the newest `active` model of each `line`, from `GET /v1/models`. Needs
-  `ANTHROPIC_API_KEY`; without it the provider is reported `not_checked`.
+  ranking is public; no key is needed. Free variants (`:free`) are never proposed: they carry no
+  price, so the real-run check cannot pass them. Usage order moves every day, so the order is
+  kept stable: the current first model stays first while it is among the 3 most used (owner
+  decision, 2026-12-02), else the most used model is first. When the 10 models are the ones
+  listed today, the others keep their current order; else they follow in usage order.
+- Anthropic: the newest `active` model of each `line`, from `GET /v1/models`, in the order of
+  `ANTHROPIC_LINES`. Needs `AGENTA_MODEL_CHECK_ANTHROPIC_API_KEY`; without it the provider is
+  reported `not_checked`.
 - OpenAI and Google: the newest stable model of each tier in `TIERS`, from models.dev v2
-  `release_date` and `status`. Previews and deprecated models are skipped.
+  `release_date` and `status`, in the order of `TIERS`. Previews and deprecated models are
+  skipped.
+
+The first model of a list is the default of a new agent. It is a balanced model (owner decision,
+2026-12-02): the first tier of `TIERS` and the first line of `ANTHROPIC_LINES` are the balanced
+ones. OpenRouter's first model is the current one while it stays among the 3 most used, else
+the most used one.
 
 A model is proposed only when the Pi catalog lists it. A newer model the catalog lacks is
 reported under `not_in_catalog`. A model the tier table does not place, and that `IGNORED`
 does not name, is reported under `unplaced` for the session to place. Other providers keep
-their hand-kept defaults. The script changes no file.
+their hand-kept defaults.
+
+`--out` changes no file. `--apply` writes a saved proposal into `capabilities.py` and
+`assets.py`: each changed list and the comment above it. `--exclude` takes a model out of
+`PROVIDER_DEFAULT_MODELS` only (a model that failed the real-run check); no other model takes
+its place. `--changes-out` (with `--apply`) writes, per provider, the list before and after,
+the ids that enter and leave it, and the first model before and after. `--overlay` writes draft labels, descriptions and ratings into
+`pi_models.curated.json` as text, so the file keeps its hand format.
 """
 
 from __future__ import annotations
 
 import argparse
 import ast
+import datetime
 import json
 import os
 import re
@@ -40,6 +61,8 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 ASSETS = REPO_ROOT / "sdks/python/agenta/sdk/utils/assets.py"
 CAPABILITIES = REPO_ROOT / "sdks/python/agenta/sdk/agents/capabilities.py"
 PI_CATALOG = REPO_ROOT / "sdks/python/agenta/sdk/agents/data/pi_models.generated.json"
+PI_OVERLAY = REPO_ROOT / "sdks/python/agenta/sdk/agents/data/pi_models.curated.json"
+ANTHROPIC_KEY_VARIABLE = "AGENTA_MODEL_CHECK_ANTHROPIC_API_KEY"
 OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models"
 MODELS_DEV_V2_URL = "https://models.dev/experimental/v2.0/api.json"
 ANTHROPIC_MODELS_URL = "https://api.anthropic.com/v1/models"
@@ -49,19 +72,20 @@ OPENROUTER_SIZE = 10
 MODELS_DEV_PROVIDERS = {"openai": "openai", "gemini": "google"}
 
 # Per provider, the tiers in the order the defaults list them, each with the id pattern of its
-# models. The newest stable model of each tier is recommended.
+# models. The newest stable model of each tier is recommended. `balanced` comes first: its model
+# is the default of a new agent.
 TIERS: Dict[str, List[tuple]] = {
     "openai": [
+        ("balanced", r"^gpt-[\d.]+-terra$"),
         ("largest", r"^gpt-[\d.]+-astra$"),
-        ("balanced", r"^gpt-[\d.]+-sol$"),
-        ("fast", r"^gpt-[\d.]+-terra$"),
+        ("large", r"^gpt-[\d.]+-sol$"),
         ("small", r"^gpt-[\d.]+-(luna|mini|nano)$"),
     ],
     "gemini": [
+        ("balanced", r"^gemini-[\d.]+-flash(-preview)?$"),
         ("largest", r"^gemini-[\d.]+-(pro|argon|carbon)(-preview)?$"),
-        ("balanced", r"^gemini-[\d.]+-neon$"),
+        ("large", r"^gemini-[\d.]+-neon$"),
         ("everyday", r"^gemini-[\d.]+-hydrogen$"),
-        ("fast", r"^gemini-[\d.]+-flash(-preview)?$"),
         ("small", r"^gemini-[\d.]+-flash-lite(-preview)?$"),
     ],
 }
@@ -88,8 +112,8 @@ IGNORED: Dict[str, List[str]] = {
     ],
 }
 
-# Anthropic `line` values in the order the defaults list them.
-ANTHROPIC_LINES = ("fable", "opus", "sonnet", "haiku")
+# Anthropic `line` values in the order the defaults list them; `sonnet` is the balanced line.
+ANTHROPIC_LINES = ("sonnet", "fable", "opus", "haiku")
 
 
 def assignment(path: Path, name: str):
@@ -140,15 +164,33 @@ def fetch_anthropic(api_key: str) -> List[Dict[str, Any]]:
         after = page["last_id"]
 
 
+OPENROUTER_FIRST_HOLD = 3
+
+
+def stable_order(ranked: List[str], current: List[str]) -> List[str]:
+    """The ranked ids in an order that does not move with daily usage. The current first id
+    stays first while it is among the OPENROUTER_FIRST_HOLD most used, else the most used id
+    is first. The others keep their current order when the set is the same, else they follow
+    in rank order."""
+    if not ranked:
+        return []
+    held = bool(current) and current[0] in ranked[:OPENROUTER_FIRST_HOLD]
+    first = current[0] if held else ranked[0]
+    others = current if set(ranked) == set(current) else ranked
+    return [first, *(model_id for model_id in others if model_id != first)]
+
+
 def openrouter_proposal(
     live: List[Dict[str, Any]], catalog: set, current: List[str]
 ) -> Dict[str, Any]:
-    """The first OPENROUTER_SIZE ranked models that the catalog lists, in response order."""
+    """The first OPENROUTER_SIZE ranked models that the catalog lists, in a stable order."""
     ranked: List[Dict[str, Any]] = []
     not_in_catalog: List[str] = []
     for model in live:
         if len(ranked) == OPENROUTER_SIZE:
             break
+        if model["id"].endswith(":free"):
+            continue
         if f"openrouter/{model['id']}" in catalog:
             ranked.append(model)
         else:
@@ -156,7 +198,10 @@ def openrouter_proposal(
     return {
         "status": "checked",
         "current": current,
-        "proposed": [f"openrouter/{model['id']}" for model in ranked],
+        "proposed": stable_order(
+            [f"openrouter/{model['id']}" for model in ranked], current
+        ),
+        "usage_order": [f"openrouter/{model['id']}" for model in ranked],
         "names": {
             f"openrouter/{model['id']}": model.get("name") or model["id"]
             for model in ranked
@@ -315,7 +360,7 @@ def build(
     if anthropic_live is None:
         providers["anthropic"] = {
             "status": "not_checked",
-            "reason": "ANTHROPIC_API_KEY is not set",
+            "reason": f"{ANTHROPIC_KEY_VARIABLE} is not set",
         }
     else:
         providers["anthropic"] = anthropic_proposal(
@@ -332,17 +377,235 @@ def build(
     }
 
 
+RULE_COMMENTS = {
+    "openrouter": "the 10 most used OpenRouter models with tools that the Pi catalog lists, from "
+    "GET /api/v1/models?sort=most-popular&supported_parameters=tools&output_modalities=text",
+    "anthropic": "the newest active Anthropic model of each line, from GET /v1/models",
+    "openai": "the newest stable OpenAI model of each tier, from models.dev",
+    "gemini": "the newest stable Google model of each tier, from models.dev",
+}
+
+
+def _dict_entry(source: str, variable: str, key: str) -> Optional[tuple]:
+    """(first line, last line) of `key: [...]` in the dict literal assigned to `variable`, both
+    0-based and inclusive, with the comment lines right above the key. None when absent."""
+    tree = ast.parse(source)
+    lines = source.splitlines()
+    for node in tree.body:
+        targets = (
+            node.targets
+            if isinstance(node, ast.Assign)
+            else [node.target]
+            if isinstance(node, ast.AnnAssign)
+            else []
+        )
+        if not any(isinstance(t, ast.Name) and t.id == variable for t in targets):
+            continue
+        for k, v in zip(node.value.keys, node.value.values):
+            if isinstance(k, ast.Constant) and k.value == key:
+                first = k.lineno - 1
+                while first > 0 and lines[first - 1].strip().startswith("#"):
+                    first -= 1
+                return first, v.end_lineno - 1
+    return None
+
+
+def _dict_list(source: str, variable: str, key: str) -> List[str]:
+    """The ids now in `key: [...]` of the dict literal assigned to `variable`."""
+    for node in ast.parse(source).body:
+        target = node.target if isinstance(node, ast.AnnAssign) else None
+        targets = node.targets if isinstance(node, ast.Assign) else [target]
+        if not any(isinstance(t, ast.Name) and t.id == variable for t in targets):
+            continue
+        for k, v in zip(node.value.keys, node.value.values):
+            if isinstance(k, ast.Constant) and k.value == key:
+                return ast.literal_eval(v)
+    return []
+
+
+def replace_list(
+    source: str, variable: str, key: str, ids: List[str], comment: str
+) -> str:
+    """Rewrite `key: [...]` of a module-level dict and the comment above it."""
+    span = _dict_entry(source, variable, key)
+    if span is None:
+        raise SystemExit(f"{variable}[{key!r}] was not found")
+    lines = source.splitlines(keepends=True)
+    words = comment.split()
+    comment_lines: List[str] = []
+    line = "    #"
+    for word in words:
+        if len(line) + 1 + len(word) > 96:
+            comment_lines.append(line + "\n")
+            line = "    #"
+        line += " " + word
+    comment_lines.append(line + "\n")
+    block = [
+        *comment_lines,
+        f'    "{key}": [\n',
+        *[f'        "{model_id}",\n' for model_id in ids],
+        "    ],\n",
+    ]
+    return "".join(lines[: span[0]] + block + lines[span[1] + 1 :])
+
+
+def append_to_list(source: str, variable: str, key: str, ids: List[str]) -> str:
+    """Add ids at the end of `key: [...]` of a module-level dict, keeping everything else."""
+    span = _dict_entry(source, variable, key)
+    if span is None:
+        raise SystemExit(f"{variable}[{key!r}] was not found")
+    lines = source.splitlines(keepends=True)
+    added = [f'        "{model_id}",\n' for model_id in ids]
+    return "".join(lines[: span[1]] + added + lines[span[1] :])
+
+
+def render_overlay_entry(model_id: str, entry: Dict[str, Any]) -> str:
+    fields = []
+    for name in ("label", "description"):
+        if name in entry:
+            fields.append(
+                f'      "{name}": {json.dumps(entry[name], ensure_ascii=False)}'
+            )
+    if "ratings" in entry:
+        ratings = ", ".join(f'"{k}": {v}' for k, v in entry["ratings"].items())
+        fields.append(f'      "ratings": {{{ratings}}}')
+    return f'    "{model_id}": {{\n' + ",\n".join(fields) + "\n    }"
+
+
+def apply_overlay(text: str, drafts: Dict[str, Dict[str, Any]]) -> str:
+    """Add or replace overlay entries as text. Each entry keeps the file's hand format
+    (`ratings` on one line), and every other line stays as it is."""
+    for model_id, draft in drafts.items():
+        current = json.loads(text)["overlay"].get(model_id, {})
+        block = render_overlay_entry(model_id, {**current, **draft})
+        pattern = re.compile(
+            rf"^    {re.escape(json.dumps(model_id))}: \{{\n.*?^    \}}", re.M | re.S
+        )
+        if pattern.search(text):
+            text = pattern.sub(lambda _: block, text, count=1)
+        else:
+            end = text.index("\n  }", text.index('\n  "overlay": {'))
+            text = text[:end] + ",\n" + block + text[end:]
+    json.loads(text)
+    return text
+
+
+def recommended_changes(proposal: Dict[str, Any], exclude: List[str]) -> Dict[str, Any]:
+    """Per checked provider, the recommended list before and after `--apply`, the ids that
+    enter and leave it, and its first model (the default of a new agent) before and after."""
+    out: Dict[str, Any] = {}
+    for provider, p in proposal["providers"].items():
+        if p["status"] != "checked":
+            continue
+        before = p["current"]
+        after = [model_id for model_id in p["proposed"] if model_id not in exclude]
+        out[provider] = {
+            "before": before,
+            "after": after,
+            "added": [model_id for model_id in after if model_id not in before],
+            "removed": [model_id for model_id in before if model_id not in after],
+            "excluded": [model_id for model_id in p["proposed"] if model_id in exclude],
+            "first_before": before[0] if before else None,
+            "first_after": after[0] if after else None,
+        }
+    return out
+
+
+def apply(
+    proposal: Dict[str, Any],
+    capabilities: str,
+    assets: str,
+    exclude: List[str],
+    date: str,
+) -> tuple:
+    """`capabilities.py` and `assets.py` with the proposal written in."""
+    for provider, change in recommended_changes(proposal, exclude).items():
+        ids = change["after"]
+        # Compare with the list in the file, not the saved proposal: a retry with
+        # `--exclude` must also undo an earlier apply of the same proposal.
+        if ids != _dict_list(capabilities, "PROVIDER_DEFAULT_MODELS", provider):
+            capabilities = replace_list(
+                capabilities,
+                "PROVIDER_DEFAULT_MODELS",
+                provider,
+                ids,
+                f"Set by audit_provider_models.py on {date}: {RULE_COMMENTS[provider]}.",
+            )
+    for provider, change in proposal["supported_llm_models"].items():
+        if provider == "openrouter":
+            assets = replace_list(
+                assets,
+                "supported_llm_models",
+                "openrouter",
+                change["proposed"],
+                f"Set by audit_provider_models.py on {date}: {RULE_COMMENTS['openrouter']}.",
+            )
+        else:
+            present = _dict_list(assets, "supported_llm_models", provider)
+            assets = append_to_list(
+                assets,
+                "supported_llm_models",
+                provider,
+                [model_id for model_id in change["add"] if model_id not in present],
+            )
+    return capabilities, assets
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, help="write the proposal JSON here")
+    parser.add_argument("--apply", type=Path, help="write this saved proposal")
+    parser.add_argument("--exclude", action="append", default=[])
+    parser.add_argument("--overlay", type=Path, help="draft overlay entries to write")
+    parser.add_argument(
+        "--changes-out",
+        type=Path,
+        help="with --apply: write the recommended list changes per provider here",
+    )
+    parser.add_argument(
+        "--date",
+        default=datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
+        help="date for the comments (the date of `daily_state.py start`)",
+    )
     args = parser.parse_args()
+
+    if args.apply or args.overlay:
+        if args.apply:
+            proposal = json.loads(args.apply.read_text())
+            capabilities, assets = apply(
+                proposal,
+                CAPABILITIES.read_text(),
+                ASSETS.read_text(),
+                args.exclude,
+                args.date,
+            )
+            CAPABILITIES.write_text(capabilities)
+            ASSETS.write_text(assets)
+            if args.changes_out:
+                args.changes_out.write_text(
+                    json.dumps(
+                        {
+                            "schema_version": 1,
+                            "providers": recommended_changes(proposal, args.exclude),
+                        },
+                        indent=2,
+                    )
+                    + "\n"
+                )
+        if args.overlay:
+            PI_OVERLAY.write_text(
+                apply_overlay(
+                    PI_OVERLAY.read_text(), json.loads(args.overlay.read_text())
+                )
+            )
+        return
 
     catalog = {
         model["id"]
         for model in json.loads(PI_CATALOG.read_text())["models"]
         if not model.get("retired")
     }
-    api_key = os.environ.get("ANTHROPIC_API_KEY")
+    api_key = os.environ.get(ANTHROPIC_KEY_VARIABLE)
     proposal = build(
         openrouter_live=fetch_json(openrouter_url())["data"],
         models_dev=fetch_json(MODELS_DEV_V2_URL),

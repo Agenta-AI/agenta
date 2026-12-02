@@ -1143,6 +1143,10 @@ async def test_channel_routes_answer_a_private_agent_as_not_found(route):
     )
     request.state.project_id = str(uuid4())
     request.state.user_id = str(uuid4())
+    # A person sets up channels; a private agent of someone else reads as not found.
+    request.state.principal = PrincipalRef(
+        kind=PrincipalKind.HUMAN, id=UUID(request.state.user_id)
+    )
     agent_id = uuid4()
     calls = {
         "create_channel_agent": lambda: router.create_channel_agent(

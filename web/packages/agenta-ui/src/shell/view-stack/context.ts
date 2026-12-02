@@ -12,6 +12,8 @@ export const ViewStackContext = createContext<ViewStack | null>(null)
 export const ViewEntryContext = createContext<ViewEntryApi | null>(null)
 /** Internal: where `ViewFooterStart` renders. The chrome's slot for the top view, else null. */
 export const ViewFooterStartContext = createContext<HTMLElement | null>(null)
+/** Internal: the chrome's header slot for the top view's tools, else null. */
+export const ViewHeaderEndContext = createContext<HTMLElement | null>(null)
 
 /** The stack of the nearest `ViewStackHost`. For roots and containers. */
 export const useViewStack = (): ViewStack => {

@@ -38,6 +38,7 @@ vi.mock("@/features/builder-page/AgentPicker", () => ({
 }))
 vi.mock("@/features/builder-page/NewBuilderChat", () => ({NewBuilderChat: () => null}))
 vi.mock("@/features/builder-page/MoreIdeasDialog", () => ({MoreIdeasDialog: () => null}))
+vi.mock("next/router", () => import("../support/nextRouter").then((m) => m.nextRouterModule))
 
 import {BuilderPageChat} from "@/features/builder-page/BuilderPageChat"
 import {queryClient} from "@/lib/queryClient"

@@ -35,8 +35,12 @@ import {ConfigPane} from "../chat/ConfigPane"
 import {useTriggerTestRun} from "../chat/useTriggerTestRun"
 
 import {followAction} from "./followBuilder"
-import {PaneSessionBar} from "./PaneSessionBar"
+import type {PaneTabRequest} from "./nextSteps"
+import {PaneNewSessionButton} from "./PaneNewSessionButton"
+import {PaneSessionList} from "./PaneSessionList"
+import type {PaneSessionRequest} from "./paneSessionRequest"
 import {PaneSessions, usePaneSessionPick} from "./PaneSessions"
+import {PaneSessionSwitcher} from "./PaneSessionSwitcher"
 
 /** The pane tabs of an agent tab (B03): the Configuration tabs, then Drives and Sessions. */
 const PANE_TABS = ["agent", "automations", "channels", "access", "drives", "sessions"] as const
@@ -56,6 +60,11 @@ export const AgentPane = ({
     guardRef,
     workspaceId,
     projectId,
+    following = true,
+    sessionRequest = null,
+    onSessionRequestDone,
+    tabRequest = null,
+    onTabRequestDone,
 }: {
     agentId: string
     /** The tool call of the builder's latest save of this agent in this visit; the pane follows it. */
@@ -70,6 +79,15 @@ export const AgentPane = ({
     guardRef: MutableRefObject<PageViewStackGuardApi | null>
     workspaceId: string
     projectId: string
+    /** "Following the builder": off, a save or a test session only gives its pane tab a dot. */
+    following?: boolean
+    /** A session of this agent to show in the Sessions tab. */
+    sessionRequest?: PaneSessionRequest | null
+    /** The request was handled (shown, or marked with a dot). */
+    onSessionRequestDone?: () => void
+    /** A pane tab of this agent to show (a next steps row). */
+    tabRequest?: PaneTabRequest | null
+    onTabRequestDone?: () => void
 }) => {
     const t = useT(builderPageCatalog, agentLayoutPanelCatalog)
     const tControls = useT(schemaControlsCatalog)
@@ -82,8 +100,14 @@ export const AgentPane = ({
     useTriggerTestRun({entityId: revisionId, agentId, base: `/w/${workspaceId}/p/${projectId}`})
     // The Agent pane tab's dot: the builder saved a change the pane did not move to show.
     const [agentDot, setAgentDot] = useState(false)
+    // The Sessions pane tab's dot: the builder started a test session the pane did not show.
+    const [sessionsDot, setSessionsDot] = useState(false)
+    // Each request with focus bumps it, so the session's composer takes the focus.
+    const [focusKey, setFocusKey] = useState<number | null>(null)
     // A view open inside a tab (a channel's manage view) puts its back link in the header.
     const [paneBack, setPaneBack] = useState<PaneBack | null>(null)
+    // The Sessions tab opens on its latest session; its back link shows the whole list.
+    const [sessionsList, setSessionsList] = useState(false)
     const [footerSlot, setFooterSlot] = useState<HTMLDivElement | null>(null)
     // The open pane tab's views: an open form with edits asks before a switch.
     const openTab = async (next: PaneTab) => {
@@ -91,6 +115,10 @@ export const AgentPane = ({
         if (guardRef.current && !(await guardRef.current.stack.closeAll())) return
         setTab(next)
         if (next === "agent") setAgentDot(false)
+        if (next === "sessions") {
+            setSessionsList(false)
+            setSessionsDot(false)
+        }
     }
 
     // Follow the builder (the 10 second rule): a save of this agent shows the Agent pane tab,
@@ -112,6 +140,7 @@ export const AgentPane = ({
             now: Date.now(),
             lastPointerDown: lastPointerDown.current,
             dirty,
+            following,
         })
         if (action === "show") {
             // The tab's open (clean) views close first, as on a tab switch, so Agent shows.
@@ -125,6 +154,51 @@ export const AgentPane = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [builderSaveToolCallId])
 
+    // A session to show: "View" and "Test it" show it; a new test session follows the rule above
+    // (target Sessions), else Sessions gets a dot.
+    useEffect(() => {
+        // The page passes only a request of this agent.
+        if (!sessionRequest) return
+        onSessionRequestDone?.()
+        const {session, focus, follow} = sessionRequest
+        const showing =
+            tab === "sessions" &&
+            !sessionsList &&
+            Boolean(session) &&
+            sessionPick.session?.session_id === session?.session_id
+        const action = follow
+            ? followAction({
+                  paneTab: showing ? "session" : "other",
+                  target: "session",
+                  now: Date.now(),
+                  lastPointerDown: lastPointerDown.current,
+                  dirty: guardRef.current?.stack.dirty ?? false,
+                  following,
+              })
+            : "show"
+        if (action === "dot") return setSessionsDot(true)
+        if (action === "none") return
+        void (async () => {
+            if (guardRef.current && !(await guardRef.current.stack.closeAll())) return
+            if (session) sessionPick.show(session)
+            else sessionPick.startNew()
+            setTab("sessions")
+            setSessionsList(false)
+            setSessionsDot(false)
+            if (focus) setFocusKey(Date.now())
+        })()
+        // Only a new request is handled; the pane on screen is read at that moment.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [sessionRequest])
+
+    useEffect(() => {
+        if (!tabRequest || tabRequest.agentId !== agentId) return
+        onTabRequestDone?.()
+        void openTab(tabRequest.tab)
+        // Only a new request is handled.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tabRequest])
+
     const markLabel = t("builder.page.changedByBuilder")
     const sectionMarks = useMemo<SectionMarks | null>(
         () =>
@@ -135,6 +209,17 @@ export const AgentPane = ({
     )
 
     const needsRevision = tab === "agent" || tab === "automations"
+    // With no session to open, the tab shows the list (with "New session").
+    const showSessionList = sessionsList || !sessionPick.session
+    const sessionsBack: PaneBack | null =
+        tab === "sessions" && !showSessionList
+            ? {
+                  title: t("builder.page.sessions"),
+                  onBack: () => setSessionsList(true),
+                  currentNode: <PaneSessionSwitcher pick={sessionPick} />,
+                  actions: <PaneNewSessionButton pick={sessionPick} />,
+              }
+            : null
     let body
     if (needsRevision && failed)
         body = (
@@ -172,6 +257,20 @@ export const AgentPane = ({
     else if (tab === "access")
         body = <AccessTab agentId={agentId} workspaceId={workspaceId} projectId={projectId} />
     else if (tab === "drives") body = <PaneDrives agentId={agentId} revisionId={revisionId} />
+    else if (showSessionList)
+        body = (
+            <PaneSessionList
+                pick={sessionPick}
+                onOpen={(sessionId) => {
+                    sessionPick.pick(sessionId)
+                    setSessionsList(false)
+                }}
+                onNew={() => {
+                    sessionPick.startNew()
+                    setSessionsList(false)
+                }}
+            />
+        )
     else
         body = (
             <PaneSessions
@@ -179,6 +278,7 @@ export const AgentPane = ({
                 agentId={agentId}
                 projectId={projectId}
                 workspaceId={workspaceId}
+                focusKey={focusKey}
             />
         )
 
@@ -218,25 +318,40 @@ export const AgentPane = ({
                                             data-testid="pane-tab-dot"
                                             role="img"
                                             aria-label={t("builder.page.changedByBuilder")}
-                                            className="size-1.5 shrink-0 rounded-round bg-primary"
+                                            className="size-1.5 shrink-0 rounded-round bg-info"
                                         />
-                                    ) : key === "sessions" && sessionCount > 0 ? (
-                                        <span className="text-meta tabular-nums text-muted-foreground">
-                                            {formatNumber(sessionCount)}
+                                    ) : key === "sessions" && (sessionCount > 0 || sessionsDot) ? (
+                                        <span className="flex items-center gap-1">
+                                            {sessionCount > 0 ? (
+                                                <span className="text-meta tabular-nums text-muted-foreground">
+                                                    {formatNumber(sessionCount)}
+                                                </span>
+                                            ) : null}
+                                            {sessionsDot ? (
+                                                <span
+                                                    data-testid="pane-tab-sessions-dot"
+                                                    role="img"
+                                                    aria-label={t("builder.page.changedByBuilder")}
+                                                    className="size-1.5 shrink-0 rounded-round bg-info"
+                                                />
+                                            ) : null}
                                         </span>
                                     ) : null,
                             }))}
                             value={tab}
                             onSelect={(key) => void openTab(key)}
-                            back={paneBack}
+                            back={sessionsBack ?? paneBack}
                         />
-                        {tab === "sessions" ? <PaneSessionBar pick={sessionPick} /> : null}
                         <PaneBackContext.Provider value={setPaneBack}>
                             <PaneFooterSlotContext.Provider value={footerSlot}>
                                 <div
                                     id={AGENT_CONFIG_TABPANEL_ID}
                                     role="tabpanel"
-                                    aria-labelledby={agentConfigTabId(tab)}
+                                    // The session header replaces the tab row, so the panel takes its name.
+                                    aria-labelledby={
+                                        sessionsBack ? undefined : agentConfigTabId(tab)
+                                    }
+                                    aria-label={sessionsBack?.title}
                                     className="min-h-0 flex-1"
                                 >
                                     {body}
