@@ -13,7 +13,7 @@ import {
 } from "../../src/tools/pi-provider-cost-patch.ts";
 
 /**
- * Verbatim from the installed bundle (`@earendil-works/pi-ai` 1.5.2,
+ * Verbatim from the installed bundle (`@earendil-works/pi-ai` 1.7.0,
  * `dist/api/openai-completions.js`), from the function before `parseChunkUsage` to the header of
  * the one after it. Keep it byte-exact: the patch's only job is to rewrite this shape, so a fixture
  * that drifts from the real bundle proves nothing.
@@ -48,7 +48,7 @@ rawUsage, model) {
         output: outputTokens,
         cacheRead: cacheReadTokens,
         cacheWrite: cacheWriteTokens,
-        reasoning: rawUsage.completion_tokens_details?.reasoning_tokens || 0,
+        reasoning: rawUsage.completion_tokens_details?.reasoning_tokens || rawUsage.reasoning_tokens || 0,
         totalTokens: input + outputTokens + cacheReadTokens + cacheWriteTokens,
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
     };
@@ -260,12 +260,12 @@ describe("applyPiProviderCostPatch", () => {
 });
 
 /**
- * Verbatim from the pi CLI's bundle (`@earendil-works/pi-coding-agent` 1.5.2,
- * `dist/bundle/chunks/openai-completions-HRZOSLBO.js`). The `pi` subprocess runs this minified copy
+ * Verbatim from the pi CLI's bundle (`@earendil-works/pi-coding-agent` 1.7.0,
+ * `dist/bundle/chunks/openai-completions-5UNXROMA.js`). The `pi` subprocess runs this minified copy
  * of pi-ai, not the pi-ai package, so patching only the package left every Pi run on Pi's estimate.
  */
 const CLI_COMPLETIONS_SECTION =
-  ",...compat.supportsStrictMode!==!1&&{strict:strict??!1}}}})}function parseChunkUsage(rawUsage,model){let promptTokens=rawUsage.prompt_tokens||0,cacheReadTokens=rawUsage.prompt_tokens_details?.cached_tokens??rawUsage.prompt_cache_hit_tokens??rawUsage.cached_tokens??0,cacheWriteTokens=rawUsage.prompt_tokens_details?.cache_write_tokens||0,input=Math.max(0,promptTokens-cacheReadTokens-cacheWriteTokens),outputTokens=rawUsage.completion_tokens||0,usage={input,output:outputTokens,cacheRead:cacheReadTokens,cacheWrite:cacheWriteTokens,reasoning:rawUsage.completion_tokens_details?.reasoning_tokens||0,totalTokens:input+outputTokens+cacheReadTokens+cacheWriteTokens,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}};return calculateCost(model,usage),isOpenRouterModel(model)&&applyOpenRouterReportedCost(usage,rawUsage),usage}function mapStopReason(reason){";
+  ",...compat.supportsStrictMode!==!1&&{strict:strict??!1}}}})}function parseChunkUsage(rawUsage,model){let promptTokens=rawUsage.prompt_tokens||0,cacheReadTokens=rawUsage.prompt_tokens_details?.cached_tokens??rawUsage.prompt_cache_hit_tokens??rawUsage.cached_tokens??0,cacheWriteTokens=rawUsage.prompt_tokens_details?.cache_write_tokens||0,input=Math.max(0,promptTokens-cacheReadTokens-cacheWriteTokens),outputTokens=rawUsage.completion_tokens||0,usage={input,output:outputTokens,cacheRead:cacheReadTokens,cacheWrite:cacheWriteTokens,reasoning:rawUsage.completion_tokens_details?.reasoning_tokens||rawUsage.reasoning_tokens||0,totalTokens:input+outputTokens+cacheReadTokens+cacheWriteTokens,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}};return calculateCost(model,usage),isOpenRouterModel(model)&&applyOpenRouterReportedCost(usage,rawUsage),usage}function mapStopReason(reason){";
 
 describe("applyPiProviderCostPatch on the pi CLI's bundled copy", () => {
   function patchedCli(): string {

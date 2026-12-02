@@ -441,21 +441,21 @@ class MountsDAO(MountsDAOInterface):
                 ),
             )
 
-            if mount_query:
-                if not mount_query.include_archived:
-                    stmt = stmt.where(MountDBE.deleted_at.is_(None))
+            mount_query = mount_query or MountQuery()
 
-                if mount_query.session_id is not None:
-                    stmt = stmt.where(MountDBE.session_id == mount_query.session_id)
-
-                if mount_query.agent_id is not None:
-                    stmt = stmt.where(MountDBE.agent_id == mount_query.agent_id)
-
-                if mount_query.slugs is not None:
-                    stmt = stmt.where(MountDBE.slug.in_(mount_query.slugs))
-
-            else:
+            if not mount_query.include_archived:
                 stmt = stmt.where(MountDBE.deleted_at.is_(None))
+
+            if mount_query.session_id is not None:
+                stmt = stmt.where(MountDBE.session_id == mount_query.session_id)
+            else:
+                stmt = stmt.where(MountDBE.session_id.is_(None))
+
+            if mount_query.agent_id is not None:
+                stmt = stmt.where(MountDBE.agent_id == mount_query.agent_id)
+
+            if mount_query.slugs is not None:
+                stmt = stmt.where(MountDBE.slug.in_(mount_query.slugs))
 
             if windowing:
                 stmt = apply_windowing(

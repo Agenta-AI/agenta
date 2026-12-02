@@ -26,6 +26,7 @@ from oss.src.core.apps.scope_token import (
     mint as mint_app_scope,
 )
 from oss.src.apis.fastapi.sharing.utils import (
+    agent_read_scope_for_request,
     agent_resource,
     allow_mount,
     allow_resource,
@@ -37,6 +38,8 @@ from oss.src.core.sharing.types import HOME_DRIVE_NOT_ALLOWED
 from oss.src.core.tools.dtos import AgentError
 from oss.src.middlewares.auth import run_agent_id_of_request
 from oss.src.core.mounts.service import MountsService
+from oss.src.core.shared.dtos import Reference
+from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.mounts.types import (
     MountArtifactIdInvalid,
     MountArtifactNotFound,
@@ -191,8 +194,10 @@ class MountsRouter:
         self,
         *,
         mounts_service: MountsService,
+        workflows_service: WorkflowsService,
     ):
         self.mounts_service = mounts_service
+        self.workflows_service = workflows_service
 
         # Main mounts surface: /mounts/...
         self.router = APIRouter()
@@ -473,8 +478,32 @@ class MountsRouter:
                 permission=Permission.VIEW_MOUNTS,
             )
         ]
+        if not kept:
+            return MountsResponse(count=0, mounts=[])
 
-        return MountsResponse(count=len(kept), mounts=kept)
+        project_id = UUID(request.state.project_id)
+        sharing_service = get_sharing_service()
+        used_by = await self.workflows_service.fetch_drives_used_by(
+            project_id=project_id,
+            slugs=[mount.slug for mount in kept if mount.slug],
+            read_scope=await agent_read_scope_for_request(request),
+        )
+        mounts = [
+            mount.model_copy(
+                update={
+                    "access": await sharing_service.fetch_mount_policy(
+                        project_id=project_id, mount_id=mount.id
+                    ),
+                    "used_by": [
+                        Reference(id=agent_id)
+                        for agent_id in used_by.get(mount.slug or "", [])
+                    ],
+                }
+            )
+            for mount in kept
+        ]
+
+        return MountsResponse(count=len(mounts), mounts=mounts)
 
     @intercept_exceptions()
     @handle_mount_exceptions()

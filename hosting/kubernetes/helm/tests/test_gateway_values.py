@@ -142,7 +142,7 @@ def collect_failures() -> list[str]:
             failures, envs[component], component, "AGENTA_MCP_GATEWAY_ENABLED", "true"
         )
         expect(
-            failures, envs[component], component, "AGENTA_LLM_GATEWAY_ENABLED", "false"
+            failures, envs[component], component, "AGENTA_LLM_GATEWAY_ENABLED", "true"
         )
         expect_absent(
             failures,
@@ -292,6 +292,14 @@ def collect_failures() -> list[str]:
             "--set",
             "gatewayCredentials.ttlSeconds=900",
         ]
+    )
+    # The opt-out renders "false", so an operator can still turn the gateway off.
+    expect(
+        failures,
+        container_env(booleans_via_set, "api"),
+        "api",
+        "AGENTA_LLM_GATEWAY_ENABLED",
+        "false",
     )
     typed = {
         "api": (
