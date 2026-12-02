@@ -3,6 +3,7 @@ import {useT} from "@agenta/i18n"
 import queueScreensCatalog from "@agenta/i18n/catalogs/annotation.queueScreens"
 import valueViewCatalog from "@agenta/i18n/catalogs/chat.valueView"
 import {message} from "@agenta/ui/app-message"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -11,7 +12,7 @@ import {
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
 import {copyToClipboard} from "@agenta/ui/utils"
-import {Copy, DotsThree, Plus} from "@phosphor-icons/react"
+import {Copy, Plus} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
 /**
@@ -51,7 +52,7 @@ export const QueueMoreMenu = ({
                     aria-label={t("annotation.queueScreens.more")}
                     title={t("annotation.queueScreens.more")}
                 >
-                    <DotsThree aria-hidden size={16} />
+                    <DotsIcon aria-hidden />
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="max-w-60">

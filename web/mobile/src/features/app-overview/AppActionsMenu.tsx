@@ -2,6 +2,7 @@ import {useState} from "react"
 
 import type {Workflow} from "@agenta/entities/workflow"
 import {message} from "@agenta/ui/app-message"
+import {DotsVerticalIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -11,7 +12,7 @@ import {
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
 import {copyToClipboard} from "@agenta/ui/utils"
-import {Copy, DotsThreeVertical, PencilSimple, Trash} from "@phosphor-icons/react"
+import {Copy, PencilSimple, Trash} from "@phosphor-icons/react"
 import dynamic from "next/dynamic"
 
 import {useProjectPermission} from "../context/useProjectPermission"
@@ -71,7 +72,7 @@ export const AppActionsMenu = ({
                         variant="ghost"
                         aria-label={evaluator ? "Evaluator actions" : "Prompt actions"}
                     >
-                        <DotsThreeVertical aria-hidden className="size-4" />
+                        <DotsVerticalIcon aria-hidden />
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-60">

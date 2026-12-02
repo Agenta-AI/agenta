@@ -1,6 +1,7 @@
 import type {ComponentType, ReactNode} from "react"
 
 import {IntegrationTile} from "@agenta/entity-ui/clientTools"
+import {DotsIcon} from "@agenta/ui/icons"
 import {CollapseCaret} from "@agenta/ui/ui"
 import {
     Brain,
@@ -11,7 +12,6 @@ import {
     Clock,
     ClockCountdown,
     Cube,
-    DotsThree,
     FileText,
     FolderOpen,
     GitCommit,
@@ -92,7 +92,7 @@ export type ActivityState =
     | "failed"
 
 const STATE_GLYPHS: Record<Exclude<ActivityState, "idle">, Icon> = {
-    queued: DotsThree,
+    queued: DotsIcon,
     running: CircleNotch,
     awaiting: ShieldCheck,
     approved: CheckCircle,

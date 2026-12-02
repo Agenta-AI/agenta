@@ -7,6 +7,7 @@
 
 import {memo, type ReactNode, useMemo} from "react"
 
+import {DotsIcon} from "@agenta/ui/icons"
 import {Button} from "@agenta/ui/ui"
 import {
     DropdownMenu,
@@ -14,7 +15,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {ArrowLeft, CaretRight, DotsThree} from "@phosphor-icons/react"
+import {ArrowLeft, CaretRight} from "@phosphor-icons/react"
 
 export interface DrillInBreadcrumbProps {
     /** Current navigation path */
@@ -154,7 +155,7 @@ export const DrillInBreadcrumb = memo(
                                         type="button"
                                         className="box-border px-2 py-1 rounded hover:bg-accent transition-colors bg-transparent border-none cursor-pointer text-muted-foreground"
                                     >
-                                        <DotsThree size={16} />
+                                        <DotsIcon />
                                     </button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="start">

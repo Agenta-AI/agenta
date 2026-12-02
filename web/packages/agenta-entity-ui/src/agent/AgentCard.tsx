@@ -4,6 +4,7 @@ import {useT} from "@agenta/i18n"
 import agentActionsCatalog from "@agenta/i18n/catalogs/entityUi.agentActions"
 import {timeAgo} from "@agenta/shared/utils"
 import {agentIconForId} from "@agenta/ui/agent-icon"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -12,7 +13,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {Archive, DotsThreeIcon, Note, PencilSimple, Rocket} from "@phosphor-icons/react"
+import {Archive, Note, PencilSimple, Rocket} from "@phosphor-icons/react"
 
 import {useAgentIconChrome} from "./agentIcon"
 import {Tip} from "./Tip"
@@ -148,7 +149,7 @@ export const AgentCard = ({
                     className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100"
                     onClick={(event) => event.stopPropagation()}
                 >
-                    <DotsThreeIcon size={14} />
+                    <DotsIcon />
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>

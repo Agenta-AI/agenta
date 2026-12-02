@@ -19,6 +19,7 @@ import {useT} from "@agenta/i18n"
 import changeSectionsCatalog from "@agenta/i18n/catalogs/entityUi.changeSections"
 import {HeightCollapse} from "@agenta/ui/components"
 import {AdaptiveList} from "@agenta/ui/components/selection"
+import {DotsIcon} from "@agenta/ui/icons"
 import {cn} from "@agenta/ui/styles"
 import {Badge, type BadgeProps} from "@agenta/ui/ui"
 import {
@@ -26,7 +27,6 @@ import {
     CaretDown,
     CaretRight,
     Cpu,
-    DotsThree,
     FileText,
     Compass,
     HardDrives,
@@ -269,7 +269,7 @@ function CappedItems({
                     className={cn(padX, "py-1.5 text-label", LINK_BTN)}
                     onClick={() => setExpanded(true)}
                 >
-                    <DotsThree />
+                    <DotsIcon />
                     {t("entityUi.changeSections.showMore", {count: hidden})}
                 </button>
             ) : null}

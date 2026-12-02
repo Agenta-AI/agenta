@@ -13,6 +13,7 @@ import {useT} from "@agenta/i18n"
 import clientToolsCatalog from "@agenta/i18n/catalogs/entityUi.clientTools"
 import type {ClientToolMeta} from "@agenta/shared/clientTools"
 import {LoadingButton} from "@agenta/ui/composed"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -22,7 +23,7 @@ import {
     Input,
     Textarea,
 } from "@agenta/ui/ui"
-import {DotsThree, PencilSimple} from "@phosphor-icons/react"
+import {PencilSimple} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {ACCOUNT_COPY} from "../accounts/copy"
@@ -513,7 +514,7 @@ export const SecretRequestDock = ({
                                         aria-label={t("entityUi.clientTools.secretOptions")}
                                         disabled={busy}
                                     >
-                                        <DotsThree size={16} />
+                                        <DotsIcon />
                                     </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">

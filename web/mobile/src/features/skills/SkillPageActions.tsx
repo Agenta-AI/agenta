@@ -7,6 +7,7 @@ import type {SkillOriginInfo} from "@agenta/skills"
 import {BuilderIcon} from "@agenta/ui/agent-icon"
 import {LoadingButton, SimpleTooltip} from "@agenta/ui/composed"
 import {useIsExpandedWindow} from "@agenta/ui/hooks"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -21,7 +22,6 @@ import {
     ArrowsClockwise,
     ArrowSquareOut,
     ArrowUUpLeft,
-    DotsThree,
     DownloadSimple,
 } from "@phosphor-icons/react"
 
@@ -90,7 +90,7 @@ export const SkillPageActions = ({
                             size="icon"
                             aria-label={t("skills.page.moreActions")}
                         >
-                            <DotsThree />
+                            <DotsIcon />
                         </Button>
                     </DropdownMenuTrigger>
                 </SimpleTooltip>

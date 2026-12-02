@@ -4,6 +4,7 @@ import {createT, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import skillsListCatalog from "@agenta/i18n/catalogs/skills.list"
 import {SimpleTooltip} from "@agenta/ui/composed"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -17,7 +18,6 @@ import {
     ArrowsClockwise,
     ArrowSquareOut,
     ArrowUUpLeft,
-    DotsThree,
     DownloadSimple,
 } from "@phosphor-icons/react"
 
@@ -67,7 +67,7 @@ export const SkillActionsMenu = ({
                                 variant="ghost"
                                 aria-label={t("skills.list.skillActions")}
                             >
-                                <DotsThree aria-hidden />
+                                <DotsIcon aria-hidden />
                             </Button>
                         </DropdownMenuTrigger>
                     </span>

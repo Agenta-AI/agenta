@@ -9,8 +9,8 @@ import {
     useSessionActions,
     type SessionActionTarget,
 } from "@agenta/sessions-ui"
+import {DotsIcon} from "@agenta/ui/icons"
 import {Button} from "@agenta/ui/ui"
-import {DotsThree} from "@phosphor-icons/react"
 import {useRouter} from "next/router"
 
 import {builderChatHref} from "../builder/builderChatHref"
@@ -96,7 +96,7 @@ export const BuilderChatTitle = ({
                         title={actionsLabel}
                         className="shrink-0"
                     >
-                        <DotsThree aria-hidden />
+                        <DotsIcon aria-hidden />
                     </Button>
                 }
             />

@@ -1,9 +1,9 @@
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     ChartLine,
     Code,
     Coffee,
     Cube,
-    DotsThree,
     GearSix,
     GithubLogo,
     GoogleLogo,
@@ -72,7 +72,7 @@ export const ONBOARDING_QUESTIONS = [
             {label: "IT / Operations", icon: GearSix, category: "Ops"},
             {label: "Student", icon: Student},
             {label: "Hobbyist", icon: Coffee},
-            {label: "Other", icon: DotsThree, text: true},
+            {label: "Other", icon: DotsIcon, text: true},
         ],
     },
     {
@@ -112,7 +112,7 @@ export const ONBOARDING_QUESTIONS = [
             {label: "Newsletter or blog", icon: Newspaper},
             {label: "Conference or event", icon: Microphone},
             {label: "Friend or colleague", icon: Users},
-            {label: "Other", icon: DotsThree, text: true},
+            {label: "Other", icon: DotsIcon, text: true},
         ],
     },
 ] as const satisfies readonly OnboardingQuestionDef[]

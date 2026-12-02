@@ -14,6 +14,7 @@ import {skillsResolveDataAtom, skillsResolveQueryAtom} from "@agenta/skills/stat
 import {SkillMark} from "@agenta/ui/agent-icon"
 import {SearchInput, SimpleTooltip} from "@agenta/ui/composed"
 import {useScrollFadeEdges} from "@agenta/ui/hooks"
+import {DotsVerticalIcon} from "@agenta/ui/icons"
 import {
     Alert,
     Button,
@@ -28,7 +29,7 @@ import {
     EmptyMedia,
     EmptyTitle,
 } from "@agenta/ui/ui"
-import {Check, DotsThreeVertical, MagnifyingGlass, Plus, Trash} from "@phosphor-icons/react"
+import {Check, MagnifyingGlass, Plus, Trash} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {filterSkillOptions, pickerEmbedEntry, toPickerItem} from "./pickerOptions"
@@ -73,7 +74,7 @@ function AddedRow({option, onRemove}: {option: SkillListItem; onRemove: () => vo
                                     aria-label={t("ui.controls.moreActions")}
                                     className={`${ROW_ACTION} aria-expanded:bg-secondary`}
                                 >
-                                    <DotsThreeVertical aria-hidden />
+                                    <DotsVerticalIcon aria-hidden />
                                 </Button>
                             </DropdownMenuTrigger>
                         </SimpleTooltip>

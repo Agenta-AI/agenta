@@ -1,3 +1,4 @@
+import {DotsVerticalIcon} from "@agenta/ui/icons"
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -6,7 +7,6 @@ import {
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
 import {
-    DotsThreeVerticalIcon,
     FolderDashedIcon,
     FolderOpenIcon,
     PencilSimpleIcon,
@@ -43,7 +43,7 @@ export const PromptRowMenu = ({
                     aria-label={promptsCopy.rowMenuLabel}
                     className="relative flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground after:absolute after:-inset-1.5 after:content-[''] hover:bg-accent hover:text-foreground"
                 >
-                    <DotsThreeVerticalIcon size={16} />
+                    <DotsVerticalIcon />
                 </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-max min-w-40">
