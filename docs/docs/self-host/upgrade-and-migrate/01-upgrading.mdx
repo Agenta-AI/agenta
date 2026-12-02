@@ -47,7 +47,7 @@ The conversion moves and deletes keys. Its down migration is lossy: it removes t
 
 - For each person who has keys in a project, the upgrade creates one service account named `API keys of` followed by that person's email, with the description "Made from old API keys". It gets the person's role in the project, or Admin for the Owner. The person's keys in that project become keys of this service account. They keep their value and work as before.
 - Keys whose creator no longer has access to the project (removed member, deleted user, no creator) are deleted.
-- Hidden keys are deleted. Earlier releases created these keys for app containers that Agenta no longer runs.
+- Hidden keys are deleted. Older releases made them for the app containers that version 0.36.4 removed, and the UI never showed them. A service account that holds only hidden keys is deleted with them. A hidden key or a service account that a schedule, a subscription, an evaluation or a session runs as is kept. The preview below still lists these keys and accounts, because a later step of the upgrade (revision `oss000000074`) deletes them.
 - The migration prints its report in the migration log before it writes: per project, the service accounts it creates, the keys it moves, and each key it deletes with its prefix and creator.
 - Personal API keys start empty. Members create them in **Settings** → **Personal API keys**.
 
