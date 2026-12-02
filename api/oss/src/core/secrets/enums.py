@@ -1,6 +1,6 @@
 from enum import Enum
 
-from agenta.sdk.agents.capabilities import PI_SUBSCRIPTION_MODELS
+from agenta.sdk.agents.capabilities import CLAUDE_MODEL_ALIASES, PI_SUBSCRIPTION_MODELS
 
 
 class SecretKind(str, Enum):
@@ -125,19 +125,12 @@ class SubscriptionLoginState(str, Enum):
     NEEDS_LOGIN = "needs_login"
 
 
-# The models each subscription can drive, and the harnesses that can drive them. ChatGPT
-# reads the SDK's `PI_SUBSCRIPTION_MODELS["openai-codex"]`, the one list the Pi harness
-# offers for that subscription, so the two cannot drift. Claude follows
-# `CLAUDE_MODEL_ALIASES`; keep it in agreement when the pinned harness changes its aliases.
+# The models each subscription can drive, and the harnesses that can drive them. Each list
+# reads the SDK list its harness offers for that subscription, so the two cannot drift:
+# ChatGPT reads `PI_SUBSCRIPTION_MODELS["openai-codex"]`, Claude reads `CLAUDE_MODEL_ALIASES`.
 SUBSCRIPTION_PROVIDER_MODELS = {
     SubscriptionProviderKind.CHATGPT: list(PI_SUBSCRIPTION_MODELS["openai-codex"]),
-    SubscriptionProviderKind.CLAUDE: [
-        "default",
-        "sonnet",
-        "haiku",
-        "opus",
-        "fable",
-    ],
+    SubscriptionProviderKind.CLAUDE: list(CLAUDE_MODEL_ALIASES),
 }
 
 SUBSCRIPTION_PROVIDER_HARNESSES = {

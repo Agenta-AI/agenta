@@ -1,6 +1,6 @@
 ---
 name: sync-model-catalog
-description: Refresh Agenta's harness catalogs, provider model lists, recommended defaults, and provider-supplied display names. Use for new OpenAI, Anthropic, Codex, Pi, or OpenRouter models and before releases that need current model choices.
+description: Refresh Agenta's harness catalogs, provider model lists, recommended defaults, prices, and provider-supplied display names. Use for new OpenAI, Anthropic, Codex, Pi, or OpenRouter models, before releases that need current model choices, and when a session is asked to "Run the daily job of the sync-model-catalog skill."
 allowed-tools: Read, Edit, Write, Grep, Glob, Bash, WebSearch, WebFetch
 user-invocable: true
 ---
@@ -128,8 +128,10 @@ Publish the values that every session shape lists. claude-agent-acp 0.109.0 list
 aliases `default`, `opus`, `fable`, `sonnet` and `haiku` for both an API key and a subscription
 login, and a subscription login also lists older concrete ids (`claude-fable-5-1`,
 `claude-haiku-4-5-20251001`). Neither lists the current concrete ids (`claude-fable-5-2`,
-`claude-haiku-5-5`), so the catalog publishes the tier aliases and names the model each one
-resolves to. The runner widens a bare alias to a `[1m]` option when that is the only variant on
+`claude-haiku-5-5`), so the catalog publishes the tier aliases and records the model each one
+runs as `resolved_id`. API tracing prices alias runs by `resolved_id`, and
+`test_build_snapshot.py` fails until the Claude binary check in `build_snapshot.py` greps the same
+ids. The runner widens a bare alias to a `[1m]` option when that is the only variant on
 offer, and runs a concrete id the build does not list on its tier alias (`CLAUDE_TIER_ALIASES` in
 `services/runner/src/engines/sandbox_agent/model.ts`, mirrored by `MODEL_ID_ALIASES`). Do not
 publish a value one shape lacks; it fails at run time with `ModelNotSettableError`, because the
@@ -168,7 +170,7 @@ live authenticated session. `codex_bundled_models.py` (job 0) lists the pinned b
 publish the `list` ones in priority order. Their `context_window` is a Codex default, not the
 model's limit, so take the catalog's context window from OpenAI's model page. Check the
 `@openai/codex` range that codex-acp declares: on a 0.x version, `^0.170.0` stops below 0.171.0.
-Add it to `CODEX_MODELS` and `codex_models.curated.json`. For Pi's
+Add it to `codex_models.curated.json`; `CODEX_MODELS` reads that file. For Pi's
 ChatGPT subscription path, update the Pi package first; regenerate the catalog, then make
 `PI_SUBSCRIPTION_MODELS["openai-codex"]` exactly match the pinned package's catalog.
 
@@ -180,19 +182,20 @@ official models overview and deprecation page before changing recommendations or
 Keep the current four product tiers in `PROVIDER_DEFAULT_MODELS["anthropic"]`; do not remove a
 deprecated model from the canonical list until Anthropic marks it retired.
 
-### 6. Refresh OpenRouter by weekly usage
+### 6. Refresh recommended models by rule
 
-Run:
+Run, after job 1:
 
 ```bash
-python .agents/skills/sync-model-catalog/audit_provider_models.py
+uv run .agents/skills/sync-model-catalog/audit_provider_models.py --out proposal.json
 ```
 
-The script calls OpenRouter's public `GET /api/v1/models` with `sort=most-popular`,
-`supported_parameters=tools`, and `output_modalities=text`. Use the first 10 results for both
-`supported_llm_models["openrouter"]` and `PROVIDER_DEFAULT_MODELS["openrouter"]`, preserving
-response order. The endpoint's `name` field is
-the human-readable label.
+The script proposes `PROVIDER_DEFAULT_MODELS` for OpenRouter, Anthropic, OpenAI and Google, and
+the `supported_llm_models` changes, by the rules in its docstring. For OpenRouter it calls the
+public `GET /api/v1/models` with `sort=most-popular`, `supported_parameters=tools`, and
+`output_modalities=text`, and takes the first 10 results the catalog lists, in response order,
+for both lists. The endpoint's `name` field is the human-readable label. Anthropic needs
+`ANTHROPIC_API_KEY`. The daily job (`daily.md`, step 4) says how to apply the proposal.
 
 The ranking changes with usage. Review removals before applying them because a saved connection
 may still use a model that fell out of the top 10.
@@ -205,6 +208,20 @@ Gemini supplies `displayName`. Save selected names in each model's existing `ext
 the settings list and model picker still show the friendly name after reload. OpenAI's Models API
 supplies ids only, so its friendly names come from the curated catalog.
 
+## Daily job
+
+A scheduled session runs the fixed jobs once a day and opens at most one catalog pull request
+and one rate card pull request. The procedure, the state file, the pull request template, the
+stop rules and the cost limit are in [daily.md](daily.md). A harness update inside that job
+follows [harness-update.md](harness-update.md). The scripts it adds:
+
+- `check_harness_versions.py`: pinned harness versions against npm `latest`, and the models a
+  newer build adds.
+- `daily_state.py`: the state file and the report.
+
+Unit tests of the scripts:
+`uv run --with pytest pytest .agents/skills/sync-model-catalog/test_audit_provider_models.py .agents/skills/sync-model-catalog/test_check_harness_versions.py .agents/skills/sync-model-catalog/test_daily_state.py`.
+
 ## Validate
 
 The pydantic loader enforces the schema (including the 1-5 rating range) on load, and the unit test
@@ -215,13 +232,14 @@ cd sdks/python && uv run --no-sync python -m pytest \
   oss/tests/pytest/unit/agents/connections/test_model_catalog.py -q
 ```
 
-A malformed data file fails loud there (and at import in `capabilities.py`, which then publishes an
-empty catalog rather than crashing `/inspect`).
+A malformed data file fails loud there, and at import of `capabilities.py` and of the API's
+tracing price module.
 
 ## Harness bumps change the Daytona snapshot
 
 A bump of a pinned harness version (Pi, Pi ACP, Codex ACP, Claude ACP) changes a Daytona snapshot
-build input. In the same commit, bump `services/runner/config/sandbox-recipe.json` `version`,
+build input. `services/runner/package.json` holds the versions; `tests/unit/harness-pins.test.ts`
+fails until the Dockerfiles, `build_snapshot.py` and `daytona.ts` agree with it. In the same commit, bump `services/runner/config/sandbox-recipe.json` `version`,
 regenerate `services/runner/images/sandbox/daytona/sandbox-recipe-fingerprint.json`, and run the
 fingerprint test (steps in that folder's `README.md`, "Recipe version"). The new version is a new
 snapshot name, which must be built in every Daytona account before the runner that asks for it

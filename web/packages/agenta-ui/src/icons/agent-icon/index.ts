@@ -14,7 +14,9 @@ export {loadAgentIconCatalog, type PhosphorCatalogEntry} from "./catalog"
 export {
     AGENT_ICON_COLORS,
     AGENT_ICON_CONIC,
+    AGENT_ICON_GLYPHS,
     DEFAULT_AGENT_ICON,
+    agentIconForId,
     clamp,
     hexToHsv,
     hsvToHex,

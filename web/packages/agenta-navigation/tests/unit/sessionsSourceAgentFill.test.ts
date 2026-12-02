@@ -28,6 +28,8 @@ vi.mock("@agenta/entities/workflow", async () => {
 
 vi.mock("@agenta/sessions/row", () => ({
     isAutomationSession: () => false,
+    sessionActivityAt: (row: {updated_at?: string | null; created_at?: string | null}) =>
+        row.updated_at ?? row.created_at ?? null,
     sessionOpenTarget: (row: {agent?: string}) => (row.agent ? {appId: row.agent} : null),
 }))
 

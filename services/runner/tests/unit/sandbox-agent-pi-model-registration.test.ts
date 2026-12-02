@@ -459,6 +459,26 @@ describe("Pi's real built-in registry (the table the pinned harness runs)", () =
   });
 });
 
+describe("a Claude model on a Bedrock connection (served through the gateway)", () => {
+  it("registers the Bedrock inference profile id under Pi's anthropic provider", async () => {
+    const registry = await loadPiBuiltinRegistry();
+    assert.ok(registry);
+    const id = "us.anthropic.claude-haiku-4-5-20251001-v1:0";
+
+    const plan = buildPiModelRegistrationPlan(
+      piRequest(`anthropic/${id}`),
+      registry,
+    );
+
+    // The gateway route is Anthropic Messages, so Pi must drive it with its anthropic provider.
+    assert.equal(plan?.builtinProvider, "anthropic");
+    assert.deepEqual(
+      plan?.models.map((model) => model.id),
+      [id],
+    );
+  });
+});
+
 describe("models newer than the pinned Pi catalog", () => {
   // Pi 0.87.1 carries Opus 5.5 and Grok 4.7 itself, so the runner registers nothing for them and
   // Pi prices each turn from its own catalog instead of from a runner-side copy.

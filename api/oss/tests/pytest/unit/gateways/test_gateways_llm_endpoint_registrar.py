@@ -649,9 +649,9 @@ def test_a_bedrock_region_only_configuration_routes_through_its_region():
     assert (
         build_url(
             _resolved_route(endpoint, model="my-model"),
-            LLMProtocol.CHAT_COMPLETIONS,
+            LLMProtocol.MESSAGES,
         )
-        == "https://bedrock-mantle.eu-central-1.api.aws/v1/chat/completions"
+        == "https://bedrock-runtime.eu-central-1.amazonaws.com/anthropic/v1/messages"
     )
 
 
@@ -664,9 +664,9 @@ def test_a_bedrock_configuration_with_a_base_url_still_routes_through_that_url()
     assert (
         build_url(
             _resolved_route(endpoint, model="my-model"),
-            LLMProtocol.CHAT_COMPLETIONS,
+            LLMProtocol.MESSAGES,
         )
-        == f"{BASE_URL}/v1/chat/completions"
+        == f"{BASE_URL}/anthropic/v1/messages"
     )
 
 

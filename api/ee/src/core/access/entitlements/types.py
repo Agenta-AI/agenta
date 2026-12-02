@@ -385,7 +385,6 @@ DEFAULT_ENTITLEMENTS = {
                 period=Period.MONTHLY,
             ),
             Counter.RECORDS_INGESTED: Quota(
-                retention=Retention.WEEKLY,
                 period=Period.MONTHLY,
             ),
         },
@@ -477,7 +476,6 @@ DEFAULT_ENTITLEMENTS = {
                 period=Period.MONTHLY,
             ),
             Counter.RECORDS_INGESTED: Quota(
-                retention=Retention.MONTHLY,
                 period=Period.MONTHLY,
             ),
         },
@@ -567,7 +565,6 @@ DEFAULT_ENTITLEMENTS = {
                 period=Period.MONTHLY,
             ),
             Counter.RECORDS_INGESTED: Quota(
-                retention=Retention.QUARTERLY,
                 period=Period.MONTHLY,
             ),
         },
