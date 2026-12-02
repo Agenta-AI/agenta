@@ -1551,6 +1551,24 @@ async def _attribution(
     )
 
 
+async def _caller_agent_config(
+    *,
+    workflows_service: WorkflowsService,
+    project_id: UUID,
+    caller_id: UUID,
+) -> Optional[Dict[str, Any]]:
+    """The calling agent's ``parameters.agent``, from its latest revision: a new agent starts
+    with its model and harness (``with_caller_model``). For the builder that is the project's
+    commit of its editable fields. None when the caller has no readable revision."""
+    revision = await workflows_service.fetch_workflow_revision(
+        project_id=project_id,
+        workflow_ref=Reference(id=caller_id),
+    )
+    parameters = revision.data.parameters if revision and revision.data else None
+    agent = parameters.get("agent") if isinstance(parameters, dict) else None
+    return agent if isinstance(agent, dict) else None
+
+
 _TEMPLATE_INSTRUCTIONS_WARNING = CommitWarning(
     code="template_instructions",
     message=(
@@ -2051,6 +2069,11 @@ async def handle_create_agent(
                 session_id=session_id,
                 read_scope=read_scope,
                 first_agent_owner_user_id=first_agent_owner_user_id,
+                caller_agent=await _caller_agent_config(
+                    workflows_service=workflows_service,
+                    project_id=project_id,
+                    caller_id=caller_id,
+                ),
             )
         except AgentReferenceUnresolved as e:
             # The retry key names an agent this person can no longer see, or an archived
@@ -2155,7 +2178,10 @@ async def handle_preview_agent_change(
     from oss.src.core.workflows.change_set import AGENT_COMMIT_SCOPE, ChangeSetError
     from oss.src.core.workflows.commit_support import normalize_operations
     from oss.src.core.workflows.dtos import WorkflowRevisionCommit
-    from oss.src.core.workflows.new_agent import new_agent_revision_data
+    from oss.src.core.workflows.new_agent import (
+        new_agent_revision_data,
+        with_caller_model,
+    )
     from oss.src.core.workflows.service import (
         RevisionConflictError,
         SimpleWorkflowsService,
@@ -2180,10 +2206,17 @@ async def handle_preview_agent_change(
         base_revision = None
         try:
             if call_ref == CREATE_AGENT_CALL_REF:
-                base = new_agent_revision_data()
+                # The base carries the caller's model as the save does, so the card shows
+                # only the call's own changes.
+                caller_agent = await _caller_agent_config(
+                    workflows_service=workflows_service,
+                    project_id=project_id,
+                    caller_id=_bound_caller(call),
+                )
+                base = with_caller_model(new_agent_revision_data(), caller_agent)
                 result, _, _ = SimpleWorkflowsService(
                     workflows_service=workflows_service
-                ).compose_new_agent(operations)
+                ).compose_new_agent(operations, caller_agent=caller_agent)
             else:
                 workflow, head = await _resolve_other_agent(
                     workflows_service=workflows_service,

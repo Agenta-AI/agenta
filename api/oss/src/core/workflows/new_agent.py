@@ -7,14 +7,17 @@ through the same function the endpoint serves, so an agent another agent creates
 person's would.
 
 Two steps differ from the browser, because a tool call has no person to ask. The person's
-last-used or connected model replaces the template's there; here the template's model stays, and
-the creating agent can set ``llm`` in the same call. A template sandbox the deployment does not
+last-used or connected model replaces the template's there; here the creating agent's own model
+and harness replace it (``with_caller_model``), because the template's model is a default nobody
+chose and a project without that provider's key cannot run it. The creating agent can still set
+``llm`` in the same call. A template sandbox the deployment does not
 enable is replaced: the browser takes the first enabled provider (``ensureEnabledSandbox``), and
 this takes the deployment's default provider, the one a run without a sandbox kind gets.
 """
 
 import re
-from typing import Any, Dict
+from copy import deepcopy
+from typing import Any, Dict, Optional
 
 from oss.src.resources.workflows.catalog import get_workflow_catalog_template
 from oss.src.utils.env import env
@@ -57,3 +60,24 @@ def new_agent_slug(name: str) -> str:
     slug = re.sub(r"[^a-z0-9_.\-\s]", "", name.lower().strip())
     slug = re.sub(r"-+", "-", re.sub(r"\s+", "-", slug)).strip("-.").lstrip("_")
     return slug or "agent"
+
+
+def with_caller_model(
+    data: Dict[str, Any], caller_agent: Optional[Dict[str, Any]]
+) -> Dict[str, Any]:
+    """``data`` with the model and the harness kind of ``caller_agent`` (the creating agent's
+    ``parameters.agent``), when that agent names a model. A model id belongs to a harness, so
+    both move together. Unchanged when the creating agent names no model."""
+    llm = caller_agent.get("llm") if isinstance(caller_agent, dict) else None
+    if not isinstance(llm, dict) or not llm.get("model"):
+        return data
+    parameters = dict(data.get("parameters") or {})
+    agent = dict(parameters.get("agent") or {})
+    agent["llm"] = deepcopy(llm)
+    harness = caller_agent.get("harness")
+    kind = harness.get("kind") if isinstance(harness, dict) else None
+    if isinstance(kind, str) and kind:
+        current = agent.get("harness") if isinstance(agent.get("harness"), dict) else {}
+        agent["harness"] = {**current, "kind": kind}
+    parameters["agent"] = agent
+    return {**data, "parameters": parameters}

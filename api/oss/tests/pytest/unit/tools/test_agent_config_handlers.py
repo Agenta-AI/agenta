@@ -106,6 +106,22 @@ def _head(*, is_agent=True, is_static=False, workflow_id=TARGET, archived=False)
     )
 
 
+CALLER_LLM = {
+    "model": "anthropic/claude-haiku-5-5",
+    "provider": "anthropic",
+    "connection": {"mode": "agenta", "slug": "anthropic-key"},
+}
+
+
+def _caller_with_model():
+    """The calling agent's head when it names a model, as the builder does once a project
+    commits its model."""
+    head = _head(workflow_id=CALLER)
+    head.data.parameters["agent"]["llm"] = dict(CALLER_LLM)
+    head.data.parameters["agent"]["harness"] = {"kind": "claude"}
+    return head
+
+
 @pytest.fixture
 def workflows():
     return {
@@ -1142,6 +1158,53 @@ class TestCreateAgent:
         )
         assert result.content["warnings"] == []
 
+    async def test_the_new_agent_takes_the_callers_model_and_harness(
+        self, service, create
+    ):
+        service.fetch_workflow_revision.return_value = _caller_with_model()
+
+        result = await _call(handle_create_agent, service, **self._args())
+
+        assert result.ok, result.content
+        assert service.fetch_workflow_revision.await_args.kwargs["workflow_ref"].id == (
+            CALLER
+        )
+        agent = create.await_args.kwargs["simple_workflow_create"].data.parameters[
+            "agent"
+        ]
+        template = new_agent_revision_data()["parameters"]["agent"]
+        assert agent["llm"] == CALLER_LLM
+        assert agent["harness"] == {**template["harness"], "kind": "claude"}
+        # The rest is the template's: the sandbox, the runner and the tools.
+        assert agent["sandbox"] == template["sandbox"]
+        assert agent["runner"] == template["runner"]
+
+    async def test_a_model_in_the_operations_wins_over_the_callers(
+        self, service, create
+    ):
+        service.fetch_workflow_revision.return_value = _caller_with_model()
+        chosen = {"model": "gpt-5.6-luna", "provider": "openai"}
+
+        result = await _call(
+            handle_create_agent,
+            service,
+            **self._args(
+                operations=[
+                    {
+                        "operation": "set",
+                        "target": ["parameters", "agent", "llm"],
+                        "value": chosen,
+                    }
+                ]
+            ),
+        )
+
+        assert result.ok, result.content
+        agent = create.await_args.kwargs["simple_workflow_create"].data.parameters[
+            "agent"
+        ]
+        assert agent["llm"] == chosen
+
     async def test_other_arguments_make_another_agent(self, service, create):
         await _call(handle_create_agent, service, **self._args())
         first = create.await_args.kwargs["request_key"]
@@ -1459,8 +1522,15 @@ class TestCreateAgentRetry:
             return variant
 
         async def fetch_workflow_revision(
-            *, project_id, workflow_variant_ref, workflow_revision_ref=None
+            *,
+            project_id,
+            workflow_ref=None,
+            workflow_variant_ref=None,
+            workflow_revision_ref=None,
         ):
+            if workflow_ref is not None:
+                # The calling agent's head: this store holds no revision of it.
+                return None
             if workflow_revision_ref is None:
                 # The variant's head: its latest revision.
                 return next(
@@ -1800,6 +1870,22 @@ class TestPreviewAgentChange:
 
     async def test_a_create_without_operations_previews_the_template(self, service):
         # `operations` is optional on a create: the template is saved as it is.
+        result = await self._preview(
+            service,
+            CREATE_AGENT_CALL_REF,
+            name="Invoice helper",
+            caller_agent_id=str(CALLER),
+            caller_session_id=SESSION,
+        )
+
+        assert result.ok, result.content
+        assert result.content == {"applies": True, "operations": [], "changes": []}
+
+    async def test_a_create_preview_does_not_list_the_callers_model(self, service):
+        # The save gives the new agent the caller's model; the card shows only the call's
+        # own changes, on a base that already has it.
+        service.fetch_workflow_revision.return_value = _caller_with_model()
+
         result = await self._preview(
             service,
             CREATE_AGENT_CALL_REF,
