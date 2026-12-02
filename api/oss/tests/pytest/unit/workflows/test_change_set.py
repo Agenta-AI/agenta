@@ -2299,6 +2299,45 @@ class TestAgentCommitScope:
         assert error.retryable is False
 
 
+class TestTheSelfCommitScopeRefusesDriveSelectors:
+    """`drives` is keyed, so an entry is reached through a selector. The self-commit scope
+    refuses `drives`, and a selector in its place is the same list."""
+
+    @pytest.mark.parametrize(
+        "operation",
+        [
+            {
+                "operation": "remove_item",
+                "target": AGENT + [{"list": "drives", "key": "playbooks"}],
+            },
+            {
+                "operation": "set",
+                "target": AGENT + [{"list": "drives", "key": "playbooks"}, "access"],
+                "value": "read-write",
+            },
+            {
+                "operation": "add_item",
+                "target": AGENT + ["drives"],
+                "value": {"slug": "other"},
+            },
+        ],
+    )
+    def test_a_drive_selector_is_refused(self, operation):
+        base = {
+            "parameters": {
+                "agent": {
+                    "drives": [
+                        {"slug": "own"},
+                        {"slug": "playbooks", "access": "read"},
+                    ],
+                    "home_drive": "own",
+                }
+            }
+        }
+        error = failure(ops(operation), base, scope_policy=AGENT_COMMIT_SCOPE)
+        assert error.reason == Reason.OUT_OF_SCOPE
+
+
 class TestOtherAgentCommitScope:
     """The builder's edit of another agent may write `drives`; nothing else widens."""
 

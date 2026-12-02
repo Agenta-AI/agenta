@@ -2334,7 +2334,7 @@ _WRITE_DRIVE_DESCRIPTION = f"""Write a text file in a drive, or delete a file or
 
 Send `drive_id` from `list_drives`, `path` relative to the drive root, and `action`:
 
-    {{"drive_id": "<from list_drives>", "path": "faq.md", "action": "write", "text": "# FAQ\n"}}
+    {{"drive_id": "<from list_drives>", "path": "faq.md", "action": "write", "text": "# FAQ\\n"}}
     {{"drive_id": "<from list_drives>", "path": "old/faq.md", "action": "delete"}}
 
 `write` creates the file, or replaces all its text, with `text` (at most

@@ -593,9 +593,15 @@ def editable_scope(paths: Sequence[Sequence[str]]) -> ScopePolicy:
 
 
 def _plain_prefix(prefix: Sequence[str], segments: Sequence[Segment]) -> bool:
+    """Whether ``segments`` sit at or under ``prefix``. A selector segment
+    (``{"list": L, "key": K}``) stands in place of L's name, so it matches L."""
     if len(segments) < len(prefix):
         return False
-    return all(segments[i] == part for i, part in enumerate(prefix))
+    return all(
+        (segments[i].get("list") if isinstance(segments[i], dict) else segments[i])
+        == part
+        for i, part in enumerate(prefix)
+    )
 
 
 PARAMETERS_ONLY: ScopePolicy = subtree_scope(["parameters"])
