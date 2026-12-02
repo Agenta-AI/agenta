@@ -90,14 +90,22 @@ export const useNewAgentAction = (base: string) => {
             setCreating(true)
             setError(null)
             const chatId = params?.sessionId ?? newId()
-            const fail = () => {
-                setError(tNow("agents.newAgentErrors.openFailed"))
+            const fail = (
+                key:
+                    | "agents.newAgentErrors.openFailed"
+                    | "agents.newAgentErrors.builderOpenFailed" = "agents.newAgentErrors.openFailed",
+            ) => {
+                setError(tNow(key))
                 setCreating(false)
                 return false
             }
 
             if (!loads) {
-                return (await openBuilder({chatId, text: seed, parts: seedParts})) || fail()
+                // No agent exists yet on this path, so the error must not say one was created.
+                return (
+                    (await openBuilder({chatId, text: seed, parts: seedParts})) ||
+                    fail("agents.newAgentErrors.builderOpenFailed")
+                )
             }
 
             // Create only: the builder, not a first session, finishes the setup. The staged files

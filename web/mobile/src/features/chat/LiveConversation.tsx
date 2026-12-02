@@ -612,6 +612,8 @@ export const LiveConversation = ({
         // A task abandoned on the wait bound still goes out by itself once the checks answer.
         const waitedOut = pendingTask.delivery === "failed" && Boolean(pendingTask.waitedOut)
         if (pendingTask.delivery && !waitedOut) return
+        // Once the person sent a message, a late send would land after it: the retry stays theirs.
+        if (waitedOut && (!firstTurn || conversation.sendInFlight)) return
         const decision = pendingTaskDecision({
             sessionId,
             sentFor: null,
@@ -644,6 +646,8 @@ export const LiveConversation = ({
         sendPendingTask,
         failPendingTask,
         locked,
+        firstTurn,
+        conversation.sendInFlight,
     ])
 
     const queryClient = useQueryClient()
