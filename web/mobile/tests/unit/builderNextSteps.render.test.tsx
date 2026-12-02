@@ -5,7 +5,7 @@
  * builder's steps; nothing outside a builder chat or for a refused call.
  */
 import {cleanup, fireEvent, render, screen} from "@testing-library/react"
-import {afterEach, describe, expect, it, vi} from "vitest"
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 import {
     NextStepsContext,
@@ -15,6 +15,7 @@ import {
 } from "../../src/features/builder-page/nextSteps"
 import {NextStepsBlock} from "../../src/features/builder-page/NextStepsBlock"
 
+beforeEach(() => window.localStorage.clear())
 afterEach(cleanup)
 
 const AGENT = {id: "agent-1", name: "Email Summary", slug: "email-summary"}
@@ -33,9 +34,11 @@ describe("readNextSteps", () => {
             {kind: "share_access", detail: "Let your team see its reviews"},
             {kind: "connect_channel", detail: "Get the summary in Slack"},
         ]
-        expect(readNextSteps([call({agent: AGENT, steps})])).toEqual({
+        const part = call({agent: AGENT, steps})
+        expect(readNextSteps([part])).toEqual({
             agent: {id: "agent-1", name: "Email Summary"},
             steps,
+            callId: part.toolCallId,
         })
     })
 
@@ -88,7 +91,7 @@ const actions = (): NextStepsActions => ({
 const renderBlock = (parts: unknown[], value: NextStepsActions | null) =>
     render(
         <NextStepsContext.Provider value={value}>
-            <NextStepsBlock parts={parts} />
+            <NextStepsBlock parts={parts} chatId="chat-1" />
         </NextStepsContext.Provider>,
     )
 
@@ -131,6 +134,20 @@ describe("NextStepsBlock", () => {
         expect(value.testIt).toHaveBeenCalledWith(agent)
         expect(value.openAgent).toHaveBeenCalledWith(agent)
         expect(value.openStep).toHaveBeenCalledWith(agent, "connect_channel")
+    })
+
+    it("closes, and stays closed for that call in that chat after a reload", () => {
+        const first = renderBlock(parts, actions())
+        const close = screen.getByRole("button", {name: "Close"})
+        fireEvent.click(close)
+        expect(screen.queryByTestId("next-steps")).toBeNull()
+        first.unmount()
+        renderBlock(parts, actions())
+        expect(screen.queryByTestId("next-steps")).toBeNull()
+        cleanup()
+        // Another call in the same chat still shows its block.
+        renderBlock([call({agent: AGENT, steps: []})], actions())
+        expect(screen.getByTestId("next-steps")).toBeTruthy()
     })
 
     it("shows nothing outside a builder chat", () => {

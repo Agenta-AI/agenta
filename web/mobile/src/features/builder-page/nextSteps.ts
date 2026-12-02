@@ -22,6 +22,8 @@ export interface NextStep {
 export interface NextSteps {
     agent: AgentRef
     steps: NextStep[]
+    /** The `suggest_next_steps` call the block shows: a closed block stays closed per call. */
+    callId: string
 }
 
 const isKind = (value: unknown): value is NextStepKind =>
@@ -48,9 +50,30 @@ export const readNextSteps = (parts: readonly unknown[] | undefined): NextSteps 
             const {kind, detail} = (step ?? {}) as {kind?: unknown; detail?: unknown}
             return isKind(kind) && typeof detail === "string" ? [{kind, detail}] : []
         })
-        return {agent: {id, name}, steps}
+        return {agent: {id, name}, steps, callId: tool.toolCallId}
     }
     return null
+}
+
+const closedKey = (chatId: string, callId: string) =>
+    `agenta:builder:next-steps-closed:${chatId}:${callId}`
+
+/** True when the person closed the block of this call in this builder chat, in this browser. */
+export const isNextStepsClosed = (chatId: string, callId: string): boolean => {
+    try {
+        return window.localStorage.getItem(closedKey(chatId, callId)) === "1"
+    } catch {
+        return false
+    }
+}
+
+/** Keeps the block of this call closed after a reload. A browser that refuses storage forgets it. */
+export const closeNextSteps = (chatId: string, callId: string) => {
+    try {
+        window.localStorage.setItem(closedKey(chatId, callId), "1")
+    } catch {
+        // Closed for this page only.
+    }
 }
 
 /**

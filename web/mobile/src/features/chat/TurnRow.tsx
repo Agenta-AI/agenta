@@ -364,7 +364,7 @@ const TurnRowInner = ({
             ))}
             {!live ? <TurnFiles files={writtenFiles} /> : null}
             {/* A builder chat's next steps, under the report once the turn ends (design D7). */}
-            {!live ? <NextStepsBlock parts={turn.message.parts} /> : null}
+            {!live ? <NextStepsBlock parts={turn.message.parts} chatId={sessionId} /> : null}
             {runFailure ? (
                 <TurnRunFailure failure={runFailure} renderFooter={renderMetaLine} />
             ) : answerless && !traceSummary.isPending ? (

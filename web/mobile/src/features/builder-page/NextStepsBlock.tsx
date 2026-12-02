@@ -1,8 +1,9 @@
-import type {ReactNode} from "react"
+import {useState, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
-import {IconTile} from "@agenta/ui/composed"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import {IconTile, SimpleTooltip} from "@agenta/ui/composed"
 import {
     Button,
     DropdownMenu,
@@ -19,11 +20,18 @@ import {
     Play,
     Plugs,
     UsersThree,
+    X,
 } from "@phosphor-icons/react"
 
 import {cn} from "@/lib/utils"
 
-import {readNextSteps, useNextStepsActions, type NextStepKind} from "./nextSteps"
+import {
+    closeNextSteps,
+    isNextStepsClosed,
+    readNextSteps,
+    useNextStepsActions,
+    type NextStepKind,
+} from "./nextSteps"
 
 const STEP_TITLES = {
     connect_channel: "builder.page.stepConnectChannel",
@@ -53,13 +61,25 @@ const RowText = ({title, line}: {title: string; line: string}) => (
 /**
  * The rows under the builder's report (design D7): "Test it" (the primary row), "Open agent" with
  * its caret, then the builder's steps from `suggest_next_steps`. Shows only in a builder chat, for
- * the turn's last successful call.
+ * the turn's last successful call. The close button hides it for that call in this chat, and the
+ * browser remembers it.
  */
-export const NextStepsBlock = ({parts}: {parts: readonly unknown[] | undefined}) => {
+export const NextStepsBlock = ({
+    parts,
+    chatId,
+}: {
+    parts: readonly unknown[] | undefined
+    /** The builder chat: a closed block is remembered per chat and call. */
+    chatId: string
+}) => {
     const t = useT(builderPageCatalog)
+    const tCommon = useT(commonCatalog)
     const actions = useNextStepsActions()
     const next = actions ? readNextSteps(parts) : null
+    // The call closed on this page; a call closed before is read from storage on render.
+    const [closed, setClosed] = useState<string | null>(null)
     if (!actions || !next) return null
+    if (closed === next.callId || isNextStepsClosed(chatId, next.callId)) return null
     const {agent, steps} = next
     const name = agent.name || t("builder.page.kindAgent")
     return (
@@ -68,9 +88,27 @@ export const NextStepsBlock = ({parts}: {parts: readonly unknown[] | undefined})
             className="flex min-w-0 flex-col gap-1"
             data-testid="next-steps"
         >
-            <h3 className="m-0 px-2 text-meta font-normal text-muted-foreground">
-                {t("builder.page.nextSteps")}
-            </h3>
+            <div className="flex min-w-0 items-center justify-between gap-2">
+                <h3 className="m-0 px-2 text-meta font-normal text-muted-foreground">
+                    {t("builder.page.nextSteps")}
+                </h3>
+                <SimpleTooltip title={tCommon("common.close")}>
+                    <Button
+                        variant="ghost"
+                        size="icon-compact"
+                        type="button"
+                        className="shrink-0"
+                        aria-label={tCommon("common.close")}
+                        data-testid="next-steps-close"
+                        onClick={() => {
+                            closeNextSteps(chatId, next.callId)
+                            setClosed(next.callId)
+                        }}
+                    >
+                        <X aria-hidden />
+                    </Button>
+                </SimpleTooltip>
+            </div>
             <Button
                 variant="ghost"
                 type="button"
