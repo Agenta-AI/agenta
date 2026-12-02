@@ -139,7 +139,7 @@
             {
                 "id": "v0-131-1-one-image-self-hosted",
                 "title": "Easier upgrades and a free plan for self-hosted Agenta",
-                "body": "We keep working on self-hosted Agenta, and this release brings three changes. You can move from the open source edition to Enterprise with a license key, without changing your images. There is a new free Registered plan, and when you register your instance from the app, you get a free key that removes the project limit.\n\nWe also reworked self-hosted telemetry, so that each instance counts once and test installs no longer mix with real ones. The [Telemetry page](https://agenta.ai/docs/self-host/telemetry) lists what an instance sends and how to turn it off. The [license keys page](https://agenta.ai/docs/self-host/license-keys#limits-by-plan) compares the plans.",
+                "body": "We keep working on self-hosted Agenta, and this release brings three changes. You can move from the open source edition to Enterprise with a license key, without changing your images. There is a new free Registered plan, and when you register your instance from the app, you get a free key that removes the project limit.\n\nWe also reworked self-hosted telemetry, so that each instance counts once and test installs no longer mix with real ones. The [Telemetry page](https://agenta.ai/docs/self-host/reference/telemetry) lists what an instance sends and how to turn it off. The [license keys page](https://agenta.ai/docs/self-host/reference/license-keys#limits-by-plan) compares the plans.",
                 "link": "https://agenta.ai/docs/changelog/v0-131-1-one-image-self-hosted"
             }
         ],
@@ -162,7 +162,7 @@
             }
         ],
         "fixes": [],
-        "upgradeNotesLink": "https://agenta.ai/docs/self-host/upgrading#upgrading-to-0131-1"
+        "upgradeNotesLink": "https://agenta.ai/docs/self-host/upgrade-and-migrate/upgrading#upgrading-to-0131-1"
     },
     {
         "id": "v0.131.0",
@@ -327,7 +327,7 @@
         ],
         "improvements": [],
         "fixes": [],
-        "upgradeNotesLink": "https://agenta.ai/docs/self-host/upgrading#upgrading-to-01270-workspaces-are-removed"
+        "upgradeNotesLink": "https://agenta.ai/docs/self-host/upgrade-and-migrate/upgrading#upgrading-to-01270-workspaces-are-removed"
     },
     {
         "id": "v0.126.0",
