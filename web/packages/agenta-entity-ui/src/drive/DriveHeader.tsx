@@ -168,36 +168,36 @@ export const DriveHeader = ({
                     />
                     {expandPlacement === "before-options" && !panel ? expandButton : null}
                     {filtersInToolbar ? null : (
-                    <Tooltip title={t("entityUi.driveExplorer.viewOptions")}>
-                        <span className="inline-flex">
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        aria-label={t("entityUi.driveExplorer.viewOptions")}
-                                        className={ROW_ICON_BTN}
-                                    >
-                                        <Funnel size={14} />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="min-w-55">
-                                    <DriveViewOptionItems
-                                        copyText={copyText}
-                                        ids={ids}
-                                        showOrigin={showOrigin}
-                                        showTemporary={showTemporary}
-                                        onToggleTemporary={onToggleTemporary}
-                                        showHidden={showHidden}
-                                        onToggleHidden={onToggleHidden}
-                                        inGitScope={inGitScope}
-                                        showGitignored={showGitignored}
-                                        onToggleGitignored={onToggleGitignored}
-                                    />
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        </span>
-                    </Tooltip>
+                        <Tooltip title={t("entityUi.driveExplorer.viewOptions")}>
+                            <span className="inline-flex">
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            aria-label={t("entityUi.driveExplorer.viewOptions")}
+                                            className={ROW_ICON_BTN}
+                                        >
+                                            <Funnel size={14} />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" className="min-w-55">
+                                        <DriveViewOptionItems
+                                            copyText={copyText}
+                                            ids={ids}
+                                            showOrigin={showOrigin}
+                                            showTemporary={showTemporary}
+                                            onToggleTemporary={onToggleTemporary}
+                                            showHidden={showHidden}
+                                            onToggleHidden={onToggleHidden}
+                                            inGitScope={inGitScope}
+                                            showGitignored={showGitignored}
+                                            onToggleGitignored={onToggleGitignored}
+                                        />
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            </span>
+                        </Tooltip>
                     )}
                     <Tooltip
                         title={

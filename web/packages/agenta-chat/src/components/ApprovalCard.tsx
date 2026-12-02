@@ -269,7 +269,7 @@ export const ApprovalCard = ({
     const phone = useIsPhone()
     // A change card: the C01 chrome, with its parts from edge to edge and a footer band.
     const changeCard = Boolean(changes || grouped)
-        // The keycaps ride on the actions themselves, so the gesture reads without a hover. Gated on
+    // The keycaps ride on the actions themselves, so the gesture reads without a hover. Gated on
     // the keyboard, not on `touch`: that prop sizes the buttons, and /m serves desktop browsers too.
     const showKeys = hasKeyboard
     // C01: Deny reads secondary on a white ground in the footer band (no ground on a phone, M05).
@@ -585,7 +585,7 @@ export const ApprovalCard = ({
                                 ) : null}
                             </LoadingButton>
                             <LoadingButton
-                                                                size={buttonSize}
+                                size={buttonSize}
                                 disabled={responding}
                                 loading={responding && firedAction === "approve"}
                                 onClick={approve}

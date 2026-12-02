@@ -56,8 +56,7 @@ export default function AgentOverviewPage() {
     const movedAutomations = view === "configuration" && tab === "automations"
     useEffect(() => {
         if (!movedAutomations) return
-        const query = {...router.query, view: "automations"}
-        delete query.tab
+        const {tab: _tab, ...query} = {...router.query, view: "automations"}
         void router.replace({query}, undefined, {shallow: true})
     }, [movedAutomations, router])
     if (

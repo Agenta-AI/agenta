@@ -130,7 +130,7 @@ export const AutomationFilterMenu = ({
                           ],
                           emptyText: t("automations.screens.filterNoAgents"),
                           wide: true,
-                          onChange: (value) => onChange({...view, agent: value}),
+                          onChange: (value: string) => onChange({...view, agent: value}),
                       },
                   ]
                 : []),

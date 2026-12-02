@@ -27,7 +27,11 @@ import {CaretRight} from "@phosphor-icons/react"
 
 import {CanvasGroupHeader} from "./CanvasGroupHeader"
 import {usePhoneSections, type PhoneSectionsApi} from "./phoneSections"
-import {SectionDocsContext, SectionEmptyActionContext, type SectionEmptyAction} from "./SectionEmpty"
+import {
+    SectionDocsContext,
+    SectionEmptyActionContext,
+    type SectionEmptyAction,
+} from "./SectionEmpty"
 import {CONFIG_SECTION_GROUPS, ConfigSectionGroupsContext, groupOfSection} from "./sectionGroups"
 
 /** One config section, fully resolved by the container. */

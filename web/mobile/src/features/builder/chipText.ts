@@ -16,7 +16,9 @@ const usePageLabel = () => {
         if (!page) return null
         // Named as a session, so its title does not read as part of the agent's name.
         if (page.kind === "session")
-            return page.session.name ? t("builder.context.session", {name: page.session.name}) : null
+            return page.session.name
+                ? t("builder.context.session", {name: page.session.name})
+                : null
         if (page.kind === "pick") return page.item.name
         return page.item?.name ?? t("builder.context.configuration")
     }

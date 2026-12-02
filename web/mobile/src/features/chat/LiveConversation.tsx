@@ -1263,126 +1263,133 @@ export const LiveConversation = ({
                         <DockStack
                             front={dockFront}
                             onFrontChange={onDockFront}
-                            docks={[
-                                approvalsOpen && {
-                                    key: "approval",
-                                    gate: true,
-                                    peek: dockPeek(ShieldCheck, t("chat.mobileLive.peekApproval")),
-                                    render: (front: boolean) => (
-                                        <ApprovalDock
-                                            approvals={pendingApprovals}
-                                            actions={approvalActions}
-                                            entityId={entityId}
-                                            bottomMost={false}
-                                            // On a phone the card owns the bottom edge while it waits (COMPACT-01).
-                                            phoneBottomMost={!locked && !hideComposer && !readOnly}
-                                            readOnly={locked}
-                                            readOnlyNote={readOnly?.approvalNote}
-                                            privateSession={privateSession}
-                                            // A card behind the stack never takes the keys.
-                                            shortcuts={front}
-                                        />
-                                    ),
-                                },
-                                // Child sessions' approvals: each is answered in its child, by its rules.
-                                childApprovals.length > 0 && {
-                                    key: "child-approvals",
-                                    gate: true,
-                                    peek: dockPeek(
-                                        ShieldCheck,
-                                        t("chat.mobileLive.peekChildApproval"),
-                                    ),
-                                    render: () => (
-                                        // Bounded, so many children never push the composer off screen.
-                                        <div className="ag-scroll-quiet max-h-[40dvh] min-h-0 overflow-y-auto">
-                                            {childApprovals.map((child) => (
-                                                <ChildSessionApproval
-                                                    key={child.sessionId}
-                                                    sessionId={child.sessionId}
-                                                    approvals={child.approvals}
-                                                    projectId={projectId}
-                                                    workspaceId={workspaceId}
-                                                    bottomMost={false}
-                                                />
-                                            ))}
-                                        </div>
-                                    ),
-                                },
-                                // Parked question forms, between approval and connect: the keyboard order.
-                                secretFront && {
-                                    key: "secret",
-                                    gate: true,
-                                    peek: dockPeek(Key, t("chat.mobileLive.peekSecret")),
-                                    render: () => (
-                                        <div className="bg-background shrink-0 px-4 pt-3 pb-0">
-                                            <ContentRail>
-                                                <SecretRequestDock
-                                                    key={secretFront.toolCallId}
-                                                    meta={secretFront}
-                                                    revisionId={entityId}
-                                                    onAdoptRevision={adoptSecretRevision}
-                                                    canEditSecrets={canEditSecrets}
-                                                    onOutput={secrets.settle}
-                                                />
-                                            </ContentRail>
-                                        </div>
-                                    ),
-                                },
-                                elicits.open && {
-                                    key: "elicit",
-                                    gate: true,
-                                    peek: dockPeek(Question, t("chat.mobileLive.peekQuestion")),
-                                    render: () => (
-                                        <div className="bg-background shrink-0 px-4 pt-3 pb-0">
-                                            <ContentRail>
-                                                <ElicitationDock
-                                                    elicits={elicits}
-                                                    onOutput={elicits.settle}
-                                                    touch
-                                                />
-                                            </ContentRail>
-                                        </div>
-                                    ),
-                                },
-                                // Each parked connection is its own card in the stack.
-                                ...(connects.open ? connects.stack : []).map((meta) => ({
-                                    key: `connect:${meta.toolCallId}`,
-                                    gate: true,
-                                    peek: <ConnectionPeek meta={meta} />,
-                                    render: (front: boolean) => (
-                                        <div className="bg-background shrink-0 px-4 pt-3 pb-0">
-                                            <ContentRail>
-                                                <ConnectionDock
-                                                    meta={meta}
-                                                    onOutput={connects.settle}
-                                                    // A card behind the stack never takes the keys.
-                                                    shortcutsEnabled={
-                                                        front && connects.shortcutsEnabled
-                                                    }
-                                                />
-                                            </ContentRail>
-                                        </div>
-                                    ),
-                                })),
-                                // The viewer's own accounts for this agent's "user" items.
-                                personalSetupOpen && {
-                                    key: "personal",
-                                    peek: dockPeek(UserCircle, t("chat.mobileLive.peekSetup")),
-                                    render: () => (
-                                        <div className="bg-background shrink-0 px-4 pt-3 pb-0">
-                                            <ContentRail>
-                                                <PersonalAccountsCard
-                                                    workflowId={personalSetup.workflowId}
-                                                    items={personalSetup.items}
-                                                    pendingKeys={personalSetup.pendingKeys}
-                                                    onContinue={personalSetup.close}
-                                                    onDismiss={personalSetup.close}
-                                                />
-                                            </ContentRail>
-                                        </div>
-                                    ),
-                                },
-                            ].filter((dock): dock is StackedDock => Boolean(dock))}
+                            docks={(
+                                [
+                                    approvalsOpen && {
+                                        key: "approval",
+                                        gate: true,
+                                        peek: dockPeek(
+                                            ShieldCheck,
+                                            t("chat.mobileLive.peekApproval"),
+                                        ),
+                                        render: (front: boolean) => (
+                                            <ApprovalDock
+                                                approvals={pendingApprovals}
+                                                actions={approvalActions}
+                                                entityId={entityId}
+                                                bottomMost={false}
+                                                // On a phone the card owns the bottom edge while it waits (COMPACT-01).
+                                                phoneBottomMost={
+                                                    !locked && !hideComposer && !readOnly
+                                                }
+                                                readOnly={locked}
+                                                readOnlyNote={readOnly?.approvalNote}
+                                                privateSession={privateSession}
+                                                // A card behind the stack never takes the keys.
+                                                shortcuts={front}
+                                            />
+                                        ),
+                                    },
+                                    // Child sessions' approvals: each is answered in its child, by its rules.
+                                    childApprovals.length > 0 && {
+                                        key: "child-approvals",
+                                        gate: true,
+                                        peek: dockPeek(
+                                            ShieldCheck,
+                                            t("chat.mobileLive.peekChildApproval"),
+                                        ),
+                                        render: () => (
+                                            // Bounded, so many children never push the composer off screen.
+                                            <div className="ag-scroll-quiet max-h-[40dvh] min-h-0 overflow-y-auto">
+                                                {childApprovals.map((child) => (
+                                                    <ChildSessionApproval
+                                                        key={child.sessionId}
+                                                        sessionId={child.sessionId}
+                                                        approvals={child.approvals}
+                                                        projectId={projectId}
+                                                        workspaceId={workspaceId}
+                                                        bottomMost={false}
+                                                    />
+                                                ))}
+                                            </div>
+                                        ),
+                                    },
+                                    // Parked question forms, between approval and connect: the keyboard order.
+                                    secretFront && {
+                                        key: "secret",
+                                        gate: true,
+                                        peek: dockPeek(Key, t("chat.mobileLive.peekSecret")),
+                                        render: () => (
+                                            <div className="bg-background shrink-0 px-4 pt-3 pb-0">
+                                                <ContentRail>
+                                                    <SecretRequestDock
+                                                        key={secretFront.toolCallId}
+                                                        meta={secretFront}
+                                                        revisionId={entityId}
+                                                        onAdoptRevision={adoptSecretRevision}
+                                                        canEditSecrets={canEditSecrets}
+                                                        onOutput={secrets.settle}
+                                                    />
+                                                </ContentRail>
+                                            </div>
+                                        ),
+                                    },
+                                    elicits.open && {
+                                        key: "elicit",
+                                        gate: true,
+                                        peek: dockPeek(Question, t("chat.mobileLive.peekQuestion")),
+                                        render: () => (
+                                            <div className="bg-background shrink-0 px-4 pt-3 pb-0">
+                                                <ContentRail>
+                                                    <ElicitationDock
+                                                        elicits={elicits}
+                                                        onOutput={elicits.settle}
+                                                        touch
+                                                    />
+                                                </ContentRail>
+                                            </div>
+                                        ),
+                                    },
+                                    // Each parked connection is its own card in the stack.
+                                    ...(connects.open ? connects.stack : []).map((meta) => ({
+                                        key: `connect:${meta.toolCallId}`,
+                                        gate: true,
+                                        peek: <ConnectionPeek meta={meta} />,
+                                        render: (front: boolean) => (
+                                            <div className="bg-background shrink-0 px-4 pt-3 pb-0">
+                                                <ContentRail>
+                                                    <ConnectionDock
+                                                        meta={meta}
+                                                        onOutput={connects.settle}
+                                                        // A card behind the stack never takes the keys.
+                                                        shortcutsEnabled={
+                                                            front && connects.shortcutsEnabled
+                                                        }
+                                                    />
+                                                </ContentRail>
+                                            </div>
+                                        ),
+                                    })),
+                                    // The viewer's own accounts for this agent's "user" items.
+                                    personalSetupOpen && {
+                                        key: "personal",
+                                        peek: dockPeek(UserCircle, t("chat.mobileLive.peekSetup")),
+                                        render: () => (
+                                            <div className="bg-background shrink-0 px-4 pt-3 pb-0">
+                                                <ContentRail>
+                                                    <PersonalAccountsCard
+                                                        workflowId={personalSetup.workflowId}
+                                                        items={personalSetup.items}
+                                                        pendingKeys={personalSetup.pendingKeys}
+                                                        onContinue={personalSetup.close}
+                                                        onDismiss={personalSetup.close}
+                                                    />
+                                                </ContentRail>
+                                            </div>
+                                        ),
+                                    },
+                                ] as (StackedDock | false | null | undefined)[]
+                            ).filter((dock): dock is StackedDock => Boolean(dock))}
                         />
                         {/* A new chat's quick actions sit above the banner, which stays next to the
                         composer it disables. */}

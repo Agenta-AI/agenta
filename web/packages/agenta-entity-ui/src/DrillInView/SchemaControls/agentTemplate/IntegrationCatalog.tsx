@@ -52,13 +52,7 @@ import {
     EmptyMedia,
     EmptyTitle,
 } from "@agenta/ui/ui"
-import {
-    CaretRight,
-    Check,
-    MagnifyingGlass,
-    Plus,
-    Star,
-} from "@phosphor-icons/react"
+import {CaretRight, Check, MagnifyingGlass, Plus, Star} from "@phosphor-icons/react"
 import {atom, useAtom, useAtomValue, useSetAtom} from "jotai"
 import {atomWithStorage} from "jotai/utils"
 
@@ -222,10 +216,7 @@ const attentionOf = (connection: ToolConnection | undefined): Attention | null =
 /** The app logo in a two-line row's 32 px Mark, on the Mark's own fill. */
 function LogoTile({logo}: {logo: string | null}) {
     return (
-        <IconTile
-            size={32}
-            className={logo ? "overflow-hidden" : undefined}
-        >
+        <IconTile size={32} className={logo ? "overflow-hidden" : undefined}>
             <ProviderLogo logo={logo} size={16} />
         </IconTile>
     )
@@ -843,7 +834,9 @@ export function IntegrationCatalog({
                         : undefined
                 }
                 onRemove={(() => {
-                    const added = rowsByIntegration.get(groupKey(entry.provider, entry.integrationKey))
+                    const added = rowsByIntegration.get(
+                        groupKey(entry.provider, entry.integrationKey),
+                    )
                     const remove = adding?.onRemoveIntegration
                     return added && remove ? (name: string) => remove(added, name) : undefined
                 })()}
@@ -967,7 +960,11 @@ export function IntegrationCatalog({
                                         ) : null
                                     }
                                 >
-                                    {renderRows(yoursEntries, yoursVerbs, <OwnerChip owner="user" />)}
+                                    {renderRows(
+                                        yoursEntries,
+                                        yoursVerbs,
+                                        <OwnerChip owner="user" />,
+                                    )}
                                 </RowGroup>
                             ) : null}
 

@@ -58,9 +58,7 @@ export const SectionEmpty = ({
     const phone = usePhoneSections() !== null
     // A phone screen: the empty state, its one action is the screen's bottom button (STATE-01).
     if (phone) {
-        return (
-            <EmptyState image="simple" title={text} description={note} className={className} />
-        )
+        return <EmptyState image="simple" title={text} description={note} className={className} />
     }
     return (
         <div

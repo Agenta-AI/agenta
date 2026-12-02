@@ -268,7 +268,8 @@ const SecretRequestCard = ({
     const {namedSecrets, mutate: refetchVault} = useVaultSecret()
 
     const agent = configuration?.agent as
-        {sandbox?: {credentials?: AgentSecretBinding[]}} | undefined
+        | {sandbox?: {credentials?: AgentSecretBinding[]}}
+        | undefined
     const bindings = agent?.sandbox?.credentials ?? []
     const request = parseSecretRequest(meta.input)
     const label = artifactName || request?.agent || t("entityUi.clientTools.thisAgent")

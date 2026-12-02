@@ -1,6 +1,6 @@
 import {useEffect, useRef} from "react"
 
-import type {Automation} from "@agenta/automation-ui"
+import type {Automation, AutomationKind} from "@agenta/automation-ui"
 import {useAddAutomation} from "@agenta/entity-ui/drill-in"
 import {useViewStack} from "@agenta/ui/view-stack"
 
@@ -27,9 +27,10 @@ export const AutomationViewOpener = ({
     const stack = useViewStack()
     const add = useAddAutomation(revisionId, (kind, references) => {
         if (!revisionId) return
+        const automationKind: AutomationKind = kind === "schedule" ? "schedule" : "event"
         void stack.open(
             automationNewView,
-            {kind: kind === "schedule" ? "schedule" : "event", revisionId, references},
+            {kind: automationKind, revisionId, references},
             {kind: "project"},
         )
     })
