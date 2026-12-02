@@ -99,10 +99,12 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
                   (agentPrivate || driveVisibility(mount) !== "private"),
           )
     const full = drives.rows.length >= MAX_AGENT_DRIVES
+    // Without a known legacy home, the first attach would write a list that drops it.
+    const homeKnown = drives.legacyHomeSlug !== undefined
 
     useViewForm({
         dirty: editing ? access !== editing.access : Boolean(picked),
-        valid: !writer.readOnly && (editing ? true : Boolean(picked) && !full),
+        valid: !writer.readOnly && (editing ? true : Boolean(picked) && !full && homeKnown),
         saveWhenClean: editing ? true : undefined,
         leaveDescription: t("entityUi.agentDrives.attachLeaveDescription"),
         saveLabel: editing ? undefined : t("entityUi.agentDrives.attach"),
@@ -110,7 +112,11 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
             writer.update((agent) =>
                 editing
                     ? setAgentDriveAccess(agent, editing.slug, access)
-                    : attachAgentDrive(agent, {slug: picked, access}, drives.legacyHomeSlug),
+                    : attachAgentDrive(
+                          agent,
+                          {slug: picked, access},
+                          drives.legacyHomeSlug ?? null,
+                      ),
             )
             return true
         },

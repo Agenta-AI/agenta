@@ -1,7 +1,7 @@
 /**
  * The Drives section of the agent configuration and "Attach a drive": the home row, a read-only
  * row, a drive that is not available, the 8-drive limit, and the draft `drives` after an attach,
- * an access change and a remove.
+ * an access change and a remove, also for a configuration without a `drives` list.
  */
 import {act, createElement} from "react"
 
@@ -32,6 +32,8 @@ const {writer, fx} = vi.hoisted(() => ({
         projectMounts: [] as Record<string, unknown>[],
         linked: [] as {slug: string; access: string; mount: Record<string, unknown>}[],
         visibility: "project" as "project" | "private",
+        homeMount: null as Record<string, unknown> | null,
+        isError: false,
     },
 }))
 
@@ -47,14 +49,14 @@ vi.mock("@agenta/entities/drive", async (original) => {
     const actual = await original<typeof import("@agenta/entities/drive")>()
     // One atom each, as the real families return: a new atom per render would render forever.
     const drivesState = atom(() => ({
-        homeMount: null,
+        homeMount: fx.homeMount,
         homeSlug: null,
         entries: [],
         otherDrives: [],
         linked: fx.linked,
         isPending: false,
         isFetching: false,
-        isError: false,
+        isError: fx.isError,
         refetch: () => {},
     }))
     const projectMounts = atom(() => ({data: fx.projectMounts, isPending: false}))
@@ -183,6 +185,8 @@ beforeEach(() => {
     ]
     fx.projectMounts = [home, priceLists, research, launch]
     fx.visibility = "project"
+    fx.homeMount = null
+    fx.isError = false
 })
 
 afterEach(async () => {
@@ -339,5 +343,41 @@ describe("Attach a drive", () => {
         await waitFor(() =>
             expect(writer.agent.drives).toEqual([{slug: "docs-qa-files", access: "read-write"}]),
         )
+    })
+
+    describe("for a configuration without a drives list", () => {
+        const pickResearch = async () => {
+            await openAttach({})
+            await keyDown(driveSelect(), "ArrowDown")
+            await click(
+                [...document.querySelectorAll('[role="option"]')].find((node) =>
+                    node.textContent?.startsWith("research-notes"),
+                ),
+            )
+        }
+        beforeEach(() => {
+            writer.agent = {}
+            fx.linked = []
+        })
+
+        it("keeps the home drive first and names it home_drive", async () => {
+            fx.homeMount = home
+            await pickResearch()
+            await click(button("Attach"))
+            await waitFor(() =>
+                expect(writer.agent.drives).toEqual([
+                    {slug: "docs-qa-files", access: "read-write"},
+                    {slug: "research-notes", access: "read"},
+                ]),
+            )
+            expect(writer.agent.home_drive).toBe("docs-qa-files")
+        })
+
+        it("blocks Attach while the home drive lookup failed", async () => {
+            fx.isError = true
+            await pickResearch()
+            expect(button("Attach")?.disabled).toBe(true)
+            expect(writer.update).not.toHaveBeenCalled()
+        })
     })
 })

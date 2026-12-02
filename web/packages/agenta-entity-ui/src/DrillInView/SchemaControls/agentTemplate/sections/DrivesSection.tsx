@@ -47,8 +47,9 @@ export interface AgentDriveRow {
 export interface AgentDriveRows {
     rows: AgentDriveRow[]
     loading: boolean
-    /** The home drive of a configuration without a `drives` list, which the first attach keeps. */
-    legacyHomeSlug: string | null
+    /** The home drive of a configuration without a `drives` list, which the first attach keeps:
+     * null when it has none, undefined while the lookup is in flight or failed. */
+    legacyHomeSlug: string | null | undefined
 }
 
 /** The rows of the agent's drives, the home drive first when the configuration names one. */
@@ -67,7 +68,7 @@ export const useAgentDriveRows = (
                 ? [{slug: home.slug, access: "read-write", home: true, mount: home, missing: false}]
                 : [],
             loading: state.isPending,
-            legacyHomeSlug: home?.slug ?? null,
+            legacyHomeSlug: state.isPending || state.isError ? undefined : (home?.slug ?? null),
         }
     }
     const known = !state.isPending && !state.isError
