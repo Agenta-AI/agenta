@@ -40,6 +40,7 @@ from time import monotonic
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence
 from uuid import UUID
 
+from agenta.sdk.agents.requirements import AGENT_NEEDS_SETUP, AGENT_NEEDS_SETUP_MESSAGE
 from agenta.sdk.agents.tools.models import ReferenceToolConfig, target_permission
 from agenta.sdk.decorators.running import WorkflowServiceRequest
 
@@ -104,7 +105,10 @@ from oss.src.core.sharing.service import get_sharing_service
 from oss.src.core.sharing.types import SharingConflict
 from oss.src.core.tools.dtos import AgentError, PlatformHandlerResult
 from oss.src.core.tools.exceptions import PlatformToolHandlerRefused
-from oss.src.core.sessions.starts.types import SessionStartNotDurable
+from oss.src.core.sessions.starts.types import (
+    SessionStartNotDurable,
+    SessionStartRejected,
+)
 from oss.src.core.tools.platform_handlers import (
     START_SEND_TIMEOUT_MS,
     SessionCaller,
@@ -304,6 +308,18 @@ def _calling_turn_not_found(message: str) -> _Refusal:
 
 
 DISPATCH_NOT_CONFIRMED = "dispatch_not_confirmed"
+
+
+def _agent_needs_setup(details: Optional[Dict[str, Any]]) -> _Refusal:
+    """The child's first turn did not start: its agent's model needs setup. A retry fails
+    the same way until a person sets the model up."""
+    return _refusal(
+        AGENT_NEEDS_SETUP,
+        AGENT_NEEDS_SETUP_MESSAGE,
+        "Set up the model of this agent (or ask the person to), then start the session "
+        "again.",
+        details=details if isinstance(details, dict) else None,
+    )
 
 
 def _dispatch_not_confirmed(*, is_start: bool) -> _Refusal:
@@ -1532,6 +1548,19 @@ async def start_session(
         return PlatformHandlerResult.failure(e.error)
     except AccessDenied as e:
         return PlatformHandlerResult.failure(_access_denied_from(caller, e))
+    except SessionStartRejected as e:
+        if e.failure_code != AGENT_NEEDS_SETUP:
+            return PlatformHandlerResult.failure(
+                _dispatch_not_confirmed(is_start=True).error
+            )
+        # No turn ran in the session the start wrote: remove it, so no empty session
+        # stays behind for each try.
+        await services.streams_dao.abandon_claimed_session(
+            project_id=project_id, session_id=e.session_id
+        )
+        return PlatformHandlerResult.failure(
+            _agent_needs_setup(e.failure_details).error
+        )
     except SessionStartNotDurable:
         return PlatformHandlerResult.failure(
             _dispatch_not_confirmed(is_start=True).error

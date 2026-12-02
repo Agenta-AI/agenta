@@ -2208,6 +2208,71 @@ async def test_a_start_that_cannot_be_confirmed_is_a_retryable_refusal(world):
 
 
 @pytest.mark.asyncio
+async def test_a_start_whose_model_needs_setup_says_so_and_leaves_no_session(world):
+    """QA 2026-12-02: the agent service answered 422 needs-setup, the builder read
+    "could not confirm" and retried, and each try left an empty session."""
+    from oss.src.core.sessions.starts.types import (  # noqa: PLC0415
+        SessionStartRejected,
+    )
+
+    research = world.workflows.add("market-research")
+    caller, _ = world.calling(agent=research)
+    abandoned = []
+
+    async def abandon_claimed_session(*, project_id, session_id):
+        abandoned.append(session_id)
+        return True
+
+    world.store.abandon_claimed_session = abandon_claimed_session
+
+    async def rejected(**_):
+        raise SessionStartRejected(
+            session_id="child-1",
+            failure_code="agent_needs_setup",
+            failure_details={"missing": ["model"]},
+        )
+
+    world.starts.start_once = rejected
+    result = await _call(
+        world,
+        "start_session",
+        caller,
+        agent="market-research",
+        text="Go",
+        tool_call_id="t",
+    )
+    error = _error(result)
+    assert error["code"] == "agent_needs_setup"
+    assert error["retryable"] is False
+    assert "Set up the model" in error["next_step"]
+    assert abandoned == ["child-1"]
+
+
+@pytest.mark.asyncio
+async def test_another_rejected_start_stays_not_confirmed(world):
+    from oss.src.core.sessions.starts.types import (  # noqa: PLC0415
+        SessionStartRejected,
+    )
+
+    research = world.workflows.add("market-research")
+    caller, _ = world.calling(agent=research)
+
+    async def rejected(**_):
+        raise SessionStartRejected(session_id="child-1", failure_code="other")
+
+    world.starts.start_once = rejected
+    result = await _call(
+        world,
+        "start_session",
+        caller,
+        agent="market-research",
+        text="Go",
+        tool_call_id="t",
+    )
+    assert _error(result)["code"] == "dispatch_not_confirmed"
+
+
+@pytest.mark.asyncio
 async def test_the_short_wait_fits_in_what_the_call_has_left(world):
     research = world.workflows.add("market-research")
     caller, _ = world.calling(agent=research)
