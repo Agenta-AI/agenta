@@ -72,7 +72,8 @@ def test_new_owner_can_edit_after_transfer(admin_api):
         resp = admin_api(
             "POST",
             f"/organizations/{team.organization_id}/transfer/{team.user_ids['successor']}",
-            headers=team.headers("owner"),
+            # Organization writes refuse every API key: the owner signs in.
+            headers=team.session("owner"),
         )
         assert resp.status_code == 200, resp.text
 
