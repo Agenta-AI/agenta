@@ -259,21 +259,6 @@ export const storedCredentialFields = (
     return keys.filter((key) => (SECRET_VALUE_FIELDS as readonly string[]).includes(key))
 }
 
-/**
- * Whether a saved AWS connection signs in with access keys rather than a Bedrock API key.
- *
- * A write-only record returns no values, so the key names the vault reports are what tell. A row
- * saved before a switch dropped the other way can hold both; the gateway then uses the API key,
- * so the form opens on it too.
- */
-export const storesAwsAccessKeys = (connection: ProviderConnection | null | undefined): boolean => {
-    const source = connection?.source
-    const stored = (name: string) =>
-        !!source?.storedCredentialKeys?.some((key) => key.toLowerCase() === name)
-    if (source?.bearerToken || stored("aws_bearer_token_bedrock")) return false
-    return !!source?.accessKeyId || stored("aws_access_key_id")
-}
-
 /** The probe request body: a credential to spend, or the vault row to spend one from. */
 export interface ProbeRequestBody {
     /** Omitted alongside `secret_id`: the stored row names its own kind. */
@@ -378,8 +363,8 @@ export const probeFailureMessage = (
  * Whether this kind has enough credential to be worth testing or saving.
  *
  * Two rules, because providers state their requirement two ways: every field marked required must
- * be filled, and a provider with alternative auth sets (Bedrock: a bearer token OR an access-key
- * pair) must satisfy one of them. A kind that declares neither still needs something typed —
+ * be filled, and a provider with alternative auth sets (Bedrock: a Bedrock API key and a region)
+ * must satisfy one of them. A kind that declares neither still needs something typed —
  * otherwise Done would happily store an empty connection.
  *
  * `stored` names the fields the vault already holds (see `storedCredentialFields`); they count as
@@ -411,9 +396,9 @@ export const hasRequiredCredential = (
  * ("API key — if the endpoint requires one") and in `REQUIRED_FIELDS_BY_KIND`. A self-hosted
  * gateway that authorizes by network position is a complete connection with nothing to store.
  *
- * Every other kind requires a secret, as a required field (`apiKey`, `vertexCredentials`) or as
- * one of its alternative auth sets (Bedrock), so this stays false for all of them and a
- * keyless row of those kinds remains unusable.
+ * Every other kind requires a secret, as a required field (`apiKey`, `vertexCredentials`) or in
+ * its auth set (Bedrock), so this stays false for all of them and a keyless row of those kinds
+ * remains unusable.
  */
 export const connectionRunsWithoutCredential = (connection: ProviderConnection): boolean => {
     const {kind} = connection

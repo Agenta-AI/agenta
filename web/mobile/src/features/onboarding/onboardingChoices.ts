@@ -78,34 +78,6 @@ const TEMPLATE_GLYPH: Record<string, string> = {
 export const templateGlyph = (template: AgentStarterTemplate) =>
     TEMPLATE_GLYPH[template.key] ?? CATEGORY_GLYPH[template.category] ?? "robot"
 
-/** The glyphs a blank agent can wear, in the design's order (catalog names). */
-export const ICON_CHOICES = [
-    "robot",
-    "sparkle",
-    "lightning",
-    "brain",
-    "code",
-    "bug",
-    "git-pull-request",
-    "terminal-window",
-    "lifebuoy",
-    "chats-circle",
-    "envelope-open",
-    "calendar-blank",
-    "books",
-    "clipboard-text",
-    "chart-line-up",
-    "presentation-chart",
-    "magnifying-glass",
-    "globe",
-    "handshake",
-    "megaphone",
-    "rocket",
-    "shield",
-    "database",
-    "microphone",
-]
-
 export const FIRST_MESSAGE_STARTERS = [
     "Summarize my unread email from today",
     "Draft a weekly update for my team",

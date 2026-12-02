@@ -28,7 +28,7 @@ const SidebarIconMenu = ({item}: {item: SidebarConfig}) => (
                 </DropdownMenuTrigger>
             </span>
         </SimpleTooltip>
-        {/* Opens upward and rightward; popover-md fits the update row label ("New minor version: v0.131.0") in every language. */}
+        {/* Opens upward and rightward; popover-md fits the update row label ("New version: v0.131.0") in every language. */}
         <DropdownMenuContent
             side="top"
             align="start"

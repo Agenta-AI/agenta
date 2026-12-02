@@ -8,10 +8,15 @@
     "approve": "Aprovar",
     "approveAll": "Aprovar tudo",
     "cancel": "Cancelar",
+    "createAgentSchedule": "Criar um agendamento para o agente {{agent}}: {{when}}. O agendamento inicia uma sessão desse agente cada vez que é executado.",
+    "createAgentSubscription": "Criar um gatilho para o agente {{agent}}: {{name}}. O gatilho inicia uma sessão desse agente cada vez que é acionado.",
     "deny": "Negar",
     "denyAll": "Negar tudo",
     "denyAndSend": "Negar e enviar",
     "hideDetails": "Ocultar os detalhes",
+    "itemContent": "Conteúdo",
+    "itemEvent": "Evento",
+    "itemName": "Nome",
     "needsApproval": "Precisa da sua aprovação",
     "redirect": "Redirecionar",
     "seeWhatChanges": "Ver o que muda ({{count}})",
@@ -20,5 +25,6 @@
     "startSessionMessage": "Primeira mensagem",
     "startSessionName": "Nome da sessão",
     "steerHint": "Negue esta etapa e diga ao agente o que fazer no lugar. Sua nota é executada como a próxima mensagem.",
-    "steerPlaceholder": "p. ex. grave em staging, não em produção, ou peça outra coisa totalmente diferente"
+    "steerPlaceholder": "p. ex. grave em staging, não em produção, ou peça outra coisa totalmente diferente",
+    "writeAgentFile": "Gravar o arquivo {{path}} no drive do agente {{agent}}. Se o arquivo existir, ele será substituído."
 }

@@ -108,6 +108,33 @@ describe("agentResults", () => {
         expect(agentResults(messages).map((result) => result.toolCallId)).toEqual(["c1"])
         expect(agentResults([])).toEqual([])
     })
+
+    it("reads a secret saved on another agent as a save of its Secrets", () => {
+        const configured = {
+            status: "configured",
+            secret: {slug: "tavily-api-key"},
+            env_var: "TAVILY_API_KEY",
+            revision_id: "rev-3",
+            agent: {id: "agent-job-hunt", name: "Job Hunt Research Assistant"},
+        }
+        const messages = [
+            assistant("m1", [
+                toolPart("request_secret", "s1", configured),
+                // Skipped, or an agent's own secret: no agent to point at.
+                toolPart("request_secret", "s2", {status: "cancelled"}),
+                toolPart("request_secret", "s3", {...configured, agent: undefined}),
+            ]),
+        ]
+        expect(agentResults(messages)).toEqual([
+            {
+                toolCallId: "s1",
+                agent: {id: "agent-job-hunt", name: "Job Hunt Research Assistant"},
+                saved: true,
+                revisionId: "rev-3",
+                changedSections: ["secrets"],
+            },
+        ])
+    })
 })
 
 describe("latestContextAgent", () => {

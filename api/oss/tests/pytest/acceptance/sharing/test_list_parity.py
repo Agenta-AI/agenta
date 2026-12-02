@@ -10,6 +10,8 @@ from uuid import uuid4
 
 import pytest
 
+from oss.tests.pytest.acceptance.sharing.support import service_key
+
 pytestmark = [
     pytest.mark.acceptance,
     pytest.mark.integration,
@@ -156,10 +158,21 @@ def test_parity_human(sharing_team, items):
     )
 
 
-def test_parity_api_key_excludes_creator_private(sharing_team, items):
-    # An API key is not a person: it sees no private item, not even its creator's.
+def test_parity_personal_key_includes_creator_private(sharing_team, items):
+    # A personal key is its user: it sees what Alice's browser session sees.
     _assert_parity(
         sharing_team["alice_key"],
+        items,
+        expect_sessions={"alice_private_session", "alice_project_session"},
+        expect_agents={"alice_private_agent", "alice_project_agent"},
+    )
+
+
+def test_parity_service_key_excludes_creator_private(sharing_team, items):
+    # A service key is not a person: it sees no private item, not even those of the
+    # person who made it.
+    _assert_parity(
+        service_key(sharing_team["alice"]),
         items,
         expect_sessions={"alice_project_session"},
         expect_agents={"alice_project_agent"},

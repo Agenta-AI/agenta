@@ -225,3 +225,12 @@ export {
     type AgentSnippetLang,
     type PublishButtonProps,
 } from "./publish"
+export {
+    ServiceAccountsPage,
+    type ServiceAccountsPageProps,
+} from "./serviceAccounts/ServiceAccountsPage"
+export {
+    ServiceAccountDetail,
+    type ServiceAccountDetailProps,
+} from "./serviceAccounts/ServiceAccountDetail"
+export {ServiceAccountIcon} from "./serviceAccounts/ServiceAccountIcon"

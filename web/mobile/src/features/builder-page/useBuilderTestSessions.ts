@@ -21,10 +21,12 @@ import {
 const TEST_SESSIONS_LIMIT = 50
 
 /**
- * The read cadence while a `start_session` call waits for its result (up to a minute): its
- * session row exists from the start, so the card and the pane show it while the builder waits.
+ * The read cadence while a test session runs, or a `start_session` call waits for its result (up
+ * to a minute): its session row exists from the start, so the card and the pane show it while
+ * the builder waits, and the card turns to its end state soon after the session stops, also when
+ * no chat event follows (a start that ended with the child still running).
  */
-export const PENDING_START_POLL_MS = 2_000
+export const TEST_SESSION_POLL_MS = 2_000
 
 /** A matched test session with its agent, as the agent list names it. */
 export interface BuilderTestSession extends TestSession {
@@ -94,7 +96,9 @@ export const useBuilderTestSessions = ({
         placeholderData: keepPreviousData,
         // A failed read keeps polling, so the cards come back when the server does.
         refetchInterval: (query) =>
-            waiting ? PENDING_START_POLL_MS : livenessRefetchInterval(query),
+            waiting || query.state.data?.some((session) => session.flags?.is_running)
+                ? TEST_SESSION_POLL_MS
+                : livenessRefetchInterval(query),
     })
 
     const agents = useAtomValue(agentWorkflowsListQueryStateAtom).data

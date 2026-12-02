@@ -10,7 +10,10 @@ a bound reference). The MCP plane never reads, lists or answers an organization 
 the MCP plane answers a person's row: a sign-in, by id, for the person the reference names.
 """
 
-from typing import List, Optional, Set
+from typing import Any, Dict, List, Optional, Set
+
+from agenta.sdk.agents.connections import MissingCredentialError, ModelRef
+from agenta.sdk.agents.platform.connections import unnamed_connection_id
 
 from oss.src.core.gateways.policy.dtos import (
     BoundSecretRef,
@@ -44,8 +47,8 @@ def _provider_family(secret: SecretResponseDTO) -> Optional[str]:
 def provider_candidates(
     *, secrets: List[SecretResponseDTO], provider_key: str
 ) -> List[SecretResponseDTO]:
-    """Today's tie rule: `provider_key` rows of the provider first, then `custom_provider`
-    rows of that provider kind, each in stored order."""
+    """The tie rule: `provider_key` rows of the provider first, the key with no slug of its
+    own leading, then `custom_provider` rows of that provider kind, each in stored order."""
 
     def _kind(secret) -> Optional[str]:
         kind = getattr(secret.data, "kind", None)
@@ -56,12 +59,25 @@ def provider_candidates(
         for s in secrets
         if s.kind == SecretKind.PROVIDER_KEY and _kind(s) == provider_key
     ]
+    # The provider name addresses the key saved before keys had slugs, so the resolve that
+    # chose that key (`unnamed_connection`) and the call that uses it read the same row.
+    keys.sort(key=lambda s: s.slug not in (None, provider_key))
     customs = [
         s
         for s in secrets
         if s.kind == SecretKind.CUSTOM_PROVIDER and _kind(s) == provider_key
     ]
     return keys + customs
+
+
+def _choice_record(secret: SecretResponseDTO) -> Dict[str, Any]:
+    """A row in the shape the SDK's rule reads (`GET /secrets/`), without its credential:
+    the choice reads names, kinds and model lists only."""
+    return secret.model_dump(
+        mode="json",
+        include={"id", "slug", "kind", "header", "data"},
+        exclude={"data": {"provider"}},
+    )
 
 
 class SecretsResolver(SecretsResolverInterface):
@@ -109,6 +125,25 @@ class SecretsResolver(SecretsResolverInterface):
             for secret in secrets
             if secret.kind in (SecretKind.PROVIDER_KEY, SecretKind.CUSTOM_PROVIDER)
         }
+
+    async def unnamed_connection(
+        self, *, scope: AuthScope, provider_key: str, model: str
+    ) -> Optional[SecretResponseDTO]:
+        # The project's own rows, as the direct route reads them: an organization row is
+        # used only when an agent names it.
+        secrets = [
+            secret
+            for secret in await self._secrets(scope=scope)
+            if secret.kind in (SecretKind.PROVIDER_KEY, SecretKind.CUSTOM_PROVIDER)
+        ]
+        try:
+            chosen_id = unnamed_connection_id(
+                secrets=[_choice_record(secret) for secret in secrets],
+                model=ModelRef(provider=provider_key, model=model),
+            )
+        except MissingCredentialError:
+            return None
+        return next((secret for secret in secrets if str(secret.id) == chosen_id), None)
 
     async def organization_connection(
         self, *, scope: AuthScope, slug: str

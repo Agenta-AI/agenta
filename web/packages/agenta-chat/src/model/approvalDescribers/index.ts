@@ -7,6 +7,11 @@
 import type {ApprovalDescriber} from "../../skin/types"
 
 import {describeCreateAgent, describeEditAgentConfig} from "./describeAgentChanges"
+import {
+    describeCreateAgentSchedule,
+    describeCreateAgentSubscription,
+    describeWriteAgentFile,
+} from "./describeAgentWrites"
 import {describeCommitRevision} from "./describeCommitRevision"
 import {describeRunTool} from "./describeRunTool"
 import {describeStartSession} from "./describeStartSession"
@@ -19,6 +24,7 @@ export {
     summarizeAgentCall,
 } from "./describeAgentChanges"
 export {describeRunTool, describeStartSession}
+export {describeCreateAgentSchedule, describeCreateAgentSubscription, describeWriteAgentFile}
 export {describeConfigChanges, parseChangePreview, type DescribedChanges} from "./describeChanges"
 export {parseApprovedContentManifest} from "./approvedContentManifest"
 export type {ApprovedContentManifestValue} from "./approvedContentManifest"
@@ -33,7 +39,10 @@ export {
 export const BUILTIN_APPROVAL_DESCRIBERS: Record<string, ApprovalDescriber> = {
     commit_revision: describeCommitRevision,
     create_agent: describeCreateAgent,
+    create_agent_schedule: describeCreateAgentSchedule,
+    create_agent_subscription: describeCreateAgentSubscription,
     edit_agent_config: describeEditAgentConfig,
     run_tool: describeRunTool,
     start_session: describeStartSession,
+    write_agent_file: describeWriteAgentFile,
 }

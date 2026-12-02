@@ -19,11 +19,24 @@ const baseAccess: SettingsAccess = {
     billingEnabled: true,
     canShowMcpEndpoints: true,
     canShowTools: true,
-    canViewApiKeys: true,
     canViewEvents: true,
     isEE: true,
     isOwner: true,
 }
+
+describe("service accounts tab", () => {
+    it("is labelled Service accounts, next to Personal API keys", () => {
+        expect(getSettingsTabLabel("apiKeys", baseAccess)).toBe("Personal API keys")
+        expect(getSettingsTabLabel("serviceAccounts", baseAccess)).toBe("Service accounts")
+    })
+
+    it("shows only to a reader with view_service_accounts", () => {
+        expect(isSettingsTabVisible("serviceAccounts", baseAccess)).toBe(false)
+        expect(
+            isSettingsTabVisible("serviceAccounts", {...baseAccess, canViewServiceAccounts: true}),
+        ).toBe(true)
+    })
+})
 
 describe("resolveSettingsTab", () => {
     it("falls back to workspace for unknown tabs", () => {
@@ -31,7 +44,7 @@ describe("resolveSettingsTab", () => {
     })
 
     it("falls back to workspace when a tab is hidden", () => {
-        expect(resolveSettingsTab("apiKeys", {...baseAccess, canViewApiKeys: false})).toBe(
+        expect(resolveSettingsTab("organization", {...baseAccess, isOwner: false})).toBe(
             "workspace",
         )
     })
@@ -144,7 +157,12 @@ describe("settings sidebar scopes", () => {
             "mcpEndpoints",
             "channels",
         ])
-        expect(keysForScope("project")).toEqual(["apiKeys", "webhooks", "analytics"])
+        expect(keysForScope("project")).toEqual([
+            "apiKeys",
+            "serviceAccounts",
+            "webhooks",
+            "analytics",
+        ])
         expect(keysForScope("organization")).toEqual([
             "credits",
             "billing",
