@@ -1,5 +1,10 @@
 /**
- * The docked question card — one question at a time, pinned above the composer.
+ * The docked question card, pinned above the composer.
+ *
+ * A form of several questions has two layouts, and the person switches between them in the
+ * header: every question on one screen with the options as chips and one Accept (the default),
+ * or one question at a time with a review (the agent's `x-ag-stepper: true`, or the person's saved
+ * pick; see `useElicitationLayout`). Both layouts read and write the same answer state.
  *
  * It replaces an inline transcript card that held every field at once. Two properties are the whole
  * point and must survive any edit:
@@ -17,7 +22,7 @@
  * Escape here does NOT settle, unlike `ApprovalCard` and `ConnectionDock`. This card owns a text
  * field, and Escape-to-back-out-of-typing is the stronger expectation; dismissing is the header ✕.
  */
-import {useCallback, useEffect, useMemo, useRef, useState} from "react"
+import {useCallback, useEffect, useId, useMemo, useRef, useState} from "react"
 
 import {createT, useT} from "@agenta/i18n"
 import chatElicitationCatalog from "@agenta/i18n/catalogs/chat.elicitation"
@@ -27,19 +32,24 @@ import {
     buildDeclineResult,
     buildElicitationSteps,
     formatStepValue,
+    isStepAnswered,
     parseElicitationPayload,
     serializeElicitationContent,
+    shortcutFaces,
     type ElicitationRequestPayload,
+    type ElicitationStep,
 } from "@agenta/shared/utils"
-import {LoadingButton} from "@agenta/ui/composed"
+import {LoadingButton, Segmented, SimpleTooltip} from "@agenta/ui/composed"
 import {Button, Spinner} from "@agenta/ui/ui"
-import {CaretLeft, CaretRight, Question, X} from "@phosphor-icons/react"
+import {CaretLeft, CaretRight, Cards, Question, Rows, X} from "@phosphor-icons/react"
 
 import type {ClientToolOutputHandler} from "../clientTools/ClientToolPart"
 import type {ElicitationDockState} from "../hooks/useElicitationDock"
+import {useElicitationLayout, type ElicitationLayout} from "../hooks/useElicitationLayout"
 import {useElicitationStepper} from "../hooks/useElicitationStepper"
 import type {ClientToolMeta} from "../skin"
 
+import {ElicitationChoiceChips} from "./elicitation/ElicitationChoiceChips"
 import {
     ElicitationControl,
     MAX_DIGIT_ROWS,
@@ -54,6 +64,8 @@ import {
 const CARD_MIN_H = 168
 /** The control area's floor, so a one-line input reserves as much room as a short option list. */
 const CONTROL_MIN_H = 62
+/** The one-screen question list scrolls past this; the header and the buttons stay in view. */
+const QUESTIONS_MAX_H = "max-h-[50vh] sm:max-h-[min(60vh,520px)]"
 
 /** The reserved box itself: geometry lives here ONCE, so no state can drift out of it. */
 const CARD_SURFACE =
@@ -245,6 +257,11 @@ const LiveCard = ({
 
     const rows = useMemo(() => optionRowsFor(step), [step])
 
+    // Every question on one screen, or one at a time. Only a form of several questions has the
+    // choice; a single question keeps its own card.
+    const [layout, setLayout] = useElicitationLayout(form.prefersStepper)
+    const allAtOnce = stepper.isMultiStep && layout === "all"
+
     const settleAnd = useCallback(
         (output: Record<string, unknown>) => {
             stepper.discardDraft()
@@ -273,6 +290,45 @@ const LiveCard = ({
         setFiredAction("primary")
         stepper.primary()
     }, [submitting, stepper])
+
+    // "Answer question 2 to send": the first question that failed on Accept.
+    const firstFailing = steps.findIndex((candidate) => candidate.name in stepper.errors)
+
+    /** The one-screen Accept: send everything, or bring the first problem into view. */
+    const acceptAll = useCallback(() => {
+        if (submitting) return
+        setFiredAction("primary")
+        const failing = stepper.acceptAll()
+        if (!failing) return
+        setFiredAction(null)
+        requestAnimationFrame(() => {
+            const question = cardRef.current?.querySelector<HTMLElement>(
+                `[data-elicitation-question="${CSS.escape(failing)}"]`,
+            )
+            // "nearest" only: anything else scrolls the transcript behind the dock.
+            question?.scrollIntoView?.({block: "nearest"})
+            question
+                ?.querySelector<HTMLElement>(
+                    "[data-elicitation-chip][tabindex='0'], input, textarea, button",
+                )
+                ?.focus({preventScroll: true})
+        })
+    }, [submitting, stepper])
+
+    /** Switching keeps every answer: both layouts read the same stepper state. */
+    const switchLayout = useCallback(
+        (next: ElicitationLayout) => {
+            if (next === "one") {
+                const open = steps.findIndex(
+                    (candidate) =>
+                        candidate.required && !isStepAnswered(candidate, values[candidate.name]),
+                )
+                stepper.goTo(open >= 0 ? open : 0)
+            }
+            setLayout(next)
+        },
+        [steps, values, stepper, setLayout],
+    )
 
     // A skip with no next step and no review to land on must settle, or the run parks forever.
     const skipStep = useCallback(() => {
@@ -347,13 +403,13 @@ const LiveCard = ({
     // immediately. Free-text steps focus their input instead (see ElicitationControl). Neither
     // takes focus from the composer: the user typing there keeps typing there.
     useEffect(() => {
-        if ((!rows.length && !isReview) || !active) return
+        if ((!rows.length && !isReview && !allAtOnce) || !active) return
         const frame = requestAnimationFrame(() => {
             if (isEditingOutside(cardRef.current)) return
             cardRef.current?.focus({preventScroll: true})
         })
         return () => cancelAnimationFrame(frame)
-    }, [rows.length, isReview, stepper.index, active])
+    }, [rows.length, isReview, stepper.index, active, allAtOnce])
 
     const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
         if (!active || !shortcutsEnabled || submitting || event.repeat) return
@@ -370,7 +426,13 @@ const LiveCard = ({
         // calendar on a date trigger, a pick on an option row, an entry in a chip field.
         if (mod && event.key === "Enter") {
             event.preventDefault()
-            primary()
+            if (allAtOnce) acceptAll()
+            else primary()
+            return
+        }
+        // On one screen every other key belongs to the focused chip or field.
+        if (allAtOnce) {
+            if (event.key === "Escape" && typing) (target as HTMLElement).blur()
             return
         }
         if (mod && event.key === "ArrowLeft") {
@@ -481,14 +543,16 @@ const LiveCard = ({
             tabIndex={-1}
             role="group"
             aria-label={
-                !step
-                    ? t("chat.elicitation.reviewAnswers")
-                    : stepper.isMultiStep
-                      ? t("chat.elicitation.questionPosition", {
-                            position: stepper.position,
-                            total: stepper.total,
-                        })
-                      : t("chat.elicitation.question")
+                allAtOnce
+                    ? t("chat.elicitation.questions")
+                    : !step
+                      ? t("chat.elicitation.reviewAnswers")
+                      : stepper.isMultiStep
+                        ? t("chat.elicitation.questionPosition", {
+                              position: stepper.position,
+                              total: stepper.total,
+                          })
+                        : t("chat.elicitation.question")
             }
             onKeyDownCapture={onKeyDown}
             onPointerDownCapture={stepper.cancelHold}
@@ -497,8 +561,15 @@ const LiveCard = ({
         >
             <Eyebrow label={askerLabel}>
                 <div className="ml-auto flex items-center gap-0.5">
-                    {/* Fixed for the card's life, so hiding it shifts nothing mid-answer. */}
                     {stepper.isMultiStep ? (
+                        <LayoutSwitch
+                            layout={layout}
+                            disabled={submitting}
+                            onChange={switchLayout}
+                        />
+                    ) : null}
+                    {/* Fixed for the card's life, so hiding it shifts nothing mid-answer. */}
+                    {stepper.isMultiStep && !allAtOnce ? (
                         <>
                             <NavButton
                                 label={t("chat.elicitation.previousQuestion")}
@@ -548,7 +619,7 @@ const LiveCard = ({
                 {form.message}
             </p>
 
-            {stepper.isMultiStep ? (
+            {stepper.isMultiStep && !allAtOnce ? (
                 <div className="flex gap-1" aria-hidden>
                     {steps.map((candidate, index) => (
                         <span
@@ -563,17 +634,202 @@ const LiveCard = ({
 
             {/* pb-1 so the control does not sit flush against the actions; the card's own gap
                 alone read as cramped under a field. */}
-            <div className="flex flex-col gap-2 pb-1" style={{minHeight: CONTROL_MIN_H}}>
-                {isReview ? (
-                    <ReviewList stepper={stepper} disabled={submitting} />
-                ) : step ? (
-                    <>
-                        {/* Capped and scrollable, not clamped: nothing shifts, nothing is lost. */}
-                        <span className="block max-h-20 overflow-y-auto text-label font-medium leading-snug sm:max-h-[34px] sm:leading-tight">
-                            {stepper.isMultiStep ? (
-                                <span className="text-foreground">{stepper.position}. </span>
-                            ) : null}
-                            {step.label}
+            {allAtOnce ? (
+                <QuestionList
+                    steps={steps}
+                    values={values}
+                    errors={stepper.errors}
+                    touch={touch}
+                    disabled={submitting}
+                    onChange={stepper.setValue}
+                />
+            ) : (
+                <div className="flex flex-col gap-2 pb-1" style={{minHeight: CONTROL_MIN_H}}>
+                    {isReview ? (
+                        <ReviewList stepper={stepper} disabled={submitting} />
+                    ) : step ? (
+                        <>
+                            {/* Capped and scrollable, not clamped: nothing shifts, nothing is lost. */}
+                            <span className="block max-h-20 overflow-y-auto text-label font-medium leading-snug sm:max-h-[34px] sm:leading-tight">
+                                {stepper.isMultiStep ? (
+                                    <span className="text-foreground">{stepper.position}. </span>
+                                ) : null}
+                                {step.label}
+                                {step.hint ? (
+                                    <span className="font-normal text-muted-foreground">
+                                        {" "}
+                                        · {step.hint}
+                                    </span>
+                                ) : null}
+                            </span>
+                            <ElicitationControl
+                                step={step}
+                                value={values[step.name]}
+                                cursor={cursor}
+                                touch={touch}
+                                disabled={submitting}
+                                pending={submitting && firedAction === "pick"}
+                                onChange={(value) => stepper.setValue(step.name, value)}
+                                onPick={pickRow}
+                                onCursor={stepper.setCursor}
+                                onSubmit={primary}
+                            />
+                        </>
+                    ) : null}
+                </div>
+            )}
+
+            <div className="flex flex-row-reverse items-center gap-2">
+                {/* Dropped, not disabled, on a one-shot form until the keyboard selects: a click
+                    on a row is the Send button. Skip still holds the row's height, so the
+                    composer does not move either way. */}
+                {allAtOnce || showSend ? (
+                    <SimpleTooltip
+                        title={
+                            touch
+                                ? undefined
+                                : allAtOnce
+                                  ? t("chat.elicitation.acceptAll")
+                                  : stepper.primaryLabel === t("chat.elicitation.next")
+                                    ? t("chat.elicitation.nextQuestion")
+                                    : stepper.primaryLabel
+                        }
+                        shortcut={shortcutFaces({modifiers: ["mod"], key: "↵"})}
+                    >
+                        <LoadingButton
+                            className={touchCls}
+                            disabled={submitting}
+                            loading={submitting && firedAction === "primary"}
+                            onClick={allAtOnce ? acceptAll : primary}
+                        >
+                            {allAtOnce ? t("chat.elicitation.accept") : stepper.primaryLabel}
+                        </LoadingButton>
+                    </SimpleTooltip>
+                ) : null}
+                {/* On one screen Skip declines the whole form, as Decline does on the review. */}
+                <LoadingButton
+                    variant="ghost"
+                    className={touchCls}
+                    disabled={submitting}
+                    loading={submitting && firedAction === "secondary"}
+                    onClick={isReview || allAtOnce ? decline : skipStep}
+                >
+                    {isReview ? t("chat.elicitation.decline") : t("chat.elicitation.skip")}
+                </LoadingButton>
+                <span
+                    aria-live="polite"
+                    className={`mr-auto truncate text-meta ${
+                        submissionError || stepper.error || (allAtOnce && firstFailing >= 0)
+                            ? "text-destructive"
+                            : "text-muted-foreground"
+                    }`}
+                >
+                    {submissionError ??
+                        (allAtOnce && firstFailing >= 0
+                            ? t("chat.elicitation.answerToSend", {position: firstFailing + 1})
+                            : null) ??
+                        stepper.error ??
+                        stepper.hold ??
+                        ""}
+                </span>
+            </div>
+        </div>
+    )
+}
+
+/** All questions, or one at a time. The `Segmented` view toggle the list tables use. */
+const LayoutSwitch = ({
+    layout,
+    disabled,
+    onChange,
+}: {
+    layout: ElicitationLayout
+    disabled: boolean
+    onChange: (layout: ElicitationLayout) => void
+}) => {
+    const t = useT(chatElicitationCatalog)
+    const options = useMemo(
+        () => [
+            {
+                value: "all",
+                // A span, not the bare icon: the item turns pointer events off on its svg, which
+                // would leave the tooltip with nothing to hover.
+                icon: (
+                    <SimpleTooltip title={t("chat.elicitation.layoutAll")}>
+                        <span className="flex h-full items-center">
+                            <Rows size={13} aria-hidden />
+                        </span>
+                    </SimpleTooltip>
+                ),
+                className: "aspect-square px-0",
+                "aria-label": t("chat.elicitation.layoutAll"),
+            },
+            {
+                value: "one",
+                // A span, not the bare icon: the item turns pointer events off on its svg, which
+                // would leave the tooltip with nothing to hover.
+                icon: (
+                    <SimpleTooltip title={t("chat.elicitation.layoutOne")}>
+                        <span className="flex h-full items-center">
+                            <Cards size={13} aria-hidden />
+                        </span>
+                    </SimpleTooltip>
+                ),
+                className: "aspect-square px-0",
+                "aria-label": t("chat.elicitation.layoutOne"),
+            },
+        ],
+        [t],
+    )
+    return (
+        <Segmented
+            size="sm"
+            aria-label={t("chat.elicitation.layout")}
+            options={options}
+            value={layout}
+            disabled={disabled}
+            onChange={(next) => onChange(next as ElicitationLayout)}
+            className="mr-1 shrink-0"
+        />
+    )
+}
+
+/** Every question on one screen: chips for the options, today's control for everything else. */
+const QuestionList = ({
+    steps,
+    values,
+    errors,
+    touch,
+    disabled,
+    onChange,
+}: {
+    steps: ElicitationStep[]
+    values: Record<string, unknown>
+    errors: Record<string, string>
+    touch?: boolean
+    disabled: boolean
+    onChange: (name: string, value: unknown) => void
+}) => {
+    const baseId = useId()
+    return (
+        <div
+            data-elicitation-questions
+            className={`flex flex-col gap-4 overflow-y-auto pb-1 ${QUESTIONS_MAX_H}`}
+        >
+            {steps.map((step, index) => {
+                const labelId = `${baseId}-${index}`
+                const hasRows = optionRowsFor(step).length > 0
+                return (
+                    <div
+                        key={step.name}
+                        data-elicitation-question={step.name}
+                        className="flex shrink-0 flex-col gap-1.5"
+                    >
+                        <span
+                            id={labelId}
+                            className="block text-label font-medium leading-snug text-foreground"
+                        >
+                            {index + 1}. {step.label}
                             {step.hint ? (
                                 <span className="font-normal text-muted-foreground">
                                     {" "}
@@ -581,59 +837,43 @@ const LiveCard = ({
                                 </span>
                             ) : null}
                         </span>
-                        <ElicitationControl
-                            step={step}
-                            value={values[step.name]}
-                            cursor={cursor}
-                            touch={touch}
-                            disabled={submitting}
-                            pending={submitting && firedAction === "pick"}
-                            onChange={(value) => stepper.setValue(step.name, value)}
-                            onPick={pickRow}
-                            onCursor={stepper.setCursor}
-                            onSubmit={primary}
-                        />
-                    </>
-                ) : null}
-            </div>
-
-            <div className="flex flex-row-reverse items-center gap-2">
-                {/* Dropped, not disabled, on a one-shot form until the keyboard selects: a click
-                    on a row is the Send button. Skip still holds the row's height, so the
-                    composer does not move either way. */}
-                {showSend ? (
-                    <LoadingButton
-                        className={touchCls}
-                        disabled={submitting}
-                        loading={submitting && firedAction === "primary"}
-                        onClick={primary}
-                    >
-                        {stepper.primaryLabel}
-                    </LoadingButton>
-                ) : null}
-                <LoadingButton
-                    variant="ghost"
-                    className={touchCls}
-                    disabled={submitting}
-                    loading={submitting && firedAction === "secondary"}
-                    onClick={isReview ? decline : skipStep}
-                >
-                    {isReview ? t("chat.elicitation.decline") : t("chat.elicitation.skip")}
-                </LoadingButton>
-                <span
-                    aria-live="polite"
-                    className={`mr-auto truncate text-meta ${
-                        submissionError || stepper.error
-                            ? "text-destructive"
-                            : "text-muted-foreground"
-                    }`}
-                >
-                    {submissionError ?? stepper.error ?? stepper.hold ?? ""}
-                </span>
-            </div>
+                        {hasRows ? (
+                            <ElicitationChoiceChips
+                                step={step}
+                                value={values[step.name]}
+                                labelledBy={labelId}
+                                touch={touch}
+                                disabled={disabled}
+                                onChange={(value) => onChange(step.name, value)}
+                            />
+                        ) : (
+                            <ElicitationControl
+                                step={step}
+                                value={values[step.name]}
+                                cursor={0}
+                                touch={touch}
+                                disabled={disabled}
+                                autoFocus={false}
+                                onChange={(value) => onChange(step.name, value)}
+                                onPick={noop}
+                                onCursor={noop}
+                                // Enter never sends a whole screen of answers; ⌘↵ does.
+                                onSubmit={noop}
+                            />
+                        )}
+                        {errors[step.name] ? (
+                            <p className="m-0 text-meta leading-snug text-destructive">
+                                {errors[step.name]}
+                            </p>
+                        ) : null}
+                    </div>
+                )
+            })}
         </div>
     )
 }
+
+const noop = () => undefined
 
 const NavButton = ({
     label,

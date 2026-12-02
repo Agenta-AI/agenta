@@ -125,6 +125,8 @@ export interface ElicitationControlProps {
      * own use for the key, so only text and number hand it back to the form. */
     onSubmit: () => void
     /** Enter in a single-line field: commit this answer and move on. */
+    /** Focus the field when the step shows. Off where several questions share one screen. */
+    autoFocus?: boolean
 }
 
 const inputCls =
@@ -141,6 +143,7 @@ export const ElicitationControl = ({
     onPick,
     onCursor,
     onSubmit,
+    autoFocus = true,
 }: ElicitationControlProps) => {
     const t = useT(chatElicitationCatalog)
     const rows = useMemo(() => optionRowsFor(step), [step])
@@ -191,7 +194,7 @@ export const ElicitationControl = ({
     // answer never needs a click first. `preventScroll` is non-negotiable: a bare .focus() inside
     // the transcript's scroller fights the same frame's scroll write, which was a named jitter cause.
     useEffect(() => {
-        if (rows.length) return
+        if (rows.length || !autoFocus) return
         const frame = requestAnimationFrame(() => {
             const card = (fieldRef.current ?? dateBoxRef.current)?.closest(`[${CARD_ATTR}]`)
             if (isEditingOutside(card)) return
@@ -213,7 +216,7 @@ export const ElicitationControl = ({
             }
         })
         return () => cancelAnimationFrame(frame)
-    }, [step.name, step.kind, rows.length])
+    }, [step.name, step.kind, rows.length, autoFocus])
 
     if (rows.length) {
         // A multi-select's Other row is one MORE answer, never a replacement for the toggled ones:
