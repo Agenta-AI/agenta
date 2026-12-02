@@ -120,6 +120,21 @@ def test_a_model_only_the_catalog_prices_uses_the_catalog_price():
     assert completion_cost == pytest.approx(10.0)
 
 
+def test_a_retired_catalog_model_keeps_its_price():
+    # pi-ai 1.7.0 no longer lists Seed 1.6, and the bundled litellm map lacks it. The catalog
+    # keeps it as a retired entry at $0.25 input and $2 output per million tokens, so a saved
+    # agent that still runs it is priced.
+    assert resolve_pricing_model("openrouter/bytedance-seed/seed-1.6") is not None
+
+    prompt_cost, completion_cost = price_tokens(
+        model=resolve_pricing_model("openrouter/bytedance-seed/seed-1.6"),
+        prompt_tokens=1_000_000,
+        completion_tokens=1_000_000,
+    )
+    assert prompt_cost == pytest.approx(0.25)
+    assert completion_cost == pytest.approx(2.0)
+
+
 def test_litellm_keeps_its_own_entries():
     # The Codex catalog prices gpt-5.6-luna at $1 input; litellm's own $0.20 stays. 100K
     # tokens stay below litellm's long-prompt tier.
