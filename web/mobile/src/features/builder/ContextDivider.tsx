@@ -3,7 +3,7 @@ import {useRef} from "react"
 import {useT} from "@agenta/i18n"
 import builderContextCatalog from "@agenta/i18n/catalogs/builder.context"
 import {SimpleTooltip} from "@agenta/ui/composed"
-import {Robot} from "@phosphor-icons/react"
+import type {Icon} from "@phosphor-icons/react"
 
 import {cn} from "@/lib/utils"
 
@@ -18,10 +18,13 @@ const DIVIDER_SELECTOR = "[data-testid=builder-context-divider]"
  */
 export const ContextDivider = ({
     text,
+    icon: SubjectIcon,
     empty = false,
 }: {
     text: string
-    /** The messages under it were sent with no subject: no agent mark. */
+    /** The mark of what the messages were sent about: an agent, an automation, a skill. */
+    icon?: Icon
+    /** The messages under it were sent with no subject: no mark. */
     empty?: boolean
 }) => {
     const t = useT(builderContextCatalog)
@@ -46,7 +49,9 @@ export const ContextDivider = ({
                     tabIndex={0}
                     className="focus-ring flex min-w-0 max-w-[80%] items-center gap-1.5 rounded-sm text-meta text-muted-foreground"
                 >
-                    {empty ? null : <Robot aria-hidden size={12} className="shrink-0" />}
+                    {empty || !SubjectIcon ? null : (
+                        <SubjectIcon aria-hidden size={12} className="shrink-0" />
+                    )}
                     <span className="truncate">{text}</span>
                 </span>
             </SimpleTooltip>

@@ -4,8 +4,8 @@
     "couldNotLoadEarlier": "Couldn't load this session's earlier messages.",
     "couldNotStopRun": "Could not stop the run. It may still be running.",
     "rewindAnyway": "Rewind anyway",
-    "rewindBody": "{{tools}} already executed. Rewinding re-runs the conversation from here but will NOT undo it.",
-    "rewindTitle": "Rewind past a tool that already ran?",
+    "rewindBody": "The agent already did this after this point: {{tools}}. Rewinding runs the chat again from here. It does not undo these changes.",
+    "rewindTitle": "Rewind this chat?",
     "runAlreadyFinished": "That run had already finished. The session is running something else now.",
     "tryAgain": "Try again"
 }

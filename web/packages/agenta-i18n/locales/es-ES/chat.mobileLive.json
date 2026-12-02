@@ -4,8 +4,8 @@
     "couldNotLoadEarlier": "No se pudieron cargar los mensajes anteriores de esta sesión.",
     "couldNotStopRun": "No se pudo detener la ejecución. Puede que siga en marcha.",
     "rewindAnyway": "Retroceder de todos modos",
-    "rewindBody": "{{tools}} ya se ejecutó. Retroceder vuelve a ejecutar la conversación desde aquí, pero NO lo deshará.",
-    "rewindTitle": "¿Retroceder más allá de una herramienta que ya se ejecutó?",
+    "rewindBody": "Después de este punto, el agente ya hizo esto: {{tools}}. Retroceder vuelve a ejecutar el chat desde aquí. No deshace estos cambios.",
+    "rewindTitle": "¿Retroceder este chat?",
     "runAlreadyFinished": "Esa ejecución ya había terminado. La sesión está ejecutando otra cosa ahora.",
     "tryAgain": "Intentar de nuevo"
 }

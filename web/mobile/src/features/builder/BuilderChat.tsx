@@ -250,7 +250,11 @@ export const BuilderChat = ({
     if (builder.isPending || !builderSessionId) body = <ChatLoading />
     else if (!builderRevisionId)
         body = (
-            <ChatUnreachable onRetry={() => void builder.refetch()} retrying={builder.isFetching} />
+            <ChatUnreachable
+                onRetry={() => void builder.refetch()}
+                retrying={builder.isFetching}
+                quiet
+            />
         )
     else
         body = (
@@ -273,9 +277,7 @@ export const BuilderChat = ({
                     inputRef={inputRef}
                     hideSlashCommands
                     composerPlaceholder={t("builder.panel.placeholder")}
-                    composerHeaderExtra={
-                        <ContextChip projectId={projectId} subject={subject} phone={phone} />
-                    }
+                    composerHeaderExtra={<ContextChip projectId={projectId} subject={subject} />}
                     emptyState={<NewChatIntro subject={subject} phone={phone} />}
                     // New chat group in the middle (S07), at the top on a phone (M04).
                     newChatLayout={phone ? "top" : "middle"}
@@ -349,6 +351,7 @@ export const BuilderChat = ({
                         subject.kind === "agent" ? undefined : tAsk("builder.ask.noChatsYet")
                     }
                     onOpen={show}
+                    onNewChat={() => show(newBuilderSessionId())}
                     phone={phone}
                 />
             ) : null}

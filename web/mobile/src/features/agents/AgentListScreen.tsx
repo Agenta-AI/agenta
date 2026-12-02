@@ -97,6 +97,7 @@ export const AgentListScreen = ({
             [query.data],
         ),
         query.isPending,
+        query.isError,
     )
 
     // This list is already resolved client-side, so the term filters it in place — no refetch.

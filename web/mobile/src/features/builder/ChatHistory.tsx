@@ -12,6 +12,7 @@ export const ChatHistory = ({
     projectId,
     subjectKey,
     onOpen,
+    onNewChat,
     emptyText,
     phone = false,
 }: {
@@ -19,6 +20,7 @@ export const ChatHistory = ({
     projectId: string
     subjectKey: string
     onOpen: (sessionId: string) => void
+    onNewChat?: () => void
     /** The empty list's text; the default names an agent. */
     emptyText?: string
     phone?: boolean
@@ -36,6 +38,7 @@ export const ChatHistory = ({
             onSearch={setSearch}
             onRetry={list.retry}
             onOpen={onOpen}
+            onNewChat={onNewChat}
             emptyText={emptyText}
             phone={phone}
         />

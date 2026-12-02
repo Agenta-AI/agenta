@@ -42,6 +42,7 @@ import {
     SendRefusedError,
     type TurnViewModel,
 } from "@agenta/chat/model"
+import {resolveToolDisplay} from "@agenta/chat/skin"
 import {getSessionTurnId} from "@agenta/chat/state"
 import {QuoteSelectionLayer} from "@agenta/editor/quote-selection"
 import type {RichChatInputHandle, SlashCommandSection} from "@agenta/editor/rich-chat-input"
@@ -1026,7 +1027,12 @@ export const LiveConversation = ({
             }
             modal.confirm({
                 title: tNow("chat.mobileLive.rewindTitle"),
-                content: tNow("chat.mobileLive.rewindBody", {tools: plan.sideEffects.join(", ")}),
+                // Readable names ("Rename session"), not wire names ("mcp__agenta-tools__…").
+                content: tNow("chat.mobileLive.rewindBody", {
+                    tools: [
+                        ...new Set(plan.sideEffects.map((name) => resolveToolDisplay(name).label)),
+                    ].join(", "),
+                }),
                 okText: tNow("chat.mobileLive.rewindAnyway"),
                 okButtonProps: {danger: true},
                 cancelText: tNow("chat.mobileLive.cancel"),

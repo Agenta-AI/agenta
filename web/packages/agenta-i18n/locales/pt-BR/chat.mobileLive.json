@@ -4,8 +4,8 @@
     "couldNotLoadEarlier": "Não foi possível carregar as mensagens anteriores desta sessão.",
     "couldNotStopRun": "Não foi possível parar a execução. Ela pode ainda estar em andamento.",
     "rewindAnyway": "Voltar mesmo assim",
-    "rewindBody": "{{tools}} já foi executado. Voltar executa a conversa de novo a partir daqui, mas NÃO desfaz isso.",
-    "rewindTitle": "Voltar além de uma ferramenta que já foi executada?",
+    "rewindBody": "Depois deste ponto, o agente já fez isto: {{tools}}. Voltar executa a conversa de novo a partir daqui. Isso não desfaz essas mudanças.",
+    "rewindTitle": "Voltar esta conversa?",
     "runAlreadyFinished": "Essa execução já tinha terminado. A sessão está executando outra coisa agora.",
     "tryAgain": "Tentar de novo"
 }

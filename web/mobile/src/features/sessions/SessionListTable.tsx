@@ -7,12 +7,12 @@ import {useSessionFilterAtoms, useSessionPins, useSessionsList} from "@agenta/se
 import {SessionListLoadMore, type SessionMenuEntry} from "@agenta/sessions-ui"
 import {LoadError} from "@agenta/ui/components/presentational"
 import {SimpleTooltip} from "@agenta/ui/composed"
-import {useMediaQuery} from "@agenta/ui/hooks"
 import {
     LIST_COLUMN_WIDTH,
     ListTable,
     type ListTableColumn,
     type ListTableGroup,
+    useListTableFits,
 } from "@agenta/ui/list-table"
 import {Button} from "@agenta/ui/ui"
 import {PlusIcon} from "@phosphor-icons/react"
@@ -95,8 +95,7 @@ const NARROW_COLUMNS: ListTableColumn[] = [
 /** The Sessions page of one agent: every row has that agent, so there is no Agent column. */
 const LOCKED_AGENT_WIDE_COLUMNS = WIDE_COLUMNS.filter((column) => column.key !== "agent")
 
-/** Tailwind's `sm`. Below it the Agent column goes; the minima then fit a 375px screen. */
-const WIDE_QUERY = "(min-width: 640px)"
+/** Narrower than this, the Agent column goes; the minima then fit a 375px screen. */
 const WIDE_MIN_WIDTH = 650
 const NARROW_MIN_WIDTH = 272
 
@@ -161,10 +160,10 @@ export const SessionListTable = ({
         hideChildSessions: true,
     })
     const {toggle: togglePin} = useSessionPins()
-    // Picks the COLUMN SET, not a `display` value: header and body read one array. Asked as
-    // "wide?" because the shared hook starts false before it reads the viewport, and a phone
-    // is the common case here — the wide-first paint was visible.
-    const narrow = !useMediaQuery(WIDE_QUERY)
+    // Picks the COLUMN SET, not a `display` value: header and body read one array. Measured on
+    // the table, not the window: an open right pane narrows it too.
+    const {ref: tableRef, fits} = useListTableFits(WIDE_MIN_WIDTH)
+    const narrow = !fits
     // The APPLIED term, not the field's draft: the empty state quotes what the rows were actually
     // queried for, so it can never name a search that has not run yet.
     const term = useAtomValue(useSessionFilterAtoms().search).trim()
@@ -247,6 +246,7 @@ export const SessionListTable = ({
                 }
             >
                 <ListTable
+                    ref={tableRef}
                     columns={
                         narrow
                             ? NARROW_COLUMNS

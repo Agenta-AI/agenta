@@ -154,6 +154,7 @@ const SessionListBody = ({
             [list.groups, lockedAgentId],
         ),
         list.isPending,
+        list.isError,
     )
 
     // Debounced: the search is a server predicate on two queries, so every keystroke would
