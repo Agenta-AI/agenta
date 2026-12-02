@@ -24,7 +24,6 @@ export const AgentTabContent = ({
     changedSections,
     onSectionOpened,
     guardRef,
-    builderSessionId,
     workspaceId,
     projectId,
 }: {
@@ -34,7 +33,6 @@ export const AgentTabContent = ({
     changedSections?: MarkableSectionKey[]
     onSectionOpened: (section: MarkableSectionKey) => void
     guardRef: MutableRefObject<PageViewStackGuardApi | null>
-    builderSessionId: string
     workspaceId: string
     projectId: string
 }) => {
@@ -55,7 +53,6 @@ export const AgentTabContent = ({
             changedSections={changedSections}
             onSectionOpened={onSectionOpened}
             guardRef={guardRef}
-            builderSessionId={builderSessionId}
             workspaceId={workspaceId}
             projectId={projectId}
         />

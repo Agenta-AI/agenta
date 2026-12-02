@@ -56,7 +56,6 @@ export const AgentPane = ({
     changedSections,
     onSectionOpened,
     guardRef,
-    builderSessionId,
     workspaceId,
     projectId,
 }: {
@@ -71,8 +70,6 @@ export const AgentPane = ({
     onSectionOpened?: (section: MarkableSectionKey) => void
     /** The open pane tab's views, shared with the page so it can ask before a builder tab change. */
     guardRef: MutableRefObject<PageViewStackGuardApi | null>
-    /** The builder chat: the session the Drives pane reads its session files from. */
-    builderSessionId: string
     workspaceId: string
     projectId: string
 }) => {
@@ -190,14 +187,7 @@ export const AgentPane = ({
         body = <ChannelsTab agentId={agentId} workspaceId={workspaceId} projectId={projectId} />
     else if (tab === "access")
         body = <AccessTab agentId={agentId} workspaceId={workspaceId} projectId={projectId} />
-    else if (tab === "drives")
-        body = (
-            <PaneDrives
-                agentId={agentId}
-                revisionId={revisionId}
-                builderSessionId={builderSessionId}
-            />
-        )
+    else if (tab === "drives") body = <PaneDrives agentId={agentId} revisionId={revisionId} />
     else if (showSessionList)
         body = (
             <PaneSessionList
@@ -295,28 +285,17 @@ export const AgentPane = ({
 }
 
 /**
- * The Drives pane tab: the agent's drives in the Files pane. Its open state is the page's own
+ * The Drives pane tab: the agent's own drives in the Files pane. No session: the builder chat's
+ * session holds the builder's files, not the agent's. Its open state is the page's own
  * (`builder-page:<agent>`), so opening it here does not open the Files pane on the agent's pages.
  */
-const PaneDrives = ({
-    agentId,
-    revisionId,
-    builderSessionId,
-}: {
-    agentId: string
-    revisionId: string | null
-    builderSessionId: string
-}) => {
+const PaneDrives = ({agentId, revisionId}: {agentId: string; revisionId: string | null}) => {
     const scope = `builder-page:${agentId}`
     const setOpen = useSetAtom(sessionFilesPaneOpenAtomFamily(scope))
     useEffect(() => setOpen(true), [setOpen])
     return (
-        <DriveSessionProvider
-            sessionId={builderSessionId}
-            artifactId={agentId}
-            revisionId={revisionId}
-        >
-            <SessionFilesPane scope={scope} sessionId={builderSessionId} closeControl="none" />
+        <DriveSessionProvider sessionId="" artifactId={agentId} revisionId={revisionId}>
+            <SessionFilesPane scope={scope} sessionId="" closeControl="none" />
         </DriveSessionProvider>
     )
 }

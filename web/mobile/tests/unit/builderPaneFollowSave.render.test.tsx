@@ -10,6 +10,7 @@ import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 const pin = vi.hoisted(() => vi.fn())
+const driveProps = vi.hoisted(() => ({provider: null as unknown, pane: null as unknown}))
 
 vi.mock("@/features/agent-pages/useConfigurationRevision", () => ({
     useConfigurationRevision: () => ({revisionId: "rev-0", pin, failed: false, retry: vi.fn()}),
@@ -31,11 +32,20 @@ vi.mock("@/features/builder-page/PaneSessions", () => ({
     usePaneSessionPick: () => ({query: {data: undefined}}),
 }))
 vi.mock("@/features/builder-page/PaneSessionBar", () => ({PaneSessionBar: () => null}))
-vi.mock("@agenta/entity-ui/drive", () => ({
-    DriveSessionProvider: ({children}: {children: ReactNode}) => children,
-    SessionFilesPane: () => null,
-    sessionFilesPaneOpenAtomFamily: () => ({}),
-}))
+vi.mock("@agenta/entity-ui/drive", async () => {
+    const paneOpen = (await import("jotai")).atom(false)
+    return {
+        DriveSessionProvider: ({children, ...props}: {children: ReactNode}) => {
+            driveProps.provider = props
+            return children
+        },
+        SessionFilesPane: (props: unknown) => {
+            driveProps.pane = props
+            return null
+        },
+        sessionFilesPaneOpenAtomFamily: () => paneOpen,
+    }
+})
 vi.mock("@agenta/ui/view-stack", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@agenta/ui/view-stack")>()),
     DrawerViewChrome: () => null,
@@ -54,7 +64,6 @@ const pane = (
         builderSaveToolCallId: save?.toolCallId ?? null,
         builderSaveRevisionId: save?.revisionId ?? null,
         guardRef: guardRef as never,
-        builderSessionId: "chat-1",
         workspaceId: "w",
         projectId: "p",
     })
@@ -77,6 +86,19 @@ describe("AgentPane follows a builder save", () => {
         act(() => view.rerender(pane({toolCallId: "c1", revisionId: "rev-1"})))
         expect(pin).toHaveBeenCalledTimes(1)
         expect(pin).toHaveBeenCalledWith("rev-1")
+    })
+})
+
+describe("AgentPane Drives tab", () => {
+    it("shows the agent's own drives, not the builder chat's session files", async () => {
+        render(pane(null))
+        await act(async () => fireEvent.click(screen.getByRole("tab", {name: /Drives/})))
+        expect(driveProps.provider).toEqual({
+            sessionId: "",
+            artifactId: "agent-a",
+            revisionId: "rev-0",
+        })
+        expect(driveProps.pane).toMatchObject({sessionId: "", scope: "builder-page:agent-a"})
     })
 })
 
