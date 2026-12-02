@@ -127,6 +127,21 @@ describe("testSessionStatus", () => {
     it("still reads running when the session stopped before its update reached the chat", () => {
         expect(testSessionStatus(session("s-1", "call-1"), undefined)).toBe("running")
     })
+
+    it("reads failed for a session whose start answered an error, so it has a card", () => {
+        // The start made the session row, then could not confirm the first turn (for example
+        // the agent's model needs setup): the call is an error, the session never ran.
+        const facts = testSessionFacts([
+            assistant("m1", [{...startCall("call-1", "output-error"), output: undefined}]),
+        ])
+        expect(facts.calls).toEqual([
+            {toolCallId: "call-1", agentRef: "email-summary", failed: true},
+        ])
+        const matched = matchTestSessions(facts, [session("s-1", "call-1")])
+        expect(matched.get("call-1")?.status).toBe("failed")
+        // A child update still wins once one reached the chat.
+        expect(testSessionStatus(session("s-1", "call-1"), "completed", true)).toBe("completed")
+    })
 })
 
 describe("child turns reported in a session tool's result", () => {
