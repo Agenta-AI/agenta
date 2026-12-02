@@ -345,9 +345,9 @@ def _request_input_revision() -> WorkflowRevision:
                         "'multiline' for any long or free-form text field (notes, a "
                         "description, a message body) and 'cron' for a recurring schedule "
                         "(renders a friendly schedule builder; the value is a 5-field cron "
-                        'expression). For a form with SEVERAL questions, set "x-ag-stepper": true on '
-                        "requestedSchema to present one question at a time with a final "
-                        "review step. NEVER request secrets "
+                        "expression). A form with SEVERAL questions shows them all on one "
+                        'screen. Set "x-ag-stepper": true on requestedSchema only to present '
+                        "one question at a time with a final review step. NEVER request secrets "
                         "(passwords, API keys, tokens), and never ask about one through a form "
                         "(its name, env var, or purpose). For a connected account use "
                         "request_connection; for a custom secret use request_secret when a "

@@ -78,10 +78,11 @@ export interface ElicitationForm {
     message: string
     steps: ElicitationStep[]
     /**
-     * `x-ag-stepper` off the schema. Carried, never read: the card always pages one question at a
-     * time, and this is reserved for the future "group up to three short questions" mode.
+     * `x-ag-stepper: true` off the schema: the agent asked for one question at a time. The card
+     * opens a form of several questions in that layout instead of all questions on one screen,
+     * unless the person already picked a layout in this browser.
      */
-    groupHint: boolean
+    prefersStepper: boolean
 }
 
 /** Hint copy for a shape the field itself can't show, so the user still knows what to type. */
@@ -259,7 +260,10 @@ const buildStep = (
  */
 export function buildElicitationSteps(payload: ElicitationRequestPayload): ElicitationForm {
     const {properties} = payload.requestedSchema
-    const required = new Set(payload.requestedSchema.required ?? [])
+    // A required name with no property behind it would reach `buildStep` with no field.
+    const required = new Set(
+        (payload.requestedSchema.required ?? []).filter((name) => Object.hasOwn(properties, name)),
+    )
     const order = payload.requestedSchema["x-ag-order"] ?? Object.keys(properties)
     const isFreeText = (name: string) =>
         normalizeStringFormat(properties[name].format) === "multiline"
@@ -272,7 +276,7 @@ export function buildElicitationSteps(payload: ElicitationRequestPayload): Elici
     return {
         message: payload.message,
         steps: names.map((name) => buildStep(name, properties[name], required.has(name))),
-        groupHint: payload.requestedSchema["x-ag-stepper"] === true,
+        prefersStepper: payload.requestedSchema["x-ag-stepper"] === true,
     }
 }
 
