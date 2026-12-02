@@ -171,12 +171,11 @@ def test_duplicate_slug_answers_409_and_one_row_exists(org):
 @pytest.mark.parametrize(
     "body",
     [
-        custom_provider(slug="bedrock-co", key=KEY, family="bedrock"),
         custom_provider(slug="sagemaker-co", key=KEY, family="sagemaker"),
         provider_key(slug="short-co", key="m5key12"),
         provider_key(slug="padded-co", key="   m5key12   "),
     ],
-    ids=["bedrock", "sagemaker", "short", "padded"],
+    ids=["sagemaker", "short", "padded"],
 )
 def test_refused_kinds_and_values_answer_422(org, body):
     response = org.call("POST", "/secrets/", json=organization_scope(body))
