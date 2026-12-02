@@ -20,10 +20,7 @@ const setup = (members: WorkspaceMember[], accounts: Record<string, string>) => 
 describe("actorNameFamily", () => {
     it("names a member by username, then name, then email", () => {
         const {store} = setup(
-            [
-                {user: {id: "u1", username: "ada"}},
-                {user: {id: "u2", email: "grace@example.com"}},
-            ],
+            [{user: {id: "u1", username: "ada"}}, {user: {id: "u2", email: "grace@example.com"}}],
             {},
         )
         expect(store.get(actorNameFamily("u1"))).toBe("ada")

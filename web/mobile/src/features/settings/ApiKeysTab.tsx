@@ -27,7 +27,12 @@ export const ApiKeysTab = ({workspaceId, projectId}: SettingsTabProps) => {
     const project = useCurrentProject(workspaceId, projectId)
     const {user} = useProfile()
     const [revoking, setRevoking] = useState<ApiKeyRow | null>(null)
-    const [createdKey, setCreatedKey] = useState<string | null>(null)
+    // The project and role of the page where Create key was clicked, kept with the secret.
+    const [createdKey, setCreatedKey] = useState<{
+        secret: string
+        project: string
+        role: string
+    } | null>(null)
     const [error, setError] = useState<string | null>(null)
 
     const keys = useApiKeys({
@@ -35,7 +40,11 @@ export const ApiKeysTab = ({workspaceId, projectId}: SettingsTabProps) => {
         canEdit,
         onCreated: (secret) => {
             setError(null)
-            setCreatedKey(secret)
+            setCreatedKey({
+                secret,
+                project: project?.project_name ?? "",
+                role: project?.user_role ?? "",
+            })
         },
         onWorkspacePending: () => setError(t("settings.apiKeysTab.workspacePending")),
         onError: (verb) =>
@@ -88,12 +97,12 @@ export const ApiKeysTab = ({workspaceId, projectId}: SettingsTabProps) => {
             />
 
             <KeyRevealDialog
-                secret={createdKey}
+                secret={createdKey?.secret ?? null}
                 title={t("settings.apiKeysTab.revealTitle")}
                 facts={[
                     t("settings.apiKeysTab.revealActsAsYou", {
-                        project: project?.project_name ?? "",
-                        role: memberRoleLabel(project?.user_role ?? "", t),
+                        project: createdKey?.project ?? "",
+                        role: memberRoleLabel(createdKey?.role ?? "", t),
                     }),
                     t("settings.apiKeysTab.revealStopsIfYouLeave"),
                 ]}

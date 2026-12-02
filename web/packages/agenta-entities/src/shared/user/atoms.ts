@@ -148,10 +148,10 @@ export const actorNameFamily = atomFamily((actorId: string | null | undefined) =
         if (!actorId) return null
         const user = get(userByIdFamily(actorId))
         if (user) {
-            const candidate = user.username ?? user.name ?? user.email
-            return typeof candidate === "string" && candidate.trim().length > 0
-                ? candidate.trim()
-                : null
+            const named = [user.username, user.name, user.email]
+                .map((value) => (typeof value === "string" ? value.trim() : ""))
+                .find(Boolean)
+            return named || null
         }
         // Until the members have loaded every id is a miss; service accounts wait for a real one.
         if (get(workspaceMembersAtom).length === 0) return null

@@ -20,6 +20,7 @@ import {memberRoleLabel} from "./MemberRoleCell"
 import {RevokeKeyDialog} from "./RevokeKeyDialog"
 import {ServiceAccountRolePicker} from "./ServiceAccountRolePicker"
 import {useOpenServiceAccount} from "./serviceAccountRoute"
+import {SettingsTabSkeleton} from "./states/SettingsTabSkeleton"
 import {useServiceAccountRoles} from "./useServiceAccountRoles"
 
 /** One service account: role, keys and delete. The header (name, back) is the page's. */
@@ -45,7 +46,8 @@ export const ServiceAccountDetailView = ({
     const [rolePending, setRolePending] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [deleting, setDeleting] = useState(false)
-    const [createdKey, setCreatedKey] = useState<string | null>(null)
+    // A new key belongs to the account it was made for; it never shows under another one.
+    const [createdKey, setCreatedKey] = useState<{accountId: string; secret: string} | null>(null)
     const [revoking, setRevoking] = useState<ApiKeyRow | null>(null)
 
     const keys = useServiceAccountKeys({
@@ -53,7 +55,7 @@ export const ServiceAccountDetailView = ({
         canEdit,
         onCreated: (secret) => {
             setError(null)
-            setCreatedKey(secret)
+            setCreatedKey({accountId, secret})
         },
         onError: (verb) =>
             setError(
@@ -87,7 +89,9 @@ export const ServiceAccountDetailView = ({
                 description=""
                 onRetry={accounts.retry}
             />
-        ) : null
+        ) : (
+            <SettingsTabSkeleton />
+        )
     }
 
     return (
@@ -174,7 +178,7 @@ export const ServiceAccountDetailView = ({
             />
 
             <KeyRevealDialog
-                secret={createdKey}
+                secret={createdKey?.accountId === accountId ? createdKey.secret : null}
                 title={t("settings.serviceAccounts.revealTitle", {name: account.name})}
                 facts={[
                     t("settings.serviceAccounts.revealActsAs", {

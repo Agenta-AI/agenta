@@ -13,7 +13,7 @@ export const RolesLoadFailed = ({onRetry}: {onRetry: () => void}) => {
                 <WarningCircle size={14} className="text-destructive" />
                 {t("settings.serviceAccounts.rolesLoadError")}
             </span>
-            <Button variant="outline" size="sm" onClick={onRetry}>
+            <Button type="button" variant="outline" size="sm" onClick={onRetry}>
                 {t("common.tryAgain")}
             </Button>
         </span>

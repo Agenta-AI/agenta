@@ -1,19 +1,51 @@
 import {getServiceAccountsClient} from "@agenta/sdk/resources"
+import {z} from "zod"
+
+import {safeParseWithLogging} from "../shared/utils/zodSchema"
 
 import type {ServiceAccount, ServiceAccountInput, ServiceAccountKey} from "./types"
+
+const optionalText = z.string().nullish()
+
+const serviceAccountSchema = z.object({
+    id: z.string(),
+    name: z.string(),
+    description: optionalText,
+    role: z.string(),
+    key_count: z.number().optional().default(0),
+    created_at: optionalText,
+    updated_at: optionalText,
+    created_by_id: optionalText,
+    updated_by_id: optionalText,
+})
+
+const serviceAccountKeySchema = z.object({
+    id: z.string(),
+    prefix: z.string(),
+    created_at: optionalText,
+    expires_at: optionalText,
+})
 
 /** `project_id` is not on the generated request shapes, but the backend scopes on it. */
 const scope = (projectId: string) => ({queryParams: {project_id: projectId}})
 
-const account = (raw: unknown): ServiceAccount => {
-    const value = raw as ServiceAccount
-    return {...value, key_count: value.key_count ?? 0}
+/** One account from a response; an answer that does not match the contract is an error. */
+const account = (raw: unknown, context: string): ServiceAccount => {
+    const value = safeParseWithLogging(serviceAccountSchema, raw, context)
+    if (!value) throw new Error(`${context} answered an invalid service account`)
+    return value
 }
 
 /** The project's service accounts, newest first. */
 export const queryServiceAccounts = async (projectId: string): Promise<ServiceAccount[]> => {
     const data = await getServiceAccountsClient().queryServiceAccounts(scope(projectId))
-    return (data.service_accounts ?? []).map(account)
+    const accounts = safeParseWithLogging(
+        z.array(serviceAccountSchema),
+        data.service_accounts ?? [],
+        "[queryServiceAccounts]",
+    )
+    if (!accounts) throw new Error("[queryServiceAccounts] answered invalid service accounts")
+    return accounts
 }
 
 export const createServiceAccount = async (
@@ -24,7 +56,7 @@ export const createServiceAccount = async (
         {service_account: input},
         scope(projectId),
     )
-    return account(data.service_account)
+    return account(data.service_account, "[createServiceAccount]")
 }
 
 /** A full replace: a missing description clears it. */
@@ -37,7 +69,7 @@ export const editServiceAccount = async (
         {service_account_id: serviceAccountId, service_account: input},
         scope(projectId),
     )
-    return account(data.service_account)
+    return account(data.service_account, "[editServiceAccount]")
 }
 
 /** Deletes the account and every key of it. */
@@ -59,7 +91,13 @@ export const listServiceAccountKeys = async (
         {service_account_id: serviceAccountId},
         scope(projectId),
     )
-    return (data.api_keys ?? []) as ServiceAccountKey[]
+    const keys = safeParseWithLogging(
+        z.array(serviceAccountKeySchema),
+        data.api_keys ?? [],
+        "[listServiceAccountKeys]",
+    )
+    if (!keys) throw new Error("[listServiceAccountKeys] answered invalid keys")
+    return keys
 }
 
 /** Returns the raw key: the only time its full value is available. */
@@ -71,7 +109,8 @@ export const createServiceAccountKey = async (
         {service_account_id: serviceAccountId},
         scope(projectId),
     )
-    return data.value ?? ""
+    if (!data.value) throw new Error("[createServiceAccountKey] answered no key")
+    return data.value
 }
 
 export const deleteServiceAccountKey = async (
