@@ -51,7 +51,8 @@ async def test_invalidate_principal_cache_is_a_direct_delete(fake_cache):
     await dao.fetch_principal(principal=key)
 
     await invalidate_principal_cache(principal=key)
-    assert fake_cache.scans == [] and len(fake_cache.deletes) == 1
+    # This release's entry, and the previous release's for its pods during the rollout.
+    assert fake_cache.scans == [] and len(fake_cache.deletes) == 2
 
     dao.records = {}
     assert await dao.fetch_principal(principal=key) is None

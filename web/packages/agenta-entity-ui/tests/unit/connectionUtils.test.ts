@@ -755,6 +755,29 @@ describe("connectionUtils: vaultModelGroups (custom_provider connections)", () =
         ).toEqual([])
     })
 
+    it("offers only the Claude entries of a Bedrock connection to an agent", () => {
+        // The list also holds the foundation models classic prompts call; the LLM gateway
+        // serves agents only Claude inference profiles on Bedrock.
+        const groups = vaultModelGroups(
+            [
+                {
+                    name: "my-bedrock",
+                    provider: "bedrock",
+                    models: [
+                        "meta.llama3-70b-instruct-v1:0",
+                        "anthropic.claude-3-haiku-20240307-v1:0",
+                        "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+                    ],
+                },
+            ],
+            CAPABILITIES,
+            "claude",
+        )
+        expect(groups[0]?.options.map((option) => option.value)).toEqual([
+            "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        ])
+    })
+
     it("gates an OpenAI-compatible (custom) connection by BOTH consumable deployment and openai reach", () => {
         // A harness that consumes `custom` AND reaches openai is offered it.
         expect(

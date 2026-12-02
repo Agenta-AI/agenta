@@ -7,6 +7,8 @@ the RBAC entitlement, so role checks apply.
 
 from uuid import uuid4
 
+from oss.tests.pytest.utils.sessions import session_headers
+
 
 RBAC_PLAN = "cloud_v0_business"
 
@@ -179,6 +181,13 @@ class Team:
 
     def headers(self, label: str) -> dict:
         return headers(self.keys[label])
+
+    def session(self, label: str) -> dict:
+        """The member signed in (`Bearer`). Organization writes (role changes, member
+        removal) refuse every API key."""
+        return session_headers(
+            self.admin_api, user_id=self.user_ids[label], email=self.emails[label]
+        )
 
     def delete(self) -> None:
         for email in self.emails.values():

@@ -3,7 +3,7 @@
  *
  * A component for displaying author information with optional user ID resolution.
  * Supports two modes:
- * - **ID mode**: Pass `userId` to resolve display name from workspace members
+ * - **ID mode**: Pass `userId` (any actor id) to resolve a member's or a service account's name
  * - **Name mode**: Pass `name` directly for display without resolution
  *
  * @example
@@ -23,7 +23,7 @@ import {timeAgo} from "@agenta/shared/utils"
 import {BylineText, getAvatarColorStyle, getInitials} from "@agenta/ui/components/presentational"
 import {Avatar, AvatarFallback} from "@agenta/ui/ui"
 
-import {useUserDisplayName, useIsCurrentUser} from "./atoms"
+import {useActorName, useIsCurrentUser} from "./atoms"
 
 // ============================================================================
 // TYPES
@@ -103,7 +103,7 @@ export function UserAuthorLabel({
     at,
     className,
 }: UserAuthorLabelProps) {
-    const resolvedName = useUserDisplayName(userId ?? undefined)
+    const resolvedName = useActorName(userId ?? undefined)
     const isCurrentUser = useIsCurrentUser(userId ?? undefined)
 
     const displayName =

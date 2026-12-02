@@ -1,7 +1,7 @@
 import litellm
 import pytest
+from agenta.sdk.agents.model_catalog import claude_model_catalog
 
-from oss.src.core.tracing.utils import pricing
 from oss.src.core.tracing.utils.pricing import (
     MODEL_ALIASES,
     price_tokens,
@@ -69,9 +69,13 @@ def test_resolve_pricing_model_returns_none_without_a_price(model):
     assert resolve_pricing_model(model) is None
 
 
-def test_every_alias_points_to_a_priced_litellm_key():
-    for target in MODEL_ALIASES.values():
-        assert "input_cost_per_token" in litellm.model_cost[target], target
+@pytest.mark.parametrize(
+    "entry",
+    [entry for entry in claude_model_catalog().models if entry.resolved_id],
+    ids=lambda entry: entry.id,
+)
+def test_every_claude_alias_prices_at_its_resolved_model(entry):
+    assert resolve_pricing_model(entry.id) == entry.resolved_id
 
 
 @pytest.mark.parametrize(
@@ -100,40 +104,70 @@ def test_claude_5_family_uses_the_anthropic_list_price(model, input_rate, output
     assert completion_cost == pytest.approx(output_rate)
 
 
-def test_price_map_additions_are_priced_from_their_listed_rates():
-    for model, (base, prices) in pricing.PRICE_MAP_ADDITIONS.items():
-        assert base in litellm.model_cost, base
-        entry = litellm.model_cost[model]
-        for key, value in prices.items():
-            assert entry[key] == value, (model, key)
+def test_a_model_only_the_catalog_prices_uses_the_catalog_price():
+    # The bundled litellm map lacks gpt-6.2-sol; the catalog prices openai/gpt-6.2-sol at
+    # $2 input, $10 output, $0.10 cache read, $2.50 cache write per million tokens.
+    assert resolve_pricing_model("openai/gpt-6.2-sol") == "gpt-6.2-sol"
 
-    # Cache buckets use the added rates too, not the base model's.
-    prompt_cost, _ = price_tokens(
-        model="claude-opus-5-5",
+    prompt_cost, completion_cost = price_tokens(
+        model="gpt-6.2-sol",
         prompt_tokens=3_000_000,
-        completion_tokens=0,
+        completion_tokens=1_000_000,
         cache_read_tokens=1_000_000,
         cache_write_tokens=1_000_000,
     )
-    assert prompt_cost == pytest.approx(4.0 + 0.2 + 5.0)
+    assert prompt_cost == pytest.approx(2.0 + 0.1 + 2.5)
+    assert completion_cost == pytest.approx(10.0)
 
+
+def test_a_retired_catalog_model_keeps_its_price():
+    # pi-ai 1.7.0 no longer lists Seed 1.6, and the bundled litellm map lacks it. The catalog
+    # keeps it as a retired entry at $0.25 input and $2 output per million tokens, so a saved
+    # agent that still runs it is priced.
+    assert resolve_pricing_model("openrouter/bytedance-seed/seed-1.6") is not None
+
+    prompt_cost, completion_cost = price_tokens(
+        model=resolve_pricing_model("openrouter/bytedance-seed/seed-1.6"),
+        prompt_tokens=1_000_000,
+        completion_tokens=1_000_000,
+    )
+    assert prompt_cost == pytest.approx(0.25)
+    assert completion_cost == pytest.approx(2.0)
+
+
+def test_litellm_keeps_its_own_entries():
+    # The Codex catalog prices gpt-5.6-luna at $1 input; litellm's own $0.20 stays. 100K
+    # tokens stay below litellm's long-prompt tier.
     prompt_cost, _ = price_tokens(
+        model=resolve_pricing_model("gpt-5.6-luna"),
+        prompt_tokens=100_000,
+        completion_tokens=0,
+    )
+    assert prompt_cost == pytest.approx(0.02)
+
+
+def test_catalog_prices_skip_providers_litellm_does_not_know():
+    assert not any(key.startswith("openai-codex/") for key in litellm.model_cost)
+
+
+def test_a_router_model_listed_at_zero_gets_no_price():
+    assert resolve_pricing_model("openrouter/auto") is None
+
+
+def test_anthropic_catalog_prices_bill_one_hour_cache_writes_at_twice_the_input():
+    # claude-sonnet-5-5: $2 input, $0.10 cache read, $2.50 5-minute write, so $4 1-hour write.
+    kwargs = dict(
         model="claude-sonnet-5-5",
         prompt_tokens=3_000_000,
         completion_tokens=0,
         cache_read_tokens=1_000_000,
         cache_write_tokens=1_000_000,
     )
-    assert prompt_cost == pytest.approx(2.0 + 0.1 + 2.5)
 
-    prompt_cost, _ = price_tokens(
-        model="claude-fable-5-2",
-        prompt_tokens=3_000_000,
-        completion_tokens=0,
-        cache_read_tokens=1_000_000,
-        cache_write_tokens=1_000_000,
+    assert price_tokens(**kwargs)[0] == pytest.approx(2.0 + 0.1 + 2.5)
+    assert price_tokens(**kwargs, one_hour_cache_writes=True)[0] == pytest.approx(
+        2.0 + 0.1 + 4.0
     )
-    assert prompt_cost == pytest.approx(8.0 + 0.2 + 10.0)
 
 
 def test_resolve_pricing_model_is_cached():

@@ -27,6 +27,7 @@ import {DrawerProjectSwitcher} from "../nav/DrawerProjectSwitcher"
 import {lastNonSettingsPathAtom} from "../nav/lastNonSettingsPath"
 import {SupportActions} from "../nav/SupportActions"
 
+import {settingsTabQuery} from "./settingsTabQuery"
 import {
     AVAILABLE_SETTINGS_TABS,
     isDrivePagePath,
@@ -61,7 +62,7 @@ const createSettingsNavScope = (workspaceId: string, projectId: string): Sidebar
                 }
                 // The route pattern takes the path params, so they stay out of the query string.
                 void router.replace(
-                    {pathname: router.pathname, query: {...router.query, tab: key}},
+                    {pathname: router.pathname, query: settingsTabQuery(router.query, key)},
                     undefined,
                     {shallow: true},
                 )

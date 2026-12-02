@@ -201,8 +201,25 @@ async def test_refuses_a_non_llm_provider_family(world):
         )
 
 
-@pytest.mark.parametrize("family", ["bedrock", "sagemaker"])
-async def test_refuses_bedrock_and_sagemaker_on_create_and_update(world, family):
+async def test_shares_a_bedrock_connection(world):
+    created = await world["vault"]().create_organization_secret(
+        organization_id=world["organization_id"],
+        create_secret_dto=_dto(
+            kind="custom_provider",
+            family="bedrock",
+            slug="bedrock-co",
+            extras={
+                "aws_region_name": "us-east-1",
+                "aws_bearer_token_bedrock": "bedrock-api-key-test",
+            },
+        ),
+        user_id=uuid4(),
+    )
+    assert created.id is not None
+
+
+@pytest.mark.parametrize("family", ["sagemaker"])
+async def test_refuses_sagemaker_on_create_and_update(world, family):
     vault = world["vault"]()
     with pytest.raises(OrganizationSecretNotServed):
         await vault.create_organization_secret(

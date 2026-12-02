@@ -16,6 +16,7 @@ const LOADERS: Partial<Record<SettingsTabKey, Loader>> = {
     channels: () => import("./ChannelsTab").then((m) => m.ChannelsTab),
     drives: () => import("./DrivesTab").then((m) => m.DrivesTab),
     apiKeys: () => import("./ApiKeysTab").then((m) => m.ApiKeysTab),
+    serviceAccounts: () => import("./ServiceAccountsTab").then((m) => m.ServiceAccountsTab),
     webhooks: () => import("./WebhooksTab").then((m) => m.WebhooksTab),
     analytics: () => import("./AnalyticsTab").then((m) => m.AnalyticsTab),
     billing: () => import("./BillingTab").then((m) => m.BillingTab),

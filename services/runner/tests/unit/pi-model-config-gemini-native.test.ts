@@ -5,7 +5,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { AgentRunRequest } from "../../src/protocol.ts";
-import { buildPiModelConfigPlan, serializePiModelsJson } from "../../src/engines/sandbox_agent/pi-model-config.ts";
+import {
+  buildPiModelConfigPlan,
+  generatedPiModel,
+  serializePiModelsJson,
+} from "../../src/engines/sandbox_agent/pi-model-config.ts";
 import { GATEWAY_PLACEHOLDER_API_KEY } from "../../src/extensions/model-provider-override.ts";
 import { classifyRunError } from "../../src/engines/sandbox_agent/errors.ts";
 import { configFingerprint } from "../../src/engines/sandbox_agent/session-identity.ts";
@@ -39,19 +43,36 @@ describe("the built-in Gemini route in Google's native protocol", () => {
       baseUrl: "https://api.example.test/api/gateways/llms/builtin/agenta/v1beta",
       apiKey: GATEWAY_PLACEHOLDER_API_KEY,
       apiKeyEnv: "OPENAI_API_KEY",
-      models: [{ id: "gemini-3.8-flash" }],
+      models: [expect.objectContaining({ id: "gemini-3.8-flash" })],
       headers: { "X-AG-Credentials": "$AGENTA_GATEWAY_CREDENTIALS_VALUE" },
     });
   });
 
-  it("writes the bare model without a thinking flag, and never the gateway credential", () => {
+  it("writes the runner file's facts without a thinking flag, and never the gateway credential", () => {
     const plan = buildPiModelConfigPlan(builtinGemini("gemini"), {});
     const document = JSON.parse(serializePiModelsJson(plan!));
-    expect(document.providers.agenta).toMatchObject({
-      api: "google-generative-ai",
-      models: [{ id: "gemini-3.8-flash" }],
-    });
+    const { api: _api, reasoning: _reasoning, thinkingLevelMap: _map, ...facts } =
+      generatedPiModel("google", "gemini-3.8-flash")!;
+    expect(document.providers.agenta.api).toBe("google-generative-ai");
+    expect(document.providers.agenta.models).toEqual([facts]);
+    expect(facts.cost).toBeTruthy();
+    expect(facts.contextWindow).toBeGreaterThan(128000);
+    expect(facts.maxTokens).toBeGreaterThan(16384);
     expect(serializePiModelsJson(plan!)).not.toContain("run-token");
+  });
+
+  it("carries the facts on the OpenAI-compatible route without the Google request shape", () => {
+    const plan = buildPiModelConfigPlan(builtinGemini(), {})!;
+    const entry = plan.models[0];
+    const generated = generatedPiModel("google", "gemini-3.8-flash")!;
+    expect(entry.id).toBe("google/gemini-3.8-flash");
+    expect(entry.cost).toEqual(generated.cost);
+    expect(entry.contextWindow).toBe(generated.contextWindow);
+    expect(entry.maxTokens).toBe(generated.maxTokens);
+    expect(entry.input).toEqual(generated.input);
+    for (const key of ["api", "compat", "reasoning", "thinkingLevelMap"]) {
+      expect(entry).not.toHaveProperty(key);
+    }
   });
 
   it("keeps the OpenAI-compatible route when the connection names no protocol", () => {
@@ -128,17 +149,17 @@ describe("Pi's Google client against the native route", () => {
       });
     }) as typeof fetch;
     try {
+      // The entry as Pi builds it from models.json: absent facts take Pi's defaults.
       const model = {
-        id: plan.models[0].id,
-        name: plan.models[0].id,
-        api: plan.api,
-        provider: plan.providerId,
-        baseUrl: plan.baseUrl,
-        reasoning: false,
         input: ["text"],
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
         contextWindow: 128000,
-        maxTokens: 8000,
+        maxTokens: 16384,
+        ...plan.models[0],
+        reasoning: plan.models[0].reasoning ?? false,
+        api: plan.api,
+        provider: plan.providerId,
+        baseUrl: plan.baseUrl,
         headers: { "X-AG-Credentials": "Secret run-token" },
       };
       const stream = streamSimple(

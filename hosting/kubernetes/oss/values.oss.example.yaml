@@ -10,6 +10,10 @@ agenta:
   webUrl: "http://localhost"
   servicesUrl: "http://localhost/services"
   apiUrl: "http://localhost/api"
+  # The runner calls the LLM gateway at the in-cluster API address for a run
+  # on the local sandbox. Unset, the runner gets http://<fullname>-api:8000.
+  # A Daytona sandbox calls apiUrl instead, so a localhost apiUrl works only
+  # with the local sandbox: set a public https address to use Daytona.
   # apiInternalUrl:
 
   # --- Secrets (REPLACE in production!) ---
@@ -187,9 +191,6 @@ agenta:
 #   mcpGateway.hostAllowlist      -> AGENTA_MCP_GATEWAY_HOST_ALLOWLIST
 #   llmGateway.enabled            -> AGENTA_LLM_GATEWAY_ENABLED
 #   gatewayEgress.insecureAllowed -> AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED
-#   gatewayEgress.insecureHttpAllowed
-#                                 -> AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED
-#                                    (services and runner only)
 #   gatewayCredentials.ttlSeconds -> AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS
 #                                    (unset -> the application default, 43200)
 #
@@ -202,11 +203,16 @@ agenta:
 #     - 10.0.0.5
 # llmGateway:
 #   enabled: false
-# gatewayEgress:
-#   insecureAllowed: true
-#   insecureHttpAllowed: true
 # gatewayCredentials:
 #   ttlSeconds: 43200
+
+# A single-team install: let a custom provider such as Ollama, or an MCP server,
+# on a private address or over plain http work. The chart default leaves this
+# unset (false). Set it to false, or remove it, when people you do not trust can
+# create custom providers or MCP connections: true lets them make the API call
+# addresses inside your network.
+gatewayEgress:
+  insecureAllowed: true
 
 # ================================================================== #
 # === identity — OIDC providers ===

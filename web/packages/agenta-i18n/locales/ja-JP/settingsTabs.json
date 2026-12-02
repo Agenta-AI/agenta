@@ -1,7 +1,7 @@
 {
     "accountDescription": "あなたの個人プロフィールです。これらの情報は、所属する組織の他のメンバーに表示されます。",
     "analyticsDescription": "エージェントのコスト、実行頻度、完了の安定性を確認できます。",
-    "apiKeysDescription": "リクエストの認証に使用する API キーを管理します。",
+    "apiKeysDescription": "個人用キーは、このプロジェクトであなたとして動作します。あなたのロールを持ち、あなたの非公開のエージェントとチャットを参照でき、作成したものはあなたのものになります。",
     "apiKeysDocs": "API の詳細",
     "auditLogDescription": "組織全体で行われた変更を確認します。",
     "billingDescription": "プランの使用状況を確認します。",
@@ -27,5 +27,6 @@
     "toolsDocs": "ツールの詳細",
     "webhooksDescription": "署名付きペイロードと配信の再試行を使って、ワークフローのイベントを独自の HTTP エンドポイントに送信します。",
     "workspaceDescription": "メンバー、招待、アクセスを管理します。",
-    "workspaceDocs": "ロールの詳細"
+    "workspaceDocs": "ロールの詳細",
+    "serviceAccountsDescription": "このプロジェクトの CI ジョブとインテグレーション用のアカウントです。作成した人がいなくなっても、そのキーは引き続き動作します。"
 }

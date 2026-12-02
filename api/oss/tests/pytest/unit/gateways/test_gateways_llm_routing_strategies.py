@@ -7,7 +7,10 @@ from oss.src.core.gateways.llms.dtos import (
     LLMProtocol,
     LLMResolvedRoute,
 )
-from oss.src.core.gateways.llms.providers.passthrough.routing import build_url
+from oss.src.core.gateways.llms.providers.passthrough.routing import (
+    DIRECT_BASE_URLS,
+    build_url,
+)
 from oss.src.core.gateways.llms.types import (
     LLMModelIdentifierInvalidError,
     LLMUpstreamError,
@@ -88,11 +91,19 @@ def test_azure_with_no_base_url_raises():
         build_url(route, LLMProtocol.CHAT_COMPLETIONS)
 
 
-def test_bedrock_composes_mantle_host_from_region():
+def test_bedrock_composes_runtime_host_from_region():
     route = _route(deployment_kind=LLMDeploymentKind.BEDROCK, region="eu-central-1")
     assert build_url(route, LLMProtocol.CHAT_COMPLETIONS) == (
-        "https://bedrock-mantle.eu-central-1.api.aws/v1/chat/completions"
+        "https://bedrock-runtime.eu-central-1.amazonaws.com/openai/v1/chat/completions"
     )
+
+
+def test_bedrock_refuses_a_region_that_could_change_the_host():
+    route = _route(
+        deployment_kind=LLMDeploymentKind.BEDROCK, region="x.attacker.example/"
+    )
+    with pytest.raises(LLMUpstreamError):
+        build_url(route, LLMProtocol.MESSAGES)
 
 
 def test_bedrock_with_no_region_or_base_url_raises():
@@ -121,9 +132,8 @@ def test_vertex_with_no_project_raises():
         build_url(route, LLMProtocol.CHAT_COMPLETIONS)
 
 
-def test_bedrock_messages_door_composes_mantle_anthropic_path():
-    """OD19: Bedrock's Messages door moved to bedrock-mantle. No model in the URL — it
-    stays in the body untouched (static_fields.py has no BEDROCK entry any more)."""
+def test_bedrock_messages_door_composes_the_anthropic_path():
+    """No model in the URL: bedrock-runtime's Messages route reads it from the body."""
     route = _route(
         deployment_kind=LLMDeploymentKind.BEDROCK,
         base_url="https://bedrock.example",
@@ -134,20 +144,20 @@ def test_bedrock_messages_door_composes_mantle_anthropic_path():
     )
 
 
-def test_bedrock_messages_door_derives_mantle_host_from_region():
+def test_bedrock_messages_door_derives_runtime_host_from_region():
     route = _route(
         deployment_kind=LLMDeploymentKind.BEDROCK,
         region="eu-central-1",
-        model="anthropic.claude-3-5-sonnet",
+        model="eu.anthropic.claude-haiku-4-5-20251001-v1:0",
     )
     assert build_url(route, LLMProtocol.MESSAGES) == (
-        "https://bedrock-mantle.eu-central-1.api.aws/anthropic/v1/messages"
+        "https://bedrock-runtime.eu-central-1.amazonaws.com/anthropic/v1/messages"
     )
 
 
 def test_bedrock_messages_door_stream_flag_does_not_change_the_url():
-    """Mantle's Anthropic surface streams via the body's own `stream` flag, not a
-    separate operation the way legacy InvokeModel named it."""
+    """Bedrock's Messages route streams on the body's own `stream` flag, not on a
+    separate operation the way InvokeModel names it."""
     route = _route(
         deployment_kind=LLMDeploymentKind.BEDROCK,
         base_url="https://bedrock.example",
@@ -165,26 +175,26 @@ def test_bedrock_messages_door_with_no_region_or_base_url_raises():
 
 
 def test_bedrock_base_url_is_a_host_override_shared_by_every_door():
-    """OD19: base_url on a BEDROCK row is a pure host override; each door appends its own
+    """base_url on a BEDROCK row is a pure host override; each door appends its own
     tail on top of it, and one stored value composes correctly on all three."""
     route = _route(
         deployment_kind=LLMDeploymentKind.BEDROCK, base_url="https://vpce.example"
     )
     assert build_url(route, LLMProtocol.CHAT_COMPLETIONS) == (
-        "https://vpce.example/v1/chat/completions"
+        "https://vpce.example/openai/v1/chat/completions"
     )
-    assert (
-        build_url(route, LLMProtocol.RESPONSES) == "https://vpce.example/v1/responses"
+    assert build_url(route, LLMProtocol.RESPONSES) == (
+        "https://vpce.example/openai/v1/responses"
     )
     assert build_url(route, LLMProtocol.MESSAGES) == (
         "https://vpce.example/anthropic/v1/messages"
     )
 
 
-def test_bedrock_chat_completions_door_is_unaffected_by_the_messages_door():
+def test_bedrock_responses_door_derives_runtime_host_from_region():
     route = _route(deployment_kind=LLMDeploymentKind.BEDROCK, region="eu-central-1")
-    assert build_url(route, LLMProtocol.CHAT_COMPLETIONS) == (
-        "https://bedrock-mantle.eu-central-1.api.aws/v1/chat/completions"
+    assert build_url(route, LLMProtocol.RESPONSES) == (
+        "https://bedrock-runtime.eu-central-1.amazonaws.com/openai/v1/responses"
     )
 
 
@@ -385,3 +395,65 @@ def test_a_traversing_model_is_unaffected_on_the_doors_that_never_route_it():
         build_url(route, LLMProtocol.CHAT_COMPLETIONS)
         == "https://acme.internal/v1/chat/completions"
     )
+
+
+@pytest.mark.parametrize(
+    "provider_key,model,protocol,url",
+    [
+        (
+            "openrouter",
+            "anthropic/claude-haiku-4.5",
+            LLMProtocol.MESSAGES,
+            "https://openrouter.ai/api/v1/messages",
+        ),
+        (
+            "openrouter",
+            "openai/gpt-4o-mini",
+            LLMProtocol.CHAT_COMPLETIONS,
+            "https://openrouter.ai/api/v1/chat/completions",
+        ),
+        (
+            "openrouter",
+            "openai/gpt-4o-mini",
+            LLMProtocol.RESPONSES,
+            "https://openrouter.ai/api/v1/responses",
+        ),
+        (
+            "minimax",
+            "MiniMax-M2.7",
+            LLMProtocol.MESSAGES,
+            "https://api.minimax.io/anthropic/v1/messages",
+        ),
+        (
+            "minimax",
+            "MiniMax-M2.7",
+            LLMProtocol.CHAT_COMPLETIONS,
+            "https://api.minimax.io/v1/chat/completions",
+        ),
+        (
+            "minimax",
+            "MiniMax-M2.7",
+            LLMProtocol.RESPONSES,
+            "https://api.minimax.io/v1/responses",
+        ),
+    ],
+)
+def test_standard_openrouter_and_minimax_reach_each_protocols_endpoint(
+    provider_key, model, protocol, url
+):
+    # A standard route carries the catalogued base URL, as `catalog._route` sets it.
+    route = _route(
+        provider_key=provider_key,
+        model=model,
+        base_url=DIRECT_BASE_URLS[provider_key],
+    )
+    assert build_url(route, protocol) == url
+
+
+def test_direct_minimax_messages_keep_a_row_base_url_on_another_host():
+    route = _route(
+        provider_key="minimax",
+        model="MiniMax-M2.7",
+        base_url="https://proxy.example/v1",
+    )
+    assert build_url(route, LLMProtocol.MESSAGES) == "https://proxy.example/v1/messages"
