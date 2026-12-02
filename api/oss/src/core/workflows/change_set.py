@@ -600,8 +600,7 @@ def _plain_prefix(prefix: Sequence[str], segments: Sequence[Segment]) -> bool:
 
 PARAMETERS_ONLY: ScopePolicy = subtree_scope(["parameters"])
 
-# Contract via read-config.md 11.1: the agent writes its own agent subtree, minus the
-# subtrees that decide what it may run. Widening this later is additive; narrowing is not.
+# The subtrees of an agent that decide what it may run: no agent writes them.
 _PLATFORM_OWNED_AGENT_PATHS = (
     ["parameters", "agent", "harness", "kind"],
     ["parameters", "agent", "harness", "permissions"],
@@ -612,6 +611,8 @@ _PLATFORM_OWNED_AGENT_PATHS = (
     ["parameters", "agent", "home_drive"],
     ["parameters", "agent", "has_session_drive"],
 )
+# Contract via read-config.md 11.1: the agent writes its own agent subtree, minus the
+# subtrees that decide what it may run. Widening this later is additive; narrowing is not.
 AGENT_COMMIT_SCOPE: ScopePolicy = subtree_scope(
     ["parameters", "agent"],
     refused=(*_PLATFORM_OWNED_AGENT_PATHS, ["parameters", "agent", "drives"]),

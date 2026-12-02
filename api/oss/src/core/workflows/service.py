@@ -655,6 +655,26 @@ def new_agent_policy(access: Optional[AccessPolicy], *, is_agent: bool) -> Acces
     return AccessPolicy(visibility=Visibility.PROJECT, owner_user_id=None)
 
 
+def reject_no_place_for_own_drive(agent: dict) -> None:
+    """A new agent's first commit adds its own drive unless it states `home_drive`, so a
+    stated `drives` list must leave one of the `MAX_AGENT_DRIVES` places for it."""
+    drives = agent.get("drives")
+    if (
+        "home_drive" not in agent
+        and isinstance(drives, list)
+        and len(drives) >= MAX_AGENT_DRIVES
+    ):
+        raise InvalidAgentDrivesError(
+            field="drives",
+            value=len(drives),
+            message=(
+                f"An agent uses at most {MAX_AGENT_DRIVES} drives, and its own drive "
+                "takes one of them."
+            ),
+            next_step="Remove a drive from parameters.agent.drives, then commit again.",
+        )
+
+
 class WorkflowsService:
     WORKFLOW_ARTIFACT_CACHE_TTL = 60
     WORKFLOW_ARTIFACT_FLAG_KEYS = frozenset(
@@ -892,18 +912,7 @@ class WorkflowsService:
             )
             is None
         ):
-            drives = agent.get("drives")
-            if isinstance(drives, list) and len(drives) >= MAX_AGENT_DRIVES:
-                # The own drive takes one place, so the stated list must leave it.
-                raise InvalidAgentDrivesError(
-                    field="drives",
-                    value=len(drives),
-                    message=(
-                        f"An agent uses at most {MAX_AGENT_DRIVES} drives, and its own "
-                        "drive takes one of them."
-                    ),
-                    next_step="Remove a drive from parameters.agent.drives, then commit again.",
-                )
+            reject_no_place_for_own_drive(agent)
             own = await self.ensure_agent_drive(
                 project_id=project_id,
                 user_id=user_id,
@@ -912,6 +921,7 @@ class WorkflowsService:
                 first_agent_owner_user_id=first_agent_owner_user_id,
             )
             if own is not None:
+                drives = agent.get("drives")
                 return _with_agent_config(
                     data,
                     {
@@ -6142,6 +6152,9 @@ class SimpleWorkflowsService:
         # the content commit, they would leave the artifact, variant and blank revision
         # behind, and the corrected call would make a second agent.
         revision_data = WorkflowRevisionData(**data)
+        # The first commit adds the agent's own drive; refused here, before the first
+        # write, so a corrected call does not make a second agent.
+        reject_no_place_for_own_drive(_agent_config(data) or {})
         self.workflows_service._reject_non_embeddable_workflow_embeds(revision_data)
         await self.workflows_service._reject_inconsistent_workflow_embeds(
             project_id=project_id, data=revision_data

@@ -85,6 +85,9 @@ class _Mounts:
         return mount
 
     async def query_mounts(self, *, project_id, mount_query=None, windowing=None):
+        # The defaults the DAO reads as "drives of no session, not archived".
+        assert mount_query.session_id is None
+        assert mount_query.include_archived is False
         if project_id != self.project_id:
             return []
         return [

@@ -1135,6 +1135,27 @@ class TestCreateAgent:
         request = create.await_args.kwargs["simple_workflow_create"]
         assert request.data.parameters["agent"]["drives"] == drives
 
+    async def test_a_full_drive_list_creates_nothing(self, service, create):
+        """The first commit adds the agent's own drive, so 8 stated drives leave it no
+        place. Refused before the first write, so a corrected call makes one agent."""
+        result = await _call(
+            handle_create_agent,
+            service,
+            **self._args(
+                operations=[
+                    {
+                        "operation": "set",
+                        "target": ["parameters", "agent", "drives"],
+                        "value": [{"slug": f"notes-{i}"} for i in range(8)],
+                    }
+                ]
+            ),
+        )
+
+        assert result.content.code == "invalid_drive_entry"
+        assert result.content.next_step.startswith("No agent was created.")
+        create.assert_not_awaited()
+
     async def test_a_name_only_gives_the_new_agent_template_and_the_creator(
         self, service, create
     ):
