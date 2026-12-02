@@ -10,7 +10,8 @@ session's durable records into wire messages and appends the approval envelope
 stays minimal: ``{approved: bool, tool_call_id?, message?}``.
 
 Agent ``client_tool`` answers replay the same conversation with their structured output or
-error as the tool result. Other interaction kinds retain ``data.inputs = answer``.
+error as the tool result, and are saved as a ``tool_result`` record so later replays keep
+them. Other interaction kinds retain ``data.inputs = answer``.
 
 The resume also carries the gated turn's own config when the runner stamped one on the row
 (``data.parameters``): sending it inline suppresses reference hydration in the SDK resolver,
@@ -27,8 +28,9 @@ also recorded on the session's turn and stream rows, so this dispatcher falls ba
 before giving up.
 """
 
+from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from oss.src.core.access.dtos import (
     Decision,
@@ -52,9 +54,12 @@ from oss.src.core.sessions.interactions.references import (
     keyed_references as keyed_references,
     resolve_interaction_references,
 )
-from oss.src.core.sessions.records.dtos import SessionRecord
+from oss.src.core.sessions.records.dtos import SessionRecord, SessionRecordEvent
 from oss.src.core.sessions.records.service import RecordsService
-from oss.src.core.sessions.interactions.service import SessionInteractionsService
+from oss.src.core.sessions.interactions.service import (
+    _RECORD_NAMESPACE,
+    SessionInteractionsService,
+)
 from oss.src.core.sessions.streams.service import SessionStreamsService
 from oss.src.core.sessions.turns.service import SessionTurnsService
 from oss.src.core.sharing.admission import APPROVAL_RESUME_BOUNDARY, RunAdmission
@@ -266,6 +271,60 @@ def _is_agent_interaction_answer(interaction: SessionInteraction, answer: Any) -
     )
 
 
+def _client_tool_result(answer: Dict[str, Any]) -> tuple[Any, bool]:
+    """The output and error flag a client-tool answer gives its call."""
+    is_error = answer.get("outcome") == "error"
+    return (answer.get("error") if is_error else answer.get("output", {})), is_error
+
+
+def _answer_record_id(interaction: SessionInteraction) -> UUID:
+    return uuid5(
+        _RECORD_NAMESPACE,
+        f"{interaction.session_id}:{interaction.token}:"
+        f"tool_result:{interaction.turn_id or ''}",
+    )
+
+
+def client_tool_answer_records(
+    project_id: UUID,
+    records: List[SessionRecord],
+    interaction_answers: List[tuple[SessionInteraction, Dict[str, Any]]],
+) -> List[SessionRecordEvent]:
+    """A ``tool_result`` record for each client-tool answer.
+
+    The runner records the result of a tool it ran, but a client tool's result is the
+    person's answer, which reaches the runner only inside the resume conversation. Without
+    this record a later replay of the session shows the call with no result, and the agent
+    asks the same question again. The id is stable, so a redelivered resume upserts the
+    same row.
+    """
+    events: List[SessionRecordEvent] = []
+    for interaction, answer in interaction_answers:
+        if interaction.kind != SessionInteractionKind.client_tool:
+            continue
+        output, is_error = _client_tool_result(answer)
+        events.append(
+            SessionRecordEvent(
+                project_id=project_id,
+                session_id=interaction.session_id,
+                record_id=_answer_record_id(interaction),
+                # Transcript reads order by timestamp, nulls last: without one the answer
+                # would replay after every later turn.
+                timestamp=datetime.now(timezone.utc),
+                record_type="tool_result",
+                record_source="agent",
+                attributes={
+                    "type": "tool_result",
+                    "id": resolve_gated_tool_call_id(records, interaction, answer),
+                    "output": output,
+                    "isError": is_error,
+                },
+                turn_id=interaction.turn_id,
+            )
+        )
+    return events
+
+
 def compose_approval_messages(
     records: List[SessionRecord],
     interaction: SessionInteraction,
@@ -296,6 +355,7 @@ def compose_approval_messages_many(
     denial (#5444). The note is still persisted as a user record either way.
     """
     messages = build_wire_messages(records)
+    record_ids = {record.record_id for record in records}
     notes: List[str] = []
     for interaction, answer in interaction_answers:
         gated_id = resolve_gated_tool_call_id(records, interaction, answer)
@@ -321,13 +381,16 @@ def compose_approval_messages_many(
                 gated_call["input"] = shape["args"]
             messages.append({"role": "assistant", "content": [gated_call]})
 
+        note = answer.get("message")
+        if isinstance(note, str) and note.strip():
+            notes.append(note)
+
         envelope: Dict[str, Any] = {"type": "tool_result", "toolCallId": gated_id}
         if interaction.kind == SessionInteractionKind.client_tool:
-            is_error = answer.get("outcome") == "error"
-            envelope["output"] = (
-                answer.get("error") if is_error else answer.get("output", {})
-            )
-            envelope["isError"] = is_error
+            if _answer_record_id(interaction) in record_ids:
+                # A redelivered resume: the answer's record is saved and already replayed.
+                continue
+            envelope["output"], envelope["isError"] = _client_tool_result(answer)
         else:
             envelope["output"] = {
                 "approved": bool(answer.get("approved")),
@@ -345,10 +408,6 @@ def compose_approval_messages_many(
             tail["content"].append(envelope)
         else:
             messages.append({"role": "assistant", "content": [envelope]})
-
-        note = answer.get("message")
-        if isinstance(note, str) and note.strip():
-            notes.append(note)
 
     messages.extend({"role": "user", "content": note} for note in notes)
 
@@ -557,6 +616,7 @@ class InteractionsDispatcher:
         selector = (
             data.selector.model_dump(mode="json") if data and data.selector else None
         )
+        answer_records: List[SessionRecordEvent] = []
         if all(_is_agent_interaction_answer(item, answer) for item, answer in resolved):
             records: List[SessionRecord] = []
             if self.records_service is not None:
@@ -571,6 +631,7 @@ class InteractionsDispatcher:
                         f"session={interaction.session_id}: {e}"
                     )
             inputs = {"messages": compose_approval_messages_many(records, resolved)}
+            answer_records = client_tool_answer_records(project_id, records, resolved)
         else:
             inputs = await self._compose_inputs(
                 project_id=project_id,
@@ -613,6 +674,18 @@ class InteractionsDispatcher:
             request=invoke_request,
             boundary=APPROVAL_RESUME_BOUNDARY,
         )
+
+        if answer_records and self.records_service is not None:
+            # Saved before the resume runs, so the answers come before the resumed turn's
+            # records. The resume itself already carries them in `inputs`.
+            try:
+                await self.records_service.append_many(events=answer_records)
+            except Exception:
+                log.warning(
+                    "[interactions] could not save the client-tool answers for "
+                    f"session={interaction.session_id}",
+                    exc_info=True,
+                )
 
         if self._dispatch_fn is not None:
             # Detached path: hand off to the runner, return immediately.
