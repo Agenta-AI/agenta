@@ -121,5 +121,16 @@
     "homeSearchAgents_other": "Rechercher parmi les {{count}} agents",
     "homeThisChat": "Ce chat",
     "homeFilesLine": "Fichiers de ce chat",
-    "homeSettingsLine": "Fournisseurs de modèles"
+    "homeSettingsLine": "Fournisseurs de modèles",
+    "swapWithChat": "Échanger avec le chat",
+    "openAgentInNewTab": "Ouvrir {{agent}} dans un nouvel onglet",
+    "nextSteps": "Étapes suivantes",
+    "testIt": "Le tester",
+    "testItLine": "Ouvre une nouvelle session de {{agent}} à côté de ce chat",
+    "openAgent": "Ouvrir l'agent",
+    "openAgentLine": "Échanger avec le chat, ou l'ouvrir dans un nouvel onglet",
+    "openInNewTab": "Ouvrir dans un nouvel onglet",
+    "stepConnectChannel": "Connecter un canal",
+    "stepShareAccess": "Partager l'accès",
+    "stepConnectApp": "Connecter une app"
 }

@@ -33,5 +33,7 @@
     "optimizeRequest": "Optimize {{agent}}. Write 3 test requests from its recent sessions, run them, then try a cheaper or faster model and show me the cost and the answers side by side.",
     "explain": "Explain how it works",
     "explainLine": "I summarize its instructions, tools and automations",
-    "explainRequest": "Explain what {{agent}} does, which tools and automations it uses, and where it can go wrong."
+    "explainRequest": "Explain what {{agent}} does, which tools and automations it uses, and where it can go wrong.",
+    "swapWithChat": "Swap with the chat",
+    "openBuilderInNewTab": "Open the builder in a new tab"
 }

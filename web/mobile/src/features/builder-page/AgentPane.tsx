@@ -35,6 +35,7 @@ import {ConfigPane} from "../chat/ConfigPane"
 import {useTriggerTestRun} from "../chat/useTriggerTestRun"
 
 import {followAction} from "./followBuilder"
+import type {PaneTabRequest} from "./nextSteps"
 import {PaneNewSessionButton} from "./PaneNewSessionButton"
 import {PaneSessionList} from "./PaneSessionList"
 import type {PaneSessionRequest} from "./paneSessionRequest"
@@ -63,6 +64,8 @@ export const AgentPane = ({
     following = true,
     sessionRequest = null,
     onSessionRequestDone,
+    tabRequest = null,
+    onTabRequestDone,
 }: {
     agentId: string
     /** The tool call of the builder's latest save of this agent in this visit; the pane follows it. */
@@ -85,6 +88,9 @@ export const AgentPane = ({
     sessionRequest?: PaneSessionRequest | null
     /** The request was handled (shown, or marked with a dot). */
     onSessionRequestDone?: () => void
+    /** A pane tab of this agent to show (a next steps row). */
+    tabRequest?: PaneTabRequest | null
+    onTabRequestDone?: () => void
 }) => {
     const t = useT(builderPageCatalog, agentLayoutPanelCatalog)
     const tControls = useT(schemaControlsCatalog)
@@ -187,6 +193,14 @@ export const AgentPane = ({
         // Only a new request is handled; the pane on screen is read at that moment.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [sessionRequest])
+
+    useEffect(() => {
+        if (!tabRequest || tabRequest.agentId !== agentId) return
+        onTabRequestDone?.()
+        void openTab(tabRequest.tab)
+        // Only a new request is handled.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tabRequest])
 
     const markLabel = t("builder.page.changedByBuilder")
     const sectionMarks = useMemo<SectionMarks | null>(

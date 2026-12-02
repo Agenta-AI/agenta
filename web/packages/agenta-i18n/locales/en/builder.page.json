@@ -120,5 +120,16 @@
     "homeSearchAgents_other": "Search all {{count}} agents",
     "homeThisChat": "This chat",
     "homeFilesLine": "Files of this chat",
-    "homeSettingsLine": "Model providers"
+    "homeSettingsLine": "Model providers",
+    "swapWithChat": "Swap with the chat",
+    "openAgentInNewTab": "Open {{agent}} in a new tab",
+    "nextSteps": "Next steps",
+    "testIt": "Test it",
+    "testItLine": "Opens a new session of {{agent}} beside this chat",
+    "openAgent": "Open agent",
+    "openAgentLine": "Swap with the chat, or open it in a new tab",
+    "openInNewTab": "Open in a new tab",
+    "stepConnectChannel": "Connect a channel",
+    "stepShareAccess": "Share access",
+    "stepConnectApp": "Connect an app"
 }

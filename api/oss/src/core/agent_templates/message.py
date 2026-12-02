@@ -63,11 +63,19 @@ def compose_first_message(
     package: ParsedTemplatePackage,
     bindings: TemplateBindingPlan,
     choices: list[TemplateConnectionChoice],
+    created_agent_name: str | None = None,
 ) -> str:
+    """`created_agent_name` is set when the message goes to the builder about an agent
+    the load already created, not to the new agent itself."""
     sections: list[str] = []
     initial = initial_message.strip()
     if initial:
         sections.append(initial)
+    if created_agent_name:
+        sections.append(
+            f'Agenta created the agent "{created_agent_name}" from this template. '
+            "Finish its setup with me; do not create another agent."
+        )
     if package.agent.setup and package.agent.setup.strip():
         sections.append(
             "Template-supplied setup guidance:\n" + package.agent.setup.strip()

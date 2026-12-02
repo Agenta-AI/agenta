@@ -4,13 +4,14 @@ from uuid import UUID
 from agenta.sdk.agents import ContentBlock, Message
 
 from oss.src.core.access.dtos import RunEnvelope
-from oss.src.core.sharing.dtos import AccessPolicy
+from oss.src.core.sharing.dtos import AccessPolicy, AgentReadScope
 from oss.src.core.agent_templates.bindings import TemplateBindingResolver
 from oss.src.core.agent_templates.compiler import TemplateCompiler
 from oss.src.core.agent_templates.dtos import (
     GitHubTemplateSource,
     InternalTemplateSource,
     SessionFileTemplateSource,
+    TemplateFirstMessage,
     TemplateLoadCommand,
     TemplateLoadResult,
     TemplateSourcePin,
@@ -85,6 +86,7 @@ def template_request_fingerprint(command: TemplateLoadCommand) -> str:
             ),
             "initial_message": command.initial_message.strip(),
             "connection_choices": choices,
+            **({"create_only": True} if command.create_only else {}),
             **(
                 {
                     "staging_session_id": command.staging_session_id,
@@ -301,9 +303,11 @@ class AgentTemplateLoader:
         command: TemplateLoadCommand,
         access: Optional[AccessPolicy] = None,
         first_agent_owner_user_id: Optional[UUID] = None,
+        read_scope: Optional[AgentReadScope] = None,
     ) -> PreparedTemplateLoad:
         """`access` and `first_agent_owner_user_id` come from the route's ownership
-        rule and are passed to the agent's create."""
+        rule and are passed to the agent's create. With `read_scope`, a retry that finds
+        an agent the caller can no longer see is refused before any write."""
         request_key = self._request_key(command)
         self._require_mutable_source_pin(command)
         fingerprint = template_request_fingerprint(command)
@@ -343,6 +347,7 @@ class AgentTemplateLoader:
             package=package,
             bindings=bindings,
             choices=command.connection_choices,
+            created_agent_name=package.agent.name if command.create_only else None,
         )
 
         planned_skills = [
@@ -386,6 +391,7 @@ class AgentTemplateLoader:
                 trusted_meta=origin_meta,
                 access=access,
                 first_agent_owner_user_id=first_agent_owner_user_id,
+                read_scope=read_scope,
             )
         except EntityCreationIdempotencyConflict as exc:
             raise TemplateCreateConflict() from exc
@@ -451,6 +457,7 @@ class AgentTemplateLoader:
         access: Optional[AccessPolicy] = None,
         first_agent_owner_user_id: Optional[UUID] = None,
         session_access: Optional[AccessPolicy] = None,
+        read_scope: Optional[AgentReadScope] = None,
     ) -> TemplateLoadResult:
         """Create every declared resource before handing off the first turn.
 
@@ -461,15 +468,25 @@ class AgentTemplateLoader:
 
         request_key = self._request_key(command)
         self._require_mutable_source_pin(command)
-        completed = await self._completed_replay(
-            project_id=project_id,
-            command=command,
-            request_key=request_key,
-            request_fingerprint=template_request_fingerprint(command),
-            envelope=envelope,
-        )
-        if completed is not None:
-            return completed
+        if command.create_only and command.attachment_ids:
+            raise TemplatePackageInvalid(
+                "attachments_need_session",
+                "Attachments need a session; a create-only load starts none.",
+            )
+        # A create-only load has no session start to replay from. Its retry goes
+        # through `prepare`: the agent replays by the same request key (refused when
+        # `read_scope` hides it), and the source is read again to compose a fresh first
+        # message. So the retry fails if that source is gone (an expired upload).
+        if not command.create_only:
+            completed = await self._completed_replay(
+                project_id=project_id,
+                command=command,
+                request_key=request_key,
+                request_fingerprint=template_request_fingerprint(command),
+                envelope=envelope,
+            )
+            if completed is not None:
+                return completed
 
         attachment_contents = []
         if command.attachment_ids:
@@ -499,6 +516,7 @@ class AgentTemplateLoader:
             command=command,
             access=access,
             first_agent_owner_user_id=first_agent_owner_user_id,
+            read_scope=read_scope,
         )
         # The workflow is new in this load, so a drive created with it was created by
         # this load's first commit. A template that names an existing home or null
@@ -521,6 +539,19 @@ class AgentTemplateLoader:
             )
         else:
             skipped_files = [item.path for item in prepared.workspace.files]
+        if command.create_only:
+            return TemplateLoadResult(
+                workflow_id=prepared.workflow_id,
+                workflow_slug=prepared.workflow_slug,
+                variant_id=prepared.variant_id,
+                revision_id=prepared.revision_id,
+                replayed=prepared.replayed,
+                skipped_files=skipped_files,
+                first_message=TemplateFirstMessage(
+                    content=prepared.first_message,
+                    display_content=command.initial_message,
+                ),
+            )
         start_key = self._start_key(
             request_key=request_key,
             digest=prepared.resolved_source.digest,
