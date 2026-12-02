@@ -359,6 +359,9 @@ async def test_a_rerun_finds_the_account_by_its_derived_id(fixture_project):
     assert after[keys["owner"]["id"]].service_account_id == account_id
     assert after[window_key].service_account_id == account_id
     assert (after[window_key].name, after[window_key].role) == ("CI bot", "viewer")
+    # The report shows the reused account as it is stored.
+    [account] = [a for a in report.accounts if a.id == account_id]
+    assert (account.exists, account.name, account.role) == (True, "CI bot", "viewer")
     assert accounts == 3
 
 

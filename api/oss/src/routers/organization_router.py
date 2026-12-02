@@ -355,7 +355,6 @@ async def _is_org_owner(organization_id: str, user_id: str) -> bool:
 async def _check_org_owner(
     organization_id: str,
     user_id: str,
-    permission: Permission,
 ) -> bool:
     """The organization owner, signed in: organization writes refuse every API key
     and run credential (`check_organization_write`)."""
@@ -438,9 +437,7 @@ async def update_organization(
             status_code=400,
         )
 
-    if not await _check_org_owner(
-        organization_id, request.state.user_id, Permission.EDIT_ORGANIZATION
-    ):
+    if not await _check_org_owner(organization_id, request.state.user_id):
         return JSONResponse(
             {"detail": "You do not have permission to perform this action"},
             status_code=403,
@@ -494,10 +491,8 @@ async def transfer_organization_ownership(
     new_owner_id: str,
 ):
     """Transfer organization ownership to another member."""
-    if not await _check_org_owner(
-        organization_id, request.state.user_id, Permission.EDIT_ORGANIZATION
-    ):
-        # The owner whose key is of another project gets the same refusal as the
+    if not await _check_org_owner(organization_id, request.state.user_id):
+        # The owner with a key or a run credential gets the same refusal as the
         # other organization writes.
         detail = (
             "You do not have permission to perform this action"
@@ -547,9 +542,7 @@ async def delete_organization(
     organization_id: str,
 ):
     """Delete an organization (owner only)."""
-    if not await _check_org_owner(
-        organization_id, request.state.user_id, Permission.DELETE_ORGANIZATION
-    ):
+    if not await _check_org_owner(organization_id, request.state.user_id):
         return JSONResponse(
             {"detail": "You do not have permission to perform this action"},
             status_code=403,

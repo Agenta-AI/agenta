@@ -104,12 +104,20 @@ Creating, listing and deleting one's own personal keys SHALL need `EDIT_API_KEYS
 - **THEN** the request SHALL be refused with 403
 
 ### Requirement: Only new code makes personal keys
-A key SHALL be personal only when this release's code marked it personal at creation. Any other key with no service account (a legacy key) SHALL act as its creator, as before: principal `(api_key, K)`, no private reads, no ownership. A rerun of the conversion SHALL move legacy keys to their (project, creator) service account and leave personal keys unchanged.
+A key SHALL be personal only when this release's code marked it personal at creation. Any other key with no service account (a legacy key) SHALL act as its creator, as before: principal `(api_key, K)`, no private reads, no ownership. A rerun of the conversion SHALL leave personal keys unchanged.
 
 #### Scenario: Key made by an old pod during the deploy
 - **WHEN** an old pod creates a key after the conversion ran, and the key is used on a new pod
 - **THEN** the request SHALL act as the key's creator with no private reads, and the agent it creates SHALL have no owner
 
-#### Scenario: Conversion run again
-- **WHEN** the conversion runs again after a legacy key was created
-- **THEN** the key SHALL move to the existing service account of its (project, creator), and no second account SHALL be created
+#### Scenario: Conversion run again, account exists
+- **WHEN** the conversion runs again after a legacy key was created, and its (project, creator) already has a service account
+- **THEN** the key SHALL move to that account, and no second account SHALL be created
+
+#### Scenario: Conversion run again, no account yet
+- **WHEN** the conversion runs again and the legacy key is the first key of its (project, creator)
+- **THEN** a service account SHALL be created for the pair and the key SHALL move to it
+
+#### Scenario: Conversion run again, account deleted or creator without access
+- **WHEN** the conversion runs again and an admin deleted the pair's account, or the creator has no role in the project
+- **THEN** the key SHALL be deleted and listed in the report

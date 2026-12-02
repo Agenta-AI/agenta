@@ -96,7 +96,8 @@ async def check_action_access(
 async def check_organization_write() -> bool:
     """An organization-level write (invites and resends, member roles and removal,
     organization settings, transfer and delete, domains and SSO, billing). CONTRACT
-    section 6: only a browser-session human with no run envelope. Every other
+    section 6: only a browser session of a human (a browser session never carries a
+    run envelope). Every other
     credential is refused: every API key (personal, service, legacy), and every run
     credential, also one exchanged from a key. The route still runs its own owner or
     admin check."""
@@ -106,6 +107,5 @@ async def check_organization_write() -> bool:
         raise RequestAccessMissing()
     return (
         access.credential_kind == RequestCredentialKind.BEARER_SESSION
-        and access.envelope is None
         and is_person_principal(access.principal)
     )

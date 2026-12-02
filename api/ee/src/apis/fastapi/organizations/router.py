@@ -71,7 +71,7 @@ async def verify_user_org_admin(user_id: str, organization_id: str) -> None:
         )
 
 
-async def verify_org_write(request: Request, organization_id: str) -> None:
+async def verify_org_write() -> None:
     """Domain and SSO writes are organization-level: only a person signed in
     (`check_organization_write`)."""
     if not await check_organization_write():
@@ -137,7 +137,7 @@ async def create_domain(
     user_id = request.state.user_id
 
     await verify_user_org_admin(user_id, organization_id)
-    await verify_org_write(request, organization_id)
+    await verify_org_write()
 
     check, _, _ = await check_entitlements(
         key=Flag.DOMAINS,
@@ -182,7 +182,7 @@ async def verify_domain(
     user_id = request.state.user_id
 
     await verify_user_org_admin(user_id, organization_id)
-    await verify_org_write(request, organization_id)
+    await verify_org_write()
 
     check, _, _ = await check_entitlements(
         key=Flag.DOMAINS,
@@ -241,7 +241,7 @@ async def refresh_domain_token(
     user_id = request.state.user_id
 
     await verify_user_org_admin(user_id, organization_id)
-    await verify_org_write(request, organization_id)
+    await verify_org_write()
 
     check, _, _ = await check_entitlements(
         key=Flag.DOMAINS,
@@ -274,7 +274,7 @@ async def reset_domain(
     user_id = request.state.user_id
 
     await verify_user_org_admin(user_id, organization_id)
-    await verify_org_write(request, organization_id)
+    await verify_org_write()
 
     check, _, _ = await check_entitlements(
         key=Flag.DOMAINS,
@@ -302,7 +302,7 @@ async def delete_domain(
     user_id = request.state.user_id
 
     await verify_user_org_admin(user_id, organization_id)
-    await verify_org_write(request, organization_id)
+    await verify_org_write()
 
     check, _, _ = await check_entitlements(
         key=Flag.DOMAINS,
@@ -340,7 +340,7 @@ async def create_provider(
     user_id = request.state.user_id
 
     await verify_user_org_admin(user_id, organization_id)
-    await verify_org_write(request, organization_id)
+    await verify_org_write()
 
     check, _, _ = await check_entitlements(
         key=Flag.SSO,
@@ -380,7 +380,7 @@ async def update_provider(
     user_id = request.state.user_id
 
     await verify_user_org_admin(user_id, organization_id)
-    await verify_org_write(request, organization_id)
+    await verify_org_write()
 
     check, _, _ = await check_entitlements(
         key=Flag.SSO,
@@ -450,7 +450,7 @@ async def test_provider(
     user_id = request.state.user_id
 
     await verify_user_org_admin(user_id, organization_id)
-    await verify_org_write(request, organization_id)
+    await verify_org_write()
 
     check, _, _ = await check_entitlements(
         key=Flag.SSO,
@@ -478,7 +478,7 @@ async def delete_provider(
     user_id = request.state.user_id
 
     await verify_user_org_admin(user_id, organization_id)
-    await verify_org_write(request, organization_id)
+    await verify_org_write()
 
     check, _, _ = await check_entitlements(
         key=Flag.SSO,

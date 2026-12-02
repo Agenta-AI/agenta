@@ -96,7 +96,7 @@ ORDER BY k.project_id, k.created_by_id, k.id
 """
 
 _EXISTING_ACCOUNTS_SQL = """
-SELECT id, deleted_at IS NULL AS live
+SELECT id, name, role, deleted_at IS NULL AS live
 FROM service_accounts
 WHERE id = ANY(CAST(:ids AS uuid[]))
 """
@@ -208,7 +208,7 @@ def plan(connection) -> List[ProjectReport]:
         if row["created_by_id"] is not None
     }
     existing = {
-        row["id"]: row["live"]
+        row["id"]: row
         for row in connection.execute(
             text(_EXISTING_ACCOUNTS_SQL),
             {"ids": [str(account_id) for account_id in set(derived.values())]},
@@ -228,7 +228,8 @@ def plan(connection) -> List[ProjectReport]:
             else None
         )
         # An account an admin deleted is not brought back: its pair's keys go.
-        if role is None or existing.get(derived.get(pair)) is False:
+        stored = existing.get(derived.get(pair))
+        if role is None or (stored is not None and not stored["live"]):
             report.deleted_keys.append(
                 DeletedKey(
                     key_id=row["key_id"],
@@ -240,13 +241,16 @@ def plan(connection) -> List[ProjectReport]:
             continue
         account = accounts.get(pair)
         if account is None:
+            # A reused account keeps (and the report shows) its stored name and role.
             account = Account(
                 id=derived[pair],
                 project_id=row["project_id"],
                 created_by_id=row["created_by_id"],
-                name=ACCOUNT_NAME_PREFIX + row["creator_email"],
-                role=role,
-                exists=derived[pair] in existing,
+                name=stored["name"]
+                if stored
+                else ACCOUNT_NAME_PREFIX + row["creator_email"],
+                role=stored["role"] if stored else role,
+                exists=stored is not None,
             )
             accounts[pair] = account
             report.accounts.append(account)

@@ -149,10 +149,14 @@ class ServiceAccountsDAO(ServiceAccountsDAOInterface):
     ) -> Optional[ServiceAccount]:
         async with self.engine.session() as session:
             dbe = (
-                await session.execute(self._live(project_id, service_account_id))
+                await session.execute(
+                    self._live(project_id, service_account_id).with_for_update()
+                )
             ).scalar_one_or_none()
             if dbe is None:
                 return None
+            # The row lock above: a concurrent edit waits, so every field of this PUT
+            # is written, also a role equal to the one this transaction read.
             dbe.name = service_account_edit.name
             dbe.description = service_account_edit.description
             dbe.role = service_account_edit.role

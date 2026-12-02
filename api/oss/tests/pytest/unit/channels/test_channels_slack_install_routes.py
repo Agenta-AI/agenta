@@ -34,6 +34,10 @@ def _make_request(project_id=None, user_id=None, method="GET") -> Request:
         request.state.project_id = str(project_id)
     if user_id is not None:
         request.state.user_id = str(user_id)
+    from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
+
+    # The caller is a person unless a test says otherwise.
+    request.state.principal = PrincipalRef(kind=PrincipalKind.HUMAN, id=uuid4())
     return request
 
 

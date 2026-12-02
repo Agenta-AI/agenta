@@ -52,7 +52,7 @@ Only a person holding `VIEW_SERVICE_ACCOUNTS` in the project SHALL list or read 
 - **THEN** the request SHALL be refused with 403
 
 ### Requirement: Service account roles
-A service account's role SHALL be one of the roles the plan offers for a member invite. It SHALL NOT be `owner`. A role change SHALL apply at the account's next request.
+A service account's role SHALL be one of the roles the plan offers for a member invite when it is created or changed. It SHALL NOT be `owner`. A converted account keeps its creator's project role (see "Role of a converted service account") even when the plan does not offer it for an invite. A role change SHALL apply at the account's next request.
 
 #### Scenario: Owner role refused
 - **WHEN** an admin creates a service account with role `owner`
@@ -96,7 +96,7 @@ A converted service account SHALL get its creator's project role at migration ti
 - **THEN** the key's service account SHALL have the role `editor`
 
 ### Requirement: Only a person sets up channels
-Creating or activating a channel connection, binding or grant SHALL need a person: a browser session, a personal key or a run a person started. A service account and a legacy key SHALL be refused, with any credential, with 403 and the message "A service account cannot set up channels.".
+Creating or activating a channel connection, binding or grant SHALL need a person: a browser session, a personal key or a run a person started. A service account and a legacy key SHALL be refused, with any credential, with 403 and the message "A service account cannot set up channels.". A channel turn's installation keeps the rules it had before this change.
 
 #### Scenario: Service key creates a binding
 - **WHEN** a service key calls `POST /channels/agents/`

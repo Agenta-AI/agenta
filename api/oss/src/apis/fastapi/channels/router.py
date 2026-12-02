@@ -553,13 +553,13 @@ class ChannelsRouter:
         role, so a service account or a legacy key may not set one up, with any
         credential (also a run credential exchanged from the key). A person's key and
         a run a person started keep working; a channel turn's installation keeps
-        today's rule (the routes refuse what it may not see)."""
+        today's rule (the routes refuse what it may not see). A request with no
+        principal is refused."""
 
         await self._check(request, Permission.EDIT_CHANNELS)
         principal = getattr(request.state, "principal", None)
-        if (
-            principal is not None
-            and principal.kind != PrincipalKind.INSTALLATION
+        if principal is None or (
+            principal.kind != PrincipalKind.INSTALLATION
             and not is_person_principal(principal)
         ):
             raise HTTPException(status_code=403, detail=_NOT_A_PERSON_MESSAGE)

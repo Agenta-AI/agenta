@@ -6,6 +6,11 @@ standing in for the real implementation; that fake is the one collaborator
 this module asserts an interface against.
 """
 
+from uuid import UUID as _PrincipalId
+
+from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
+
+
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
@@ -70,6 +75,10 @@ def _make_request(project_id, user_id, method="POST") -> Request:
     request = Request(scope)
     request.state.project_id = str(project_id)
     request.state.user_id = str(user_id)
+    # The caller is a person (channel setup refuses a request with no person).
+    request.state.principal = PrincipalRef(
+        kind=PrincipalKind.HUMAN, id=_PrincipalId(str(request.state.user_id))
+    )
     return request
 
 
