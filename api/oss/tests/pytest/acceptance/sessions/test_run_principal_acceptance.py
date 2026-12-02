@@ -525,8 +525,10 @@ class TestWorkspaceRoutesWithKeys:
             headers=run,
         )
         assert refused.status_code == 403, refused.text
-        # A person passes the rule; the route may still refuse on its own validation
-        # or entitlement, never with the permission refusal the run credential got.
+        # A person passes the rule. The route creates the domain (201) or refuses on
+        # its own validation or entitlement (400, 403, 409, 422), never with the
+        # permission refusal the run credential got.
+        permission_refusal = refused.json()["detail"]
         for headers in (default, _owner_session(admin_api, team)):
             allowed = admin_api(
                 "POST",
@@ -534,4 +536,6 @@ class TestWorkspaceRoutesWithKeys:
                 json={"domain": f"m2-{uuid4().hex[:8]}.example.com"},
                 headers=headers,
             )
-            assert allowed.text != refused.text, allowed.text
+            assert allowed.status_code in (201, 400, 403, 409, 422), allowed.text
+            if allowed.status_code == 403:
+                assert allowed.json().get("detail") != permission_refusal, allowed.text
