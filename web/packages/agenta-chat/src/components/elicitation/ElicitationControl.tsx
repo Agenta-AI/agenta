@@ -127,6 +127,9 @@ export interface ElicitationControlProps {
     /** Enter in a single-line field: commit this answer and move on. */
     /** Focus the field when the step shows. Off where several questions share one screen. */
     autoFocus?: boolean
+    /** Print the "⌘/Ctrl+Enter to continue" hint in the textarea. Off on one screen, where the
+     * Accept button's tooltip names the shortcut. */
+    shortcutHint?: boolean
 }
 
 const inputCls =
@@ -144,6 +147,7 @@ export const ElicitationControl = ({
     onCursor,
     onSubmit,
     autoFocus = true,
+    shortcutHint = true,
 }: ElicitationControlProps) => {
     const t = useT(chatElicitationCatalog)
     const rows = useMemo(() => optionRowsFor(step), [step])
@@ -426,7 +430,9 @@ export const ElicitationControl = ({
                 value={String(value ?? "")}
                 // Enter is the newline here, as it is in any textarea. The key worth teaching is
                 // the one that leaves the step.
-                placeholder={touch ? undefined : t("chat.elicitation.continueShortcut")}
+                placeholder={
+                    touch || !shortcutHint ? undefined : t("chat.elicitation.continueShortcut")
+                }
                 // Capped: past this the card scrolls the textarea rather than growing the dock.
                 autoSize={{minRows: 3, maxRows: 8}}
                 onChange={(event) => onChange(event.target.value)}

@@ -854,6 +854,7 @@ const QuestionList = ({
                                 touch={touch}
                                 disabled={disabled}
                                 autoFocus={false}
+                                shortcutHint={false}
                                 onChange={(value) => onChange(step.name, value)}
                                 onPick={noop}
                                 onCursor={noop}
