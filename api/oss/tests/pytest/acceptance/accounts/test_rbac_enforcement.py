@@ -16,6 +16,8 @@ plan. The invite names `member`, which every plan offers.
 
 from uuid import uuid4
 
+from oss.tests.pytest.utils.sessions import session_headers
+
 
 # EE: a plan with the RBAC entitlement, pinned like test_rbac_enforcement_ee.py does.
 _OWNER_PLAN = "cloud_v0_business"
@@ -153,7 +155,9 @@ class TestRbacEnforcementOss:
                 "POST",
                 f"/organizations/{organization_id}/workspaces/{workspace_id}/invite",
                 params={"project_id": project_id},
-                headers=owner_headers,
+                headers=session_headers(
+                    admin_api, user_id=owner["user"]["id"], email=owner_email
+                ),
                 json=[{"email": target_email, "roles": ["member"]}],
             )
             assert invite_resp.status_code == 200, invite_resp.text
@@ -167,7 +171,8 @@ class TestRbacEnforcementOss:
             )
             assert viewer_remove.status_code == 403, viewer_remove.text
 
-            # Owner removes the member — ALLOWED.
+            # Owner removes the member with a personal key — ALLOWED (a personal
+            # key acts as its user).
             owner_remove = admin_api(
                 "DELETE",
                 f"/workspaces/{workspace_id}/users",

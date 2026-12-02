@@ -25,7 +25,7 @@ In one transaction, with the source artifact locked, the move SHALL insert the t
 - **THEN** all 12 SHALL be in the target, none SHALL remain in the source, and no foreign-key error SHALL occur.
 
 ### Requirement: Schedules on a move
-Every schedule on the agent SHALL stay in the source, paused, with its deliveries. For each schedule whose principal is a human member of the target and has no source, the move SHALL create a new paused schedule in the target with the same principal, input and cadence. Subscriptions SHALL stay in the source and pause.
+Every schedule on the agent SHALL stay in the source, paused, with its deliveries. For each schedule whose principal is a human member of the target, the move SHALL create a new paused schedule in the target with the same principal, input and cadence. Subscriptions SHALL stay in the source and pause.
 
 #### Scenario: Member schedule
 - **WHEN** Alice, a Sales member, has a schedule with 30 deliveries on the agent

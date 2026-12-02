@@ -101,6 +101,11 @@ _DROPPED_FROM_LITELLM = {
 }
 
 
+# Ids their provider no longer serves (Groq's model list, checked 2026-12-01), which neither
+# litellm nor the agent catalog lists any more. Remove an id once the list drops it.
+_RETIRED_BY_PROVIDER = {"groq/qwen/qwen3.6-27b"}
+
+
 @pytest.mark.skipif(not LITELLM_AVAILABLE, reason="litellm not installed")
 @pytest.mark.parametrize("model,provider", list(_all_models()))
 def test_model_exists_in_litellm(model: str, provider: str) -> None:
@@ -121,6 +126,8 @@ def test_model_exists_in_litellm(model: str, provider: str) -> None:
         )
     if not found and model in _DROPPED_FROM_LITELLM:
         pytest.xfail(f"'{model}' was dropped from litellm's price maps")
+    if not found and model in _RETIRED_BY_PROVIDER:
+        pytest.xfail(f"'{model}' is no longer served by its provider")
     if not found and (
         model in _AGENT_CATALOG_IDS or f"{provider}/{model}" in _AGENT_CATALOG_IDS
     ):
