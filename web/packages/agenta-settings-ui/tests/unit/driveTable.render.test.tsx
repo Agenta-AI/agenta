@@ -28,7 +28,9 @@ vi.mock("@agenta/entities/workflow", () => ({
 }))
 
 vi.mock("@agenta/entity-ui/agent", () => ({
-    AgentChip: ({workflowId}: {workflowId: string}) => <span data-testid="agent">{workflowId}</span>,
+    AgentChip: ({workflowId}: {workflowId: string}) => (
+        <span data-testid="agent">{workflowId}</span>
+    ),
 }))
 
 const state: {query: {data: unknown[] | undefined; isPending: boolean; isError: boolean}} = {

@@ -115,7 +115,12 @@ describe("drive writes", () => {
     it("throws a refused create, so the dialog can show it", async () => {
         fern.createMount.mockRejectedValue(Object.assign(new Error("taken"), {statusCode: 409}))
         await expect(
-            createMount({projectId: "p1", slug: "price-lists", name: "Price lists", description: null}),
+            createMount({
+                projectId: "p1",
+                slug: "price-lists",
+                name: "Price lists",
+                description: null,
+            }),
         ).rejects.toMatchObject({statusCode: 409})
     })
 })
