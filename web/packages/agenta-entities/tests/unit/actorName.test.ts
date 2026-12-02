@@ -36,9 +36,16 @@ describe("actorNameFamily", () => {
     })
 
     it("answers null for an unknown id, so the caller shows its fallback", () => {
-        const {store} = setup([], {sa1: "ci-deploy"})
+        const {store} = setup([{user: {id: "u1", username: "ada"}}], {sa1: "ci-deploy"})
         expect(store.get(actorNameFamily("gone"))).toBeNull()
         expect(store.get(actorNameFamily(null))).toBeNull()
+    })
+
+    it("reads no service accounts while the member list has not loaded", () => {
+        const {store, reads} = setup([], {sa2: "nightly-evals"})
+        expect(store.get(actorNameFamily("sa2"))).toBeNull()
+        expect(store.get(actorNameFamily("u7"))).toBeNull()
+        expect(reads()).toBe(0)
     })
 
     it("does not read service accounts for a member", () => {

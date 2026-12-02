@@ -64,10 +64,10 @@ export const useServiceAccounts = () => {
     return {
         accounts: query.data ?? [],
         loading: query.isPending && query.fetchStatus === "fetching",
-        /** The list answered after this screen mounted, and no refetch is running: a fresh list. */
-        fresh: query.isFetchedAfterMount && query.fetchStatus !== "fetching",
-        /** The list is from the cache and was not fetched for this screen. */
-        stale: query.isSuccess && !query.isFetchedAfterMount && query.fetchStatus !== "fetching",
+        /** The list's last successful answer, as `dataUpdatedAt`; 0 before the first. */
+        updatedAt: query.dataUpdatedAt,
+        /** The list has data and no request is running. */
+        settled: query.isSuccess && query.fetchStatus === "idle",
         failed: query.isError && query.fetchStatus !== "fetching",
         retry: () => void query.refetch(),
         create,

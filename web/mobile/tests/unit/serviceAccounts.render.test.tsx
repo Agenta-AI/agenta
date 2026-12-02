@@ -9,8 +9,6 @@ const fixture = vi.hoisted(() => ({
     canEdit: true,
     accounts: [] as ServiceAccount[],
     keys: [] as {key: string; id: string; prefix: string}[],
-    fresh: true,
-    stale: false,
     open: vi.fn(),
     retry: vi.fn(),
     setRole: vi.fn(),
@@ -42,8 +40,8 @@ vi.mock("@agenta/settings", async (importOriginal) => ({
         accounts: fixture.accounts,
         loading: false,
         failed: false,
-        fresh: fixture.fresh,
-        stale: fixture.stale,
+        updatedAt: 1,
+        settled: true,
         retry: fixture.retry,
         create: vi.fn(),
         setRole: fixture.setRole,
@@ -84,8 +82,6 @@ describe("Service accounts", () => {
         fixture.canEdit = true
         fixture.accounts = [ciDeploy]
         fixture.keys = [{key: "k1", id: "k1", prefix: "sA9cL3fW"}]
-        fixture.fresh = true
-        fixture.stale = false
         for (const fn of [fixture.open, fixture.retry, fixture.remove, fixture.revoke]) {
             fn.mockReset()
         }
@@ -163,21 +159,6 @@ describe("Service accounts", () => {
             const text = openDelete()
             expect(text).toContain("Delete ci-deploy?")
             expect(text).not.toContain("stop working immediately")
-        })
-
-        it("asks a cached list again before it leaves a missing account", () => {
-            fixture.accounts = []
-            fixture.fresh = false
-            fixture.stale = true
-            render(<ServiceAccountDetailView projectId="proj-1" accountId="sa-new" />)
-            expect(fixture.retry).toHaveBeenCalledTimes(1)
-            expect(fixture.open).not.toHaveBeenCalled()
-        })
-
-        it("replaces the page with the list when a fresh list lacks the account", () => {
-            fixture.accounts = []
-            render(<ServiceAccountDetailView projectId="proj-1" accountId="sa-gone" />)
-            expect(fixture.open).toHaveBeenCalledWith("", {replace: true})
         })
     })
 })

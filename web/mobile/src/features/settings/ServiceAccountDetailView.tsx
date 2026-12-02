@@ -1,4 +1,4 @@
-import {useEffect, useState} from "react"
+import {useEffect, useRef, useState} from "react"
 
 import {richText, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
@@ -62,14 +62,20 @@ export const ServiceAccountDetailView = ({
             ),
     })
 
-    // An account missing from a cached list is checked against a fresh list; one missing from a
-    // fresh list is gone (deleted, or a stale link), and the page is replaced by the list.
-    const {stale, fresh, retry} = accounts
+    // The list may be from the cache (it is shared, and stays fresh for a minute), so a miss in it
+    // proves nothing: the list is asked again once. A miss in a list answered after this page
+    // opened means the account is gone (deleted, or a stale link): the list replaces the page.
+    const listAtOpen = useRef(accounts.updatedAt)
+    const askedAgain = useRef(false)
+    const {failed, settled, updatedAt, retry} = accounts
     useEffect(() => {
-        if (account) return
-        if (stale) retry()
-        else if (fresh) open("", {replace: true})
-    }, [account, fresh, open, retry, stale])
+        if (account || failed || !settled) return
+        if (updatedAt > listAtOpen.current) open("", {replace: true})
+        else if (!askedAgain.current) {
+            askedAgain.current = true
+            retry()
+        }
+    }, [account, failed, open, retry, settled, updatedAt])
 
     if (accounts.failed) {
         return (

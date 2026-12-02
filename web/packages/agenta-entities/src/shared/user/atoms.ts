@@ -153,6 +153,8 @@ export const actorNameFamily = atomFamily((actorId: string | null | undefined) =
                 ? candidate.trim()
                 : null
         }
+        // Until the members have loaded every id is a miss; service accounts wait for a real one.
+        if (get(workspaceMembersAtom).length === 0) return null
         const names = atomConfig?.serviceAccountNamesAtom
         return names ? (get(names).get(String(actorId)) ?? null) : null
     }),

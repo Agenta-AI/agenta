@@ -41,7 +41,7 @@ import type {BuilderSubject} from "../builder/pageContext"
 import {usePublishPickOptions} from "../builder/pickOptions"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {FeatureOnboarding} from "../education/FeatureOnboarding"
-import {bindUserLookup} from "../members/workspaceMembersListAtom"
+import {useBindWorkspaceMembers} from "../members/useBindWorkspaceMembers"
 import {PageLayout} from "../page-layout/PageLayout"
 
 import {pendingSkillUploadAtom} from "./pendingSkillUpload"
@@ -60,9 +60,6 @@ import {skillCreateHref, skillPageHref} from "./skillRoutes"
 import {SkillsNoMatch} from "./states/SkillsNoMatch"
 import {useSkillActions} from "./useSkillActions"
 import {useSkillBulkArchiveAgents} from "./useSkillBulkArchiveAgents"
-
-// The actor resolver names a service-account creator; it reads its sources from this binding.
-bindUserLookup()
 
 const EMPTY_KEYS: ReadonlySet<string> = new Set()
 
@@ -99,6 +96,8 @@ export const SkillListScreen = ({
                       .filter((id) => id && id !== String(me?.id ?? "") && !ownerNames.has(id)),
         [me?.id, ownerNames, projectSkills],
     )
+    // The resolver reads service accounts only once the members have loaded.
+    useBindWorkspaceMembers()
     const actorNames = useActorNames(unknownCreators)
 
     // Only grouping and view mode survive a reload.
