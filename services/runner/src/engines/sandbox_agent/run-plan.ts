@@ -30,7 +30,12 @@ import { assert } from "./capabilities.ts";
 import type { ClientToolPauseDisposition } from "./client-tools.ts";
 import { carriesApprovalReplyOnly } from "./session-identity.ts";
 import { buildTurnText } from "./transcript.ts";
-import { isInNetworkApiEndpoint } from "../../apiBase.ts";
+import { isOwnApiEndpoint } from "../../apiBase.ts";
+import {
+  SANDBOX_UNREACHABLE_GATEWAY_CODE,
+  sandboxUnreachableGatewayMessage,
+  type RunErrorCode,
+} from "./errors.ts";
 import {
   KNOWN_SANDBOX_PROVIDER_IDS,
   sandboxProviderTraits,
@@ -357,7 +362,8 @@ export interface RunPlan {
 }
 
 export type BuildRunPlanResult =
-  { ok: true; plan: RunPlan } | { ok: false; error: string };
+  | { ok: true; plan: RunPlan }
+  | { ok: false; error: string; errorCode?: RunErrorCode };
 
 // The five wire fields this change RETIRED. They are listed here so the runner can reject a
 // request that still sends them, rather than ignore them.
@@ -520,26 +526,14 @@ const LOOPBACK_HOSTNAMES = new Set([
   "host.docker.internal",
 ]);
 
-/** The deployment opt-in that lets OUR gateway credentials cross plain HTTP to a routable
- * host. Mirrors the Python SDK's `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED`
- * (`connections/models.py`): with the flag off both legs refuse, with it on both allow, so a
- * run can never be admitted by one and stranded by the other. Default off, and deliberately
- * not consulted for a provider's own secret — that rule stays HTTPS-or-loopback always.
- * Read per call, because a container recreate is what changes it. */
-function gatewayInsecureHttpAllowed(): boolean {
-  const raw = (process.env.AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED ?? "")
-    .trim()
-    .toLowerCase();
-  return (
-    raw === "1" ||
-    raw === "true" ||
-    raw === "t" ||
-    raw === "y" ||
-    raw === "yes" ||
-    raw === "on" ||
-    raw === "enable" ||
-    raw === "enabled"
-  );
+/** Is `baseUrl`'s host one of `LOOPBACK_HOSTNAMES`, whatever the scheme? */
+function isLoopbackEndpoint(baseUrl: string | undefined): boolean {
+  try {
+    const hostname = new URL(baseUrl ?? "").hostname;
+    return LOOPBACK_HOSTNAMES.has(hostname.replace(/^\[|\]$/g, ""));
+  } catch {
+    return false;
+  }
 }
 
 /** Mirrors the provider-credential transport rule in the Python SDK: HTTPS anywhere, or
@@ -549,10 +543,7 @@ function isEffectiveSecureEndpoint(baseUrl: string | undefined): boolean {
     const endpoint = new URL(baseUrl ?? "");
     if (!endpoint.hostname) return false;
     if (endpoint.protocol === "https:") return true;
-    return (
-      endpoint.protocol === "http:" &&
-      LOOPBACK_HOSTNAMES.has(endpoint.hostname.replace(/^\[|\]$/g, ""))
-    );
+    return endpoint.protocol === "http:" && isLoopbackEndpoint(baseUrl);
   } catch {
     return false;
   }
@@ -696,23 +687,18 @@ export function materializeModelEnvironment(
       };
     }
     // Gateway credentials are bearer credentials too, so the transport rule that guards a
-    // provider secret above guards them here. Without this the two legs disagreed: the SDK
-    // refused a plain-http routable gateway while the runner accepted one, which is the
-    // inconsistency `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED` now resolves in both directions.
-    // The operator's own in-network api hop counts as secure: the runner already sends its
-    // token and the run credential there (`apiBase.ts`), and an in-process harness is moved onto
-    // it (`gateway-in-network.ts`).
+    // provider secret above guards them here, as the SDK does. Plain http is accepted only to
+    // this deployment's own api (`isOwnApiEndpoint`): the public base the SDK composed the
+    // route on, or the in-network hop an in-runner harness is moved onto
+    // (`gateway-in-network.ts`).
     if (
       !isEffectiveSecureEndpoint(connection.endpoint?.baseUrl) &&
-      !isInNetworkApiEndpoint(connection.endpoint?.baseUrl) &&
-      !gatewayInsecureHttpAllowed()
+      !isOwnApiEndpoint(connection.endpoint?.baseUrl)
     ) {
       return {
         ok: false,
         error:
-          "gateway credentials require an effective HTTPS endpoint; serve the deployment " +
-          "over HTTPS, or set AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED=true on a trusted " +
-          "single-tenant deployment",
+          "gateway credentials require an effective HTTPS endpoint; serve the deployment over HTTPS",
       };
     }
     // Gateway credentials replace provider credentials for a gateway-routed connection.
@@ -936,6 +922,18 @@ export function buildRunPlan(
 
   const materializedModel = materializeModelEnvironment(request);
   if (!materializedModel.ok) return materializedModel;
+  // A Daytona sandbox is a remote machine: a loopback gateway address is its own loopback, so the
+  // harness would fail on its first model call. Refused before any sandbox exists.
+  const gatewayRoute = request.modelConnection?.gatewayCredentials
+    ? request.modelConnection.endpoint?.baseUrl
+    : undefined;
+  if (isDaytona && gatewayRoute && isLoopbackEndpoint(gatewayRoute)) {
+    return {
+      ok: false,
+      error: sandboxUnreachableGatewayMessage(new URL(gatewayRoute).origin),
+      errorCode: SANDBOX_UNREACHABLE_GATEWAY_CODE,
+    };
+  }
   const materializedSandbox = materializeSandboxCredentials(request);
   if (!materializedSandbox.ok) return materializedSandbox;
   // Daytona opaque-credential delivery is ON by default and switched off only by

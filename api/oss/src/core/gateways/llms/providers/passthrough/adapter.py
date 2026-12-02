@@ -1,6 +1,8 @@
 """Relay LLM requests while preserving provider request and response bodies."""
 
 import json
+import re
+import ssl
 from collections import OrderedDict
 from typing import Any, AsyncIterator, Dict, Optional, Tuple
 from urllib.parse import urlparse
@@ -52,7 +54,11 @@ from oss.src.core.gateways.llms.providers.passthrough.static_fields import (
     nudge_stalled_gemini,
     stream_gemini_thoughts,
 )
-from oss.src.core.gateways.llms.types import LLMUpstreamError, LLMUpstreamTimeoutError
+from oss.src.core.gateways.llms.types import (
+    LLMUpstreamError,
+    LLMUpstreamTimeoutError,
+    LLMUpstreamUnreachableError,
+)
 from oss.src.core.gateways.policy.dtos import (
     GatewayUsage,
     ResolvedSecret,
@@ -88,6 +94,30 @@ class LLMUpstreamCredentialEchoError(LLMUpstreamError):
             status_code=status_code,
             detail=self.envelope["message"],
         )
+
+
+_PLAIN_HOST = re.compile(r"^[A-Za-z0-9.:-]+$")
+
+
+def _unreachable_host(
+    url: str, *, route: LLMResolvedRoute, exc: BaseException
+) -> Optional[str]:
+    """The provider host to name when the API container cannot reach it, or None.
+
+    None keeps the generic text: for the platform's own models (the person cannot change
+    the API's network), for a TLS failure (the network is fine), and for a host that is
+    not a plain name or address (it is shown verbatim)."""
+    if route.provider_key == AGENTA_PROVIDER:
+        return None
+    cause: Optional[BaseException] = exc
+    for _ in range(8):
+        if cause is None:
+            break
+        if isinstance(cause, ssl.SSLError):
+            return None
+        cause = cause.__cause__ or cause.__context__
+    host = urlparse(url).hostname or ""
+    return host if _PLAIN_HOST.match(host) else None
 
 
 async def _outbound_target(
@@ -473,6 +503,11 @@ class RelayLLMAdapter(LLMUpstreamInterface):
                 protocol=context.protocol,
             )
         except EgressRefusedError as exc:
+            host = _unreachable_host(url, route=route, exc=exc)
+            if exc.unresolvable and host:
+                raise LLMUpstreamUnreachableError(
+                    provider_key=route.provider_key, host=host
+                ) from exc
             raise LLMUpstreamError(
                 provider_key=route.provider_key,
                 status_code=None,
@@ -504,6 +539,11 @@ class RelayLLMAdapter(LLMUpstreamInterface):
             # The provider key is in these headers, and a refusal raised while building
             # the request quotes them (OR86).
             failure = classify_transport_error(exc)
+            host = _unreachable_host(target.original_url or url, route=route, exc=exc)
+            if failure.cause == "connect_error" and host:
+                raise LLMUpstreamUnreachableError(
+                    provider_key=route.provider_key, host=host
+                ) from exc
             raise LLMUpstreamError(
                 provider_key=route.provider_key,
                 status_code=None,

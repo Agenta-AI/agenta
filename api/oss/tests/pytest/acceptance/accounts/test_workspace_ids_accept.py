@@ -38,7 +38,7 @@ def test_role_routes_accept_the_organization_id(admin_api, team):
         "POST",
         f"/workspaces/{org}/roles/",
         params=params,
-        headers=team.headers("owner"),
+        headers=team.session("owner"),
         json={"email": team.emails["m"], "role": "admin", "organization_id": org},
     )
     assert resp.status_code == 200, resp.text
@@ -53,7 +53,7 @@ def test_role_routes_accept_the_organization_id(admin_api, team):
         "DELETE",
         f"/workspaces/{org}/users/",
         params={**params, "email": team.emails["m"], "organization_id": org},
-        headers=team.headers("owner"),
+        headers=team.session("owner"),
     )
     assert resp.status_code == 200, resp.text
     resp = admin_api("GET", "/projects/", headers=team.headers("m"))
@@ -70,7 +70,7 @@ def test_invite_and_resend_accept_the_organization_id(admin_api, team):
         "POST",
         path,
         params={"project_id": team.project_id},
-        headers=team.headers("owner"),
+        headers=team.session("owner"),
         json=[{"email": email, "roles": ["member"]}],
     )
     assert resp.status_code == 200, resp.text
@@ -78,7 +78,7 @@ def test_invite_and_resend_accept_the_organization_id(admin_api, team):
         "POST",
         f"{path}/resend",
         params={"project_id": team.project_id},
-        headers=team.headers("owner"),
+        headers=team.session("owner"),
         json={"email": email},
     )
     assert resp.status_code == 200, resp.text
@@ -128,7 +128,7 @@ def test_accept_invitation_refuses_another_organization(admin_api, team):
             "POST",
             f"/organizations/{team.organization_id}/workspaces/{team.workspace_id}/invite",
             params={"project_id": team.project_id},
-            headers=team.headers("owner"),
+            headers=team.session("owner"),
             json=[{"email": email, "roles": ["member"]}],
         )
         assert resp.status_code == 200, resp.text
