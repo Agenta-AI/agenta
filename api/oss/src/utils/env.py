@@ -1315,15 +1315,15 @@ class LLMGatewayConfig(BaseModel):
     The product switch, not a security or mock escape hatch: with it off the API refuses
     every LLM gateway route and the agent SDK resolves a model the way it did before the
     gateway existed, by reading the project's vault key and injecting it into the sandbox.
-    Default off, because that legacy path is what every existing deployment runs today and
-    a routing change is not something an upgrade should make on an operator's behalf.
+    Default on, so a provider key stays out of the sandbox. `AGENTA_LLM_GATEWAY_ENABLED=false`
+    turns it off.
 
     The API is the authority. The SDK carries no matching flag of its own: it learns the
     plane is off from the refusal this flag produces (`llm_gateway_disabled`), so one
     deployment cannot end up with a runtime routing through a gateway the API has closed.
     """
 
-    enabled: bool = _parse_bool_env("AGENTA_LLM_GATEWAY_ENABLED", default=False)
+    enabled: bool = _parse_bool_env("AGENTA_LLM_GATEWAY_ENABLED", default=True)
 
     # The platform's own Vertex AI account, which the `builtin/agenta` endpoint serves its
     # models from. The endpoint exists only when the service-account document and the project

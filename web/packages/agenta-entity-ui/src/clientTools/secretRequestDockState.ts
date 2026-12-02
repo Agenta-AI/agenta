@@ -13,6 +13,8 @@ export interface SecretDockRequest {
     reason: string
     /** The service refused the saved value, so the dock asks for a new one first. */
     rejected: boolean
+    /** The builder's request names the agent the secret is for, by slug or id. */
+    agent?: string
 }
 
 export type VaultRead = "checking" | "loaded" | "failed"
@@ -30,11 +32,17 @@ export type SecretDockSubject =
     | {kind: "missing"; index: number; binding: AgentSecretBinding}
 
 export const parseSecretRequest = (input: unknown): SecretDockRequest | undefined => {
-    const {name, env_var, reason, rejected} = (input ?? {}) as Record<string, unknown>
+    const {name, env_var, reason, rejected, agent} = (input ?? {}) as Record<string, unknown>
     if (typeof name !== "string" || typeof env_var !== "string" || typeof reason !== "string") {
         return undefined
     }
-    return {name, envVar: env_var, reason, rejected: rejected === true}
+    return {
+        name,
+        envVar: env_var,
+        reason,
+        rejected: rejected === true,
+        ...(typeof agent === "string" && agent.trim() ? {agent: agent.trim()} : {}),
+    }
 }
 
 export const resolveSecretDockSubject = ({

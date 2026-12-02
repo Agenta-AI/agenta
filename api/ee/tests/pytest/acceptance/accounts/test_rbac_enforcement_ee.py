@@ -14,6 +14,8 @@ oss/tests/pytest/acceptance/accounts/test_member_role.py.
 
 from uuid import uuid4
 
+from oss.tests.pytest.utils.sessions import session_headers
+
 from utils.plans import skip_if_plan_offers, skip_unless_plan_offers
 
 
@@ -148,7 +150,9 @@ class TestRbacEnforcementEe:
                 "POST",
                 f"/organizations/{organization_id}/workspaces/{workspace_id}/invite",
                 params={"project_id": project_id},
-                headers=owner_headers,
+                headers=session_headers(
+                    admin_api, user_id=owner["user"]["id"], email=owner_email
+                ),
                 json=[{"email": target_email, "roles": ["viewer"]}],
             )
             assert invite_resp.status_code == 200, invite_resp.text
@@ -161,7 +165,6 @@ class TestRbacEnforcementEe:
                 headers=viewer_headers,
             )
             assert viewer_remove.status_code == 403, viewer_remove.text
-
             owner_remove = admin_api(
                 "DELETE",
                 f"/workspaces/{workspace_id}/users",

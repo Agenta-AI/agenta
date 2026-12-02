@@ -91,7 +91,9 @@ def test_hobby_editor_is_refused_without_rbac(hobby_org):
     assert slug not in {s["slug"] for s in owner_list}
 
 
-def test_api_key_of_owner_is_refused(org):
+def test_personal_key_of_owner_manages_as_the_owner(org):
+    """A personal key acts fully as its user, organization credentials included
+    (owner decision, 2026-12-02), with the user's organization role."""
     for project in (org.sales, org.marketing):
         response = org.call(
             "GET",
@@ -99,15 +101,20 @@ def test_api_key_of_owner_is_refused(org):
             credentials=org.api_key("owner", project),
             project=project,
         )
-        assert response.status_code == 403, response.text
-        response = org.call(
-            "POST",
-            "/secrets/",
-            credentials=org.api_key("owner", project),
-            project=project,
-            json=organization_scope(provider_key(slug=unique("k"), key=KEY)),
-        )
-        assert response.status_code == 403
+        assert response.status_code == 200, response.text
+    slug = unique("k")
+    response = org.call(
+        "POST",
+        "/secrets/",
+        credentials=org.api_key("owner", org.sales),
+        project=org.sales,
+        json=organization_scope(provider_key(slug=slug, key=KEY)),
+    )
+    assert response.status_code == 200, response.text
+    org.call(
+        "DELETE",
+        f"/secrets/{response.json()['id']}?scope=organization",
+    )
 
 
 def test_run_credential_of_owner_is_refused(org):

@@ -388,6 +388,8 @@ export interface SessionEnvironment {
   session: any;
   sessionId: string;
   model: string | undefined;
+  /** True when `model` is another model than the run asked for (see `modelSubstituted`). */
+  modelSubstituted?: boolean;
   capabilities: HarnessCapabilities;
   strictModel: boolean;
   toolCallIndex: ReturnType<typeof createToolCallCorrelationIndex>;

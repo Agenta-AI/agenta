@@ -169,10 +169,15 @@ async def invite_user_to_organization(
                 status_code=404,
                 content={"detail": "Workspace not found for organization."},
             )
-        has_permission = await check_action_access(
-            user_uid=request.state.user_id,
-            project_id=str(project.id),
-            permission=Permission.ADD_USER_TO_WORKSPACE,
+        # An invite adds a person to the organization: an organization write, which
+        # refuses every API key (CONTRACT section 6).
+        has_permission = (
+            await check_action_access(
+                user_uid=request.state.user_id,
+                project_id=str(project.id),
+                permission=Permission.ADD_USER_TO_WORKSPACE,
+            )
+            and await check_organization_write()
         )
         if not has_permission:
             return JSONResponse(
@@ -253,10 +258,15 @@ async def resend_user_invitation_to_organization(
             status_code=404,
             content={"detail": "Workspace not found for organization."},
         )
-    has_permission = await check_action_access(
-        user_uid=request.state.user_id,
-        project_id=str(project.id),
-        permission=Permission.ADD_USER_TO_WORKSPACE,
+    # An invite adds a person to the organization: an organization write, which
+    # refuses every API key (CONTRACT section 6).
+    has_permission = (
+        await check_action_access(
+            user_uid=request.state.user_id,
+            project_id=str(project.id),
+            permission=Permission.ADD_USER_TO_WORKSPACE,
+        )
+        and await check_organization_write()
     )
     if not has_permission:
         return JSONResponse(
@@ -345,18 +355,14 @@ async def _is_org_owner(organization_id: str, user_id: str) -> bool:
 async def _check_org_owner(
     organization_id: str,
     user_id: str,
-    permission: Permission,
 ) -> bool:
-    """The organization owner, and, for an API key or a run credential, a credential
-    of the organization's default project (as the workspace routes require)."""
+    """The organization owner acting as a person, in the app or with a personal key:
+    service keys, legacy keys and run credentials are refused
+    (`check_organization_write`)."""
 
     if not await _is_org_owner(organization_id, user_id):
         return False
-    return await check_organization_write(
-        user_uid=str(user_id),
-        organization_id=organization_id,
-        permission=permission,
-    )
+    return await check_organization_write()
 
 
 @router.post("/", operation_id="create_organization")
@@ -432,9 +438,7 @@ async def update_organization(
             status_code=400,
         )
 
-    if not await _check_org_owner(
-        organization_id, request.state.user_id, Permission.EDIT_ORGANIZATION
-    ):
+    if not await _check_org_owner(organization_id, request.state.user_id):
         return JSONResponse(
             {"detail": "You do not have permission to perform this action"},
             status_code=403,
@@ -488,10 +492,8 @@ async def transfer_organization_ownership(
     new_owner_id: str,
 ):
     """Transfer organization ownership to another member."""
-    if not await _check_org_owner(
-        organization_id, request.state.user_id, Permission.EDIT_ORGANIZATION
-    ):
-        # The owner whose key is of another project gets the same refusal as the
+    if not await _check_org_owner(organization_id, request.state.user_id):
+        # The owner with a key or a run credential gets the same refusal as the
         # other organization writes.
         detail = (
             "You do not have permission to perform this action"
@@ -541,9 +543,7 @@ async def delete_organization(
     organization_id: str,
 ):
     """Delete an organization (owner only)."""
-    if not await _check_org_owner(
-        organization_id, request.state.user_id, Permission.DELETE_ORGANIZATION
-    ):
+    if not await _check_org_owner(organization_id, request.state.user_id):
         return JSONResponse(
             {"detail": "You do not have permission to perform this action"},
             status_code=403,

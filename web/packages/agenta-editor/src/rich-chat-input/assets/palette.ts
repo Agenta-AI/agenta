@@ -27,6 +27,8 @@ export interface PaletteItem {
     key: string
     /** Displayed and matched against — a command's label, or a file's path. */
     label: string
+    /** `code` (the default) sets commands and paths in mono; `text` sets a name, such as an agent's. */
+    labelFont?: "code" | "text"
     description?: string
     /** Dim, after the label — the parent directory on a recents row. */
     secondary?: ReactNode

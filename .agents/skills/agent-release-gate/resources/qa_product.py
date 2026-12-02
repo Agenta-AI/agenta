@@ -984,6 +984,7 @@ def j1_chat(cell: dict) -> dict:
     return {
         "pass": ok,
         "why": "finish=stop and reply contains PONG",
+        "session_id": s,
         "turn": t.summary(),
     }
 
@@ -1013,6 +1014,7 @@ def j3_tool(cell: dict) -> dict:
     return {
         "pass": ok,
         "why": "wire shows tool-output-available AND the reply carries a token only a real shell could emit, with no wire errors",
+        "session_id": s,
         "turn": t.summary(),
     }
 

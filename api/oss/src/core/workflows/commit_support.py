@@ -133,12 +133,13 @@ def _normalize_target(target: Sequence[Any]) -> Tuple[List[Any], List[str]]:
 # The derived commit message (contract 14)
 # --------------------------------------------------------------------------------------
 
-# A list's name in the singular, for the message. Only the four keyed lists appear.
+# A list's name in the singular, for the message. Only the keyed lists appear.
 _SINGULAR = {
     "skills": "skill",
     "mcps": "MCP server",
     "tools": "tool",
     "files": "file",
+    "drives": "drive",
 }
 
 _LEGACY_MESSAGE = "updated configuration"

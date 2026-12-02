@@ -5,7 +5,9 @@ import type * as AgentaApi from "../../../../index.js";
 /**
  * @example
  *     {
- *         mount: {}
+ *         mount: {
+ *             slug: "slug"
+ *         }
  *     }
  */
 export interface MountCreateRequest {

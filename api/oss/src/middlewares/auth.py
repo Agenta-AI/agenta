@@ -35,6 +35,11 @@ from oss.src.utils.exceptions import (
 )
 
 from oss.src.core.auth.service import AuthService
+from oss.src.core.access.api_keys import (
+    API_KEY_STATE_NAMESPACE,
+    api_key_state_cache_key,
+    hashed_key_of_token,
+)
 from oss.src.core.access.context import (
     get_request_memo,
     reset_request_access,
@@ -618,8 +623,9 @@ def request_run_envelope(request: Request) -> Optional[RunEnvelope]:
     """The envelope a router stores or mints for work this request starts.
 
     Secret: the token's envelope, copied. Bearer: origin `web`, the user as sender.
-    ApiKey: origin `api`, the key id as origin id, no sender. `None` outside an
-    authenticated request. It is the only producer-side envelope source in routers."""
+    ApiKey: origin `api`, the key id as origin id; a personal key has its user as
+    sender, a service key none. `None` outside an authenticated request. It is the only
+    producer-side envelope source in routers."""
 
     state = request.state
     envelope = getattr(state, "run_envelope", None)
@@ -638,12 +644,19 @@ def request_run_envelope(request: Request) -> Optional[RunEnvelope]:
             sender=RunSender(user_id=UUID(str(state.user_id))),
         )
     if credential_kind == RequestCredentialKind.API_KEY:
+        api_key_id = getattr(state, "api_key_id", None)
+        sender = (
+            RunSender(user_id=authority.principal.id)
+            if authority.principal.kind == PrincipalKind.HUMAN
+            else None
+        )
         return RunEnvelope(
             authority=authority,
             context=RunContext(
                 origin=RunOrigin.API,
-                origin_id=str(authority.principal.id),
+                origin_id=str(api_key_id) if api_key_id else None,
             ),
+            sender=sender,
         )
     return None
 
@@ -1349,49 +1362,69 @@ async def verify_bearer_token(
         raise UnauthorizedException() from exc
 
 
+def _api_key_expired(expires_at: Optional[str]) -> bool:
+    if not expires_at:
+        return False
+    try:
+        moment = datetime.fromisoformat(expires_at)
+    except (TypeError, ValueError):
+        return True
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment < datetime.now(timezone.utc)
+
+
+def _set_api_key_request_state(request: Request, state: dict) -> None:
+    request.state.user_id = state.get("user_id")
+    request.state.user_email = state.get("user_email")
+    request.state.project_id = state.get("project_id")
+    request.state.workspace_id = state.get("organization_id")
+    request.state.organization_id = state.get("organization_id")
+    request.state.organization_name = state.get("organization_name")
+    request.state.credentials = state.get("credentials")
+    request.state.api_key_id = state.get("api_key_id")
+    _set_principal_state(
+        request,
+        principal=_principal_from_state(state.get("principal")),
+        credential_kind=RequestCredentialKind.API_KEY,
+    )
+
+
 async def verify_apikey_token(
     request: Request,
     apikey_token: str,
 ):
+    """A personal key acts as its user: principal `(human, created_by_id)`. A service
+    key acts as its account: principal `(service_account, S)`, `user_id = S`, no email.
+    A legacy key (neither) acts as before: principal `(api_key, K)`, `user_id` its
+    creator.
+
+    The state is cached under the key's stored hash (`core.access.api_keys`), so a key
+    delete clears it: neither principal record goes away with the key."""
+
     try:
-        cache_key = {
-            "apikey_token": apikey_token,
-        }
+        hashed_key = hashed_key_of_token(apikey_token)
+        if hashed_key is None:
+            raise UnauthorizedException()
+        cache_key = api_key_state_cache_key(hashed_key)
 
         state = await get_cache(
-            namespace="verify_apikey_token",
+            namespace=API_KEY_STATE_NAMESPACE,
             key=cache_key,
         )
 
-        # A state cached by an older pod has no key id and principal: a miss.
         if (
             state is not None
             and not state.get("deny")
-            and (
-                not state.get("api_key_id")
-                or _principal_from_state(state.get("principal")) is None
-            )
+            and _principal_from_state(state.get("principal")) is None
         ):
             state = None
 
         if state is not None:
-            if state.get("deny"):
+            if state.get("deny") or _api_key_expired(state.get("expires_at")):
                 raise UnauthorizedException()
 
-            request.state.user_id = state.get("user_id")
-            request.state.user_email = state.get("user_email")
-            request.state.project_id = state.get("project_id")
-            request.state.workspace_id = state.get("organization_id")
-            request.state.organization_id = state.get("organization_id")
-            request.state.organization_name = state.get("organization_name")
-            request.state.credentials = state.get("credentials")
-            request.state.api_key_id = state.get("api_key_id")
-            _set_principal_state(
-                request,
-                principal=_principal_from_state(state.get("principal")),
-                credential_kind=RequestCredentialKind.API_KEY,
-            )
-
+            _set_api_key_request_state(request, state)
             return
 
         api_key_obj = await api_key_service.use_api_key(
@@ -1400,7 +1433,7 @@ async def verify_apikey_token(
 
         if not api_key_obj:
             await set_cache(
-                namespace="verify_apikey_token",
+                namespace=API_KEY_STATE_NAMESPACE,
                 key=cache_key,
                 value={"deny": True},
             )
@@ -1411,15 +1444,19 @@ async def verify_apikey_token(
             project_id=str(api_key_obj.project_id),
         )
 
-        user_id = str(api_key_obj.created_by_id)
-        user_email = api_key_obj.user.email
+        principal = api_key_service.principal_of_api_key(api_key_obj)
+        if principal.kind == PrincipalKind.SERVICE_ACCOUNT:
+            user_id = str(principal.id)
+            user_email = None
+        else:
+            user_id = str(api_key_obj.created_by_id)
+            # A personal or legacy key whose creator is not a user keeps failing
+            # here, with nothing cached, as before.
+            user_email = api_key_obj.user.email
         project_id = str(api_key_obj.project_id)
         organization_id = str(apikey_project_db.organization_id)
         organization_name = apikey_project_db.organization.name
-
-        # After the `user.email` read above, so a key whose creator is not a user
-        # keeps failing at the same place as before, with nothing cached.
-        api_key_id = str(api_key_obj.id)
+        expires_at = getattr(api_key_obj, "expiration_date", None)
 
         state = {
             "user_id": user_id,
@@ -1430,39 +1467,36 @@ async def verify_apikey_token(
             "organization_id": organization_id,
             "organization_name": organization_name,
             "credentials": f"{_APIKEY_TOKEN_PREFIX}{apikey_token}",
-            "api_key_id": api_key_id,
-            "principal": {"kind": PrincipalKind.API_KEY.value, "id": api_key_id},
+            "api_key_id": str(api_key_obj.id),
+            "principal": {"kind": principal.kind.value, "id": str(principal.id)},
+            "expires_at": expires_at.isoformat() if expires_at else None,
         }
 
         await set_cache(
-            namespace="verify_apikey_token",
+            namespace=API_KEY_STATE_NAMESPACE,
             key=cache_key,
             value=state,
         )
 
-        request.state.user_id = state.get("user_id")
-        request.state.user_email = state.get("user_email")
-        request.state.project_id = state.get("project_id")
-        request.state.workspace_id = state.get("organization_id")
-        request.state.organization_id = state.get("organization_id")
-        request.state.organization_name = state.get("organization_name")
-        request.state.credentials = state.get("credentials")
-        request.state.api_key_id = api_key_id
-        _set_principal_state(
-            request,
-            principal=PrincipalRef(kind=PrincipalKind.API_KEY, id=UUID(api_key_id)),
-            credential_kind=RequestCredentialKind.API_KEY,
-        )
-        # The key row was just read (with its creator): its principal record goes into
-        # the request memo, so a cold decision of this request does not read
-        # `api_keys` again. The same fields as `PrincipalsDAO` maps.
-        request.state.principal_record = PrincipalRecord(
-            principal=PrincipalRef(kind=PrincipalKind.API_KEY, id=UUID(api_key_id)),
-            project_id=api_key_obj.project_id,
-            acting_user_id=api_key_obj.created_by_id,
-            is_active=api_key_obj.created_by_id is not None,
-            expires_at=getattr(api_key_obj, "expiration_date", None),
-        )
+        _set_api_key_request_state(request, state)
+        if principal.kind == PrincipalKind.HUMAN:
+            # The creator's row was just read: its principal record goes into the
+            # request memo, so a cold decision of this request does not read `users`
+            # again. The same fields as `PrincipalsDAO` maps.
+            request.state.principal_record = PrincipalRecord(
+                principal=principal,
+                project_id=None,
+                acting_user_id=principal.id,
+                is_active=True,
+            )
+        elif principal.kind == PrincipalKind.API_KEY:
+            request.state.principal_record = PrincipalRecord(
+                principal=principal,
+                project_id=api_key_obj.project_id,
+                acting_user_id=api_key_obj.created_by_id,
+                is_active=api_key_obj.created_by_id is not None,
+                expires_at=expires_at,
+            )
 
     except Exception as exc:
         log.error(exc)

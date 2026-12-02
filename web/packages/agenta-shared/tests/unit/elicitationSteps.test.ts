@@ -297,6 +297,33 @@ describe("question order", () => {
         ])
     })
 
+    it("follows a model-sent x-ag-order within the optional fields", () => {
+        // The builder sets x-ag-order itself; the API keeps it, so it beats the sorted keys.
+        const {steps} = formOf({
+            message: "Three choices and your blog address",
+            requestedSchema: {
+                type: "object",
+                properties: {
+                    blog_url: {type: "string", format: "uri"},
+                    notes: {type: "string", format: "multiline", title: "Anything to change?"},
+                    samples: {type: "string", format: "multiline"},
+                    tone: {type: "string"},
+                    voice: {type: "string"},
+                },
+                required: ["voice", "blog_url"],
+                "x-ag-order": ["voice", "blog_url", "tone", "samples", "notes"],
+            },
+        })
+
+        expect(steps.map((step) => step.name)).toEqual([
+            "voice",
+            "blog_url",
+            "tone",
+            "samples",
+            "notes",
+        ])
+    })
+
     it("writes the resolved order back onto the parsed schema", () => {
         const parsed = parseElicitationPayload(sorted(["destination", "budget", "style"]))
         if (!parsed.ok) throw new Error(parsed.reason)
