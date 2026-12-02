@@ -655,6 +655,10 @@ describe("transcriptToMessages approval resume", () => {
             interactionRowStates: new Map([[pendingRow.token, pendingRow]]),
         })!
         expect(getPendingApprovals(kept).map((gate) => gate.approvalId)).toEqual(["approval-1"])
+
+        // No rows at all may be a failed rows read, which proves nothing about the gate.
+        const unread = transcriptToMessages(lostGate, {interactionRowStates: new Map()})!
+        expect(getPendingApprovals(unread).map((gate) => gate.approvalId)).toEqual(["approval-1"])
     })
 
     it("leaves a denied call denied across the pause boundary", () => {

@@ -382,6 +382,8 @@ function applyInteractionRowStates(
  * above the composer for good. It settles the way a cancelled row does.
  */
 function settleLostApprovals(drafts: DraftMessage[], rowStates: SessionInteractionRowStates) {
+    // No rows at all may be a failed rows read: then nothing is known about any gate.
+    if (rowStates.size === 0) return
     const saved = new Set<string>()
     for (const row of rowStates.values()) {
         saved.add(row.token)

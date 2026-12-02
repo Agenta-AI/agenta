@@ -293,6 +293,24 @@ describe("host-driven dismiss", () => {
         expect(result.current.open).toBe(true)
     })
 
+    it("lets a new message through over a lost approval and closes the dock", async () => {
+        // "Send a new message to continue" must work: a gate with no saved row has nothing to deny.
+        const respondAll = vi.fn().mockRejectedValue(new ApprovalNotPendingError())
+        const {result} = renderHook(() =>
+            useApprovalDock({
+                messages: [userTurn, assistantWithGates("g1")],
+                respond: vi.fn(),
+                respondAll,
+            }),
+        )
+
+        await act(async () => {
+            await expect(result.current.dismiss()).resolves.toBeUndefined()
+        })
+
+        expect(result.current.open).toBe(false)
+    })
+
     it("gives the gates back instead of letting a message steer into a run that will not resume", async () => {
         // A recoverable denial is recorded, but nothing resumes until the user sends again.
         const respondAll = vi.fn().mockResolvedValue({durable: true, recoverable: true})

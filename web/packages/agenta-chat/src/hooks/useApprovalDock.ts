@@ -223,6 +223,8 @@ export const useApprovalDock = ({
                 ? [await onRespondAll({ids, approved: false})]
                 : await Promise.all(ids.map((id) => onRespond({id, approved: false})))
         } catch (error) {
+            // No saved row to deny: the gate is already dead, and the message must still go out.
+            if (isApprovalNotPendingError(error)) return
             forgetSettled(ids)
             throw error
         }

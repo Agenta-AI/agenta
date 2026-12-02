@@ -8,7 +8,7 @@ import {
   CONTROL_PLANE_BUDGET_MS,
   fetchControlPlane,
 } from "./control-plane-fetch.ts";
-import { ingestRetryBudgetMs } from "./persist.ts";
+import { ingestRequestTimeoutMs, ingestRetryBudgetMs } from "./persist.ts";
 import { apiBase } from "../apiBase.ts";
 import type { StoredPermissionDecision } from "../permission-plan.ts";
 import { approvalKeyDigest, approvedCallKey } from "../responder.ts";
@@ -157,7 +157,12 @@ export async function createInteraction(
       (signal) =>
         fetch(url, {
           method: "POST",
-          signal,
+          // A stalled request fails and is asked again, as a record's does, instead of using
+          // the whole budget in one attempt.
+          signal: AbortSignal.any([
+            signal,
+            AbortSignal.timeout(ingestRequestTimeoutMs()),
+          ]),
           headers: {
             "content-type": "application/json",
             authorization: auth(),

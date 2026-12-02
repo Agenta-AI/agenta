@@ -50,7 +50,8 @@ const INGEST_RETRY_MAX_BACKOFF_MS = 5_000;
 // retryable failure like any other transient error, not an unbounded wait.
 const INGEST_REQUEST_TIMEOUT_MS = 30_000;
 
-function ingestRequestTimeoutMs(): number {
+/** Ceiling on one ingest request; the interaction save (`interactions.ts`) uses it too. */
+export function ingestRequestTimeoutMs(): number {
   return envInt("AGENTA_RECORDS_INGEST_TIMEOUT_MS", INGEST_REQUEST_TIMEOUT_MS, {
     min: 1_000,
     max: 120_000,
