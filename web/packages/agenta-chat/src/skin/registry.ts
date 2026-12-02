@@ -202,6 +202,8 @@ const PLATFORM_OPS = new Set([
     "query_spans",
     "query_workflows",
     "read_agent_config",
+    "read_skill",
+    "search_skills",
     "read_config",
     "remove_schedule",
     "remove_subscription",
@@ -214,6 +216,9 @@ const PLATFORM_OPS = new Set([
     "resume_subscription",
     "test_run",
     "test_subscription",
+    "update_schedule",
+    "update_skill",
+    "update_subscription",
 ])
 
 /** The platform tool name behind a harness wrapper. Re-exported from @agenta/shared so
@@ -573,6 +578,7 @@ const PLATFORM_TERMS = {
     revision: "chat.toolActivity.termRevision",
     schedule: "chat.toolActivity.termSchedule",
     schedules: "chat.toolActivity.termSchedules",
+    skill: "chat.toolActivity.termSkill",
     session: "chat.toolActivity.termSession",
     span: "chat.toolActivity.termSpan",
     spans: "chat.toolActivity.termSpans",

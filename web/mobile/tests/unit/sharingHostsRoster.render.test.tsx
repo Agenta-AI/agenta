@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The two sharing hosts name the owner and the grantees from the project's whole member
- * roster (every page), not from the picker's first page of 50 (Codex spec check finding 6).
+ * roster (every page), not from the picker's first page of 50.
  * The project here has 120 members; the owner and a grantee are past the first page.
  */
 import {act, createElement} from "react"

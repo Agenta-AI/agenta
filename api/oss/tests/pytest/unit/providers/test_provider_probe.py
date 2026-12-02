@@ -59,6 +59,26 @@ def json_response(payload, status_code: int = 200):
     return lambda request: httpx.Response(status_code, json=payload)
 
 
+def bedrock_lists(foundation=(), profiles=()):
+    """Bedrock's two list calls: foundation models, then inference profiles."""
+
+    def respond(request):
+        if request.url.path == "/inference-profiles":
+            return httpx.Response(
+                200,
+                json={
+                    "inferenceProfileSummaries": [
+                        {"inferenceProfileId": profile} for profile in profiles
+                    ]
+                },
+            )
+        return httpx.Response(
+            200, json={"modelSummaries": [{"modelId": model} for model in foundation]}
+        )
+
+    return respond
+
+
 def status_response(status_code: int):
     return lambda request: httpx.Response(status_code, json={"error": "nope"})
 
@@ -346,17 +366,11 @@ async def test_providers_without_a_free_test_answer_unknown_and_send_nothing(kin
     assert recorder.requests == []
 
 
-async def test_bedrock_without_a_bearer_token_is_unknown_not_a_failed_test():
+async def test_bedrock_without_a_bedrock_api_key_is_unknown_not_a_failed_test():
     result, recorder = await run_probe(
         json_response({}),
         kind="bedrock",
-        credentials=ProviderCredentials(
-            extras={
-                "aws_region_name": "us-east-1",
-                "aws_access_key_id": "AKIA",
-                "aws_secret_access_key": CANARY,
-            }
-        ),
+        credentials=ProviderCredentials(extras={"aws_region_name": "us-east-1"}),
     )
 
     assert result.credential.status.value == "unknown"
@@ -364,9 +378,21 @@ async def test_bedrock_without_a_bearer_token_is_unknown_not_a_failed_test():
     assert recorder.requests == []
 
 
-async def test_bedrock_bearer_token_lists_foundation_models():
+async def test_bedrock_api_key_lists_foundation_models_then_claude_profiles():
+    """Classic prompts call the foundation models through LiteLLM; agents run the Claude
+    inference profiles, the ids bedrock-runtime accepts on demand, through the gateway."""
     result, recorder = await run_probe(
-        json_response({"modelSummaries": [{"modelId": "anthropic.claude-sonnet-5"}]}),
+        bedrock_lists(
+            foundation=[
+                "anthropic.claude-3-haiku-20240307-v1:0",
+                "meta.llama3-70b-instruct-v1:0",
+            ],
+            profiles=[
+                "eu.anthropic.claude-haiku-4-5-20251001-v1:0",
+                "eu.amazon.nova-lite-v1:0",
+                "global.anthropic.claude-haiku-4-5-20251001-v1:0",
+            ],
+        ),
         kind="bedrock",
         credentials=ProviderCredentials(
             extras={
@@ -377,8 +403,58 @@ async def test_bedrock_bearer_token_lists_foundation_models():
     )
 
     assert result.credential.status.value == "valid"
-    assert result.discovery.models == ["anthropic.claude-sonnet-5"]
-    assert recorder.requests[0].url.host == "bedrock.eu-central-1.amazonaws.com"
+    assert result.discovery.models == [
+        "anthropic.claude-3-haiku-20240307-v1:0",
+        "meta.llama3-70b-instruct-v1:0",
+        "eu.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "global.anthropic.claude-haiku-4-5-20251001-v1:0",
+    ]
+    foundation, profiles = recorder.requests
+    assert (
+        foundation.url.host == profiles.url.host == "bedrock.eu-central-1.amazonaws.com"
+    )
+    assert foundation.url.path == "/foundation-models"
+    assert profiles.url.path == "/inference-profiles"
+    assert profiles.url.params["maxResults"] == "1000"
+    assert profiles.headers["authorization"] == f"Bearer {CANARY}"
+
+
+async def test_bedrock_reports_a_refused_key_without_listing_profiles():
+    result, recorder = await run_probe(
+        status_response(403),
+        kind="bedrock",
+        credentials=ProviderCredentials(
+            extras={"aws_region_name": "us-east-1", "aws_bearer_token_bedrock": CANARY}
+        ),
+    )
+
+    assert result.credential.status.value == "invalid"
+    assert [request.url.path for request in recorder.requests] == ["/foundation-models"]
+
+
+async def test_bedrock_keeps_the_foundation_list_when_profiles_cannot_be_listed():
+    def respond(request):
+        if request.url.path == "/inference-profiles":
+            return httpx.Response(403, json={"message": "not allowed"})
+        return httpx.Response(
+            200,
+            json={
+                "modelSummaries": [
+                    {"modelId": "anthropic.claude-3-haiku-20240307-v1:0"}
+                ]
+            },
+        )
+
+    result, _ = await run_probe(
+        respond,
+        kind="bedrock",
+        credentials=ProviderCredentials(
+            extras={"aws_region_name": "us-east-1", "aws_bearer_token_bedrock": CANARY}
+        ),
+    )
+
+    assert result.credential.status.value == "valid"
+    assert result.discovery.models == ["anthropic.claude-3-haiku-20240307-v1:0"]
 
 
 async def test_bedrock_rejects_a_region_that_could_forge_a_host():
@@ -1047,7 +1123,7 @@ def test_typing_one_extra_keeps_the_stored_credential(monkeypatch, public_dns):
     vault = _StubVault()
     secret_id = uuid4()
     vault.store(secret_id, PROJECT_ID, _stored_bedrock())
-    recorder = Recorder(json_response({"modelSummaries": []}))
+    recorder = Recorder(bedrock_lists())
     client = build_client(monkeypatch, recorder, vault=vault)
 
     response = client.post(
@@ -1060,7 +1136,7 @@ def test_typing_one_extra_keeps_the_stored_credential(monkeypatch, public_dns):
 
     assert response.status_code == 200
     assert response.json()["credential"]["status"] == "valid"
-    (sent,) = recorder.requests
+    sent = recorder.requests[0]
     # The typed region routed the request; the stored token still authenticated it.
     assert "eu-central-1" in str(sent.url)
     assert sent.headers["authorization"] == f"Bearer {STORED_KEY}"
@@ -1072,7 +1148,7 @@ def test_a_typed_extra_overrides_the_stored_one_of_the_same_name(
     vault = _StubVault()
     secret_id = uuid4()
     vault.store(secret_id, PROJECT_ID, _stored_bedrock())
-    recorder = Recorder(json_response({"modelSummaries": []}))
+    recorder = Recorder(bedrock_lists())
     client = build_client(monkeypatch, recorder, vault=vault)
 
     client.post(
@@ -1083,7 +1159,7 @@ def test_a_typed_extra_overrides_the_stored_one_of_the_same_name(
         },
     )
 
-    (sent,) = recorder.requests
+    sent = recorder.requests[0]
     assert sent.headers["authorization"] == f"Bearer {CANARY}"
     # The stored region survived: only the named key was replaced.
     assert "us-east-1" in str(sent.url)
@@ -1154,14 +1230,14 @@ def test_a_bedrock_connection_probes_with_its_stored_extras_credential(
     vault = _StubVault()
     secret_id = uuid4()
     vault.store(secret_id, PROJECT_ID, _stored_bedrock())
-    recorder = Recorder(json_response({"modelSummaries": []}))
+    recorder = Recorder(bedrock_lists())
     client = build_client(monkeypatch, recorder, vault=vault)
 
     response = client.post("/providers/probe", json={"secret_id": str(secret_id)})
 
     assert response.status_code == 200
     assert response.json()["credential"]["status"] == "valid"
-    (sent,) = recorder.requests
+    sent = recorder.requests[0]
     assert sent.headers["authorization"] == f"Bearer {STORED_KEY}"
     assert "us-east-1" in str(sent.url)
     assert STORED_KEY not in response.text

@@ -74,3 +74,10 @@ allowBuilds:
   protobufjs: false
   sharp: true
   unrs-resolver: true
+# streamdown's types import shiki, but streamdown lists it only as a dev dependency. Its types
+# then resolve to whichever shiki pnpm hoists, which can be a major version that does not match
+# @streamdown/code (shiki 3) and breaks the type check of @agenta/chat's markdown plugins.
+packageExtensions:
+  'streamdown@2':
+    dependencies:
+      shiki: '^3.19.0'

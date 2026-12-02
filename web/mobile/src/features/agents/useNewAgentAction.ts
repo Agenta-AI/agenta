@@ -56,7 +56,6 @@ export const useNewAgentAction = (base: string) => {
              */
             sessionId?: string
             seedParts?: FileUIPart[]
-            /** The starter template this create loads. */
             templateKey?: string
             /** A template package from outside the catalog (an upload or a GitHub repository). */
             source?: AgentTemplateSource

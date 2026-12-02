@@ -1,6 +1,7 @@
 """Compose provider URLs from resolved routes without inspecting request bodies."""
 
-from typing import Callable, Dict
+import re
+from typing import Callable, Dict, Optional
 
 from oss.src.core.gateways.llms.dtos import (
     LLMDeploymentKind,
@@ -96,15 +97,26 @@ def _azure_url(route: LLMResolvedRoute, protocol: LLMProtocol) -> str:
 
 # Bedrock has protocol-specific paths beneath a common host.
 _BEDROCK_PROTOCOL_PATHS: Dict[LLMProtocol, str] = {
-    LLMProtocol.CHAT_COMPLETIONS: "/v1/chat/completions",
-    LLMProtocol.RESPONSES: "/v1/responses",
+    LLMProtocol.CHAT_COMPLETIONS: "/openai/v1/chat/completions",
+    LLMProtocol.RESPONSES: "/openai/v1/responses",
     LLMProtocol.MESSAGES: "/anthropic/v1/messages",
 }
 
 
+# A region becomes part of the host, so it may hold nothing that ends the host name.
+_AWS_REGION = re.compile(r"[a-z0-9-]{1,32}")
+
+
+def bedrock_route_known(*, base_url: Optional[str], region: Optional[str]) -> bool:
+    """Whether a Bedrock endpoint names a host the gateway can call."""
+    return bool(base_url or (region and _AWS_REGION.fullmatch(region)))
+
+
 def _bedrock_url(route: LLMResolvedRoute, protocol: LLMProtocol) -> str:
     base_url = route.base_url or (
-        f"https://bedrock-mantle.{route.region}.api.aws" if route.region else None
+        f"https://bedrock-runtime.{route.region}.amazonaws.com"
+        if bedrock_route_known(base_url=None, region=route.region)
+        else None
     )
     if not base_url:
         raise _no_route(
@@ -176,6 +188,25 @@ def vertex_gemini_native_url(route: LLMResolvedRoute) -> str:
         f"{_vertex_base_prefix(route)}/publishers/google/models/{model}"
         ":streamGenerateContent?alt=sse"
     )
+
+
+# Google AI Studio's native API. `DIRECT_BASE_URLS["gemini"]` is its OpenAI-compatible one.
+_AI_STUDIO_NATIVE_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+
+
+def ai_studio_gemini_native_url(route: LLMResolvedRoute) -> str:
+    """AI Studio's native streaming operation for a Gemini provider key's model, named
+    `google/<model>`."""
+    if (
+        route.deployment_kind != LLMDeploymentKind.DIRECT
+        or route.provider_key != "gemini"
+    ):
+        raise _no_route(
+            provider_key=route.provider_key,
+            detail="this endpoint does not serve Gemini's native protocol",
+        )
+    model = _path_segment_model(route).removeprefix("google/")
+    return f"{_AI_STUDIO_NATIVE_BASE_URL}/models/{model}:streamGenerateContent?alt=sse"
 
 
 _MESSAGES_ROUTING: Dict[LLMDeploymentKind, Callable[[LLMResolvedRoute, bool], str]] = {

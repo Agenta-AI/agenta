@@ -50,9 +50,11 @@ class AgentRequirementFix(BaseModel):
 
 
 class AgentRequirementDetail(BaseModel):
-    """The code the run failed with before this change, kept for logs and tests."""
+    """The code the run failed with, and the fix written for the person when there is
+    one (shown in place of the general needs-setup sentence)."""
 
     code: str
+    message: Optional[str] = None
 
 
 class AgentRequirement(BaseModel):

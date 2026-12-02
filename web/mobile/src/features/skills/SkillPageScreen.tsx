@@ -27,25 +27,17 @@ import {
     type SkillDraft,
 } from "@agenta/skills-ui"
 import {message} from "@agenta/ui/app-message"
-import {
-    Alert,
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-    Button,
-    SkeletonBlock,
-} from "@agenta/ui/ui"
+import {Alert, Button, SkeletonBlock} from "@agenta/ui/ui"
 import {useQuery, useQueryClient} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
 import Link from "next/link"
 
+import {BuilderAskPane} from "../builder/BuilderAskPane"
+import {usePublishPageDraft} from "../builder/pageDraft"
+import {useAskBuilder} from "../builder/useAskBuilder"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {PageLayout} from "../page-layout/PageLayout"
+import {ConfirmModalDialog} from "../settings/ConfirmModalDialog"
 import {useConfirmModal} from "../settings/useConfirmModal"
 
 import {SkillPageActions} from "./SkillPageActions"
@@ -129,6 +121,16 @@ export const SkillPageScreen = ({
     )
 
     const {confirmDialog: leaveDialog} = useSkillLeaveGuard(dirty, t("skills.page.discardBody"))
+    usePublishPageDraft(dirty)
+    const ask = useAskBuilder(
+        {
+            kind: "skill",
+            id: workflowId,
+            name: baseline?.draft.name || (item ? skillTitle(item) : skillSlug),
+        },
+        workspaceId,
+        projectId,
+    )
     const confirmDialog = useConfirmModal()
     const {confirm} = confirmDialog
     const {archive, restore, download} = useSkillActions()
@@ -398,7 +400,6 @@ export const SkillPageScreen = ({
                                 filesSlot={<div ref={setFilesSlot} className="flex empty:hidden" />}
                                 editable={!readOnly && Boolean(baseline)}
                                 dirty={dirty}
-                                canSave={canSave}
                                 saving={saving}
                                 archived={archived}
                                 builtin={builtin}
@@ -409,107 +410,17 @@ export const SkillPageScreen = ({
                                 onDownload={() => void download(workflowId)}
                                 onArchive={askArchive}
                                 onRestore={() => void restore(workflowId)}
+                                ask={{open: ask.open, onToggle: ask.toggle}}
                             />
+                            <BuilderAskPane {...ask.pane} />
                         </>
                     ) : undefined
                 }
             >
                 {body}
             </PageLayout>
-            <AlertDialog
-                open={Boolean(confirmDialog.request)}
-                onOpenChange={(next) => {
-                    if (!next && !confirmDialog.pending) confirmDialog.close()
-                }}
-            >
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>{confirmDialog.request?.title ?? ""}</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {confirmDialog.request?.message ?? ""}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    {confirmDialog.error ? (
-                        <p className="m-0 text-body text-destructive">{confirmDialog.error}</p>
-                    ) : null}
-                    <AlertDialogFooter>
-                        <AlertDialogCancel asChild>
-                            <Button
-                                variant="outline"
-                                onClick={confirmDialog.close}
-                                disabled={confirmDialog.pending}
-                            >
-                                {confirmDialog.request?.cancelText ?? t("common.cancel")}
-                            </Button>
-                        </AlertDialogCancel>
-                        <AlertDialogAction asChild>
-                            <Button
-                                variant={
-                                    confirmDialog.request?.danger === false
-                                        ? "default"
-                                        : "destructive"
-                                }
-                                disabled={confirmDialog.pending}
-                                onClick={(event) => {
-                                    event.preventDefault()
-                                    void confirmDialog.runConfirm()
-                                }}
-                            >
-                                {confirmDialog.pending
-                                    ? t("common.working")
-                                    : (confirmDialog.request?.okText ?? t("common.confirm"))}
-                            </Button>
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
-            <AlertDialog
-                open={Boolean(leaveDialog.request)}
-                onOpenChange={(next) => {
-                    if (!next && !leaveDialog.pending) leaveDialog.close()
-                }}
-            >
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>{leaveDialog.request?.title ?? ""}</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {leaveDialog.request?.message ?? ""}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    {leaveDialog.error ? (
-                        <p className="m-0 text-body text-destructive">{leaveDialog.error}</p>
-                    ) : null}
-                    <AlertDialogFooter>
-                        <AlertDialogCancel asChild>
-                            <Button
-                                variant="outline"
-                                onClick={leaveDialog.close}
-                                disabled={leaveDialog.pending}
-                            >
-                                {leaveDialog.request?.cancelText ?? t("common.cancel")}
-                            </Button>
-                        </AlertDialogCancel>
-                        <AlertDialogAction asChild>
-                            <Button
-                                variant={
-                                    leaveDialog.request?.danger === false
-                                        ? "default"
-                                        : "destructive"
-                                }
-                                disabled={leaveDialog.pending}
-                                onClick={(event) => {
-                                    event.preventDefault()
-                                    void leaveDialog.runConfirm()
-                                }}
-                            >
-                                {leaveDialog.pending
-                                    ? t("common.working")
-                                    : (leaveDialog.request?.okText ?? t("common.confirm"))}
-                            </Button>
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmModalDialog dialog={confirmDialog} />
+            <ConfirmModalDialog dialog={leaveDialog} />
         </>
     )
 }

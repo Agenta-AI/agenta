@@ -9,7 +9,7 @@ import {
     STARTER_CREDIT_CODES,
     SUBSCRIPTION_LOGIN_CODES,
 } from "@agenta/chat/components"
-import {AGENT_NEEDS_SETUP_CODE} from "@agenta/entities/workflow"
+import {AGENT_NEEDS_SETUP_CODE, AGENT_NEEDS_SETUP_MESSAGE} from "@agenta/entities/workflow"
 import {agentNeedsSetupTitle, modelNeedsSetupMessage} from "@agenta/entity-ui/needs-setup"
 import {createT} from "@agenta/i18n"
 import chatMobileRunErrorCatalog from "@agenta/i18n/catalogs/chat.mobileRunError"
@@ -59,10 +59,12 @@ export const describeRunFailure = ({
     can,
     onSignIn,
 }: RunErrorInput): RunFailureView => {
-    // The model needs setup: the banner's words; the banner above the composer is the way out.
+    // The model needs setup: the server's exact fix when it names one, else the banner's words;
+    // the banner above the composer is the way out.
     if (code === AGENT_NEEDS_SETUP_CODE) {
+        const specific = text.trim() && text.trim() !== AGENT_NEEDS_SETUP_MESSAGE
         return {
-            paragraphs: [modelNeedsSetupMessage()],
+            paragraphs: [specific ? text.trim() : modelNeedsSetupMessage()],
             quote: null,
             failure: {label: agentNeedsSetupTitle(), detail: text},
             recoveries: [],

@@ -59,9 +59,6 @@ vi.mock("@/features/onboarding/onboardingPending", () => ({
 vi.mock("@/features/onboarding/useOnboardingModel", () => ({
     useOnboardingModel: () => ({}),
 }))
-vi.mock("@/features/onboarding/useSeedToolConnections", () => ({
-    useSeedToolConnections: vi.fn(),
-}))
 vi.mock("@/features/onboarding/onboardingDraft", () => ({onboardingDraftKey: () => "draft"}))
 vi.mock("@/features/onboarding/onboardingApps", () => ({connectedApps: () => new Set()}))
 vi.mock("@/features/onboarding/onboardingConfig", async () => {
@@ -260,7 +257,7 @@ describe("the onboarding's PostHog events", () => {
                 name: "",
                 firstMessage: "summarize my inbox",
                 templateKey: null,
-                icon: {icon: "a", color: "b"},
+                icon: null,
                 apps: [],
             }),
         )

@@ -125,16 +125,12 @@ export const AgentConfigCard = ({
                         }
                         onClick={onEdit}
                     />
-                    {/* Drawn unconditionally, like the shared card. It had been gated on a
-                        Claude harness or an existing server, so the one row that says "Connect a
-                        server" was missing on exactly the agents that have none — and the two
-                        cards disagreed about which rows an agent has. */}
+                    {/* Drawn unconditionally, so an agent with no server still gets the "Connect a
+                        server" row. */}
                     <AgentOverviewCardRow
                         icon={<HardDrives size={ICON} />}
                         label={AGENT_CONFIG_ROW_TITLES.mcps}
-                        // The shared card's rule, not this fork's own wording: it said
-                        // "connected", which claims an authorized state no summary card
-                        // can know, and which the shared card was fixed away from.
+                        // Not "connected": that claims an authorized state no summary card can know.
                         detail={mcpSummaryDetail(summary.mcps, {canEdit: true})}
                         onClick={onEdit}
                     />
@@ -145,9 +141,7 @@ export const AgentConfigCard = ({
                         title={summary.skillNames.join(", ") || undefined}
                         onClick={onEdit}
                     />
-                    {/* The shared card's last row, which this one never had: the agent's default
-                        tool permission is the setting that decides whether a run stops to ask, and
-                        a card claiming to say what the agent IS cannot leave it out. */}
+                    {/* The default tool permission decides whether a run stops to ask. */}
                     <AgentOverviewCardRow
                         icon={<ShieldCheck size={ICON} />}
                         label={AGENT_CONFIG_ROW_TITLES.permissions}

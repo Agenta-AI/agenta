@@ -18,11 +18,8 @@ import {FOCUS_RING} from "@/lib/interactive"
 import {cn} from "@/lib/utils"
 
 /**
- * Who the agent is, as the overview's header row: the roster's tile (icon picker behind it), the
- * name renaming in place the way a roster row does, the description under it, then Open chat
- * and the shared kebab. The kebab's Rename starts the editor here rather than a modal, and below
- * `lg` it also carries Open configuration — the only tap to the config on a phone, where the rail
- * that holds the Configuration card is hidden.
+ * The overview's header row. Below `lg` the kebab also carries Open configuration: the rail that
+ * holds the Configuration card is hidden there.
  */
 export const AgentOverviewTitle = ({
     agentId,
@@ -158,11 +155,7 @@ export const AgentOverviewTitle = ({
                 <AgentActionsMenu
                     agent={{id: agentId, name}}
                     align="end"
-                    // Only below `lg`. Beside the rail the Configuration card's Edit is the same
-                    // trip and is already on screen, so offering it twice is noise; below `lg`
-                    // the rail is hidden and this kebab is the only tap that reaches the config —
-                    // and with it the MCP servers section, which lives in the agent's
-                    // configuration rather than in settings.
+                    // Only below `lg`: beside the rail the Configuration card's Edit is already on screen.
                     onOpen={wide ? undefined : onEditConfig}
                     onPublish={wide ? undefined : onPublish}
                     onRename={() => handleSelect("rename")}

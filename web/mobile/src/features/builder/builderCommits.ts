@@ -1,5 +1,6 @@
 import {isToolPart, partToolName} from "@agenta/chat/model"
 import {canonicalClientToolName} from "@agenta/shared/clientTools"
+import {tryParseJson} from "@agenta/shared/utils"
 import type {ToolUIPart, UIMessage} from "ai"
 
 /** The builder tool that saves a new version of another agent. */
@@ -12,14 +13,7 @@ interface EditAgentConfigResult {
 }
 
 const parseResult = (output: unknown): EditAgentConfigResult | null => {
-    let value = output
-    if (typeof value === "string") {
-        try {
-            value = JSON.parse(value)
-        } catch {
-            return null
-        }
-    }
+    const value = typeof output === "string" ? tryParseJson(output) : output
     return value && typeof value === "object" ? (value as EditAgentConfigResult) : null
 }
 
@@ -46,4 +40,37 @@ export const takeCommittedAgentIds = (messages: UIMessage[], seen: Set<string>):
         }
     }
     return [...agentIds]
+}
+
+/** The builder tools that change a skill or an automation; each refreshes what shows it. */
+export type ItemChange = "skill" | "automation"
+
+const ITEM_TOOLS: Record<string, ItemChange> = {
+    update_skill: "skill",
+    update_schedule: "automation",
+    update_subscription: "automation",
+}
+
+/** A failed call answers an error envelope (`code`, or `detail` from the API), not the item. */
+const isFailure = (output: unknown): boolean => {
+    const result = parseResult(output) as Record<string, unknown> | null
+    return !result || "code" in result || "detail" in result
+}
+
+/** The item kinds of each successful `update_*` item call in `messages` not yet in `seen`. */
+export const takeChangedItems = (messages: UIMessage[], seen: Set<string>): ItemChange[] => {
+    const changed = new Set<ItemChange>()
+    for (const message of messages) {
+        if (message.role !== "assistant") continue
+        for (const part of message.parts) {
+            if (!isToolPart(part.type)) continue
+            const tool = part as ToolUIPart
+            if (tool.state !== "output-available" || seen.has(tool.toolCallId)) continue
+            const kind = ITEM_TOOLS[canonicalClientToolName(partToolName(tool))]
+            if (!kind) continue
+            seen.add(tool.toolCallId)
+            if (!isFailure(tool.output)) changed.add(kind)
+        }
+    }
+    return [...changed]
 }

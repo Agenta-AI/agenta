@@ -1,7 +1,6 @@
 import {deriveRemoteTurnPresentation} from "@agenta/chat/model"
 import {runKey} from "@agenta/chat/state"
 
-/** Mobile presentation for a remote/shared-path run. */
 export const deriveMobileRemoteTurnPresentation = deriveRemoteTurnPresentation
 
 /** Should a placeholder turn wear the working line? Only after a user turn: the flag drops between steps. */

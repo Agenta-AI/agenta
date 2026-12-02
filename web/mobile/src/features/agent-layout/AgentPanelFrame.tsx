@@ -150,7 +150,7 @@ export const AgentPanelFrame = ({
 
     return (
         <>
-            {/* Over the page the panel dims what it covers; a click there closes it (LAYOUT-04). */}
+            {/* Over the page the panel dims what it covers; a click there closes it. */}
             {present && mode === "overlay" ? (
                 <div
                     aria-hidden

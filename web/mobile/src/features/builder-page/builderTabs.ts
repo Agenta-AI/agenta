@@ -6,7 +6,7 @@ import type {AgentRef, AgentResult} from "./paneAgent"
 
 /** A builder tab key in the address: `?tab=<kind>:<id>`. */
 export type BuilderTabKind = "agent" | "automation" | "tool" | "app"
-export interface BuilderTabRef {
+interface BuilderTabRef {
     kind: BuilderTabKind
     id: string
 }
@@ -59,7 +59,6 @@ export const EMPTY_BUILDER_TABS: BuilderTabsState = {
     followedToolCallIds: [],
 }
 
-/** Records tool calls as followed. */
 const markFollowed = (state: BuilderTabsState, ids: string[]): BuilderTabsState => {
     const fresh = ids.filter((id) => !state.followedToolCallIds.includes(id))
     return fresh.length
@@ -68,7 +67,7 @@ const markFollowed = (state: BuilderTabsState, ids: string[]): BuilderTabsState 
 }
 
 /** True for a chat that has never had a tab and followed nothing. */
-export const isUntouched = (state: BuilderTabsState) =>
+const isUntouched = (state: BuilderTabsState) =>
     !state.tabs.length && !state.closed.length && !state.followedToolCallIds.length
 
 export const agentTab = (

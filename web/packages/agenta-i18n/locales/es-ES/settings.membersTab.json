@@ -9,6 +9,10 @@
     "removeError": "No se ha podido quitar al miembro",
     "removeTitle": "Quitar miembro",
     "removing": "Quitando…",
+    "resendAction": "Reenviar",
+    "resendConfirm": "¿Enviar una nueva invitación a {{name}}?",
+    "resendError": "No se pudo reenviar la invitación",
+    "resendTitle": "Reenviar invitación",
     "roleError": "No se ha podido cambiar el rol",
     "sendInvitation": "Enviar invitación",
     "sending": "Enviando…"

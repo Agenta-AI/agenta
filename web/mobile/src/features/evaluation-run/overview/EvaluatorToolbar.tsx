@@ -7,6 +7,7 @@ import type {
 } from "@agenta/entities/evaluationRun"
 import {useT} from "@agenta/i18n"
 import runOverviewCatalog from "@agenta/i18n/catalogs/evaluations.runOverview"
+import {PageToolbar} from "@agenta/ui/composed"
 import {FilterMenu, GroupMenu, type FilterMenuItem} from "@agenta/ui/filter-menu"
 import {
     Button,
@@ -15,7 +16,6 @@ import {
     DropdownMenuRadioGroup,
     DropdownMenuRadioItem,
     DropdownMenuTrigger,
-    PageToolbar,
 } from "@agenta/ui/ui"
 import {ArrowsDownUpIcon} from "@phosphor-icons/react"
 

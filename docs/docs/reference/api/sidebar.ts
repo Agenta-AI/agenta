@@ -3292,6 +3292,12 @@ const sidebar: SidebarsConfig = {
         },
         {
           type: "doc",
+          id: "reference/api/query-session-feedback",
+          label: "Query Session Feedback",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
           id: "reference/api/query-sessions",
           label: "Query Sessions",
           className: "api-method post",

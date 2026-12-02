@@ -72,7 +72,6 @@ const FIELD_TEXT: Record<string, {label: FormKey; placeholder: FormKey}> = {
 const NOTE_TEXT: Record<string, FormKey> = {
     "apiBaseUrl/custom": "entityUi.customProviderForm.apiBaseUrlNoteCustom",
     "apiBaseUrl/azure": "entityUi.customProviderForm.apiBaseUrlNoteAzure",
-    bearerToken: "entityUi.customProviderForm.bearerTokenNote",
     apiKey: "entityUi.customProviderForm.secretNote",
     vertexCredentials: "entityUi.customProviderForm.secretNote",
     accessKeyId: "entityUi.customProviderForm.secretNote",

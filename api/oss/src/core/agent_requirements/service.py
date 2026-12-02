@@ -124,8 +124,11 @@ class _Found:
         candidates: int = 0,
         fixable: bool = True,
         by_person: Optional[bool] = None,
+        detail: Optional[Dict[str, str]] = None,
     ) -> None:
         self.item = item
+        # `{code, message}` when the gateway wrote the fix for the person.
+        self.detail = detail
         self.kind = kind or AgentRequirementKind(item.kind)
         self.reason = reason
         self.candidates = candidates
@@ -540,9 +543,15 @@ class AgentRequirementsService:
             ):
                 return [_Found(llm.model_item(), reason=_REASON.NOT_AVAILABLE)]
             return []
-        kind, reason = outcome
+        kind, reason, detail = outcome
         if kind == _KIND.MODEL.value:
-            return [_Found(llm.model_item(), reason=AgentRequirementReason(reason))]
+            return [
+                _Found(
+                    llm.model_item(),
+                    reason=AgentRequirementReason(reason),
+                    detail=detail,
+                )
+            ]
         reason_value = AgentRequirementReason(reason)
         if (
             reason_value == _REASON.NOT_FOUND
@@ -554,7 +563,12 @@ class AgentRequirementsService:
         ):
             reason_value = _REASON.NOT_SHARED
         return [
-            _Found(connection, reason=reason_value, candidates=model_key_candidates)
+            _Found(
+                connection,
+                reason=reason_value,
+                candidates=model_key_candidates,
+                detail=detail,
+            )
         ]
 
     async def _subscription(
@@ -749,7 +763,11 @@ class AgentRequirementsService:
         elif not sign_in and not can_edit_agent:
             ask = AgentRequirementAsk(role="agent_editor")
         shape = requirement(
-            entry.item, reason=entry.reason.value, kind=entry.kind.value
+            entry.item,
+            reason=entry.reason.value,
+            kind=entry.kind.value,
+            code=(entry.detail or {}).get("code"),
+            message=(entry.detail or {}).get("message"),
         )
         return AgentRequirement(
             **shape,

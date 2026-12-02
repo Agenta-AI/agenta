@@ -41,7 +41,6 @@ import {
 import {ConnectedAgentSwitcher} from "./ConnectedAgentSwitcher"
 import {openMainSidebar, useSelectedSidebar} from "./selectedSidebar"
 
-/** The filter menu's facets in the agent sidebar. */
 const AGENT_SIDEBAR_FILTER_FACETS = ["type", "status", "activity"] as const
 
 /** How many latest sessions the agent sidebar lists; "Show N older sessions" opens the rest. */
@@ -130,18 +129,15 @@ const useAgentSessions = (projectId: string, agentId: string) => {
     return {sessions, total: query.data?.total ?? null, status, retry, filtered} as const
 }
 
-/**
- * One agent's own sidebar (A01). `railScope` loads this module only while an agent sidebar
- * shows.
- */
+/** One agent's own sidebar. `railScope` loads this module only while an agent sidebar shows. */
 export const createAgentSidebarScope = (
     workspaceId: string,
     projectId: string,
     agentId: string,
 ): SidebarScope => {
     const projectURL = `/w/${workspaceId}/p/${projectId}`
-    // Unfiltered by default: the list shows the agent's latest sessions of every kind and age,
-    // as before the menu existed. Reset returns here.
+    // Unfiltered by default: the list shows the agent's latest sessions of every kind and age.
+    // Reset returns here.
     setSidebarSessionFilterDefaults(agentSidebarFilterScope(agentId), {
         type: "all",
         activity: "all",
@@ -167,7 +163,7 @@ export const createAgentSidebarScope = (
     }
 
     // The phone sheet ends after the session list: no Templates, Settings, workspace switcher,
-    // credits or row menus there (M02).
+    // credits or row menus there.
     const useSections = (): SidebarSection[] => {
         const t = useT(agentSidebarCatalog)
         const phone = useContext(SidebarLayoutContext) === "phone"

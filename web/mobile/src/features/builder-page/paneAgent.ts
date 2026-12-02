@@ -1,6 +1,7 @@
 import {isToolPart, partToolName} from "@agenta/chat/model"
 import type {MarkableSectionKey} from "@agenta/entity-ui/drill-in"
 import {canonicalClientToolName} from "@agenta/shared/clientTools"
+import {tryParseJson} from "@agenta/shared/utils"
 import type {ToolUIPart, UIMessage} from "ai"
 
 import {sentContextOf} from "../builder/pageContext"
@@ -24,19 +25,12 @@ interface AgentToolResult {
 }
 
 const parseResult = (output: unknown): AgentToolResult | null => {
-    let value = output
-    if (typeof value === "string") {
-        try {
-            value = JSON.parse(value)
-        } catch {
-            return null
-        }
-    }
+    const value = typeof output === "string" ? tryParseJson(output) : output
     return value && typeof value === "object" ? (value as AgentToolResult) : null
 }
 
 /** The agent of one settled `create_agent` or `edit_agent_config` call, or null. */
-export const agentOfToolPart = (part: UIMessage["parts"][number]): AgentRef | null => {
+const agentOfToolPart = (part: UIMessage["parts"][number]): AgentRef | null => {
     if (!isToolPart(part.type)) return null
     const tool = part as ToolUIPart
     if (tool.state !== "output-available") return null
