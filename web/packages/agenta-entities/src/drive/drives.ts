@@ -170,7 +170,7 @@ const driveMountsDataFamily = atomFamily((slugsKey: string) =>
 
 /** The names of the drives with these slugs (joined by a newline), by slug. Undefined until the
  * lookup answers; a slug the project has no drive for is left out. */
-export const driveNamesAtomFamily = atomFamily((slugs: string) =>
+export const driveNamesBySlugAtomFamily = atomFamily((slugs: string) =>
     atom((get): Readonly<Record<string, string>> | undefined => {
         const mounts = get(driveMountsDataFamily(slugs))
         if (!mounts) return undefined

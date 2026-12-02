@@ -288,7 +288,8 @@ export const locateTarget = (
         case "drives": {
             const slug =
                 key ?? (isRecord(value) && typeof value.slug === "string" ? value.slug : undefined)
-            const name = slug ? (driveNames?.[slug] ?? slug) : undefined
+            const name =
+                slug && driveNames && Object.hasOwn(driveNames, slug) ? driveNames[slug] : slug
             const access = strings[strings.length - 1] === "access"
             return {
                 ...base,
@@ -397,6 +398,9 @@ const PERMISSION_VALUES: Record<string, Parameters<typeof t>[0]> = {
     inherit: "chat.changeCard.permissionInherit",
 }
 
+/** The access of a drive entry that has none (`AgentDrive.access` in the SDK). */
+const DEFAULT_ACCESS = "read-write"
+
 /** A drive's access in the attach form's words. */
 const ACCESS_VALUES: Record<string, Parameters<typeof t>[0]> = {
     read: "chat.changeCard.accessRead",
@@ -462,7 +466,7 @@ const itemDetail = (
     const description =
         location.section === "drives"
             ? // A drive's row says its access; a drive saved without one reads and writes.
-              t(ACCESS_VALUES[entry?.access === "read" ? "read" : "read-write"])
+              t(ACCESS_VALUES[entry?.access === "read" ? "read" : DEFAULT_ACCESS])
             : typeof entry?.description === "string" && entry.description.trim()
               ? oneLine(entry.description)
               : undefined
@@ -621,6 +625,8 @@ const previewDetail = (
     // A change past the size bound keeps only its path: title and path, no values. A field that
     // appears or goes away has only its new or only its old value.
     if (change.old === undefined && change.new === undefined && !change.diff) return undefined
+    // A drive whose access goes away reads and writes: the card shows that, not a bare removal.
+    const newValue = location.access && change.kind === "removed" ? DEFAULT_ACCESS : change.new
     if (change.diff || location.text || isLongText(change.old) || isLongText(change.new))
         return {
             kind: "text_diff",
@@ -632,7 +638,7 @@ const previewDetail = (
         ...(location.label ? {label: location.label} : {}),
         ...defined({
             old: displayValue(change.old, location),
-            new: displayValue(change.new, location),
+            new: displayValue(newValue, location),
         }),
     }
 }
@@ -685,6 +691,12 @@ const operationDetail = (
         // A field that goes away reads as a removed entry named by the field.
         case "remove":
             if (location.wholeItem) return itemDetail("removed", location, undefined)
+            if (location.access)
+                return {
+                    kind: "value_change",
+                    ...(location.label ? {label: location.label} : {}),
+                    new: displayValue(DEFAULT_ACCESS, location),
+                }
             return {
                 kind: "item",
                 change: "removed",

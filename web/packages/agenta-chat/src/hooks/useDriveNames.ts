@@ -1,4 +1,4 @@
-import {driveNamesAtomFamily} from "@agenta/entities/drive"
+import {driveNamesBySlugAtomFamily} from "@agenta/entities/drive"
 import {useAtomValue} from "jotai"
 
 /**
@@ -8,4 +8,4 @@ import {useAtomValue} from "jotai"
 export const useDriveNames = (
     slugs: readonly string[] | undefined,
 ): Readonly<Record<string, string>> | undefined =>
-    useAtomValue(driveNamesAtomFamily(slugs?.join("\n") ?? ""))
+    useAtomValue(driveNamesBySlugAtomFamily(slugs?.join("\n") ?? ""))

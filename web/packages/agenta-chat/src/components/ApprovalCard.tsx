@@ -214,7 +214,7 @@ export const ApprovalCard = ({
     }, [batched, batchKey, homeSlug])
     // The drives the calls name, described again with their names once the lookup answers.
     const groupedDriveRefs = useMemo(
-        () => groupedBase?.flatMap((one) => one.driveRefs ?? []),
+        () => [...new Set(groupedBase?.flatMap((one) => one.driveRefs ?? []))],
         [groupedBase],
     )
     const groupedDriveNames = useDriveNames(groupedDriveRefs)

@@ -14,6 +14,7 @@ import {
     summarizeAgentCall,
 } from "../../../src/model/approvalDescribers/describeAgentChanges"
 import {describeConfigChanges} from "../../../src/model/approvalDescribers/describeChanges"
+import {describeCommitRevision} from "../../../src/model/approvalDescribers/describeCommitRevision"
 import {describeApproval} from "../../../src/model/approvalPreview"
 import {getPendingApprovals} from "../../../src/model/approvals"
 import recorded from "../fixtures/editAgentConfigTurn.json"
@@ -810,6 +811,61 @@ describe("drives", () => {
             ["Attach a drive", ["Drives"]],
         ])
         expect(changes[0].detail).toMatchObject({label: "Access", new: "Read and write"})
+    })
+
+    it("shows a drive whose access goes away as read and write", () => {
+        const target = [...T, PLAYBOOKS, "access"]
+        const ops = [{operation: "remove", target}]
+        const previewed = describeConfigChanges(
+            ops,
+            applied([{path: target, operation_indexes: [0], kind: "removed", old: "read"}]),
+        )
+        const proposed = describeConfigChanges(ops)
+        for (const {changes} of [previewed, proposed]) {
+            expect(changes[0].title).toBe("Change a drive")
+            expect(changes[0].detail).toMatchObject({
+                kind: "value_change",
+                label: "Access",
+                new: "Read and write",
+            })
+            expect(removesOnly(changes)).toBe(false)
+        }
+        expect(previewed.changes[0].detail).toMatchObject({old: "Read only"})
+    })
+
+    it("shows the slug of a drive the lookup does not name, whatever the slug", () => {
+        const {changes} = describeConfigChanges(
+            [{operation: "add_item", target: [...T, "drives"], value: {slug: "__proto__"}}],
+            undefined,
+            {},
+        )
+        expect(changes[0].detail).toMatchObject({name: "__proto__"})
+    })
+
+    it("names the drives commit_revision attaches", () => {
+        const input = {
+            workflow_revision: {
+                delta: {
+                    operations: [
+                        {
+                            operation: "add_item",
+                            target: [...T, "drives"],
+                            value: {slug: "support-playbooks", access: "read"},
+                        },
+                    ],
+                },
+            },
+        }
+        expect(describeCommitRevision(input, undefined)?.driveRefs).toEqual(["support-playbooks"])
+        const named = describeCommitRevision(
+            input,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            NAMES,
+        )
+        expect(named?.changes?.[0].detail).toMatchObject({name: "Support playbooks"})
     })
 
     it("names the drives create_agent attaches", () => {
