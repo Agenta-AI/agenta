@@ -167,7 +167,7 @@ def _endpoint_row(slug: str) -> LLMEndpoint:
 async def _resolve(world, **kwargs):
     return await world["service"].resolve_agent_connection(
         scope=kwargs.get("scope", world["scope"]),
-        model="gpt-4o-mini",
+        model=kwargs.get("model", "gpt-4o-mini"),
         provider_key=kwargs.get("provider_key"),
         connection_slug=kwargs.get("slug"),
         connection_namespace=kwargs.get("namespace"),
@@ -271,8 +271,38 @@ async def test_an_incomplete_organization_reference_is_refused(world, kwargs):
         await _resolve(world, provider_key="openai", **kwargs)
 
 
-@pytest.mark.parametrize("family", ["bedrock", "sagemaker"])
-async def test_organization_bedrock_and_sagemaker_rows_are_not_served(world, family):
+async def test_a_named_company_bedrock_resolves_claude_through_the_gateway(world):
+    model = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+    dto = CreateSecretDTO.model_validate(
+        org_secret_payload(
+            kind="custom_provider",
+            family="bedrock",
+            slug="bedrock-company",
+            models=(model,),
+            extras={
+                "aws_region_name": "us-east-1",
+                "aws_bearer_token_bedrock": "bedrock-api-key-test",
+            },
+        )
+    )
+    await world["secrets_dao"].create(
+        owner=_org(world["organization_id"]),
+        create_secret_dto=dto,
+        availability=SecretAvailability.ALL_PROJECTS,
+        project_ids=[],
+        user_id=uuid4(),
+    )
+    resolved = await _resolve(
+        world, slug="bedrock-company", connection_scope=ORG, model=model
+    )
+    assert resolved.namespace == GatewayEndpointNamespace.ORGANIZATION
+    assert resolved.provider_key == "anthropic"
+    assert resolved.deployment_kind == LLMDeploymentKind.BEDROCK
+    assert resolved.model == model
+
+
+@pytest.mark.parametrize("family", ["sagemaker"])
+async def test_organization_sagemaker_rows_are_not_served(world, family):
     # Rows the write rule would refuse, put in storage directly (as SQL would).
     dto = CreateSecretDTO.model_validate(
         org_secret_payload(kind="custom_provider", family=family, slug="cloud-company")

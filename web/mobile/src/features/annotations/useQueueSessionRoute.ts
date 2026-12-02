@@ -10,7 +10,7 @@ import {useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
 
 /** Anything but a known view reads as the Annotate tab. */
-export const parseSessionView = (raw: unknown): SessionView =>
+const parseSessionView = (raw: unknown): SessionView =>
     raw === "list" || raw === "configuration" ? raw : "annotate"
 
 interface RouteState {

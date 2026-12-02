@@ -12,10 +12,7 @@ import {useLeaveSession} from "./useLeaveSession"
 import {sessionHeaderKey} from "./useSessionHeader"
 import {useStartBlankSession} from "./useStartBlankSession"
 
-/**
- * The session shortcuts the header still offers: archive, new session and the two panel toggles.
- * The tab-strip shortcuts (jump, step, close, rename a tab) went with the strip.
- */
+// There is no tab strip: only archive, new session and the two panel toggles are wired.
 const NO_SESSIONS: {id: string}[] = []
 const ignore = () => undefined
 export const SessionWorkspaceShortcuts = ({

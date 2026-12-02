@@ -3,13 +3,13 @@ import {useEffect, useMemo, useState, type ReactNode} from "react"
 import {annotationFormController, annotationSessionController} from "@agenta/annotation"
 import {useT} from "@agenta/i18n"
 import queueScreensCatalog from "@agenta/i18n/catalogs/annotation.queueScreens"
+import {LoadingButton} from "@agenta/ui/composed"
 import {
     Accordion,
     AccordionContent,
     AccordionItem,
     AccordionTrigger,
     Alert,
-    LoadingButton,
     cn,
 } from "@agenta/ui/ui"
 import {useAtomValue, useSetAtom} from "jotai"

@@ -13,7 +13,7 @@ export const PAGE_GUTTERS_BLEED = "-mx-4 @min-[640px]/page:-mx-8 @min-[960px]/pa
 
 /** The content caps; lists use `lg`, item pages and Home `md`, settings and forms `sm`; `full` is a
  * developer view's uncapped table (beta developer mode). */
-export const PAGE_WIDTH = {
+const PAGE_WIDTH = {
     full: "max-w-none",
     sm: "max-w-content-sm",
     md: "max-w-content-md",

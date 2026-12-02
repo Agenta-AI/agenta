@@ -25,7 +25,7 @@ export interface AgentSidebarSession extends SessionRowTarget {
     status: SessionRowStatus
 }
 
-export type AgentSidebarText = (
+type AgentSidebarText = (
     key:
         | "agentSidebar.newSession"
         | "agentSidebar.configuration"
@@ -48,11 +48,11 @@ export type AgentSidebarText = (
 const markOf = (status: SessionRowStatus): SessionMark =>
     status === "alive" ? "live" : status === "running" || status === "waiting" ? status : null
 
-export const AGENT_SIDEBAR_SESSIONS_KEY = "agent-sidebar-sessions"
+const AGENT_SIDEBAR_SESSIONS_KEY = "agent-sidebar-sessions"
 
-export const AGENT_SIDEBAR_NEW_SESSION_KEY = "agent-sidebar-new-session"
+const AGENT_SIDEBAR_NEW_SESSION_KEY = "agent-sidebar-new-session"
 
-export const agentSidebarSessionKey = (sessionId: string) => `agent-sidebar-session-${sessionId}`
+const agentSidebarSessionKey = (sessionId: string) => `agent-sidebar-session-${sessionId}`
 
 /** The row that marks an agent page as the current one. */
 const pageRowKey = (view: AgentPageView) =>

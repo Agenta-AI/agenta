@@ -19,6 +19,7 @@ from oss.src.core.gateways.dtos import GatewayEndpointNamespace
 from oss.src.core.gateways.llms.dtos import LLMProtocol
 from oss.src.core.gateways.llms.interfaces import LLMRelayResult
 from oss.src.core.gateways.llms.types import (
+    LLMUpstreamUnreachableError,
     LLMEndpointNotFoundError,
     LLMModelNotAllowedError,
     LLMUpstreamError,
@@ -411,6 +412,30 @@ _DENIAL_CASES = [
 
 
 @pytest.mark.asyncio
+async def test_an_unreachable_provider_reaches_the_caller_with_its_own_text():
+    service = _MockLlmGatewayService(
+        relay_exception=LLMUpstreamUnreachableError(
+            provider_key="anthropic", host="api.anthropic.com"
+        )
+    )
+    proxy = LLMGatewayProxy(llm_gateway_service=service)
+
+    with _auth_scope():
+        response = await proxy.chat_completions_custom(
+            _request(body=_body()), "my-slug"
+        )
+
+    assert response.status_code == 424
+    assert response.headers["x-should-retry"] == "false"
+    error = json.loads(response.body)["error"]
+    assert error["code"] == "upstream_rejected"
+    assert error["message"] == (
+        "The Agenta API cannot reach api.anthropic.com. Give the API container "
+        "outbound access to the model provider. ⟦agenta_code:upstream_rejected⟧"
+    )
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("exc,expected_status,expected_code", _DENIAL_CASES)
 async def test_domain_exception_maps_to_openai_shaped_denial(
     exc, expected_status, expected_code
@@ -706,11 +731,27 @@ def test_route_table_matches_the_design_exactly():
         ("/builtin/{provider}/v1/messages", "POST"): "llm_gateway_messages_builtin",
         ("/standard/{provider}/v1/messages", "POST"): "llm_gateway_messages_standard",
         ("/custom/{slug}/v1/messages", "POST"): "llm_gateway_messages_custom",
-        # Google's native protocol, for the built-in Gemini endpoint only.
+        # Google's native protocol, for the built-in Gemini endpoint and Gemini keys.
         (
             "/builtin/{provider}/v1beta/models/{model}:streamGenerateContent",
             "POST",
         ): "llm_gateway_gemini_stream_builtin",
+        (
+            "/standard/{provider}/v1beta/models/{model}:streamGenerateContent",
+            "POST",
+        ): "llm_gateway_gemini_stream_standard",
+        (
+            "/organization/{slug}/v1beta/models/{model}:streamGenerateContent",
+            "POST",
+        ): "llm_gateway_gemini_stream_organization",
+        (
+            "/standard/{provider}/v1/models/{model}:streamGenerateContent",
+            "POST",
+        ): "llm_gateway_gemini_stream_standard_v1",
+        (
+            "/organization/{slug}/v1/models/{model}:streamGenerateContent",
+            "POST",
+        ): "llm_gateway_gemini_stream_organization_v1",
         ("/builtin/{provider}/v1/models", "GET"): "llm_gateway_list_models_builtin",
         ("/standard/{provider}/v1/models", "GET"): "llm_gateway_list_models_standard",
         ("/custom/{slug}/v1/models", "GET"): "llm_gateway_list_models_custom",

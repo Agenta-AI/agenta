@@ -20,7 +20,6 @@ type HookArgs = Pick<
 
 const ITEM_LABEL = {traces: "trace", testcases: "test case"} as const
 
-/** Queue list, search and the add call for one open picker. */
 export const useAddToQueuePicker = ({
     itemType,
     itemIds = [],

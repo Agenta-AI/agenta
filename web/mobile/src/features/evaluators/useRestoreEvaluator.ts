@@ -5,8 +5,6 @@ import {useRestoreWorkflow} from "@agenta/entity-ui/agent"
 import {message} from "@agenta/ui/app-message"
 
 /**
- * Restore one archived evaluator, with the toasts and a guard against a second click.
- *
  * The guard is a ref, not state: two clicks in one frame both read the same render's `restoring`,
  * and only a ref changes between them. After a restore the guard stays on until the row has left
  * the archived list, because `useRestoreWorkflow` waits for the lists to refetch.

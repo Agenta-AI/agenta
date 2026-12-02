@@ -6,18 +6,15 @@ import {useT} from "@agenta/i18n"
 import evaluatorCatalog from "@agenta/i18n/catalogs/playground.evaluator"
 import {evaluatorChainController, playgroundController} from "@agenta/playground"
 import {AppPicker, RunOnSelector, type RunOnMode} from "@agenta/playground-ui/panels/evaluator"
-import {Button, SimpleTooltip} from "@agenta/ui/ui"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {Button} from "@agenta/ui/ui"
 import {X} from "@phosphor-icons/react"
 import {useAtomValue, useStore} from "jotai"
 
 import {PlaygroundRunPane} from "../../playground/PlaygroundRunPane"
 import {SelectAppEmpty} from "../../playground/states/SelectAppEmpty"
 
-/**
- * The evaluator's test pane in the editable drawer: what it runs on (an app's output or test cases
- * directly), the app it runs on, then the test cases and their runs. A connected app stays
- * connected when the evaluator is created or committed.
- */
+/** A connected app stays connected when the evaluator is created or committed. */
 export const EvaluatorTestPane = ({revisionId}: {revisionId: string}) => {
     const t = useT(evaluatorCatalog)
     const store = useStore()

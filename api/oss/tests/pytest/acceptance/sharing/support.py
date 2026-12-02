@@ -217,20 +217,36 @@ def mock_parameters(behavior: str = "reply", **kwargs) -> dict:
 
 
 def new_agent(
-    caller, *, visibility=None, behavior="reply", name=None, **behavior_kwargs
+    caller,
+    *,
+    visibility=None,
+    behavior="reply",
+    name=None,
+    home_drive=True,
+    **behavior_kwargs,
 ) -> dict:
     """An agent on the mock harness, created through `/simple/workflows/` (one call:
     artifact, variant and first revision). Returns the created workflow: `id`,
-    `variant_id`, `revision_id`, `slug`, `access`."""
+    `variant_id`, `revision_id`, `slug`, `access`.
+
+    By default the API creates the agent's own drive with the agent's visibility and
+    sets it as home. A shared agent's home drive is then shared, and the home rule
+    refuses to make that agent private (409 `home_drive_not_allowed`). A test that
+    makes a shared agent private passes `home_drive=False`: the first revision states
+    `"drives": []` and `"home_drive": null`, so the API creates no drive."""
 
     slug = f"m3-{uuid4().hex[:12]}"
+    parameters = mock_parameters(behavior, **behavior_kwargs)
+    if not home_drive:
+        parameters["agent"]["drives"] = []
+        parameters["agent"]["home_drive"] = None
     workflow = {
         "slug": slug,
         "name": name or slug,
         "flags": {"is_agent": True},
         "data": {
             "uri": "agenta:builtin:agent:v0",
-            "parameters": mock_parameters(behavior, **behavior_kwargs),
+            "parameters": parameters,
         },
     }
     if visibility is not None:

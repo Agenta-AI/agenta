@@ -80,7 +80,6 @@ export const useEvaluatorEntries = ({
     }
 }
 
-/** The live evaluators of one category. */
 export const useEvaluators = (args: {
     projectId: string
     category: EvaluatorCategory

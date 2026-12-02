@@ -1,23 +1,41 @@
-import {useContext} from "react"
+import {useMemo, useState} from "react"
 
-import {useT} from "@agenta/i18n"
-import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
-import {BuilderIcon} from "@agenta/ui/agent-icon"
-import {Button} from "@agenta/ui/ui"
+import {useAgentPageBuilder} from "../agent-layout/AgentPageBuilderHost"
+import {useAgentRow} from "../agent-layout/useAgentRow"
+import {AskBuilderButton} from "../builder/AskBuilderButton"
+import {BuilderAskPane} from "../builder/BuilderAskPane"
+import type {BuilderSubject} from "../builder/pageContext"
 
-import {useOpenAgentBuilder} from "../agent-layout/AgentPageBuilderHost"
-import {AgentPanelContext} from "../agent-layout/agentPanelContext"
-
-/** An agent page's title action: opens or closes this agent's Builder in the right panel. */
+/** An agent page's title action: Ask Builder about this agent, in the layout's right pane. */
 export const AgentBuilderButton = () => {
-    const t = useT(agentLayoutHeaderCatalog)
-    const openBuilder = useOpenAgentBuilder()
-    const panel = useContext(AgentPanelContext)
-    if (!openBuilder) return null
+    const builder = useAgentPageBuilder()
+    const agentId = builder?.agentId ?? ""
+    const {row} = useAgentRow(agentId)
+    const name = row?.name || row?.slug || ""
+    const subject = useMemo<BuilderSubject>(
+        () => ({kind: "agent", id: agentId, name}),
+        [agentId, name],
+    )
+    // A pane stored open shows with the page and leaves the focus there (FORM-03).
+    const [clicked, setClicked] = useState(false)
+    if (!builder) return null
     return (
-        <Button variant="outline" aria-pressed={panel?.content === "builder"} onClick={openBuilder}>
-            <BuilderIcon data-icon="inline-start" />
-            {t("agentLayout.header.builder")}
-        </Button>
+        <>
+            <AskBuilderButton
+                pressed={builder.open}
+                onClick={() => {
+                    setClicked(true)
+                    builder.setOpen(!builder.open)
+                }}
+            />
+            <BuilderAskPane
+                open={builder.open}
+                onOpenChange={builder.setOpen}
+                subject={subject}
+                workspaceId={builder.workspaceId}
+                projectId={builder.projectId}
+                autoFocus={clicked}
+            />
+        </>
     )
 }

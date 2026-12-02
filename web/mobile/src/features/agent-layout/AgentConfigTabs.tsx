@@ -12,7 +12,7 @@ export const AGENT_CONFIG_TABPANEL_ID = "agent-config-tabpanel"
 
 export const agentConfigTabId = (key: string) => `agent-config-tab-${key}`
 
-export interface AgentConfigTab<K extends string> {
+interface AgentConfigTab<K extends string> {
     key: K
     label: string
     /** After the label: a "changed" dot, a count. */

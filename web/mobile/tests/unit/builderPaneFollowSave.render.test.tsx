@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Release QA bug 4: the builder page pane pins a builder save even when it mounts after the save's
+ * The builder page pane pins a builder save even when it mounts after the save's
  * result arrived (the save opened the tab, or the tab opened while the builder saved). The pin is
  * what the pane shows (useConfigurationRevision); the live check covers the shown text.
  */

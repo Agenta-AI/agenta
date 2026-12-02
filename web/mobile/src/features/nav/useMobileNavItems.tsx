@@ -89,7 +89,6 @@ const tNow = createT(navigationCatalog)
 const tAgentSections = createT(agentSectionsCatalog)
 const tBuilderPage = createT(builderPageCatalog)
 
-/** How many sessions an agent section of the main sidebar lists. */
 export const AGENT_SECTION_SESSION_LIMIT = 4
 
 /** The drawer's scope id — its open-groups persistence bucket. */
@@ -197,9 +196,8 @@ export const useRailSessionRowWrapper = (projectURL: string) => {
         },
         [openShare, projectURL],
     )
-    // "Copy share link" in the rail too (approved session row menu, QA D7): the session's own
-    // page, with the app's `/m` prefix. A Builder chat links to its Builder page, as the chat's
-    // own header menu does.
+    // "Copy share link" in the rail too: the session's own page, with the app's `/m` prefix.
+    // A Builder chat links to its Builder page, as the chat's own header menu does.
     const router = useRouter()
     const sharePathFor = useCallback(
         ({sessionId, appId}: SessionActionTarget) =>
@@ -228,12 +226,10 @@ export const useRailSessionRowWrapper = (projectURL: string) => {
     )
 }
 
-/** The main rail's pages, its Sessions group, and the pages that start in "More". */
 export interface MobileNavItems {
     /** The pages the user arranges, in their default order. */
     pages: SidebarConfig[]
     sessions: SidebarConfig
-    /** The pages that start in "More". */
     defaultHidden: ReadonlySet<string>
 }
 
@@ -329,7 +325,6 @@ export const useMobileNavItems = (projectURL: string): MobileNavItems => {
             },
             ...developerRows,
         ]
-        // Templates and the developer pages start in "More".
         const hidden = new Set(["mobile-templates", ...developerRows.map((row) => row.key)])
         return {pages: list, defaultHidden: hidden}
     }, [developerSlots, projectURL, t, tBuilder])

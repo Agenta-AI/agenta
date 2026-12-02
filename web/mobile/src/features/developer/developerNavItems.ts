@@ -30,7 +30,7 @@ const VIEW_TITLES: Partial<Record<string, NavKey>> = {
 }
 
 /** The rail key of a developer view's row. The Prompts row's key is also read by the selection. */
-export const developerRowKey = (viewId: string) => `developer-view-${viewId}`
+const developerRowKey = (viewId: string) => `developer-view-${viewId}`
 
 /**
  * One rail section per nav section that has an enabled view, or nothing at all. Links do not
@@ -114,7 +114,7 @@ const DEVELOPER_RAIL_ROWS: readonly DeveloperRailRow[] = [
     },
 ]
 
-export interface DeveloperRail {
+interface DeveloperRail {
     /** Rows right after Home: Prompts. */
     lead: SidebarConfig[]
     /** The Evaluation group, after Sessions. */

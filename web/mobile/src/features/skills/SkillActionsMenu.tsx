@@ -3,22 +3,14 @@ import {useCallback} from "react"
 import {createT, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import skillsListCatalog from "@agenta/i18n/catalogs/skills.list"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
     Button,
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
-    SimpleTooltip,
 } from "@agenta/ui/ui"
 import {
     Archive,
@@ -29,6 +21,7 @@ import {
     DownloadSimple,
 } from "@phosphor-icons/react"
 
+import {ConfirmModalDialog} from "../settings/ConfirmModalDialog"
 import {useConfirmModal} from "../settings/useConfirmModal"
 
 import type {SkillListRow} from "./skillListView"
@@ -110,53 +103,7 @@ export const SkillActionsMenu = ({
                     )}
                 </DropdownMenuContent>
             </DropdownMenu>
-            <AlertDialog
-                open={Boolean(confirmDialog.request)}
-                onOpenChange={(next) => {
-                    if (!next && !confirmDialog.pending) confirmDialog.close()
-                }}
-            >
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>{confirmDialog.request?.title ?? ""}</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {confirmDialog.request?.message ?? ""}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    {confirmDialog.error ? (
-                        <p className="m-0 text-body text-destructive">{confirmDialog.error}</p>
-                    ) : null}
-                    <AlertDialogFooter>
-                        <AlertDialogCancel asChild>
-                            <Button
-                                variant="outline"
-                                onClick={confirmDialog.close}
-                                disabled={confirmDialog.pending}
-                            >
-                                {confirmDialog.request?.cancelText ?? t("common.cancel")}
-                            </Button>
-                        </AlertDialogCancel>
-                        <AlertDialogAction asChild>
-                            <Button
-                                variant={
-                                    confirmDialog.request?.danger === false
-                                        ? "default"
-                                        : "destructive"
-                                }
-                                disabled={confirmDialog.pending}
-                                onClick={(event) => {
-                                    event.preventDefault()
-                                    void confirmDialog.runConfirm()
-                                }}
-                            >
-                                {confirmDialog.pending
-                                    ? t("common.working")
-                                    : (confirmDialog.request?.okText ?? t("common.confirm"))}
-                            </Button>
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmModalDialog dialog={confirmDialog} />
         </>
     )
 }
