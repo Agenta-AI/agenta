@@ -434,9 +434,10 @@ class TestWorkspaceRoutesWithKeys:
     key of the default project; a key of another project in the workspace is
     refused. Browser sessions are not confined."""
 
-    def test_invite_refuses_every_key(self, admin_api, team):
-        """An invite adds a person to the organization: every key is refused, also
-        the owner's key of the default project; the owner signed in invites."""
+    def test_invite_needs_a_person(self, admin_api, team):
+        """An invite adds a person to the organization. The owner's personal key and
+        the owner signed in invite; a run credential exchanged from that key is
+        refused, and so is a key confined to another project."""
         project_id = _second_project(admin_api, team, name="m2-c")
         other_key, _ = _project_key(
             admin_api,
@@ -448,42 +449,37 @@ class TestWorkspaceRoutesWithKeys:
             f"{team['workspace_id']}/invite"
         )
 
-        refused = admin_api(
-            "POST",
-            path,
-            params={"project_id": project_id},
-            json=[
-                {"email": f"m2-inv-{uuid4().hex[:8]}@agenta.ai", "roles": ["member"]}
-            ],
-            headers={"Authorization": f"ApiKey {other_key}"},
-        )
+        def _invite(headers, project):
+            return admin_api(
+                "POST",
+                path,
+                params={"project_id": project},
+                json=[
+                    {
+                        "email": f"m2-inv-{uuid4().hex[:8]}@agenta.ai",
+                        "roles": ["member"],
+                    }
+                ],
+                headers=headers,
+            )
+
+        refused = _invite({"Authorization": f"ApiKey {other_key}"}, project_id)
+        assert refused.status_code == 403, refused.text
+        run = {"Authorization": _secret(admin_api, team["owner_key"])}
+        refused = _invite(run, team["project_id"])
         assert refused.status_code == 403, refused.text
 
-        refused_default = admin_api(
-            "POST",
-            path,
-            params={"project_id": team["project_id"]},
-            json=[
-                {"email": f"m2-inv-{uuid4().hex[:8]}@agenta.ai", "roles": ["member"]}
-            ],
-            headers={"Authorization": team["owner_key"]},
-        )
-        assert refused_default.status_code == 403, refused_default.text
+        for headers in (
+            {"Authorization": team["owner_key"]},
+            _owner_session(admin_api, team),
+        ):
+            allowed = _invite(headers, team["project_id"])
+            assert allowed.status_code == 200, allowed.text
 
-        allowed = admin_api(
-            "POST",
-            path,
-            params={"project_id": team["project_id"]},
-            json=[
-                {"email": f"m2-inv-{uuid4().hex[:8]}@agenta.ai", "roles": ["member"]}
-            ],
-            headers=_owner_session(admin_api, team),
-        )
-        assert allowed.status_code == 200, allowed.text
-
-    def test_organization_writes_refuse_every_key(self, admin_api, team):
-        """Organization-level writes refuse every API key, also a key of the default
-        project (service-identity); the owner signed in may write."""
+    def test_organization_writes_need_a_person(self, admin_api, team):
+        """Organization-level writes accept a person: the owner signed in, or the
+        owner's personal key, of any project of the organization (it acts fully as
+        its user). A run credential, also one exchanged from that key, is refused."""
 
         project_id = _second_project(admin_api, team, name="m2-o")
         other_key, _ = _project_key(
@@ -493,29 +489,24 @@ class TestWorkspaceRoutesWithKeys:
         )
         other = {"Authorization": f"ApiKey {other_key}"}
         default = {"Authorization": team["owner_key"]}
+        run = {"Authorization": _secret(admin_api, team["owner_key"])}
         organization = f"/organizations/{team['organization_id']}"
 
         rename = {"name": f"m2-org-{uuid4().hex[:6]}"}
-        refused = admin_api("PATCH", organization, json=rename, headers=other)
+        refused = admin_api("PATCH", organization, json=rename, headers=run)
         assert refused.status_code == 403, refused.text
-        refused = admin_api("PATCH", organization, json=rename, headers=default)
-        assert refused.status_code == 403, refused.text
-        allowed = admin_api(
-            "PATCH",
-            organization,
-            json=rename,
-            headers=_owner_session(admin_api, team),
-        )
-        assert allowed.status_code == 200, allowed.text
+        for headers in (other, default, _owner_session(admin_api, team)):
+            allowed = admin_api("PATCH", organization, json=rename, headers=headers)
+            assert allowed.status_code == 200, allowed.text
 
         refused = admin_api(
             "POST",
             f"{organization}/transfer/{team['member_id']}",
-            headers=other,
+            headers=run,
         )
         assert refused.status_code == 403, refused.text
 
-        refused = admin_api("DELETE", organization, headers=other)
+        refused = admin_api("DELETE", organization, headers=run)
         assert refused.status_code == 403, refused.text
 
         # Workspace removal step 2: workspace create answers 410 to every caller.
@@ -523,7 +514,7 @@ class TestWorkspaceRoutesWithKeys:
             "POST",
             f"{organization}/workspaces/",
             json={"name": "m2-ws"},
-            headers=other,
+            headers=run,
         )
         assert refused.status_code == 410, refused.text
 
@@ -531,23 +522,16 @@ class TestWorkspaceRoutesWithKeys:
             "POST",
             "/organizations/domains/",
             json={"domain": f"m2-{uuid4().hex[:8]}.example.com"},
-            headers=other,
+            headers=run,
         )
         assert refused.status_code == 403, refused.text
-        # The default project's key is refused too: every key is. The owner signed
-        # in passes the rule; the route may still refuse on its own validation or
-        # entitlement, never with the permission refusal the keys got.
-        refused_default = admin_api(
-            "POST",
-            "/organizations/domains/",
-            json={"domain": f"m2-{uuid4().hex[:8]}.example.com"},
-            headers=default,
-        )
-        assert refused_default.text == refused.text, refused_default.text
-        allowed = admin_api(
-            "POST",
-            "/organizations/domains/",
-            json={"domain": f"m2-{uuid4().hex[:8]}.example.com"},
-            headers=_owner_session(admin_api, team),
-        )
-        assert allowed.text != refused.text, allowed.text
+        # A person passes the rule; the route may still refuse on its own validation
+        # or entitlement, never with the permission refusal the run credential got.
+        for headers in (default, _owner_session(admin_api, team)):
+            allowed = admin_api(
+                "POST",
+                "/organizations/domains/",
+                json={"domain": f"m2-{uuid4().hex[:8]}.example.com"},
+                headers=headers,
+            )
+            assert allowed.text != refused.text, allowed.text

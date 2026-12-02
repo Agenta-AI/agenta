@@ -171,24 +171,13 @@ class TestRbacEnforcementOss:
             )
             assert viewer_remove.status_code == 403, viewer_remove.text
 
-            # Removing a member is an organization write: every API key is refused,
-            # also the owner's.
-            owner_key_remove = admin_api(
-                "DELETE",
-                f"/workspaces/{workspace_id}/users",
-                params={**params, "email": target_email},
-                headers=owner_headers,
-            )
-            assert owner_key_remove.status_code == 403, owner_key_remove.text
-
-            # Owner, signed in, removes the member — ALLOWED.
+            # Owner removes the member with a personal key — ALLOWED (a personal
+            # key acts as its user).
             owner_remove = admin_api(
                 "DELETE",
                 f"/workspaces/{workspace_id}/users",
                 params={**params, "email": target_email},
-                headers=session_headers(
-                    admin_api, user_id=owner["user"]["id"], email=owner_email
-                ),
+                headers=owner_headers,
             )
             assert owner_remove.status_code == 200, owner_remove.text
         finally:

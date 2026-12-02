@@ -389,10 +389,10 @@ def test_a_key_made_by_an_old_pod_acts_as_its_creator(sharing_cast):
 # -- organization and channel writes -----------------------------------------------------
 
 
-def test_no_key_changes_organization_roles(sharing_cast):
-    """Organization writes refuse every key: an admin service key and the organization
-    owner's personal key both get 403 on the role route. A browser session still
-    works."""
+def test_only_a_person_changes_organization_roles(sharing_cast):
+    """Organization writes accept a person: the owner signed in, or the owner's
+    personal key (it acts fully as its user). An admin service key and the owner's
+    legacy key get 403."""
 
     owner = sharing_cast.people["owner"]
     dana = sharing_cast.people["dana"]
@@ -405,12 +405,17 @@ def test_no_key_changes_organization_roles(sharing_cast):
     route = f"/workspaces/{sharing_cast.organization_id}/roles/"
 
     service = service_key(owner.bearer, role="admin")
-    for caller in (service, owner.key):
-        response = caller("POST", route, json=body)
-        assert response.status_code == 403, response.text
+    legacy, legacy_id = _legacy_key(sharing_cast, owner)
+    try:
+        for caller in (service, legacy):
+            response = caller("POST", route, json=body)
+            assert response.status_code == 403, response.text
+    finally:
+        core_rows("DELETE FROM api_keys WHERE id = $1", legacy_id)
 
-    response = owner.bearer("POST", route, json=body)
-    assert response.status_code == 200, response.text
+    for caller in (owner.key, owner.bearer):
+        response = caller("POST", route, json=body)
+        assert response.status_code == 200, response.text
 
 
 def test_only_a_person_sets_up_a_channel(sharing_cast):
@@ -443,9 +448,10 @@ def test_only_a_person_sets_up_a_channel(sharing_cast):
     assert bound.status_code == 200, bound.text
 
 
-def test_no_key_invites_a_person(sharing_cast):
-    """An invite adds a person to the organization: an organization write. Every key
-    is refused; the owner signed in invites."""
+def test_only_a_person_invites(sharing_cast):
+    """An invite adds a person to the organization: an organization write. A service
+    key and a legacy key are refused; the owner signed in or with a personal key
+    invites."""
 
     owner = sharing_cast.people["owner"]
     organization_id = sharing_cast.organization_id
@@ -461,14 +467,23 @@ def test_no_key_invites_a_person(sharing_cast):
         ]
 
     service = service_key(owner.bearer, role="admin")
-    for caller in (service, owner.key):
-        response = caller("POST", route, json=body())
-        assert response.status_code == 403, response.text
-        resent = caller("POST", f"{route}/resend", json=body()[0])
-        assert resent.status_code == 403, resent.text
+    legacy, legacy_id = _legacy_key(sharing_cast, owner)
+    try:
+        for caller in (service, legacy):
+            response = caller("POST", route, json=body())
+            assert response.status_code == 403, response.text
+            resent = caller("POST", f"{route}/resend", json=body()[0])
+            assert resent.status_code == 403, resent.text
+    finally:
+        core_rows("DELETE FROM api_keys WHERE id = $1", legacy_id)
 
-    response = owner.bearer("POST", route, json=body())
-    assert response.status_code == 200, response.text
+    # A person invites and resends: signed in, or with a personal key.
+    for caller in (owner.key, owner.bearer):
+        invite = body()
+        response = caller("POST", route, json=invite)
+        assert response.status_code == 200, response.text
+        resent = caller("POST", f"{route}/resend", json=invite[0])
+        assert resent.status_code == 200, resent.text
 
 
 # -- run credentials exchanged from keys -------------------------------------------------

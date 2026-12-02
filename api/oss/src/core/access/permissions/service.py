@@ -95,17 +95,17 @@ async def check_action_access(
 
 async def check_organization_write() -> bool:
     """An organization-level write (invites and resends, member roles and removal,
-    organization settings, transfer and delete, domains and SSO, billing). CONTRACT
-    section 6: only a browser session of a human (a browser session never carries a
-    run envelope). Every other
-    credential is refused: every API key (personal, service, legacy), and every run
-    credential, also one exchanged from a key. The route still runs its own owner or
-    admin check."""
+    organization settings, transfer and delete, domains and SSO, billing). Only a
+    person: a browser session of a human, or a personal key (it acts fully as its
+    user; owner decision, 2026-12-02). Refused: a service key, a legacy key and every
+    run credential, also one exchanged from a personal key, so no agent run acts on
+    the organization. The route still runs its own owner or admin check with the
+    user's organization role."""
 
     access = get_request_access()
     if access is None:
         raise RequestAccessMissing()
-    return (
-        access.credential_kind == RequestCredentialKind.BEARER_SESSION
-        and is_person_principal(access.principal)
-    )
+    return access.credential_kind in (
+        RequestCredentialKind.BEARER_SESSION,
+        RequestCredentialKind.API_KEY,
+    ) and is_person_principal(access.principal)

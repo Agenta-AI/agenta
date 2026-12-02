@@ -47,10 +47,14 @@ An agent or session created by a personal-key request, or by a run that it start
 - **WHEN** Alice creates a schedule with her personal key and the schedule later starts a session
 - **THEN** the schedule SHALL store `(human, Alice)` and Alice SHALL own the session
 
-### Requirement: Organization actions refuse every key
-Every organization-scoped decision SHALL refuse a request authenticated with any API key, personal or service, whatever its principal.
+### Requirement: Organization actions need a person
+An organization write (members, invites, settings, transfer, delete, domains, SSO, billing) SHALL accept a browser session of a human or a personal key, with the user's own organization role (owner decision, 2026-12-02). It SHALL refuse a service key, a legacy key and every run credential. Organization credentials and licenses SHALL keep refusing every API key.
 
-#### Scenario: Admin's personal key
+#### Scenario: Owner's personal key changes a member role
+- **WHEN** the organization owner's personal key calls the member role route or the invite route
+- **THEN** the request SHALL succeed as it does for the owner signed in
+
+#### Scenario: Admin's personal key on organization credentials
 - **WHEN** an organization admin's personal key calls an organization credential route
 - **THEN** the request SHALL be refused
 
@@ -62,8 +66,8 @@ Every organization-scoped decision SHALL refuse a request authenticated with any
 - **WHEN** a service key, a personal key or a legacy key is exchanged for a run credential, and that credential calls the member role route or the invite route
 - **THEN** the request SHALL be refused with 403
 
-#### Scenario: Key invites a person
-- **WHEN** an admin service key or the organization owner's personal key calls the invite or resend route
+#### Scenario: Service or legacy key invites a person
+- **WHEN** an admin service key or the owner's legacy key calls the invite or resend route
 - **THEN** the request SHALL be refused with 403
 
 ### Requirement: Key kind is chosen by route

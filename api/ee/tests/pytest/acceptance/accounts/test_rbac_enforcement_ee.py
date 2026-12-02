@@ -165,23 +165,11 @@ class TestRbacEnforcementEe:
                 headers=viewer_headers,
             )
             assert viewer_remove.status_code == 403, viewer_remove.text
-
-            # Removing a member is an organization write: the owner's key is
-            # refused, the owner signed in is allowed.
-            owner_key_remove = admin_api(
-                "DELETE",
-                f"/workspaces/{workspace_id}/users",
-                params={**params, "email": target_email},
-                headers=owner_headers,
-            )
-            assert owner_key_remove.status_code == 403, owner_key_remove.text
             owner_remove = admin_api(
                 "DELETE",
                 f"/workspaces/{workspace_id}/users",
                 params={**params, "email": target_email},
-                headers=session_headers(
-                    admin_api, user_id=owner["user"]["id"], email=owner_email
-                ),
+                headers=owner_headers,
             )
             assert owner_remove.status_code == 200, owner_remove.text
         finally:

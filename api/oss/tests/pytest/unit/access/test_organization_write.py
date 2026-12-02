@@ -1,6 +1,6 @@
-"""`check_organization_write` (CONTRACT section 6): only a browser session of a human.
-Every API key (personal, service, legacy) and every run credential, also one exchanged
-from a key, is refused."""
+"""`check_organization_write` (CONTRACT section 6): only a person, a browser session of
+a human or a personal key. A service key, a legacy key and every run credential, also
+one exchanged from a personal key, are refused."""
 
 from uuid import uuid4
 
@@ -27,14 +27,15 @@ async def _check(access) -> bool:
         reset_request_access(token)
 
 
-async def test_a_browser_session_of_a_human_may_write():
-    assert await _check(_access(kind="human", credential="bearer_session")) is True
+@pytest.mark.parametrize("credential", ["bearer_session", "api_key"])
+async def test_a_person_may_write(credential):
+    # A browser session, or a personal key (a human principal with an API key).
+    assert await _check(_access(kind="human", credential=credential)) is True
 
 
 @pytest.mark.parametrize(
     "kind,credential",
     [
-        ("human", "api_key"),  # a personal key
         ("service_account", "api_key"),  # a service key
         ("api_key", "api_key"),  # a legacy key
         ("human", "run_credential"),  # a person's run, or a key exchanged for one
