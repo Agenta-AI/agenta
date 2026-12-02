@@ -1,6 +1,6 @@
 """The drive SQL of the sharing and workflows DAOs on the real database: the share write
-of an agent's drives, the own drive compare under the agent lock, and the agents that use
-a set of drives (the share disclosure).
+of an agent's drives, the private write of its own drive, the own drive compare under the
+agent lock, and the agents that use a set of drives (the share disclosure).
 
 Every test seeds its own organization; the organization delete in `finally` cascades to
 every row written here.
@@ -248,6 +248,54 @@ async def test_a_changed_own_drive_row_conflicts_under_the_lock():
             project_id=project_id, artifact_id=agent
         )
         assert policy == _shared(alice)
+
+
+async def test_making_private_makes_the_own_drive_private():
+    async with seeded("alice") as org:
+        project_id = org.project_ids[0]
+        alice = org.user_ids["alice"]
+        agent = await _agent(project_id, name="Quote", policy=_shared(alice))
+        own = await _drive(
+            project_id, slug="quote-files", policy=_shared(alice), agent_id=agent
+        )
+        prices = await _drive(project_id, slug="prices", policy=_shared())
+
+        result = await _sharing().set_agent_policy(
+            project_id=project_id,
+            artifact_id=agent,
+            expected=_shared(alice),
+            policy=_private(alice),
+            user_id=alice,
+            private_mount_ids=[own],
+            check_agent_drive=True,
+            expected_agent_drive_policy=_shared(alice),
+        )
+
+        assert result.drives_made_shared == []
+        assert await _visibility(project_id, own) == ("private", alice)
+        assert await _visibility(project_id, prices) == ("project", None)
+
+
+async def test_other_agents_using_a_drive_include_hidden_ones():
+    async with seeded("alice", "bob") as org:
+        project_id = org.project_ids[0]
+        alice, bob = org.user_ids["alice"], org.user_ids["bob"]
+        agent = await _agent(project_id, name="Quote", policy=_shared(alice))
+        await _drive(
+            project_id, slug="quote-files", policy=_shared(alice), agent_id=agent
+        )
+        assert not await _workflows().has_other_agents_using_drives(
+            project_id=project_id, artifact_id=agent, slugs=["quote-files"]
+        )
+        await _agent(
+            project_id,
+            name="Hidden",
+            policy=_private(bob),
+            agent_config={"drives": [{"slug": "quote-files"}], "home_drive": None},
+        )
+        assert await _workflows().has_other_agents_using_drives(
+            project_id=project_id, artifact_id=agent, slugs=["quote-files"]
+        )
 
 
 async def test_the_agents_that_use_a_drive():

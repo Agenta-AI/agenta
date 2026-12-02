@@ -201,6 +201,17 @@ class WorkflowsDAOInterface(GitDAOInterface):
         no `drives`."""
 
     @abstractmethod
+    async def has_other_agents_using_drives(
+        self,
+        *,
+        project_id: UUID,
+        artifact_id: UUID,
+        slugs: List[str],
+    ) -> bool:
+        """True when any other agent of the project uses one of the drives, also a
+        private agent of another owner. The use rule of `fetch_agents_using_drives`."""
+
+    @abstractmethod
     async def query_artifacts(  # type: ignore[override]
         self,
         *,

@@ -302,7 +302,7 @@ def test_the_fill_gives_no_drive_when_the_home_rule_refuses():
 # -- the visibility change ----------------------------------------------------------------
 
 
-async def _change(w, artifact_id, visibility, drives=(), homes=()):
+async def _change(w, artifact_id, visibility, drives=(), homes=(), used=False):
     access = RequestAccess(
         principal=_human(w.alice),
         authority=RunAuthority(
@@ -321,6 +321,7 @@ async def _change(w, artifact_id, visibility, drives=(), homes=()):
         visibility=visibility,
         drives=drives,
         home_drives=homes,
+        own_drive_used_by_others=used,
     )
 
 
@@ -365,7 +366,8 @@ async def test_making_private_keeps_a_legacy_own_home(w):
 async def test_a_row_written_during_the_change_is_read_under_the_lock(w):
     """The release 2 migration writes the own drive's row (a copy of the shared agent)
     between the decision and the write: the change to private decides again on that
-    row and refuses, instead of leaving a private agent with a shared own home."""
+    row and makes it private too, instead of leaving a private agent with a shared own
+    home."""
     agent = w.agent(_shared(w.alice))
     own = w.drive(None, agent_id=agent)
     key = (w.project_id, own.mount_id)
@@ -376,9 +378,48 @@ async def test_a_row_written_during_the_change_is_read_under_the_lock(w):
         )
 
     w.dao.before_agent_write = migrate
+    await _change(w, agent, Visibility.PRIVATE, drives=[own], homes=[own])
+    assert w.dao.agents[(w.project_id, agent)].visibility == Visibility.PRIVATE
+    assert w.dao.mounts[key].policy == _private(w.alice)
+
+
+async def test_making_private_makes_the_shared_own_home_private(w):
+    agent = w.agent(_shared(w.alice))
+    own = w.drive(_shared(w.alice), slug="quote-files", agent_id=agent)
+    other = w.drive(_shared(), slug="prices")
+    state = await _change(
+        w, agent, Visibility.PRIVATE, drives=[own, other], homes=[own]
+    )
+    assert state.policy == _private(w.alice)
+    assert state.drives_made_shared == []
+    assert w.dao.mounts[(w.project_id, own.mount_id)].policy == _private(w.alice)
+    assert w.dao.mounts[(w.project_id, other.mount_id)].policy == _shared()
+
+    own = w.dao.mounts[(w.project_id, own.mount_id)]
+    state = await _change(w, agent, Visibility.PROJECT, drives=[own, other])
+    assert state.drives_made_shared == ["quote-files"]
+    assert w.dao.mounts[(w.project_id, own.mount_id)].policy.visibility == (
+        Visibility.PROJECT
+    )
+
+
+async def test_making_private_refuses_an_own_home_other_agents_use(w):
+    agent = w.agent(_shared(w.alice))
+    own = w.drive(_shared(w.alice), slug="quote-files", agent_id=agent)
+    with pytest.raises(HomeDriveNotAllowed):
+        await _change(
+            w, agent, Visibility.PRIVATE, drives=[own], homes=[own], used=True
+        )
+    assert w.dao.agents[(w.project_id, agent)].visibility == Visibility.PROJECT
+    assert w.dao.mounts[(w.project_id, own.mount_id)].policy == _shared(w.alice)
+
+
+async def test_making_private_refuses_an_own_home_private_to_another_owner(w):
+    agent = w.agent(_shared(w.alice))
+    own = w.drive(_private(w.bob), slug="quote-files", agent_id=agent)
     with pytest.raises(HomeDriveNotAllowed):
         await _change(w, agent, Visibility.PRIVATE, drives=[own], homes=[own])
-    assert w.dao.agents[(w.project_id, agent)].visibility == Visibility.PROJECT
+    assert w.dao.mounts[(w.project_id, own.mount_id)].policy == _private(w.bob)
 
 
 async def test_sharing_writes_a_row_for_another_agents_legacy_drive(w):

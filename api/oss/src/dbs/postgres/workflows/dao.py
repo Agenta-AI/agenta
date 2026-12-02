@@ -501,21 +501,12 @@ class WorkflowsDAO(GitDAO, WorkflowsDAOInterface):
         slugs: List[str],
         read_scope: AgentReadScope,
     ) -> List[str]:
-        if not slugs:
-            return []
-        async with self.engine.session() as session:
-            ids = (
-                await session.execute(
-                    text(_AGENTS_USING_DRIVES_SQL),
-                    {
-                        "project_id": project_id,
-                        "artifact_id": artifact_id,
-                        "slugs": list(slugs),
-                        "reserved_prefix": RESERVED_AGENT_SLUG_PREFIX,
-                    },
-                )
-            ).scalars()
-            refs = [Reference(id=agent_id) for agent_id in ids]
+        refs = [
+            Reference(id=agent_id)
+            for agent_id in await self._agent_ids_using_drives(
+                project_id=project_id, artifact_id=artifact_id, slugs=slugs
+            )
+        ]
         if not refs:
             return []
         agents = await self.query_artifacts(
@@ -525,6 +516,43 @@ class WorkflowsDAO(GitDAO, WorkflowsDAOInterface):
             read_scope=read_scope,
         )
         return sorted(agent.name or agent.slug for agent in agents)
+
+    async def has_other_agents_using_drives(
+        self,
+        *,
+        project_id: UUID,
+        artifact_id: UUID,
+        slugs: List[str],
+    ) -> bool:
+        return bool(
+            await self._agent_ids_using_drives(
+                project_id=project_id, artifact_id=artifact_id, slugs=slugs
+            )
+        )
+
+    async def _agent_ids_using_drives(
+        self,
+        *,
+        project_id: UUID,
+        artifact_id: UUID,
+        slugs: List[str],
+    ) -> List[UUID]:
+        if not slugs:
+            return []
+        async with self.engine.session() as session:
+            return list(
+                (
+                    await session.execute(
+                        text(_AGENTS_USING_DRIVES_SQL),
+                        {
+                            "project_id": project_id,
+                            "artifact_id": artifact_id,
+                            "slugs": list(slugs),
+                            "reserved_prefix": RESERVED_AGENT_SLUG_PREFIX,
+                        },
+                    )
+                ).scalars()
+            )
 
     # -- agent access writes ------------------------------------------------------------
 
