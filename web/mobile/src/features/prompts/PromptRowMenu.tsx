@@ -6,12 +6,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {
-    FolderDashedIcon,
-    FolderOpenIcon,
-    PencilSimpleIcon,
-    TrashIcon,
-} from "@phosphor-icons/react"
+import {FolderDashedIcon, FolderOpenIcon, PencilSimpleIcon, TrashIcon} from "@phosphor-icons/react"
 
 import type {PromptsRow} from "./promptRow"
 import type {PromptRowActions} from "./promptRowActions"
