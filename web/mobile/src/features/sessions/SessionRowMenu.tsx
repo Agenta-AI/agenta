@@ -30,13 +30,16 @@ export const SessionRowMenu = ({
     onSelect,
     label,
     trigger,
+    align = "end",
 }: {
     entries: SessionMenuEntry[]
     onSelect: MenuSelect
     /** Names the session, so a screen reader hears which row's actions these are. */
     label: string
-    /** Replaces the row kebab (the builder chat header's "⋯"). Must forward a ref. */
+    /** Replaces the row kebab (the builder chat title). Must forward a ref. */
     trigger?: ReactNode
+    /** The menu edge that lines up with the trigger: `start` under a title on the left. */
+    align?: "start" | "end"
 }) => {
     const {handleSelect, handleCloseAutoFocus} = useDeferredMenuSelect(onSelect)
 
@@ -62,7 +65,7 @@ export const SessionRowMenu = ({
                 )}
             </DropdownMenuTrigger>
             <DropdownMenuContent
-                align="end"
+                align={align}
                 className="w-popover-sm"
                 onCloseAutoFocus={handleCloseAutoFocus}
             >

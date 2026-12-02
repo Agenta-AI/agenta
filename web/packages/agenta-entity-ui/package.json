@@ -43,6 +43,7 @@
         "./drive": "./src/drive/index.ts",
         "./tool-permission": "./src/DrillInView/SchemaControls/toolPermission.ts",
         "./needs-setup": "./src/DrillInView/SchemaControls/agentTemplate/needsSetupText.ts",
+        "./schedule-text": "./src/gatewayTrigger/scheduleText.ts",
         "./clientTools": "./src/clientTools/index.ts",
         "./drive/htmlApp/kit": "./src/drive/htmlApp/kit/index.ts"
     },

@@ -50,6 +50,7 @@ import {
     TextAlignLeft,
     Trash,
 } from "@phosphor-icons/react"
+import {createPortal} from "react-dom"
 
 import {type DriveFolderActions, driveFolderMenuEntries} from "./DriveFolderMenu"
 import {ROW_ICON_BTN, ROW_ICON_BTN_ON} from "./DriveHeader"
@@ -176,62 +177,69 @@ export interface DriveFileActions {
     onDelete: () => void
 }
 
-type DriveToolbarProps =
-    | {
-          variant: "folder"
-          view: DriveViewMode
-          setView: (view: DriveViewMode) => void
-          sort: DriveSortKey
-          setSort: (sort: DriveSortKey) => void
-          actions?: DriveFolderActions
-          /** Absent at the root (nothing to copy). */
-          onCopyPath?: () => void
-          onCopyLink?: () => void
-          onOpenInNewTab?: () => void
-          onDownloadAll?: () => void
-          downloadingAll?: boolean
-          /** Read only (a phone): no write entries in the ⋯ menu. */
-          readOnly?: boolean
-          phone?: DrivePhoneRow
-      }
-    | {
-          variant: "markdown"
-          path: string
-          /** Where the editor portals its formatting bar. */
-          toolbarRef: (el: HTMLDivElement | null) => void
-          mode: DriveEditorMode
-          setMode: (mode: DriveEditorMode) => void
-          status: DriveSaveStatus
-          onRetry: () => void
-          actions?: DriveFileActions
-          onCopyPath?: () => void
-          onCopyLink?: () => void
-          onOpenInNewTab?: () => void
-          onDownload?: () => void
-      }
-    | {
-          variant: "other"
-          path: string
-          actions?: DriveFileActions
-          /** The draft state while the file is open in the code editor. */
-          draft?: {status: DriveSaveStatus; onRetry: () => void}
-          /** A muted line after the name. */
-          note?: string
-          /** An HTML app: the ⋯ menu switches between the app and its code. */
-          appView?: DriveAppView
-          /** Where a running app portals its controls (Refresh, errors), before the ⋯ menu. */
-          controlsRef?: (el: HTMLDivElement | null) => void
-          /** The kind the preview shows; a commentable one gets the Comment toggle in a conversation. */
-          previewKind?: DriveFileKind
-          onCopyPath?: () => void
-          onCopyLink?: () => void
-          onOpenInNewTab?: () => void
-          onDownload?: () => void
-          /** Read only (a phone): no Rename or Delete in the ⋯ menu. */
-          readOnly?: boolean
-          /** A phone: the crumb, with the file at its end, stands in for the file name. */
-          phone?: DrivePhoneRow
-      }
+/** Row 1's tools slot: row 2's controls join row 1's line there (one bar), with no name or crumb. */
+interface DriveToolbarSlot {
+    headerSlot?: HTMLElement | null
+}
+
+type DriveToolbarProps = DriveToolbarSlot &
+    (
+        | {
+              variant: "folder"
+              view: DriveViewMode
+              setView: (view: DriveViewMode) => void
+              sort: DriveSortKey
+              setSort: (sort: DriveSortKey) => void
+              actions?: DriveFolderActions
+              /** Absent at the root (nothing to copy). */
+              onCopyPath?: () => void
+              onCopyLink?: () => void
+              onOpenInNewTab?: () => void
+              onDownloadAll?: () => void
+              downloadingAll?: boolean
+              /** Read only (a phone): no write entries in the ⋯ menu. */
+              readOnly?: boolean
+              phone?: DrivePhoneRow
+          }
+        | {
+              variant: "markdown"
+              path: string
+              /** Where the editor portals its formatting bar. */
+              toolbarRef: (el: HTMLDivElement | null) => void
+              mode: DriveEditorMode
+              setMode: (mode: DriveEditorMode) => void
+              status: DriveSaveStatus
+              onRetry: () => void
+              actions?: DriveFileActions
+              onCopyPath?: () => void
+              onCopyLink?: () => void
+              onOpenInNewTab?: () => void
+              onDownload?: () => void
+          }
+        | {
+              variant: "other"
+              path: string
+              actions?: DriveFileActions
+              /** The draft state while the file is open in the code editor. */
+              draft?: {status: DriveSaveStatus; onRetry: () => void}
+              /** A muted line after the name. */
+              note?: string
+              /** An HTML app: the ⋯ menu switches between the app and its code. */
+              appView?: DriveAppView
+              /** Where a running app portals its controls (Refresh, errors), before the ⋯ menu. */
+              controlsRef?: (el: HTMLDivElement | null) => void
+              /** The kind the preview shows; a commentable one gets the Comment toggle in a conversation. */
+              previewKind?: DriveFileKind
+              onCopyPath?: () => void
+              onCopyLink?: () => void
+              onOpenInNewTab?: () => void
+              onDownload?: () => void
+              /** Read only (a phone): no Rename or Delete in the ⋯ menu. */
+              readOnly?: boolean
+              /** A phone: the crumb, with the file at its end, stands in for the file name. */
+              phone?: DrivePhoneRow
+          }
+    )
 
 /** Saving… / Saved as it happens; a failed write offers Retry; pending edits say nothing. */
 const DraftStatus = ({status, onRetry}: {status: DriveSaveStatus; onRetry: () => void}) => {
@@ -413,6 +421,35 @@ const CommentToggle = () => {
     )
 }
 
+/** A markdown file's view: rendered or plain text. */
+export const MarkdownModePill = ({
+    mode,
+    setMode,
+}: {
+    mode: DriveEditorMode
+    setMode: (mode: DriveEditorMode) => void
+}) => {
+    const t = useT(driveExplorerCatalog, driveBrowserCatalog)
+    return (
+        <IconPill
+            value={mode}
+            onChange={(v) => setMode(v as DriveEditorMode)}
+            options={[
+                {
+                    value: "rendered",
+                    label: t("entityUi.driveBrowser.markdown"),
+                    icon: <MarkdownLogo className="size-3.5" />,
+                },
+                {
+                    value: "source",
+                    label: t("entityUi.driveBrowser.plainText"),
+                    icon: <TextAlignLeft className="size-3.5" />,
+                },
+            ]}
+        />
+    )
+}
+
 /**
  * The 36px row frame with the hairline the rail's search header shares. `lead` puts the first
  * thing's visible edge on the pane's 16 px line: a bordered control, a ghost icon, or a name.
@@ -539,6 +576,14 @@ export function DriveToolbar(props: DriveToolbarProps) {
                     {more}
                 </PhoneRow>
             )
+        if (props.headerSlot)
+            return createPortal(
+                <>
+                    {controls}
+                    {more}
+                </>,
+                props.headerSlot,
+            )
         return (
             <Row>
                 {controls}
@@ -563,6 +608,31 @@ export function DriveToolbar(props: DriveToolbarProps) {
             onDownload,
         } = props
         const rendered = mode === "rendered"
+        const fileTools = (
+            <>
+                <DraftStatus status={status} onRetry={onRetry} />
+                <MarkdownModePill mode={mode} setMode={setMode} />
+                <FileActionsMenu
+                    actions={actions}
+                    onCopyPath={onCopyPath}
+                    onCopyLink={onCopyLink}
+                    onOpenInNewTab={onOpenInNewTab}
+                    onDownload={onDownload}
+                />
+            </>
+        )
+        // On row 1's line the crumb names the file; Rename is in the ⋯ menu.
+        if (props.headerSlot)
+            return createPortal(
+                <>
+                    <div
+                        ref={toolbarRef}
+                        className={`flex min-w-0 flex-1 items-center ${rendered ? "" : "hidden"}`}
+                    />
+                    {fileTools}
+                </>,
+                props.headerSlot,
+            )
         return (
             <Row lead={rendered ? "icon" : "name"}>
                 {/* The portal slot stays mounted in source mode so its target never flips. */}
@@ -578,30 +648,7 @@ export function DriveToolbar(props: DriveToolbarProps) {
                     />
                 )}
                 <span className="flex-1" />
-                <DraftStatus status={status} onRetry={onRetry} />
-                <IconPill
-                    value={mode}
-                    onChange={(v) => setMode(v as DriveEditorMode)}
-                    options={[
-                        {
-                            value: "rendered",
-                            label: t("entityUi.driveBrowser.markdown"),
-                            icon: <MarkdownLogo className="size-3.5" />,
-                        },
-                        {
-                            value: "source",
-                            label: t("entityUi.driveBrowser.plainText"),
-                            icon: <TextAlignLeft className="size-3.5" />,
-                        },
-                    ]}
-                />
-                <FileActionsMenu
-                    actions={actions}
-                    onCopyPath={onCopyPath}
-                    onCopyLink={onCopyLink}
-                    onOpenInNewTab={onOpenInNewTab}
-                    onDownload={onDownload}
-                />
+                {fileTools}
             </Row>
         )
     }
@@ -645,6 +692,18 @@ export function DriveToolbar(props: DriveToolbarProps) {
                 {fileControls}
                 {fileMenu}
             </PhoneRow>
+        )
+    if (props.headerSlot)
+        return createPortal(
+            <>
+                {note ? (
+                    <span className="min-w-0 truncate text-meta text-muted-foreground">{note}</span>
+                ) : null}
+                {draft ? <DraftStatus {...draft} /> : null}
+                {fileControls}
+                {fileMenu}
+            </>,
+            props.headerSlot,
         )
     return (
         <Row lead="name">

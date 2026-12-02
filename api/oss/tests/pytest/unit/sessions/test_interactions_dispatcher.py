@@ -115,6 +115,7 @@ def _dispatcher_with(interaction, records, dispatch_fn):
     interactions_service.fetch_interaction = AsyncMock(return_value=interaction)
     records_service = MagicMock()
     records_service.get_records = AsyncMock(return_value=records)
+    records_service.append_many = AsyncMock(return_value=[])
     return InteractionsDispatcher(
         run_admission=NoopRunAdmission(),
         workflows_service=MagicMock(),
@@ -1456,3 +1457,237 @@ async def test_respond_many_refuses_an_envelope_approved_with_a_run_credential()
 
     worker.interactions_service.fetch_interaction.assert_not_called()
     dispatch_fn.assert_not_called()
+
+
+def _client_tool_interaction(*, token, tool_call_id, tool, args, turn_id):
+    interaction = _make_interaction(
+        kind=SessionInteractionKind.client_tool,
+        request={"tool": tool, "tool_call_id": tool_call_id, "args": args},
+    )
+    return interaction.model_copy(update={"token": token, "turn_id": turn_id})
+
+
+def _saved(event):
+    return SessionRecord(**event.model_dump(exclude={"quarantined_at"}))
+
+
+def _tool_results(messages, tool_call_id):
+    return [
+        block
+        for message in messages
+        if isinstance(message.get("content"), list)
+        for block in message["content"]
+        if block.get("type") == "tool_result"
+        and block.get("toolCallId") == tool_call_id
+    ]
+
+
+async def _answer(interaction, records, answer):
+    """Answer one interaction; returns the resume messages and the records it saved."""
+    interactions_service = MagicMock()
+    interactions_service.fetch_interaction = AsyncMock(return_value=interaction)
+    records_service = MagicMock()
+    records_service.get_records = AsyncMock(return_value=records)
+    records_service.append_many = AsyncMock(return_value=[])
+    dispatch_fn = AsyncMock()
+    await InteractionsDispatcher(
+        run_admission=NoopRunAdmission(),
+        workflows_service=MagicMock(),
+        interactions_service=interactions_service,
+        records_service=records_service,
+        dispatch_fn=dispatch_fn,
+    ).respond(
+        project_id=interaction.project_id,
+        user_id=uuid4(),
+        interaction_id=interaction.id,
+        answer=answer,
+        approved_by=any_approval(),
+    )
+    saved = [
+        event
+        for call in records_service.append_many.await_args_list
+        for event in call.kwargs["events"]
+    ]
+    return dispatch_fn.await_args.kwargs["request"].data.inputs["messages"], saved
+
+
+async def test_a_client_tool_answer_survives_the_next_pause():
+    """The person answers a form, the resumed turn asks for a connection, and the
+    resume after that still carries the form answer, once."""
+    form = _client_tool_interaction(
+        token="tok-form",
+        tool_call_id="form-call",
+        tool="request_input",
+        args={"message": "Three choices"},
+        turn_id="turn-1",
+    )
+    project_id = form.project_id
+    turn_1 = [
+        _record(
+            project_id,
+            source="user",
+            rtype="message",
+            attributes={"text": "build me a changelog writer"},
+        ),
+        _record(
+            project_id,
+            rtype="tool_call",
+            attributes={
+                "id": "form-call",
+                "name": "request_input",
+                "input": {"message": "Three choices"},
+            },
+            index=1,
+        ),
+    ]
+    form_answer = {"outcome": "completed", "output": {"tone": "short"}}
+
+    messages, saved = await _answer(form, turn_1, form_answer)
+
+    assert len(_tool_results(messages, "form-call")) == 1
+    assert [(e.record_type, e.attributes, e.turn_id) for e in saved] == [
+        (
+            "tool_result",
+            {
+                "type": "tool_result",
+                "id": "form-call",
+                "output": {"tone": "short"},
+                "isError": False,
+            },
+            "turn-1",
+        )
+    ]
+    assert saved[0].timestamp is not None
+
+    # A redelivery of the same answer finds its record: the result is not added again,
+    # and nothing is saved again, so the answer keeps its place in the transcript.
+    redelivered, saved_again = await _answer(
+        form, [*turn_1, _saved(saved[0])], form_answer
+    )
+    assert len(_tool_results(redelivered, "form-call")) == 1
+    assert saved_again == []
+
+    connect = _client_tool_interaction(
+        token="tok-connect",
+        tool_call_id="connect-call",
+        tool="request_connection",
+        args={"integration": "github"},
+        turn_id="turn-2",
+    ).model_copy(update={"project_id": project_id})
+    turn_2 = [
+        _record(
+            project_id,
+            rtype="tool_call",
+            attributes={
+                "id": "connect-call",
+                "name": "request_connection",
+                "input": {"integration": "github"},
+            },
+            index=2,
+        ),
+    ]
+
+    messages, _ = await _answer(
+        connect,
+        [*turn_1, _saved(saved[0]), *turn_2],
+        {"outcome": "completed", "output": {"connected": True}},
+    )
+
+    form_results = _tool_results(messages, "form-call")
+    assert len(form_results) == 1
+    assert form_results[0]["output"] == {"tone": "short"}
+    assert form_results[0]["toolName"] == "request_input"
+    assert len(_tool_results(messages, "connect-call")) == 1
+
+
+async def test_an_approval_answer_saves_no_tool_result_record():
+    project_id = uuid4()
+    interaction = _make_interaction(kind=SessionInteractionKind.user_approval)
+    interaction = interaction.model_copy(update={"project_id": project_id})
+
+    _, saved = await _answer(
+        interaction, _approval_records(project_id), {"approved": True}
+    )
+
+    assert saved == []
+
+
+async def test_a_client_tool_error_answer_is_saved_as_an_error_result():
+    form = _client_tool_interaction(
+        token="tok-form",
+        tool_call_id="form-call",
+        tool="request_input",
+        args={},
+        turn_id="turn-1",
+    )
+    _, saved = await _answer(
+        form, [], {"outcome": "error", "error": "The form could not be shown"}
+    )
+
+    assert saved[0].attributes["output"] == "The form could not be shown"
+    assert saved[0].attributes["isError"] is True
+
+
+async def test_a_failed_answer_save_dispatches_nothing():
+    form = _client_tool_interaction(
+        token="tok-form",
+        tool_call_id="form-call",
+        tool="request_input",
+        args={},
+        turn_id="turn-1",
+    )
+    interactions_service = MagicMock()
+    interactions_service.fetch_interaction = AsyncMock(return_value=form)
+    records_service = MagicMock()
+    records_service.get_records = AsyncMock(return_value=[])
+    records_service.append_many = AsyncMock(side_effect=RuntimeError("db down"))
+    dispatch_fn = AsyncMock()
+    dispatcher = InteractionsDispatcher(
+        run_admission=NoopRunAdmission(),
+        workflows_service=MagicMock(),
+        interactions_service=interactions_service,
+        records_service=records_service,
+        dispatch_fn=dispatch_fn,
+    )
+
+    with pytest.raises(RuntimeError):
+        await dispatcher.respond_many(
+            project_id=form.project_id,
+            user_id=uuid4(),
+            interaction_answers=[(form.id, {"outcome": "completed", "output": {}})],
+            envelope=make_envelope(),
+        )
+    dispatch_fn.assert_not_awaited()
+
+
+async def test_a_failed_records_read_saves_and_dispatches_nothing_for_a_client_tool():
+    form = _client_tool_interaction(
+        token="tok-form",
+        tool_call_id="form-call",
+        tool="request_input",
+        args={},
+        turn_id="turn-1",
+    )
+    interactions_service = MagicMock()
+    interactions_service.fetch_interaction = AsyncMock(return_value=form)
+    records_service = MagicMock()
+    records_service.get_records = AsyncMock(side_effect=RuntimeError("db down"))
+    records_service.append_many = AsyncMock(return_value=[])
+    dispatch_fn = AsyncMock()
+    dispatcher = InteractionsDispatcher(
+        run_admission=NoopRunAdmission(),
+        workflows_service=MagicMock(),
+        interactions_service=interactions_service,
+        records_service=records_service,
+        dispatch_fn=dispatch_fn,
+    )
+
+    with pytest.raises(RuntimeError):
+        await dispatcher.respond_many(
+            project_id=form.project_id,
+            user_id=uuid4(),
+            interaction_answers=[(form.id, {"outcome": "completed", "output": {}})],
+            envelope=make_envelope(),
+        )
+    records_service.append_many.assert_not_awaited()
+    dispatch_fn.assert_not_awaited()

@@ -76,6 +76,8 @@ export interface DriveHeaderProps {
     partialErrored?: boolean
     onRetry?: () => void
     retrying?: boolean
+    /** Row 2's controls on this line (one bar); unset keeps row 2 its own row. */
+    toolsRef?: (element: HTMLElement | null) => void
 }
 
 export const DriveHeader = ({
@@ -108,6 +110,7 @@ export const DriveHeader = ({
     partialErrored,
     onRetry,
     retrying,
+    toolsRef,
 }: DriveHeaderProps) => {
     const t = useT(driveExplorerCatalog)
     const expandLabel =
@@ -148,6 +151,13 @@ export const DriveHeader = ({
             onClose={panel ? onClose : undefined}
             actions={
                 <>
+                    {toolsRef ? (
+                        <div
+                            ref={toolsRef}
+                            data-header-tools=""
+                            className="flex min-w-0 flex-[999_1_0%] items-center justify-end gap-1 empty:hidden"
+                        />
+                    ) : null}
                     <DrivePartialError
                         partialErrored={partialErrored}
                         onRetry={onRetry}

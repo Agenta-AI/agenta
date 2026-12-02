@@ -25,5 +25,8 @@
     "turnOffFailed": "重试关闭",
     "valueFromTo": "{{old}} 改为 {{new}}",
     "view": "查看",
-    "waiting": "正在等待 Agent"
+    "waiting": "正在等待 Agent",
+    "createdSchedule": "已创建定时任务 {{name}}",
+    "createdTrigger": "已创建触发器 {{name}}",
+    "wroteFile": "已写入 {{path}}"
 }

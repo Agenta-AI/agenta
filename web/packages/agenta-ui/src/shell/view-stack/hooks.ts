@@ -2,7 +2,7 @@ import {createElement, useContext, useEffect, useRef, type ReactNode} from "reac
 
 import {createPortal} from "react-dom"
 
-import {useViewEntry, ViewFooterStartContext} from "./context"
+import {useViewEntry, ViewFooterStartContext, ViewHeaderEndContext} from "./context"
 import type {ViewDef, ViewForm} from "./types"
 
 /** Identity helper that types a view definition. */
@@ -94,6 +94,15 @@ export const ViewFooterStart = ({
         ? createElement("span", {"data-footer-line": "", className: "contents"}, children)
         : children
     return createPortal(content, footerStart)
+}
+
+/**
+ * The header slot for the top view's tools (an editor toolbar, a view switch), on the line of its
+ * back link; null where the chrome has none (a phone, a drawer), and the view draws its own band.
+ */
+export const useViewHeaderSlot = (): HTMLElement | null => {
+    useViewEntry("useViewHeaderSlot") // only inside a view
+    return useContext(ViewHeaderEndContext)
 }
 
 /** The view reports its breadcrumb title. A renamed item updates the crumb at once. */

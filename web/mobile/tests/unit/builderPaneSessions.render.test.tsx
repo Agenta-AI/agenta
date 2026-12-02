@@ -94,8 +94,10 @@ vi.mock("next/router", () => ({
 }))
 
 import {BuilderChatTitle} from "@/features/builder-page/BuilderChatTitle"
-import {PaneSessionBar} from "@/features/builder-page/PaneSessionBar"
+import {PaneNewSessionButton} from "@/features/builder-page/PaneNewSessionButton"
+import {PaneSessionList} from "@/features/builder-page/PaneSessionList"
 import {PaneSessions, usePaneSessionPick} from "@/features/builder-page/PaneSessions"
+import {PaneSessionSwitcher} from "@/features/builder-page/PaneSessionSwitcher"
 import {queryClient} from "@/lib/queryClient"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true
@@ -140,11 +142,15 @@ const render = async (node: ReactNode) => {
     })
 }
 
+/** As the agent pane shows it: the open session with its switcher and "+", or the list. */
 const Pane = () => {
     const pick = usePaneSessionPick("p1", "agent-1")
+    if (!pick.session)
+        return <PaneSessionList pick={pick} onOpen={pick.pick} onNew={pick.startNew} />
     return (
         <>
-            <PaneSessionBar pick={pick} />
+            <PaneSessionSwitcher pick={pick} />
+            <PaneNewSessionButton pick={pick} />
             <PaneSessions pick={pick} agentId="agent-1" projectId="p1" workspaceId="w1" />
         </>
     )
@@ -231,6 +237,38 @@ describe("Pane Sessions (B04)", () => {
         await refetchList()
         expect(pickerRow("Untitled session")).toBeUndefined()
         expect(byId("pane-session-switcher")?.textContent).toContain("Weekly check")
+    })
+
+    it("opens a session row it is given, also one outside the latest sessions", async () => {
+        // The latest 50 are full: the test session the card names is not among them.
+        rows.splice(
+            0,
+            rows.length,
+            ...Array.from({length: 50}, (_, n) => ({
+                session_id: `s-${n}`,
+                name: `Session ${n}`,
+                updated_at: "2026-11-20T10:00:00Z",
+            })),
+        )
+        const outside = {project_id: "p1", session_id: "s-test", name: "Summary of unread email"}
+        const Shown = () => {
+            const pick = usePaneSessionPick("p1", "agent-1")
+            return (
+                <>
+                    <button data-testid="show-outside" onClick={() => pick.show(outside)} />
+                    <PaneSessionSwitcher pick={pick} />
+                    <PaneSessions pick={pick} agentId="agent-1" projectId="p1" workspaceId="w1" />
+                </>
+            )
+        }
+        await render(<Shown />)
+        expect(byId("conversation")?.textContent).toBe("s-0")
+        await act(async () => (byId("show-outside") as HTMLButtonElement).click())
+        expect(byId("conversation")?.textContent).toBe("s-test")
+        expect(byId("pane-session-switcher")?.textContent).toContain("Summary of unread email")
+        // A later read of the list keeps it.
+        await refetchList()
+        expect(byId("conversation")?.textContent).toBe("s-test")
     })
 
     it("offers New session when the agent has no sessions yet", async () => {

@@ -209,6 +209,8 @@ export const sessionStreamSchema = z.object({
             turn_id: z.string().nullish(),
             agent_id: z.string().nullish(),
             revision_id: z.string().nullish(),
+            // The `start_session` call that created the session; absent on older sessions.
+            tool_call_id: z.string().nullish(),
         })
         .nullish()
         .catch(undefined),

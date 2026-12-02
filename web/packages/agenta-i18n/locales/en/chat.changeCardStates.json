@@ -29,5 +29,8 @@
     "turnOffFailed": "Retry turning off",
     "valueFromTo": "{{old}} to {{new}}",
     "view": "View",
-    "waiting": "Waiting for the agent"
+    "waiting": "Waiting for the agent",
+    "createdSchedule": "Created the schedule {{name}}",
+    "createdTrigger": "Created the trigger {{name}}",
+    "wroteFile": "Wrote {{path}}"
 }
