@@ -1003,6 +1003,7 @@ _APIKEY_COLD_REDIS = 4  # GET miss, lock SET, state SET, lock DEL (as today)
 
 @pytest.mark.parametrize("bearer_world", POLICIES, indirect=True)
 async def test_apikey_counts_are_unchanged(bearer_world):
+    from oss.src.core.access.api_keys import hashed_key_of_token
     from oss.src.services import api_key_service
 
     seeded, user = bearer_world
@@ -1021,7 +1022,8 @@ async def test_apikey_counts_are_unchanged(bearer_world):
     for state in ("cold", "warm"):
         if state == "cold":
             async for name in client.scan_iter(
-                match=f"cache:p:*:verify_apikey_token:*{raw_key}*"
+                # The key state is cached under the stored hash of the key.
+                match=f"cache:p:*:verify_api_key:*{hashed_key_of_token(raw_key)}*"
             ):
                 await client.delete(name)
         with (

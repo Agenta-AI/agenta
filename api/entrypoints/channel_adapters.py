@@ -16,11 +16,10 @@ from oss.src.core.channels.adapters.telegram_hosted.adapter import (
 )
 from oss.src.core.channels.adapters.teams.adapter import TeamsAdapter
 from oss.src.core.channels.adapters.whatsapp.adapter import WhatsAppAdapter
-from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
 from oss.src.core.access.service import get_access_service
 from oss.src.core.access.permissions.types import Permission
 from oss.src.dbs.postgres.channels.dao import ChannelsDAO
-from oss.src.services.api_key_service import use_api_key
+from oss.src.services.api_key_service import principal_of_api_key, use_api_key
 
 
 async def _resolve_agenta_api_key_project(raw_key: str) -> Optional[str]:
@@ -36,14 +35,14 @@ async def _resolve_agenta_api_key_project(raw_key: str) -> Optional[str]:
         return None
 
     project_id = str(api_key.project_id)
-    if api_key.created_by_id is None:
+    if api_key.service_account_id is None and api_key.created_by_id is None:
         return None
 
-    # The key is the principal: its record must be active (a key whose creator is
-    # gone is refused, as today) and its creator's role must allow RUN_CHANNELS.
+    # The key's principal decides: a personal key's user (its role, its
+    # membership), or a service key's account (its stored role).
     decision = await get_access_service().decide(
         authority=None,
-        principal=PrincipalRef(kind=PrincipalKind.API_KEY, id=UUID(str(api_key.id))),
+        principal=principal_of_api_key(api_key),
         action=Permission.RUN_CHANNELS,
         project_id=UUID(project_id),
     )

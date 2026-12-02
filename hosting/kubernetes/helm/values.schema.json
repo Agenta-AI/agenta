@@ -648,7 +648,7 @@
             "boolean",
             "string"
           ],
-          "description": "AGENTA_LLM_GATEWAY_ENABLED \u2014 default false. Off, a model call resolves the project's stored provider key and injects it into the run, the way it did before the gateway existed. True routes every model call in every project through the gateway."
+          "description": "AGENTA_LLM_GATEWAY_ENABLED \u2014 default true. True routes every model call in every project through the gateway. Off, a model call resolves the project's stored provider key and injects it into the run."
         }
       }
     },

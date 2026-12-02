@@ -22,6 +22,7 @@ from oss.src.core.shared.dtos import Header, Slug, Windowing
 class PublicMountCreate(Slug, Header):
     model_config = ConfigDict(extra="forbid")
 
+    slug: str
     session_id: Optional[str] = None
     flags: MountFlags = Field(default_factory=MountFlags)
     tags: Optional[Dict[str, Any]] = None

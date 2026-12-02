@@ -1,18 +1,15 @@
 """The legacy vault-key model path, end to end, against a deployment with the LLM plane off.
 
-This is the release's central claim: `AGENTA_LLM_GATEWAY_ENABLED=false` leaves a project's
-model runs working exactly as they did before the gateway existed. The claim spans two
-codebases — the API refuses, the agent SDK reads the refusal and resolves from the vault
-instead — and neither half proves it alone, so this drives the real SDK resolver against a
-real deployment over a real socket.
+The claim: `AGENTA_LLM_GATEWAY_ENABLED=false` leaves a project's model runs working exactly
+as they did before the gateway existed. The claim spans two codebases — the API refuses, the
+agent SDK reads the refusal and resolves from the vault instead — and neither half proves it
+alone, so this drives the real SDK resolver against a real deployment over a real socket.
 
 RUN AND PASSING. Four of four against the integrated EE dev stack on 2026-09-15, while that
-deployment still had `AGENTA_LLM_GATEWAY_ENABLED` unset and therefore the plane off by
-default. The same run of the whole gateway acceptance directory reported 23 passed and 20
-skipped, the skips being exactly the LLM-plane suites and the LLM rows of the mock matrix,
-with every MCP suite still passing. That pair is the release's central claim demonstrated
-rather than argued: model runs keep working with the plane off, and the MCP gateway serves
-regardless.
+deployment had the plane off. The same run of the whole gateway acceptance directory reported
+23 passed and 20 skipped, the skips being exactly the LLM-plane suites and the LLM rows of the
+mock matrix, with every MCP suite still passing: model runs keep working with the plane off,
+and the MCP gateway serves regardless.
 
 To run it again, point it at a deployment with the plane off:
 

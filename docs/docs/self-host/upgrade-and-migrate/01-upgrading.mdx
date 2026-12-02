@@ -16,6 +16,24 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrades/multi-org-migration).
 :::
 
+## Upgrading to 0.133.0: the LLM gateway is on by default {#upgrading-to-0133-0}
+
+From this release, agent model calls go through the LLM gateway by default. The provider key stays in the API and never reaches the sandbox. The classic prompt playground and the completion and chat apps do not use the gateway and do not change.
+
+Check each item that applies to your deployment:
+
+- **The gateway stays off if your env file says so.** The env templates of earlier releases set `AGENTA_LLM_GATEWAY_ENABLED=false`. An env file with that line keeps the gateway off. To turn it on, set the line to `true` or remove it, then recreate the containers.
+- **To turn the gateway off,** set `AGENTA_LLM_GATEWAY_ENABLED=false` in the env file, or `llmGateway.enabled: false` in your Helm values, and recreate the containers. Agents then read the provider key from the vault and put it into the sandbox.
+- **The sandbox must reach the Agenta API, and the API must reach the model provider.** See [Network requirements for agent runs](/self-host/infrastructure/networking#network-requirements-for-agent-runs).
+- **Daytona:** set `AGENTA_API_URL` to an address that a Daytona sandbox can reach, such as `https://agenta.example.com/api`. A `localhost` address stops every Daytona run before the sandbox starts. See [Make the Agenta API reachable from the sandbox](/self-host/agent-execution/daytona#5-make-the-agenta-api-reachable-from-the-sandbox).
+- **Plain HTTP installs:** delete `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED` from your env file; it is removed. Plain HTTP to the deployment's own `AGENTA_API_URL` needs no setting. Deploy the new runner image together with the new services image: an older runner refuses a plain HTTP gateway address on a LAN host.
+- **Helm:** delete `gatewayEgress.insecureHttpAllowed` from your values file. The schema refuses the key, so `helm upgrade` fails while it is there.
+- **Helm, custom provider on a private address** (for example Ollama or vLLM at `http://10.0.0.7:11434/v1`): set `gatewayEgress.insecureAllowed: true`. The chart leaves the egress guard on, so the gateway refuses private addresses. The example values files set it to `true`. The Docker Compose templates set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true` already.
+- **Helm with ingress-nginx and Daytona:** raise the read timeout of the gateway paths to 1820 seconds. See [Long model calls through an ingress](/self-host/guides/deploy-to-kubernetes#long-model-calls-through-an-ingress).
+- **Docker Compose with your own copy of `nginx.conf`** (`--profile with-nginx`): copy the `/api/gateways/` location block from the new `hosting/docker-compose/oss/nginx/nginx.conf`. Without it, nginx cuts a model answer after 30 seconds of silence and limits the gateway calls from one address to 10 requests per second.
+- **Custom providers:** if a run fails with `Open the provider <slug> in Settings and save it once.`, open that provider in **Settings**, then save it.
+- **Pi on Bedrock** runs only through the gateway. With the gateway off, a Pi agent on a Bedrock connection fails. An agent on Bedrock through the gateway needs a connection with a Bedrock API key.
+
 ## Upgrading past 0.131.3: the `web` service is removed
 
 The release after 0.131.3 removes the `web` service (image `agenta-web`), the old desktop web app. The `web-mobile` service (image `agenta-web-mobile`) is now the only web app. It answers every path that the API and services do not: `/` redirects to `/m`, and old desktop links (`/w/...`, `/auth/...`, links in emails and in traces logged by older SDKs) redirect to the matching `/m` page. The API, workers, services, runner and databases do not change.
