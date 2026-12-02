@@ -144,6 +144,7 @@ vi.mock("@agenta/chat/model", () => ({
     isSessionTurnStopping: () => false,
     deriveRemoteTurnPresentation: () => ({showActivity: false}),
 }))
+vi.mock("@agenta/chat/skin", () => ({resolveToolDisplay: (name: string) => ({label: name})}))
 vi.mock("@agenta/chat/assets", () => ({
     latestTurnId: () => null,
     resolveStopExecution: vi.fn(),
