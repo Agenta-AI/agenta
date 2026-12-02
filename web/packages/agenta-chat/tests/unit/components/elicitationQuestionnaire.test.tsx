@@ -40,7 +40,11 @@ const PROPOSAL = {
                         title: "You post the draft (recommended)",
                         description: "You read every post before it goes out.",
                     },
-                    {const: "agent", title: "The agent posts on its own", description: "Hands-off."},
+                    {
+                        const: "agent",
+                        title: "The agent posts on its own",
+                        description: "Hands-off.",
+                    },
                 ],
                 default: "you",
             },
