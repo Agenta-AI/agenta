@@ -9,8 +9,11 @@ import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 import {useQueryClient} from "@tanstack/react-query"
 import {atom, useAtomValue, useSetAtom, useStore} from "jotai"
+import Router from "next/router"
 
 import {useAgentRow} from "../agent-layout/useAgentRow"
+import {agentHandoffPath} from "../agents/agentHandoff"
+import {useBuilderTestSessions} from "../builder-page/useBuilderTestSessions"
 import {BuilderChatContext} from "../chat/builderChat"
 import {ConversationRoleContext} from "../chat/conversationRole"
 import {LiveConversation} from "../chat/LiveConversation"
@@ -18,6 +21,7 @@ import {pageSessionIdAtom} from "../chat/pageSessionId"
 import {isPrivateToViewer} from "../chat/privateSession"
 import {ChatLoading} from "../chat/states/ChatStates"
 import {ChatUnreachable} from "../chat/states/ChatUnreachable"
+import {TestSessionCardsContext, type TestSessionCards} from "../chat/testSessionCards"
 import {useSessionHeader} from "../chat/useSessionHeader"
 import {viewFormDirtyAtom} from "../chat/viewFormDirty"
 import {useLivenessPoll} from "../sessions/useLivenessPoll"
@@ -182,6 +186,25 @@ export const BuilderChat = ({
         [liveness.data, builderSessionId],
     )
 
+    // The builder's test sessions; "View" opens one as the page's session, the panel stays open.
+    const testSessions = useBuilderTestSessions({projectId, chatId: builderSessionId ?? ""})
+    const testSessionCards = useMemo<TestSessionCards>(
+        () => ({
+            byCallId: testSessions.byCallId,
+            onView: (test) => {
+                if (!test.agent) return
+                void Router.push(
+                    agentHandoffPath({
+                        base: `/w/${workspaceId}/p/${projectId}`,
+                        appId: test.agent.id,
+                        sessionId: test.session.session_id,
+                    }),
+                )
+            },
+        }),
+        [projectId, testSessions.byCallId, workspaceId],
+    )
+
     // A ready request replaces the composer text and is not sent.
     const inputRef = useRef<RichChatInputHandle | null>(null)
     const fillComposer = useCallback((text: string) => {
@@ -265,6 +288,7 @@ export const BuilderChat = ({
                         ) : null
                     }
                     userMessageAccessory={sentContextDivider}
+                    onMessagesChanged={testSessions.onMessagesChanged}
                 />
                 <SessionFilesDrawer sessionId={builderSessionId} />
             </DriveSessionProvider>
@@ -315,7 +339,11 @@ export const BuilderChat = ({
                 history, so its composer text and scroll position are there on the way back. */}
             <ConversationRoleContext.Provider value="embedded">
                 <BuilderChatContext.Provider value>
-                    <div className={view === "history" ? "hidden" : "min-h-0 flex-1"}>{body}</div>
+                    <TestSessionCardsContext.Provider value={testSessionCards}>
+                        <div className={view === "history" ? "hidden" : "min-h-0 flex-1"}>
+                            {body}
+                        </div>
+                    </TestSessionCardsContext.Provider>
                 </BuilderChatContext.Provider>
             </ConversationRoleContext.Provider>
         </div>

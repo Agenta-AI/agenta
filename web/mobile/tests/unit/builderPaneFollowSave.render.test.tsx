@@ -10,6 +10,7 @@ import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 const pin = vi.hoisted(() => vi.fn())
+const sessionPick = vi.hoisted(() => ({show: vi.fn(), startNew: vi.fn()}))
 
 vi.mock("@/features/agent-pages/useConfigurationRevision", () => ({
     useConfigurationRevision: () => ({revisionId: "rev-0", pin, failed: false, retry: vi.fn()}),
@@ -28,9 +29,15 @@ vi.mock("@/features/agent-layout/AutomationsTab", () => ({AutomationsTab: () => 
 vi.mock("@/features/agent-layout/ChannelsTab", () => ({ChannelsTab: () => null}))
 vi.mock("@/features/builder-page/PaneSessions", () => ({
     PaneSessions: () => null,
-    usePaneSessionPick: () => ({query: {data: undefined}}),
+    usePaneSessionPick: () => ({
+        query: {data: undefined},
+        session: null,
+        show: sessionPick.show,
+        startNew: sessionPick.startNew,
+    }),
 }))
 vi.mock("@/features/builder-page/PaneSessionBar", () => ({PaneSessionBar: () => null}))
+vi.mock("@/features/builder-page/PaneSessionList", () => ({PaneSessionList: () => null}))
 vi.mock("@agenta/entity-ui/drive", () => ({
     DriveSessionProvider: ({children}: {children: ReactNode}) => children,
     SessionFilesPane: () => null,
@@ -44,12 +51,15 @@ vi.mock("@agenta/ui/view-stack", async (importOriginal) => ({
 }))
 
 import {AgentPane} from "@/features/builder-page/AgentPane"
+import type {PaneSessionRequest} from "@/features/builder-page/paneSessionRequest"
 
 const pane = (
     save: {toolCallId: string; revisionId: string} | null,
     guardRef: {current: unknown} = {current: null},
+    more: {following?: boolean; sessionRequest?: PaneSessionRequest | null} = {},
 ) =>
     createElement(AgentPane, {
+        ...more,
         agentId: "agent-a",
         builderSaveToolCallId: save?.toolCallId ?? null,
         builderSaveRevisionId: save?.revisionId ?? null,
@@ -62,6 +72,8 @@ const pane = (
 afterEach(() => {
     cleanup()
     pin.mockClear()
+    sessionPick.show.mockClear()
+    sessionPick.startNew.mockClear()
 })
 
 describe("AgentPane follows a builder save", () => {
@@ -107,5 +119,105 @@ describe("AgentPane auto-follow with an open view", () => {
             view.rerender(pane({toolCallId: "c1", revisionId: "rev-1"}, guardRef)),
         )
         expect(selected()).toMatch(/Automations/)
+    })
+})
+
+describe("AgentPane follows a new test session", () => {
+    const testSession = {project_id: "p", session_id: "s-test", name: "Summary of unread email"}
+    const follow = (extra: Partial<PaneSessionRequest> = {}): PaneSessionRequest => ({
+        agentId: "agent-a",
+        session: testSession,
+        focus: false,
+        follow: true,
+        ...extra,
+    })
+    const guard = (dirty = false) => ({
+        current: {stack: {dirty, closeAll: vi.fn(async () => true)}, allowNext: vi.fn()},
+    })
+    const selected = () => screen.getByRole("tab", {selected: true}).textContent
+    const sessionsDot = () => screen.queryByTestId("pane-tab-sessions-dot")
+
+    it("shows the session in the Sessions tab while following", async () => {
+        const guardRef = guard()
+        const view = render(pane(null, guardRef))
+        await act(async () =>
+            view.rerender(pane(null, guardRef, {sessionRequest: follow(), following: true})),
+        )
+        expect(selected()).toMatch(/Sessions/)
+        expect(sessionPick.show).toHaveBeenCalledWith(testSession)
+        expect(sessionsDot()).toBeNull()
+    })
+
+    it("stays on the configuration and dots Sessions when following is off", async () => {
+        const guardRef = guard()
+        const view = render(pane(null, guardRef, {following: false}))
+        await act(async () =>
+            view.rerender(pane(null, guardRef, {sessionRequest: follow(), following: false})),
+        )
+        expect(selected()).toMatch(/Agent/)
+        expect(sessionPick.show).not.toHaveBeenCalled()
+        expect(sessionsDot()).not.toBeNull()
+        // Opening Sessions clears the dot.
+        await act(async () => fireEvent.click(screen.getByRole("tab", {name: /Sessions/})))
+        expect(sessionsDot()).toBeNull()
+    })
+
+    it("dots Sessions after a click in the pane 4 seconds ago", async () => {
+        const guardRef = guard()
+        const view = render(pane(null, guardRef))
+        fireEvent.pointerDown(screen.getByTestId("builder-agent-pane"))
+        await act(async () => view.rerender(pane(null, guardRef, {sessionRequest: follow()})))
+        expect(selected()).toMatch(/Agent/)
+        expect(sessionsDot()).not.toBeNull()
+    })
+
+    it("dots Sessions while a form has edits", async () => {
+        const guardRef = guard(true)
+        const view = render(pane(null, guardRef))
+        await act(async () => view.rerender(pane(null, guardRef, {sessionRequest: follow()})))
+        expect(selected()).toMatch(/Agent/)
+        expect(sessionsDot()).not.toBeNull()
+    })
+
+    it("shows a session the person asked for, even after a recent click", async () => {
+        const guardRef = guard()
+        const view = render(pane(null, guardRef, {following: false}))
+        fireEvent.pointerDown(screen.getByTestId("builder-agent-pane"))
+        await act(async () =>
+            view.rerender(
+                pane(null, guardRef, {sessionRequest: follow({follow: false}), following: false}),
+            ),
+        )
+        expect(selected()).toMatch(/Sessions/)
+        expect(sessionPick.show).toHaveBeenCalledWith(testSession)
+    })
+
+    it("starts a new session for a request with no session", async () => {
+        const guardRef = guard()
+        const view = render(pane(null, guardRef))
+        await act(async () =>
+            view.rerender(
+                pane(null, guardRef, {sessionRequest: follow({session: null, follow: false})}),
+            ),
+        )
+        expect(selected()).toMatch(/Sessions/)
+        expect(sessionPick.startNew).toHaveBeenCalledTimes(1)
+    })
+
+    it("keeps the Sessions tab and dots Agent on a save while following is off", async () => {
+        const guardRef = guard()
+        const view = render(pane(null, guardRef, {following: false}))
+        await act(async () =>
+            view.rerender(
+                pane(null, guardRef, {sessionRequest: follow({follow: false}), following: false}),
+            ),
+        )
+        await act(async () =>
+            view.rerender(
+                pane({toolCallId: "c1", revisionId: "rev-1"}, guardRef, {following: false}),
+            ),
+        )
+        expect(selected()).toMatch(/Sessions/)
+        expect(screen.queryByTestId("pane-tab-dot")).not.toBeNull()
     })
 })
