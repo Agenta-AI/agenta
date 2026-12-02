@@ -44,7 +44,7 @@ The script is read only. It prints the same report the migration prints.
 
 ### What changes for API keys
 
-- No API key and no run credential can act on the organization: invites, role changes, member removal, SSO and billing settings return `403`. These need a person signed in to Agenta. Before this release, a key of the organization's default project could do these.
+- Organization actions (invites, role changes, member removal, SSO and billing settings) accept a personal API key, with its member's role. They return `403` for a service key, for a key that an old pod created during the rollout, and for an agent run. A converted key is a service key, so a script that used an old key for these actions stops working: create a personal key for it.
 - A service key cannot set up channels such as Slack.
 - Automations, schedules and evaluations that an old key created keep running as the key's service account.
 
