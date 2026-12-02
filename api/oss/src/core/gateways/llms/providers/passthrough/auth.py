@@ -5,7 +5,11 @@ import json
 from typing import Any, Callable, Coroutine, Dict, List, Optional, Tuple
 
 from oss.src.core.gateways.egress import EgressRefusedError, open_egress
-from oss.src.core.gateways.llms.dtos import LLMDeploymentKind, LLMResolvedRoute
+from oss.src.core.gateways.llms.dtos import (
+    LLMDeploymentKind,
+    LLMProtocol,
+    LLMResolvedRoute,
+)
 from oss.src.core.gateways.llms.types import LLMUpstreamError
 from oss.src.core.gateways.policy.dtos import ResolvedSecret
 from oss.src.core.gateways.policy.types import SecretInvalidError
@@ -102,16 +106,23 @@ async def _azure_auth(
     return {"api-key": key}
 
 
+def bedrock_api_key(secret: Optional[ResolvedSecret]) -> Optional[str]:
+    """The Bedrock API key a connection holds, the one credential the gateway sends to
+    Bedrock (as a bearer token)."""
+    if secret is None:
+        return None
+    return _secret_extras(secret).get("aws_bearer_token_bedrock") or _secret_key(secret)
+
+
 async def _bedrock_auth(
     route: LLMResolvedRoute, secret: Optional[ResolvedSecret]
 ) -> Dict[str, str]:
-    # Bedrock API keys are sent as bearer tokens.
-    extras = _secret_extras(secret) if secret else {}
-    token = extras.get("aws_bearer_token_bedrock") or (secret and _secret_key(secret))
+    token = bedrock_api_key(secret)
     if not token:
-        # The connection card accepts an AWS access key pair instead of a Bedrock API key,
-        # and the gateway cannot sign with one. Said as a secret the caller can fix, not as
-        # an upstream failure: that one reaches the person as "upstream request failed".
+        # A connection saved with an AWS access key pair has no Bedrock API key, and the
+        # gateway cannot sign with the pair. Said as a secret the caller can fix, not as an
+        # upstream failure: that one reaches the person as "upstream request failed".
+        extras = _secret_extras(secret) if secret else {}
         holds_access_key = bool(extras.get("aws_access_key_id"))
         raise SecretInvalidError(
             target="this Bedrock connection",
@@ -292,8 +303,18 @@ _AUTH: Dict[
 
 
 async def build_auth_headers(
-    route: LLMResolvedRoute, secret: Optional[ResolvedSecret]
+    route: LLMResolvedRoute,
+    secret: Optional[ResolvedSecret],
+    *,
+    protocol: LLMProtocol = LLMProtocol.CHAT_COMPLETIONS,
 ) -> Dict[str, str]:
+    if (
+        protocol == LLMProtocol.GEMINI
+        and route.deployment_kind == LLMDeploymentKind.DIRECT
+    ):
+        # AI Studio's native API refuses a bearer key; its OpenAI-compatible one takes it.
+        key = secret and _secret_key(secret)
+        return {"x-goog-api-key": key} if key else {}
     strategy = _AUTH.get(route.deployment_kind)
     if strategy is None:
         raise LLMUpstreamError(

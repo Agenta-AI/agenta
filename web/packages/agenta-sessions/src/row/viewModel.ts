@@ -2,6 +2,7 @@ import type {SessionStream} from "@agenta/entities/session"
 
 import type {SessionPending} from "../state/useSessionList"
 
+import {sessionActivityAt} from "./sessionActivity"
 import {sessionAgentId} from "./sessionAgent"
 import {isChildSession} from "./sessionChild"
 import {sessionPreviewText} from "./sessionPreview"
@@ -61,7 +62,7 @@ export function sessionRowVm(
         status: sessionRowStatus(row, pending?.count),
         pending,
         agentId: sessionAgentId(row),
-        activityAt: row.updated_at ?? row.created_at ?? null,
+        activityAt: sessionActivityAt(row),
         isAutomation: isAutomationSession(row),
         isChildSession: isChildSession(row),
         automation,

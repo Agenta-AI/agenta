@@ -467,7 +467,7 @@ async def test_organization_scope_lists_every_project_for_an_owner_or_admin(
 
 @pytest.mark.parametrize(
     ("role", "credential"),
-    [("editor", "bearer_session"), ("owner", "api_key")],
+    [("editor", "bearer_session"), ("owner", "run_credential")],
 )
 async def test_organization_scope_is_403_for_anyone_else(
     memberships, monkeypatch, role, credential

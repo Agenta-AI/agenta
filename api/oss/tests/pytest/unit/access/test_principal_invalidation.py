@@ -60,7 +60,8 @@ class _Recorder:
 @pytest.fixture
 def recorded(monkeypatch):
     recorder = _Recorder()
-    for module in (api_key_module, accounts_module, channels_module):
+    # Key deletes reach it through `core.access.service.invalidate_deleted_api_keys`.
+    for module in (access_module, channels_module):
         monkeypatch.setattr(module, "invalidate_principals_after_write", recorder)
     return recorder
 
@@ -104,8 +105,10 @@ class _Session:
 @pytest.mark.parametrize("path", ["services.api_key_service", "core.accounts"])
 async def test_delete_api_key_invalidates_principal(path, recorded, monkeypatch):
     key_id = uuid4()
+    states = AsyncMock()
+    monkeypatch.setattr(access_module, "invalidate_api_key_states", states)
     if path == "services.api_key_service":
-        session = _Session(SimpleNamespace(id=key_id))
+        session = _Session(SimpleNamespace(id=key_id, hashed_key="abc.hash"))
         monkeypatch.setattr(
             api_key_module,
             "get_transactions_engine",
@@ -117,7 +120,7 @@ async def test_delete_api_key_invalidates_principal(path, recorded, monkeypatch)
         monkeypatch.setattr(
             accounts_module,
             "_db_get_api_key_by_id",
-            AsyncMock(return_value=SimpleNamespace(id=key_id)),
+            AsyncMock(return_value=SimpleNamespace(id=key_id, hashed_key="abc.hash")),
         )
         monkeypatch.setattr(accounts_module, "_db_delete_api_key", AsyncMock())
         service = accounts_module.PlatformAdminAccountsService.__new__(
@@ -126,6 +129,9 @@ async def test_delete_api_key_invalidates_principal(path, recorded, monkeypatch)
         await service.delete_api_key(api_key_id=str(key_id))
 
     assert recorded.principals == [_key(key_id)]
+    # The cached middleware state of the key goes too: a personal key's user and a
+    # service key's account stay active after the key is deleted.
+    states.assert_awaited_once_with(hashed_keys=["abc.hash"])
 
 
 # -- channels -----------------------------------------------------------------------
@@ -404,11 +410,13 @@ async def test_invalidate_user_clears_user_keys_bindings_and_memberships(monkeyp
         _key(key_id),
         _binding(binding_id),
     ):
-        name = caching._pack(
-            namespace="fetch_principal", key={"k": ref.kind.value, "id": str(ref.id)}
-        )
-        cache.store[name] = b"{}"
-        names.append(name)
+        # This release's namespace and the previous release's.
+        for namespace in ("principal_record", "fetch_principal"):
+            name = caching._pack(
+                namespace=namespace, key={"k": ref.kind.value, "id": str(ref.id)}
+            )
+            cache.store[name] = b"{}"
+            names.append(name)
     membership = caching._pack(
         namespace="resolve_membership",
         key="membership",

@@ -7,7 +7,7 @@ the implementation) holds.
 """
 
 from abc import ABC, abstractmethod
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 from uuid import UUID
 
 from oss.src.core.git.dtos import (
@@ -186,6 +186,18 @@ class WorkflowsDAOInterface(GitDAOInterface):
     ) -> bool:
         """True when a stored revision of the artifact states `drives` as a list (a
         `drives: null` does not count), in one indexed read."""
+
+    @abstractmethod
+    async def fetch_drives_used_by(
+        self,
+        *,
+        project_id: UUID,
+        slugs: List[str],
+        read_scope: AgentReadScope,
+    ) -> Dict[str, List[UUID]]:
+        """The ids of the agents in `read_scope` that use each drive (by slug): a latest
+        revision lists it, or it is their own drive and they state no `drives`. A slug no
+        visible agent uses is absent."""
 
     @abstractmethod
     async def fetch_agents_using_drives(

@@ -1,6 +1,12 @@
 """A password reset link is made only for a member of the caller's project."""
 
 from types import SimpleNamespace
+
+from oss.src.core.access.dtos import (
+    PrincipalKind,
+    PrincipalRef,
+    RequestCredentialKind,
+)
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
@@ -11,7 +17,12 @@ from oss.src.routers import user_profile
 
 def _request():
     return SimpleNamespace(
-        state=SimpleNamespace(user_id=str(uuid4()), project_id=str(uuid4()))
+        state=SimpleNamespace(
+            user_id=str(uuid4()),
+            project_id=str(uuid4()),
+            principal=PrincipalRef(kind=PrincipalKind.HUMAN, id=uuid4()),
+            credential_kind=RequestCredentialKind.BEARER_SESSION,
+        )
     )
 
 

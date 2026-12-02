@@ -47,6 +47,8 @@ import {useAtomValue, useSetAtom} from "jotai"
 
 import {cn} from "@/lib/utils"
 
+import {TurnTestSessionCards} from "../builder-page/TurnTestSessionCards"
+
 import {AnswerReveal} from "./AnswerReveal"
 import {AssistantMarkdown, UserMarkdown} from "./AssistantMarkdown"
 import {ChangeResults} from "./ChangeResults"
@@ -55,6 +57,7 @@ import {quotedMessageParts} from "./quotedMessageParts"
 import {describeRunFailure, type RunFailureView} from "./RunErrorMessage"
 import {runRetryAction} from "./runRetry"
 import {refreshOnSetupFailure} from "./setupFailureRefresh"
+import {hasTestSessionCard, useTestSessionCards} from "./testSessionCards"
 import {turnFiles} from "./turnFileList"
 import {TurnFiles} from "./TurnFiles"
 import {mobileTurnRowClass} from "./turnRowClass"
@@ -336,6 +339,8 @@ const TurnRowInner = ({
             />
             {/* What each answered change call came to; outside the fold, which starts closed. */}
             <ChangeResults parts={turn.message.parts} finished={!runOpen} latest={turn.isLast} />
+            {/* A builder chat's test sessions, each where its call's result shows (design D8). */}
+            <TurnTestSessionCards parts={turn.message.parts} />
             {answered ? (
                 <div {...quoteProps} className="flex min-w-0 flex-col gap-3">
                     {activity.messages.map((message, at) => (
@@ -391,6 +396,7 @@ const TurnRowInner = ({
         [turn.items],
     )
     const readAccessory = useContext(UserMessageAccessoryContext)
+    const testSessionCards = useTestSessionCards()
     const accessory =
         turn.isUser && readAccessory ? (
             <UserMessageStartedAtContext.Provider value={sessionTurn.startedAt ?? null}>
@@ -440,6 +446,8 @@ const TurnRowInner = ({
     // A turn a child update started: a notice, not the person's message. Only the server part on
     // the stored record makes it one; its text is for the model and never shows here.
     const childUpdate = turn.isUser ? getMessageChildUpdate(turn.message) : null
+    // A builder chat's test session card says it in place: its notice row renders nothing.
+    if (childUpdate && hasTestSessionCard(testSessionCards, childUpdate.sessionId)) return null
     if (childUpdate) {
         return (
             <div className={`${mobileTurnRowClass} justify-start`} {...rowMarkers}>

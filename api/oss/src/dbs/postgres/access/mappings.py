@@ -24,6 +24,19 @@ def map_user_dbe_to_principal_record(row) -> PrincipalRecord:
 
 
 def map_api_key_dbe_to_principal_record(row) -> PrincipalRecord:
+    """A stored `(api_key, K)` reference (a legacy key). A service key acts as its
+    service account; a legacy key (no account, not personal) acts as its creator."""
+
+    if row.service_account_id is not None:
+        return PrincipalRecord(
+            principal=PrincipalRef(kind=PrincipalKind.API_KEY, id=row.id),
+            project_id=row.project_id,
+            acting_user_id=row.service_account_id,
+            is_active=bool(row.account_live),
+            expires_at=row.expiration_date,
+            role=row.account_role,
+            organization_id=row.organization_id,
+        )
     return PrincipalRecord(
         principal=PrincipalRef(kind=PrincipalKind.API_KEY, id=row.id),
         project_id=row.project_id,
@@ -33,7 +46,26 @@ def map_api_key_dbe_to_principal_record(row) -> PrincipalRecord:
     )
 
 
+def map_service_account_dbe_to_principal_record(row) -> PrincipalRecord:
+    return PrincipalRecord(
+        principal=PrincipalRef(kind=PrincipalKind.SERVICE_ACCOUNT, id=row.id),
+        project_id=row.project_id,
+        acting_user_id=row.id,
+        is_active=bool(row.account_live),
+        role=row.role,
+        organization_id=row.organization_id,
+    )
+
+
 def map_channel_agent_dbe_to_principal_record(row) -> PrincipalRecord:
+    """A binding. When a live service account created it, the record carries the
+    account's role, which decides for an unlinked sender.
+
+    Rule: a binding whose service account is deleted has no role. The creator id then
+    names no member, so an unlinked sender's turn is refused (`not_member`), as for
+    a removed member; a linked sender keeps their own role."""
+
+    role = row.creator_account_role if row.creator_account_live else None
     return PrincipalRecord(
         principal=PrincipalRef(kind=PrincipalKind.INSTALLATION, id=row.id),
         project_id=row.project_id,
@@ -46,6 +78,8 @@ def map_channel_agent_dbe_to_principal_record(row) -> PrincipalRecord:
             and row.connection_live
             and row.connection_active
         ),
+        role=role,
+        organization_id=row.organization_id if role is not None else None,
     )
 
 

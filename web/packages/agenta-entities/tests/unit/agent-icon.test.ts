@@ -1,5 +1,6 @@
 import {projectIdAtom, sessionAtom} from "@agenta/shared/state"
 import {message} from "@agenta/ui/app-message"
+import {agentIconForId} from "@agenta/ui/agent-icon"
 import {QueryClient} from "@tanstack/react-query"
 import {createStore} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
@@ -165,13 +166,24 @@ describe("agentIconAtomFamily", () => {
         expect(message.error).toHaveBeenCalledTimes(1)
     })
 
-    it("is null for an agent without an icon, and for a name the catalog lacks", async () => {
+    it("gives an agent without an icon its id's default look", async () => {
+        const {store} = makeStore([toWorkflowListRef(workflow("plain"))])
+
+        expect(await readIcon(store, "plain")).toMatchObject(agentIconForId("plain"))
+    })
+
+    it("waits for an agent's own fetch before drawing a default over a stored pick", async () => {
+        const {store} = makeStore([])
+        queryWorkflows.mockReturnValue(new Promise(() => undefined))
+
+        expect(await readIcon(store, "elsewhere")).toBeNull()
+    })
+
+    it("is null for a name the catalog lacks", async () => {
         const {store} = makeStore([
-            toWorkflowListRef(workflow("plain")),
             toWorkflowListRef(workflow("gone", {"@ag": {icon: {name: "nope", color: "#000000"}}})),
         ])
 
-        expect(await readIcon(store, "plain")).toBeNull()
         expect(await readIcon(store, "gone")).toBeNull()
     })
 
@@ -242,7 +254,7 @@ describe("agentIconAtomFamily", () => {
             id: "wf-1",
             tags: {team: "growth"},
         })
-        expect(await readIcon(store, "wf-1")).toBeNull()
+        expect(await readIcon(store, "wf-1")).toMatchObject(agentIconForId("wf-1"))
     })
 
     it("sends two quick picks one after the other, the second after the first has landed", async () => {

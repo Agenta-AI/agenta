@@ -13,7 +13,7 @@ import {
     type RunColumnGroup,
     type RunStep,
 } from "@agenta/entities/evaluationRun/etl"
-import {UserAuthorLabel, useUserDisplayName} from "@agenta/entities/shared"
+import {UserAuthorLabel, useActorName} from "@agenta/entities/shared"
 import {useT} from "@agenta/i18n"
 import focusCatalog from "@agenta/i18n/catalogs/evaluations.scenarioFocus"
 import annotateCatalog from "@agenta/i18n/catalogs/evaluations.scenarioFocusAnnotate"
@@ -143,7 +143,7 @@ const ReviewLine = ({
     review: {verdict: JudgeVerdict; authorId: string | null; at: string | null}
 }) => {
     const t = useT(annotateCatalog)
-    const name = useUserDisplayName(review.authorId ?? undefined)
+    const name = useActorName(review.authorId ?? undefined)
     const time = review.at ? timeAgo(Date.parse(review.at)) : null
     // An author who is not a member any more still counts: the line keeps the verdict.
     if (!name || name === "-") {

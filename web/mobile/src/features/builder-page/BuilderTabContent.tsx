@@ -11,6 +11,7 @@ import {AutomationTabContent} from "./AutomationTabContent"
 import type {BuilderTab} from "./builderTabs"
 import {FilesTabContent} from "./FilesTabContent"
 import {PaneNotice} from "./PaneNotice"
+import type {PaneSessionRequest} from "./paneSessionRequest"
 import {SettingsTabContent} from "./SettingsTabContent"
 import type {BuilderSettingsSection} from "./SettingsTabRoot"
 
@@ -31,6 +32,9 @@ export const BuilderTabContent = ({
     projectId,
     settingsRequest,
     onSettingsRequestDone,
+    following,
+    sessionRequest,
+    onSessionRequestDone,
 }: {
     tab: BuilderTab
     /** The builders latest save of this tabs agent in this visit (the pane follows it). */
@@ -45,6 +49,11 @@ export const BuilderTabContent = ({
     /** A section the Settings tab opens on. */
     settingsRequest: BuilderSettingsSection | null
     onSettingsRequestDone: () => void
+    /** "Following the builder" is on. */
+    following: boolean
+    /** A session the agent tab shows in its Sessions tab. */
+    sessionRequest: PaneSessionRequest | null
+    onSessionRequestDone: () => void
 }) => {
     const t = useT(builderPageCatalog)
     if (tab.kind === "agent")
@@ -59,6 +68,9 @@ export const BuilderTabContent = ({
                 builderSessionId={builderSessionId}
                 workspaceId={workspaceId}
                 projectId={projectId}
+                following={following}
+                sessionRequest={sessionRequest}
+                onSessionRequestDone={onSessionRequestDone}
             />
         )
     if (tab.kind === "automation")

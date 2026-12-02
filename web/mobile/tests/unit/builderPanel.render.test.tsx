@@ -30,6 +30,7 @@ interface SeenProps {
 }
 const seen = vi.hoisted(() => ({
     props: null as null | SeenProps,
+    testSessionCards: null as null | {onView: (test: never) => void},
     role: null as string | null,
     renders: 0,
     mounts: 0,
@@ -38,9 +39,11 @@ const seen = vi.hoisted(() => ({
 vi.mock("@/features/chat/LiveConversation", async () => {
     const {useEffect} = await import("react")
     const {ConversationRoleContext} = await import("@/features/chat/conversationRole")
+    const {TestSessionCardsContext} = await import("@/features/chat/testSessionCards")
     return {
         LiveConversation: (props: SeenProps) => {
             seen.props = props
+            seen.testSessionCards = useContext(TestSessionCardsContext)
             seen.role = useContext(ConversationRoleContext)
             seen.renders += 1
             useEffect(() => {
@@ -67,6 +70,8 @@ vi.mock("@/features/chat/LiveConversation", async () => {
     }
 })
 const live = vi.hoisted(() => ({running: [] as string[]}))
+const nav = vi.hoisted(() => ({push: vi.fn(async () => true)}))
+vi.mock("next/router", () => ({default: {push: nav.push}}))
 vi.mock("@/features/sessions/useLivenessPoll", () => ({
     useLivenessPoll: () => ({
         data: live.running.map((id) => ({session_id: id, flags: {is_running: true}})),
@@ -86,6 +91,8 @@ vi.mock("@agenta/entities/workflow", async () => {
             isFetching: false,
             refetch: () => undefined,
         }),
+        // The builder's test session cards resolve their agent in the agent list.
+        agentWorkflowsListQueryStateAtom: atom({data: []}),
         // No workflow names an agent here: the agent list does.
         workflowMolecule: (() => {
             const none = atom(null)
@@ -667,5 +674,22 @@ describe("BuilderPanel: on a phone (M04, M06)", () => {
         expect(seen.props?.sessionId).toBe(sessionId)
         // The history's back arrow returns to the chat; it does not close the builder.
         expect(panel.closed).toBe(0)
+    })
+})
+
+describe("BuilderPanel: test session cards", () => {
+    it("opens the test session on the agent's session page, as the page's session", async () => {
+        await render()
+        nav.push.mockClear()
+        act(() =>
+            seen.testSessionCards!.onView({
+                toolCallId: "call-1",
+                agentRef: "email-summary",
+                agent: {id: "agent-email", name: "Email Summary"},
+                status: "completed",
+                session: {project_id: "p1", session_id: "s-test"},
+            } as never),
+        )
+        expect(nav.push).toHaveBeenCalledWith("/w/w1/p/p1/sessions/s-test?agent=agent-email")
     })
 })

@@ -161,7 +161,8 @@ async def test_custom_openai_compatible_connection_replays(tmp_path):
     # 1) REQUEST-shaping half: the /run wire carries the resolved custom-connection descriptor.
     sent = json.loads(capture_path.read_text(encoding="utf-8"))
     assert sent["connection"] == {"mode": "agenta", "slug": "replay-compat"}
-    assert sent["model"] == "openai/gpt-oss-20b:free"
+    # The runner takes one `openai/` off a custom route, so the upstream id keeps its own.
+    assert sent["model"] == "openai/openai/gpt-oss-20b:free"
     connection = sent["modelConnection"]
     assert connection["deployment"] == "custom"
     assert connection["provider"] == "openai"

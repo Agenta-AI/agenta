@@ -14,6 +14,7 @@ import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 
 import {AgentPane} from "./AgentPane"
 import {PaneNotice} from "./PaneNotice"
+import type {PaneSessionRequest} from "./paneSessionRequest"
 import {AgentListLoadError} from "./states/AgentListLoadError"
 
 /** An agent tab: its pane tabs, or the no-access line when it was deleted or hidden. */
@@ -27,6 +28,9 @@ export const AgentTabContent = ({
     builderSessionId,
     workspaceId,
     projectId,
+    following,
+    sessionRequest,
+    onSessionRequestDone,
 }: {
     agentId: string
     builderSaveToolCallId: string | null
@@ -37,6 +41,9 @@ export const AgentTabContent = ({
     builderSessionId: string
     workspaceId: string
     projectId: string
+    following: boolean
+    sessionRequest: PaneSessionRequest | null
+    onSessionRequestDone: () => void
 }) => {
     const t = useT(builderPageCatalog)
     const agents = useAtomValue(agentWorkflowsListQueryStateAtom)
@@ -58,6 +65,9 @@ export const AgentTabContent = ({
             builderSessionId={builderSessionId}
             workspaceId={workspaceId}
             projectId={projectId}
+            following={following}
+            sessionRequest={sessionRequest}
+            onSessionRequestDone={onSessionRequestDone}
         />
     )
 }

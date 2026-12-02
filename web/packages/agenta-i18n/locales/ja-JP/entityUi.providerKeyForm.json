@@ -22,11 +22,6 @@
     "update": "更新",
     "updatingList": "リストを更新しています…",
     "unreachable": "Agenta は {{provider}} に接続できませんでした。保存済みのリストはそのままです。",
-    "signInWith": "サインイン方法",
-    "bedrockApiKey": "API キー",
-    "bedrockApiKeyHint": "Bedrock の API キー 1 つ。",
-    "bedrockAccessKeys": "アクセスキー",
-    "bedrockAccessKeysHint": "アクセスキー ID とシークレットアクセスキー。",
     "secretAccessKey": "シークレットアクセスキー",
     "apiKeyOptional": "API キー（任意）",
     "theCustomEndpoint": "OpenAI 互換エンドポイント"

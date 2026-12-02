@@ -12,14 +12,15 @@ New agents and chats that you create in Agenta are private. Only you can see the
 |---|---|---|
 | An agent you create in Agenta | Private | You |
 | A chat you start in Agenta | Private | You |
-| An agent or chat created with an API key | Shared with the project | None |
+| An agent or chat created with your personal API key | Private, unless the request asks for project visibility | You |
+| An agent or chat created with a service key | Shared with the project | None |
 | A chat that comes from Slack or Telegram, with an agent that is shared with the project | Shared with the project | None |
 | A chat that comes from Slack or Telegram, with a private agent | Private | The agent's owner |
 | Agents and chats that existed before sharing was released | Shared with the project | The person who created them or started the chat, when Agenta recorded who that was. Otherwise none. |
 
 - A private agent or chat is hidden from everyone except its owner and, for a chat, the people the owner added. It does not appear in lists. A link to it opens the same page as a link to a chat that does not exist: "This chat does not exist, or you do not have access to it."
 - Project roles do not open private items. An organization owner or a project admin cannot see another member's private agent or chat.
-- An item with no owner is always shared with the project. An API key cannot create a private item, even when the request asks for one.
+- An item with no owner is always shared with the project. A service key cannot create a private item, even when the request asks for one. A personal API key creates items that you own, like the app does. See [API keys and service accounts](/administration/access-control/api-keys-and-service-accounts).
 - Skills, prompts and evaluators are always shared with the project. A private agent can use a skill that other members can see and edit. Those members still cannot see the agent or its chats.
 
 ## Make an agent private or shared
@@ -112,11 +113,11 @@ Before you share an agent with the project, Agenta shows a similar notice: every
 - **Traces.** Project members who can read traces can read the traces of a private chat. This changes in a later release.
 - **Delay.** A sharing change applies to the next request. If Agenta cannot clear its cache, a change can take up to 300 seconds. An open chat stream checks access again every 60 seconds.
 - **Running turns.** A turn that is already running finishes. The change applies to the next turn.
-- **API keys and channels.** Agents and chats created with an API key are always shared with the project and have no owner. Chats from Slack or Telegram with a shared agent are too. Everyone in the project can send to these chats in Agenta.
+- **Service keys and channels.** Agents and chats created with a service key are always shared with the project and have no owner. Chats from Slack or Telegram with a shared agent are too. Everyone in the project can send to these chats in Agenta.
 - **Channel event logs.** Project members who can view channels can read the message logs of a channel connection through the channel API, also for a private agent.
 - **Private agents and subagents in channels.** In a Slack or Telegram chat, a private agent cannot call another private agent as a subagent.
 - **Private agents and drives in channels.** In a Slack or Telegram chat, a private agent can read the drives it lists, also its owner's private drives. Anyone in the chat can ask it about the files in those drives.
-- **API keys and owned chats.** An API key cannot continue a private chat that a person owns; an SDK client starts a new chat.
+- **Service keys and owned chats.** A service key cannot continue a private chat that a person owns; an SDK client starts a new chat. A personal API key can continue your own private chats and the chats shared with you.
 
 :::warning[Self-hosted deployments]
 If you roll back Agenta to a release from before sharing, private agents and chats become visible to everyone in their project.
