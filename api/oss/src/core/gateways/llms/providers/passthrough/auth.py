@@ -106,16 +106,23 @@ async def _azure_auth(
     return {"api-key": key}
 
 
+def bedrock_api_key(secret: Optional[ResolvedSecret]) -> Optional[str]:
+    """The Bedrock API key a connection holds, the one credential the gateway sends to
+    Bedrock (as a bearer token)."""
+    if secret is None:
+        return None
+    return _secret_extras(secret).get("aws_bearer_token_bedrock") or _secret_key(secret)
+
+
 async def _bedrock_auth(
     route: LLMResolvedRoute, secret: Optional[ResolvedSecret]
 ) -> Dict[str, str]:
-    # Bedrock API keys are sent as bearer tokens.
-    extras = _secret_extras(secret) if secret else {}
-    token = extras.get("aws_bearer_token_bedrock") or (secret and _secret_key(secret))
+    token = bedrock_api_key(secret)
     if not token:
-        # The connection card accepts an AWS access key pair instead of a Bedrock API key,
-        # and the gateway cannot sign with one. Said as a secret the caller can fix, not as
-        # an upstream failure: that one reaches the person as "upstream request failed".
+        # A connection saved with an AWS access key pair has no Bedrock API key, and the
+        # gateway cannot sign with the pair. Said as a secret the caller can fix, not as an
+        # upstream failure: that one reaches the person as "upstream request failed".
+        extras = _secret_extras(secret) if secret else {}
         holds_access_key = bool(extras.get("aws_access_key_id"))
         raise SecretInvalidError(
             target="this Bedrock connection",

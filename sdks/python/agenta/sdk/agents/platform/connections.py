@@ -408,8 +408,13 @@ class _ConnectionCandidate:
 
         A user's own custom-provider record does. A record Agenta manages (the funded
         starter-credits connection) serves a public model at a public price, so it does not.
+        Neither does a Bedrock record: AWS bills its models at the Bedrock list price.
         """
-        return self.kind == "custom_provider" and not self.managed
+        return (
+            self.kind == "custom_provider"
+            and not self.managed
+            and self.deployment != "bedrock"
+        )
 
     def resolved_provider(self, model: ModelRef) -> str:
         if model.provider:
@@ -1379,7 +1384,9 @@ class VaultConnectionResolver:
             # The gateway names the namespace from the record kind (`gateway_target`):
             # `custom` is a custom-provider record, `standard` a provider key. The response
             # carries no management flag, so the Agenta-funded record is known by its slug.
-            custom_connection=(
+            # AWS bills a Bedrock model at the Bedrock list price.
+            custom_connection=deployment != "bedrock"
+            and (
                 resolved.get("custom_provider") is True
                 if namespace == "organization"
                 else namespace == "custom" and name != STARTER_CREDITS_SLUG
