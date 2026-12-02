@@ -158,7 +158,7 @@ def test_an_update_an_open_pull_request_already_makes_is_pending(monkeypatch, tm
         ),
     )
     latest = {**PINNED, "pi_coding_agent": "1.7.0"}
-    open_pins = {"@earendil-works/pi-coding-agent": (8783, "1.7.0")}
+    open_pins = {"@earendil-works/pi-coding-agent": [(8700, "1.6.0"), (8783, "1.7.0")]}
 
     result = harness.check(PINNED, latest, "1.5.2", tmp_path, CATALOG, open_pins)
 
@@ -186,7 +186,7 @@ def test_a_pull_request_that_makes_only_part_of_an_update_does_not_make_it_pendi
         ),
     )
     latest = {**PINNED, "pi_coding_agent": "1.7.0"}
-    older = {"@earendil-works/pi-coding-agent": (8783, "1.6.0")}
+    older = {"@earendil-works/pi-coding-agent": [(8783, "1.6.0")]}
 
     result = harness.check(PINNED, latest, "1.5.2", tmp_path, CATALOG, older)
 

@@ -193,7 +193,7 @@ def check(
     installed_pi_ai: str,
     work_dir: Path,
     catalog: set,
-    open_pins: Dict[str, Tuple[int, str]],
+    open_pins: Dict[str, List[Tuple[int, str]]],
 ) -> Dict[str, Any]:
     packages = {
         key: {
@@ -231,13 +231,20 @@ def check(
         # Pending only when one open PR moves every package of the update to at least
         # the detected version; a PR that moves one package, or to an older version,
         # does not make this update.
-        prs = {open_pins[p][0] for p in versions if p in open_pins}
-        covered = len(prs) == 1 and all(
-            p in open_pins and not is_newer(v, open_pins[p][1])
-            for p, v in versions.items()
+        prs = {number for p in versions for number, _ in open_pins.get(p, [])}
+        covering = sorted(
+            number
+            for number in prs
+            if all(
+                any(
+                    n == number and not is_newer(v, pin)
+                    for n, pin in open_pins.get(p, [])
+                )
+                for p, v in versions.items()
+            )
         )
-        if covered:
-            pending.append({**update, "pull_request": prs.pop()})
+        if covering:
+            pending.append({**update, "pull_request": covering[0]})
         else:
             updates.append(update)
 
@@ -291,8 +298,8 @@ def harness_cases(harness: str, models: List[str]) -> List[str]:
     ]
 
 
-def open_pr_pins(release_branch: str) -> Dict[str, Tuple[int, str]]:
-    """Package -> (number, version) of an open pull request into the release branch whose
+def open_pr_pins(release_branch: str) -> Dict[str, List[Tuple[int, str]]]:
+    """Package -> (number, version) of each open pull request into the release branch whose
     `services/runner/package.json` changes that package's version."""
     listed = subprocess.run(
         [
@@ -314,7 +321,7 @@ def open_pr_pins(release_branch: str) -> Dict[str, Tuple[int, str]]:
         capture_output=True,
         text=True,
     )
-    pins: Dict[str, Tuple[int, str]] = {}
+    pins: Dict[str, List[Tuple[int, str]]] = {}
     for pr in json.loads(listed.stdout):
         if not any(f["path"] == "services/runner/package.json" for f in pr["files"]):
             continue
@@ -338,7 +345,9 @@ def open_pr_pins(release_branch: str) -> Dict[str, Tuple[int, str]]:
                 for package in PACKAGES.values():
                     match = re.search(rf'"{re.escape(package)}":\s*"([^"]+)"', line)
                     if match:
-                        pins.setdefault(package, (pr["number"], match.group(1)))
+                        pins.setdefault(package, []).append(
+                            (pr["number"], match.group(1))
+                        )
     return pins
 
 
