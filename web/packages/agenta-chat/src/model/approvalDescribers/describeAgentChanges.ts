@@ -39,12 +39,14 @@ export const describeEditAgentConfig = (
     _manifest?: unknown,
     _appName?: string,
     changePreview?: unknown,
+    _agentName?: string,
+    driveNames?: Readonly<Record<string, string>>,
 ): ApprovalPreview | null => {
     const agent = agentCallTarget(input)
     if (!agent) return null
     const operations = asRecord(input)?.operations
     const items = describeOperationItems(operations)
-    const described = describeConfigChanges(operations, changePreview)
+    const described = describeConfigChanges(operations, changePreview, driveNames)
     // The preview names the revision it ran on; without one the call names it by id only.
     const baseRevisionId = stringField(input, "base_revision_id")
     const base = described.base ?? (baseRevisionId ? {revisionId: baseRevisionId} : undefined)
@@ -63,6 +65,8 @@ export const describeCreateAgent = (
     _manifest?: unknown,
     _appName?: string,
     changePreview?: unknown,
+    _agentName?: string,
+    driveNames?: Readonly<Record<string, string>>,
 ): ApprovalPreview | null => {
     const name = stringField(input, "name")
     if (!name) return null
@@ -75,7 +79,7 @@ export const describeCreateAgent = (
         stringField(input, "visibility") === "project"
             ? "Everyone in this project will see it."
             : "Only you will see it."
-    const described = describeConfigChanges(asRecord(input)?.operations, changePreview)
+    const described = describeConfigChanges(asRecord(input)?.operations, changePreview, driveNames)
     // A new agent has no base version: the card has its own header and the sentence as detail.
     return {
         sentence: `${create} ${audience}`,
@@ -86,6 +90,7 @@ export const describeCreateAgent = (
         // Nothing to label when the new agent has no operations.
         proposedValues: described.proposedValues && described.changes.length > 0,
         cannotApply: described.cannotApply,
+        ...(described.driveRefs ? {driveRefs: described.driveRefs} : {}),
     }
 }
 

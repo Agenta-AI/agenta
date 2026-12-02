@@ -85,6 +85,10 @@ interface Location {
     tool?: string
     /** The stored name of the field the target ends on (`url`). */
     leaf?: string
+    /** A drive's access field: its values read as Read only, Read and write. */
+    access?: boolean
+    /** The slug of the drive the target is about. */
+    driveSlug?: string
 }
 
 const SECTION_LABEL: Record<ApprovalChangeSection, Parameters<typeof t>[0]> = {
@@ -94,6 +98,7 @@ const SECTION_LABEL: Record<ApprovalChangeSection, Parameters<typeof t>[0]> = {
     mcps: "chat.changeCard.sectionMcps",
     integrations: "chat.changeCard.sectionIntegrations",
     tools: "chat.changeCard.sectionTools",
+    drives: "chat.changeCard.sectionDrives",
     permissions: "chat.changeCard.sectionPermissions",
     settings: "chat.changeCard.sectionSettings",
 }
@@ -196,8 +201,15 @@ const permissionField = (
     return {label: t("chat.changeCard.fieldAllTools")}
 }
 
-/** Where a target lands. `value` is the operation's value, read only to name a new list item. */
-export const locateTarget = (target: unknown[], value?: unknown): Location => {
+/**
+ * Where a target lands. `value` is the operation's value, read only to name a new list item.
+ * `driveNames` names a drive by its slug; until it does, the card shows the slug.
+ */
+export const locateTarget = (
+    target: unknown[],
+    value?: unknown,
+    driveNames?: Readonly<Record<string, string>>,
+): Location => {
     const segments = withoutScaffolding(target)
     const [head, ...rest] = segments
     const picked = selector(head)
@@ -273,6 +285,23 @@ export const locateTarget = (target: unknown[], value?: unknown): Location => {
                 tool: permission?.tool,
             }
         }
+        case "drives": {
+            const slug =
+                key ?? (isRecord(value) && typeof value.slug === "string" ? value.slug : undefined)
+            const name = slug ? (driveNames?.[slug] ?? slug) : undefined
+            const access = strings[strings.length - 1] === "access"
+            return {
+                ...base,
+                section: "drives",
+                path: [t(SECTION_LABEL.drives), ...(key && name ? [name] : [])],
+                label: access ? t("chat.changeCard.fieldAccess") : settingLabel(strings),
+                // A bare list (no selector) is the whole list, shown as its values.
+                wholeItem: Boolean(key) && rest.length === 0,
+                itemKey: name,
+                access,
+                driveSlug: slug,
+            }
+        }
         default: {
             const all = segments.filter((segment): segment is string => typeof segment === "string")
             const permission = all.includes("permissions")
@@ -315,6 +344,11 @@ const TITLES: Record<
         added: "chat.changeCard.titleAddTool",
         removed: "chat.changeCard.titleRemoveTool",
         changed: "chat.changeCard.titleChangeTool",
+    },
+    drives: {
+        added: "chat.changeCard.titleAttachDrive",
+        removed: "chat.changeCard.titleRemoveDrive",
+        changed: "chat.changeCard.titleChangeDrive",
     },
     permissions: {changed: "chat.changeCard.titleChangePermissions"},
     settings: {changed: "chat.changeCard.titleChangeSetting"},
@@ -363,9 +397,18 @@ const PERMISSION_VALUES: Record<string, Parameters<typeof t>[0]> = {
     inherit: "chat.changeCard.permissionInherit",
 }
 
-/** A value as text to show: a permission in the form's words, strings as they are, else JSON. */
+/** A drive's access in the attach form's words. */
+const ACCESS_VALUES: Record<string, Parameters<typeof t>[0]> = {
+    read: "chat.changeCard.accessRead",
+    "read-write": "chat.changeCard.accessReadWrite",
+}
+
+/** A value as text to show: a permission or a drive's access in the form's words, strings as they
+ * are, else JSON. */
 const displayValue = (value: unknown, location?: Location): string | undefined => {
     if (value === undefined) return undefined
+    if (location?.access && typeof value === "string" && Object.hasOwn(ACCESS_VALUES, value))
+        return t(ACCESS_VALUES[value])
     if (
         location?.permission &&
         typeof value === "string" &&
@@ -417,9 +460,12 @@ const itemDetail = (
         ""
     if (change === "removed") return {kind: "item", change, name}
     const description =
-        typeof entry?.description === "string" && entry.description.trim()
-            ? oneLine(entry.description)
-            : undefined
+        location.section === "drives"
+            ? // A drive's row says its access; a drive saved without one reads and writes.
+              t(ACCESS_VALUES[entry?.access === "read" ? "read" : "read-write"])
+            : typeof entry?.description === "string" && entry.description.trim()
+              ? oneLine(entry.description)
+              : undefined
     const address = location.section === "mcps" ? mcpAddress(value) : undefined
     const files = location.section === "skills" ? skillFiles(value) : undefined
     return {
@@ -505,7 +551,12 @@ const splitObjectChange = (change: ChangePreviewChange): ChangePreviewChange[] =
 }
 
 /** The keyed lists of the engine (`KEY_FIELDS` in `change_set.py`) and the field of each key. */
-const LIST_KEY_FIELD: Record<string, string> = {skills: "name", mcps: "name", files: "path"}
+const LIST_KEY_FIELD: Record<string, string> = {
+    skills: "name",
+    mcps: "name",
+    files: "path",
+    drives: "slug",
+}
 
 /** The entries of a list by key, or null when an entry has no key or a key repeats. */
 const keyedEntries = (field: string, value: unknown): Map<string, unknown> | null => {
@@ -650,6 +701,8 @@ export interface DescribedChanges {
     cannotApply: boolean
     /** The revision the preview was computed on. */
     base?: {revisionId?: string; version?: number}
+    /** The slugs of the drives the changes name, for the card to look up their names. */
+    driveRefs?: string[]
 }
 
 const previewBase = (preview: ChangePreview | null): DescribedChanges["base"] => {
@@ -667,16 +720,26 @@ const previewBase = (preview: ChangePreview | null): DescribedChanges["base"] =>
  * changed path, with its old and new values. Without one (or when it cannot apply), one change
  * per operation with the proposed values; when the engine refused it, `cannotApply` is set and
  * the operation it names is marked. The engine's error text is written for the builder, not for
- * the person, so the card does not show it. A pure function: no fetch, no revision read.
+ * the person, so the card does not show it. A pure function: no fetch, no revision read; the
+ * card looks up the drives' names (`driveRefs`) and passes them back as `driveNames`.
  */
 export const describeConfigChanges = (
     operations: unknown,
     changePreview?: unknown,
+    driveNames?: Readonly<Record<string, string>>,
 ): DescribedChanges => {
     const ops = Array.isArray(operations) ? operations.filter(isRecord) : []
     const preview = parseChangePreview(changePreview)
     const base = previewBase(preview)
     const effect = "version" as const
+    const driveSlugs = new Set<string>()
+    const locate = (target: unknown[], value: unknown): Location => {
+        const location = locateTarget(target, value, driveNames)
+        if (location.driveSlug) driveSlugs.add(location.driveSlug)
+        return location
+    }
+    const driveRefs = (): Pick<DescribedChanges, "driveRefs"> =>
+        driveSlugs.size ? {driveRefs: [...driveSlugs]} : {}
 
     if (preview?.applies) {
         const changes = preview.changes
@@ -685,7 +748,7 @@ export const describeConfigChanges = (
             .map((change): ApprovalChange => {
                 const target = Array.isArray(change.path) ? change.path : []
                 const source = ops[change.operation_indexes?.[0] ?? -1]
-                const location = locateTarget(target, change.new ?? change.old ?? source?.value)
+                const location = locate(target, change.new ?? change.old ?? source?.value)
                 const detail = previewDetail(change, location)
                 return {
                     title: changeTitle(location, change.kind),
@@ -696,7 +759,13 @@ export const describeConfigChanges = (
                     risks: risksOf(location, change.kind, change.old, change.new),
                 }
             })
-        return {changes, proposedValues: false, cannotApply: false, ...(base ? {base} : {})}
+        return {
+            changes,
+            proposedValues: false,
+            cannotApply: false,
+            ...(base ? {base} : {}),
+            ...driveRefs(),
+        }
     }
 
     const failing = new Set(
@@ -705,7 +774,7 @@ export const describeConfigChanges = (
             .map((status) => status.index),
     )
     const changes = ops.map((operation, index): ApprovalChange => {
-        const location = locateTarget(
+        const location = locate(
             Array.isArray(operation.target) ? operation.target : [],
             operation.value,
         )
@@ -732,5 +801,6 @@ export const describeConfigChanges = (
         proposedValues: !preview,
         cannotApply: Boolean(preview),
         ...(base ? {base} : {}),
+        ...driveRefs(),
     }
 }
