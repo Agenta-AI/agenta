@@ -306,7 +306,7 @@ A support agent that reads a playbook and keeps nothing:
 }
 ```
 
-The agent cannot change its own `drives`, `home_drive` or `has_session_drive` with its commit tool. A person, or another agent that edits agent configurations, changes them.
+The agent cannot change its own `drives`, `home_drive` or `has_session_drive` with its commit tool. A person changes all three. The Builder can change the `drives` of other agents, to attach, detach or change the access of a drive, but not their `home_drive` or `has_session_drive`.
 
 ### Save errors
 
@@ -329,7 +329,7 @@ The response names the field that failed:
     "code": "drive_not_found",
     "message": "The drive 'price-lists' does not exist in this project.",
     "retryable": false,
-    "next_step": "Create the drive with POST /mounts/, then commit again.",
+    "next_step": "Create the drive first, then commit again.",
     "details": {
       "field": "parameters.agent.drives[1].slug",
       "value": "price-lists"
