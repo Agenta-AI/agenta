@@ -158,6 +158,7 @@ describe("settings sidebar scopes", () => {
             "channels",
         ])
         expect(keysForScope("project")).toEqual([
+            "drives",
             "apiKeys",
             "serviceAccounts",
             "webhooks",

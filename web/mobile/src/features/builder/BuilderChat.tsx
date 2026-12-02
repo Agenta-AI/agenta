@@ -9,8 +9,12 @@ import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 import {useQueryClient} from "@tanstack/react-query"
 import {atom, useAtomValue, useSetAtom, useStore} from "jotai"
+import Router from "next/router"
 
 import {useAgentRow} from "../agent-layout/useAgentRow"
+import {agentHandoffPath} from "../agents/agentHandoff"
+import {NextStepsContext, nextStepPageHref, type NextStepsActions} from "../builder-page/nextSteps"
+import {useBuilderTestSessions} from "../builder-page/useBuilderTestSessions"
 import {BuilderChatContext} from "../chat/builderChat"
 import {ConversationRoleContext} from "../chat/conversationRole"
 import {LiveConversation} from "../chat/LiveConversation"
@@ -18,16 +22,19 @@ import {pageSessionIdAtom} from "../chat/pageSessionId"
 import {isPrivateToViewer} from "../chat/privateSession"
 import {ChatLoading} from "../chat/states/ChatStates"
 import {ChatUnreachable} from "../chat/states/ChatUnreachable"
+import {TestSessionCardsContext, type TestSessionCards} from "../chat/testSessionCards"
 import {useSessionHeader} from "../chat/useSessionHeader"
 import {viewFormDirtyAtom} from "../chat/viewFormDirty"
 import {useLivenessPoll} from "../sessions/useLivenessPoll"
 
 import {builderChatHref} from "./builderChatHref"
 import {rememberBuilderChat} from "./builderChatLink"
+import {readBuilderChatParam} from "./builderChatParam"
 import {BuilderHeader, TITLE_MENU_CHATS} from "./BuilderHeader"
 import type {BuilderPanelProps} from "./BuilderPanel"
 import {ChatHistory} from "./ChatHistory"
 import {ContextChip} from "./ContextChip"
+import {readLastShownChat, setLastShownChat} from "./lastShownChat"
 import {newBuilderSessionId} from "./newBuilderSession"
 import {NewChatIntro} from "./NewChatIntro"
 import {sessionToOpen} from "./openRule"
@@ -43,14 +50,8 @@ import {readPagePart, removedPagePartAtom} from "./pagePart"
 import {QuickActions} from "./QuickActions"
 import {RecentChats} from "./RecentChats"
 import {sentContextDivider} from "./SentContextDivider"
+import {keepChatBesideAgent, openAgentInNewTab, swapToAgent} from "./swapToAgent"
 import {builderChatLinkVersionAtom, useBuilderChatList} from "./useBuilderChatList"
-
-/**
- * The chat the panel last showed, per user and project. A remount of the panel for the same
- * subject (a move between a session and an agent page) shows it again instead of running the open
- * rule, so a new chat with a draft is not lost (design D6). Another subject runs the rule.
- */
-const lastShownChat = new Map<string, {subject: string; builderSessionId: string}>()
 
 /** Frames to wait for the composer to mount before the open focus gives up. */
 const FOCUS_FRAMES = 60
@@ -99,13 +100,15 @@ export const BuilderChat = ({
     const onSessionPage = useAtomValue(onSessionPageAtom)
     const builder = useAtomValue(builderAgentRevisionIdQueryAtom)
     const builderRevisionId = builder.data ?? null
-    const memoryKey = `${userId}:${projectId}`
 
     // Null: the open rule waits for the chat list. Mounted per agent (`BuilderPanel` keys it), so
     // another agent runs the rule again and never shows the last agent's chat.
+    // A new browser tab of the agent's page opens on the chat its link names (design D10); once the
+    // panel showed a chat, the last shown chat wins, so a remount on the same page keeps it.
     const [builderSessionId, setBuilderSessionId] = useState<string | null>(() => {
-        const last = lastShownChat.get(memoryKey)
-        return last?.subject === key ? last.builderSessionId : null
+        const last = readLastShownChat(userId, projectId)
+        if (last?.subject === key) return last.builderSessionId
+        return givenSubject.kind === "agent" ? readBuilderChatParam() : null
     })
     const [view, setView] = useState<"chat" | "history">("chat")
 
@@ -141,8 +144,8 @@ export const BuilderChat = ({
         )
     }, [ruleReady, recent.failed, recent.rows, isRunning])
     useEffect(() => {
-        if (builderSessionId) lastShownChat.set(memoryKey, {subject: key, builderSessionId})
-    }, [builderSessionId, memoryKey, key])
+        if (builderSessionId) setLastShownChat(userId, projectId, key, builderSessionId)
+    }, [builderSessionId, userId, projectId, key])
     // Not linked to the agent yet: a chat with no message.
     const isUnlinked = !builderSessionId || !recent.sessionIds.includes(builderSessionId)
 
@@ -181,6 +184,44 @@ export const BuilderChat = ({
         () => liveness.data?.find((stream) => stream.session_id === builderSessionId),
         [liveness.data, builderSessionId],
     )
+
+    // The builder's test sessions; "View" opens one as the page's session, the panel stays open.
+    const testSessions = useBuilderTestSessions({projectId, chatId: builderSessionId ?? ""})
+    const testSessionCards = useMemo<TestSessionCards>(
+        () => ({
+            byCallId: testSessions.byCallId,
+            onView: (test) => {
+                if (!test.agent) return
+                void Router.push(
+                    agentHandoffPath({
+                        base: `/w/${workspaceId}/p/${projectId}`,
+                        appId: test.agent.id,
+                        sessionId: test.session.session_id,
+                    }),
+                )
+            },
+        }),
+        [projectId, testSessions.byCallId, workspaceId],
+    )
+
+    // Next steps in the panel (design D7): every row goes to the agent's own pages, with this
+    // panel open on this chat; the block never opens the builder page.
+    const nextSteps = useMemo<NextStepsActions | null>(() => {
+        if (!builderSessionId) return null
+        const base = `/w/${workspaceId}/p/${projectId}`
+        const chat = {store, userId, projectId, chatId: builderSessionId}
+        const swap = (agentId: string) => void swapToAgent({...chat, workspaceId, agentId})
+        return {
+            testIt: (agent) => swap(agent.id),
+            openAgent: (agent) => swap(agent.id),
+            openAgentInNewTab: (agent) =>
+                openAgentInNewTab({...chat, workspaceId, agentId: agent.id}),
+            openStep: (agent, kind) => {
+                keepChatBesideAgent({...chat, agentId: agent.id})
+                void Router.push(nextStepPageHref(base, agent.id, kind))
+            },
+        }
+    }, [builderSessionId, projectId, store, userId, workspaceId])
 
     // A ready request replaces the composer text and is not sent.
     const inputRef = useRef<RichChatInputHandle | null>(null)
@@ -265,6 +306,7 @@ export const BuilderChat = ({
                         ) : null
                     }
                     userMessageAccessory={sentContextDivider}
+                    onMessagesChanged={testSessions.onMessagesChanged}
                 />
                 <SessionFilesDrawer sessionId={builderSessionId} />
             </DriveSessionProvider>
@@ -315,7 +357,13 @@ export const BuilderChat = ({
                 history, so its composer text and scroll position are there on the way back. */}
             <ConversationRoleContext.Provider value="embedded">
                 <BuilderChatContext.Provider value>
-                    <div className={view === "history" ? "hidden" : "min-h-0 flex-1"}>{body}</div>
+                    <TestSessionCardsContext.Provider value={testSessionCards}>
+                        <NextStepsContext.Provider value={nextSteps}>
+                            <div className={view === "history" ? "hidden" : "min-h-0 flex-1"}>
+                                {body}
+                            </div>
+                        </NextStepsContext.Provider>
+                    </TestSessionCardsContext.Provider>
                 </BuilderChatContext.Provider>
             </ConversationRoleContext.Provider>
         </div>

@@ -30,6 +30,7 @@ import {SupportActions} from "../nav/SupportActions"
 import {settingsTabQuery} from "./settingsTabQuery"
 import {
     AVAILABLE_SETTINGS_TABS,
+    isDrivePagePath,
     useActiveSettingsTab,
     useMobileSettingsAccess,
 } from "./settingsTabs"
@@ -54,6 +55,11 @@ const createSettingsNavScope = (workspaceId: string, projectId: string): Sidebar
             selectedKey: activeTab,
             onSelect: (key) => {
                 if (!isSettingsTabKey(key)) return
+                // From a drive's page, a tab is a page change.
+                if (isDrivePagePath(router.pathname)) {
+                    void router.push(`${settingsURL}?tab=${key}`)
+                    return
+                }
                 // The route pattern takes the path params, so they stay out of the query string.
                 void router.replace(
                     {pathname: router.pathname, query: settingsTabQuery(router.query, key)},

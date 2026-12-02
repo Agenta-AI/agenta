@@ -282,6 +282,7 @@ describe("follow the builder: the 10 second rule", () => {
         now: 100_000 + seconds * 1000,
         lastPointerDown: 100_000,
         dirty: false,
+        following: true,
     })
     it("keeps the view and marks the Agent pane tab after a click 9 seconds ago", () => {
         expect(followAction<"agent" | "sessions">(at(9))).toBe("dot")
@@ -295,6 +296,20 @@ describe("follow the builder: the 10 second rule", () => {
     it("keeps an open form with edits, and does nothing when the Agent pane tab shows", () => {
         expect(followAction<"agent" | "sessions">({...at(60), dirty: true})).toBe("dot")
         expect(followAction<"agent" | "sessions">({...at(60), paneTab: "agent"})).toBe("none")
+    })
+
+    it("only marks the pane tab while following is off", () => {
+        expect(followAction<"agent" | "sessions">({...at(60), following: false})).toBe("dot")
+        expect(
+            followAction<"agent" | "sessions">({
+                ...at(60),
+                lastPointerDown: null,
+                following: false,
+            }),
+        ).toBe("dot")
+        expect(
+            followAction<"agent" | "sessions">({...at(60), paneTab: "agent", following: false}),
+        ).toBe("none")
     })
 })
 

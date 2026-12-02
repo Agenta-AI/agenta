@@ -7,6 +7,7 @@
     "billingDescription": "プランの使用状況を確認します。",
     "billingPlanDescription": "プラン、その上限、支払いの詳細です。",
     "channelsDescription": "Slack や WhatsApp などのアプリで、エージェントとチャットできるようにします。",
+    "drivesDescription": "エージェントが保管し、共有するファイルのフォルダー。",
     "creditsDescription": "組織の残りのクレジット、その使い道、追加方法を確認できます。",
     "integrationsDescription": "エージェントが使えるアプリを接続します。",
     "integrationsDocs": "インテグレーションの詳細",

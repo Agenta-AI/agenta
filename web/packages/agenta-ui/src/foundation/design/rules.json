@@ -947,6 +947,12 @@
             "note": "Not folder-simple, which means Project"
         },
         {
+            "term": "Drive",
+            "icon": "hard-drive",
+            "component": "HardDriveIcon",
+            "note": "One drive. hard-drives means MCP server"
+        },
+        {
             "term": "Model",
             "icon": "cpu",
             "component": "CpuIcon",

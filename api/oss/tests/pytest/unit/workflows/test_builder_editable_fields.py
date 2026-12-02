@@ -326,6 +326,7 @@ async def test_a_delta_on_an_editable_field_is_accepted(service, store, target, 
         ["parameters", "agent", "skills"],
         ["parameters", "agent", "harness", "permissions"],
         ["parameters", "agent", "harness"],
+        ["parameters", "agent", "drives"],
     ],
 )
 async def test_a_delta_on_another_field_is_refused(service, store, target):
@@ -372,6 +373,27 @@ async def test_the_agent_commit_tool_answers_the_coded_refusal(service, store):
     assert caught.value.error.code == "static_workflow_read_only"
     assert caught.value.error.details == {"slug": BUILDER_AGENT_SLUG}
     assert caught.value.error.next_step == StaticWorkflowReadOnly.AGENT_NEXT_STEP
+
+
+@pytest.mark.asyncio
+async def test_an_edit_of_another_agent_cannot_reach_the_builders_drives(
+    service, store
+):
+    """The scope of another agent's edit writes `drives`; the builder stays read-only
+    to an agent's commit all the same."""
+    from oss.src.core.tools import platform_handlers
+    from oss.src.core.workflows.change_set import OTHER_AGENT_COMMIT_SCOPE
+
+    with pytest.raises(platform_handlers._Refusal) as caught:
+        await platform_handlers._commit_as_agent(
+            workflows_service=service,
+            project_id=uuid4(),
+            user_id=uuid4(),
+            commit=_delta_commit(["parameters", "agent", "drives"], [], CODE.id),
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+
+    assert caught.value.error.code == "static_workflow_read_only"
 
 
 @pytest.mark.asyncio

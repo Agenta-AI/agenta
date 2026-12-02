@@ -13,18 +13,22 @@ import {userAtom} from "@agenta/shared/state"
 import {SimpleTooltip, SplitPane, usePaneSlide} from "@agenta/ui/composed"
 import {useMediaQuery} from "@agenta/ui/hooks"
 import {Button} from "@agenta/ui/ui"
-import {ArrowsIn, ArrowsOut, SidebarSimple} from "@phosphor-icons/react"
-import {useAtomValue} from "jotai"
+import {ArrowsIn, ArrowsOut, Eye, EyeSlash, SidebarSimple} from "@phosphor-icons/react"
+import type {UIMessage} from "ai"
+import {useAtomValue, useStore} from "jotai"
 
 import {PageTitle} from "@/components/PageTitle"
+import {cn} from "@/lib/utils"
 
 import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 import {openMainSidebar, useSelectedSidebar} from "../agent-sidebar/selectedSidebar"
 import {linkedAgentIdOf} from "../builder/builderChatLink"
 import {newBuilderSessionId} from "../builder/newBuilderSession"
+import {openAgentInNewTab, swapToAgent} from "../builder/swapToAgent"
 import {SessionWorkspaceDrawers} from "../chat/SessionWorkspaceDrawers"
 import {ChatLoading} from "../chat/states/ChatStates"
 import {ChatUnreachable} from "../chat/states/ChatUnreachable"
+import {TestSessionCardsContext, type TestSessionCards} from "../chat/testSessionCards"
 import {useSessionHeader} from "../chat/useSessionHeader"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {AppShell} from "../nav/AppShell"
@@ -41,16 +45,24 @@ import {
 import {BuilderPageChat} from "./BuilderPageChat"
 import {BuilderPaneContext} from "./builderPaneContext"
 import {BuilderPaneHome} from "./BuilderPaneHome"
-import {BuilderSidebarExpand} from "./BuilderSidebarExpand"
 import {createBuilderSidebarScope} from "./builderSidebarScope"
 import {BUILDER_TAB_ID, BUILDER_TAB_PANEL_ID} from "./BuilderTabButton"
 import {BuilderTabContent} from "./BuilderTabContent"
 import {builderTabKey, FILES_TAB, SETTINGS_TAB, type BuilderTab} from "./builderTabs"
 import {BuilderTabStrip} from "./BuilderTabStrip"
+import {
+    NEXT_STEP_PANE_TABS,
+    NextStepsContext,
+    type NextStepsActions,
+    type PaneTabRequest,
+} from "./nextSteps"
 import {PaneAddMenu} from "./PaneAddMenu"
 import type {AgentRef} from "./paneAgent"
+import type {PaneSessionRequest} from "./paneSessionRequest"
+import {PaneSplitMenu, showsPaneSplitMenu} from "./PaneSplitMenu"
 import type {BuilderSettingsSection} from "./SettingsTabRoot"
 import {useBuilderTabs} from "./useBuilderTabs"
+import {useBuilderTestSessions} from "./useBuilderTestSessions"
 
 /** The chat keeps at least this width beside the pane, in px. */
 const CHAT_MIN_WIDTH = 320
@@ -66,12 +78,15 @@ export const BuilderPage = ({
     projectId,
     routeChatId,
     tab,
+    newAgent = false,
 }: {
     workspaceId: string
     projectId: string
     routeChatId: string | null
     /** `?tab=<kind>:<id>` as the address holds it. */
     tab: string | undefined
+    /** `?new=agent`: a new chat for a new agent, which shows ideas for one. */
+    newAgent?: boolean
 }) => {
     const t = useT(builderPageCatalog)
     useBindProjectContext(projectId)
@@ -109,6 +124,17 @@ export const BuilderPage = ({
     })
     const activeTab =
         tabs.state.tabs.find((held) => builderTabKey(held) === tabs.state.active) ?? null
+    // The sessions this chat's builder started, matched to its `start_session` calls (design D8).
+    const testSessions = useBuilderTestSessions({projectId, chatId: sessionId})
+    const {onMessagesChanged: onTabMessages} = tabs
+    const {onMessagesChanged: onTestMessages} = testSessions
+    const onMessagesChanged = useCallback(
+        (messages: UIMessage[]) => {
+            onTabMessages(messages)
+            onTestMessages(messages)
+        },
+        [onTabMessages, onTestMessages],
+    )
     const {clearChangedSection} = tabs
     const activeKey = tabs.state.active
     const onSectionOpened = useCallback(
@@ -200,9 +226,11 @@ export const BuilderPage = ({
                 paneAgent={paneAgent}
                 activeTabKey={tabs.state.active}
                 onFirstSend={onFirstSend}
-                onMessagesChanged={tabs.onMessagesChanged}
+                onMessagesChanged={onMessagesChanged}
                 dialogContainer={dialogHost}
                 chatName={title}
+                // A project with no agents has no agent for the quick actions to work on.
+                newAgent={newAgent || agents.data?.length === 0}
             />
         )
 
@@ -233,6 +261,11 @@ export const BuilderPage = ({
     }
     // The section the Settings tab opens on, set by Manage model providers or the model banner's Set up.
     const [settingsRequest, setSettingsRequest] = useState<BuilderSettingsSection | null>(null)
+    // A session the agent tab shows in its Sessions tab ("View", following, "Test it").
+    const [sessionRequest, setSessionRequest] = useState<PaneSessionRequest | null>(null)
+    // A request belongs to its agent's tab: another active tab drops it, so it never shows late.
+    if (sessionRequest && (activeTab?.kind !== "agent" || activeTab.id !== sessionRequest.agentId))
+        setSessionRequest(null)
     /** Resolves false when the person keeps the shown tab. */
     const openTab = async (next: BuilderTab) => {
         // Only a real change of the shown tab asks and passes the next navigation.
@@ -259,6 +292,103 @@ export const BuilderPage = ({
     }
     const openFilesRef = useRef(openFiles)
     openFilesRef.current = openFiles
+    /** Opens the agent's tab and shows the session there, with the pane open. */
+    const showSession = async (agent: AgentRef, request: Omit<PaneSessionRequest, "agentId">) => {
+        if (!(await openTab({kind: "agent", id: agent.id, name: agent.name}))) return
+        setSessionRequest({agentId: agent.id, ...request})
+        if (phone) setPhonePane(true)
+        else setLayout({hidden: false})
+    }
+    const showSessionRef = useRef(showSession)
+    showSessionRef.current = showSession
+    // A pane tab of an agent ("Connect a channel", "Share access", "Connect an app").
+    const [tabRequest, setTabRequest] = useState<PaneTabRequest | null>(null)
+    const showPaneTab = async (agent: AgentRef, paneTab: PaneTabRequest["tab"]) => {
+        if (!(await openTab({kind: "agent", id: agent.id, name: agent.name}))) return
+        setTabRequest({agentId: agent.id, tab: paneTab})
+        if (phone) setPhonePane(true)
+        else setLayout({hidden: false})
+    }
+    // "Swap with the chat": the agent's new session in this tab, the Builder panel on this chat.
+    const store = useStore()
+    const swapTo = (agentId: string) => {
+        if (!userId) return
+        void swapToAgent({
+            store,
+            userId,
+            workspaceId,
+            projectId,
+            agentId,
+            chatId: sessionId,
+            confirm: leaveActiveTab,
+        })
+    }
+    const openAgentTab = (agentId: string) => {
+        if (!userId) return
+        openAgentInNewTab({store, userId, workspaceId, projectId, agentId, chatId: sessionId})
+    }
+    const fullScreenButton = (
+        <SimpleTooltip title={t("builder.page.fullScreen")}>
+            <Button
+                variant="ghost"
+                size="icon-compact"
+                aria-label={t("builder.page.fullScreen")}
+                aria-pressed={layout.fullScreen}
+                onClick={() => setLayout({fullScreen: !layout.fullScreen})}
+            >
+                {layout.fullScreen ? <ArrowsIn /> : <ArrowsOut />}
+            </Button>
+        </SimpleTooltip>
+    )
+    // The rows of a next steps block (design D7), one stable value for the chat.
+    const nextSteps: NextStepsActions = {
+        testIt: (agent) => void showSession(agent, {session: null, focus: true, follow: false}),
+        openAgent: (agent) => swapTo(agent.id),
+        openAgentInNewTab: (agent) => openAgentTab(agent.id),
+        openStep: (agent, kind) => void showPaneTab(agent, NEXT_STEP_PANE_TABS[kind]),
+    }
+    const nextStepsRef = useRef(nextSteps)
+    nextStepsRef.current = nextSteps
+    const nextStepsActions = useMemo<NextStepsActions>(
+        () => ({
+            testIt: (agent) => nextStepsRef.current.testIt(agent),
+            openAgent: (agent) => nextStepsRef.current.openAgent(agent),
+            openAgentInNewTab: (agent) => nextStepsRef.current.openAgentInNewTab(agent),
+            openStep: (agent, kind) => nextStepsRef.current.openStep(agent, kind),
+        }),
+        [],
+    )
+    const testSessionCards = useMemo<TestSessionCards>(
+        () => ({
+            byCallId: testSessions.byCallId,
+            onView: (test) => {
+                if (!test.agent) return
+                void showSessionRef.current(test.agent, {
+                    session: test.session,
+                    focus: false,
+                    follow: false,
+                })
+            },
+        }),
+        [testSessions.byCallId],
+    )
+    // A new test session of the active tab's agent: the pane follows it (design D9). The calls in
+    // the chat's first messages are history; each call is followed once.
+    const followTarget = useRef({agentId: null as string | null, shown: false})
+    followTarget.current = {
+        agentId: activeTab?.kind === "agent" ? activeTab.id : null,
+        shown: !showHome,
+    }
+    const {byCallId, claimNew} = testSessions
+    useEffect(() => {
+        for (const [callId, test] of byCallId) {
+            // A session whose agent the list does not name yet waits for the list.
+            if (!test.agent || !claimNew(callId)) continue
+            const {agentId, shown} = followTarget.current
+            if (!shown || test.agent.id !== agentId) continue
+            setSessionRequest({agentId, session: test.session, focus: false, follow: true})
+        }
+    }, [byCallId, claimNew])
     const fileRequest = useAtomValue(driveQuickLookAtomFamily(sessionId))
     useEffect(() => {
         if (fileRequest) void openFilesRef.current()
@@ -278,7 +408,6 @@ export const BuilderPage = ({
         <section aria-label={title} className="flex h-full min-h-0 min-w-0 flex-col">
             <header className="flex h-12 shrink-0 items-center gap-2 px-3 md:pl-4">
                 <NavDrawer workspaceId={workspaceId} projectId={projectId} scope={sidebarScope} />
-                <BuilderSidebarExpand />
                 {routeChatId && routeChatId === sessionId ? (
                     <BuilderChatTitle
                         title={title}
@@ -306,7 +435,13 @@ export const BuilderPage = ({
                     </SimpleTooltip>
                 )}
             </header>
-            <div className="min-h-0 flex-1">{chat}</div>
+            <div className="min-h-0 flex-1">
+                <TestSessionCardsContext.Provider value={testSessionCards}>
+                    <NextStepsContext.Provider value={nextStepsActions}>
+                        {chat}
+                    </NextStepsContext.Provider>
+                </TestSessionCardsContext.Provider>
+            </div>
         </section>
     )
 
@@ -354,17 +489,50 @@ export const BuilderPage = ({
                             aria-hidden
                             className="hidden h-4 w-px shrink-0 bg-border-muted [[data-tab-strip]:has([data-fade-left=true],[data-fade-right=true])+&]:block"
                         />
-                        <SimpleTooltip title={t("builder.page.fullScreen")}>
-                            <Button
-                                variant="ghost"
-                                size="icon-compact"
-                                aria-label={t("builder.page.fullScreen")}
-                                aria-pressed={layout.fullScreen}
-                                onClick={() => setLayout({fullScreen: !layout.fullScreen})}
+                        {activeTab?.kind === "agent" ? (
+                            <SimpleTooltip
+                                title={
+                                    layout.following
+                                        ? t("builder.page.followingBuilderTooltip")
+                                        : t("builder.page.followBuilderTooltip")
+                                }
                             >
-                                {layout.fullScreen ? <ArrowsIn /> : <ArrowsOut />}
-                            </Button>
-                        </SimpleTooltip>
+                                <Button
+                                    variant="ghost"
+                                    size="compact"
+                                    data-testid="builder-follow-switch"
+                                    aria-pressed={layout.following}
+                                    className={cn("shrink-0", layout.following && "bg-accent")}
+                                    onClick={(event) => {
+                                        setLayout({following: !layout.following})
+                                        // A pointer click lets go of focus, so the next key press
+                                        // does not draw the keyboard ring on it; Enter or Space
+                                        // (detail 0) keeps focus for keyboard use.
+                                        if (event.detail > 0) event.currentTarget.blur()
+                                    }}
+                                >
+                                    {layout.following ? (
+                                        <Eye aria-hidden />
+                                    ) : (
+                                        <EyeSlash aria-hidden />
+                                    )}
+                                    {layout.following
+                                        ? t("builder.page.followingBuilder")
+                                        : t("builder.page.followBuilder")}
+                                </Button>
+                            </SimpleTooltip>
+                        ) : null}
+                        {showsPaneSplitMenu(activeTab) ? (
+                            <PaneSplitMenu
+                                agentName={activeAgentName || t("builder.page.kindAgent")}
+                                onSwap={() => swapTo(activeTab.id)}
+                                onOpenInNewTab={() => openAgentTab(activeTab.id)}
+                            >
+                                {fullScreenButton}
+                            </PaneSplitMenu>
+                        ) : (
+                            fullScreenButton
+                        )}
                     </>
                 )}
                 <SimpleTooltip title={t("builder.page.hideOpenItems")}>
@@ -382,6 +550,9 @@ export const BuilderPage = ({
             {showHome || !activeTab ? (
                 <div className="ag-view-enter min-h-0 flex-1">
                     <BuilderPaneHome
+                        tabs={tabs.state.tabs}
+                        label={label}
+                        onOpenTab={(held) => void openTab(held)}
                         onOpenAgent={(agent) =>
                             void openTab({kind: "agent", id: agent.id, name: agent.name})
                         }
@@ -410,6 +581,11 @@ export const BuilderPage = ({
                         projectId={projectId}
                         settingsRequest={settingsRequest}
                         onSettingsRequestDone={() => setSettingsRequest(null)}
+                        following={layout.following}
+                        sessionRequest={sessionRequest}
+                        onSessionRequestDone={() => setSessionRequest(null)}
+                        tabRequest={tabRequest}
+                        onTabRequestDone={() => setTabRequest(null)}
                     />
                 </div>
             )}

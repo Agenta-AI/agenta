@@ -70,12 +70,26 @@ describe("buildElicitationSteps — totality", () => {
         expect(() => formOf(payload({q: {type: "string"}}))).not.toThrow()
     })
 
+    it("ignores a required name that has no property", () => {
+        // Straight to the builder: the parser may already reject this payload, and the builder
+        // must not crash on it either way.
+        const form = buildElicitationSteps({
+            message: "m",
+            requestedSchema: {
+                type: "object",
+                properties: {answer: {type: "string"}},
+                required: ["", "answer"],
+            },
+        } as ElicitationRequestPayload)
+        expect(form.steps.map((step) => step.name)).toEqual(["answer"])
+    })
+
     it("falls back to the property name when a field has no title", () => {
         const {steps} = formOf(payload({repo_slug: {type: "string"}}))
         expect(steps[0].label).toBe("repo_slug")
     })
 
-    it("carries x-ag-stepper without acting on it", () => {
+    it("carries x-ag-stepper as the layout preference", () => {
         const withHint = formOf({
             message: "m",
             requestedSchema: {
@@ -86,8 +100,8 @@ describe("buildElicitationSteps — totality", () => {
         })
         const without = formOf(payload({q: {type: "string"}}))
 
-        expect(withHint.groupHint).toBe(true)
-        expect(without.groupHint).toBe(false)
+        expect(withHint.prefersStepper).toBe(true)
+        expect(without.prefersStepper).toBe(false)
         // The only difference is the flag — the steps are identical either way.
         expect(withHint.steps).toEqual(without.steps)
     })

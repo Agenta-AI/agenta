@@ -2,6 +2,7 @@
     "agentNotReady": "Agent 尚未准备好接收输入。",
     "alreadyUploading": "此文件正在上传。{{seconds}} 秒后重试。",
     "approvalFailed": "审批失败。请重试。",
+    "approvalLost": "此审批已丢失。请发送一条新消息以继续。",
     "approvalNotResumed": "审批已回复，但运行没有继续。",
     "backendNoAttachments": "此后端暂不支持附件。",
     "cannotEditQueued": "这条排队中的消息无法编辑。",

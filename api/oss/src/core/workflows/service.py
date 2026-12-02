@@ -63,6 +63,7 @@ from agenta.sdk.agents import (
     ToolConfigurationError,
     InvalidHomeDriveError as HomeDriveShapeError,
     InvalidSessionDriveError as SessionDriveShapeError,
+    MAX_AGENT_DRIVES,
     validate_agent_drives,
     validate_agent_instructions,
     validate_has_session_drive,
@@ -164,7 +165,7 @@ from oss.src.core.git.types import (
     validate_retrieve_refs_consistent,
 )
 from oss.src.core.workflows.change_set import (
-    AGENT_COMMIT_SCOPE,
+    OTHER_AGENT_COMMIT_SCOPE,
     ChangeSetError,
     Reason,
     _MISSING,
@@ -659,6 +660,26 @@ def new_agent_policy(access: Optional[AccessPolicy], *, is_agent: bool) -> Acces
     return AccessPolicy(visibility=Visibility.PROJECT, owner_user_id=None)
 
 
+def reject_no_place_for_own_drive(agent: dict) -> None:
+    """A new agent's first commit adds its own drive unless it states `home_drive`, so a
+    stated `drives` list must leave one of the `MAX_AGENT_DRIVES` places for it."""
+    drives = agent.get("drives")
+    if (
+        "home_drive" not in agent
+        and isinstance(drives, list)
+        and len(drives) >= MAX_AGENT_DRIVES
+    ):
+        raise InvalidAgentDrivesError(
+            field="drives",
+            value=len(drives),
+            message=(
+                f"An agent uses at most {MAX_AGENT_DRIVES} drives, and its own drive "
+                "takes one of them."
+            ),
+            next_step="Remove a drive from parameters.agent.drives, then commit again.",
+        )
+
+
 class WorkflowsService:
     WORKFLOW_ARTIFACT_CACHE_TTL = 60
     WORKFLOW_ARTIFACT_FLAG_KEYS = frozenset(
@@ -896,6 +917,7 @@ class WorkflowsService:
             )
             is None
         ):
+            reject_no_place_for_own_drive(agent)
             own = await self.ensure_agent_drive(
                 project_id=project_id,
                 user_id=user_id,
@@ -987,7 +1009,7 @@ class WorkflowsService:
                     field=f"drives[{index}].slug",
                     value=drive.slug,
                     message=f"The drive '{drive.slug}' does not exist in this project.",
-                    next_step="Create the drive with POST /mounts/, then commit again.",
+                    next_step="Create the drive first, then commit again.",
                 )
             if not check_visibility:
                 continue
@@ -4748,8 +4770,9 @@ class WorkflowsService:
             operations, warnings = normalize_operations(delta["operations"])
             delta = {**delta, "operations": operations}
 
-        # The scope is the caller's: only the agent's builder tool is confined to
-        # `parameters.agent` (read-config.md 11.2), so it passes AGENT_COMMIT_SCOPE.
+        # The scope is the caller's: an agent's tools are confined to `parameters.agent`
+        # (read-config.md 11.2), so they pass AGENT_COMMIT_SCOPE or
+        # OTHER_AGENT_COMMIT_SCOPE.
         result = apply_change_set(
             base,
             delta,
@@ -6079,8 +6102,8 @@ class SimpleWorkflowsService:
     ) -> tuple[dict, Optional[str], List[CommitWarning]]:
         """The first data of a new agent: the "New agent" template with the creating
         agent's model (``caller_agent`` is its ``parameters.agent``, see
-        ``with_caller_model``), then ``operations`` applied the way an agent's own commit
-        applies them. Returns the data, the derived message clauses and the engine's
+        ``with_caller_model``), then ``operations`` applied the way an agent's edit of another
+        agent applies them. Returns the data, the derived message clauses and the engine's
         warnings. Writes nothing: `create_agent` saves it, and the approval preview of
         `create_agent` shows it."""
         if operations_set_model(operations):
@@ -6093,7 +6116,7 @@ class SimpleWorkflowsService:
             workflow_revision_commit=WorkflowRevisionCommit(
                 delta={"operations": operations}
             ),
-            scope_policy=AGENT_COMMIT_SCOPE,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
             agent_context=True,
         )
 
@@ -6116,7 +6139,7 @@ class SimpleWorkflowsService:
     ) -> CreatedAgent:
         """A new agent from the "New agent" template, with an agent's operations applied.
 
-        The operations run in memory, under the agent's commit scope, BEFORE anything is
+        The operations run in memory, under the scope of another agent's edit, BEFORE anything is
         written, so one that fails creates nothing. The first saved revision then holds the
         template and the operations together, and ``message`` (plus the derived clauses) is
         its commit message. Returns the agent, that message, the engine's warnings and the
@@ -6144,6 +6167,9 @@ class SimpleWorkflowsService:
         # the content commit, they would leave the artifact, variant and blank revision
         # behind, and the corrected call would make a second agent.
         revision_data = WorkflowRevisionData(**data)
+        # The first commit adds the agent's own drive; refused here, before the first
+        # write, so a corrected call does not make a second agent.
+        reject_no_place_for_own_drive(_agent_config(data) or {})
         self.workflows_service._reject_non_embeddable_workflow_embeds(revision_data)
         await self.workflows_service._reject_inconsistent_workflow_embeds(
             project_id=project_id, data=revision_data

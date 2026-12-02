@@ -22,6 +22,7 @@ export const AVAILABLE_SETTINGS_TABS: SettingsTabKey[] = [
     "secrets",
     "mcpEndpoints",
     "channels",
+    "drives",
     "apiKeys",
     "serviceAccounts",
     "webhooks",
@@ -125,6 +126,9 @@ const useSettingsAccess = ({
 /** The settings tabs this reader may see, for the tab list. */
 export const useMobileSettingsAccess = (): SettingsAccess => useSettingsAccess(useRoleReach())
 
+/** The route of one drive's page, which the Settings nav shows under Drives. */
+export const isDrivePagePath = (pathname: string) => pathname.endsWith("/drives/[drive_slug]")
+
 /** Where Settings opens with no `?tab=`, and where a tab this app cannot show falls back to. */
 export const DEFAULT_MOBILE_SETTINGS_TAB: SettingsTabKey = "llms"
 
@@ -139,6 +143,9 @@ export const useActiveSettingsTab = (): SettingsTabKey => {
     const router = useRouter()
     const reach = useRoleReach()
     const access = useSettingsAccess(reach)
+
+    // A drive's own page sits under Drives.
+    if (isDrivePagePath(router.pathname)) return "drives"
 
     const fromQuery = typeof router.query.tab === "string" ? router.query.tab : null
     const fromPath = router.asPath.split("?")[1]

@@ -1,0 +1,307 @@
+import {useMemo, useState} from "react"
+
+import {driveVisibility, projectMountsQueryAtom} from "@agenta/entities/drive"
+import {type Mount} from "@agenta/entities/session"
+import {UserAuthorLabel, useIsCurrentUser} from "@agenta/entities/shared"
+import {workflowMolecule} from "@agenta/entities/workflow"
+import {AgentChip} from "@agenta/entity-ui/agent"
+import {formatLocale, useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
+import settingsDrivesCatalog from "@agenta/i18n/catalogs/settings.drives"
+import settingsSharedCatalog from "@agenta/i18n/catalogs/settings.shared"
+import {getSettingsSidebarIcon} from "@agenta/settings"
+import {LoadError} from "@agenta/ui/components/presentational"
+import {IconTile, Segmented, SimpleTooltip} from "@agenta/ui/composed"
+import {
+    formatListDateTime,
+    LIST_COLUMN_WIDTH,
+    ListTable,
+    ListTableNameCell,
+    type ListTableColumn,
+    type ListTableGroup,
+} from "@agenta/ui/list-table"
+import {useIsPhone} from "@agenta/ui/phone"
+import {Badge, Button} from "@agenta/ui/ui"
+import {
+    FolderOpen,
+    HardDrive,
+    LockSimple,
+    PencilSimple,
+    Plus,
+    Trash,
+    UsersThree,
+} from "@phosphor-icons/react"
+import {useAtomValue} from "jotai"
+
+import {SettingsPageActions} from "../SettingsPageShell"
+import {ConnectionsToolbar} from "../shared/ConnectionsToolbar"
+import {hoverableRow} from "../shared/hoverableRow"
+import {SettingsEmpty} from "../shared/SettingsEmpty"
+import {SettingsRowMenu} from "../shared/SettingsRowMenu"
+import {usePhoneColumns} from "../shared/usePhoneColumns"
+
+type DriveVisibilityFilter = "all" | "private" | "shared"
+
+export interface DriveTableProps {
+    /** Open the drive's page; a row click does the same. */
+    onOpen: (mount: Mount) => void
+    /** Absent without `edit_mounts`: no Create drive button. */
+    onCreate?: () => void
+    /** Absent without `edit_mounts`: no Edit entry. */
+    onEdit?: (mount: Mount) => void
+    /** Absent without `edit_mounts`: no Archive entry. */
+    onArchive?: (mount: Mount) => void
+}
+
+type T = ReturnType<
+    typeof useT<[typeof commonCatalog, typeof settingsDrivesCatalog, typeof settingsSharedCatalog]>
+>
+
+const columnsFor = (t: T): ListTableColumn[] => [
+    {key: "name", label: t("common.name"), width: LIST_COLUMN_WIDTH.primary},
+    {key: "used_by", label: t("settings.drives.usedBy"), width: "132px"},
+    {key: "created_by", label: t("settings.drives.createdBy"), width: LIST_COLUMN_WIDTH.secondary},
+    {key: "created_at", label: t("common.created"), width: LIST_COLUMN_WIDTH.name},
+    {key: "actions", label: t("common.actions"), srOnly: true, width: LIST_COLUMN_WIDTH.actions},
+]
+const PHONE_KEYS = ["name", "actions"]
+
+/** "Used by" shows this many agents, then "+N". */
+const SHOWN_AGENTS = 4
+
+interface DriveRow extends Mount {
+    key: string
+}
+
+const matches = (mount: Mount, term: string) =>
+    !term || [mount.name, mount.slug].some((value) => value?.toLowerCase().includes(term))
+
+const shownFor = (filter: DriveVisibilityFilter, mount: Mount) => {
+    if (filter === "all") return true
+    const visibility = driveVisibility(mount)
+    return filter === "private" ? visibility === "private" : visibility === "project"
+}
+
+/** Private (a lock) or Shared (people). */
+const VisibilityChip = ({mount}: {mount: Mount}) => {
+    const t = useT(settingsDrivesCatalog)
+    const visibility = driveVisibility(mount)
+    if (!visibility) return null
+    return visibility === "private" ? (
+        <Badge icon={<LockSimple />} className="shrink-0">
+            {t("settings.drives.private")}
+        </Badge>
+    ) : (
+        <Badge icon={<UsersThree />} className="shrink-0">
+            {t("settings.drives.shared")}
+        </Badge>
+    )
+}
+
+/** One agent's Mark, with its name on hover. */
+const UsedByAgent = ({agentId}: {agentId: string}) => {
+    const name = useAtomValue(workflowMolecule.selectors.artifactName(agentId))
+    return (
+        <SimpleTooltip title={name || undefined}>
+            <span className="flex shrink-0" aria-label={name || undefined}>
+                <AgentChip workflowId={agentId} size={24} />
+            </span>
+        </SimpleTooltip>
+    )
+}
+
+const UsedBy = ({mount}: {mount: Mount}) => {
+    const t = useT(commonCatalog, settingsDrivesCatalog)
+    const ids = (mount.used_by ?? []).flatMap((ref) => (ref.id ? [ref.id] : []))
+    if (!ids.length)
+        return <span className="text-label text-muted-foreground">{t("common.none")}</span>
+    const rest = ids.length - SHOWN_AGENTS
+    return (
+        <span className="flex items-center gap-1 text-label text-muted-foreground">
+            {ids.slice(0, SHOWN_AGENTS).map((id) => (
+                <UsedByAgent key={id} agentId={id} />
+            ))}
+            {rest > 0 ? (
+                <span className="tabular-nums">
+                    {t("settings.drives.moreAgents", {count: rest})}
+                </span>
+            ) : null}
+        </span>
+    )
+}
+
+/** "You" for the reader's own drives, else the creator's name. */
+const CreatedBy = ({userId}: {userId: string | null | undefined}) => {
+    const t = useT(commonCatalog)
+    const isYou = useIsCurrentUser(userId ?? undefined)
+    return (
+        <span className="truncate text-label text-muted-foreground">
+            {isYou ? t("common.you") : <UserAuthorLabel userId={userId} fallback="—" />}
+        </span>
+    )
+}
+
+/** Settings → Drives: the project's drives, with who uses them; Visibility narrows. */
+export const DriveTable = ({onOpen, onCreate, onEdit, onArchive}: DriveTableProps) => {
+    const t = useT(commonCatalog, settingsDrivesCatalog, settingsSharedCatalog)
+    const phone = useIsPhone()
+    const query = useAtomValue(projectMountsQueryAtom)
+    const [search, setSearch] = useState("")
+    const [filter, setFilter] = useState<DriveVisibilityFilter>("all")
+    const {columns, shows, wide} = usePhoneColumns(
+        useMemo(() => columnsFor(t), [t]),
+        PHONE_KEYS,
+    )
+
+    const term = search.trim().toLowerCase()
+    const groups = useMemo<ListTableGroup<DriveRow>[]>(() => {
+        const rows = (query.data ?? [])
+            .filter((mount) => shownFor(filter, mount) && matches(mount, term))
+            .map((mount) => ({...mount, key: mount.id}))
+        return [{key: "drives", label: null, rows}]
+    }, [query.data, filter, term])
+
+    const create = onCreate ? (
+        <Button disabled={query.isPending} onClick={onCreate}>
+            <Plus size={14} />
+            {t("settings.drives.createDrive")}
+        </Button>
+    ) : null
+
+    const icon = getSettingsSidebarIcon("drives")
+    const empty =
+        term || filter !== "all" ? (
+            <SettingsEmpty
+                compact
+                icon={icon}
+                title={t("settings.shared.noMatchTitle")}
+                description={t("settings.shared.noMatchSearchBody")}
+                action={
+                    <Button
+                        variant="outline"
+                        onClick={() => {
+                            setSearch("")
+                            setFilter("all")
+                        }}
+                    >
+                        {t("common.clearSearch")}
+                    </Button>
+                }
+            />
+        ) : (
+            <SettingsEmpty
+                compact
+                icon={icon}
+                title={t("settings.drives.emptyTitle")}
+                description={t("settings.drives.emptyBody")}
+                action={create}
+            />
+        )
+
+    const segment = (
+        <Segmented
+            aria-label={t("settings.drives.visibility")}
+            size={phone ? "sm" : "default"}
+            block={phone}
+            value={filter}
+            onChange={(next) => setFilter(next as DriveVisibilityFilter)}
+            options={[
+                {value: "all", label: t("settings.drives.all")},
+                {
+                    value: "private",
+                    // The word in its own span: a bare text node reads as an icon-only option.
+                    label: <span>{t("settings.drives.private")}</span>,
+                    icon: <LockSimple size={14} />,
+                },
+                {
+                    value: "shared",
+                    label: <span>{t("settings.drives.shared")}</span>,
+                    icon: <UsersThree size={14} />,
+                },
+            ]}
+        />
+    )
+
+    return (
+        <>
+            <SettingsPageActions>{create}</SettingsPageActions>
+            <ConnectionsToolbar
+                search={search}
+                onSearchChange={setSearch}
+                searchPlaceholder={t("settings.drives.searchDrives")}
+                segment={segment}
+            />
+            {query.isError ? (
+                <LoadError
+                    framed
+                    title={t("settings.drives.loadFailed")}
+                    onRetry={() => void query.refetch()}
+                />
+            ) : (
+                <ListTable<DriveRow>
+                    columns={columns}
+                    groups={groups}
+                    wrapRow={hoverableRow}
+                    rowKey={(record) => record.key}
+                    minWidth={0}
+                    onOpenRow={onOpen}
+                    loading={query.isPending}
+                    // A phone shows one column: a lone header there says nothing.
+                    hideHeader={!wide}
+                    skeleton={{mark: true}}
+                    empty={empty}
+                    renderRow={(record) => (
+                        <>
+                            <ListTableNameCell
+                                mark={
+                                    <IconTile size={32} tone="neutral" aria-hidden="true">
+                                        <HardDrive />
+                                    </IconTile>
+                                }
+                                title={record.name || record.slug || ""}
+                                badge={<VisibilityChip mount={record} />}
+                            />
+                            {shows("used_by") ? <UsedBy mount={record} /> : null}
+                            {shows("created_by") ? (
+                                <CreatedBy userId={record.created_by_id} />
+                            ) : null}
+                            {shows("created_at") ? (
+                                <span className="truncate text-label tabular-nums text-muted-foreground">
+                                    {formatListDateTime(record.created_at, formatLocale())}
+                                </span>
+                            ) : null}
+                            <SettingsRowMenu
+                                label={t("settings.drives.driveActions")}
+                                items={[
+                                    {
+                                        key: "open",
+                                        label: t("common.open"),
+                                        icon: <FolderOpen size={14} />,
+                                        onClick: () => onOpen(record),
+                                    },
+                                    {
+                                        key: "edit",
+                                        label: t("common.edit"),
+                                        icon: <PencilSimple size={14} />,
+                                        hidden: !onEdit,
+                                        onClick: () => onEdit?.(record),
+                                    },
+                                    {type: "divider"},
+                                    {
+                                        key: "archive",
+                                        label: t("common.archive"),
+                                        icon: <Trash size={14} />,
+                                        danger: true,
+                                        // An agent's own drive: archiving it breaks the agent.
+                                        hidden: !onArchive || Boolean(record.agent_id),
+                                        onClick: () => onArchive?.(record),
+                                    },
+                                ]}
+                            />
+                        </>
+                    )}
+                />
+            )}
+        </>
+    )
+}

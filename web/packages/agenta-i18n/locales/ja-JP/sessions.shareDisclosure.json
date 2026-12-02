@@ -2,6 +2,7 @@
     "back": "戻る",
     "bodyAgent": "{{project}} の全員がこのエージェントを実行し、連携済みのアカウント（{{accounts}}）を使わせることができます。",
     "bodyAgentNoAccounts": "{{project}} の全員がこのエージェントを閲覧・実行できます。",
+    "bodyAgentNoAccountsDrive": "{{project}} の全員がこのエージェントを閲覧・実行し、そのドライブのファイルを開けるようになります。",
     "bodySession": "このチャットのすべてを見られます。また、送信できる人は誰でも、エージェントに連携済みのアカウント（{{accounts}}）を使わせることができます。",
     "bodySessionNoAccounts": "このチャットのすべてを見られます。",
     "cancel": "キャンセル",

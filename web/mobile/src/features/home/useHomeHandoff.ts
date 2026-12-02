@@ -99,15 +99,15 @@ export const useHomeHandoff = (base: string, projectId: string) => {
             templateKey?: string
         }) => {
             const {staged, parts, text} = stagedParts(typed)
-            // Same ordering as `onStartTask`: the create navigates to the chat route, which seeds
-            // its tray from the store on mount, so the rows must be gone before that.
+            // Same ordering as `onStartTask`: the hand-off navigates to the builder page, which
+            // seeds its tray from the store on mount, so the rows must be gone before that.
             attachments.clearAttachments(staged.map((file) => file.uid))
             const ok = await newAgent.createFromPrompt({
                 text,
                 sessionId,
                 parts,
-                // A template names the agent after itself; free text leaves the create core's
-                // own default to name it from the task.
+                // A template names the agent after itself; free text goes to the builder, which
+                // names the agent it creates.
                 name: templateName,
                 // Loads the template's package. Absent for free text.
                 templateKey,

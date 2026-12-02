@@ -17,7 +17,7 @@ import {cn} from "@/lib/utils"
 import {rememberBuilderChat} from "../builder/builderChatLink"
 import {BuilderChatNameContext} from "../builder/builderChatName"
 import {chipClass} from "../builder/chipText"
-import {withContextLine, type PageContext} from "../builder/pageContext"
+import {agentPageContext, withContextLine} from "../builder/pageContext"
 import {sentContextDivider} from "../builder/SentContextDivider"
 import {builderChatLinkVersionAtom} from "../builder/useBuilderChatList"
 import {BuilderChatContext} from "../chat/builderChat"
@@ -31,6 +31,7 @@ import {useLivenessPoll} from "../sessions/useLivenessPoll"
 import {AgentPicker} from "./AgentPicker"
 import type {HeroState} from "./hero/BuilderHero"
 import {MoreIdeasDialog} from "./MoreIdeasDialog"
+import {NewAgentIdeas} from "./NewAgentIdeas"
 import {NewBuilderChat} from "./NewBuilderChat"
 import {PageQuickActions} from "./PageQuickActions"
 import type {AgentRef} from "./paneAgent"
@@ -38,7 +39,8 @@ import {useBuilderSlashSections} from "./useBuilderSlashSections"
 
 /**
  * The conversation of one builder chat on the builder page. A new chat shows the hero, the
- * quick actions and "More ideas" (B01, B02). Every message carries the agent of the chip as
+ * quick actions and "More ideas" (B01, B02); a new chat for a new agent shows ideas for one in
+ * place of the quick actions. Every message carries the agent of the chip as
  * page context (design D13): the agent picked with "Optimize an agent", else the agent of the
  * pane. `/` picks an agent for the chip, and a click on the chip picks another. A removed chip
  * sends no agent.
@@ -56,6 +58,7 @@ export const BuilderPageChat = ({
     onMessagesChanged,
     dialogContainer,
     chatName,
+    newAgent = false,
 }: {
     builderRevisionId: string
     sessionId: string
@@ -75,6 +78,8 @@ export const BuilderPageChat = ({
     dialogContainer: HTMLElement | null
     /** The chat's name, shown above messages sent with no agent. */
     chatName?: string
+    /** A new chat for a new agent: ideas for one replace the quick actions about agents. */
+    newAgent?: boolean
 }) => {
     const t = useT(builderPageCatalog, builderContextCatalog)
     const store = useStore()
@@ -134,12 +139,7 @@ export const BuilderPageChat = ({
             if (!chipAgent) return text
             if (rememberBuilderChat(userId, projectId, chipAgent.id, sessionId))
                 bumpLinkVersion((version) => version + 1)
-            const context: PageContext = {
-                subject: {kind: "agent", id: chipAgent.id, name: chipAgent.name},
-                agent: {id: chipAgent.id, name: chipAgent.name},
-                has_unsaved_draft: store.get(viewFormDirtyAtom),
-            }
-            return withContextLine(context, text)
+            return withContextLine(agentPageContext(chipAgent, store.get(viewFormDirtyAtom)), text)
         },
         [bumpLinkVersion, chipAgent, onFirstSend, projectId, sessionId, store, userId],
     )
@@ -235,11 +235,19 @@ export const BuilderPageChat = ({
                                 aboveComposer={
                                     isNew ? (
                                         <div className="px-3 pb-2">
-                                            <PageQuickActions
-                                                onFill={fillComposer}
-                                                onPickAgent={pickAgent}
-                                                onMoreIdeas={() => setIdeasOpen(true)}
-                                            />
+                                            {newAgent ? (
+                                                <NewAgentIdeas
+                                                    userId={userId}
+                                                    onFill={fillComposer}
+                                                    onMoreIdeas={() => setIdeasOpen(true)}
+                                                />
+                                            ) : (
+                                                <PageQuickActions
+                                                    onFill={fillComposer}
+                                                    onPickAgent={pickAgent}
+                                                    onMoreIdeas={() => setIdeasOpen(true)}
+                                                />
+                                            )}
                                         </div>
                                     ) : null
                                 }

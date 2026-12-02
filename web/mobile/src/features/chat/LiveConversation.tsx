@@ -608,7 +608,12 @@ export const LiveConversation = ({
     // A view with no composer (an automation run) has nothing to send, so the card stays away.
     const personalSetupOpen = personalSetup.open && !hideComposer && !readOnly && !accessPending
     useEffect(() => {
-        if (!pendingTask || pendingTask.delivery || locked) return
+        if (!pendingTask || locked) return
+        // A task abandoned on the wait bound still goes out by itself once the checks answer.
+        const waitedOut = pendingTask.delivery === "failed" && Boolean(pendingTask.waitedOut)
+        if (pendingTask.delivery && !waitedOut) return
+        // Once the person sent a message, a late send would land after it: the retry stays theirs.
+        if (waitedOut && (!firstTurn || conversation.sendInFlight)) return
         const decision = pendingTaskDecision({
             sessionId,
             sentFor: null,
@@ -616,6 +621,7 @@ export const LiveConversation = ({
             modelKeyLoading,
             modelKeyWaitedMs,
             modelBlocked: modelBlocked || setupBlocked,
+            waitedOut,
         })
         if (decision === "hold") return
         if (decision === "abandon") {
@@ -624,6 +630,7 @@ export const LiveConversation = ({
         }
         void sendPendingTask({
             sessionId,
+            retry: waitedOut,
             send: (task) =>
                 send({text: task.text, executionText: task.executionText, parts: task.parts}),
         })
@@ -639,6 +646,8 @@ export const LiveConversation = ({
         sendPendingTask,
         failPendingTask,
         locked,
+        firstTurn,
+        conversation.sendInFlight,
     ])
 
     const queryClient = useQueryClient()

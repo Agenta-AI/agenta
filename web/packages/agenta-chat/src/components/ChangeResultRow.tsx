@@ -8,12 +8,17 @@
  * A call the person's "always approve" ran with no card keeps the same row, marked "Approved
  * automatically", with "Turn off" while the choice is on (design D32). A test start the choice
  * ran gets one row too: what the card would have asked, and the same mark.
+ *
+ * The builder's agent write tools (a schedule, a trigger, a file on another agent) get the same
+ * rows; their done row names what the call made in place of a version.
  */
 import {useMemo, useState, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import chatChangeCardCatalog from "@agenta/i18n/catalogs/chat.changeCard"
 import chatChangeCardStatesCatalog from "@agenta/i18n/catalogs/chat.changeCardStates"
+import {canonicalClientToolName} from "@agenta/shared/clientTools"
+import {asRecord} from "@agenta/shared/utils"
 import {Button, Spinner} from "@agenta/ui/ui"
 import {Check, LockSimple, Warning, X} from "@phosphor-icons/react"
 
@@ -24,6 +29,8 @@ import {describeApproval} from "../model/approvalPreview"
 import {
     answeredChangeCalls,
     autoApprovedCalls,
+    isAgentWriteTool,
+    toolOutputRecord,
     type AutoApprovedCall,
     type ChangeCall,
     type ChangeCallState,
@@ -69,6 +76,8 @@ export interface ChangeResultRowProps {
     state: RowState
     /** What the call changed, for the saved row ("3 changes to Support triage"). */
     summary?: string
+    /** The saved row's title, for a call that saved no version ("Created the schedule …"). */
+    savedTitle?: string
     /** The host's words for who can answer, in place of "You can read this chat.". */
     readOnlyNote?: string | null
     /** Opens the version history on the saved version. */
@@ -122,6 +131,7 @@ const TurnOffButton = ({
 export const ChangeResultRow = ({
     state,
     summary,
+    savedTitle,
     readOnlyNote,
     onView,
     onRevert,
@@ -158,9 +168,11 @@ export const ChangeResultRow = ({
                     <Check size={12} />
                 </Mark>
             )
-            title = state.version
-                ? tChange("chat.changeCard.savedAs", {version: state.version})
-                : t("chat.changeCardStates.saved")
+            title =
+                savedTitle ??
+                (state.version
+                    ? tChange("chat.changeCard.savedAs", {version: state.version})
+                    : t("chat.changeCardStates.saved"))
             detail = summary
             actions = (
                 <>
@@ -365,6 +377,40 @@ const useChangeCallSummary = (call: Pick<ChangeCall, "toolName" | "input">) => {
         : tStates("chat.changeCardStates.changesCount", {count: blocks.length})
 }
 
+const stringField = (value: unknown, field: string): string | undefined => {
+    const found = asRecord(value)?.[field]
+    return typeof found === "string" && found.trim() ? found.trim() : undefined
+}
+
+/** The done row of an agent write tool, from its result: what it made, and the agent. A name the
+ * result does not carry comes from the call, as the approval card words it. */
+const useAgentWriteRow = (
+    call: Pick<ChangeCall, "toolName" | "input" | "output">,
+): {title: string; agent?: string} | null => {
+    const t = useT(chatChangeCardStatesCatalog)
+    if (!isAgentWriteTool(call.toolName)) return null
+    const result = toolOutputRecord(call.output)
+    const agent = stringField(result?.agent, "name")
+    const tool = canonicalClientToolName(call.toolName)
+    if (tool === "write_agent_file") {
+        const path = stringField(result, "path") ?? stringField(call.input, "path") ?? ""
+        return {title: t("chat.changeCardStates.wroteFile", {path}), agent}
+    }
+    const made = tool === "create_agent_schedule" ? result?.schedule : result?.subscription
+    const name =
+        stringField(made, "name") ??
+        stringField(call.input, "name") ??
+        stringField(asRecord(call.input)?.data, "event_key") ??
+        ""
+    return {
+        title:
+            tool === "create_agent_schedule"
+                ? t("chat.changeCardStates.createdSchedule", {name})
+                : t("chat.changeCardStates.createdTrigger", {name}),
+        agent,
+    }
+}
+
 /** A version of an agent, as the version history opens it. */
 export interface ChangeVersionRef {
     workflowId: string
@@ -396,6 +442,7 @@ const CallRow = ({
     touch?: boolean
 }) => {
     const summary = useChangeCallSummary(call)
+    const written = useAgentWriteRow(call)
     const {onView, onRevert, onTryAgain, autoApprove} = actions ?? {}
     const saved = call.state.kind === "saved" ? call.state : null
     const workflowId = saved?.workflowId
@@ -406,7 +453,8 @@ const CallRow = ({
     return (
         <ChangeResultRow
             state={call.state as RowState}
-            summary={summary}
+            summary={written ? written.agent : summary}
+            savedTitle={written?.title}
             touch={touch}
             onView={viewed && onView ? () => onView(viewed) : undefined}
             onRevert={base && onRevert ? () => onRevert(base) : undefined}

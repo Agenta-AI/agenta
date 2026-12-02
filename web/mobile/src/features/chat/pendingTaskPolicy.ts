@@ -52,6 +52,12 @@ export interface PendingTaskGate {
     modelKeyWaitedMs: number
     /** The connect-model gate or the needs-setup gate is up (`useAgentModelSetup().blocked`). */
     modelBlocked: boolean
+    /**
+     * The task was already abandoned on the bound once (`PendingTask.waitedOut`). It shows as not
+     * sent with a retry, and it goes out by itself when the checks answer late: a slow first load
+     * is not an outage. It is never abandoned a second time.
+     */
+    waitedOut?: boolean
 }
 
 export const pendingTaskDecision = ({
@@ -61,11 +67,12 @@ export const pendingTaskDecision = ({
     modelKeyLoading,
     modelKeyWaitedMs,
     modelBlocked,
+    waitedOut = false,
 }: PendingTaskGate): PendingTaskDecision => {
     if (sentFor === sessionId) return "hold"
     if (hydrating) return "hold"
     if (modelKeyLoading) {
-        return modelKeyWaitedMs >= MODEL_KEY_WAIT_LIMIT_MS ? "abandon" : "hold"
+        return !waitedOut && modelKeyWaitedMs >= MODEL_KEY_WAIT_LIMIT_MS ? "abandon" : "hold"
     }
     // Unbounded on purpose: the strip is up and the composer is disabled, so this hold is visible
     // and the user holds the release (saving a key).

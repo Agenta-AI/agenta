@@ -65,6 +65,7 @@
     "settings.account": "Compte",
     "settings.analytics": "Analytique",
     "settings.apiKeys": "Clés API personnelles",
+    "settings.drives": "Lecteurs",
     "settings.serviceAccounts": "Comptes de service",
     "settings.auditLog": "Journal d’audit",
     "settings.billingPlan": "Offre et facturation",

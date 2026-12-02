@@ -9,13 +9,15 @@ import {
 } from "../../primitives/tooltip"
 
 /**
- * A label stays shut while its own menu or popover is open, and on focus a script moved there
- * after a pointer click (a menu returning focus, a panel focusing its first control).
+ * A label stays shut while its own menu or popover is open, or the menu of the group it sits in
+ * (`data-menu-open`, a menu that opens on hover), and on focus a script moved there after a
+ * pointer click (a menu returning focus, a panel focusing its first control).
  */
 const shouldOpen = (el: HTMLElement) => {
     if (el.matches('[aria-expanded="true"]') || el.querySelector('[aria-expanded="true"]')) {
         return false
     }
+    if (el.closest("[data-menu-open]")) return false
     const active = document.activeElement as HTMLElement | null
     const focused = Boolean(active) && (el === active || el.contains(active))
     if (focused && !el.matches(":hover") && !active?.matches(":focus-visible")) return false
