@@ -78,6 +78,8 @@ export interface DriveHeaderProps {
     retrying?: boolean
     /** Row 2's controls on this line (one bar); unset keeps row 2 its own row. */
     toolsRef?: (element: HTMLElement | null) => void
+    /** Row 2's view menu carries the filters (a folder is open): no funnel here. */
+    filtersInToolbar?: boolean
 }
 
 export const DriveHeader = ({
@@ -111,6 +113,7 @@ export const DriveHeader = ({
     onRetry,
     retrying,
     toolsRef,
+    filtersInToolbar = false,
 }: DriveHeaderProps) => {
     const t = useT(driveExplorerCatalog)
     const expandLabel =
@@ -155,7 +158,7 @@ export const DriveHeader = ({
                         <div
                             ref={toolsRef}
                             data-header-tools=""
-                            className="flex min-w-0 flex-[999_1_0%] items-center justify-end gap-1 empty:hidden"
+                            className="flex min-w-0 flex-[999_1_0%] items-center justify-end gap-1 empty:hidden has-[[data-fixed-tools]]:shrink-0 has-[[data-fixed-tools]]:basis-auto"
                         />
                     ) : null}
                     <DrivePartialError
@@ -164,6 +167,7 @@ export const DriveHeader = ({
                         retrying={retrying}
                     />
                     {expandPlacement === "before-options" && !panel ? expandButton : null}
+                    {filtersInToolbar ? null : (
                     <Tooltip title={t("entityUi.driveExplorer.viewOptions")}>
                         <span className="inline-flex">
                             <DropdownMenu>
@@ -194,6 +198,7 @@ export const DriveHeader = ({
                             </DropdownMenu>
                         </span>
                     </Tooltip>
+                    )}
                     <Tooltip
                         title={
                             treeVisible
@@ -236,7 +241,7 @@ export const DriveHeader = ({
                 </>
             }
         >
-            <div className="flex min-w-0 flex-1 items-center gap-1">
+            <div className="flex min-w-0 flex-1 items-center gap-0.5">
                 {onClose && closeVariant === "close" ? (
                     <Tooltip title={t("entityUi.driveExplorer.close")}>
                         <Button
@@ -284,7 +289,7 @@ export const DriveHeader = ({
                     </Button>
                 </Tooltip>
                 {/* The crumb takes the row's slack and scrolls sideways when a deep path outgrows it. */}
-                <div className="ml-1 flex min-w-0 flex-1 items-center">
+                <div className="flex min-w-5 flex-1 items-center">
                     <DriveBreadcrumb
                         variant="icons"
                         shown={selectedPath ?? ""}
@@ -314,7 +319,7 @@ type ViewOptionProps = Pick<
 >
 
 /** The "View options" entries: file filters, then the inspector's raw ids. */
-const DriveViewOptionItems = ({
+export const DriveViewOptionItems = ({
     copyText,
     ids,
     showOrigin,

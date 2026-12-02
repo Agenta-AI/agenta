@@ -5,8 +5,8 @@
     "alreadyAddedOldFormat": "Already added, in the old format",
     "cancel": "Cancel",
     "addName": "Add {{name}}",
+    "useName": "Use {{name}}",
     "added": "Added",
-    "use": "Use",
     "connectName": "Connect {{name}}",
     "connect": "Connect",
     "searchApps": "Search apps...",
@@ -41,5 +41,6 @@
     "needsSignInAgain": "Needs to sign in again",
     "whatAgentsCanDo": "What agents can do",
     "appsUnavailable": "Couldn't load the app list",
-    "appsUnavailableDetail": "The server did not answer, so All apps is empty. Your connected apps still work."
+    "appsUnavailableDetail": "The server did not answer, so All apps is empty. Your connected apps still work.",
+    "onThisAgent": "On this agent"
 }

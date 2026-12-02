@@ -1,5 +1,6 @@
 {
     "analyticsDescription": "Kosten, Läufe und Erfolgsquote dieses Agenten.",
+    "automationsDescription": "Wann dieser Agent von selbst läuft: nach Zeitplan oder wenn in einer App etwas passiert.",
     "configurationDescription": "Worauf der Agent läuft, was er nutzen kann und wer ihn sehen kann.",
     "sessionsDescription": "Alle Unterhaltungen, die Personen und Automatisierungen mit diesem Agenten geführt haben."
 }

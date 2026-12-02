@@ -526,6 +526,33 @@
         animation: none;
     }
 }
+/* The dock stack above the composer (MOTION-01). The front card rises out of the edge behind it,
+   each time it shows: when it arrives and when an edge brings it forward. A new edge fades in. */
+@keyframes ag-dock-front-in {
+    from {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.98);
+    }
+}
+@keyframes ag-dock-edge-in {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+}
+.ag-dock-front {
+    transform-origin: top center;
+    animation: ag-dock-front-in var(--duration-base) var(--ease-out);
+}
+.ag-dock-edge {
+    animation: ag-dock-edge-in var(--duration-base) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+    .ag-dock-front,
+    .ag-dock-edge {
+        animation: none;
+    }
+}
 @keyframes accordion-down {
     from {
         height: 0;

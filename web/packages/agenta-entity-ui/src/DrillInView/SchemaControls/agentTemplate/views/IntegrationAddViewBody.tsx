@@ -1,32 +1,37 @@
-import {useCallback, useEffect, useMemo} from "react"
+import {useCallback, useEffect, useMemo, useState} from "react"
 
 import {personalAccountsAccessAtom} from "@agenta/entities/secret"
 import {invalidateAgentRequirements} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
-import agentTemplateCatalog from "@agenta/i18n/catalogs/entityUi.agentTemplate"
 import integrationDrawerCatalog from "@agenta/i18n/catalogs/entityUi.integrationDrawer"
+import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
 import toolCatalogCatalog from "@agenta/i18n/catalogs/entityUi.toolCatalog"
 import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 import {useAtomValue} from "jotai"
 
 import type {CreatedConnection} from "../../../../gatewayTool/components/ConnectForm"
-import {CreateWithAIRow} from "../CreateWithAIAddMenu"
 import {
     IntegrationCatalog,
     type IntegrationCatalogAdding,
     type IntegrationCatalogProps,
 } from "../IntegrationCatalog"
+import {buildIntegrationRows, removeIntegrationRow, type IntegrationRow} from "../../toolUtils"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 import {useAgentTools} from "../useAgentTools"
 
 import type {IntegrationAddViewParams} from "./integrationAddView"
 import {integrationConnectView} from "./integrationConnectView"
+import {RemoveFromAgentDialog} from "./RemoveFromAgentDialog"
 
 const noCreate = () => undefined
 
+const toolsOf = (agent: Record<string, unknown>): unknown[] =>
+    Array.isArray(agent.tools) ? (agent.tools as unknown[]) : []
+
 /** Adds apps to the agent: the agent configuration's rows and writes. */
-const useAgentAdding = (revisionId: string): IntegrationCatalogAdding => {
-    const writer = useAgentConfigWriter(revisionId)
+const useAgentAdding = (
+    writer: ReturnType<typeof useAgentConfigWriter>,
+): Omit<IntegrationCatalogAdding, "onRemoveIntegration"> => {
     const onChange = useCallback(
         (next: Record<string, unknown>) => writer.update(() => next),
         [writer],
@@ -46,28 +51,50 @@ const useAgentAdding = (revisionId: string): IntegrationCatalogAdding => {
     )
 }
 
-/** The catalog with an agent: a click on a connected app adds it. */
+/** The catalog with an agent: a click on a connected app adds it; its menu takes it off. */
 const AgentCatalog = ({
     revisionId,
     onConnect,
-    onLeave,
 }: {
     revisionId: string
     onConnect: IntegrationCatalogProps["onConnect"]
-    onLeave: () => void
 }) => {
-    const t = useT(agentTemplateCatalog)
+    const t = useT(integrationViewsCatalog)
+    const writer = useAgentConfigWriter(revisionId)
+    const base = useAgentAdding(writer)
+    const [removing, setRemoving] = useState<{row: IntegrationRow; name: string} | null>(null)
+    const adding = useMemo<IntegrationCatalogAdding>(
+        () =>
+            writer.readOnly
+                ? base
+                : {...base, onRemoveIntegration: (row, name) => setRemoving({row, name})},
+        [base, writer.readOnly],
+    )
+    const confirmRemove = () => {
+        const target = removing?.row
+        if (target) {
+            writer.update((agent) => {
+                const tools = toolsOf(agent)
+                // Read the rows again at write time, so the indices match the tools being written.
+                const row = buildIntegrationRows(tools).find(
+                    (r) => r.provider === target.provider && r.integration === target.integration,
+                )
+                return row ? {...agent, tools: removeIntegrationRow(tools, row)} : agent
+            })
+        }
+        setRemoving(null)
+    }
     return (
-        <IntegrationCatalog
-            adding={useAgentAdding(revisionId)}
-            onConnect={onConnect}
-            leadingRows={
-                <CreateWithAIRow
-                    starterPrompt={t("entityUi.agentTemplate.integrationStarter")}
-                    onDone={onLeave}
-                />
-            }
-        />
+        <>
+            <IntegrationCatalog adding={adding} onConnect={onConnect} />
+            <RemoveFromAgentDialog
+                open={removing !== null}
+                name={removing?.name ?? ""}
+                body={t("entityUi.integrationViews.connectionStays")}
+                onConfirm={confirmRemove}
+                onCancel={() => setRemoving(null)}
+            />
+        </>
     )
 }
 
@@ -99,11 +126,7 @@ const IntegrationAddViewBody = ({target, nav}: ViewProps<IntegrationAddViewParam
     return (
         <div className="flex min-h-0 flex-1 flex-col pt-3">
             {forAgent ? (
-                <AgentCatalog
-                    revisionId={target.revisionId}
-                    onConnect={connect}
-                    onLeave={nav.cancel}
-                />
+                <AgentCatalog revisionId={target.revisionId} onConnect={connect} />
             ) : (
                 // No agent here (chat, playground, prompts): browse and connect only.
                 <IntegrationCatalog onConnect={connect} />

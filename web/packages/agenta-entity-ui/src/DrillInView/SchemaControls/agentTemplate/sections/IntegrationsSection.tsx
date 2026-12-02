@@ -78,6 +78,7 @@ export const integrationsSection = ({
                     onClick={openAddIntegration}
                 />
             ) : undefined,
+        docsHref: "https://docs.agenta.ai/concepts/tools-and-integrations#built-in-integrations-connect-common-apps",
         emptyAction:
             !disabled && openAddIntegration
                 ? {label: t("entityUi.agentTemplate.addIntegration"), onClick: openAddIntegration}

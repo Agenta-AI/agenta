@@ -9,7 +9,7 @@
  * connection the project already has, and Connect, which the host opens (the connect view) and
  * which stores a project connection; the catalog then adds the new connection.
  *
- * A new integration lands on "Allow all". "Use" on another connection of an integration that is
+ * A new integration lands on "Allow all". Clicking another connection of an integration that is
  * already configured REPLACES its entry, keeping the policy already set.
  *
  * Settings mounts the same list as its page (`layout="page"`), with the person's own accounts,
@@ -53,7 +53,6 @@ import {
     EmptyTitle,
 } from "@agenta/ui/ui"
 import {
-    ArrowsLeftRight,
     CaretRight,
     Check,
     MagnifyingGlass,
@@ -114,6 +113,8 @@ export interface IntegrationCatalogAdding {
     onAddIntegration: (target: GatewayConnectionTarget, connectionSlug: string) => void
     /** Add an integration that uses each person's own account. */
     onAddPersonalIntegration: (target: GatewayConnectionTarget) => void
+    /** Take an added integration off the agent; the host asks first. Absent when read only. */
+    onRemoveIntegration?: (row: IntegrationRow, name: string) => void
 }
 
 /** The person's own accounts, as a first group (Settings). */
@@ -160,8 +161,6 @@ export interface IntegrationCatalogProps {
     /** Settings: whether this person may revoke or delete the project's connections. */
     canManageProject?: boolean
     controls?: IntegrationCatalogControls
-    /** Rows above the groups, outside a search: the add list's create row ("Create with AI"). */
-    leadingRows?: ReactNode
 }
 
 /** The catalog's filters, held by the host. */
@@ -220,10 +219,13 @@ const attentionOf = (connection: ToolConnection | undefined): Attention | null =
     return null
 }
 
-/** The app logo in a two-line row's 32 px Mark; a brand logo sits on the white logo ground. */
+/** The app logo in a two-line row's 32 px Mark, on the Mark's own fill. */
 function LogoTile({logo}: {logo: string | null}) {
     return (
-        <IconTile size={32} className={logo ? "overflow-hidden bg-logo-ground" : undefined}>
+        <IconTile
+            size={32}
+            className={logo ? "overflow-hidden" : undefined}
+        >
             <ProviderLogo logo={logo} size={16} />
         </IconTile>
     )
@@ -274,16 +276,26 @@ const connectedDate = (value: string | null | undefined): string | null => {
     return formatDate(at, {day: "numeric", month: "short", year: thisYear ? undefined : "numeric"})
 }
 
+/** The agent uses this connection: its entry points at it, or a legacy entry names it. */
+const isConnectionInUse = (row: IntegrationRow | undefined, slug: string): boolean =>
+    row?.entry
+        ? row.entry.connection === slug
+        : Boolean(row) && (!row?.legacyConnections.length || row.legacyConnections.includes(slug))
+
 /** One connection in "Connected": add it, switch the agent to it, or open it (Settings). */
 function ConnectedRow({
     entry,
     row,
     onAdd,
+    onRemove,
     handlers,
     verbs = {},
     canvas = false,
     chip,
+    inAgentGroup = false,
 }: {
+    /** In the "On this agent" group, whose heading already says it is added: no "Added". */
+    inAgentGroup?: boolean
     /** The agent panel's row (canvas F02 f4); off, the Settings page row. */
     canvas?: boolean
     /** After the name, e.g. the owner chip in Settings' mixed list. */
@@ -293,6 +305,8 @@ function ConnectedRow({
     row: IntegrationRow | undefined
     /** Absent where nothing is added to an agent: the row only lists the connection. */
     onAdd?: (slug: string) => void
+    /** Takes the agent's integration off it; offered on the connection in use. */
+    onRemove?: (name: string) => void
     handlers: ConnectionRowHandlers
     verbs?: RowVerbs
 }) {
@@ -309,9 +323,7 @@ function ConnectedRow({
     // A legacy per-action entry has no connection to switch, and adding again would give one
     // integration two model-facing surfaces.
     const legacy = Boolean(row) && !row?.entry
-    const inUse = row?.entry
-        ? row.entry.connection === slug
-        : Boolean(row) && (!row?.legacyConnections.length || row.legacyConnections.includes(slug))
+    const inUse = isConnectionInUse(row, slug)
     const switchable = Boolean(onAdd) && Boolean(row?.entry) && !inUse
 
     const when = connectedDate(connection.created_at)
@@ -346,7 +358,7 @@ function ConnectedRow({
         ) : (
             defaultMark
         )
-    ) : inUse ? (
+    ) : inUse && !inAgentGroup ? (
         <span className="flex shrink-0 items-center gap-1 text-meta font-normal text-success">
             <Check size={12} />
             {t("entityUi.integrationDrawer.added")}
@@ -363,12 +375,18 @@ function ConnectedRow({
 
     return (
         <CatalogListRow
-            actionLabel={onAdd ? t("entityUi.integrationDrawer.addName", {name: label}) : label}
+            actionLabel={
+                switchable
+                    ? t("entityUi.integrationDrawer.useName", {name: label})
+                    : onAdd
+                      ? t("entityUi.integrationDrawer.addName", {name: label})
+                      : label
+            }
             onClick={
                 // As in Settings: a sign-in that never finished opens to finishing it.
                 attention === "pending"
                     ? () => handlers.onFinish(connection, name, logo)
-                    : onAdd && !row && slug
+                    : onAdd && slug && (!row || switchable)
                       ? () => onAdd(slug)
                       : // Settings: a connection opens to its detail.
                         !onAdd && handlers.onOpen
@@ -392,25 +410,11 @@ function ConnectedRow({
                 <span className="flex items-center gap-1">
                     {/* "Added" only on a working connection; a pending or inactive one shows its
                         tag instead (canvas F02 f4). */}
-                    {canvas && inUse && !attention ? (
+                    {canvas && inUse && !attention && !inAgentGroup ? (
                         <span className="flex shrink-0 items-center gap-1 text-meta text-muted-foreground">
                             <Check size={14} />
                             {t("entityUi.integrationDrawer.added")}
                         </span>
-                    ) : null}
-                    {switchable ? (
-                        // An icon beside the row menu, the same size, with its word as the tooltip.
-                        <SimpleTooltip title={t("entityUi.integrationDrawer.use")}>
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label={t("entityUi.integrationDrawer.use")}
-                                className="text-muted-foreground hover:bg-secondary hover:text-foreground"
-                                onClick={() => onAdd?.(slug)}
-                            >
-                                <ArrowsLeftRight />
-                            </Button>
-                        </SimpleTooltip>
                     ) : null}
                     {canvas && attention === "pending" ? (
                         <CaretRight size={12} className="shrink-0 text-muted-foreground" />
@@ -420,6 +424,9 @@ function ConnectedRow({
                         <ConnectionRowMenu
                             items={menuItems(connection, verbs)}
                             onRefresh={() => handlers.onRefresh(connection)}
+                            onRemoveFromAgent={
+                                onRemove && inUse ? () => onRemove(label) : undefined
+                            }
                             onRevoke={
                                 verbs.manage === false
                                     ? undefined
@@ -557,7 +564,6 @@ export function IntegrationCatalog({
     confirmConnectionAction,
     controls,
     canManageProject = true,
-    leadingRows,
 }: IntegrationCatalogProps) {
     const connectionsHeading = useConnectionsHeading()
     const t = useT(integrationDrawerCatalog, commonCatalog)
@@ -815,7 +821,12 @@ export function IntegrationCatalog({
         />
     )
 
-    const renderRows = (entries: ConnectedEntry[], verbs: RowVerbs, chip?: ReactNode) =>
+    const renderRows = (
+        entries: ConnectedEntry[],
+        verbs: RowVerbs,
+        chip?: ReactNode,
+        inAgentGroup = false,
+    ) =>
         entries.map((entry) => (
             <ConnectedRow
                 key={`${groupKey(entry.provider, entry.integrationKey)}:${entry.connection.slug}`}
@@ -831,12 +842,28 @@ export function IntegrationCatalog({
                               )
                         : undefined
                 }
+                onRemove={(() => {
+                    const added = rowsByIntegration.get(groupKey(entry.provider, entry.integrationKey))
+                    const remove = adding?.onRemoveIntegration
+                    return added && remove ? (name: string) => remove(added, name) : undefined
+                })()}
                 handlers={rowHandlers}
                 verbs={verbs}
                 canvas={!page}
                 chip={chip}
+                inAgentGroup={inAgentGroup}
             />
         ))
+    // With an agent, the connections it uses get their own group above the rest.
+    const entryInUse = (entry: ConnectedEntry) =>
+        isConnectionInUse(
+            rowsByIntegration.get(groupKey(entry.provider, entry.integrationKey)),
+            entry.connection.slug ?? "",
+        )
+    const agentEntries = adding ? connectedEntries.filter(entryInUse) : []
+    const otherEntries = adding
+        ? connectedEntries.filter((entry) => !entryInUse(entry))
+        : connectedEntries
 
     return (
         <div
@@ -876,7 +903,6 @@ export function IntegrationCatalog({
                             : "ag-scroll-fade flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4"
                     }
                 >
-                    {leadingRows && !filtering ? leadingRows : null}
                     {controls ? (
                         // Settings: one Connected grid, as All apps, narrow owners first, chips in All.
                         (showsOwner("user") && yoursEntries.length > 0) ||
@@ -941,16 +967,33 @@ export function IntegrationCatalog({
                                         ) : null
                                     }
                                 >
-                                    {renderRows(yoursEntries, yoursVerbs)}
+                                    {renderRows(yoursEntries, yoursVerbs, <OwnerChip owner="user" />)}
                                 </RowGroup>
                             ) : null}
 
-                            {showConnected && showsOwner("project") ? (
+                            {agentEntries.length > 0 && showsOwner("project") ? (
+                                <RowGroup
+                                    label={t("entityUi.integrationDrawer.onThisAgent")}
+                                    count={agentEntries.length}
+                                    page={page}
+                                >
+                                    {renderRows(
+                                        agentEntries,
+                                        projectVerbs,
+                                        <OwnerChip owner="project" />,
+                                        true,
+                                    )}
+                                </RowGroup>
+                            ) : null}
+
+                            {showConnected &&
+                            showsOwner("project") &&
+                            (otherEntries.length > 0 || Boolean(projectHeading)) ? (
                                 <RowGroup
                                     label={
                                         projectHeading ?? t("entityUi.integrationDrawer.connected")
                                     }
-                                    count={connectedEntries.length}
+                                    count={otherEntries.length}
                                     collapsed={!projectHeading && !searching && connectedCollapsed}
                                     onToggle={
                                         projectHeading || searching
@@ -959,7 +1002,11 @@ export function IntegrationCatalog({
                                     }
                                     page={page}
                                 >
-                                    {renderRows(connectedEntries, projectVerbs)}
+                                    {renderRows(
+                                        otherEntries,
+                                        projectVerbs,
+                                        <OwnerChip owner="project" />,
+                                    )}
                                 </RowGroup>
                             ) : !page && !filtering && connectionsLoading ? (
                                 // Connected keeps its place while it loads; All apps does not move.

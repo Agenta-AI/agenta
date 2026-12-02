@@ -14,7 +14,9 @@ const usePageLabel = () => {
     const t = useT(builderContextCatalog)
     return (page: PagePart | undefined | null): string | null => {
         if (!page) return null
-        if (page.kind === "session") return page.session.name ?? null
+        // Named as a session, so its title does not read as part of the agent's name.
+        if (page.kind === "session")
+            return page.session.name ? t("builder.context.session", {name: page.session.name}) : null
         if (page.kind === "pick") return page.item.name
         return page.item?.name ?? t("builder.context.configuration")
     }

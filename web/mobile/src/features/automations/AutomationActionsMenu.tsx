@@ -37,6 +37,7 @@ export const AutomationActionsMenu = ({
     automation,
     base,
     onLeave,
+    onOpenRuns,
     surface = "detail",
 }: {
     automation: Automation
@@ -48,6 +49,8 @@ export const AutomationActionsMenu = ({
      * asking about its draft would be asking about a row that no longer exists.
      */
     onLeave?: (url: string) => void
+    /** Opens the run history in place; absent, it is the automation's own page. */
+    onOpenRuns?: () => void
 }) => {
     const t = useT(automationsScreensCatalog, automationsPanelCatalog)
     const router = useRouter()
@@ -113,9 +116,13 @@ export const AutomationActionsMenu = ({
                             </DropdownMenuItem>
                             <DropdownMenuItem
                                 onSelect={() =>
-                                    void router
-                                        .push(`${base}/automations/${automation.id}?view=runs`)
-                                        .catch(() => undefined)
+                                    onOpenRuns
+                                        ? onOpenRuns()
+                                        : void router
+                                              .push(
+                                                  `${base}/automations/${automation.id}?view=runs`,
+                                              )
+                                              .catch(() => undefined)
                                 }
                             >
                                 <ClockCounterClockwise aria-hidden size={14} />

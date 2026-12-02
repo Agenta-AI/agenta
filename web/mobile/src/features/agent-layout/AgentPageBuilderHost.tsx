@@ -14,7 +14,7 @@ import {
     type PanelContent,
 } from "./agentPanelState"
 
-const NO_WIDEN = () => undefined
+const NO_FULL = () => undefined
 
 /** Builder only: an agent page has no Files and no Configuration panel. */
 const AVAILABLE: Record<PanelContent, boolean> = {
@@ -86,9 +86,9 @@ export const AgentPageBuilderHost = ({
             close,
             configTab: state.configTab,
             setConfigTab: (configTab) => setState({configTab}),
-            // No configuration pane here, so it never widens.
-            wide: false,
-            setWide: NO_WIDEN,
+            // The page draws the builder itself, so it never fills the page.
+            full: false,
+            setFull: NO_FULL,
             phone,
             available: AVAILABLE,
         }),

@@ -268,8 +268,7 @@ const SecretRequestCard = ({
     const {namedSecrets, mutate: refetchVault} = useVaultSecret()
 
     const agent = configuration?.agent as
-        | {sandbox?: {credentials?: AgentSecretBinding[]}}
-        | undefined
+        {sandbox?: {credentials?: AgentSecretBinding[]}} | undefined
     const bindings = agent?.sandbox?.credentials ?? []
     const request = parseSecretRequest(meta.input)
     const label = artifactName || request?.agent || t("entityUi.clientTools.thisAgent")
@@ -555,7 +554,7 @@ const SecretRequestCard = ({
     return (
         <>
             <div
-                className="rounded-lg border border-solid border-border-muted bg-background p-3 text-foreground"
+                className="flex flex-col gap-2 rounded-lg border border-solid border-border-muted bg-background p-3 text-foreground"
                 role="region"
                 aria-label={t("entityUi.clientTools.secretRequestAria")}
             >
@@ -571,22 +570,24 @@ const SecretRequestCard = ({
                         </span>
                     </p>
                 ) : null}
-                <p className="m-0 truncate text-body font-medium">{title}</p>
-                <p
-                    className={`m-0 mt-0.5 line-clamp-2 text-meta ${alert ? "text-destructive" : "text-muted-foreground"}`}
-                    title={detail}
-                >
-                    {detail}
-                </p>
+                <div className="min-w-0">
+                    <p className="m-0 truncate text-label text-foreground">{title}</p>
+                    <p
+                        className={`m-0 mt-0.5 line-clamp-2 text-meta ${alert ? "text-destructive" : "text-muted-foreground"}`}
+                        title={detail}
+                    >
+                        {detail}
+                    </p>
+                </div>
 
                 {entry ? (
-                    <div className="ph-no-capture mt-3 flex items-start gap-2">
+                    <div className="ph-no-capture flex items-start gap-2">
                         <Textarea
                             ref={valueRef}
                             {...PASSWORD_MANAGER_OPT_OUT}
                             aria-label={t("entityUi.clientTools.secretValue")}
                             rows={1}
-                            className="max-h-24 min-h-8 flex-1 resize-none font-mono [-webkit-text-security:disc] [field-sizing:content]"
+                            className="max-h-24 min-h-8 flex-1 resize-none text-code-sm [-webkit-text-security:disc] [field-sizing:content]"
                             placeholder={
                                 replacing
                                     ? t("entityUi.clientTools.pasteNewValue")
@@ -612,7 +613,7 @@ const SecretRequestCard = ({
                     </div>
                 ) : null}
 
-                <div className="mt-2 flex items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-3">
                     <div className="flex min-w-0 flex-1 items-center gap-1.5 text-meta text-muted-foreground">
                         {request ? (
                             editingEnv ? (
@@ -620,7 +621,7 @@ const SecretRequestCard = ({
                                     aria-label={t("entityUi.clientTools.environmentVariable")}
                                     autoFocus
                                     size="sm"
-                                    className="h-6 w-full max-w-72 text-code-sm"
+                                    className="w-full max-w-72 text-code-sm"
                                     value={envVar}
                                     onChange={(event) => changeEnv(event.target.value)}
                                     onBlur={() => {
@@ -645,7 +646,7 @@ const SecretRequestCard = ({
                             ) : (
                                 <button
                                     type="button"
-                                    className="group inline-flex min-w-0 items-center gap-1.5 border-0 bg-transparent p-0 text-code-sm text-muted-foreground enabled:cursor-pointer enabled:hover:text-foreground"
+                                    className="group inline-flex min-w-0 items-center gap-1.5 border-0 bg-transparent p-0 text-code-sm text-muted-foreground focus-ring enabled:cursor-pointer enabled:hover:text-foreground"
                                     aria-label={`Change environment variable ${envName}`}
                                     title={envName}
                                     disabled={!canRename || busy}
@@ -654,7 +655,7 @@ const SecretRequestCard = ({
                                     <span className="truncate">{envName}</span>
                                     {canRename ? (
                                         <PencilSimple
-                                            size={11}
+                                            size={12}
                                             className="shrink-0 opacity-60 group-hover:opacity-100"
                                         />
                                     ) : null}
@@ -706,7 +707,6 @@ const SecretRequestCard = ({
                         ) : null}
                         <Button
                             variant="ghost"
-                            size="sm"
                             disabled={busy}
                             onClick={() => settle({status: "cancelled"})}
                         >
@@ -714,7 +714,6 @@ const SecretRequestCard = ({
                         </Button>
                         {showContinue ? (
                             <LoadingButton
-                                size="sm"
                                 loading={committing}
                                 disabled={blocked}
                                 onClick={continueWithSaved}
@@ -722,11 +721,7 @@ const SecretRequestCard = ({
                                 {t("entityUi.clientTools.continue")}
                             </LoadingButton>
                         ) : rejected && changeInDialog && !retry ? (
-                            <Button
-                                size="sm"
-                                disabled={busy || dirty}
-                                onClick={() => setModalOpen(true)}
-                            >
+                            <Button disabled={busy || dirty} onClick={() => setModalOpen(true)}>
                                 {t("entityUi.clientTools.changeValue")}
                             </Button>
                         ) : null}

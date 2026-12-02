@@ -13,6 +13,7 @@ import {PageBackControl} from "./PageBackControl"
 import {PageCompactBar} from "./PageCompactBar"
 import {
     PAGE_BODY,
+    PAGE_BODY_FILL,
     PAGE_BODY_UNDER_TOOLBAR,
     PAGE_GUTTERS,
     PAGE_TITLE_BLOCK,
@@ -59,6 +60,8 @@ interface PageLayoutProps {
     scrollClassName?: string
     /** A phone screen in the page: its own header (or none) and a full-bleed body. */
     screen?: {header?: ReactNode}
+    /** The body fills the page and scrolls itself: an open view pins its header and footer. */
+    fillBody?: boolean
     children: ReactNode
 }
 
@@ -88,6 +91,7 @@ export const PageLayout = ({
     scrollStyle,
     scrollClassName,
     screen,
+    fillBody = false,
     children,
 }: PageLayoutProps) => {
     const expanded = useIsExpandedWindow()
@@ -146,15 +150,25 @@ export const PageLayout = ({
                     onScroll={onScroll}
                     scrollStyle={scrollStyle}
                     scrollClassName={scrollClassName}
-                    fill={Boolean(screen)}
+                    fill={Boolean(screen) || fillBody}
                 >
-                    {/* The same elements in both modes, so the body keeps its state. */}
-                    <div className={screen ? SCREEN_FILL : PAGE_GUTTERS}>
+                    {/* The same elements in every mode, so the body keeps its state. */}
+                    <div
+                        className={
+                            screen
+                                ? SCREEN_FILL
+                                : fillBody
+                                  ? `${PAGE_GUTTERS} ${SCREEN_FILL}`
+                                  : PAGE_GUTTERS
+                        }
+                    >
                         <div
                             className={
                                 screen
                                     ? SCREEN_FILL
-                                    : `${pageColumn(width)} ${toolbar ? PAGE_BODY_UNDER_TOOLBAR : PAGE_BODY}`
+                                    : fillBody
+                                      ? `${pageColumn(width)} ${PAGE_BODY_FILL} ${toolbar ? "pt-1" : "pt-6"}`
+                                      : `${pageColumn(width)} ${toolbar ? PAGE_BODY_UNDER_TOOLBAR : PAGE_BODY}`
                             }
                         >
                             {children}

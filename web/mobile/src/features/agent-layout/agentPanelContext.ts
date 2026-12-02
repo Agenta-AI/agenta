@@ -11,9 +11,9 @@ export interface AgentPanelApi {
     close: () => Promise<boolean>
     configTab: ConfigTab
     setConfigTab: (tab: ConfigTab) => void
-    /** A wide view grows the panel to 760 px while it is open; never stored. */
-    wide: boolean
-    setWide: (wide: boolean) => void
+    /** The panel fills the page; never stored. */
+    full: boolean
+    setFull: (full: boolean) => void
     /** Below 768 px a content opens full screen with a back arrow. */
     phone: boolean
     /** The contents this screen can show; the header offers an icon only for these. */

@@ -2,7 +2,7 @@ import {createContext, useContext, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import viewStackCatalog from "@agenta/i18n/catalogs/ui.viewStack"
-import {ArrowsOut, X} from "@phosphor-icons/react"
+import {ArrowsIn, ArrowsOut, X} from "@phosphor-icons/react"
 import {createPortal} from "react-dom"
 
 import {BackLink} from "../../composed/controls/back-link"
@@ -24,14 +24,15 @@ export interface PaneHeaderProps {
     title?: ReactNode
     /** In place of back and title: the pane's tab row. */
     children?: ReactNode
-    /** Before Widen and Close. */
+    /** Before the full-page toggle and Close. */
     actions?: ReactNode
+    /** Fills the page with the pane, and back to the pane. */
     onWiden?: {wide: boolean; onToggle: () => void}
     onClose?: () => void
     className?: string
 }
 
-/** The right pane's 48px header: back and title (or the tabs) on the 16px line, then Widen and Close at one place. */
+/** The right pane's 48px header: back and title (or the tabs) on the 16px line, then the full-page toggle and Close at one place. */
 export const PaneHeader = ({
     back,
     title,
@@ -94,16 +95,27 @@ export const PaneHeader = ({
                 )}
             </div>
             {actions}
+            {/* Splits the view's own tools from the pane's controls. */}
+            {onWiden || onClose ? (
+                <span
+                    aria-hidden
+                    className="hidden h-4 w-px shrink-0 bg-border group-has-[[data-header-tools]:not(:empty)]/pane-header:block"
+                />
+            ) : null}
             {onWiden ? (
-                <SimpleTooltip title={t("ui.viewStack.widen")}>
+                <SimpleTooltip
+                    title={onWiden.wide ? t("ui.viewStack.exitFull") : t("ui.viewStack.expandFull")}
+                >
                     <Button
                         variant="ghost"
                         size="icon-compact"
-                        aria-label={t("ui.viewStack.widen")}
+                        aria-label={
+                            onWiden.wide ? t("ui.viewStack.exitFull") : t("ui.viewStack.expandFull")
+                        }
                         aria-pressed={onWiden.wide}
                         onClick={onWiden.onToggle}
                     >
-                        <ArrowsOut size={16} />
+                        {onWiden.wide ? <ArrowsIn size={16} /> : <ArrowsOut size={16} />}
                     </Button>
                 </SimpleTooltip>
             ) : null}

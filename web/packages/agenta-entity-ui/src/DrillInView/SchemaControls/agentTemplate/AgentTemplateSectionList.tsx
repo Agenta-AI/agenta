@@ -27,7 +27,7 @@ import {CaretRight} from "@phosphor-icons/react"
 
 import {CanvasGroupHeader} from "./CanvasGroupHeader"
 import {usePhoneSections, type PhoneSectionsApi} from "./phoneSections"
-import {SectionEmptyActionContext, type SectionEmptyAction} from "./SectionEmpty"
+import {SectionDocsContext, SectionEmptyActionContext, type SectionEmptyAction} from "./SectionEmpty"
 import {CONFIG_SECTION_GROUPS, ConfigSectionGroupsContext, groupOfSection} from "./sectionGroups"
 
 /** One config section, fully resolved by the container. */
@@ -64,6 +64,8 @@ export interface AgentTemplateSectionDescriptor {
     panelCard?: {onOpen: () => void; summary?: ReactNode; badge?: ReactNode; preview: ReactNode}
     /** In the panel, the first action an empty section offers on its empty line (STATE-01). */
     emptyAction?: SectionEmptyAction
+    /** The section's docs page, linked as "Learn more" on its empty line. */
+    docsHref?: string
     /** On a phone the section screen shows no `extra` (its add control): the add view is read only there. */
     hideExtraOnPhone?: boolean
     /** When set, the header opens a drawer instead of expanding inline. */
@@ -155,7 +157,9 @@ export const AgentTemplateSectionList = ({
                         : {defaultOpen: s.defaultOpen, animateInitialOpen: true})}
                 >
                     <SectionEmptyActionContext.Provider value={s.emptyAction ?? null}>
-                        {s.content}
+                        <SectionDocsContext.Provider value={s.docsHref ?? null}>
+                            {s.content}
+                        </SectionDocsContext.Provider>
                     </SectionEmptyActionContext.Provider>
                 </ConfigAccordionSection>
             </div>
@@ -264,7 +268,9 @@ const PhoneSectionList = ({
                 {shown.extra && !shown.phoneAction && !shown.hideExtraOnPhone ? (
                     <div className="flex justify-end">{shown.extra}</div>
                 ) : null}
-                {shown.content}
+                <SectionDocsContext.Provider value={shown.docsHref ?? null}>
+                    {shown.content}
+                </SectionDocsContext.Provider>
                 {shown.phoneAction ? (
                     <PhonePrimaryAction
                         className="-mx-4"

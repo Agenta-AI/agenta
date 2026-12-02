@@ -3,5 +3,6 @@
     "remove": "Kontext entfernen",
     "add": "Diese Seite als Kontext hinzufügen",
     "configuration": "Konfiguration",
-    "noAgent": "Kein Agent"
+    "noAgent": "Kein Agent",
+    "session": "Sitzung: {{name}}"
 }

@@ -1,4 +1,4 @@
-import {createContext, useContext, useEffect} from "react"
+import {createContext, useContext} from "react"
 
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
@@ -13,8 +13,8 @@ import {
 /** What the container around the views offers their chrome. */
 export interface PanelChromeControls {
     phone: boolean
-    /** The container can grow for a wide view; without it there is no widen button. */
-    widen?: {wide: boolean; setWide: (wide: boolean) => void}
+    /** The container can fill the page; without it there is no full-page toggle. */
+    expand?: {full: boolean; setFull: (full: boolean) => void}
     /** Closes the container; without it the header has no Close. */
     onClose?: () => void
     /** A page body, not a pane: the header is a plain crumb line with no rule under it. */
@@ -23,7 +23,7 @@ export interface PanelChromeControls {
 
 export const PanelChromeContext = createContext<PanelChromeControls>({phone: false})
 
-const noWiden = () => undefined
+const noExpand = () => undefined
 
 /** Chrome around an open view; the container sets its controls through `PanelChromeContext`. */
 export const PanelViewChrome = ({
@@ -40,10 +40,8 @@ export const PanelViewChrome = ({
     children,
 }: ViewChromeProps) => {
     const t = useT(commonCatalog)
-    const {phone, widen, onClose, page} = useContext(PanelChromeContext)
-    const setWide = widen?.setWide ?? noWiden
-    // The widen lasts while the views are open: closing them restores the stored width.
-    useEffect(() => () => setWide(false), [setWide])
+    const {phone, expand, onClose, page} = useContext(PanelChromeContext)
+    const setFull = expand?.setFull ?? noExpand
     // A step inside the view goes back to the step before; else up to the view it opened from.
     const parent = crumbs.length > 1 ? crumbs[crumbs.length - 2] : null
     const back = showBack
@@ -69,7 +67,9 @@ export const PanelViewChrome = ({
                         />
                     }
                     onWiden={
-                        widen ? {wide: widen.wide, onToggle: () => setWide(!widen.wide)} : undefined
+                        expand
+                            ? {wide: expand.full, onToggle: () => setFull(!expand.full)}
+                            : undefined
                     }
                     onClose={onClose}
                     className={page ? "h-8 border-b-0" : undefined}
@@ -81,10 +81,12 @@ export const PanelViewChrome = ({
                 <div
                     className={cn(
                         "shrink-0 px-4",
-                        // A filled band on the desktop, a hairline on a phone.
+                        // A filled band in a pane, a hairline on a phone, bare buttons on a page.
                         phone
                             ? "border-0 border-t border-solid border-border-muted pb-6 pt-3"
-                            : "bg-muted py-2.5",
+                            : page
+                              ? "pb-6 pt-4"
+                              : "bg-muted py-2.5",
                         // An instant view with nothing in its start shows no footer at all.
                         apply === "immediate" && "[&:has([data-footer-start]:empty)]:hidden",
                     )}

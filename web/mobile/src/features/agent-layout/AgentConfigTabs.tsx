@@ -36,18 +36,17 @@ export const AgentConfigTabs = <K extends string>({
     /** Close at the end of the header. */
     onClose?: () => void
 }) => {
-    const {widen} = useContext(PanelChromeContext)
+    const {expand} = useContext(PanelChromeContext)
+    const onWiden = expand
+        ? {wide: expand.full, onToggle: () => expand.setFull(!expand.full)}
+        : undefined
     if (back)
         return (
             <PaneHeader
                 back={{title: back.title, onBack: back.onBack}}
                 title={back.currentNode ?? back.current}
                 actions={back.actions}
-                onWiden={
-                    widen
-                        ? {wide: widen.wide, onToggle: () => widen.setWide(!widen.wide)}
-                        : undefined
-                }
+                onWiden={onWiden}
                 onClose={onClose}
             />
         )
@@ -56,11 +55,11 @@ export const AgentConfigTabs = <K extends string>({
             value={value}
             activationMode="manual"
             className={cn(
-                "box-border min-w-0 shrink-0 flex-row items-center justify-between gap-0",
+                "box-border min-w-0 flex-row items-center justify-between gap-0",
                 // The tab text on the pane's 16 px line; the trigger's fill hangs out by its padding.
                 phone
-                    ? "h-10 gap-1 border-0 border-b border-solid border-border-muted pl-1.25 pr-4"
-                    : "-ml-2.75 self-stretch",
+                    ? "h-10 shrink-0 gap-1 border-0 border-b border-solid border-border-muted pl-1.25 pr-4"
+                    : "-ml-2.75 shrink self-stretch",
             )}
         >
             <TabsList
@@ -88,5 +87,9 @@ export const AgentConfigTabs = <K extends string>({
         </Tabs>
     )
     if (phone) return tabRow
-    return <PaneHeader onClose={onClose}>{tabRow}</PaneHeader>
+    return (
+        <PaneHeader onWiden={onWiden} onClose={onClose}>
+            {tabRow}
+        </PaneHeader>
+    )
 }
