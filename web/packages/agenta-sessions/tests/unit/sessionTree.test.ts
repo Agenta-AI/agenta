@@ -79,6 +79,14 @@ describe("arrangeSessionTree", () => {
         expect(rowOf(rows, "c").depth).toBeGreaterThan(rowOf(rows, "b").depth)
     })
 
+    it("keeps a session that names itself as its parent detached, with no title", () => {
+        const rows = arrangeSessionTree<Item>([{id: "a", parent: "a"}], {
+            ...opts,
+            title: (item) => `T-${item.id}`,
+        })
+        expect(rows[0]).toMatchObject({depth: 0, detached: true, startedBy: null})
+    })
+
     it("hides a collapsed row's children but still counts them", () => {
         const rows = arrangeSessionTree<Item>(
             [{id: "p"}, {id: "a", parent: "p"}, {id: "a1", parent: "a"}, {id: "b", parent: "p"}],

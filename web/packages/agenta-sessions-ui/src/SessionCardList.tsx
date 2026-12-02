@@ -10,12 +10,12 @@ import {useCallback, useMemo, type ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import sessionsRowsCatalog from "@agenta/i18n/catalogs/sessions.rows"
 import {pendingGateLabel, type SessionRowVm} from "@agenta/sessions/row"
-import type {SessionTreeRow} from "@agenta/sessions/tree"
 import {
     useSessionCardList,
     useSessionPins,
     type UseSessionCardListArgs,
 } from "@agenta/sessions/state"
+import type {SessionTreeRow} from "@agenta/sessions/tree"
 import {timeAgo} from "@agenta/shared/utils"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {SkeletonBlock, Spinner} from "@agenta/ui/ui"

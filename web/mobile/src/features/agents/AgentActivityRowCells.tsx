@@ -12,12 +12,14 @@ import {
     SESSION_TREE_GEOMETRY,
     SessionTreeRowFrame,
     useInlineRename,
+    useSessionTreeStartedBy,
     type SessionMenuEntry,
     type SessionTreeFrameRow,
     type SessionTreeGeometry,
 } from "@agenta/sessions-ui"
 import {timeAgo} from "@agenta/shared/utils"
-import {CalendarBlank, Lightning} from "@phosphor-icons/react"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {ArrowBendDownRight, CalendarBlank, Lightning} from "@phosphor-icons/react"
 
 import {cn} from "@/lib/utils"
 
@@ -101,6 +103,8 @@ export const AgentActivityRowCells = ({
     const swallow = useCallback((event: ReactMouseEvent) => event.stopPropagation(), [])
 
     const archived = Boolean(vm.stream.archived_at)
+    // A row not drawn under its parent says who started it; the frame already reads it aloud.
+    const startedBy = useSessionTreeStartedBy()(treeRow)
     const updated = useMemo(
         () => (vm.activityAt ? timeAgo(Date.parse(vm.activityAt)) : "—"),
         [vm.activityAt],
@@ -129,6 +133,13 @@ export const AgentActivityRowCells = ({
                                 {vm.title}
                             </span>
                         )}
+                        {startedBy ? (
+                            <SimpleTooltip title={startedBy}>
+                                <span aria-hidden className="flex shrink-0 text-muted-foreground">
+                                    <ArrowBendDownRight size={12} />
+                                </span>
+                            </SimpleTooltip>
+                        ) : null}
                     </span>
                 </SessionTreeRowFrame>
             </span>

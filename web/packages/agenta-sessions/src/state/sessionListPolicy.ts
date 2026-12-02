@@ -34,8 +34,8 @@ export const sessionListRequestFilters = (
 
 /**
  * The child sessions switch on one list. A list that opts in (`hideChildSessions`) hides child
- * sessions (origin `calling_session`) until the reader's switch shows them, and counts the switch
- * as an active filter. Only the human list narrows: the automations list holds trigger sessions
+ * sessions (origin `calling_session`) while the reader's switch is off, and counts that as an
+ * active filter. Only the human list narrows: the automations list holds trigger sessions
  * alone, so in automations mode the switch does nothing. A list that does not opt in is unchanged.
  */
 export const childSessionsFilter = ({
@@ -53,7 +53,7 @@ export const childSessionsFilter = ({
         hideChildSessions && !showChildSessions && policy.origin === "exclude-trigger"
             ? {...policy, origin: "exclude-trigger-and-calling-session"}
             : policy,
-    active: hideChildSessions && showChildSessions && !automationMode,
+    active: hideChildSessions && !showChildSessions && !automationMode,
 })
 
 export const selectedSessionListPolicy = (

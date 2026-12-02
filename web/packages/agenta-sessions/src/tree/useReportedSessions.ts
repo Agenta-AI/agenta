@@ -14,7 +14,8 @@ export const useReportedSessions = (
     const runningKey = enabled ? [...runningIds].sort().join(",") : ""
     const [reported, setReported] = useState<ReadonlySet<string>>(() => new Set())
     const previous = useRef<ReadonlySet<string> | null>(null)
-    const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
+    // One timer per session: a later stop replaces the earlier one, so it cannot cut the new pulse.
+    const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
 
     useEffect(() => {
         // Off is not "everything stopped": the next read starts fresh.
@@ -29,11 +30,16 @@ export const useReportedSessions = (
         const stopped = [...before].filter((key) => !now.has(key))
         if (stopped.length === 0) return
         setReported((current) => new Set([...current, ...stopped]))
-        const timer = setTimeout(() => {
-            timers.current.delete(timer)
-            setReported((current) => new Set([...current].filter((key) => !stopped.includes(key))))
-        }, SESSION_TREE_REPORT_MS)
-        timers.current.add(timer)
+        for (const key of stopped) {
+            clearTimeout(timers.current.get(key))
+            timers.current.set(
+                key,
+                setTimeout(() => {
+                    timers.current.delete(key)
+                    setReported((current) => new Set([...current].filter((id) => id !== key)))
+                }, SESSION_TREE_REPORT_MS),
+            )
+        }
     }, [enabled, runningKey])
 
     useEffect(() => {

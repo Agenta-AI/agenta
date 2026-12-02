@@ -201,7 +201,7 @@ export const arrangeSessionTree = <T>(
         )
     }
     for (const root of roots) {
-        const detached = Boolean(root.namedParentId) && root.namedParentId !== root.id
+        const detached = Boolean(root.namedParentId)
         // Flush, like any root: an indent would read as a child of the row above.
         walk(root, 0, [], detached, false)
     }
@@ -212,7 +212,11 @@ export const arrangeSessionTree = <T>(
         id: node.id,
         depth,
         detached,
-        startedBy: detached || apart ? titleOf(node.namedParentId) : null,
+        // A session that names itself gets the plain mark, not its own title.
+        startedBy:
+            (detached || apart) && node.namedParentId !== node.id
+                ? titleOf(node.namedParentId)
+                : null,
         talkHidden: false,
         childCount: node.kids.length,
         descendantCount: countOf(node),
