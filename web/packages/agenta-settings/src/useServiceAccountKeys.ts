@@ -36,7 +36,6 @@ export const useServiceAccountKeys = ({
     const keys = useMemo<ApiKeyRow[]>(
         () =>
             (query.data ?? []).map((item) => ({
-                key: item.id,
                 id: item.id,
                 prefix: item.prefix,
                 created_at: item.created_at ?? null,

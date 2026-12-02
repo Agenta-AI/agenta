@@ -119,7 +119,7 @@ export const ApiKeysPage = ({
                     minWidth={0}
                     groups={[{key: "keys", label: null, rows}]}
                     wrapRow={hoverableRow}
-                    rowKey={(record) => record.key}
+                    rowKey={(record) => record.id}
                     loading={listing && rows.length === 0}
                     hideHeader={!listing && rows.length === 0}
                     empty={

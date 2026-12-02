@@ -26,7 +26,6 @@ export const apiKeysQueryAtomFamily = atomFamily((workspaceId: string) =>
                 // `/keys/` is deleted by prefix and names the expiry `expiration_date`.
                 return records.map(
                     (record): ApiKeyRow => ({
-                        key: record.prefix,
                         id: record.prefix,
                         prefix: record.prefix,
                         created_at: record.created_at ?? null,

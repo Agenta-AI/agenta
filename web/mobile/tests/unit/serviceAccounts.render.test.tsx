@@ -8,7 +8,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 const fixture = vi.hoisted(() => ({
     canEdit: true,
     accounts: [] as ServiceAccount[],
-    keys: [] as {key: string; id: string; prefix: string}[],
+    keys: [] as {id: string; prefix: string}[],
     open: vi.fn(),
     retry: vi.fn(),
     setRole: vi.fn(),
@@ -81,7 +81,7 @@ describe("Service accounts", () => {
     beforeEach(() => {
         fixture.canEdit = true
         fixture.accounts = [ciDeploy]
-        fixture.keys = [{key: "k1", id: "k1", prefix: "sA9cL3fW"}]
+        fixture.keys = [{id: "k1", prefix: "sA9cL3fW"}]
         for (const fn of [fixture.open, fixture.retry, fixture.remove, fixture.revoke]) {
             fn.mockReset()
         }

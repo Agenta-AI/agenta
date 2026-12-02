@@ -12,7 +12,7 @@ const fixture = vi.hoisted(() => ({
     remove: vi.fn(),
     retry: vi.fn(),
     failed: false,
-    keys: [] as {key: string; id: string; prefix: string}[],
+    keys: [] as {id: string; prefix: string}[],
 }))
 
 vi.mock("../../src/features/context/useProjectPermission", () => ({
@@ -123,7 +123,7 @@ describe("ApiKeysTab", () => {
     })
 
     it("revokes a key only after the confirm, which names it in monospace", async () => {
-        const row = {key: "pK4vR8sD", id: "pK4vR8sD", prefix: "pK4vR8sD"}
+        const row = {id: "pK4vR8sD", prefix: "pK4vR8sD"}
         fixture.keys = [row]
         mount()
 

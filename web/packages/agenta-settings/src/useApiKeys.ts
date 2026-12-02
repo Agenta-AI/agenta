@@ -9,10 +9,9 @@ import {apiKeysQueryAtomFamily, apiKeysQueryKey} from "./apiKeysQuery"
 
 /**
  * One row of a key table, personal or service. `id` is what the delete route takes: the prefix
- * for a personal key, the key id for a service key. The table keys rows off `key`.
+ * for a personal key, the key id for a service key; it also keys the table rows.
  */
 export interface ApiKeyRow {
-    key: string
     id: string
     prefix: string
     created_at?: string | null

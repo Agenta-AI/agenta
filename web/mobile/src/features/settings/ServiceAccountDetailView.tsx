@@ -9,6 +9,7 @@ import settingsServiceAccountsCatalog from "@agenta/i18n/catalogs/settings.servi
 import {useServiceAccountKeys, useServiceAccounts, type ApiKeyRow} from "@agenta/settings"
 import {ApiKeysPage, ServiceAccountDetail} from "@agenta/settings-ui"
 import {LoadError} from "@agenta/ui/components/presentational"
+import {Button} from "@agenta/ui/ui"
 
 import {useProjectPermission} from "../context/useProjectPermission"
 
@@ -77,19 +78,31 @@ export const ServiceAccountDetailView = ({
         }
     }, [account, failed, open, retry, settled, updatedAt])
 
-    if (accounts.failed) {
-        return (
+    // Only a failed list with no account to show replaces the page; with the account cached (a
+    // refresh after a key create, say) the page and its dialogs stay, with the error above.
+    if (!account) {
+        return accounts.failed ? (
             <LoadError
                 title={t("settings.serviceAccounts.loadError")}
                 description=""
                 onRetry={accounts.retry}
             />
-        )
+        ) : null
     }
-    if (!account) return null
 
     return (
         <>
+            {accounts.failed ? (
+                <p
+                    role="alert"
+                    className="m-0 mb-2 flex items-center gap-2 text-meta text-destructive"
+                >
+                    {t("settings.serviceAccounts.loadError")}
+                    <Button variant="outline" size="sm" onClick={accounts.retry}>
+                        {t("common.tryAgain")}
+                    </Button>
+                </p>
+            ) : null}
             {error ? (
                 <p role="alert" className="text-destructive m-0 mb-2 text-meta">
                     {error}
