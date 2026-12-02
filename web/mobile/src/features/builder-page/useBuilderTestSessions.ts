@@ -71,12 +71,15 @@ export const useBuilderTestSessions = ({
     const current = held?.chatId === chatId ? held : null
     const callCount = current?.facts.calls.length ?? 0
     const updates = JSON.stringify(current?.facts.updates ?? {})
-    const waiting = current?.facts.calls.some((call) => call.pending) ?? false
+    const pendingCount = current?.facts.calls.filter((call) => call.pending).length ?? 0
+    const waiting = pendingCount > 0
 
     const query = useQuery({
         // A new call or a new child update reads the list again at once, so the card never
         // shows an ended session as running from an older read.
-        queryKey: ["builder-test-sessions", projectId, chatId, callCount, updates],
+        // A waiting call that settles reads the list again too: its session may have come
+        // after the last read, and the poll stops once no call waits.
+        queryKey: ["builder-test-sessions", projectId, chatId, callCount, pendingCount, updates],
         queryFn: async ({signal}) => {
             const page = await querySessionsFlatPage({
                 projectId,

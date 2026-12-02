@@ -270,6 +270,33 @@ describe("useBuilderTestSessions", () => {
         expect(result.current.claimNew("call-5")).toBe(true)
     })
 
+    it("reads the list again when a waiting start settles, so a failed start gets its card", async () => {
+        server.sessions = []
+        const asked = server.asked.length
+        const {result} = renderHook(
+            () => useBuilderTestSessions({projectId: "p1", chatId: "chat-6"}),
+            {wrapper},
+        )
+        act(() => result.current.onMessagesChanged([assistant("m0", [])]))
+        const pending = {...startCall("call-6", "input-available"), output: undefined}
+        act(() =>
+            result.current.onMessagesChanged([assistant("m0", []), assistant("m1", [pending])]),
+        )
+        // The read while the call waits finds no session yet.
+        await waitFor(() => expect(server.asked.length).toBeGreaterThan(asked))
+        const before = server.asked.length
+        // The start wrote its row, then answered an error before the next poll.
+        server.sessions = [session("s-6", "call-6")]
+        act(() =>
+            result.current.onMessagesChanged([
+                assistant("m0", []),
+                assistant("m1", [{...pending, state: "output-error"}]),
+            ]),
+        )
+        await waitFor(() => expect(result.current.byCallId.get("call-6")?.status).toBe("failed"))
+        expect(server.asked.length).toBeGreaterThan(before)
+    })
+
     it("names the agent from the session's own references when the list does not hold it", async () => {
         server.sessions = [
             {
