@@ -34,7 +34,6 @@
     "explain": "Expliquer son fonctionnement",
     "explainLine": "Je résume ses instructions, ses outils et ses automatisations",
     "explainRequest": "Explique ce que fait {{agent}}, quels outils et automatisations il utilise, et où il peut se tromper.",
-    "swapOrOpen": "Échanger ou ouvrir dans un nouvel onglet",
     "swapWithChat": "Échanger avec le chat",
     "openBuilderInNewTab": "Ouvrir le Builder dans un nouvel onglet"
 }

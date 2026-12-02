@@ -34,7 +34,6 @@
     "explain": "仕組みを説明する",
     "explainLine": "指示、ツール、自動化を要約します",
     "explainRequest": "{{agent}} が何をするか、どのツールと自動化を使うか、どこで間違える可能性があるかを説明して。",
-    "swapOrOpen": "入れ替えるか新しいタブで開く",
     "swapWithChat": "チャットと入れ替える",
     "openBuilderInNewTab": "ビルダーを新しいタブで開く"
 }

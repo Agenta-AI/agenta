@@ -2,8 +2,8 @@
 /**
  * "Swap with the chat" and "Open in a new tab" (design D10): the swap opens the Builder panel on
  * the same chat before it navigates to a new empty session of the agent; the new tab's link names
- * the chat. The carets show their items, only on an agent tab in the pane and on every Builder
- * panel, on a hover of the icon and the caret or a click on the caret.
+ * the chat. The Expand icons show the menu, only on an agent tab in the pane and on every Builder
+ * panel, on a hover or a keyboard focus of the icon.
  */
 import {sessionFilesPaneOpenAtomFamily} from "@agenta/entity-ui/drive"
 import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
@@ -43,12 +43,17 @@ vi.mock("next/link", () => ({
     ),
 }))
 
-/** Radix opens its menu on a primary pointer down; jsdom has no PointerEvent. */
-const openCaret = (caret: HTMLElement) =>
+/** A mouse pointer event; jsdom has no PointerEvent, so React reads `pointerType` off a MouseEvent. */
+const mouse = (el: HTMLElement, type: string, init: MouseEventInit = {}) =>
     act(() => {
-        caret.dispatchEvent(
-            new MouseEvent("pointerdown", {bubbles: true, cancelable: true, button: 0}),
-        )
+        const event = new MouseEvent(type, {bubbles: true, cancelable: true, ...init})
+        Object.defineProperty(event, "pointerType", {value: "mouse"})
+        el.dispatchEvent(event)
+    })
+// React builds enter and leave from `pointerover` and `pointerout`.
+const hover = (el: HTMLElement, type: "pointerEnter" | "pointerLeave") =>
+    mouse(el, type === "pointerEnter" ? "pointerover" : "pointerout", {
+        relatedTarget: type === "pointerEnter" ? null : document.body,
     })
 
 // Radix measures its menu content.
@@ -125,7 +130,7 @@ describe("swapToAgent", () => {
     })
 })
 
-describe("pane caret", () => {
+describe("pane icon menu", () => {
     it("shows only on an agent tab", () => {
         expect(showsPaneSplitMenu({kind: "agent", id: "a", name: ""})).toBe(true)
         expect(showsPaneSplitMenu({kind: "settings", id: "builder", name: ""})).toBe(false)
@@ -134,20 +139,15 @@ describe("pane caret", () => {
         expect(showsPaneSplitMenu(null)).toBe(false)
     })
 
-    it("lists the swap and the agent's new tab", async () => {
+    it("lists the swap and the agent's new tab, with no caret", async () => {
         const onSwap = vi.fn()
-        const onOpenInNewTab = vi.fn()
         render(
-            <PaneSplitMenu
-                agentName="Email Summary"
-                onSwap={onSwap}
-                onOpenInNewTab={onOpenInNewTab}
-            >
+            <PaneSplitMenu agentName="Email Summary" onSwap={onSwap} onOpenInNewTab={vi.fn()}>
                 <button type="button">Expand</button>
             </PaneSplitMenu>,
         )
-        const caret = screen.getByRole("button", {name: "Swap or open in a new tab"})
-        openCaret(caret)
+        expect(screen.getAllByRole("button")).toHaveLength(1)
+        hover(screen.getByRole("button", {name: "Expand"}), "pointerEnter")
         const items = await screen.findAllByRole("menuitem")
         expect(items.map((item) => item.textContent)).toEqual([
             "Swap with the chat",
@@ -158,22 +158,8 @@ describe("pane caret", () => {
     })
 })
 
-describe("caret menu on hover", () => {
-    /** A mouse pointer event; jsdom has no PointerEvent, so React reads `pointerType` off a MouseEvent. */
-    const mouse = (el: HTMLElement, type: string, init: MouseEventInit = {}) =>
-        act(() => {
-            const event = new MouseEvent(type, {bubbles: true, cancelable: true, ...init})
-            Object.defineProperty(event, "pointerType", {value: "mouse"})
-            el.dispatchEvent(event)
-        })
-    // React builds enter and leave from `pointerover` and `pointerout`.
-    const hover = (el: HTMLElement, type: "pointerEnter" | "pointerLeave") =>
-        mouse(el, type === "pointerEnter" ? "pointerover" : "pointerout", {
-            relatedTarget: type === "pointerEnter" ? null : document.body,
-        })
-
-    it("opens while the mouse rests on the icon, keeps the icon's click, closes after a leave", async () => {
-        const onExpand = vi.fn()
+describe("icon menu", () => {
+    const pane = (onExpand = vi.fn()) =>
         render(
             <PaneSplitMenu agentName="Email Summary" onSwap={vi.fn()} onOpenInNewTab={vi.fn()}>
                 <button type="button" onClick={onExpand}>
@@ -181,13 +167,13 @@ describe("caret menu on hover", () => {
                 </button>
             </PaneSplitMenu>,
         )
+
+    it("opens while the mouse rests on the icon, keeps the icon's click, closes after a leave", async () => {
+        const onExpand = vi.fn()
+        pane(onExpand)
         const icon = screen.getByRole("button", {name: "Expand"})
         hover(icon, "pointerEnter")
         expect(await screen.findAllByRole("menuitem")).toHaveLength(2)
-        const caret = screen.getByRole("button", {name: "Swap or open in a new tab"})
-        // The click on the caret that follows the hover keeps the menu open.
-        mouse(caret, "pointerdown", {button: 0})
-        expect(screen.getAllByRole("menuitem")).toHaveLength(2)
         hover(icon, "pointerLeave")
         await waitFor(() => expect(screen.queryAllByRole("menuitem")).toHaveLength(0))
         fireEvent.click(icon)
@@ -195,11 +181,7 @@ describe("caret menu on hover", () => {
     })
 
     it("stays open while the mouse moves from the icon into the menu", async () => {
-        render(
-            <PaneSplitMenu agentName="Email Summary" onSwap={vi.fn()} onOpenInNewTab={vi.fn()}>
-                <button type="button">Expand</button>
-            </PaneSplitMenu>,
-        )
+        pane()
         const icon = screen.getByRole("button", {name: "Expand"})
         hover(icon, "pointerEnter")
         const [first] = await screen.findAllByRole("menuitem")
@@ -208,9 +190,28 @@ describe("caret menu on hover", () => {
         await new Promise((resolve) => setTimeout(resolve, 300))
         expect(screen.getAllByRole("menuitem")).toHaveLength(2)
     })
+
+    it("opens on keyboard focus of the icon, and the down arrow moves into it", async () => {
+        const matches = Element.prototype.matches
+        const spy = vi.spyOn(Element.prototype, "matches").mockImplementation(function (
+            this: Element,
+            selector: string,
+        ) {
+            return selector === ":focus-visible" ? true : matches.call(this, selector)
+        })
+        pane()
+        const icon = screen.getByRole("button", {name: "Expand"})
+        act(() => icon.focus())
+        const items = await screen.findAllByRole("menuitem")
+        // The menu leaves the focus on the icon until the arrow key.
+        expect(document.activeElement).toBe(icon)
+        fireEvent.keyDown(icon, {key: "ArrowDown"})
+        expect(document.activeElement).toBe(items[0])
+        spy.mockRestore()
+    })
 })
 
-describe("Builder panel caret", () => {
+describe("Builder panel icon menu", () => {
     const header = (openInBuilderHref: string | null) =>
         render(
             <BuilderHeader
@@ -230,7 +231,7 @@ describe("Builder panel caret", () => {
     const href = "/w/w1/p/p1/builder/chat-1?tab=agent%3Aagent-1"
     const menuOf = async () => {
         header(href)
-        openCaret(screen.getByRole("button", {name: "Swap or open in a new tab"}))
+        hover(screen.getByRole("button", {name: "Expand to full page"}), "pointerEnter")
         return screen.findAllByRole("menuitem")
     }
 
@@ -253,8 +254,10 @@ describe("Builder panel caret", () => {
         open.mockRestore()
     })
 
-    it("has no caret while the panel picks its chat", () => {
+    it("has no menu while the panel picks its chat", async () => {
         header(null)
-        expect(screen.queryByRole("button", {name: "Swap or open in a new tab"})).toBeNull()
+        hover(screen.getByRole("button", {name: "Expand to full page"}), "pointerEnter")
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        expect(screen.queryAllByRole("menuitem")).toHaveLength(0)
     })
 })

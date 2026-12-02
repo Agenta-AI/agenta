@@ -28,7 +28,7 @@ import Router from "next/router"
 
 import {cn} from "@/lib/utils"
 
-import {SplitCaretMenu} from "./SplitCaretMenu"
+import {HoverMenuIcon} from "./HoverMenuIcon"
 import {openInNewTab} from "./swapToAgent"
 import type {BuilderChatRow} from "./useBuilderChatList"
 import {useChatAgeLabel} from "./useChatAgeLabel"
@@ -202,11 +202,10 @@ export const BuilderHeader = ({
                 <div className="flex min-w-0 flex-1">{titleMenu}</div>
             )}
             {iconButton(t("builder.panel.newChat"), <Plus aria-hidden />, onNewChat)}
-            {/* The icon, with the caret beside it on every Builder panel (design D10): the builder
-                page in place or in a new tab, on this chat. */}
+            {/* The icon's menu on every Builder panel (design D10): the builder page in place or in
+                a new tab, on this chat. */}
             {openInBuilderHref ? (
-                <SplitCaretMenu
-                    label={t("builder.panel.swapOrOpen")}
+                <HoverMenuIcon
                     testId="builder-panel-split-menu"
                     items={[
                         {
@@ -224,7 +223,7 @@ export const BuilderHeader = ({
                     ]}
                 >
                     {expandIcon}
-                </SplitCaretMenu>
+                </HoverMenuIcon>
             ) : (
                 expandIcon
             )}

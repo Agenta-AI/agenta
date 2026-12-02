@@ -45,7 +45,6 @@ import {
 import {BuilderPageChat} from "./BuilderPageChat"
 import {BuilderPaneContext} from "./builderPaneContext"
 import {BuilderPaneHome} from "./BuilderPaneHome"
-import {BuilderSidebarExpand} from "./BuilderSidebarExpand"
 import {createBuilderSidebarScope} from "./builderSidebarScope"
 import {BUILDER_TAB_ID, BUILDER_TAB_PANEL_ID} from "./BuilderTabButton"
 import {BuilderTabContent} from "./BuilderTabContent"
@@ -404,7 +403,6 @@ export const BuilderPage = ({
         <section aria-label={title} className="flex h-full min-h-0 min-w-0 flex-col">
             <header className="flex h-12 shrink-0 items-center gap-2 px-3 md:pl-4">
                 <NavDrawer workspaceId={workspaceId} projectId={projectId} scope={sidebarScope} />
-                <BuilderSidebarExpand />
                 {routeChatId && routeChatId === sessionId ? (
                     <BuilderChatTitle
                         title={title}
