@@ -49,6 +49,7 @@ from agenta.sdk.agents import (
 )
 from agenta.sdk.agents.platform_instructions import compose_platform_instructions
 from agenta.sdk.agents.connections import EnvironmentCredentialBinding, ModelRef
+from agenta.sdk.agents.connections.endpoints import build_gateway_resolved_connection
 from agenta.sdk.agents.dtos import ResolvedSandboxCredential
 from agenta.sdk.agents.platform.gateway import _derived_tool_specs
 from agenta.sdk.agents.platform import connections
@@ -1385,6 +1386,12 @@ def _pi_wire_model(resolved: ResolvedConnection) -> str:
     )["model"]
 
 
+_GATEWAY_ROUTE = {
+    "gateway_base_url": "https://api.x/api",
+    "gateway_credentials_value": "Secret gateway-token",
+}
+
+
 def _custom_provider_record(model: str) -> dict:
     return {
         "kind": "custom_provider",
@@ -1412,14 +1419,6 @@ def _custom_provider_record(model: str) -> dict:
 def test_pi_wire_model_keeps_a_custom_model_id_that_starts_with_the_provider(
     upstream_model, wire_model, gateway
 ):
-    routes = (
-        {
-            "gateway_base_url": "https://api.x/api",
-            "gateway_credentials_value": "Secret gateway-token",
-        }
-        if gateway
-        else {}
-    )
     resolved = connections._resolve_from_secrets(
         secrets=[_custom_provider_record(upstream_model)],
         model=ModelRef(
@@ -1428,29 +1427,98 @@ def test_pi_wire_model_keeps_a_custom_model_id_that_starts_with_the_provider(
             connection={"mode": "agenta", "slug": "groqc"},
         ),
         harness="pi_core",
-        **routes,
+        **(_GATEWAY_ROUTE if gateway else {}),
     )
     assert resolved.deployment == "custom"
     assert resolved.model == upstream_model
     assert _pi_wire_model(resolved) == wire_model
 
 
-def test_pi_wire_model_keeps_a_provider_model_id_that_starts_with_the_provider():
-    # OpenRouter's own router is `openrouter/auto`; Pi also has a model named `auto`.
-    resolved = ResolvedConnection(
-        provider="openrouter",
-        model="openrouter/auto",
-        deployment="direct",
-        credential_mode="env",
-        credentials=[
+@pytest.mark.parametrize(
+    ("provider", "model", "wire_model"),
+    [
+        # The `/m` picker saves a Pi catalog id, which carries its provider.
+        ("anthropic", "anthropic/claude-haiku-4-5", "anthropic/claude-haiku-4-5"),
+        ("openai", "openai/gpt-6.2-astra", "openai/gpt-6.2-astra"),
+        ("gemini", "gemini/gemini-4-neon", "gemini/gemini-4-neon"),
+        (
+            "openrouter",
+            "openrouter/anthropic/claude-haiku-4.5",
+            "openrouter/anthropic/claude-haiku-4.5",
+        ),
+        ("openai", "gpt-6.2-astra", "openai/gpt-6.2-astra"),
+    ],
+)
+@pytest.mark.parametrize("gateway", [False, True])
+def test_pi_wire_model_keeps_a_saved_provider_key_model_as_before(
+    provider, model, wire_model, gateway
+):
+    resolved = connections._resolve_from_secrets(
+        secrets=[
             {
-                "binding": {"kind": "environment", "name": "OPENROUTER_API_KEY"},
-                "value": "sk-or",
-                "usage": "local_use",
+                "kind": "provider_key",
+                "slug": f"{provider}-key",
+                "header": {"name": provider},
+                "data": {"kind": provider, "provider": {"key": "sk-provider"}},
             }
         ],
+        model=ModelRef(
+            provider=provider,
+            model=model,
+            connection={"mode": "agenta", "slug": f"{provider}-key"},
+        ),
+        harness="pi_core",
+        **(_GATEWAY_ROUTE if gateway else {}),
     )
-    assert _pi_wire_model(resolved) == "openrouter/openrouter/auto"
+    assert resolved.deployment == "direct"
+    assert _pi_wire_model(resolved) == wire_model
+
+
+@pytest.mark.parametrize(
+    ("provider", "model", "deployment", "namespace", "name", "wire_model"),
+    [
+        (
+            "openai",
+            "google/gemini-3.8-flash",
+            "custom",
+            "builtin",
+            "agenta",
+            "openai/google/gemini-3.8-flash",
+        ),
+        ("openai", "gpt-5.5", "mock", "builtin", "mock", "openai/gpt-5.5"),
+        (
+            "anthropic",
+            "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+            "bedrock",
+            "custom",
+            "bedrock-us",
+            "anthropic/us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        ),
+    ],
+)
+def test_pi_wire_model_keeps_a_gateway_answer_as_before(
+    provider, model, deployment, namespace, name, wire_model
+):
+    resolved = build_gateway_resolved_connection(
+        provider=provider,
+        model=model,
+        deployment=deployment,
+        namespace=namespace,
+        name=name,
+        **_GATEWAY_ROUTE,
+    )
+    assert _pi_wire_model(resolved) == wire_model
+
+
+def test_pi_wire_model_keeps_a_subscription_model_as_before():
+    resolved = ResolvedConnection(
+        provider="openai-codex",
+        model="gpt-5.5",
+        deployment="direct",
+        credential_mode="runtime_provided",
+        credentials=[],
+    )
+    assert _pi_wire_model(resolved) == "openai-codex/gpt-5.5"
 
 
 def test_request_to_wire_carries_the_hosted_subscription_block():
