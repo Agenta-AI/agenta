@@ -81,6 +81,38 @@ export const selectedRowFor = (step: ElicitationStep | null, value: unknown): nu
     return typeof value === "string" && value.trim() !== "" ? rows.length - 1 : -1
 }
 
+const listedValues = (step: ElicitationStep): Set<string> =>
+    new Set((step.options ?? []).map((option) => option.value))
+
+/**
+ * The text typed into the "Other" field. A single choice holds it as the value itself, while the
+ * Other row is the active one; a multiple choice holds it as the one entry no option lists.
+ */
+export const otherTextFor = (
+    step: ElicitationStep,
+    value: unknown,
+    otherActive: boolean,
+): string => {
+    if (!isMultiSelect(step)) return otherActive ? String(value ?? "") : ""
+    const listed = listedValues(step)
+    const picked = Array.isArray(value) ? (value as string[]) : []
+    return picked.find((item) => !listed.has(item)) ?? ""
+}
+
+/**
+ * The answer after `text` is typed into the "Other" field. A multiple choice's Other is one MORE
+ * answer, never a replacement for the toggled ones: writing the scalar straight through dropped
+ * every picked option and put a string on a wire the schema declared as an array.
+ */
+export const withOtherText = (step: ElicitationStep, value: unknown, text: string): unknown => {
+    if (!isMultiSelect(step)) return text
+    const listed = listedValues(step)
+    const kept = (Array.isArray(value) ? (value as string[]) : []).filter((item) =>
+        listed.has(item),
+    )
+    return text.trim() ? [...kept, text] : kept
+}
+
 /** Marks the card's root, so a control can tell focus inside the card from focus elsewhere. */
 export const CARD_ATTR = "data-elicitation-card"
 
@@ -223,23 +255,10 @@ export const ElicitationControl = ({
     }, [step.name, step.kind, rows.length, autoFocus])
 
     if (rows.length) {
-        // A multi-select's Other row is one MORE answer, never a replacement for the toggled ones:
-        // writing the scalar straight through dropped every picked option and put a string on a
-        // wire the schema declared as an array.
-        const listed = new Set((step.options ?? []).map((option) => option.value))
-        const picked = Array.isArray(value) ? (value as string[]) : []
         const otherActive =
             !multi && selected === rows.length - 1 && rows[rows.length - 1].value === null
-        const otherText = multi
-            ? (picked.find((item) => !listed.has(item)) ?? "")
-            : otherActive
-              ? String(value ?? "")
-              : ""
-        const nextOtherValue = (text: string): unknown => {
-            if (!multi) return text
-            const kept = picked.filter((item) => listed.has(item))
-            return text.trim() ? [...kept, text] : kept
-        }
+        const otherText = otherTextFor(step, value, otherActive)
+        const nextOtherValue = (text: string): unknown => withOtherText(step, value, text)
 
         return (
             <div

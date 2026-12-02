@@ -17,7 +17,14 @@ import chatElicitationCatalog from "@agenta/i18n/catalogs/chat.elicitation"
 import type {ElicitationStep} from "@agenta/shared/utils"
 import {Check} from "@phosphor-icons/react"
 
-import {isMultiSelect, optionRowsFor, selectedRowFor, selectedRowsFor} from "./ElicitationControl"
+import {
+    isMultiSelect,
+    optionRowsFor,
+    otherTextFor,
+    selectedRowFor,
+    selectedRowsFor,
+    withOtherText,
+} from "./ElicitationControl"
 
 const CHIP =
     "inline-flex min-h-control box-border cursor-pointer items-center gap-1.5 rounded-md border-0 px-3 py-1.5 text-left text-label text-foreground transition-[background-color,color,opacity] outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px] disabled:cursor-default disabled:opacity-50"
@@ -57,20 +64,12 @@ export const ElicitationChoiceChips = ({
     const otherRef = useRef<HTMLInputElement>(null)
 
     const otherIndex = rows.length && rows[rows.length - 1].value === null ? rows.length - 1 : -1
-    const listed = useMemo(
-        () => new Set((step.options ?? []).map((option) => option.value)),
-        [step],
-    )
     const picked = Array.isArray(value) ? (value as string[]) : []
 
     // A single choice holds the typed text itself; a multiple choice holds it as one more entry.
     const selected = selectedRowFor(step, value)
     const checked = selectedRowsFor(step, value)
-    const typedOther = multi
-        ? (picked.find((item) => !listed.has(item)) ?? "")
-        : selected === otherIndex && otherIndex >= 0
-          ? String(value ?? "")
-          : ""
+    const typedOther = otherTextFor(step, value, otherIndex >= 0 && selected === otherIndex)
     // Picking "Other…" opens the field before anything is typed, so it cannot hang on the value.
     const [otherOpen, setOtherOpen] = useState(typedOther !== "")
     const showOther = otherIndex >= 0 && (otherOpen || typedOther !== "")
@@ -105,14 +104,16 @@ export const ElicitationChoiceChips = ({
             if (multi) {
                 if (showOther) {
                     setOtherOpen(false)
-                    onChange(picked.filter((item) => listed.has(item)))
+                    onChange(withOtherText(step, value, ""))
                 } else {
                     setOtherOpen(true)
                     focusOther()
                 }
                 return
             }
-            if (!otherOpen) onChange("")
+            // Only a switch from a listed option clears the value. A typed answer, or one restored
+            // from a draft, stays.
+            if (!showOther) onChange("")
             setOtherOpen(true)
             focusOther()
             return
@@ -140,16 +141,13 @@ export const ElicitationChoiceChips = ({
         if (!delta || event.metaKey || event.ctrlKey || event.altKey) return
         event.preventDefault()
         const next = (index + delta + rows.length) % rows.length
-        chipRefs.current[next]?.focus({preventScroll: true})
+        const chip = chipRefs.current[next]
+        chip?.focus({preventScroll: true})
+        // The question list scrolls. "nearest" only: anything else scrolls the transcript behind it.
+        chip?.scrollIntoView?.({block: "nearest"})
         // Radio behavior: on a single choice the arrows pick. The "Other…" chip only takes focus,
         // so arrowing past it does not open a field.
         if (!multi && next !== otherIndex) press(next)
-    }
-
-    const nextOtherValue = (text: string): unknown => {
-        if (!multi) return text
-        const kept = picked.filter((item) => listed.has(item))
-        return text.trim() ? [...kept, text] : kept
     }
 
     return (
@@ -208,7 +206,7 @@ export const ElicitationChoiceChips = ({
                     placeholder={t("chat.elicitation.otherTypeValue")}
                     value={otherText}
                     disabled={disabled}
-                    onChange={(event) => onChange(nextOtherValue(event.target.value))}
+                    onChange={(event) => onChange(withOtherText(step, value, event.target.value))}
                     className={INPUT}
                 />
             ) : null}

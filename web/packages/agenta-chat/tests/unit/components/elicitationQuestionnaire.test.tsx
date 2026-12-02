@@ -7,7 +7,10 @@
 import {cleanup, fireEvent, render, screen, within} from "@testing-library/react"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
+import {buildElicitationSteps} from "@agenta/shared/utils"
+
 import {ElicitationDock} from "../../../src/components/ElicitationDock"
+import {ElicitationChoiceChips} from "../../../src/components/elicitation/ElicitationChoiceChips"
 import type {ElicitationDockState} from "../../../src/hooks/useElicitationDock"
 import {ELICITATION_LAYOUT_KEY} from "../../../src/hooks/useElicitationLayout"
 import type {ClientToolMeta} from "../../../src/skin"
@@ -268,7 +271,7 @@ describe("the layout switch", () => {
     })
 })
 
-describe("review fixes", () => {
+describe("edge cases", () => {
     it("keeps typing in Other when the text passes through a listed option", () => {
         const {onOutput, container} = setup()
         const source = within(
@@ -300,6 +303,24 @@ describe("review fixes", () => {
         expect(group.getAttribute("aria-invalid")).toBe("true")
         const message = document.getElementById(group.getAttribute("aria-errormessage") ?? "")
         expect(message?.textContent).toBe("Pick one to continue")
+    })
+
+    it("keeps a typed Other answer that arrives after mount when Other is pressed", () => {
+        // A draft restores its answers in an effect, after the chip row has mounted.
+        const step = buildElicitationSteps(PROPOSAL as never).steps.find(
+            (candidate) => candidate.name === "source",
+        )!
+        const onChange = vi.fn()
+        const props = {step, labelledBy: "label", onChange}
+        const {rerender} = render(<ElicitationChoiceChips {...props} value={undefined} />)
+        rerender(<ElicitationChoiceChips {...props} value="weekly digest" />)
+
+        fireEvent.click(screen.getByRole("radio", {name: "Other…"}))
+
+        expect(onChange).not.toHaveBeenCalled()
+        expect((screen.getByLabelText("Other — type a value") as HTMLInputElement).value).toBe(
+            "weekly digest",
+        )
     })
 
     it("lets Enter on the layout switch switch, not answer the question", () => {

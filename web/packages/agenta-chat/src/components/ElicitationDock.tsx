@@ -295,6 +295,9 @@ const LiveCard = ({
     const firstFailing = steps.findIndex((candidate) =>
         Object.hasOwn(stepper.errors, candidate.name),
     )
+    // The stepper's own error belongs to its current question, which the one-screen layout does
+    // not show, so it stays out of that footer.
+    const stepperError = allAtOnce ? null : stepper.error
 
     /** The one-screen Accept: send everything, or bring the first problem into view. */
     const acceptAll = useCallback(() => {
@@ -725,7 +728,7 @@ const LiveCard = ({
                 <span
                     aria-live="polite"
                     className={`mr-auto truncate text-meta ${
-                        submissionError || stepper.error || (allAtOnce && firstFailing >= 0)
+                        submissionError || stepperError || (allAtOnce && firstFailing >= 0)
                             ? "text-destructive"
                             : "text-muted-foreground"
                     }`}
@@ -734,7 +737,7 @@ const LiveCard = ({
                         (allAtOnce && firstFailing >= 0
                             ? t("chat.elicitation.answerToSend", {position: firstFailing + 1})
                             : null) ??
-                        stepper.error ??
+                        stepperError ??
                         stepper.hold ??
                         ""}
                 </span>
