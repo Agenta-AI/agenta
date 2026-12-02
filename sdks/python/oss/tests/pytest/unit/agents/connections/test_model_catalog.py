@@ -130,12 +130,6 @@ def test_gemini_3_7_flash_is_published_with_its_display_name():
     assert entry["pricing"]["output_per_mtok"] == 3.75
 
 
-def test_gemini_3_7_flash_is_the_first_default_model():
-    assert PROVIDER_DEFAULT_MODELS["gemini"][0] == "gemini/gemini-3.7-flash"
-    defaults = harness_catalog_document()["pi_core"]["capabilities"]["default_models"]
-    assert defaults["gemini"][0] == "gemini/gemini-3.7-flash"
-
-
 def test_gemini_3_6_flash_is_published_with_its_display_name():
     # The generated catalog keeps the provider's display name rather than exposing only the id.
     entries = model_catalog_entries("pi_core")
@@ -149,12 +143,16 @@ def test_gemini_3_6_flash_is_published_with_its_display_name():
     assert entry["context_window"] == 1048576
 
 
-def test_gemini_3_6_flash_is_offered_as_a_default_model():
+def test_pi_publishes_every_curated_default_in_order():
     # A curated default is dropped when the harness cannot select it, so the catalog entry and the
-    # PROVIDER_DEFAULT_MODELS line only work together.
-    assert "gemini/gemini-3.6-flash" in PROVIDER_DEFAULT_MODELS["gemini"]
+    # PROVIDER_DEFAULT_MODELS line only work together. Pi spells openai bare.
     defaults = harness_catalog_document()["pi_core"]["capabilities"]["default_models"]
-    assert "gemini/gemini-3.6-flash" in defaults["gemini"]
+    for provider, curated in PROVIDER_DEFAULT_MODELS.items():
+        expected = [
+            model_id.split("/", 1)[1] if provider == "openai" else model_id
+            for model_id in curated
+        ]
+        assert defaults[provider] == expected, provider
 
 
 def test_the_pi_catalog_has_no_hand_written_entries():
@@ -383,33 +381,21 @@ def test_default_models_are_published_per_harness_in_its_own_spelling():
     # Pi spells the openai family bare and every other family provider-prefixed; the defaults
     # follow the accepted set rather than the curated list's canonical spelling.
     assert pi_defaults["openai"] == [
-        "gpt-6.2-astra",
-        "gpt-6.2-sol",
-        "gpt-6.1-terra",
-        "gpt-6-luna",
-        "gpt-6-astra",
-        "gpt-6.1-sol",
-        "gpt-6-sol",
-        "gpt-5.6-luna",
-        "gpt-5.6-terra",
-        "gpt-5.6-sol",
+        model_id.split("/", 1)[1] for model_id in PROVIDER_DEFAULT_MODELS["openai"]
     ]
-    assert pi_defaults["anthropic"] == [
-        "anthropic/claude-opus-5-5",
-        "anthropic/claude-opus-5",
-        "anthropic/claude-fable-5-2",
-        "anthropic/claude-sonnet-5-5",
-        "anthropic/claude-sonnet-5",
-        "anthropic/claude-haiku-5-5",
-        "anthropic/claude-haiku-4-5",
-    ]
+    assert pi_defaults["anthropic"] == PROVIDER_DEFAULT_MODELS["anthropic"]
     assert pi_defaults["openrouter"] == PROVIDER_DEFAULT_MODELS["openrouter"]
-    assert len(pi_defaults["openrouter"]) == 10
 
-    # Claude selects by tier alias: the versioned opus, fable, sonnet and haiku ids arrive under
-    # the alias Claude Code lists for that tier.
+    # Claude selects by tier alias: each versioned Anthropic default arrives under the alias
+    # Claude Code lists for its tier, once, in the order of the curated list.
+    tiers = [
+        alias
+        for model_id in PROVIDER_DEFAULT_MODELS["anthropic"]
+        for prefix, alias in MODEL_ID_ALIASES.items()
+        if model_id.startswith(prefix)
+    ]
     assert catalog["claude"]["capabilities"]["default_models"] == {
-        "anthropic": ["opus", "fable", "sonnet", "haiku"]
+        "anthropic": list(dict.fromkeys(tiers))
     }
     # Codex reaches openai only, names its models bare, and offers only the curated ids it runs.
     assert catalog["codex"]["capabilities"]["default_models"] == {
@@ -470,13 +456,7 @@ def test_opus_5_5_is_a_prompt_model_and_a_default():
     from agenta.sdk.utils.assets import supported_llm_models
 
     assert supported_llm_models["anthropic"][0] == "anthropic/claude-opus-5-5"
-    assert PROVIDER_DEFAULT_MODELS["anthropic"][:2] == [
-        "anthropic/claude-opus-5-5",
-        "anthropic/claude-opus-5",
-    ]
     assert "anthropic/claude-fable-5-1" in supported_llm_models["anthropic"]
-    assert "anthropic/claude-opus-5-5" in PROVIDER_DEFAULT_MODELS["anthropic"]
-    assert "anthropic/claude-fable-5-2" in PROVIDER_DEFAULT_MODELS["anthropic"]
 
 
 @pytest.mark.parametrize(
@@ -557,7 +537,8 @@ def test_sonnet_5_5_is_a_prompt_model_a_default_and_a_pi_generated_model():
     from agenta.sdk.utils.assets import supported_llm_models
 
     assert "anthropic/claude-sonnet-5-5" in supported_llm_models["anthropic"]
-    assert "anthropic/claude-sonnet-5-5" in PROVIDER_DEFAULT_MODELS["anthropic"]
+    # pi-ai 0.99.1 carries Sonnet 5.5, so its facts come from the generated catalog and the
+    # curated addition retired.
     entry = next(
         e for e in pi_model_catalog().models if e.id == "anthropic/claude-sonnet-5-5"
     )
@@ -612,3 +593,17 @@ def test_kimi_k3_1_pro_is_published_with_a_clean_label():
     assert entry["context_window"] == 1048576
     assert entry["modalities"] == ["text", "image"]
     assert entry["pricing"]["currency"] == "USD"
+
+
+def test_curated_defaults_follow_the_daily_job_rules():
+    # The daily job (`.agents/skills/sync-model-catalog/daily.md`) sets these lists by rule; the
+    # tests check the rules, not the ids, so a rule-driven change needs no test edit.
+    entries = {entry.id: entry for entry in pi_model_catalog().models}
+    for provider, models in PROVIDER_DEFAULT_MODELS.items():
+        assert models, provider
+        assert len(models) == len(set(models)), provider
+        for model_id in models:
+            assert model_id in entries, (provider, model_id)
+            assert getattr(entries[model_id], "retired", None) is None, model_id
+            assert not model_id.endswith(":free"), model_id
+    assert len(PROVIDER_DEFAULT_MODELS["openrouter"]) <= 10
