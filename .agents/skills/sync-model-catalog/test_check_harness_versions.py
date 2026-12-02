@@ -10,6 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_harness_versions as harness  # noqa: E402
 
+CATALOG = {"openai-codex/gpt-6.2-sol", "openai-codex/gpt-6-luna"}
+
 PINNED = {
     "pi_coding_agent": "1.5.2",
     "pi_acp": "0.0.29",
@@ -50,7 +52,7 @@ def test_no_newer_release_means_no_probe(monkeypatch, tmp_path):
     monkeypatch.setattr(harness, "codex_list_models", fail)
     monkeypatch.setattr(harness, "claude_sdk_version", fail)
 
-    result = harness.check(PINNED, PINNED, "1.5.2", tmp_path)
+    result = harness.check(PINNED, PINNED, "1.5.2", tmp_path, CATALOG, {})
 
     assert result["updates_needed"] == []
     assert not any(package["newer"] for package in result["packages"].values())
@@ -64,7 +66,7 @@ def test_a_new_codex_model_needs_the_codex_update(monkeypatch, tmp_path):
     monkeypatch.setattr(harness, "codex_list_models", lambda v, _: builds[v])
     latest = {**PINNED, "openai_codex": "0.172.0", "codex_acp": "2.12.1"}
 
-    result = harness.check(PINNED, latest, "1.5.2", tmp_path)
+    result = harness.check(PINNED, latest, "1.5.2", tmp_path, CATALOG, {})
 
     assert result["updates_needed"] == [
         {
@@ -85,7 +87,7 @@ def test_a_newer_pi_without_new_subscription_models_needs_no_update(
     monkeypatch.setattr(harness, "pi_codex_models", lambda version: ["gpt-6-luna"])
     latest = {**PINNED, "pi_coding_agent": "1.7.0"}
 
-    result = harness.check(PINNED, latest, "1.5.2", tmp_path)
+    result = harness.check(PINNED, latest, "1.5.2", tmp_path, CATALOG, {})
 
     assert result["updates_needed"] == []
     assert result["errors"] == []
@@ -98,7 +100,7 @@ def test_a_registry_error_while_resolving_versions_is_an_error(monkeypatch, tmp_
     monkeypatch.setattr(harness, "pi_ai_version", offline)
     latest = {**PINNED, "pi_coding_agent": "1.7.0"}
 
-    result = harness.check(PINNED, latest, "1.5.2", tmp_path)
+    result = harness.check(PINNED, latest, "1.5.2", tmp_path, CATALOG, {})
 
     assert result["errors"] == [
         {"harness": "pi_core", "error": "OSError: registry unreachable"}
@@ -118,9 +120,50 @@ def test_a_failed_probe_is_an_error_and_the_others_still_run(monkeypatch, tmp_pa
     )
     latest = {**PINNED, "claude_agent_acp": "0.113.0", "openai_codex": "0.172.0"}
 
-    result = harness.check(PINNED, latest, "1.5.2", tmp_path)
+    result = harness.check(PINNED, latest, "1.5.2", tmp_path, CATALOG, {})
 
     assert result["errors"] == [
         {"harness": "claude", "error": "RuntimeError: no Claude login"}
     ]
     assert [update["harness"] for update in result["updates_needed"]] == ["codex"]
+
+
+def test_a_pi_model_the_catalog_lacks_needs_no_update(monkeypatch, tmp_path):
+    monkeypatch.setattr(harness, "pi_ai_version", lambda version: version)
+    monkeypatch.setattr(
+        harness,
+        "pi_codex_models",
+        lambda version: ["gpt-6-luna"]
+        if version == "1.5.2"
+        else ["gpt-6-luna", "gpt-7"],
+    )
+    latest = {**PINNED, "pi_coding_agent": "1.7.0"}
+
+    result = harness.check(PINNED, latest, "1.5.2", tmp_path, CATALOG, {})
+
+    assert result["updates_needed"] == []
+
+
+def test_an_update_an_open_pull_request_already_makes_is_pending(monkeypatch, tmp_path):
+    monkeypatch.setattr(harness, "pi_ai_version", lambda version: version)
+    monkeypatch.setattr(
+        harness,
+        "pi_codex_models",
+        lambda version: ["gpt-6-luna"]
+        if version == "1.5.2"
+        else ["gpt-6.2-sol", "gpt-6-luna"],
+    )
+    latest = {**PINNED, "pi_coding_agent": "1.7.0"}
+    open_pins = {"@earendil-works/pi-coding-agent": 8783}
+
+    result = harness.check(PINNED, latest, "1.5.2", tmp_path, CATALOG, open_pins)
+
+    assert result["updates_needed"] == []
+    assert result["pending"] == [
+        {
+            "harness": "pi_core",
+            "versions": {"@earendil-works/pi-coding-agent": "1.7.0"},
+            "models": ["gpt-6.2-sol"],
+            "pull_request": 8783,
+        }
+    ]
