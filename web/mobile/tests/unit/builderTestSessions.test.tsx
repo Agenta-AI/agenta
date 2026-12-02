@@ -297,6 +297,42 @@ describe("useBuilderTestSessions", () => {
         expect(server.asked.length).toBeGreaterThan(before)
     })
 
+    it("keeps reading a running session after its start ended, so the card turns completed", async () => {
+        // QA 2026-12-02 (chat a62ec59f): start_session timed out while the child ran; the
+        // wait's "completed" reached the chat while the last read still said running, and no
+        // chat event came after the session stopped. The card stayed "running" until a reload.
+        server.sessions = [session("s-7", "call-7", true)]
+        const {result} = renderHook(
+            () => useBuilderTestSessions({projectId: "p1", chatId: "chat-7"}),
+            {wrapper},
+        )
+        act(() => result.current.onMessagesChanged([assistant("m0", [])]))
+        const ended = {...startCall("call-7", "output-error"), output: undefined}
+        const wait = {
+            type: "tool-wait_for_sessions",
+            toolCallId: "w-7",
+            state: "output-available",
+            input: {session_ids: ["s-7"]},
+            output: "[Update from child session s-7 (Support)]\nstatus: completed",
+        }
+        act(() => result.current.onMessagesChanged([assistant("m0", []), assistant("m1", [ended])]))
+        await waitFor(() => expect(result.current.byCallId.get("call-7")?.status).toBe("running"))
+        const asked = server.asked.length
+        act(() =>
+            result.current.onMessagesChanged([assistant("m0", []), assistant("m1", [ended, wait])]),
+        )
+        await waitFor(() => expect(server.asked.length).toBeGreaterThan(asked))
+        await act(async () => await new Promise((resolve) => setTimeout(resolve, 50)))
+        // The read after the wait's result still says running.
+        expect(result.current.byCallId.get("call-7")?.status).toBe("running")
+        // The session stops; no chat event follows. The card must turn completed on its own.
+        server.sessions = [session("s-7", "call-7", false)]
+        await waitFor(
+            () => expect(result.current.byCallId.get("call-7")?.status).toBe("completed"),
+            {timeout: 5_000},
+        )
+    })
+
     it("names the agent from the session's own references when the list does not hold it", async () => {
         server.sessions = [
             {
