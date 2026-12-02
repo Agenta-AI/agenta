@@ -8,6 +8,7 @@
 // supplies those around this hook's state.
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
+import {isApprovalNotPendingError} from "@agenta/entities/session"
 import {createT} from "@agenta/i18n"
 import chatMessagesCatalog from "@agenta/i18n/catalogs/chat.messages"
 import type {UIMessage} from "ai"
@@ -152,9 +153,12 @@ export const useApprovalDock = ({
             setResolvingIds(null)
             forgetSettled(matching((result) => result.status === "rejected"))
             setErrorText(
-                failed.reason instanceof Error
-                    ? failed.reason.message
-                    : tNow("chat.messages.approvalFailed"),
+                // No saved row to answer: the gate was never stored, and no refresh brings it back.
+                isApprovalNotPendingError(failed.reason)
+                    ? tNow("chat.messages.approvalLost")
+                    : failed.reason instanceof Error
+                      ? failed.reason.message
+                      : tNow("chat.messages.approvalFailed"),
             )
         },
         [forgetSettled],

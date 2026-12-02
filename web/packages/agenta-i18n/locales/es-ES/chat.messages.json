@@ -2,6 +2,7 @@
     "agentNotReady": "El agente aún no está listo para recibir datos.",
     "alreadyUploading": "Este archivo ya se está subiendo. Reintenta en {{seconds}} s.",
     "approvalFailed": "Falló la aprobación. Inténtalo de nuevo.",
+    "approvalLost": "Esta aprobación se perdió. Envía un mensaje nuevo para continuar.",
     "approvalNotResumed": "La aprobación se respondió, pero la ejecución no se reanudó.",
     "backendNoAttachments": "Este backend aún no admite archivos adjuntos.",
     "cannotEditQueued": "Este mensaje en cola no se puede editar.",

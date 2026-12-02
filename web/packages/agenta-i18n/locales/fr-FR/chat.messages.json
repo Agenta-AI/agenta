@@ -2,6 +2,7 @@
     "agentNotReady": "L’agent n’est pas encore prêt à recevoir une saisie.",
     "alreadyUploading": "Ce fichier est déjà en cours de téléversement. Réessayez dans {{seconds}} s.",
     "approvalFailed": "L’approbation a échoué. Veuillez réessayer.",
+    "approvalLost": "Cette approbation a été perdue. Envoyez un nouveau message pour continuer.",
     "approvalNotResumed": "L’approbation a reçu une réponse, mais l’exécution n’a pas repris.",
     "backendNoAttachments": "Ce backend ne prend pas encore en charge les pièces jointes.",
     "cannotEditQueued": "Ce message en file d’attente ne peut pas être modifié.",

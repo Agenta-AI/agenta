@@ -65,8 +65,11 @@ function ingestRequestTimeoutMs(): number {
 const INGEST_RETRY_BUDGET_MS = 180_000;
 const INGEST_RETRY_BUDGET_MAX_MS = 600_000;
 
-/** Time one record may spend retrying; env-overridable for ops tuning (and fast tests). 0 means one attempt. */
-function ingestRetryBudgetMs(): number {
+/**
+ * Time one record may spend retrying; env-overridable for ops tuning (and fast tests). 0 means one
+ * attempt. The interaction save (`interactions.ts`) waits out the same outage with it.
+ */
+export function ingestRetryBudgetMs(): number {
   return envInt("AGENTA_RECORDS_INGEST_RETRY_BUDGET_MS", INGEST_RETRY_BUDGET_MS, {
     min: 0,
     max: INGEST_RETRY_BUDGET_MAX_MS,

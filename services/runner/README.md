@@ -91,6 +91,8 @@ terminal error and close accepted message prefixes.
 - `AGENTA_RECORDS_INGEST_RETRY_BUDGET_MS`: default `180000`, range `0` to `600000`. How long
   one session record retries a 5xx, 429, 408, network error or timeout before it is lost.
   The wait between attempts doubles from 100 ms up to 5 s. Any other 4xx is not retried.
+  The saved approval row of a paused turn (`/sessions/interactions`) retries any failure for
+  the same time, at least 30 s, so an API restart does not lose it.
 
 A running tool resends its whole output so far on every progress update, and the runner keeps
 only the final result. So a tool progress update is charged only for the bytes it adds over

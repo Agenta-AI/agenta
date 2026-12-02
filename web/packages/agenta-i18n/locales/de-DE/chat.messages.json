@@ -2,6 +2,7 @@
     "agentNotReady": "Der Agent ist noch nicht bereit, Eingaben anzunehmen.",
     "alreadyUploading": "Diese Datei wird bereits hochgeladen. Erneuter Versuch in {{seconds}} s.",
     "approvalFailed": "Die Genehmigung ist fehlgeschlagen. Bitte versuchen Sie es erneut.",
+    "approvalLost": "Diese Genehmigung ist verloren gegangen. Senden Sie eine neue Nachricht, um fortzufahren.",
     "approvalNotResumed": "Die Genehmigung wurde beantwortet, aber die Ausführung wurde nicht fortgesetzt.",
     "backendNoAttachments": "Dieses Backend unterstützt noch keine Anhänge.",
     "cannotEditQueued": "Diese Nachricht in der Warteschlange kann nicht bearbeitet werden.",

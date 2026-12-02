@@ -414,7 +414,7 @@ describe("useAgentConversation", () => {
 
         await waitFor(() =>
             expect(result.current.approvals.errorText).toBe(
-                "This approval is no longer pending. Refresh and retry.",
+                "This approval was lost. Send a new message to continue.",
             ),
         )
         expect(result.current.approvals.answered).toBe(false)

@@ -375,6 +375,35 @@ function applyInteractionRowStates(
     return changed
 }
 
+/**
+ * A gate the runner never saved a row for, in a paused turn that a later user turn followed. That
+ * later turn's start cancels every older unanswered row, so a saved gate there would replay as a
+ * cancelled row. With no row nothing cancels it, and left `approval-requested` it stays docked
+ * above the composer for good. It settles the way a cancelled row does.
+ */
+function settleLostApprovals(drafts: DraftMessage[], rowStates: SessionInteractionRowStates) {
+    const saved = new Set<string>()
+    for (const row of rowStates.values()) {
+        saved.add(row.token)
+        if (row.toolCallId) saved.add(row.toolCallId)
+    }
+    let laterUserTurn = false
+    for (let i = drafts.length - 1; i >= 0; i--) {
+        const draft = drafts[i]
+        if (draft.role === "user") laterUserTurn = true
+        if (!laterUserTurn || !draft.paused) continue
+        for (const part of draft.parts) {
+            const approvalId = (part.approval as {id?: unknown} | undefined)?.id
+            if (
+                part.state === "approval-requested" &&
+                !saved.has(approvalId as string) &&
+                !saved.has(part.toolCallId as string)
+            )
+                part.state = "output-denied"
+        }
+    }
+}
+
 /** Apply row lifecycle changes to an already-rendered transcript without waiting for a record. */
 export function reconcileInteractionRowStates(
     messages: UIMessage[],
@@ -889,6 +918,7 @@ export function transcriptToMessages(
 
     // Recorded results win; otherwise saved answers, neutral terminal state, then pending.
     applyInteractionRowStates(index, options?.interactionRowStates)
+    if (options?.interactionRowStates) settleLostApprovals(drafts, options.interactionRowStates)
 
     // A finished turn (done, not paused, or cancelled) runs no more tools.
     for (const d of drafts) {

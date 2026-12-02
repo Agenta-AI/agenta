@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type {SessionInteractionRowStates} from "@agenta/entities/session"
+import {ApprovalNotPendingError, type SessionInteractionRowStates} from "@agenta/entities/session"
 import {act, renderHook} from "@testing-library/react"
 import type {UIMessage} from "ai"
 import {describe, expect, it, vi} from "vitest"
@@ -203,6 +203,21 @@ describe("useApprovalDock", () => {
         expect(result.current.errorText).toBe("Network unavailable")
         act(() => result.current.respond(false))
         expect(respond).toHaveBeenCalledTimes(2)
+    })
+
+    it("says the approval was lost when it has no saved row to answer", async () => {
+        // The runner never saved the gate's row, so a refresh cannot bring it back.
+        const respond = vi.fn(() => Promise.reject(new ApprovalNotPendingError()))
+        const {result} = renderHook(() =>
+            useApprovalDock({messages: [assistantWithGates("g1")], respond}),
+        )
+
+        await act(async () => result.current.respond(true))
+
+        expect(result.current.responding).toBe(false)
+        expect(result.current.errorText).toBe(
+            "This approval was lost. Send a new message to continue.",
+        )
     })
 
     it("preserves a recoverable durable response for the shared card", async () => {
