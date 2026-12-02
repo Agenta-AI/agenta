@@ -379,11 +379,11 @@ function applyInteractionRowStates(
  * A gate the runner never saved a row for, in a paused turn that a later user turn followed. That
  * later turn's start cancels every older unanswered row, so a saved gate there would replay as a
  * cancelled row. With no row nothing cancels it, and left `approval-requested` it stays docked
- * above the composer for good. It settles the way a cancelled row does.
+ * above the composer for good. It settles the way a cancelled row does. An empty map (a session
+ * with no rows, or a failed rows read) settles it too: no row stays pending past a later user
+ * turn, so the read has nothing to add. Only a row read as pending keeps its gate open.
  */
 function settleLostApprovals(drafts: DraftMessage[], rowStates: SessionInteractionRowStates) {
-    // No rows at all may be a failed rows read: then nothing is known about any gate.
-    if (rowStates.size === 0) return
     const saved = new Set<string>()
     for (const row of rowStates.values()) {
         saved.add(row.token)

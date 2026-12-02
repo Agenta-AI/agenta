@@ -656,9 +656,9 @@ describe("transcriptToMessages approval resume", () => {
         })!
         expect(getPendingApprovals(kept).map((gate) => gate.approvalId)).toEqual(["approval-1"])
 
-        // No rows at all may be a failed rows read, which proves nothing about the gate.
-        const unread = transcriptToMessages(lostGate, {interactionRowStates: new Map()})!
-        expect(getPendingApprovals(unread).map((gate) => gate.approvalId)).toEqual(["approval-1"])
+        // A session whose only gate was lost has no rows at all, and that gate leaves the dock too.
+        const noRows = transcriptToMessages(lostGate, {interactionRowStates: new Map()})!
+        expect(getPendingApprovals(noRows)).toEqual([])
     })
 
     it("leaves a denied call denied across the pause boundary", () => {
