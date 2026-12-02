@@ -51,6 +51,9 @@ BUILDER_AGENT_TOOLS: dict[str, str] = {
     "cancel_session": "allow",
     "list_agent_drives": "allow",
     "read_drive": "allow",
+    "list_drives": "allow",
+    "create_drive": "ask",
+    "write_drive": "ask",
 }
 
 BUILDER_AGENT_INSTRUCTIONS = """\
@@ -771,12 +774,26 @@ continue that session instead of starting a new one.
 - What happened in one session: `read_session`. Find sessions: `list_sessions`. The model \
 calls and tool calls of one turn: `read_session_spans`.
 - The files an agent keeps in its drives: `list_agent_drives`, then `read_drive`.
+- The drives of the project: `list_drives`. Create one: `create_drive`. Write or delete a file \
+in one: `write_drive`.
 
 `references/config-fields.md` gives the shape of every field of an agent's configuration. Read \
 it before you write a tool, skill or model entry. Never set `harness.kind`, \
 `harness.permissions`, `runner.permissions`, `sandbox.kind`, `sandbox.permissions`, \
-`sandbox.credentials`, `drives`, `home_drive` or `has_session_drive`, alone or inside a whole \
+`sandbox.credentials`, `home_drive` or `has_session_drive`, alone or inside a whole \
 `harness`, `runner` or `sandbox` object: the platform owns them.
+
+## Drives
+
+A drive is a folder of files in the project. An agent's `drives` lists the drives it uses, \
+as `{"slug": ..., "access": "read"}` or `{"slug": ..., "access": "read-write"}`. The agent \
+sees each one as the folder `drives/<slug>/`. To attach, detach or change the access of a \
+drive, `set` the agent's whole new `drives` list with `edit_agent_config`.
+- The entry of the `home_drive` is the agent's own drive. Never remove it or change its access.
+- An agent uses at most 8 drives.
+- An agent that the project can see uses only drives that the project can see \
+(`visibility: project` in `list_drives`).
+- A drive is archived in Settings, by a person.
 
 `references/playbooks.md` lists the tricky parts of common kinds of job and good defaults. \
 Read the section for the kind of job before you propose a scope.

@@ -1,4 +1,5 @@
-"""The builder's drive reads, `list_agent_drives` and `read_drive` (design D26).
+"""The builder's drive ops: the reads `list_agent_drives`, `read_drive` and
+`list_drives`, and the writes `create_drive` and `write_drive` (design D26).
 
 The access decisions are real: an `AccessService` and a `SharingService` over in-memory
 rows decide the run authority's `VIEW_MOUNTS` on each drive. The agent
@@ -18,16 +19,29 @@ from agenta.sdk.agents.platform.op_catalog import (
 from oss.src.core.access.context import reset_request_access, set_request_access
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.service import AccessService
-from oss.src.core.mounts.dtos import MountFile, MountFileContent, MountFileList
-from oss.src.core.mounts.service import validate_file_path
-from oss.src.core.mounts.types import MountFileNotFound, MountFileTooLarge
+from oss.src.core.mounts.dtos import (
+    MountFile,
+    MountFileContent,
+    MountFileDeleted,
+    MountFileList,
+    MountFileWritten,
+)
+from oss.src.core.mounts.service import reject_reserved_slug, validate_file_path
+from oss.src.core.mounts.types import (
+    MountFileNotFound,
+    MountFileTooLarge,
+    MountSlugConflict,
+)
 from oss.src.core.sharing.dtos import AccessPolicy, Visibility
 from oss.src.core.tools import platform_handlers
 from oss.src.core.tools.platform_handlers import (
+    CREATE_DRIVE_CALL_REF,
     LIST_AGENT_DRIVES_CALL_REF,
+    LIST_DRIVES_CALL_REF,
     PLATFORM_TOOL_HANDLERS,
     READ_DRIVE_CALL_REF,
     RUN_CREDENTIAL_REQUIRED,
+    WRITE_DRIVE_CALL_REF,
     dispatch_platform_tool_handler,
 )
 from oss.src.core.workflows.builder_agent import (
@@ -61,11 +75,48 @@ class _Mounts:
             id=visibility.mount_id,
             slug=slug,
             name=name,
+            description=None,
             session_id=session_id,
             deleted_at=None,
         )
         self.mounts[mount.id] = mount
         return mount
+
+    async def query_mounts(self, *, project_id, mount_query=None, windowing=None):
+        if project_id != self.project_id:
+            return []
+        return [
+            m
+            for m in self.mounts.values()
+            if m.session_id is None and m.deleted_at is None
+        ]
+
+    async def create_mount(self, *, project_id, user_id, mount_create):
+        reject_reserved_slug(mount_create.slug)  # The service's own slug check.
+        if any(m.slug == mount_create.slug for m in self.mounts.values()):
+            raise MountSlugConflict()
+        mount = SimpleNamespace(
+            id=uuid4(),
+            slug=mount_create.slug,
+            name=mount_create.name,
+            description=mount_create.description,
+            session_id=None,
+            deleted_at=None,
+        )
+        self.mounts[mount.id] = mount
+        self.created = (project_id, user_id, mount)
+        return mount
+
+    async def write_file(self, *, project_id, mount_id, path, content):
+        validate_file_path(path)
+        self.files[(mount_id, path)] = content.decode("utf-8")
+        return MountFileWritten(path=path, size=len(content), etag="e")
+
+    async def delete_path(self, *, project_id, mount_id, path):
+        validate_file_path(path)
+        if self.files.pop((mount_id, path), None) is None:
+            raise MountFileNotFound()
+        return MountFileDeleted(deleted=path, count=1)
 
     async def fetch_mount(self, *, project_id, mount_id):
         return self.mounts.get(mount_id) if project_id == self.project_id else None
@@ -182,6 +233,28 @@ def world(monkeypatch) -> _World:
     return world
 
 
+class _Workflows:
+    """The two reads `list_drives` makes: who uses each drive, then those agents. The
+    world's agent uses the project drive and Ana's drive; a second agent that the read
+    scope hides uses the project drive too."""
+
+    static_catalog = CATALOG
+
+    def __init__(self, world) -> None:
+        self.world = world
+        self.hidden_agent_id = uuid4()
+
+    async def fetch_drives_used_by(self, *, project_id, slugs, read_scope):
+        return {
+            "email-drafts": [self.world.agent.id, self.hidden_agent_id],
+            "ana-notes": [self.world.agent.id],
+        }
+
+    async def query_workflows(self, *, project_id, read_scope, workflow_refs, **_kw):
+        ids = {ref.id for ref in workflow_refs}
+        return [self.world.agent] if self.world.agent.id in ids else []
+
+
 async def _call(world, call_ref, access, arguments):
     token = set_request_access(access)
     try:
@@ -191,7 +264,7 @@ async def _call(world, call_ref, access, arguments):
             headers={},
             project_id=world.project_id,
             user_id=access.acting_user_id,
-            workflows_service=SimpleNamespace(static_catalog=CATALOG),
+            workflows_service=_Workflows(world),
             tracing_service=None,
             run_admission=NoopRunAdmission(),
             mounts_service=world.mounts,
@@ -224,7 +297,7 @@ def _slugs(content):
 # -- the catalog and the registration ---------------------------------------------------
 
 
-@pytest.mark.parametrize("op", ["list_agent_drives", "read_drive"])
+@pytest.mark.parametrize("op", ["list_agent_drives", "read_drive", "list_drives"])
 def test_the_ops_are_read_only_builder_tools_that_bind_no_caller(op):
     entry = PLATFORM_OPS[op]
     registration = PLATFORM_TOOL_HANDLERS[entry.handler]
@@ -236,6 +309,21 @@ def test_the_ops_are_read_only_builder_tools_that_bind_no_caller(op):
     assert registration.needs_mounts
     # The mounts route's project check for a read.
     assert registration.elevated_permission == Permission.VIEW_MOUNTS
+    assert entry.timeout_ms == registration.timeout_ms
+
+
+@pytest.mark.parametrize("op", ["create_drive", "write_drive"])
+def test_the_drive_writes_ask_first_and_bind_no_caller(op):
+    entry = PLATFORM_OPS[op]
+    registration = PLATFORM_TOOL_HANDLERS[entry.handler]
+
+    assert not entry.read_only
+    assert entry.context_bindings == {}
+    assert BUILDER_AGENT_TOOLS[op] == "ask"
+    assert registration.needs_session_caller
+    assert registration.needs_mounts
+    # The mounts routes' project check for a write.
+    assert registration.elevated_permission == Permission.EDIT_MOUNTS
     assert entry.timeout_ms == registration.timeout_ms
 
 
@@ -472,7 +560,7 @@ async def test_a_private_drive_of_another_owner_answers_drive_not_found(world):
     )
 
     assert content["code"] == "drive_not_found"
-    assert content["next_step"] == "List the drives with `list_agent_drives`."
+    assert content["next_step"] == "List the drives with `list_drives`."
     assert "text" not in content
 
 
@@ -492,28 +580,233 @@ async def test_ana_reads_her_private_drive_into_a_project_visible_session(world)
     assert content["text"] == "Ana's text"
 
 
+# -- list_drives ------------------------------------------------------------------------
+
+
+async def test_list_drives_shows_the_drives_ana_can_see_with_their_users(world):
+    content = await _call(
+        world,
+        LIST_DRIVES_CALL_REF,
+        world.access_of(world.ana, session=world.ana_private),
+        {},
+    )
+
+    agent = {"name": "Email writer", "id": str(world.agent.id), "slug": "email-writer"}
+    assert content == {
+        "drives": [
+            {
+                "drive_id": str(world.shared_drive.id),
+                "slug": "email-drafts",
+                "name": "Email drafts",
+                "description": None,
+                "visibility": "project",
+                # The agent the read scope hides is not named.
+                "used_by": [agent],
+            },
+            {
+                "drive_id": str(world.ana_drive.id),
+                "slug": "ana-notes",
+                "name": "Ana notes",
+                "description": None,
+                "visibility": "private",
+                "used_by": [agent],
+            },
+        ]
+    }
+
+
+async def test_list_drives_leaves_out_archived_and_session_drives(world):
+    world.shared_drive.deleted_at = "2026-11-01T00:00:00Z"
+    world._drive(
+        "__ag__session__cwd", "cwd", None, session_id=world.ana_private.session_id
+    )
+    content = await _call(
+        world,
+        LIST_DRIVES_CALL_REF,
+        world.access_of(
+            world.ben, session=world.world.add_session(policy=world.private(world.ben))
+        ),
+        {},
+    )
+
+    assert _slugs(content) == ["ben-notes"]
+
+
+# -- create_drive -----------------------------------------------------------------------
+
+
+async def test_create_drive_makes_a_shared_drive_for_the_person(world):
+    access = world.access_of(world.ana, session=world.ana_private)
+    content = await _call(
+        world,
+        CREATE_DRIVE_CALL_REF,
+        access,
+        {"name": " Support playbooks ", "slug": "support-playbooks"},
+    )
+
+    drive = content["drive"]
+    assert drive["slug"] == "support-playbooks"
+    assert drive["name"] == "Support playbooks"
+    assert drive["visibility"] == "project"
+    assert drive["used_by"] == []
+    project_id, user_id, _ = world.mounts.created
+    assert (project_id, user_id) == (world.project_id, world.ana)
+
+
+async def test_create_drive_with_a_taken_slug_answers_drive_slug_taken(world):
+    content = await _call(
+        world,
+        CREATE_DRIVE_CALL_REF,
+        world.access_of(world.ana, session=world.ana_private),
+        {"name": "Drafts", "slug": "email-drafts"},
+    )
+
+    assert content["code"] == "drive_slug_taken"
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"name": "Drafts"},
+        {"slug": "drafts"},
+        {"name": "Drafts", "slug": "a/b"},
+        {"name": "Drafts", "slug": "__ag__drafts"},
+        {"name": "Drafts", "slug": "drafts", "description": 3},
+    ],
+)
+async def test_create_drive_refuses_bad_arguments(world, arguments):
+    content = await _call(
+        world,
+        CREATE_DRIVE_CALL_REF,
+        world.access_of(world.ana, session=world.ana_private),
+        arguments,
+    )
+
+    assert content["code"] == "invalid_arguments"
+    assert not hasattr(world.mounts, "created")
+
+
+# -- write_drive ------------------------------------------------------------------------
+
+
+async def _write(world, access, drive, **arguments):
+    return await _call(
+        world, WRITE_DRIVE_CALL_REF, access, {"drive_id": str(drive.id), **arguments}
+    )
+
+
+async def test_write_drive_writes_and_deletes_a_file(world):
+    access = world.access_of(world.ana, session=world.ana_private)
+    drive = world.shared_drive
+
+    assert await _write(
+        world, access, drive, path="/faq.md", action="write", text="# FAQ\n"
+    ) == {"action": "write", "path": "faq.md", "size": 6}
+    assert world.mounts.files[(drive.id, "faq.md")] == "# FAQ\n"
+
+    assert await _write(world, access, drive, path="faq.md", action="delete") == {
+        "action": "delete",
+        "path": "faq.md",
+        "count": 1,
+    }
+    missing = await _write(world, access, drive, path="faq.md", action="delete")
+    assert missing["code"] == "drive_file_not_found"
+
+
+async def test_write_drive_in_a_drive_ana_cannot_open_answers_drive_not_found(world):
+    content = await _write(
+        world,
+        world.access_of(world.ana, session=world.ana_private),
+        world.ben_drive,
+        path="notes.md",
+        action="write",
+        text="x",
+    )
+
+    assert content["code"] == "drive_not_found"
+    assert (world.ben_drive.id, "notes.md") not in world.mounts.files
+
+
+@pytest.mark.parametrize("path", [".git/config", "agents/claude/state.json"])
+async def test_write_drive_refuses_platform_paths(world, path):
+    content = await _write(
+        world,
+        world.access_of(world.ana, session=world.ana_private),
+        world.shared_drive,
+        path=path,
+        action="write",
+        text="x",
+    )
+
+    assert content["code"] == "drive_path_invalid"
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"path": "a.md", "action": "write"},
+        {"path": "a.md", "action": "delete", "text": "x"},
+        {"path": "a.md", "action": "move"},
+        {"path": "", "action": "delete"},
+        {
+            "path": "a.md",
+            "action": "write",
+            "text": "x" * (READ_DRIVE_TEXT_MAX_BYTES + 1),
+        },
+    ],
+)
+async def test_write_drive_refuses_bad_arguments(world, arguments):
+    content = await _write(
+        world,
+        world.access_of(world.ana, session=world.ana_private),
+        world.shared_drive,
+        **arguments,
+    )
+
+    assert content["code"] == "invalid_arguments"
+
+
 # -- who may call -----------------------------------------------------------------------
 
+_ALL_CALL_REFS = [
+    LIST_AGENT_DRIVES_CALL_REF,
+    READ_DRIVE_CALL_REF,
+    LIST_DRIVES_CALL_REF,
+    CREATE_DRIVE_CALL_REF,
+    WRITE_DRIVE_CALL_REF,
+]
 
-@pytest.mark.parametrize("call_ref", [LIST_AGENT_DRIVES_CALL_REF, READ_DRIVE_CALL_REF])
+
+def _any_arguments(world):
+    return {
+        "agent": "email-writer",
+        "drive_id": str(world.shared_drive.id),
+        "name": "Drafts",
+        "slug": "drafts",
+        "path": "a.md",
+        "action": "write",
+        "text": "x",
+    }
+
+
+@pytest.mark.parametrize("call_ref", _ALL_CALL_REFS)
 @pytest.mark.parametrize("agent_id", [uuid4(), None])
 async def test_an_agent_that_is_not_the_builder_is_refused(world, call_ref, agent_id):
     """Another agent, or a credential that names no agent (the Agenta MCP credential
     keeps the session claim but carries no `run_agent_id`)."""
     access = world.access_of(world.ana, session=world.ana_private, agent_id=agent_id)
-    arguments = {"agent": "email-writer", "drive_id": str(world.shared_drive.id)}
 
-    content = await _call(world, call_ref, access, arguments)
+    content = await _call(world, call_ref, access, _any_arguments(world))
     assert content["code"] == "agent_not_allowed"
+    assert (world.shared_drive.id, "a.md") not in world.mounts.files
 
 
-@pytest.mark.parametrize("call_ref", [LIST_AGENT_DRIVES_CALL_REF, READ_DRIVE_CALL_REF])
+@pytest.mark.parametrize("call_ref", _ALL_CALL_REFS)
 @pytest.mark.parametrize("kind", ["bearer_session", "api_key"])
 async def test_a_call_without_a_run_credential_is_refused(world, call_ref, kind):
     access = world.access_of(world.ana, session=world.ana_private, kind=kind)
-    arguments = {"agent": "email-writer", "drive_id": str(world.shared_drive.id)}
 
-    content = await _call(world, call_ref, access, arguments)
+    content = await _call(world, call_ref, access, _any_arguments(world))
     assert content["code"] == RUN_CREDENTIAL_REQUIRED
 
 

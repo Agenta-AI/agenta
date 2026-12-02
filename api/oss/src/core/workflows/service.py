@@ -164,7 +164,7 @@ from oss.src.core.git.types import (
     validate_retrieve_refs_consistent,
 )
 from oss.src.core.workflows.change_set import (
-    AGENT_COMMIT_SCOPE,
+    OTHER_AGENT_COMMIT_SCOPE,
     ChangeSetError,
     Reason,
     _MISSING,
@@ -982,7 +982,7 @@ class WorkflowsService:
                     field=f"drives[{index}].slug",
                     value=drive.slug,
                     message=f"The drive '{drive.slug}' does not exist in this project.",
-                    next_step="Create the drive with POST /mounts/, then commit again.",
+                    next_step="Create the drive first, then commit again.",
                 )
             if not check_visibility:
                 continue
@@ -4743,8 +4743,9 @@ class WorkflowsService:
             operations, warnings = normalize_operations(delta["operations"])
             delta = {**delta, "operations": operations}
 
-        # The scope is the caller's: only the agent's builder tool is confined to
-        # `parameters.agent` (read-config.md 11.2), so it passes AGENT_COMMIT_SCOPE.
+        # The scope is the caller's: an agent's tools are confined to `parameters.agent`
+        # (read-config.md 11.2), so they pass AGENT_COMMIT_SCOPE or
+        # OTHER_AGENT_COMMIT_SCOPE.
         result = apply_change_set(
             base,
             delta,
@@ -6070,7 +6071,7 @@ class SimpleWorkflowsService:
         self, operations: Optional[List[Any]]
     ) -> tuple[dict, Optional[str], List[CommitWarning]]:
         """The first data of a new agent: the "New agent" template with ``operations``
-        applied the way an agent's own commit applies them. Returns the data, the derived
+        applied the way the builder's edit of another agent applies them. Returns the data, the derived
         message clauses and the engine's warnings. Writes nothing: `create_agent` saves
         it, and the approval preview of `create_agent` shows it."""
         data = new_agent_revision_data()
@@ -6081,7 +6082,7 @@ class SimpleWorkflowsService:
             workflow_revision_commit=WorkflowRevisionCommit(
                 delta={"operations": operations}
             ),
-            scope_policy=AGENT_COMMIT_SCOPE,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
             agent_context=True,
         )
 
@@ -6103,7 +6104,7 @@ class SimpleWorkflowsService:
     ) -> CreatedAgent:
         """A new agent from the "New agent" template, with an agent's operations applied.
 
-        The operations run in memory, under the agent's commit scope, BEFORE anything is
+        The operations run in memory, under the scope of another agent's edit, BEFORE anything is
         written, so one that fails creates nothing. The first saved revision then holds the
         template and the operations together, and ``message`` (plus the derived clauses) is
         its commit message. Returns the agent, that message, the engine's warnings and the

@@ -28,7 +28,7 @@ from oss.src.core.workflows.builder_agent import (
     BUILDER_AGENT_TOOLS,
     BUILDER_LEARNING_DRIVE_SLUG,
 )
-from oss.src.core.workflows.change_set import AGENT_COMMIT_SCOPE
+from oss.src.core.workflows.change_set import OTHER_AGENT_COMMIT_SCOPE
 from oss.src.core.workflows.dtos import WorkflowServiceRequest
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.workflows.static_catalog import (
@@ -157,6 +157,8 @@ def test_tool_approvals():
             "create_agent",
             "edit_agent_config",
             "rename_session",
+            "create_drive",
+            "write_drive",
             *_SESSION_WRITES,
             *_ITEM_WRITES,
         ):
@@ -187,6 +189,9 @@ def test_the_builder_holds_the_session_and_drive_tools_with_the_decided_permissi
             "read_session_spans",
             "list_agent_drives",
             "read_drive",
+            "list_drives",
+            "create_drive",
+            "write_drive",
         )
     } == {
         "start_session": "ask",
@@ -198,6 +203,9 @@ def test_the_builder_holds_the_session_and_drive_tools_with_the_decided_permissi
         "read_session_spans": "allow",
         "list_agent_drives": "allow",
         "read_drive": "allow",
+        "list_drives": "allow",
+        "create_drive": "ask",
+        "write_drive": "ask",
     }
 
 
@@ -611,11 +619,11 @@ def test_text_read_from_sessions_and_drives_stays_out_of_the_learning_notes():
 
 
 def test_manage_skill_names_every_field_the_save_refuses():
-    """The builder must not set a field that the agent commit scope refuses, so the
+    """The builder must not set a field that the scope of its edits refuses, so the
     text names every refused path. A path added to the scope fails this test."""
     skills = {skill["name"]: skill for skill in _agent()["skills"]}
     body = skills["manage-project-agents"]["body"]
-    refused = [".".join(path[2:]) for path in AGENT_COMMIT_SCOPE._refused]
+    refused = [".".join(path[2:]) for path in OTHER_AGENT_COMMIT_SCOPE._refused]
 
     assert refused
     for field in refused:
@@ -675,3 +683,21 @@ def test_instructions_read_the_subject_of_the_context_line():
     assert "`has_unsaved_draft`" in instructions
     for op in ("read_skill", "update_skill", "update_schedule", "update_subscription"):
         assert f"`{op}`" in instructions, op
+
+
+def test_manage_skill_tells_how_to_use_drives():
+    """The builder changes another agent's `drives` with `edit_agent_config`, and the text
+    names the rules the save checks."""
+    skills = {skill["name"]: skill for skill in _agent()["skills"]}
+    body = " ".join(skills["manage-project-agents"]["body"].split())
+
+    assert "`drives`" not in body.split("Never set")[1].split("the platform owns")[0]
+    assert "The agent sees each one as the folder `drives/<slug>/`." in body
+    assert (
+        "The entry of the `home_drive` is the agent's own drive. Never remove it or "
+        "change its access." in body
+    )
+    assert "An agent uses at most 8 drives." in body
+    assert "A drive is archived in Settings, by a person." in body
+    for tool in ("list_drives", "create_drive", "write_drive"):
+        assert f"`{tool}`" in body

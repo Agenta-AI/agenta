@@ -37,6 +37,7 @@ __all__ = [
     "subtree_scope",
     "PARAMETERS_ONLY",
     "AGENT_COMMIT_SCOPE",
+    "OTHER_AGENT_COMMIT_SCOPE",
     "editable_scope",
     "KEY_FIELDS",
     "FILE_MARKER",
@@ -600,19 +601,26 @@ PARAMETERS_ONLY: ScopePolicy = subtree_scope(["parameters"])
 
 # Contract via read-config.md 11.1: the agent writes its own agent subtree, minus the
 # subtrees that decide what it may run. Widening this later is additive; narrowing is not.
+_PLATFORM_OWNED_AGENT_PATHS = (
+    ["parameters", "agent", "harness", "kind"],
+    ["parameters", "agent", "harness", "permissions"],
+    ["parameters", "agent", "runner", "permissions"],
+    ["parameters", "agent", "sandbox", "kind"],
+    ["parameters", "agent", "sandbox", "permissions"],
+    ["parameters", "agent", "sandbox", "credentials"],
+    ["parameters", "agent", "home_drive"],
+    ["parameters", "agent", "has_session_drive"],
+)
 AGENT_COMMIT_SCOPE: ScopePolicy = subtree_scope(
     ["parameters", "agent"],
-    refused=(
-        ["parameters", "agent", "harness", "kind"],
-        ["parameters", "agent", "harness", "permissions"],
-        ["parameters", "agent", "runner", "permissions"],
-        ["parameters", "agent", "sandbox", "kind"],
-        ["parameters", "agent", "sandbox", "permissions"],
-        ["parameters", "agent", "sandbox", "credentials"],
-        ["parameters", "agent", "drives"],
-        ["parameters", "agent", "home_drive"],
-        ["parameters", "agent", "has_session_drive"],
-    ),
+    refused=(*_PLATFORM_OWNED_AGENT_PATHS, ["parameters", "agent", "drives"]),
+)
+# The builder's edits of another agent (`edit_agent_config`, `create_agent`): the agent
+# scope, except that `drives` is writable. The save's drive checks still apply. An agent
+# still cannot change its own drives.
+OTHER_AGENT_COMMIT_SCOPE: ScopePolicy = subtree_scope(
+    ["parameters", "agent"],
+    refused=_PLATFORM_OWNED_AGENT_PATHS,
 )
 
 

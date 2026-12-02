@@ -70,6 +70,9 @@ _HANDLER_CALL_REFS = frozenset(
         f"{PLATFORM_OP_NAMESPACE}edit_agent_config",
         f"{PLATFORM_OP_NAMESPACE}list_agent_drives",
         f"{PLATFORM_OP_NAMESPACE}read_drive",
+        f"{PLATFORM_OP_NAMESPACE}list_drives",
+        f"{PLATFORM_OP_NAMESPACE}create_drive",
+        f"{PLATFORM_OP_NAMESPACE}write_drive",
         f"{PLATFORM_OP_NAMESPACE}list_sessions",
         f"{PLATFORM_OP_NAMESPACE}read_session",
         f"{PLATFORM_OP_NAMESPACE}read_session_spans",
@@ -2212,14 +2215,65 @@ _OTHER_AGENT_OPS: tuple = (
 )
 
 
-# The builder's reads of another agent's drives. Builder only: the server answers
-# `agent_not_allowed` to any other agent. They bind no caller id: the calling agent and the
-# calling session come from the run credential, so nothing in the arguments can name them.
+# The builder's drive ops. Builder only: the server answers `agent_not_allowed` to any
+# other agent. They bind no caller id: the calling agent and the calling session come from
+# the run credential, so nothing in the arguments can name them.
 _LIST_AGENT_DRIVES_DESCRIPTION = """List the drives of another agent in this project.
 
 A drive is a folder of files that the agent keeps across sessions. Each drive has
 `drive_id`, `slug`, `name` and `is_home`. Pass its `drive_id` to `read_drive`. A drive that
 the person cannot see is left out."""
+
+_LIST_DRIVES_DESCRIPTION = """List the drives of this project that the person can see.
+
+Each drive has `drive_id`, `slug`, `name`, `description`, `visibility` and `used_by`.
+`visibility` is `project` for a drive every member can use, or `private` for a drive only
+its owner can use. `used_by` names the agents the person can see that attach the drive.
+Archived drives are left out.
+
+To attach a drive to an agent, add `{"slug": ..., "access": "read"}` or
+`{"slug": ..., "access": "read-write"}` to the agent's `drives` with `edit_agent_config`."""
+
+_LIST_DRIVES_INPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {},
+}
+
+_CREATE_DRIVE_DESCRIPTION = """Create a drive in this project.
+
+Send `name`, `slug` and an optional `description`. Every member of the project can use the
+new drive. The answer is the drive, in the shape `list_drives` gives. The new drive is not
+attached to any agent: attach it with `edit_agent_config`."""
+
+_CREATE_DRIVE_INPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["name", "slug"],
+    "properties": {
+        "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": 'The name people see, e.g. "Support playbooks".',
+        },
+        "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": (
+                "The drive's id in agent configurations and the folder name an agent sees "
+                "(`drives/<slug>/`): lowercase letters, digits and dashes, e.g. "
+                "`support-playbooks`. It cannot change later."
+            ),
+        },
+        "description": {
+            "type": "string",
+            "maxLength": 1000,
+            "description": "Optional. One sentence that says what the drive holds.",
+        },
+    },
+}
 
 _LIST_AGENT_DRIVES_INPUT_SCHEMA: Dict[str, Any] = {
     "type": "object",
@@ -2232,12 +2286,12 @@ _LIST_AGENT_DRIVES_INPUT_SCHEMA: Dict[str, Any] = {
 READ_DRIVE_TEXT_MAX_BYTES = 65_536
 READ_DRIVE_MAX_ENTRIES = 200
 
-_READ_DRIVE_DESCRIPTION = f"""Read a folder or a file in a drive that `list_agent_drives` returned.
+_READ_DRIVE_DESCRIPTION = f"""Read a folder or a file in a drive that `list_drives` or `list_agent_drives` returned.
 
 Send `drive_id` and `path`, relative to the drive root. Omit `path` to read the root folder.
 
-    {{"drive_id": "<from list_agent_drives>"}}
-    {{"drive_id": "<from list_agent_drives>", "path": "drafts/welcome.md"}}
+    {{"drive_id": "<from list_drives>"}}
+    {{"drive_id": "<from list_drives>", "path": "drafts/welcome.md"}}
 
 A folder answers `{{"kind": "folder", "entries": [...], "is_entry_list_truncated": ...}}`,
 one level deep. Each entry has `path` and `kind`, and a file entry has `size` in bytes. A
@@ -2261,7 +2315,7 @@ _READ_DRIVE_INPUT_SCHEMA: Dict[str, Any] = {
             "type": "string",
             "minLength": 1,
             "maxLength": 64,
-            "description": "The `drive_id` from `list_agent_drives`.",
+            "description": "The `drive_id` from `list_drives` or `list_agent_drives`.",
         },
         "path": {
             "type": "string",
@@ -2270,6 +2324,46 @@ _READ_DRIVE_INPUT_SCHEMA: Dict[str, Any] = {
                 "A folder or file path relative to the drive root, e.g. `drafts/welcome.md`. "
                 "Omit it for the root folder."
             ),
+        },
+    },
+}
+
+WRITE_DRIVE_TEXT_MAX_BYTES = READ_DRIVE_TEXT_MAX_BYTES
+
+_WRITE_DRIVE_DESCRIPTION = f"""Write a text file in a drive, or delete a file or a folder.
+
+Send `drive_id` from `list_drives`, `path` relative to the drive root, and `action`:
+
+    {{"drive_id": "<from list_drives>", "path": "faq.md", "action": "write", "text": "# FAQ\n"}}
+    {{"drive_id": "<from list_drives>", "path": "old/faq.md", "action": "delete"}}
+
+`write` creates the file, or replaces all its text, with `text` (at most
+{WRITE_DRIVE_TEXT_MAX_BYTES} bytes). Missing folders are created. `delete` removes the file, or
+the folder and everything in it. The answer has `action`, `path`, and `size` in bytes for a
+write or `count` of deleted files for a delete.
+
+Only a drive the person may change can be written."""
+
+_WRITE_DRIVE_INPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["drive_id", "path", "action"],
+    "properties": {
+        "drive_id": _READ_DRIVE_INPUT_SCHEMA["properties"]["drive_id"],
+        "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "A file or folder path relative to the drive root, e.g. `faq.md`.",
+        },
+        "action": {
+            "type": "string",
+            "enum": ["write", "delete"],
+            "description": "`write` a text file, or `delete` a file or folder.",
+        },
+        "text": {
+            "type": "string",
+            "description": "The whole text of the file. Required for `write` only.",
         },
     },
 }
@@ -2289,6 +2383,30 @@ _DRIVE_OPS: tuple = (
         handler=f"{PLATFORM_OP_NAMESPACE}read_drive",
         input_schema=_READ_DRIVE_INPUT_SCHEMA,
         read_only=True,
+        timeout_ms=15000,
+    ),
+    PlatformOp(
+        op="list_drives",
+        description=_LIST_DRIVES_DESCRIPTION,
+        handler=f"{PLATFORM_OP_NAMESPACE}list_drives",
+        input_schema=_LIST_DRIVES_INPUT_SCHEMA,
+        read_only=True,
+        timeout_ms=15000,
+    ),
+    PlatformOp(
+        op="create_drive",
+        description=_CREATE_DRIVE_DESCRIPTION,
+        handler=f"{PLATFORM_OP_NAMESPACE}create_drive",
+        input_schema=_CREATE_DRIVE_INPUT_SCHEMA,
+        read_only=False,
+        timeout_ms=15000,
+    ),
+    PlatformOp(
+        op="write_drive",
+        description=_WRITE_DRIVE_DESCRIPTION,
+        handler=f"{PLATFORM_OP_NAMESPACE}write_drive",
+        input_schema=_WRITE_DRIVE_INPUT_SCHEMA,
+        read_only=False,
         timeout_ms=15000,
     ),
 )

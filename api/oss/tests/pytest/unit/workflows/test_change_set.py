@@ -16,6 +16,7 @@ import pytest
 
 from oss.src.core.workflows.change_set import (
     AGENT_COMMIT_SCOPE,
+    OTHER_AGENT_COMMIT_SCOPE,
     ChangeSetError,
     PARAMETERS_ONLY,
     Reason,
@@ -2296,6 +2297,62 @@ class TestAgentCommitScope:
         )
         assert error.reason == Reason.OUT_OF_SCOPE
         assert error.retryable is False
+
+
+class TestOtherAgentCommitScope:
+    """The builder's edit of another agent may write `drives`; nothing else widens."""
+
+    def test_the_builder_may_attach_detach_and_change_drives(self):
+        drives = [
+            {"slug": "agent-files", "access": "read-write"},
+            {"slug": "playbooks", "access": "read"},
+        ]
+        result = apply(
+            ops({"operation": "set", "target": AGENT + ["drives"], "value": drives}),
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert result["parameters"]["agent"]["drives"] == drives
+
+        result = apply(
+            ops(
+                {"operation": "set", "target": AGENT + ["drives"], "value": drives[:1]}
+            ),
+            {"parameters": {"agent": {"drives": drives}}},
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert result["parameters"]["agent"]["drives"] == drives[:1]
+
+    @pytest.mark.parametrize(
+        "target",
+        [
+            ["uri"],
+            ["parameters", "agent", "harness", "kind"],
+            ["parameters", "agent", "sandbox", "credentials"],
+            ["parameters", "agent", "home_drive"],
+            ["parameters", "agent", "has_session_drive"],
+        ],
+    )
+    def test_the_other_platform_owned_targets_stay_refused(self, target):
+        error = failure(
+            ops({"operation": "set", "target": target, "value": "x"}),
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert error.reason == Reason.OUT_OF_SCOPE
+
+    def test_a_whole_agent_object_cannot_change_the_home_drive(self):
+        base = {"parameters": {"agent": {"drives": [], "home_drive": "a-files"}}}
+        error = failure(
+            ops(
+                {
+                    "operation": "set",
+                    "target": AGENT,
+                    "value": {"drives": [], "home_drive": "other"},
+                }
+            ),
+            base,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert error.reason == Reason.OUT_OF_SCOPE
 
 
 class TestMalformedEntriesAndBounds:

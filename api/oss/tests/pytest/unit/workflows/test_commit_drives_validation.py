@@ -240,7 +240,7 @@ async def test_a_missing_drive_is_refused_with_its_slug(world, drives):
         "code": "drive_not_found",
         "message": "The drive 'missing' does not exist in this project.",
         "retryable": False,
-        "next_step": "Create the drive with POST /mounts/, then commit again.",
+        "next_step": "Create the drive first, then commit again.",
         "details": {"field": "parameters.agent.drives[1].slug", "value": "missing"},
     }
     assert [slug for _, slug in drives.looked_up] == ["price-lists", "missing"]

@@ -46,6 +46,7 @@ from agenta.sdk.agents.platform.op_catalog import (
     LIST_AGENTS_MAX_LIMIT,
     READ_DRIVE_MAX_ENTRIES,
     READ_DRIVE_TEXT_MAX_BYTES,
+    WRITE_DRIVE_TEXT_MAX_BYTES,
     LIST_SESSIONS_DEFAULT_LIMIT,
     LIST_SESSIONS_MAX_LIMIT,
     READ_SESSION_DEFAULT_LIMIT,
@@ -927,8 +928,11 @@ async def _commit_as_agent(
     commit: Any,
     attribution: Optional[str] = None,
     first_agent_owner_user_id: Optional[UUID] = None,
+    other_agent: bool = False,
 ) -> Any:
     """Commit a change an agent authored, under the agent's scope and transformations.
+    `other_agent` marks the builder's edit of another agent, whose scope lets it write
+    `drives`.
 
     The one commit path for an agent, its own configuration or another agent's: the scope,
     the selector normalization, the build-kit rejection, the stale-base check and the derived
@@ -944,7 +948,11 @@ async def _commit_as_agent(
         NonEmbeddableWorkflowReferenceError,
     )
     from oss.src.core.git.types import CommitLockTimeout, VariantNotFound
-    from oss.src.core.workflows.change_set import AGENT_COMMIT_SCOPE, ChangeSetError
+    from oss.src.core.workflows.change_set import (
+        AGENT_COMMIT_SCOPE,
+        OTHER_AGENT_COMMIT_SCOPE,
+        ChangeSetError,
+    )
     from oss.src.core.workflows.service import RevisionConflictError
     from oss.src.core.workflows.types import (
         AgentDriveError,
@@ -961,7 +969,9 @@ async def _commit_as_agent(
             project_id=project_id,
             user_id=user_id,
             workflow_revision_commit=commit,
-            scope_policy=AGENT_COMMIT_SCOPE,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE
+            if other_agent
+            else AGENT_COMMIT_SCOPE,
             # An agent's commit: selector normalization, the build-kit rejection and the
             # derived message all apply here and nowhere else.
             agent_context=True,
@@ -1826,9 +1836,10 @@ async def handle_edit_agent_config(
 ) -> PlatformHandlerResult:
     """Commit ordered operations to another agent's latest revision. Never deploys.
 
-    The same commit as `commit_revision`: `AGENT_COMMIT_SCOPE`, the build-kit rejection, the
-    stale-base check and the derived message. Only the target differs, and the message gains
-    the attribution, because the owner of this history did not watch the change happen.
+    The same commit as `commit_revision`: the build-kit rejection, the stale-base check and
+    the derived message. The target differs, the message gains the attribution, because the
+    owner of this history did not watch the change happen, and the scope lets it write
+    `drives` (`OTHER_AGENT_COMMIT_SCOPE`).
     """
     from oss.src.core.workflows.dtos import WorkflowRevisionCommit
 
@@ -1894,6 +1905,7 @@ async def handle_edit_agent_config(
                 caller_id=caller_id,
                 session_id=session_id,
             ),
+            other_agent=True,
         )
     except _Refusal as e:
         return PlatformHandlerResult.failure(e.error)
@@ -2148,7 +2160,10 @@ async def handle_preview_agent_change(
         build_change_preview,
         failed_change_preview,
     )
-    from oss.src.core.workflows.change_set import AGENT_COMMIT_SCOPE, ChangeSetError
+    from oss.src.core.workflows.change_set import (
+        OTHER_AGENT_COMMIT_SCOPE,
+        ChangeSetError,
+    )
     from oss.src.core.workflows.commit_support import normalize_operations
     from oss.src.core.workflows.dtos import WorkflowRevisionCommit
     from oss.src.core.workflows.new_agent import new_agent_revision_data
@@ -2202,7 +2217,7 @@ async def handle_preview_agent_change(
                         base_revision_id=call.get("base_revision_id"),
                         delta={"operations": operations},
                     ),
-                    scope_policy=AGENT_COMMIT_SCOPE,
+                    scope_policy=OTHER_AGENT_COMMIT_SCOPE,
                     agent_context=True,
                 )
                 base_revision = resolution.head
@@ -2233,13 +2248,16 @@ async def handle_preview_agent_change(
     )
 
 
-# -- the builder's drive reads (design D26) ---------------------------------------------
+# -- the builder's drive ops (design D26) -----------------------------------------------
 
 LIST_AGENT_DRIVES_CALL_REF = "tools.agenta.list_agent_drives"
 READ_DRIVE_CALL_REF = "tools.agenta.read_drive"
+LIST_DRIVES_CALL_REF = "tools.agenta.list_drives"
+CREATE_DRIVE_CALL_REF = "tools.agenta.create_drive"
+WRITE_DRIVE_CALL_REF = "tools.agenta.write_drive"
 DRIVE_OPS_DEFAULT_TIMEOUT_MS = 15_000
 
-_LIST_DRIVES_STEP = "List the drives with `list_agent_drives`."
+_LIST_DRIVES_STEP = "List the drives with `list_drives`."
 
 
 def _require_builder(caller: SessionCaller) -> None:
@@ -2247,7 +2265,7 @@ def _require_builder(caller: SessionCaller) -> None:
     if not is_builder_agent(caller.run_agent_id):
         raise _agent_refusal(
             "agent_not_allowed",
-            "Only the builder can read the drives of other agents.",
+            "Only the builder can use the drive tools.",
             "Pick one of the allowed agents, or do the work yourself.",
         )
 
@@ -2260,17 +2278,48 @@ def _drive_not_found() -> _Refusal:
     )
 
 
-async def _allowed_on_drive(*, project_id: UUID, mount_id: UUID) -> bool:
-    """The request principal's `VIEW_MOUNTS` decision on one drive: the check the mounts
-    route makes with `_require_mount` before it lists or reads files."""
+async def _allowed_on_drive(
+    *, project_id: UUID, mount_id: UUID, action: Permission = Permission.VIEW_MOUNTS
+) -> bool:
+    """The request principal's decision for `action` on one drive: the check the mounts
+    route makes with `_require_mount` before it reads or writes files."""
     from oss.src.core.access.dtos import ResourceKind
 
     return await _allowed_on_resource(
         project_id=project_id,
         kind=ResourceKind.MOUNT,
         resource_id=mount_id,
-        action=Permission.VIEW_MOUNTS,
+        action=action,
     )
+
+
+async def _open_drive(
+    mounts_service: Any,
+    *,
+    project_id: UUID,
+    drive_id: Any,
+    action: Permission = Permission.VIEW_MOUNTS,
+) -> Any:
+    """The drive `drive_id` names, when the run authority may `action` it. Only a drive:
+    a session's working folder or attachments, an archived drive and a drive the run
+    authority may not open all answer `drive_not_found`."""
+    try:
+        mount_id = UUID(str(drive_id or "").strip())
+    except ValueError as e:
+        raise _drive_not_found() from e
+    # `fetch_mount` hides a session's attachments; a session id marks its working
+    # folder and every other session mount.
+    mount = await mounts_service.fetch_mount(project_id=project_id, mount_id=mount_id)
+    if (
+        mount is None
+        or mount.session_id
+        or mount.deleted_at is not None
+        or not await _allowed_on_drive(
+            project_id=project_id, mount_id=mount.id, action=action
+        )
+    ):
+        raise _drive_not_found()
+    return mount
 
 
 def _listed_drive_slugs(head: Any) -> List[tuple[str, bool]]:
@@ -2463,22 +2512,9 @@ async def handle_read_drive(
         _require_builder(session_caller)
         parsed = _parse_arguments(arguments)
         path = _drive_path(parsed)
-        try:
-            mount_id = UUID(str(parsed.get("drive_id") or "").strip())
-        except ValueError as e:
-            raise _drive_not_found() from e
-        # `fetch_mount` hides a session's attachments; a session id marks its working
-        # folder and every other session mount.
-        mount = await mounts_service.fetch_mount(
-            project_id=project_id, mount_id=mount_id
+        mount = await _open_drive(
+            mounts_service, project_id=project_id, drive_id=parsed.get("drive_id")
         )
-        if (
-            mount is None
-            or mount.session_id
-            or mount.deleted_at is not None
-            or not await _allowed_on_drive(project_id=project_id, mount_id=mount.id)
-        ):
-            raise _drive_not_found()
 
         if path and _is_hidden_drive_path(path):
             raise _drive_file_not_found()
@@ -2532,6 +2568,271 @@ async def handle_read_drive(
             "is_entry_list_truncated": len(files) > READ_DRIVE_MAX_ENTRIES,
         }
     )
+
+
+def _drive_answer(
+    mount: Any, *, visibility: Visibility, used_by: List[Dict[str, Any]]
+) -> Dict[str, Any]:
+    """One drive as `list_drives` and `create_drive` answer it."""
+    return {
+        "drive_id": str(mount.id),
+        "slug": mount.slug,
+        "name": mount.name,
+        "description": mount.description,
+        "visibility": visibility.value,
+        "used_by": used_by,
+    }
+
+
+async def handle_list_drives(
+    *,
+    arguments: Any,
+    headers: Any = None,
+    project_id: UUID,
+    user_id: UUID,
+    workflows_service: Optional[WorkflowsService],
+    tracing_service: Optional[TracingService] = None,
+    timeout_ms: int = DRIVE_OPS_DEFAULT_TIMEOUT_MS,
+    mounts_service: Any = None,
+    agent_read_scope: Optional[AgentReadScope] = None,
+    organization_id: Optional[UUID] = None,
+    session_caller: SessionCaller,
+) -> PlatformHandlerResult:
+    """The project's drives the run authority can see, as `POST /mounts/query` answers
+    them for the Settings list: no session drives, no archived drives, each with its
+    sharing policy and the agents in the caller's read scope that use it."""
+    from oss.src.core.mounts.dtos import MountQuery
+
+    if workflows_service is None or mounts_service is None:
+        raise PlatformToolHandlerRefused("list_drives is unavailable.")
+    read_scope = agent_read_scope or AgentReadScope(owner_user_id=None)
+
+    try:
+        _require_builder(session_caller)
+    except _Refusal as e:
+        return PlatformHandlerResult.failure(e.error)
+
+    mounts = [
+        mount
+        for mount in await mounts_service.query_mounts(
+            project_id=project_id, mount_query=MountQuery()
+        )
+        if await _allowed_on_drive(project_id=project_id, mount_id=mount.id)
+    ]
+    used_by = (
+        await workflows_service.fetch_drives_used_by(
+            project_id=project_id,
+            slugs=[mount.slug for mount in mounts if mount.slug],
+            read_scope=read_scope,
+        )
+        if mounts
+        else {}
+    )
+    agent_ids = {agent_id for ids in used_by.values() for agent_id in ids}
+    agents = (
+        {
+            workflow.id: workflow
+            for workflow in await workflows_service.query_workflows(
+                project_id=project_id,
+                read_scope=read_scope,
+                workflow_refs=[Reference(id=agent_id) for agent_id in agent_ids],
+            )
+        }
+        if agent_ids
+        else {}
+    )
+    sharing = get_sharing_service()
+    drives = []
+    for mount in mounts:
+        policy = await sharing.fetch_mount_policy(
+            project_id=project_id, mount_id=mount.id
+        )
+        drives.append(
+            _drive_answer(
+                mount,
+                # A drive with no policy row is ownerless, so the project sees it.
+                visibility=policy.visibility if policy else Visibility.PROJECT,
+                used_by=[
+                    _agent_summary(
+                        agents[agent_id],
+                        project_id=project_id,
+                        organization_id=organization_id,
+                    )
+                    for agent_id in used_by.get(mount.slug or "", [])
+                    if agent_id in agents
+                ],
+            )
+        )
+    return PlatformHandlerResult(content={"drives": drives})
+
+
+def _required_text(parsed: Dict[str, Any], field: str, example: str) -> str:
+    value = parsed.get(field)
+    if not isinstance(value, str) or not value.strip():
+        raise _ArgumentsRefused(
+            f"`{field}` is required.", next_step=f"Send `{field}`, e.g. {example}."
+        )
+    return value.strip()
+
+
+async def handle_create_drive(
+    *,
+    arguments: Any,
+    headers: Any = None,
+    project_id: UUID,
+    user_id: UUID,
+    workflows_service: Optional[WorkflowsService] = None,
+    tracing_service: Optional[TracingService] = None,
+    timeout_ms: int = DRIVE_OPS_DEFAULT_TIMEOUT_MS,
+    mounts_service: Any = None,
+    session_caller: SessionCaller,
+) -> PlatformHandlerResult:
+    """A new drive, as `POST /mounts/` creates one from Settings: shared with the
+    project, attached to no agent."""
+    from oss.src.core.mounts.dtos import MountCreate
+    from oss.src.core.mounts.types import MountSlugConflict, MountSlugReserved
+
+    if mounts_service is None:
+        raise PlatformToolHandlerRefused("create_drive is unavailable.")
+
+    try:
+        _require_builder(session_caller)
+        parsed = _parse_arguments(arguments)
+        name = _required_text(parsed, "name", '"Support playbooks"')
+        slug = _required_text(parsed, "slug", '"support-playbooks"')
+        description = parsed.get("description")
+        if description is not None and not isinstance(description, str):
+            raise _ArgumentsRefused(
+                "`description` must be text.",
+                next_step="Send one short sentence, or omit `description`.",
+            )
+        try:
+            mount_create = MountCreate(
+                slug=slug, name=name, description=description or None
+            )
+        except ValidationError as e:
+            raise _ArgumentsRefused(
+                "`slug` may hold only letters, digits, dashes, dots and underscores.",
+                next_step='Send a slug such as "support-playbooks".',
+            ) from e
+        try:
+            mount = await mounts_service.create_mount(
+                project_id=project_id, user_id=user_id, mount_create=mount_create
+            )
+        except MountSlugConflict as e:
+            raise _agent_refusal(
+                "drive_slug_taken",
+                f"A drive with the slug '{slug}' already exists in this project.",
+                "Pick another slug, or use the existing drive from `list_drives`.",
+            ) from e
+        except MountSlugReserved as e:
+            raise _ArgumentsRefused(
+                e.message, next_step='Send a slug such as "support-playbooks".'
+            ) from e
+    except _Refusal as e:
+        return PlatformHandlerResult.failure(e.error)
+
+    return PlatformHandlerResult(
+        content={
+            "drive": _drive_answer(mount, visibility=Visibility.PROJECT, used_by=[])
+        }
+    )
+
+
+_WRITE_DRIVE_ACTIONS = ("write", "delete")
+
+
+async def handle_write_drive(
+    *,
+    arguments: Any,
+    headers: Any = None,
+    project_id: UUID,
+    user_id: UUID,
+    workflows_service: Optional[WorkflowsService] = None,
+    tracing_service: Optional[TracingService] = None,
+    timeout_ms: int = DRIVE_OPS_DEFAULT_TIMEOUT_MS,
+    mounts_service: Any = None,
+    session_caller: SessionCaller,
+) -> PlatformHandlerResult:
+    """Write one text file, or delete a file or a folder, in a drive, with the checks
+    of the mounts routes `PUT` and `DELETE /mounts/{mount_id}/files`: the project's
+    `EDIT_MOUNTS` (the registration's elevated permission) and the drive's own
+    `EDIT_MOUNTS` decision. Only a drive, as for `read_drive`. The `.git` plumbing and
+    the runner's files are not written."""
+    from oss.src.core.mounts.types import MountFileNotFound, MountPathInvalid
+
+    if mounts_service is None:
+        raise PlatformToolHandlerRefused("write_drive is unavailable.")
+
+    try:
+        _require_builder(session_caller)
+        parsed = _parse_arguments(arguments)
+        action = parsed.get("action")
+        if action not in _WRITE_DRIVE_ACTIONS:
+            raise _ArgumentsRefused(
+                "`action` must be `write` or `delete`.",
+                next_step="Send `write` with `text`, or `delete`.",
+            )
+        path = _drive_path(parsed)
+        if not path:
+            raise _ArgumentsRefused(
+                "`path` is required.",
+                next_step='Send a path relative to the drive root, e.g. "faq.md".',
+            )
+        text = parsed.get("text")
+        if action == "write":
+            if not isinstance(text, str):
+                raise _ArgumentsRefused(
+                    "`text` is required to write a file.",
+                    next_step="Send the whole text of the file as `text`.",
+                )
+            content = text.encode("utf-8")
+            if len(content) > WRITE_DRIVE_TEXT_MAX_BYTES:
+                raise _ArgumentsRefused(
+                    f"`text` is longer than {WRITE_DRIVE_TEXT_MAX_BYTES} bytes.",
+                    next_step="Split the text into several smaller files.",
+                )
+        elif text is not None:
+            raise _ArgumentsRefused(
+                "`text` is only for `write`.",
+                next_step="Send `delete` without `text`.",
+            )
+        mount = await _open_drive(
+            mounts_service,
+            project_id=project_id,
+            drive_id=parsed.get("drive_id"),
+            action=Permission.EDIT_MOUNTS,
+        )
+        if _is_hidden_drive_path(path):
+            raise _agent_refusal(
+                "drive_path_invalid",
+                "This path belongs to the platform and cannot be written.",
+                "Pick a path outside `.git`, `agents/` and `.agenta-*`.",
+            )
+        try:
+            if action == "write":
+                written = await mounts_service.write_file(
+                    project_id=project_id, mount_id=mount.id, path=path, content=content
+                )
+                answer = {"action": action, "path": written.path, "size": written.size}
+            else:
+                deleted = await mounts_service.delete_path(
+                    project_id=project_id, mount_id=mount.id, path=path
+                )
+                answer = {"action": action, "path": path, "count": deleted.count}
+        except MountFileNotFound as e:
+            raise _drive_file_not_found() from e
+        except MountPathInvalid as e:
+            raise _agent_refusal(
+                "drive_path_invalid",
+                e.message,
+                "Send a path relative to the drive root, without `..` or empty "
+                "segments.",
+            ) from e
+    except _Refusal as e:
+        return PlatformHandlerResult.failure(e.error)
+
+    return PlatformHandlerResult(content=answer)
 
 
 # ---------------------------------------------------------------------------
@@ -3974,6 +4275,34 @@ PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
         timeout_ms=DRIVE_OPS_DEFAULT_TIMEOUT_MS,
         handler=handle_read_drive,
         elevated_permission=Permission.VIEW_MOUNTS,
+        needs_mounts=True,
+        needs_session_caller=True,
+    ),
+    LIST_DRIVES_CALL_REF: PlatformToolHandlerRegistration(
+        call_ref=LIST_DRIVES_CALL_REF,
+        timeout_ms=DRIVE_OPS_DEFAULT_TIMEOUT_MS,
+        handler=handle_list_drives,
+        elevated_permission=Permission.VIEW_MOUNTS,
+        needs_mounts=True,
+        needs_organization=True,
+        needs_agent_read_scope=True,
+        needs_session_caller=True,
+    ),
+    # The drive writes demand what the mounts routes demand for the same act:
+    # EDIT_MOUNTS on the project, then, for a file write, on the drive.
+    CREATE_DRIVE_CALL_REF: PlatformToolHandlerRegistration(
+        call_ref=CREATE_DRIVE_CALL_REF,
+        timeout_ms=DRIVE_OPS_DEFAULT_TIMEOUT_MS,
+        handler=handle_create_drive,
+        elevated_permission=Permission.EDIT_MOUNTS,
+        needs_mounts=True,
+        needs_session_caller=True,
+    ),
+    WRITE_DRIVE_CALL_REF: PlatformToolHandlerRegistration(
+        call_ref=WRITE_DRIVE_CALL_REF,
+        timeout_ms=DRIVE_OPS_DEFAULT_TIMEOUT_MS,
+        handler=handle_write_drive,
+        elevated_permission=Permission.EDIT_MOUNTS,
         needs_mounts=True,
         needs_session_caller=True,
     ),

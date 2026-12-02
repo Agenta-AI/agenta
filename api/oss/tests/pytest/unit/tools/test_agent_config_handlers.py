@@ -884,6 +884,51 @@ class TestEditAgentConfig:
         assert other.content.code == own.content.code
         service.commit_workflow_revision.assert_not_awaited()
 
+    async def test_drives_are_editable_for_another_agent_only(self, service):
+        """The builder attaches, detaches and changes the drives of another agent; the
+        save's drive checks run in the commit. An agent still cannot change its own."""
+        drives = [{"slug": "playbooks", "access": "read"}]
+        operation = {
+            "operation": "set",
+            "target": ["parameters", "agent", "drives"],
+            "value": drives,
+        }
+
+        own = await _call(
+            handle_commit_revision,
+            service,
+            workflow_revision={
+                "workflow_variant_id": str(TARGET_VARIANT),
+                "base_revision_id": str(HEAD),
+                "delta": {"operations": [operation]},
+            },
+        )
+        assert own.content.code == "out_of_scope"
+        service.commit_workflow_revision.assert_not_awaited()
+
+        other = await _call(
+            handle_edit_agent_config, service, **_edit_args(operations=[operation])
+        )
+        assert other.ok, other.content
+        assert _committed(service).data.parameters["agent"]["drives"] == drives
+
+    @pytest.mark.parametrize("field", ["home_drive", "has_session_drive"])
+    async def test_the_home_drive_keys_stay_refused_for_another_agent(
+        self, service, field
+    ):
+        operation = {
+            "operation": "set",
+            "target": ["parameters", "agent", field],
+            "value": "playbooks",
+        }
+
+        result = await _call(
+            handle_edit_agent_config, service, **_edit_args(operations=[operation])
+        )
+
+        assert result.content.code == "out_of_scope"
+        service.commit_workflow_revision.assert_not_awaited()
+
     async def test_tools_integrations_and_agenta_tools_are_editable(self, service):
         # Spec: adding an integration or turning on an Agenta tool for the target commits.
         # How the `agenta_tools` key reaches the map is the engine's (test_change_set.py).
@@ -1069,6 +1114,26 @@ class TestCreateAgent:
             "caller_session_id": SESSION,
             **over,
         }
+
+    async def test_a_create_may_attach_drives(self, service, create):
+        drives = [{"slug": "playbooks", "access": "read"}]
+        result = await _call(
+            handle_create_agent,
+            service,
+            **self._args(
+                operations=[
+                    {
+                        "operation": "set",
+                        "target": ["parameters", "agent", "drives"],
+                        "value": drives,
+                    }
+                ]
+            ),
+        )
+
+        assert result.ok, result.content
+        request = create.await_args.kwargs["simple_workflow_create"]
+        assert request.data.parameters["agent"]["drives"] == drives
 
     async def test_a_name_only_gives_the_new_agent_template_and_the_creator(
         self, service, create
