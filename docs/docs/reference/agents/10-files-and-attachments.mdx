@@ -179,7 +179,7 @@ curl -X POST \
 }
 ```
 
-A slug that already exists in the project returns `409`. Slugs that start with `__ag__` are reserved and are refused. The request cannot bind the drive to an agent: a body with `agent_id` returns `422`.
+A body without `slug` returns `422`. A slug that already exists in the project returns `409`. Slugs that start with `__ag__` are reserved and are refused. The request cannot bind the drive to an agent: a body with `agent_id` returns `422`.
 
 To add files to the drive, upload them with `POST /api/mounts/{MOUNT_ID}/files/upload`, where `MOUNT_ID` is the `id` from the response.
 
@@ -207,6 +207,43 @@ The drive appears in the agent's working folder at `drives/<slug>/`. The home dr
 | -------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `"read-write"` | Read, create, change, and delete files. This is the default.                                                             |
 | `"read"`       | Read files only. The folder is mounted read-only and the storage credentials allow only reads, so a write fails with a read-only file system error. |
+
+### List the drives of the project
+
+```
+POST {AGENTA_HOST}/api/mounts/query?project_id={PROJECT_ID}
+```
+
+```bash
+curl -X POST \
+  "https://eu.cloud.agenta.ai/api/mounts/query?project_id=019d952f-0000-0000-0000-000000000000" \
+  -H "Authorization: ApiKey $AGENTA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+```json
+{
+  "count": 1,
+  "mounts": [
+    {
+      "id": "019d952f-0000-0000-0000-000000000030",
+      "slug": "price-lists",
+      "name": "Price lists",
+      "project_id": "019d952f-0000-0000-0000-000000000000",
+      "access": { "visibility": "project" },
+      "used_by": [{ "id": "019d952f-0000-0000-0000-000000000040" }]
+    }
+  ]
+}
+```
+
+Without `session_id`, the query lists only drives that belong to no session. To list the working folders of a session, use `POST /api/sessions/mounts/query` with its `session_id`. The answer leaves out archived drives and the drives you cannot open.
+
+Each drive has two fields that only this query sets:
+
+- `access` is who can open the drive: `visibility` is `"project"` for a shared drive, or `"private"` with the `owner_user_id` of its owner. It is not the `access` in the agent's `drives` list, which sets what that agent can do with the drive.
+- `used_by` lists the agents that use the drive: their latest revision lists it in `drives`, or it is their own drive and their configuration has no `drives`. It lists only the agents you can see, and it is empty when no such agent uses the drive.
 
 ### Several agents on one drive
 

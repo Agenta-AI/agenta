@@ -1965,6 +1965,22 @@ class WorkflowsService:
                 homes.append(mount)
         return drives, homes
 
+    async def fetch_drives_used_by(
+        self,
+        *,
+        project_id: UUID,
+        slugs: List[str],
+        read_scope: AgentReadScope,
+    ) -> Dict[str, List[UUID]]:
+        """The ids of the agents in `read_scope` that use each drive, by slug. One read,
+        never cached."""
+
+        return await self.workflows_dao.fetch_drives_used_by(
+            project_id=project_id,
+            slugs=slugs,
+            read_scope=read_scope,
+        )
+
     async def fetch_agents_using_drives(
         self,
         *,
