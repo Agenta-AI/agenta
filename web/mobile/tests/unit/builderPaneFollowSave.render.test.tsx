@@ -71,6 +71,8 @@ const pane = (
 afterEach(() => {
     cleanup()
     pin.mockClear()
+    driveProps.provider = null
+    driveProps.pane = null
 })
 
 describe("AgentPane follows a builder save", () => {
