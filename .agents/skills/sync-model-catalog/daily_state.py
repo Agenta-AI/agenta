@@ -13,19 +13,26 @@ The files live outside the repository, in `$AGENTA_MODEL_SYNC_HOME` (default
 Commands, run from the repository root:
 
     uv run .agents/skills/sync-model-catalog/daily_state.py start [--dry-run]
+    uv run .agents/skills/sync-model-catalog/daily_state.py cases --run-dir <run dir> [--skip-harness <harness> ...]
     uv run .agents/skills/sync-model-catalog/daily_state.py finish --report <draft.json> [--dry-run]
     uv run .agents/skills/sync-model-catalog/daily_state.py compose-unset
 
 `start` refuses an env file that sets a variable the docker-compose files read, creates the
 state file when it is absent, clears pull requests that are no longer open, finds the open
-release branch (the newest `release/v*` on origin), creates today's run folder (UTC date),
-removes the step outputs an earlier run of that day left there, and prints all of it as JSON.
+release branch (the newest `release/v*` on origin), checks that the release branch carries
+every file the job runs, empties today's run folder (UTC date), and prints all of it as JSON,
+with `exclude`: the models that earlier runs took out of a recommended list and that have not
+passed a real run since. It exits with code 1 and an `error` when there is no release branch
+or a file is missing.
+
+`cases` prints the real-run case list of step 7 from the step outputs in the run folder.
 
 `finish` reads the draft report (date, release branch, pull requests, changes, owner items,
-errors) and the step outputs in the run folder that exist (`catalog-changes.json`,
-`harness.json`, `model-runs/results.json`). A job worktree with work that is not pushed is an
-error. It derives the outcome, writes both report files, updates the state file and prints
-`report.md`.
+the real-run case count, errors) and the step outputs in the run folder that exist
+(`catalog-changes.json`, `proposal.json`, `recommended-changes.json`, `harness.json`,
+`model-runs/results.json`). A job worktree with work that is not pushed is an error. It
+derives the outcome, writes both report files, updates the state file and prints `report.md`.
+An owner item that a step checks stays in the state when that step wrote no output.
 
 `--dry-run`: `start` saves nothing to the state file, and `finish` gives outcome `dry_run`,
 lists work that is not pushed without an error, writes the report and leaves the state file
@@ -38,10 +45,12 @@ docker-compose file reads, for `env $(... compose-unset) bash ./hosting/docker-c
 from __future__ import annotations
 
 import argparse
+import ast
 import datetime
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -53,6 +62,46 @@ ENV_FILE = Path.home() / ".agenta-model-check.env"
 PR_KINDS = ("catalog", "rate_card")
 PR_ACTIONS = ("opened", "updated", "unchanged")
 RUN_STATUSES = ("pass", "fail", "no_credit", "not_run")
+SKILL_DIR = ".agents/skills/sync-model-catalog"
+# Every file the job runs. A release branch without one of them cannot run the job.
+REQUIRED_FILES = (
+    f"{SKILL_DIR}/daily.md",
+    f"{SKILL_DIR}/harness-update.md",
+    f"{SKILL_DIR}/daily_state.py",
+    f"{SKILL_DIR}/generate_pi_catalog.py",
+    f"{SKILL_DIR}/audit_provider_models.py",
+    f"{SKILL_DIR}/check_rate_card.py",
+    f"{SKILL_DIR}/check_harness_versions.py",
+    f"{SKILL_DIR}/check_model_runs.py",
+    f"{SKILL_DIR}/pi_dropped_models.py",
+    "services/runner/scripts/cut-pi-cost-patch-fixtures.ts",
+)
+# The step output that shows a step ran, and the owner item kinds that step checks. When the
+# output is absent, the step did not check those items, so they stay.
+STEP_ITEM_KINDS = {
+    "catalog-changes.json": ("held_price", "price_check", "model_removed"),
+    "proposal.json": ("unplaced_family",),
+    "harness.json": (
+        "harness_update_pending",
+        "harness_update_failed",
+        "probe_failed",
+    ),
+    "model-runs/results.json": (
+        "no_credit",
+        "model_run_failed",
+        "stack_not_clean",
+        "stack_merge_conflict",
+        "stack_not_restored",
+        "stack_refused",
+    ),
+}
+# Owner item kinds that take a model out of a recommended list. The item names the model.
+EXCLUDING_KINDS = ("model_run_failed", "price_check")
+PROVIDER_ORDER = ("openrouter", "anthropic", "openai", "gemini")
+DAILY_CASE_LIMIT = 20
+# Agenta provider of a recommended list -> provider prefix of `AGENTA_MODELS`.
+AGENTA_MODEL_PREFIXES = {"gemini": "google"}
+AGENTA_CATALOG = "api/oss/src/core/gateways/llms/catalog.py"
 
 
 def home() -> Path:
@@ -97,25 +146,47 @@ def merge_owner_items(
     today: List[Dict[str, Any]],
     date: str,
     keep_unreported: bool,
+    unchecked_kinds: tuple = (),
+    passed_models: tuple = (),
 ) -> List[Dict[str, Any]]:
     """Today's items, each keeping the first date it was reported. An item that today's
-    run does not report again is resolved and leaves the list, unless the run stopped early
-    (`keep_unreported`) and could not check it."""
+    run does not report again is resolved and leaves the list, unless today's run could not
+    check it: the run stopped early (`keep_unreported`), the step that checks its kind did not
+    run (`unchecked_kinds`), or it is a failed model that no real run has passed since
+    (`passed_models`)."""
     first_seen = {(i["kind"], i["subject"]): i["first_seen"] for i in previous}
     items = [
         {
             "kind": item["kind"],
             "subject": item["subject"],
-            **({"detail": item["detail"]} if item.get("detail") else {}),
+            **{key: item[key] for key in ("model", "detail") if item.get(key)},
             "first_seen": first_seen.get((item["kind"], item["subject"]), date),
             "reported_on": date,
         }
         for item in today
     ]
-    if keep_unreported:
-        reported = {(i["kind"], i["subject"]) for i in items}
-        items += [i for i in previous if (i["kind"], i["subject"]) not in reported]
+    reported = {(i["kind"], i["subject"]) for i in items}
+
+    def unchecked(item: Dict[str, Any]) -> bool:
+        if keep_unreported or item["kind"] in unchecked_kinds:
+            return True
+        return (
+            item["kind"] == "model_run_failed"
+            and item.get("model") not in passed_models
+        )
+
+    items += [
+        i
+        for i in previous
+        if (i["kind"], i["subject"]) not in reported and unchecked(i)
+    ]
     return items
+
+
+def excluded_models(owner_items: List[Dict[str, Any]]) -> List[str]:
+    """The models that open owner items keep out of the recommended lists."""
+    models = [i["model"] for i in owner_items if i["kind"] in EXCLUDING_KINDS]
+    return sorted({m for m in models if m})
 
 
 def outcome(report: Dict[str, Any], dry_run: bool = False) -> str:
@@ -146,23 +217,53 @@ def check_draft(report: Dict[str, Any]) -> List[str]:
     for item in report.get("owner_items", []):
         if not item.get("kind") or not item.get("subject"):
             problems.append(f"owner item {item} needs a kind and a subject")
+        elif item["kind"] in EXCLUDING_KINDS and not item.get("model"):
+            problems.append(f"owner item {item} needs the model it names")
+    real_run = report.get("real_run")
+    if real_run is None:
+        if not report.get("errors"):
+            problems.append(
+                "real_run.cases is required: the length of the step 7 case list (0 when empty)"
+            )
+    elif not isinstance(real_run.get("cases"), int) or real_run["cases"] < 0:
+        problems.append("real_run.cases must be the length of the step 7 case list")
     return problems
 
 
-STEP_OUTPUTS = ("catalog-changes.json", "harness.json", "model-runs/results.json")
-
-
-def run_outputs(run_dir: Path) -> Dict[str, Any]:
+def run_outputs(run_dir: Path, real_run: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     """The report fields that come from the step outputs in the run folder."""
     out: Dict[str, Any] = {
         "run_check": {status: 0 for status in RUN_STATUSES},
+        "run_check_missing": None,
+        "passed_models": [],
+        "recommended": {},
         "installed_pi_price_differences": [],
         "versions_seen": None,
     }
     results = run_dir / "model-runs/results.json"
-    if results.exists():
-        for case in json.loads(results.read_text())["cases"]:
-            out["run_check"][case["status"]] += 1
+    cases = json.loads(results.read_text())["cases"] if results.exists() else []
+    for case in cases:
+        out["run_check"][case["status"]] += 1
+    out["passed_models"] = sorted(
+        {c["case"]["model"] for c in cases if c["status"] == "pass"}
+    )
+    planned = (real_run or {}).get("cases", 0)
+    missing = max(planned - len(cases), 0)
+    if missing:
+        reason = (real_run or {}).get("not_run_reason") or (
+            "daily limit"
+            if len(cases) == DAILY_CASE_LIMIT
+            else "the check wrote no result for them"
+        )
+        out["run_check"]["not_run"] += missing
+        out["run_check_missing"] = {
+            "count": missing,
+            "planned": planned,
+            "reason": reason,
+        }
+    recommended = run_dir / "recommended-changes.json"
+    if recommended.exists():
+        out["recommended"] = json.loads(recommended.read_text())["providers"]
     changes = run_dir / "catalog-changes.json"
     if changes.exists():
         out["installed_pi_price_differences"] = json.loads(changes.read_text())[
@@ -209,6 +310,12 @@ OUTCOME_TEXT = {
 
 
 def render_report(report: Dict[str, Any]) -> str:
+    recommended = report.get("recommended", {})
+    first_changes = {
+        provider: change
+        for provider, change in recommended.items()
+        if change["first_after"] != change["first_before"]
+    }
     lines = [
         f"# Model catalog daily run, {report['date']}",
         "",
@@ -218,11 +325,22 @@ def render_report(report: Dict[str, Any]) -> str:
         "",
     ]
     items = report.get("owner_items", [])
-    lines += [
+    decisions = [
         f"- {item['subject']} (since {item['first_seen']})"
         + (f": {item['detail']}" if item.get("detail") else "")
         for item in items
-    ] or ["Nothing."]
+    ]
+    decisions += [
+        f"- The first model (the default of a new agent) of {provider} changes: "
+        f"{change['first_before']} -> {change['first_after']}"
+        for provider, change in first_changes.items()
+    ]
+    decisions += [
+        f"- {provider}: {', '.join(change['removed'])} leave the recommended list"
+        for provider, change in recommended.items()
+        if change["removed"]
+    ]
+    lines += decisions or ["Nothing."]
     prs = report.get("pull_requests", [])
     if prs:
         lines += ["", "## Pull requests", ""]
@@ -230,23 +348,40 @@ def render_report(report: Dict[str, Any]) -> str:
             f"- {pr['kind'].replace('_', ' ')}: {pr.get('url', '')} ({pr['action']})"
             for pr in prs
         ]
-    first = report.get("first_defaults", {})
-    if first:
-        lines += ["", "## First recommended model (the default of a new agent)", ""]
-        lines += [
-            f"- {provider}: {change['before']} -> {change['after']}"
-            for provider, change in first.items()
-        ]
+    if recommended:
+        lines += ["", "## Recommended models", ""]
+        for provider, change in recommended.items():
+            first = (
+                f"first model {change['first_before']} -> {change['first_after']}"
+                if provider in first_changes
+                else f"first model {change['first_after']} (same)"
+            )
+            moved = [
+                *(["added: " + ", ".join(change["added"])] if change["added"] else []),
+                *(
+                    ["removed: " + ", ".join(change["removed"])]
+                    if change["removed"]
+                    else []
+                ),
+                *(
+                    ["held out: " + ", ".join(change["excluded"])]
+                    if change.get("excluded")
+                    else []
+                ),
+            ]
+            lines.append(
+                f"- {provider}: {first}; "
+                + ("; ".join(moved) if moved else "no other change")
+                + "."
+            )
     changes = report.get("changes", {})
     lines += [
         "",
         "## Changes",
         "",
-        f"- Models added: {changes.get('models_added', 0)}, removed: "
+        f"- Catalog models added: {changes.get('models_added', 0)}, removed: "
         f"{changes.get('models_removed', 0)}.",
         f"- Prices changed: {changes.get('prices_changed', 0)}.",
-        f"- Providers whose recommended list changed: "
-        f"{changes.get('recommended_changed', 0)}.",
         "- Harness updates: "
         + (", ".join(changes.get("harness_updates", [])) or "none")
         + ".",
@@ -259,6 +394,13 @@ def render_report(report: Dict[str, Any]) -> str:
         ", ".join(f"{status}: {run_check.get(status, 0)}" for status in RUN_STATUSES)
         + ".",
     ]
+    missing = report.get("run_check_missing")
+    if missing:
+        lines += [
+            "",
+            f"{missing['count']} of {missing['planned']} cases did not run: "
+            f"{missing['reason']}. Those models are not proven by a real run.",
+        ]
     differences = report.get("installed_pi_price_differences", [])
     details = [
         *report.get("details", []),
@@ -368,17 +510,131 @@ def start(dry_run: bool = False) -> Dict[str, Any]:
         save_json(state_path, state)
     today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
     run_dir = root / "runs" / today
-    run_dir.mkdir(parents=True, exist_ok=True)
-    for name in STEP_OUTPUTS:
-        (run_dir / name).unlink(missing_ok=True)
-    return {
+    # An earlier run of the same day left its files here; this run writes all of them again.
+    shutil.rmtree(run_dir, ignore_errors=True)
+    run_dir.mkdir(parents=True)
+    release_branch = newest_release(remote_release_branches())
+    started: Dict[str, Any] = {
         "home": str(root),
         "dry_run": dry_run,
         "date": today,
         "run_dir": str(run_dir),
-        "release_branch": newest_release(remote_release_branches()),
+        "release_branch": release_branch,
         "closed_pull_requests": closed,
+        "exclude": excluded_models(state["owner_items"]),
         "state": state,
+    }
+    if release_branch is None:
+        started["error"] = "origin has no release/v* branch"
+    else:
+        missing = missing_files(release_branch)
+        if missing:
+            started["missing_files"] = missing
+            started["error"] = (
+                f"origin/{release_branch} does not carry the job's files yet: "
+                + ", ".join(missing)
+            )
+    return started
+
+
+def missing_files(release_branch: str) -> List[str]:
+    """The files of REQUIRED_FILES that `origin/<release_branch>` does not carry."""
+    return [
+        path
+        for path in REQUIRED_FILES
+        if subprocess.run(
+            [
+                "git",
+                "-C",
+                str(REPO_ROOT),
+                "cat-file",
+                "-e",
+                f"origin/{release_branch}:{path}",
+            ],
+            capture_output=True,
+        ).returncode
+        != 0
+    ]
+
+
+def agenta_models(root: Path) -> List[str]:
+    """`AGENTA_MODELS` of the API catalog: the models of the built-in Agenta provider."""
+    tree = ast.parse((root / AGENTA_CATALOG).read_text())
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "AGENTA_MODELS" for t in node.targets
+        ):
+            return list(ast.literal_eval(node.value))
+    raise SystemExit(f"AGENTA_MODELS was not found in {AGENTA_CATALOG}")
+
+
+def build_cases(
+    recommended: Dict[str, Any],
+    changed: List[str],
+    harness_updates: List[Dict[str, Any]],
+    builtin_models: List[str],
+) -> List[str]:
+    """The step 7 case list (`harness,provider,model,route`), in the order of daily.md."""
+    providers = [p for p in PROVIDER_ORDER if p in recommended] + [
+        p for p in recommended if p not in PROVIDER_ORDER
+    ]
+    cases: List[str] = []
+
+    def add(case: str) -> None:
+        if case not in cases:
+            cases.append(case)
+
+    firsts = [
+        (p, recommended[p]["first_after"])
+        for p in providers
+        if recommended[p]["first_after"]
+        and recommended[p]["first_after"] != recommended[p]["first_before"]
+    ]
+    entering = [(p, m) for p in providers for m in recommended[p]["added"]]
+    for provider, model in firsts + entering:
+        add(f"pi_core,{provider},{model},gateway")
+    for update in harness_updates:
+        for case in update.get("cases", []):
+            add(case)
+    for provider, model in firsts + entering:
+        prefix = AGENTA_MODEL_PREFIXES.get(provider)
+        name = model.split("/", 1)[1]
+        if prefix and f"{prefix}/{name}" in builtin_models:
+            add(f"pi_core,{provider},{model},direct")
+            add(f"pi_core,agenta,{prefix}/{name},builtin")
+    for provider in providers:
+        for model in recommended[provider]["after"]:
+            if model in changed:
+                add(f"pi_core,{provider},{model},gateway")
+    for provider in providers:
+        for model in recommended[provider].get("excluded", []):
+            add(f"pi_core,{provider},{model},gateway")
+    return cases
+
+
+def cases(run_dir: Path, skip_harness: List[str]) -> Dict[str, Any]:
+    """The step 7 case list from the step outputs in the run folder."""
+
+    def read(name: str) -> Dict[str, Any]:
+        path = run_dir / name
+        return json.loads(path.read_text()) if path.exists() else {}
+
+    all_cases = build_cases(
+        recommended=read("recommended-changes.json").get("providers", {}),
+        changed=[
+            c["id"] for c in read("catalog-changes-step3.json").get("changed", [])
+        ],
+        harness_updates=[
+            u
+            for u in read("harness.json").get("updates_needed", [])
+            if u["harness"] not in skip_harness
+        ],
+        builtin_models=agenta_models(REPO_ROOT),
+    )
+    return {
+        "count": len(all_cases),
+        "cases": all_cases[:DAILY_CASE_LIMIT],
+        "over_limit": all_cases[DAILY_CASE_LIMIT:],
     }
 
 
@@ -400,9 +656,20 @@ def finish(draft_path: Path, dry_run: bool = False) -> str:
         raise SystemExit(
             f"{run_dir} does not exist: the draft date must be the date of `start`"
         )
-    outputs = run_outputs(run_dir)
-    outputs["run_check"]["not_run"] += draft.get("cases_over_limit", 0)
+    outputs = run_outputs(run_dir, draft.get("real_run"))
     versions = outputs.pop("versions_seen")
+    passed_models = outputs.pop("passed_models")
+    today_items = list(draft.get("owner_items", []))
+    missing = outputs["run_check_missing"]
+    if missing and missing["reason"] != "daily limit":
+        today_items.append(
+            {
+                "kind": "run_check_skipped",
+                "subject": "the real-run check did not run",
+                "detail": f"{missing['count']} of {missing['planned']} cases not run: "
+                f"{missing['reason']}",
+            }
+        )
     unpushed = [
         problem
         for worktree in job_worktrees()
@@ -415,7 +682,6 @@ def finish(draft_path: Path, dry_run: bool = False) -> str:
         "schema_version": 1,
         "date": draft["date"],
         "pull_requests": draft.get("pull_requests", []),
-        "first_defaults": draft.get("first_defaults", {}),
         "changes": draft.get("changes", {}),
         **outputs,
         "details": draft.get("details", []),
@@ -425,9 +691,16 @@ def finish(draft_path: Path, dry_run: bool = False) -> str:
     report["outcome"] = outcome(report, dry_run)
     report["owner_items"] = merge_owner_items(
         state["owner_items"],
-        draft.get("owner_items", []),
+        today_items,
         draft["date"],
         keep_unreported=report["outcome"] == "error",
+        unchecked_kinds=tuple(
+            kind
+            for output, kinds in STEP_ITEM_KINDS.items()
+            if not (run_dir / output).exists()
+            for kind in kinds
+        ),
+        passed_models=tuple(passed_models),
     )
     save_json(run_dir / "report.json", report)
     text = render_report(report)
@@ -448,10 +721,19 @@ def main() -> int:
     finish_parser = commands.add_parser("finish", help="write the report and the state")
     finish_parser.add_argument("--report", type=Path, required=True)
     finish_parser.add_argument("--dry-run", action="store_true")
+    cases_parser = commands.add_parser("cases", help="the real-run case list of step 7")
+    cases_parser.add_argument("--run-dir", type=Path, required=True)
+    cases_parser.add_argument("--skip-harness", action="append", default=[])
     commands.add_parser("compose-unset", help="env -u flags for run.sh")
     args = parser.parse_args()
     if args.command == "start":
-        print(json.dumps(start(args.dry_run), indent=2))
+        started = start(args.dry_run)
+        print(json.dumps(started, indent=2))
+        if started.get("error"):
+            print(f"Stop with outcome error: {started['error']}", file=sys.stderr)
+            return 1
+    elif args.command == "cases":
+        print(json.dumps(cases(args.run_dir, args.skip_harness), indent=2))
     elif args.command == "finish":
         print(finish(args.report, args.dry_run), end="")
     else:

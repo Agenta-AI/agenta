@@ -14,6 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import daily_state  # noqa: E402
 
+MISSING_FILES = daily_state.missing_files
+
 CATALOG_PR = {
     "kind": "catalog",
     "number": 9001,
@@ -27,6 +29,7 @@ CATALOG_PR = {
 def no_env_file(tmp_path, monkeypatch):
     monkeypatch.setattr(daily_state, "ENV_FILE", tmp_path / "absent.env")
     monkeypatch.delenv("AGENTA_MODEL_SYNC_WORKTREE", raising=False)
+    monkeypatch.setattr(daily_state, "missing_files", lambda branch: [])
 
 
 def draft(**fields):
@@ -36,6 +39,7 @@ def draft(**fields):
         "pull_requests": [],
         "changes": {"models_added": 0, "harness_updates": []},
         "owner_items": [],
+        "real_run": {"cases": 0},
         "errors": [],
         **fields,
     }
@@ -83,6 +87,12 @@ def test_a_draft_needs_a_date_and_complete_entries():
     )
 
     assert len(problems) == 3
+    assert daily_state.check_draft(draft(real_run=None)) == [
+        "real_run.cases is required: the length of the step 7 case list (0 when empty)"
+    ]
+    assert daily_state.check_draft(
+        draft(owner_items=[{"kind": "model_run_failed", "subject": "x failed"}])
+    )
     assert daily_state.check_draft(draft(release_branch="main"))
     assert daily_state.check_draft(
         draft(pull_requests=[{"kind": "catalog", "action": "opened"}])
@@ -171,7 +181,14 @@ def test_finish_writes_the_report_and_the_state(tmp_path, monkeypatch):
     )
     daily_state.save_json(
         run_dir / "model-runs/results.json",
-        {"cases": [{"status": "pass"}, {"status": "no_credit"}, {"status": "pass"}]},
+        {
+            "cases": [
+                result("pass"),
+                result("no_credit"),
+                result("pass"),
+                *[result("pass", f"m/{n}") for n in range(17)],
+            ]
+        },
     )
     report_path = tmp_path / "draft.json"
     report_path.write_text(
@@ -179,7 +196,7 @@ def test_finish_writes_the_report_and_the_state(tmp_path, monkeypatch):
             draft(
                 pull_requests=[{**CATALOG_PR, "action": "opened"}],
                 owner_items=[{"kind": "no_credit", "subject": "OpenAI key"}],
-                cases_over_limit=2,
+                real_run={"cases": 22},
             )
         )
     )
@@ -200,7 +217,9 @@ def test_finish_writes_the_report_and_the_state(tmp_path, monkeypatch):
     assert saved["owner_items"][0]["first_seen"] == "2026-12-01"
     report = json.loads((run_dir / "report.json").read_text())
     assert report["schema_version"] == 1
-    assert report["run_check"] == {"pass": 2, "fail": 0, "no_credit": 1, "not_run": 2}
+    assert report["run_check"] == {"pass": 19, "fail": 0, "no_credit": 1, "not_run": 2}
+    assert "2 of 22 cases did not run: daily limit." in text
+    assert not any(i["kind"] == "run_check_skipped" for i in saved["owner_items"])
     assert (run_dir / "report.md").read_text() == text
     assert "- OpenAI key (since 2026-12-01)" in text
     assert (
@@ -264,16 +283,77 @@ def test_finish_refuses_a_date_without_a_run_folder(tmp_path, monkeypatch):
         daily_state.finish(report_path)
 
 
-def test_start_removes_the_outputs_of_an_earlier_run_that_day(tmp_path, monkeypatch):
+def test_start_empties_the_run_folder_of_an_earlier_run_that_day(tmp_path, monkeypatch):
     monkeypatch.setenv("AGENTA_MODEL_SYNC_HOME", str(tmp_path))
     monkeypatch.setattr(daily_state, "remote_release_branches", lambda: [])
     first = daily_state.start()
-    old = Path(first["run_dir"]) / "model-runs/results.json"
-    daily_state.save_json(old, {"cases": [{"status": "pass"}]})
+    old = [
+        Path(first["run_dir"]) / name
+        for name in ("model-runs/results.json", "proposal.json", "pr-draft.md")
+    ]
+    for path in old:
+        daily_state.save_json(path, {"cases": []})
 
     daily_state.start()
 
-    assert not old.exists()
+    assert not any(path.exists() for path in old)
+    assert Path(first["run_dir"]).is_dir()
+
+
+def test_start_stops_when_the_release_branch_lacks_the_job_files(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENTA_MODEL_SYNC_HOME", str(tmp_path))
+    monkeypatch.setattr(
+        daily_state, "remote_release_branches", lambda: ["refs/heads/release/v0.132.1"]
+    )
+    monkeypatch.setattr(
+        daily_state,
+        "missing_files",
+        lambda branch: [".agents/skills/sync-model-catalog/check_model_runs.py"],
+    )
+
+    started = daily_state.start()
+
+    assert started["missing_files"] == [
+        ".agents/skills/sync-model-catalog/check_model_runs.py"
+    ]
+    assert started["error"].startswith(
+        "origin/release/v0.132.1 does not carry the job's files yet"
+    )
+
+
+def test_missing_files_reads_the_release_branch(tmp_path, monkeypatch):
+    origin = tmp_path / "origin"
+    git(tmp_path, "init", "-q", "-b", "release/v0.132.1", str(origin))
+    present = origin / daily_state.REQUIRED_FILES[0]
+    present.parent.mkdir(parents=True)
+    present.write_text("x")
+    git(origin, "add", ".")
+    git(origin, "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "-m", "a")
+    work = tmp_path / "work"
+    git(tmp_path, "clone", "-q", str(origin), str(work))
+    monkeypatch.setattr(daily_state, "REPO_ROOT", work)
+
+    missing = MISSING_FILES("release/v0.132.1")
+
+    assert missing == list(daily_state.REQUIRED_FILES[1:])
+
+
+def test_start_names_the_models_open_owner_items_keep_out(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENTA_MODEL_SYNC_HOME", str(tmp_path))
+    state = daily_state.empty_state()
+    state["owner_items"] = [
+        {
+            "kind": "model_run_failed",
+            "subject": "openrouter/a/b failed on pi_core gateway",
+            "model": "openrouter/a/b",
+            "first_seen": "2026-12-01",
+        },
+        {"kind": "no_credit", "subject": "openai key", "first_seen": "2026-12-01"},
+    ]
+    daily_state.save_json(tmp_path / "state.json", state)
+    monkeypatch.setattr(daily_state, "remote_release_branches", lambda: [])
+
+    assert daily_state.start()["exclude"] == ["openrouter/a/b"]
 
 
 def test_start_refuses_an_env_file_that_sets_a_compose_variable(tmp_path, monkeypatch):
@@ -379,7 +459,10 @@ def test_the_report_puts_decisions_first_and_long_tables_in_files():
                 "first_seen": "2026-12-02",
             }
         ],
-        "first_defaults": {"gemini": {"before": "gemini/a", "after": "gemini/a"}},
+        "recommended": {
+            "gemini": recommended(["gemini/a"], ["gemini/a", "gemini/b"]),
+            "openai": recommended(["openai/x", "openai/y"], ["openai/y"]),
+        },
         "details": [
             {"title": "Price changes", "path": "price-changes.md", "count": 50}
         ],
@@ -387,11 +470,15 @@ def test_the_report_puts_decisions_first_and_long_tables_in_files():
 
     text = daily_state.render_report(report)
 
-    assert text.index("## Needs your decision") < text.index(
-        "## First recommended model"
+    decisions = text[: text.index("## Recommended models")]
+    assert text.index("## Needs your decision") < text.index("## Recommended models")
+    assert "held $2 input, upstream $0.2403, OpenRouter $0.253" in decisions
+    assert (
+        "- The first model (the default of a new agent) of openai changes: "
+        "openai/x -> openai/y" in decisions
     )
-    assert "held $2 input, upstream $0.2403, OpenRouter $0.253" in text
-    assert "- gemini: gemini/a -> gemini/a" in text
+    assert "- openai: openai/x leave the recommended list" in decisions
+    assert "- gemini: first model gemini/a (same); added: gemini/b." in text
     assert "- Price changes: 50 rows, in price-changes.md" in text
 
 
@@ -405,3 +492,167 @@ def test_compose_unset_names_only_compose_variables_that_are_set(tmp_path, monke
         "POSTGRES_PORT",
         "UNSET_ONE",
     }
+
+
+def result(status, model="openai/gpt-6-luna"):
+    return {
+        "case": {
+            "harness": "pi_core",
+            "provider": model.split("/")[0],
+            "model": model,
+            "route": "gateway",
+        },
+        "status": status,
+    }
+
+
+def recommended(before, after, excluded=()):
+    return {
+        "before": before,
+        "after": after,
+        "added": [m for m in after if m not in before],
+        "removed": [m for m in before if m not in after],
+        "excluded": list(excluded),
+        "first_before": before[0] if before else None,
+        "first_after": after[0] if after else None,
+    }
+
+
+def test_a_skipped_real_run_check_shows_as_not_run(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENTA_MODEL_SYNC_HOME", str(tmp_path))
+    (tmp_path / "runs/2026-12-02").mkdir(parents=True)
+    report_path = tmp_path / "draft.json"
+    report_path.write_text(
+        json.dumps(
+            draft(
+                real_run={
+                    "cases": 19,
+                    "not_run_reason": "disk (20 GB free, 25 GB needed)",
+                }
+            )
+        )
+    )
+
+    text = daily_state.finish(report_path)
+
+    report = json.loads((tmp_path / "runs/2026-12-02/report.json").read_text())
+    assert report["run_check"]["not_run"] == 19
+    assert "19 of 19 cases did not run: disk (20 GB free, 25 GB needed)." in text
+    assert "- the real-run check did not run (since 2026-12-02): 19 of 19" in text
+    saved = json.loads((tmp_path / "state.json").read_text())
+    assert [i["kind"] for i in saved["owner_items"]] == ["run_check_skipped"]
+
+
+def test_a_skipped_step_keeps_the_owner_items_it_checks(tmp_path, monkeypatch):
+    monkeypatch.setenv("AGENTA_MODEL_SYNC_HOME", str(tmp_path))
+    state = daily_state.empty_state()
+    state["owner_items"] = [
+        {
+            "kind": "no_credit",
+            "subject": "openrouter key of the test stack has no credit",
+            "first_seen": "2026-12-01",
+        },
+        {
+            "kind": "model_run_failed",
+            "subject": "openrouter/a/b failed on pi_core gateway",
+            "model": "openrouter/a/b",
+            "first_seen": "2026-12-01",
+        },
+        {
+            "kind": "unplaced_family",
+            "subject": "gemini/gemini-4-krypton has no tier",
+            "first_seen": "2026-12-01",
+        },
+    ]
+    daily_state.save_json(tmp_path / "state.json", state)
+    run_dir = tmp_path / "runs/2026-12-02"
+    daily_state.save_json(run_dir / "proposal.json", {"providers": {}})
+    report_path = tmp_path / "draft.json"
+    report_path.write_text(json.dumps(draft()))
+
+    daily_state.finish(report_path)
+
+    saved = json.loads((tmp_path / "state.json").read_text())
+    assert [i["kind"] for i in saved["owner_items"]] == [
+        "no_credit",
+        "model_run_failed",
+    ]
+
+
+def test_a_failed_model_stays_out_until_a_real_run_passes_it():
+    previous = [
+        {
+            "kind": "model_run_failed",
+            "subject": "openrouter/a/b failed on pi_core gateway",
+            "model": "openrouter/a/b",
+            "first_seen": "2026-12-01",
+        }
+    ]
+
+    kept = daily_state.merge_owner_items(
+        previous, [], "2026-12-02", keep_unreported=False, passed_models=("x/y",)
+    )
+    resolved = daily_state.merge_owner_items(
+        previous,
+        [],
+        "2026-12-02",
+        keep_unreported=False,
+        passed_models=("openrouter/a/b",),
+    )
+
+    assert kept == previous
+    assert resolved == []
+    assert daily_state.excluded_models(kept) == ["openrouter/a/b"]
+
+
+def test_the_case_list_follows_the_order_of_daily_md():
+    cases = daily_state.build_cases(
+        recommended={
+            "gemini": recommended(
+                ["gemini/gemini-3.7-flash"],
+                ["gemini/gemini-3.8-flash", "gemini/gemini-4-carbon"],
+            ),
+            "openrouter": recommended(
+                ["openrouter/x/y", "openrouter/google/gemini-4-carbon"],
+                ["openrouter/x/y", "openrouter/a/b"],
+                excluded=["openrouter/c/d"],
+            ),
+        },
+        changed=["openrouter/x/y", "gemini/gemini-2-pro"],
+        harness_updates=[
+            {"harness": "codex", "cases": ["codex,openai,gpt-7-sol,gateway"]}
+        ],
+        builtin_models=["google/gemini-4-carbon", "google/gemini-3.8-flash"],
+    )
+
+    assert cases == [
+        "pi_core,gemini,gemini/gemini-3.8-flash,gateway",
+        "pi_core,openrouter,openrouter/a/b,gateway",
+        "pi_core,gemini,gemini/gemini-4-carbon,gateway",
+        "codex,openai,gpt-7-sol,gateway",
+        "pi_core,gemini,gemini/gemini-3.8-flash,direct",
+        "pi_core,agenta,google/gemini-3.8-flash,builtin",
+        "pi_core,gemini,gemini/gemini-4-carbon,direct",
+        "pi_core,agenta,google/gemini-4-carbon,builtin",
+        "pi_core,openrouter,openrouter/x/y,gateway",
+        "pi_core,openrouter,openrouter/c/d,gateway",
+    ]
+
+
+def test_cases_cuts_the_list_at_the_daily_limit(tmp_path, monkeypatch):
+    run_dir = tmp_path / "run"
+    after = [f"openrouter/v/m{n}" for n in range(23)]
+    daily_state.save_json(
+        run_dir / "recommended-changes.json",
+        {"providers": {"openrouter": recommended(after[:1], after)}},
+    )
+    monkeypatch.setattr(daily_state, "agenta_models", lambda root: [])
+
+    listed = daily_state.cases(run_dir, [])
+
+    assert listed["count"] == 22
+    assert len(listed["cases"]) == daily_state.DAILY_CASE_LIMIT
+    assert listed["over_limit"] == [
+        "pi_core,openrouter,openrouter/v/m21,gateway",
+        "pi_core,openrouter,openrouter/v/m22,gateway",
+    ]

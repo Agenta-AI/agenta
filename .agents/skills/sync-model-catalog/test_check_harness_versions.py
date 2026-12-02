@@ -76,6 +76,10 @@ def test_a_new_codex_model_needs_the_codex_update(monkeypatch, tmp_path):
                 "@agentclientprotocol/codex-acp": "2.12.1",
             },
             "models": ["gpt-6.3-sol"],
+            "cases": [
+                "codex,openai,gpt-6.3-sol,gateway",
+                "codex,openai,gpt-6.3-sol,subscription",
+            ],
         }
     ]
 
@@ -164,6 +168,7 @@ def test_an_update_an_open_pull_request_already_makes_is_pending(monkeypatch, tm
             "harness": "pi_core",
             "versions": {"@earendil-works/pi-coding-agent": "1.7.0"},
             "models": ["gpt-6.2-sol"],
+            "cases": ["pi_core,openai-codex,openai-codex/gpt-6.2-sol,subscription"],
             "pull_request": 8783,
         }
     ]

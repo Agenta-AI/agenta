@@ -12,10 +12,13 @@ Run from the repository root, after the Pi catalog is regenerated:
 
 The rules (design D10 of the model-catalog-automation change):
 
-- OpenRouter: the 10 most used models that support tools, in response order, for both
+- OpenRouter: the 10 most used models that support tools, for both
   `supported_llm_models["openrouter"]` and `PROVIDER_DEFAULT_MODELS["openrouter"]`. The
   ranking is public; no key is needed. Free variants (`:free`) are never proposed: they carry no
-  price, so the real-run check cannot pass them.
+  price, so the real-run check cannot pass them. Usage order moves every day, so the order is
+  kept stable: when the 10 models are the ones listed today, the list stays as it is; when the
+  set changes, the current first model stays first while it is still among the 10, and the
+  others follow in usage order.
 - Anthropic: the newest `active` model of each `line`, from `GET /v1/models`, in the order of
   `ANTHROPIC_LINES`. Needs `AGENTA_MODEL_CHECK_ANTHROPIC_API_KEY`; without it the provider is
   reported `not_checked`.
@@ -25,7 +28,8 @@ The rules (design D10 of the model-catalog-automation change):
 
 The first model of a list is the default of a new agent. It is a balanced model (owner decision,
 2026-12-02): the first tier of `TIERS` and the first line of `ANTHROPIC_LINES` are the balanced
-ones, and OpenRouter's first model is its most used one.
+ones. OpenRouter's first model is the current one while it stays among the 10, else the most
+used one.
 
 A model is proposed only when the Pi catalog lists it. A newer model the catalog lacks is
 reported under `not_in_catalog`. A model the tier table does not place, and that `IGNORED`
@@ -35,7 +39,8 @@ their hand-kept defaults.
 `--out` changes no file. `--apply` writes a saved proposal into `capabilities.py` and
 `assets.py`: each changed list and the comment above it. `--exclude` takes a model out of
 `PROVIDER_DEFAULT_MODELS` only (a model that failed the real-run check); no other model takes
-its place. `--overlay` writes draft labels, descriptions and ratings into
+its place. `--changes-out` (with `--apply`) writes, per provider, the list before and after,
+the ids that enter and leave it, and the first model before and after. `--overlay` writes draft labels, descriptions and ratings into
 `pi_models.curated.json` as text, so the file keeps its hand format.
 """
 
@@ -159,10 +164,24 @@ def fetch_anthropic(api_key: str) -> List[Dict[str, Any]]:
         after = page["last_id"]
 
 
+def stable_order(ranked: List[str], current: List[str]) -> List[str]:
+    """The ranked ids in an order that does not move with daily usage: the current list when
+    the set is the same, else the current first id first while it is still ranked, then the
+    others in rank order."""
+    if set(ranked) == set(current):
+        return list(current)
+    if current and current[0] in ranked:
+        return [
+            current[0],
+            *(model_id for model_id in ranked if model_id != current[0]),
+        ]
+    return ranked
+
+
 def openrouter_proposal(
     live: List[Dict[str, Any]], catalog: set, current: List[str]
 ) -> Dict[str, Any]:
-    """The first OPENROUTER_SIZE ranked models that the catalog lists, in response order."""
+    """The first OPENROUTER_SIZE ranked models that the catalog lists, in a stable order."""
     ranked: List[Dict[str, Any]] = []
     not_in_catalog: List[str] = []
     for model in live:
@@ -177,7 +196,10 @@ def openrouter_proposal(
     return {
         "status": "checked",
         "current": current,
-        "proposed": [f"openrouter/{model['id']}" for model in ranked],
+        "proposed": stable_order(
+            [f"openrouter/{model['id']}" for model in ranked], current
+        ),
+        "usage_order": [f"openrouter/{model['id']}" for model in ranked],
         "names": {
             f"openrouter/{model['id']}": model.get("name") or model["id"]
             for model in ranked
@@ -453,6 +475,27 @@ def apply_overlay(text: str, drafts: Dict[str, Dict[str, Any]]) -> str:
     return text
 
 
+def recommended_changes(proposal: Dict[str, Any], exclude: List[str]) -> Dict[str, Any]:
+    """Per checked provider, the recommended list before and after `--apply`, the ids that
+    enter and leave it, and its first model (the default of a new agent) before and after."""
+    out: Dict[str, Any] = {}
+    for provider, p in proposal["providers"].items():
+        if p["status"] != "checked":
+            continue
+        before = p["current"]
+        after = [model_id for model_id in p["proposed"] if model_id not in exclude]
+        out[provider] = {
+            "before": before,
+            "after": after,
+            "added": [model_id for model_id in after if model_id not in before],
+            "removed": [model_id for model_id in before if model_id not in after],
+            "excluded": [model_id for model_id in p["proposed"] if model_id in exclude],
+            "first_before": before[0] if before else None,
+            "first_after": after[0] if after else None,
+        }
+    return out
+
+
 def apply(
     proposal: Dict[str, Any],
     capabilities: str,
@@ -461,14 +504,9 @@ def apply(
     date: str,
 ) -> tuple:
     """`capabilities.py` and `assets.py` with the proposal written in."""
-    defaults = {
-        provider: p["proposed"]
-        for provider, p in proposal["providers"].items()
-        if p["status"] == "checked"
-    }
-    for provider, ids in defaults.items():
-        ids = [model_id for model_id in ids if model_id not in exclude]
-        if ids != proposal["providers"][provider]["current"]:
+    for provider, change in recommended_changes(proposal, exclude).items():
+        ids = change["after"]
+        if ids != change["before"]:
             capabilities = replace_list(
                 capabilities,
                 "PROVIDER_DEFAULT_MODELS",
@@ -499,6 +537,11 @@ def main() -> None:
     parser.add_argument("--exclude", action="append", default=[])
     parser.add_argument("--overlay", type=Path, help="draft overlay entries to write")
     parser.add_argument(
+        "--changes-out",
+        type=Path,
+        help="with --apply: write the recommended list changes per provider here",
+    )
+    parser.add_argument(
         "--date",
         default=datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
         help="date for the comments (the date of `daily_state.py start`)",
@@ -507,8 +550,9 @@ def main() -> None:
 
     if args.apply or args.overlay:
         if args.apply:
+            proposal = json.loads(args.apply.read_text())
             capabilities, assets = apply(
-                json.loads(args.apply.read_text()),
+                proposal,
                 CAPABILITIES.read_text(),
                 ASSETS.read_text(),
                 args.exclude,
@@ -516,6 +560,17 @@ def main() -> None:
             )
             CAPABILITIES.write_text(capabilities)
             ASSETS.write_text(assets)
+            if args.changes_out:
+                args.changes_out.write_text(
+                    json.dumps(
+                        {
+                            "schema_version": 1,
+                            "providers": recommended_changes(proposal, args.exclude),
+                        },
+                        indent=2,
+                    )
+                    + "\n"
+                )
         if args.overlay:
             PI_OVERLAY.write_text(
                 apply_overlay(

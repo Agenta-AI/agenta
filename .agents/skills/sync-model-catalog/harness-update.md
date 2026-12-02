@@ -106,8 +106,10 @@ A saved agent names a model id. After the update it must still run.
       under load passes when run alone (`npx vitest run --project unit <file>`); name it in the
       pull request. A test that names a model id NEW dropped: change the id in that test to a
       model NEW carries for the same provider. Any other failure is a stop rule.
-- [ ] Disk: `df -BG --output=avail / | tail -1` must show at least 25 GB. Less: skip the build and
-      write "image build not run: disk" in Not covered. A skipped build is not a failed check.
+- [ ] Disk: `df -BG --output=avail / | tail -1` must show at least 12 GB, the same as a runner
+      rebuild in step 7 of the daily job (the image is about 7 GB, and a harness update rebuilds
+      about 5 GB of its layers, plus build cache). Less: skip the build and write "image build
+      not run: disk" in Not covered. A skipped build is not a failed check.
 - [ ] `docker build -f docker/Dockerfile.gh -t model-sync-runner:check .` from `$RUNNER` (the build
       runs the patch scripts and fails on anchor drift). For Pi, check the version in the image:
       `docker run --rm --entrypoint sh model-sync-runner:check -c 'node_modules/.bin/pi --version'`.

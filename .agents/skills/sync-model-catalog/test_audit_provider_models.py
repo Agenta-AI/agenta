@@ -330,3 +330,76 @@ def test_overlay_drafts_keep_the_hand_format():
         "ratings": {"cost": 5, "intelligence": 3, "speed": 5},
     }
     assert text.endswith('  },\n  "additions": []\n}\n')
+
+
+def test_openrouter_keeps_the_current_order_when_only_usage_moved():
+    live = [{"id": "v/b"}, {"id": "v/a"}, {"id": "v/c"}]
+    catalog = {f"openrouter/{model['id']}" for model in live}
+    current = ["openrouter/v/a", "openrouter/v/b", "openrouter/v/c"]
+
+    proposal = audit.openrouter_proposal(live, catalog, current)
+
+    assert proposal["proposed"] == current
+    assert proposal["usage_order"][0] == "openrouter/v/b"
+
+
+def test_openrouter_keeps_the_first_model_while_it_stays_in_the_top_list():
+    live = [{"id": "v/new"}, {"id": "v/b"}, {"id": "v/a"}]
+    catalog = {f"openrouter/{model['id']}" for model in live}
+
+    kept = audit.openrouter_proposal(
+        live, catalog, ["openrouter/v/a", "openrouter/v/b", "openrouter/v/gone"]
+    )
+    replaced = audit.openrouter_proposal(
+        live, catalog, ["openrouter/v/gone", "openrouter/v/a"]
+    )
+
+    assert kept["proposed"] == ["openrouter/v/a", "openrouter/v/new", "openrouter/v/b"]
+    assert replaced["proposed"][0] == "openrouter/v/new"
+
+
+def test_recommended_changes_name_what_enters_and_leaves_each_list():
+    proposal = {
+        "providers": {
+            "openai": {
+                "status": "checked",
+                "current": ["openai/gpt-6.2-astra", "openai/gpt-6-sol"],
+                "proposed": [
+                    "openai/gpt-6.1-terra",
+                    "openai/gpt-6.2-astra",
+                    "openai/gpt-6-luna",
+                ],
+            },
+            "anthropic": {"status": "not_checked"},
+        }
+    }
+
+    changes = audit.recommended_changes(proposal, ["openai/gpt-6-luna"])
+
+    assert changes == {
+        "openai": {
+            "before": ["openai/gpt-6.2-astra", "openai/gpt-6-sol"],
+            "after": ["openai/gpt-6.1-terra", "openai/gpt-6.2-astra"],
+            "added": ["openai/gpt-6.1-terra"],
+            "removed": ["openai/gpt-6-sol"],
+            "excluded": ["openai/gpt-6-luna"],
+            "first_before": "openai/gpt-6.2-astra",
+            "first_after": "openai/gpt-6.1-terra",
+        }
+    }
+
+
+def test_the_gemini_default_is_the_newest_flash_that_is_not_lite():
+    models = {
+        "gemini-3.8-flash": {"type": "chat", "release_date": "2026-09-02"},
+        "gemini-4-flash": {"type": "chat", "release_date": "2026-12-01"},
+        "gemini-4-flash-lite": {"type": "chat", "release_date": "2026-12-02"},
+        "gemini-4-hydrogen": {"type": "chat", "release_date": "2026-12-02"},
+    }
+
+    proposal = audit.tier_proposal(
+        "gemini", models, {f"gemini/{m}" for m in models}, []
+    )
+
+    assert proposal["proposed"][0] == "gemini/gemini-4-flash"
+    assert proposal["tiers"]["small"] == "gemini/gemini-4-flash-lite"
