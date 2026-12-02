@@ -270,16 +270,16 @@ const MoreMenu = ({
                 </p>
             )}
             <div className="my-1 h-px bg-border-muted" />
-            <button type="button" className={MENU_ROW} onClick={onReset}>
-                <ArrowCounterClockwise className="shrink-0" />
-                <span>{t("navigation.arrange.reset")}</span>
-            </button>
             {onEdit ? (
                 <button type="button" className={MENU_ROW} onClick={onEdit}>
                     <SlidersHorizontal className="shrink-0" />
                     <span>{t("navigation.arrange.editSidebar")}</span>
                 </button>
             ) : null}
+            <button type="button" className={MENU_ROW} onClick={onReset}>
+                <ArrowCounterClockwise className="shrink-0" />
+                <span>{t("navigation.arrange.reset")}</span>
+            </button>
         </div>
     )
 }
