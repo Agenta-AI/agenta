@@ -563,6 +563,30 @@ describe("buildPiExtensionEnv", () => {
       for (const url of urls) assert.equal(url, "https://api.together.xyz/v1/chat/completions");
     });
 
+    // The gateway serves these exact paths (`api/.../gateways/llms/proxy.py`): Pi's
+    // Anthropic-style client appends `/v1/messages` to the provider's one `/v1` base.
+    for (const [provider, modelId, path] of [
+      ["openrouter", "anthropic/claude-haiku-4.5", "/v1/v1/messages"],
+      ["openrouter", "openai/gpt-4o-mini", "/v1/chat/completions"],
+      ["minimax", "MiniMax-M2.7", "/v1/v1/messages"],
+    ]) {
+      it(`makes Pi call the gateway's ${path} route for ${provider}/${modelId}`, async () => {
+        const base = `https://gw.example.test/api/gateways/llms/standard/${provider}`;
+        const request = {
+          modelConnection: {
+            provider,
+            deployment: "direct",
+            endpoint: { baseUrl: `${base}/v1` },
+            credentialMode: "none",
+            credentials: [],
+            gatewayCredentials: { header: "X-AG-Credentials", value: "ApiKey mock" },
+          },
+        } as unknown as AgentRunRequest;
+        const urls = await requestedUrls(buildPiExtensionEnv(request), {}, provider, modelId);
+        for (const url of urls) assert.equal(url, `${base}${path}`);
+      });
+    }
+
     it("names the host every built-in model of Pi's providers calls", async () => {
       const registry = await loadPiBuiltinRegistry();
       assert.ok(registry, "Pi's built-in catalog loads");
