@@ -37,6 +37,11 @@ WHERE project_id = :project_id AND service_account_id = :service_account_id
 ORDER BY created_at DESC
 """
 
+_LIST_BINDINGS_SQL = """
+SELECT id FROM channel_agents
+WHERE project_id = :project_id AND created_by_id = :service_account_id
+"""
+
 _DELETE_KEYS_SQL = """
 DELETE FROM api_keys
 WHERE project_id = :project_id AND service_account_id = :service_account_id
@@ -262,3 +267,16 @@ class ServiceAccountsDAO(ServiceAccountsDAOInterface):
             ).first()
             await session.commit()
             return row.hashed_key if row is not None else None
+
+    async def list_binding_ids(
+        self,
+        *,
+        project_id: UUID,
+        service_account_id: UUID,
+    ) -> List[UUID]:
+        async with self.engine.session() as session:
+            rows = await session.execute(
+                text(_LIST_BINDINGS_SQL),
+                {"project_id": project_id, "service_account_id": service_account_id},
+            )
+            return [row.id for row in rows]

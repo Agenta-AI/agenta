@@ -198,16 +198,17 @@ class PrincipalRecord(BaseModel):
     acting_user_id: Optional[UUID] = None
     is_active: bool
     expires_at: Optional[datetime] = None  # api_key: expiration_date
-    # Service accounts only (and an `api_key` reference to a service key): the stored
-    # role and the project's organization. With a role, the decision reads no
-    # membership.
+    # Service accounts (also an `api_key` reference to a service key, and an
+    # installation whose binding a live service account created): the stored role and
+    # the project's organization. With a role, the decision reads no membership.
     role: Optional[str] = None
     organization_id: Optional[UUID] = None
 
     @property
-    def is_service_account(self) -> bool:
-        """A service account, or a stored key reference to one: a member of its own
-        project with the role it holds, never through a membership read."""
+    def has_stored_role(self) -> bool:
+        """A service account, a stored key reference to one, or an installation whose
+        binding a live service account created: a member of its own project with the
+        stored role, never through a membership read."""
 
         return (
             self.role is not None

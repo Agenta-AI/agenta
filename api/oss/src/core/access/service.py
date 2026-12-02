@@ -491,19 +491,22 @@ class AccessService:
         if record.project_id is not None and record.project_id != project_id:
             return None, DecisionReason.NOT_MEMBER, record.acting_user_id
 
-        if record.is_service_account:
+        linked_user_id = (
+            authority.linked_user_id
+            if authority is not None
+            and principal.kind == PrincipalKind.INSTALLATION
+            and authority.principal == principal
+            else None
+        )
+        # A stored role: a service account, a key reference to one, or an
+        # installation whose binding a live service account created (for an unlinked
+        # sender; a linked sender keeps their own role).
+        if record.has_stored_role and linked_user_id is None:
             return self._service_account_membership(
                 authority=authority, record=record, project_id=project_id
             )
 
-        role_user_id = record.acting_user_id
-        if (
-            authority is not None
-            and principal.kind == PrincipalKind.INSTALLATION
-            and authority.principal == principal
-            and authority.linked_user_id is not None
-        ):
-            role_user_id = authority.linked_user_id
+        role_user_id = linked_user_id or record.acting_user_id
         if role_user_id is None:
             return None, DecisionReason.PRINCIPAL_INACTIVE, None
 
@@ -528,8 +531,9 @@ class AccessService:
         record,
         project_id: UUID,
     ) -> tuple[Optional[ProjectMembership], Optional[DecisionReason], Optional[UUID]]:
-        """A service account (or a stored key reference to one) is a member of its own
-        project with its stored role. It is never the organization owner."""
+        """A service account (or a stored key reference to one, or an installation it
+        created) is a member of its own project with its stored role. It is never the
+        organization owner."""
 
         if (
             authority is not None

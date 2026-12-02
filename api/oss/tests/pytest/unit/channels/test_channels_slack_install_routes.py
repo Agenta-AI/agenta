@@ -272,11 +272,10 @@ async def test_install_route_signs_whether_a_person_started_it(monkeypatch):
 
     _configure_hosted_app(monkeypatch)
     router = _router()
-    # An installation (a channel turn) is no person: its install is not restored as
-    # one. A service account or a legacy key may not start an install at all.
     for kind, expected in (
         (PrincipalKind.HUMAN, True),
-        (PrincipalKind.INSTALLATION, None),
+        (PrincipalKind.API_KEY, None),
+        (PrincipalKind.SERVICE_ACCOUNT, None),
     ):
         request = _make_request(project_id=uuid4(), user_id=uuid4())
         request.state.principal = PrincipalRef(kind=kind, id=uuid4())
@@ -518,20 +517,3 @@ async def test_callback_renders_a_card_when_the_exchange_itself_raises(monkeypat
 
     assert response.status_code == 500
     assert response.media_type == "text/html"
-
-
-async def test_install_route_refuses_a_service_account_or_legacy_key(monkeypatch):
-    from fastapi import HTTPException
-
-    from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
-
-    _configure_hosted_app(monkeypatch)
-    router = _router()
-    for kind in (PrincipalKind.SERVICE_ACCOUNT, PrincipalKind.API_KEY):
-        request = _make_request(project_id=uuid4(), user_id=uuid4())
-        request.state.principal = PrincipalRef(kind=kind, id=uuid4())
-        with _patched_access(True):
-            with pytest.raises(HTTPException) as error:
-                await router.install_slack_connection(request)
-        assert error.value.status_code == 403
-        assert error.value.detail == "A service account cannot set up channels."

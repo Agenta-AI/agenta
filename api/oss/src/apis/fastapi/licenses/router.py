@@ -20,7 +20,7 @@ from oss.src.apis.fastapi.licenses.models import (
     LicenseUsageResponse,
 )
 from oss.src.core.access.context import get_request_access
-from oss.src.core.access.dtos import PrincipalKind, RequestCredentialKind
+from oss.src.core.access.principals import is_person_request
 from oss.src.core.licenses.admins import count_users, is_instance_admin
 from oss.src.core.licenses.offers import (
     dismiss_registration_offer,
@@ -48,16 +48,11 @@ def _not_instance_admin() -> HTTPException:
 
 
 async def require_instance_admin() -> None:
-    """A signed-in person in the browser, acting as themselves, who is the instance
-    admin. API keys and run credentials are refused, as for organization admin work."""
+    """A person acting as themselves (signed in, or with a personal key) who is the
+    instance admin. Service keys, legacy keys and run credentials are refused, as for
+    organization admin work (`is_person_request`)."""
     access = get_request_access()
-    if (
-        access is None
-        or access.credential_kind != RequestCredentialKind.BEARER_SESSION
-        or access.envelope is not None
-        or access.principal.kind != PrincipalKind.HUMAN
-        or access.principal.id != access.acting_user_id
-    ):
+    if not is_person_request(access):
         raise _not_instance_admin()
     if not await is_instance_admin(access.principal.id):
         raise _not_instance_admin()
@@ -181,11 +176,7 @@ class LicensesRouter:
         if is_cloud():
             raise _not_available()
         access = get_request_access()
-        if (
-            access is None
-            or access.credential_kind != RequestCredentialKind.BEARER_SESSION
-            or access.principal.kind != PrincipalKind.HUMAN
-        ):
+        if not is_person_request(access):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only a person signed in to the app can read the usage.",

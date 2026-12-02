@@ -143,10 +143,18 @@ def test_schedule_made_with_a_personal_key_runs_as_the_user(sharing_cast):
     alice_key("DELETE", f"/triggers/schedules/{schedule['id']}")
 
 
-def test_organization_route_refuses_every_key(sharing_cast):
+def test_organization_credentials_need_a_person(sharing_cast):
+    """The owner's personal key reads organization credentials as the owner; an admin
+    service key and a run credential exchanged from the personal key are refused."""
+    owner_key = sharing_cast.people["owner"].key
+    route, params = "/secrets/", {"scope": "organization"}
+
+    response = owner_key("GET", route, params=params)
+    assert response.status_code == 200, response.text
+
     service, _ = _service_account(sharing_cast, role="admin")
-    for caller in (sharing_cast.people["owner"].key, service):
-        response = caller("GET", "/secrets/", params={"scope": "organization"})
+    for caller in (service, _exchanged(owner_key)):
+        response = caller("GET", route, params=params)
         assert response.status_code == 403, response.text
 
 
@@ -418,18 +426,18 @@ def test_only_a_person_changes_organization_roles(sharing_cast):
         assert response.status_code == 200, response.text
 
 
-def test_only_a_person_sets_up_a_channel(sharing_cast):
+def test_a_service_key_sets_up_a_channel(sharing_cast):
+    """A service account may set up channels (owner decision, 2026-12-02): a service
+    key with an editor-level role creates a connection and a binding, with the same
+    permission checks as anyone. An unlinked sender's turn then uses the account's
+    role (unit `access/test_service_account_principal.py`)."""
+
     alice = sharing_cast["alice"]
+    service = service_key(sharing_cast["dana"], role="admin")
     slug = f"si-{uuid4().hex[:8]}"
     body = {"connection": {"channel": "agenta", "slug": slug, "data": {"bot": slug}}}
 
-    refused = service_key(sharing_cast["dana"])(
-        "POST", "/channels/connections/", json=body
-    )
-    assert refused.status_code == 403, refused.text
-    assert refused.json()["detail"] == "A service account cannot set up channels."
-
-    created = sharing_cast.alice_key("POST", "/channels/connections/", json=body)
+    created = service("POST", "/channels/connections/", json=body)
     assert created.status_code == 200, created.text
     connection_id = created.json()["connection"]["id"]
     agent = new_agent(alice, visibility="project")
@@ -440,12 +448,10 @@ def test_only_a_person_sets_up_a_channel(sharing_cast):
             "data": {"references": {"workflow_revision": {"id": agent["revision_id"]}}},
         }
     }
-    refused = service_key(sharing_cast["dana"])(
-        "POST", "/channels/agents/", json=binding
-    )
-    assert refused.status_code == 403, refused.text
-    bound = sharing_cast.alice_key("POST", "/channels/agents/", json=binding)
+    bound = service("POST", "/channels/agents/", json=binding)
     assert bound.status_code == 200, bound.text
+    # The binding names the account as its creator.
+    assert bound.json()["agent"]["created_by_id"] == service.user_id
 
 
 def test_only_a_person_invites(sharing_cast):
@@ -532,10 +538,10 @@ def _exchanged(caller):
     )
 
 
-def test_an_exchanged_key_writes_no_organization_and_sets_up_no_channel(sharing_cast):
+def test_an_exchanged_key_writes_no_organization(sharing_cast):
     """A key exchanged for a run credential is refused on every organization write
-    (role, invite, resend), as the key itself is. A service or legacy key's run
-    credential also sets up no channel. The owner signed in still writes."""
+    (role, invite, resend), also when it is a personal key: no agent run acts on the
+    organization. The owner signed in still writes."""
 
     owner = sharing_cast.people["owner"]
     dana = sharing_cast.people["dana"]
@@ -571,18 +577,6 @@ def test_an_exchanged_key_writes_no_organization_and_sets_up_no_channel(sharing_
                 response = caller(method, route, json=body)
                 assert response.status_code == 403, (label, route, response.text)
 
-        slug = f"si-x-{uuid4().hex[:8]}"
-        connection = {
-            "connection": {"channel": "agenta", "slug": slug, "data": {"bot": slug}}
-        }
-        for label in ("service", "legacy"):
-            refused = exchanged[label](
-                "POST", "/channels/connections/", json=connection
-            )
-            assert refused.status_code == 403, (label, refused.text)
-            assert (
-                refused.json()["detail"] == "A service account cannot set up channels."
-            )
     finally:
         core_rows("DELETE FROM api_keys WHERE id = $1", legacy_id)
 

@@ -48,7 +48,7 @@ An agent or session created by a personal-key request, or by a run that it start
 - **THEN** the schedule SHALL store `(human, Alice)` and Alice SHALL own the session
 
 ### Requirement: Organization actions need a person
-An organization write (members, invites, settings, transfer, delete, domains, SSO, billing) SHALL accept a browser session of a human or a personal key, with the user's own organization role (owner decision, 2026-12-02). It SHALL refuse a service key, a legacy key and every run credential. Organization credentials and licenses SHALL keep refusing every API key.
+An organization action (members, invites, settings, transfer, delete, domains, SSO, billing, organization credentials, licenses) SHALL accept a browser session of a human or a personal key, with the user's own organization role (owner decision, 2026-12-02). It SHALL refuse a service key, a legacy key and every run credential.
 
 #### Scenario: Owner's personal key changes a member role
 - **WHEN** the organization owner's personal key calls the member role route or the invite route
@@ -56,7 +56,11 @@ An organization write (members, invites, settings, transfer, delete, domains, SS
 
 #### Scenario: Admin's personal key on organization credentials
 - **WHEN** an organization admin's personal key calls an organization credential route
-- **THEN** the request SHALL be refused
+- **THEN** the request SHALL succeed as for the admin signed in
+
+#### Scenario: Service key or exchanged credential on organization credentials
+- **WHEN** an admin service key, or a run credential exchanged from a personal key, calls an organization credential route
+- **THEN** the request SHALL be refused with 403
 
 #### Scenario: Service key changes a member role
 - **WHEN** a service key of an account with role `admin` in the organization's default project calls the member role route

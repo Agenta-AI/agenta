@@ -86,10 +86,16 @@ SELECT a.id, a.project_id, a.created_by_id,
        COALESCE((a.flags->>'is_active')::boolean, true) AS agent_active,
        c.id IS NOT NULL AS connection_exists,
        c.deleted_at IS NULL AS connection_live,
-       COALESCE((c.flags->>'is_active')::boolean, true) AS connection_active
+       COALESCE((c.flags->>'is_active')::boolean, true) AS connection_active,
+       s.role AS creator_account_role,
+       p.organization_id
 FROM channel_agents a
 LEFT JOIN channel_connections c
        ON c.id = a.connection_id AND c.project_id = a.project_id
+LEFT JOIN service_accounts s
+       ON s.id = a.created_by_id AND s.project_id = a.project_id
+      AND s.deleted_at IS NULL
+LEFT JOIN projects p ON p.id = a.project_id
 WHERE a.id = :id
 """
 

@@ -167,7 +167,11 @@ class InMemoryPrincipalsDAO(PrincipalsDAOInterface):
         created_by_id: Optional[UUID],
         is_active: bool = True,
         binding_id: Optional[UUID] = None,
+        creator_account_role: Optional[str] = None,
+        organization_id: Optional[UUID] = None,
     ) -> PrincipalRef:
+        """A binding; `creator_account_role` when a live service account created it
+        (as `PrincipalsDAO` maps it)."""
         ref = PrincipalRef(kind=PrincipalKind.INSTALLATION, id=binding_id or uuid4())
         self.add(
             PrincipalRecord(
@@ -175,6 +179,8 @@ class InMemoryPrincipalsDAO(PrincipalsDAOInterface):
                 project_id=project_id,
                 acting_user_id=created_by_id,
                 is_active=is_active,
+                role=creator_account_role,
+                organization_id=organization_id if creator_account_role else None,
             )
         )
         return ref

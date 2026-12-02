@@ -71,6 +71,9 @@ class _DAO:
             hashed_keys=[f"{key.prefix}.hash" for key in keys],
         )
 
+    async def list_binding_ids(self, *, project_id, service_account_id):
+        return []
+
     async def list_keys(self, *, project_id, service_account_id):
         return self.keys.get(service_account_id, [])
 

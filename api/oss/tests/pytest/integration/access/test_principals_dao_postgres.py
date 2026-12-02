@@ -359,3 +359,34 @@ async def test_service_account_and_its_key_references(seeded, fake_cache):
 
     scope = await dao.list_scope_principals(project_ids=[project_id])
     assert {live, gone} <= set(scope.service_account_ids)
+
+
+async def test_binding_created_by_a_service_account_carries_its_role(
+    seeded, fake_cache
+):
+    dao = PrincipalsDAO(engine=get_transactions_engine())
+    project_id = seeded.project_ids[0]
+    account = await _service_account(project_id=project_id, role="editor")
+    connection = await _connection(project_id=project_id)
+    binding = await _binding(
+        project_id=project_id, connection_id=connection, created_by_id=account
+    )
+
+    record = await dao.fetch_principal(
+        principal=_ref(PrincipalKind.INSTALLATION, binding)
+    )
+    assert (record.role, record.organization_id, record.acting_user_id) == (
+        "editor",
+        seeded.organization_id,
+        account,
+    )
+
+    # A deleted account gives the binding no role.
+    await execute(
+        "UPDATE service_accounts SET deleted_at = now() WHERE id = :id", {"id": account}
+    )
+    await dao.invalidate_principal(principal=_ref(PrincipalKind.INSTALLATION, binding))
+    record = await dao.fetch_principal(
+        principal=_ref(PrincipalKind.INSTALLATION, binding)
+    )
+    assert record.role is None

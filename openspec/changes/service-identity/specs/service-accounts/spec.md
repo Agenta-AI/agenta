@@ -95,16 +95,24 @@ A converted service account SHALL get its creator's project role at migration ti
 - **WHEN** an organization admin who is `editor` in project P created a key in P before the migration
 - **THEN** the key's service account SHALL have the role `editor`
 
-### Requirement: Only a person sets up channels
-Creating or activating a channel connection, binding or grant SHALL need a person: a browser session, a personal key or a run a person started. A service account and a legacy key SHALL be refused, with any credential, with 403 and the message "A service account cannot set up channels.". A channel turn's installation keeps the rules it had before this change.
+### Requirement: Service accounts may set up channels
+A service key SHALL set up channel connections, bindings and grants under the same permission checks as anyone (owner decision, 2026-12-02). A binding a service account created SHALL answer an unlinked sender with the account's stored role, and SHALL refuse an unlinked sender after the account is deleted, as for a removed member. A linked sender SHALL keep their own role.
 
 #### Scenario: Service key creates a binding
-- **WHEN** a service key calls `POST /channels/agents/`
-- **THEN** the request SHALL be refused with 403
+- **WHEN** a service key of an account with an editor-level role calls `POST /channels/agents/`
+- **THEN** the binding SHALL be created, with the account as its creator
 
-#### Scenario: Exchanged service key creates a connection
-- **WHEN** a service key is exchanged for a run credential and that credential calls `POST /channels/connections/`
-- **THEN** the request SHALL be refused with 403
+#### Scenario: Unlinked sender on a binding of a viewer account
+- **WHEN** an unlinked sender writes to a binding that a service account with role `viewer` created, and the turn needs an edit permission
+- **THEN** the turn SHALL be refused, and with role `editor` it SHALL be allowed
+
+#### Scenario: Deleted account
+- **WHEN** the service account that created a binding is deleted and an unlinked sender writes
+- **THEN** the turn SHALL be refused
+
+#### Scenario: Linked sender
+- **WHEN** a linked sender writes to a binding a service account created
+- **THEN** the turn SHALL use the sender's own role
 
 ### Requirement: Old pods refuse new service keys
 A service key SHALL store its service account id as `created_by_id`, so a pod of the previous release, which ignores `service_account_id`, finds no user for it and refuses it.

@@ -80,3 +80,13 @@ class ServiceAccountsDAOInterface(ABC):
         key_id: UUID,
     ) -> Optional[str]:
         """The deleted key's stored hash, or `None` when no such key exists."""
+
+    @abstractmethod
+    async def list_binding_ids(
+        self,
+        *,
+        project_id: UUID,
+        service_account_id: UUID,
+    ) -> List[UUID]:
+        """The channel bindings the account created (their principal records carry
+        its role)."""

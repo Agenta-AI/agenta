@@ -98,6 +98,7 @@ class ServiceAccountsService:
             project_id=project_id, service_account_id=service_account_id
         )
         await self._invalidate(
+            project_id=project_id,
             service_account_id=service_account_id,
             api_key_ids=[key.id for key in keys],
         )
@@ -121,7 +122,11 @@ class ServiceAccountsService:
             keys=zip(deleted.api_key_ids, deleted.hashed_keys),
             source="service_accounts.delete",
         )
-        await self._invalidate(service_account_id=service_account_id, api_key_ids=[])
+        await self._invalidate(
+            project_id=project_id,
+            service_account_id=service_account_id,
+            api_key_ids=[],
+        )
         return deleted.id
 
     async def create_key(
@@ -171,16 +176,25 @@ class ServiceAccountsService:
     async def _invalidate(
         self,
         *,
+        project_id: UUID,
         service_account_id: UUID,
         api_key_ids: List[UUID],
     ) -> None:
-        # Stored `(api_key, K)` references of the account's keys carry its role too.
+        # Stored `(api_key, K)` references of the account's keys and the channel
+        # bindings it created carry its role too.
+        binding_ids = await self.service_accounts_dao.list_binding_ids(
+            project_id=project_id, service_account_id=service_account_id
+        )
         await self.access_service.invalidate_principals(
             principals=[
                 PrincipalRef(kind=PrincipalKind.SERVICE_ACCOUNT, id=service_account_id),
                 *(
                     PrincipalRef(kind=PrincipalKind.API_KEY, id=key_id)
                     for key_id in api_key_ids
+                ),
+                *(
+                    PrincipalRef(kind=PrincipalKind.INSTALLATION, id=binding_id)
+                    for binding_id in binding_ids
                 ),
             ]
         )

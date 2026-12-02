@@ -3,10 +3,10 @@ from uuid import UUID
 
 from oss.src.utils.logging import get_module_logger
 
-from oss.src.core.access.dtos import RequestCredentialKind, RoleRequirement
+from oss.src.core.access.dtos import RoleRequirement
 from oss.src.core.access.permissions.types import Permission, RequiredRole
 from oss.src.core.access.context import get_request_access
-from oss.src.core.access.principals import is_person_principal
+from oss.src.core.access.principals import is_person_request
 from oss.src.core.access.types import RequestAccessMismatch, RequestAccessMissing
 from oss.src.core.access.service import get_access_service
 
@@ -105,7 +105,4 @@ async def check_organization_write() -> bool:
     access = get_request_access()
     if access is None:
         raise RequestAccessMissing()
-    return access.credential_kind in (
-        RequestCredentialKind.BEARER_SESSION,
-        RequestCredentialKind.API_KEY,
-    ) and is_person_principal(access.principal)
+    return is_person_request(access)

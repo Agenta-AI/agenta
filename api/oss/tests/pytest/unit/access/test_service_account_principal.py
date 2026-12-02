@@ -213,3 +213,68 @@ def test_a_service_key_answer_may_approve():
     assert approval.is_run_credential is False
     assert approval.principal == account
     assert approval.user_id == account.id
+
+
+# -- channel bindings a service account created -----------------------------------------
+
+
+def _binding(world, *, role):
+    account = uuid4()
+    return world.principals.installation(
+        project_id=world.project_id,
+        created_by_id=account,
+        creator_account_role=role,
+        organization_id=world.organization_id,
+    )
+
+
+async def _decide_turn(world, binding, action, *, linked_user_id=None):
+    return await world.service.decide(
+        authority=world.authority(binding, linked_user_id=linked_user_id),
+        principal=binding,
+        action=action,
+        project_id=world.project_id,
+    )
+
+
+async def test_unlinked_sender_uses_the_accounts_role(fake_cache):
+    world = _World()
+    viewer_binding = _binding(world, role="viewer")
+    editor_binding = _binding(world, role="editor")
+
+    assert (
+        await _decide_turn(world, viewer_binding, Permission.VIEW_APPLICATIONS)
+    ).allowed
+    assert not (
+        await _decide_turn(world, viewer_binding, Permission.EDIT_WORKFLOWS)
+    ).allowed
+    assert (
+        await _decide_turn(world, editor_binding, Permission.EDIT_WORKFLOWS)
+    ).allowed
+
+
+async def test_linked_sender_keeps_their_own_role(fake_cache):
+    world = _World()
+    viewer = uuid4()
+    world.member(viewer, role="viewer")
+    editor_binding = _binding(world, role="editor")
+
+    decision = await _decide_turn(
+        world, editor_binding, Permission.EDIT_WORKFLOWS, linked_user_id=viewer
+    )
+
+    assert (decision.allowed, decision.reason) == (
+        False,
+        DecisionReason.MISSING_CAPABILITY,
+    )
+
+
+async def test_deleted_account_refuses_an_unlinked_sender(fake_cache):
+    """A deleted account gives the binding no role: the creator id reads no
+    membership, as for a removed member."""
+    world = _World()
+    binding = _binding(world, role=None)
+
+    decision = await _decide_turn(world, binding, Permission.VIEW_APPLICATIONS)
+
+    assert (decision.allowed, decision.reason) == (False, DecisionReason.NOT_MEMBER)

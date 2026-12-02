@@ -25,6 +25,7 @@ from uuid import UUID
 from pydantic import ValidationError
 
 from oss.src.core.access.dtos import (
+    RequestAccess,
     Decision,
     PrincipalKind,
     PrincipalRef,
@@ -165,6 +166,23 @@ def is_person_principal(principal: Optional[PrincipalRef]) -> bool:
     manage identity, organizations and channel setup."""
 
     return principal is not None and principal.kind == PrincipalKind.HUMAN
+
+
+def is_person_request(access: Optional[RequestAccess]) -> bool:
+    """Whether the request is a person acting as themselves: a browser session of a
+    human, or a personal key (it acts fully as its user; owner decision, 2026-12-02).
+    A service key, a legacy key and every run credential, also one exchanged from a
+    personal key, are not. The one rule of organization actions: organization writes,
+    organization credentials and licenses."""
+
+    return (
+        access is not None
+        and access.credential_kind
+        in (RequestCredentialKind.BEARER_SESSION, RequestCredentialKind.API_KEY)
+        and access.envelope is None
+        and is_person_principal(access.principal)
+        and access.principal.id == access.acting_user_id
+    )
 
 
 # The request credentials whose answer may approve: a browser session and every API key
