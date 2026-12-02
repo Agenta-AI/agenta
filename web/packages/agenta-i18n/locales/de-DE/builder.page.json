@@ -114,5 +114,16 @@
     "homeSearchAgents_other": "Alle {{count}} Agents durchsuchen",
     "homeThisChat": "Dieser Chat",
     "homeFilesLine": "Dateien dieses Chats",
-    "homeSettingsLine": "Modellanbieter"
+    "homeSettingsLine": "Modellanbieter",
+    "swapWithChat": "Mit dem Chat tauschen",
+    "openAgentInNewTab": "{{agent}} in neuem Tab öffnen",
+    "nextSteps": "Nächste Schritte",
+    "testIt": "Testen",
+    "testItLine": "Öffnet eine neue Sitzung von {{agent}} neben diesem Chat",
+    "openAgent": "Agent öffnen",
+    "openAgentLine": "Mit dem Chat tauschen oder in neuem Tab öffnen",
+    "openInNewTab": "In neuem Tab öffnen",
+    "stepConnectChannel": "Kanal verbinden",
+    "stepShareAccess": "Zugriff teilen",
+    "stepConnectApp": "App verbinden"
 }

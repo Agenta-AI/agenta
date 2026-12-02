@@ -113,5 +113,16 @@
     "homeSearchAgents_other": "搜索全部 {{count}} 个 Agent",
     "homeThisChat": "此聊天",
     "homeFilesLine": "此聊天的文件",
-    "homeSettingsLine": "模型提供商"
+    "homeSettingsLine": "模型提供商",
+    "swapWithChat": "与对话互换",
+    "openAgentInNewTab": "在新标签页中打开 {{agent}}",
+    "nextSteps": "后续步骤",
+    "testIt": "测试",
+    "testItLine": "在此对话旁打开 {{agent}} 的新会话",
+    "openAgent": "打开 Agent",
+    "openAgentLine": "与对话互换，或在新标签页中打开",
+    "openInNewTab": "在新标签页中打开",
+    "stepConnectChannel": "连接渠道",
+    "stepShareAccess": "共享访问权限",
+    "stepConnectApp": "连接应用"
 }
