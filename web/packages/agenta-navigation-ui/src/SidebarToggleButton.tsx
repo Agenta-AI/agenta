@@ -41,7 +41,7 @@ export const SidebarToggleButton = ({
             <Button
                 type="button"
                 variant="ghost"
-                size="icon-sm"
+                size="icon-xs"
                 className={clsx("shrink-0 text-muted-foreground hover:text-foreground", className)}
                 aria-label={label}
                 onClick={() => (onDismiss ? onDismiss() : setCollapsed((c) => !c))}

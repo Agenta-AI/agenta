@@ -77,7 +77,7 @@ const SMALL_ICON_BUTTON =
     "shrink-0 text-muted-foreground no-underline hover:bg-secondary hover:text-foreground"
 // The same button in a heading, which has no hover of its own: the one hover fill (SURF-05).
 const HEADING_ICON_BUTTON =
-    "shrink-0 text-muted-foreground no-underline hover:bg-accent hover:text-foreground"
+    "-my-1 shrink-0 text-muted-foreground no-underline hover:bg-accent hover:text-foreground"
 // Stretches the anchor over the whole row so middle-click / ctrl+click work anywhere on it.
 const LINK_CLASS =
     "!text-inherit no-underline before:absolute before:inset-0 before:content-[''] min-w-0 flex-1 truncate rounded-sm focus-ring"
@@ -230,6 +230,10 @@ const HEADING_HOVER_ACTION =
 const HEADING_TEXT =
     "w-full shrink-0 pb-1 pl-4 pr-3 pt-3 text-meta text-muted-foreground select-none"
 
+/** A group heading in a list: a 28px rail row (ROW-01); its 24px buttons overlap the padding. */
+const GROUP_HEADING_TEXT =
+    "w-full shrink-0 pb-1 pl-4 pr-3 pt-2 text-meta text-muted-foreground select-none"
+
 const GroupLabelRow = memo(function GroupLabelRow({item}: {item: NavItem}) {
     const t = useT(navigationCatalog)
     const toggle = item.onClick
@@ -238,7 +242,7 @@ const GroupLabelRow = memo(function GroupLabelRow({item}: {item: NavItem}) {
             <p
                 {...dragAttrs(item.dragItem)}
                 data-sticky-heading="true"
-                className={clsx("m-0", HEADING_TEXT, STICKY_HEADING)}
+                className={clsx("m-0", GROUP_HEADING_TEXT, STICKY_HEADING)}
             >
                 {item.title}
             </p>
@@ -252,7 +256,7 @@ const GroupLabelRow = memo(function GroupLabelRow({item}: {item: NavItem}) {
             data-sticky-heading="true"
             className={clsx(
                 "group/heading flex cursor-pointer items-center gap-1 rounded-md hover:text-foreground focus-ring-inset",
-                HEADING_TEXT,
+                GROUP_HEADING_TEXT,
                 STICKY_HEADING,
             )}
             onClick={(event) => {
@@ -464,7 +468,7 @@ const LeafRow = memo(function LeafRow({
             {/* Above the stretched link anchor, like a group's action. */}
             {item.rowAction ? <span className={ROW_ACTION}>{item.rowAction}</span> : null}
             {item.trailing ? (
-                <span className="relative z-[1] mr-0.5 flex shrink-0 items-center">
+                <span className="relative z-[1] mr-1 flex shrink-0 items-center gap-1">
                     {item.trailing}
                 </span>
             ) : null}
@@ -798,7 +802,7 @@ const NavMenuImpl = ({
                             {/* z-[1] for the same reason as the caret: the link anchor is stretched
                             over the whole row, and this has to stay clickable above it. */}
                             {item.groupAction ? (
-                                <span className="relative z-[1] flex shrink-0 items-center">
+                                <span className="relative z-[1] mr-1 flex shrink-0 items-center">
                                     {item.groupAction}
                                 </span>
                             ) : null}

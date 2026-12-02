@@ -113,5 +113,17 @@
     "items.noSessionsYet": "Ainda não há sessões",
     "items.noPromptsYet": "Ainda não há prompts. Crie um em Prompts.",
     "chrome.sidebarError": "Não foi possível carregar a barra lateral. Recarregue a página.",
-    "chrome.turnOnDeveloperMode": "Ativar o modo de desenvolvedor"
+    "chrome.turnOnDeveloperMode": "Ativar o modo de desenvolvedor",
+    "arrange.editSidebar": "Editar barra lateral…",
+    "editSidebar.title": "Editar barra lateral",
+    "editSidebar.description": "Escolha o que a barra lateral mostra. As páginas ocultas ficam em Mais.",
+    "editSidebar.pages": "Páginas",
+    "editSidebar.developer": "Desenvolvedor",
+    "editSidebar.sections": "Seções",
+    "editSidebar.sessions": "Sessões",
+    "editSidebar.credits": "Créditos",
+    "editSidebar.keepOne": "Mantenha pelo menos uma página na barra lateral.",
+    "editSidebar.done": "Concluído",
+    "chrome.liveChat": "Chat ao vivo",
+    "chrome.liveChatUnread": "Chat ao vivo, {{count}} não lidas"
 }

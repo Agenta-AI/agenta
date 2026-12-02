@@ -19,7 +19,7 @@ const SidebarIconMenu = ({item}: {item: SidebarConfig}) => (
                     <Button
                         type="button"
                         variant="ghost"
-                        size="icon-sm"
+                        size="icon-xs"
                         aria-label={item.title as string}
                         className="shrink-0 text-muted-foreground hover:text-foreground"
                     >

@@ -2,7 +2,9 @@ import type {MouseEvent} from "react"
 
 import {formatNumber, useT} from "@agenta/i18n"
 import sessionsRowsCatalog from "@agenta/i18n/catalogs/sessions.rows"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {cn} from "@agenta/ui/styles"
+import {Button} from "@agenta/ui/ui"
 import {CaretDownIcon} from "@phosphor-icons/react"
 
 /**
@@ -43,31 +45,33 @@ export const SessionTreeToggle = ({
                     {formatNumber(count)}
                 </span>
             ) : null}
-            <button
-                type="button"
-                aria-label={label}
-                title={label}
-                aria-expanded={!collapsed}
-                onClick={(event: MouseEvent) => {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    onToggle()
-                }}
-                className={cn(
-                    "flex size-5 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground hover:bg-accent hover:text-foreground focus-ring",
-                    !collapsed &&
-                        "pointer-fine:opacity-0 pointer-fine:focus-visible:opacity-100 pointer-fine:group-hover/tree:opacity-100",
-                )}
-            >
-                <CaretDownIcon
-                    size={12}
-                    aria-hidden
+            <SimpleTooltip title={label}>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={label}
+                    aria-expanded={!collapsed}
+                    onClick={(event: MouseEvent) => {
+                        event.preventDefault()
+                        event.stopPropagation()
+                        onToggle()
+                    }}
                     className={cn(
-                        "transition-transform duration-[var(--duration-base)] motion-reduce:transition-none",
-                        collapsed && "-rotate-90",
+                        "text-muted-foreground hover:bg-accent hover:text-foreground",
+                        !collapsed &&
+                            "pointer-fine:opacity-0 pointer-fine:focus-visible:opacity-100 pointer-fine:group-hover/tree:opacity-100",
                     )}
-                />
-            </button>
+                >
+                    <CaretDownIcon
+                        aria-hidden
+                        className={cn(
+                            "transition-transform duration-[var(--duration-base)] motion-reduce:transition-none",
+                            collapsed && "-rotate-90",
+                        )}
+                    />
+                </Button>
+            </SimpleTooltip>
         </span>
     )
 }

@@ -20,7 +20,7 @@ import {
     PopoverTrigger,
     cn,
 } from "@agenta/ui/ui"
-import {ArrowCounterClockwise, DotsThree, PushPin} from "@phosphor-icons/react"
+import {ArrowCounterClockwise, DotsThree, PushPin, SlidersHorizontal} from "@phosphor-icons/react"
 import {
     AnimatePresence,
     Reorder,
@@ -179,12 +179,14 @@ const MoreMenu = ({
     onPick,
     onPin,
     onReset,
+    onEdit,
 }: {
     hidden: SidebarConfig[]
     onPull?: (item: SidebarConfig, event: PointerEvent) => void
     onPick: () => void
     onPin: (key: string) => void
     onReset: () => void
+    onEdit?: () => void
 }) => {
     const t = useT(navigationCatalog)
     const go = (item: SidebarConfig) => (event: ReactMouseEvent) => {
@@ -272,6 +274,12 @@ const MoreMenu = ({
                 <ArrowCounterClockwise className="shrink-0" />
                 <span>{t("navigation.arrange.reset")}</span>
             </button>
+            {onEdit ? (
+                <button type="button" className={MENU_ROW} onClick={onEdit}>
+                    <SlidersHorizontal className="shrink-0" />
+                    <span>{t("navigation.arrange.editSidebar")}</span>
+                </button>
+            ) : null}
         </div>
     )
 }
@@ -424,6 +432,13 @@ export const ArrangeablePages = ({
         arrange.onReset()
     }
 
+    const edit = arrange.onEdit
+        ? () => {
+              setMoreOpen(false)
+              arrange.onEdit?.()
+          }
+        : undefined
+
     if (collapsed) {
         return (
             <>
@@ -461,6 +476,7 @@ export const ArrangeablePages = ({
                             onPick={() => setMoreOpen(false)}
                             onPin={pin}
                             onReset={reset}
+                            onEdit={edit}
                         />
                     </PopoverContent>
                 </Popover>
@@ -551,6 +567,7 @@ export const ArrangeablePages = ({
                         onPick={() => setMoreOpen(false)}
                         onPin={pin}
                         onReset={reset}
+                        onEdit={edit}
                     />
                 </PopoverContent>
             </Popover>
