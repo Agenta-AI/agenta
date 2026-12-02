@@ -23,7 +23,6 @@ export const BuilderTabContent = ({
     builderSaveRevisionId,
     onSectionOpened,
     guardRef,
-    builderSessionId,
     workspaceId,
     projectId,
 }: {
@@ -34,7 +33,6 @@ export const BuilderTabContent = ({
     /** The person opened or used a section of this agent tab marked "Changed by the builder". */
     onSectionOpened: (section: MarkableSectionKey) => void
     guardRef: MutableRefObject<PageViewStackGuardApi | null>
-    builderSessionId: string
     workspaceId: string
     projectId: string
 }) => {
@@ -48,7 +46,6 @@ export const BuilderTabContent = ({
                 changedSections={tab.changedSections}
                 onSectionOpened={onSectionOpened}
                 guardRef={guardRef}
-                builderSessionId={builderSessionId}
                 workspaceId={workspaceId}
                 projectId={projectId}
             />

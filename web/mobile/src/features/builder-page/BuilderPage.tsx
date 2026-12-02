@@ -336,7 +336,6 @@ export const BuilderPage = ({
                     builderSaveRevisionId={tabs.activeSaveRevisionId}
                     onSectionOpened={onSectionOpened}
                     guardRef={paneGuard}
-                    builderSessionId={sessionId}
                     workspaceId={workspaceId}
                     projectId={projectId}
                 />
