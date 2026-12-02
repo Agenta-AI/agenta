@@ -92,7 +92,11 @@ export const HoverMenuIcon = ({
             refocusing.current = false
             return
         }
-        if (!open && isFocusVisible(event.target)) show()
+        if (open || !isFocusVisible(event.target)) return
+        // After this focus event: the menu that mounts in it would take it for a focus outside
+        // and close at once.
+        clearTimer()
+        timer.current = setTimeout(show, 0)
     }
     const enterMenu = (event: KeyboardEvent) => {
         if (!open || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return
