@@ -8,13 +8,19 @@ import type {SessionStream} from "@agenta/entities/session"
 import {canonicalClientToolName} from "@agenta/shared/clientTools"
 import type {ToolUIPart, UIMessage} from "ai"
 
-/** One `start_session` call of the builder chat that has a result. */
+/**
+ * One `start_session` call of the builder chat: with a result, or still waiting for it
+ * (`pending`). A start writes its session row before it waits for the child's first update, so a
+ * waiting call can already match its session.
+ */
 export interface TestSessionCall {
     toolCallId: string
     /** The agent the call names: a slug or an id, as the builder wrote it. */
     agentRef: string | null
     /** The call answered an error: its session, if one was made, never ran a turn. */
     failed?: true
+    /** The call has no result yet: the start may still wait for the child (up to `wait_ms`). */
+    pending?: true
 }
 
 /** What the chat's messages say about its test sessions. */
@@ -79,7 +85,9 @@ export const testSessionFacts = (messages: readonly UIMessage[]): TestSessionFac
             if (!isToolPart(part.type)) continue
             const tool = part as ToolUIPart
             const failed = tool.state === "output-error"
-            if ((tool.state !== "output-available" && !failed) || !tool.toolCallId) continue
+            const pending = tool.state === "input-available"
+            if ((tool.state !== "output-available" && !failed && !pending) || !tool.toolCallId)
+                continue
             const name = canonicalClientToolName(partToolName(tool))
             if (CHILD_TURN_TOOLS.has(name))
                 for (const [sessionId, status] of reportedChildTurns(tool.output))
@@ -90,6 +98,7 @@ export const testSessionFacts = (messages: readonly UIMessage[]): TestSessionFac
                 toolCallId: tool.toolCallId,
                 agentRef: typeof agent === "string" && agent.trim() ? agent.trim() : null,
                 ...(failed ? {failed: true as const} : {}),
+                ...(pending ? {pending: true as const} : {}),
             })
         }
     }

@@ -243,6 +243,33 @@ describe("useBuilderTestSessions", () => {
         expect(result.current.claimNew("call-2")).toBe(false)
     })
 
+    it("finds the session of a start that still waits, and shows it as running", async () => {
+        server.sessions = []
+        const asked = server.asked.length
+        const {result} = renderHook(
+            () => useBuilderTestSessions({projectId: "p1", chatId: "chat-5"}),
+            {wrapper},
+        )
+        act(() => result.current.onMessagesChanged([assistant("m0", [])]))
+        // The builder calls start_session; the call has no result while it waits for the child.
+        act(() =>
+            result.current.onMessagesChanged([
+                assistant("m0", []),
+                assistant("m1", [{...startCall("call-5", "input-available"), output: undefined}]),
+            ]),
+        )
+        // The first read finds no session: the start writes its row a moment later.
+        await waitFor(() => expect(server.asked.length).toBeGreaterThan(asked))
+        await act(async () => await new Promise((resolve) => setTimeout(resolve, 50)))
+        expect(result.current.byCallId.size).toBe(0)
+        // The waiting call keeps polling, and finds the row.
+        server.sessions = [session("s-5", "call-5")]
+        await waitFor(() => expect(result.current.byCallId.get("call-5")?.status).toBe("running"), {
+            timeout: 5_000,
+        })
+        expect(result.current.claimNew("call-5")).toBe(true)
+    })
+
     it("names the agent from the session's own references when the list does not hold it", async () => {
         server.sessions = [
             {
