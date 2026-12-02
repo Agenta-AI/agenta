@@ -2022,6 +2022,22 @@ class WorkflowsService:
             read_scope=read_scope,
         )
 
+    async def has_other_agents_using_drives(
+        self,
+        *,
+        project_id: UUID,
+        artifact_id: UUID,
+        slugs: List[str],
+    ) -> bool:
+        """True when any other agent of the project uses one of the drives, also a
+        private agent the caller cannot see. One read, never cached."""
+
+        return await self.workflows_dao.has_other_agents_using_drives(
+            project_id=project_id,
+            artifact_id=artifact_id,
+            slugs=slugs,
+        )
+
     async def has_revision_with_drives(
         self,
         *,

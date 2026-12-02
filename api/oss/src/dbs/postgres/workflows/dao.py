@@ -568,6 +568,28 @@ class WorkflowsDAO(GitDAO, WorkflowsDAOInterface):
         )
         return sorted(agent.name or agent.slug for agent in visible.values())
 
+    async def has_other_agents_using_drives(
+        self,
+        *,
+        project_id: UUID,
+        artifact_id: UUID,
+        slugs: List[str],
+    ) -> bool:
+        if not slugs:
+            return False
+        async with self.engine.session() as session:
+            return (
+                await session.execute(
+                    text(_DRIVES_USED_BY_SQL),
+                    {
+                        "project_id": project_id,
+                        "excluded_agent_id": artifact_id,
+                        "slugs": list(slugs),
+                        "reserved_prefix": RESERVED_AGENT_SLUG_PREFIX,
+                    },
+                )
+            ).first() is not None
+
     # -- agent access writes ------------------------------------------------------------
 
     async def create_agent_artifact(
