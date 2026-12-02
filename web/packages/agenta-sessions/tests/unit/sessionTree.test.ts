@@ -67,7 +67,11 @@ describe("arrangeSessionTree", () => {
 
     it("survives a cycle without looping and keeps the rows", () => {
         const rows = arrangeSessionTree<Item>(
-            [{id: "a", parent: "b"}, {id: "b", parent: "a"}, {id: "c", parent: "b"}],
+            [
+                {id: "a", parent: "b"},
+                {id: "b", parent: "a"},
+                {id: "c", parent: "b"},
+            ],
             opts,
         )
         expect(new Set(ids(rows))).toEqual(new Set(["a", "b", "c"]))

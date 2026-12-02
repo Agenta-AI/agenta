@@ -381,9 +381,9 @@ describe("the agent sidebar's filters as server predicates", () => {
             "trigger",
         ])
         // Child sessions stay out unless the filter shows them.
-        expect(agentSessionsNarrowing({...all, childSessions: false}, null)?.excludeOrigins).toEqual(
-            ["calling_session"],
-        )
+        expect(
+            agentSessionsNarrowing({...all, childSessions: false}, null)?.excludeOrigins,
+        ).toEqual(["calling_session"])
         expect(
             agentSessionsNarrowing({...all, type: "chat", childSessions: false}, null)
                 ?.excludeOrigins,

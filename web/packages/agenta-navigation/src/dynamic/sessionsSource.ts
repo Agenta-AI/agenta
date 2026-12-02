@@ -905,7 +905,9 @@ const sidebarSessionTreeRefsAtomFamily = atomFamily((scopeId: string) =>
         const placed = new Set(
             refs
                 .filter((ref) =>
-                    orderFor(sidebarSessionZone(sidebarSessionGroupKey(ref))).includes(ref.sessionId),
+                    orderFor(sidebarSessionZone(sidebarSessionGroupKey(ref))).includes(
+                        ref.sessionId,
+                    ),
                 )
                 .map((ref) => ref.sessionId),
         )

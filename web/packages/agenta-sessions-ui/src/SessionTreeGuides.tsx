@@ -26,13 +26,53 @@ export interface SessionTreeGeometry {
 /** The three lists that draw a session tree. Each matches its row's padding, Mark and gap. */
 export const SESSION_TREE_GEOMETRY = {
     /** Sidebar rows: 28px, `px-2`, no icon, 4px apart. */
-    rail: {start: 8, step: 16, trunk: 6, reach: 15, gap: 2, bleedTop: 2, bleedBottom: 2, mark: 0, overlap: 0},
+    rail: {
+        start: 8,
+        step: 16,
+        trunk: 6,
+        reach: 15,
+        gap: 2,
+        bleedTop: 2,
+        bleedBottom: 2,
+        mark: 0,
+        overlap: 0,
+    },
     /** Menu rows (`SessionCardList` compact): 32px, a 16px icon at 8px, 4px below. */
-    menu: {start: 8, step: 16, trunk: 8, reach: 18, gap: 0, bleedTop: 0, bleedBottom: 4, mark: 16, overlap: 2},
+    menu: {
+        start: 8,
+        step: 16,
+        trunk: 8,
+        reach: 18,
+        gap: 0,
+        bleedTop: 0,
+        bleedBottom: 4,
+        mark: 16,
+        overlap: 2,
+    },
     /** Table rows: the guides sit in the session cell, around its 24px Mark; `py-1`, 4px below. */
-    table: {start: 0, step: 24, trunk: 12, reach: 25, gap: 0, bleedTop: 4, bleedBottom: 8, mark: 24, overlap: 2},
+    table: {
+        start: 0,
+        step: 24,
+        trunk: 12,
+        reach: 25,
+        gap: 0,
+        bleedTop: 4,
+        bleedBottom: 8,
+        mark: 24,
+        overlap: 2,
+    },
     /** Table rows led by an 8px status dot, 10px before the title (the agent's activity). */
-    dotTable: {start: 0, step: 18, trunk: 4, reach: 18, gap: 0, bleedTop: 4, bleedBottom: 8, mark: 8, overlap: 0},
+    dotTable: {
+        start: 0,
+        step: 18,
+        trunk: 4,
+        reach: 18,
+        gap: 0,
+        bleedTop: 4,
+        bleedBottom: 8,
+        mark: 8,
+        overlap: 0,
+    },
 } satisfies Record<string, SessionTreeGeometry>
 
 /** The left padding that puts a row's content after its guides. */
@@ -128,7 +168,7 @@ const PulseLight = ({
         })
         // A talk loops on one clock from 0. A report starts now: every piece of its line mounts in
         // the same frame, so they share this time.
-        animation.startTime = up ? (document.timeline.currentTime as number | null) ?? 0 : 0
+        animation.startTime = up ? ((document.timeline.currentTime as number | null) ?? 0) : 0
         return () => animation.cancel()
     }, [pulse.count, pulse.edge, pulse.index, straight])
 
@@ -143,7 +183,13 @@ const PulseLight = ({
             />
         )
     return (
-        <span ref={box} aria-hidden data-session-tree-pulse={pulse.edge} className={className} style={style}>
+        <span
+            ref={box}
+            aria-hidden
+            data-session-tree-pulse={pulse.edge}
+            className={className}
+            style={style}
+        >
             <span
                 ref={band}
                 className="absolute left-0 top-0 w-px"
@@ -164,10 +210,15 @@ type Part = "top" | "bottom" | "bend" | "drop"
 type GuideColumn = SessionTreeColumn & {drop?: SessionTreePiece | null}
 
 const LINE = "absolute w-px bg-current"
-const BEND_LINE = "absolute box-border border-0 border-b border-l border-solid border-current rounded-bl-[6px]"
+const BEND_LINE =
+    "absolute box-border border-0 border-b border-l border-solid border-current rounded-bl-[6px]"
 
 /** One piece's box inside its column. */
-const partStyle = (part: Part, column: Pick<SessionTreeColumn, "guide">, geometry: SessionTreeGeometry): CSSProperties => {
+const partStyle = (
+    part: Part,
+    column: Pick<SessionTreeColumn, "guide">,
+    geometry: SessionTreeGeometry,
+): CSSProperties => {
     // The row's middle, inside a column that reaches `bleedTop` above and `bleedBottom` below it.
     const shift = (geometry.bleedTop - geometry.bleedBottom) / 2
     const mid = `calc(50% + ${shift}px)`
@@ -248,8 +299,12 @@ export const SessionTreeGuides = memo(function SessionTreeGuides({
                         className="pointer-events-none absolute"
                         style={box}
                     >
-                        <span className="absolute inset-0 text-border-strong opacity-45 dark:opacity-65">{layer("base")}</span>
-                        <span className="absolute inset-0 text-foreground opacity-60">{layer("lineage")}</span>
+                        <span className="absolute inset-0 text-border-strong opacity-45 dark:opacity-65">
+                            {layer("base")}
+                        </span>
+                        <span className="absolute inset-0 text-foreground opacity-60">
+                            {layer("lineage")}
+                        </span>
                         {pieces.flatMap(([part, piece]) =>
                             piece.pulses.map((pulse) => (
                                 <PulseLight

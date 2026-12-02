@@ -184,10 +184,14 @@ export const createAgentSidebarScope = (
         const phone = useContext(SidebarLayoutContext) === "phone"
         const bottomItems = useMobileBottomNavItems(projectURL)
         const wrapSessionRow = useRailSessionRowWrapper(projectURL)
-        const {sessions, total, status, retry, filtered, tree: treeOn} = useAgentSessions(
-            projectId,
-            agentId,
-        )
+        const {
+            sessions,
+            total,
+            status,
+            retry,
+            filtered,
+            tree: treeOn,
+        } = useAgentSessions(projectId, agentId)
         const router = useRouter()
         const openSessionId =
             typeof router.query.session_id === "string" ? router.query.session_id : null

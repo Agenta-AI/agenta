@@ -132,7 +132,15 @@ export const arrangeSessionTree = <T>(
         const groupKey = groupOf?.(item) ?? ""
         if (!groups.has(groupKey)) groups.set(groupKey, groups.size)
         const group = groups.get(groupKey)!
-        byId.set(key, {item, id: key, parentId: null, namedParentId: named, group, kids: [], rank: index})
+        byId.set(key, {
+            item,
+            id: key,
+            parentId: null,
+            namedParentId: named,
+            group,
+            kids: [],
+            rank: index,
+        })
     })
 
     const roots: Node<T>[] = []
@@ -169,9 +177,21 @@ export const arrangeSessionTree = <T>(
     }
 
     // `apart`: deeper than `maxDepth`, so drawn at that depth with no bend, its parent named.
-    type Flat = {node: Node<T>; depth: number; lasts: boolean[]; detached: boolean; apart: boolean}
+    interface Flat {
+        node: Node<T>
+        depth: number
+        lasts: boolean[]
+        detached: boolean
+        apart: boolean
+    }
     const flat: Flat[] = []
-    const walk = (node: Node<T>, depth: number, lasts: boolean[], detached: boolean, apart: boolean) => {
+    const walk = (
+        node: Node<T>,
+        depth: number,
+        lasts: boolean[],
+        detached: boolean,
+        apart: boolean,
+    ) => {
         flat.push({node, depth, lasts, detached, apart})
         if (collapsed?.has(node.id)) return
         node.kids.forEach((kid, index) =>
@@ -198,12 +218,15 @@ export const arrangeSessionTree = <T>(
         descendantCount: countOf(node),
         collapsed: Boolean(collapsed?.has(node.id)) && node.kids.length > 0,
         columns: lasts.map((last, column) => columnFor(!apart && column === depth - 1, last)),
-        drop:
-            node.kids.length > 0 && !collapsed?.has(node.id) && depth < maxDepth ? piece() : null,
+        drop: node.kids.length > 0 && !collapsed?.has(node.id) && depth < maxDepth ? piece() : null,
     }))
 
     const indexOf = new Map(rows.map((row, index) => [row.id, index]))
-    type Step = {row: number; column: number; part: Part | "drop"}
+    interface Step {
+        row: number
+        column: number
+        part: Part | "drop"
+    }
     const pieceRun = (childId: string): Step[] | null => {
         const child = byId.get(childId)
         const childIndex = indexOf.get(childId)

@@ -180,10 +180,7 @@ export const SessionRowCells = ({
     return (
         <>
             <span
-                className={cn(
-                    "relative flex min-w-0 items-center self-stretch",
-                    archived && FADED,
-                )}
+                className={cn("relative flex min-w-0 items-center self-stretch", archived && FADED)}
             >
                 <SessionTreeRowFrame
                     row={treeRow}
@@ -238,7 +235,10 @@ export const SessionRowCells = ({
                                             onClick={() => onTogglePin(vm.id)}
                                         >
                                             {/* One control: a pinned row keeps the same pin, filled. */}
-                                            <PushPin size={14} weight={vm.isPinned ? "fill" : undefined} />
+                                            <PushPin
+                                                size={14}
+                                                weight={vm.isPinned ? "fill" : undefined}
+                                            />
                                         </RowActionButton>
                                         {/* Renaming an owned chat is its owner's verb. */}
                                         {notOwner ? null : (
@@ -253,7 +253,6 @@ export const SessionRowCells = ({
                                 )}
                             </>
                         )}
-
                     </span>
                 </SessionTreeRowFrame>
             </span>

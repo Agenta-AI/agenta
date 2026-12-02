@@ -109,16 +109,9 @@ export const AgentActivityRowCells = ({
     return (
         <>
             <span
-                className={cn(
-                    "relative flex min-w-0 items-center self-stretch",
-                    archived && FADED,
-                )}
+                className={cn("relative flex min-w-0 items-center self-stretch", archived && FADED)}
             >
-                <SessionTreeRowFrame
-                    row={treeRow}
-                    geometry={treeGeometry}
-                    onToggle={onToggleTree}
-                >
+                <SessionTreeRowFrame row={treeRow} geometry={treeGeometry} onToggle={onToggleTree}>
                     <span className="flex min-w-0 flex-1 items-center gap-2.5">
                         {vm.isAutomation ? <RunTile vm={vm} /> : <StatusDot status={vm.status} />}
                         {rename.renaming ? (
@@ -129,11 +122,13 @@ export const AgentActivityRowCells = ({
                                 />
                             </span>
                         ) : (
-                            <span className="min-w-0 truncate text-body text-foreground" title={vm.title}>
+                            <span
+                                className="min-w-0 truncate text-body text-foreground"
+                                title={vm.title}
+                            >
                                 {vm.title}
                             </span>
                         )}
-
                     </span>
                 </SessionTreeRowFrame>
             </span>

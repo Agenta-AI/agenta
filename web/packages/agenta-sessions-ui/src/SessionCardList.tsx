@@ -196,7 +196,9 @@ const Row = ({
                             <span className="min-w-0 truncate" title={vm.title}>
                                 {vm.title}
                             </span>
-                            {vm.automation ? <SessionAutomationKind kind={vm.automation.kind} /> : null}
+                            {vm.automation ? (
+                                <SessionAutomationKind kind={vm.automation.kind} />
+                            ) : null}
                         </button>
                     )}
                     {/* No pin here: the row's context menu pins it. No gate chip: the amber dot and the group heading already say it is waiting. */}
@@ -340,7 +342,9 @@ export const SessionCardList = ({
     const resolvedShowAgent = showAgent ?? !listArgs.agentId
     const treeItems = useMemo(
         () =>
-            list.groups.flatMap((group) => group.rows.map((vm): TreeItem => ({vm, group: group.key}))),
+            list.groups.flatMap((group) =>
+                group.rows.map((vm): TreeItem => ({vm, group: group.key})),
+            ),
         [list.groups],
     )
     const tree = useSessionTree({

@@ -20,7 +20,7 @@ import {
     type SidebarSessionTypeFilter,
 } from "@agenta/navigation"
 import {SimpleTooltip} from "@agenta/ui/composed"
-import {FilterMenu, type FilterMenuSection} from "@agenta/ui/filter-menu"
+import {FilterMenu, type FilterMenuItem} from "@agenta/ui/filter-menu"
 import {
     FunnelSimpleIcon,
     HourglassIcon,
@@ -158,7 +158,7 @@ export const SessionFilterMenu = ({
         [filters.agentIds, setFilters],
     )
 
-    const sections = useMemo<FilterMenuSection[]>(
+    const sections = useMemo<FilterMenuItem[]>(
         () =>
             (
                 [
@@ -233,7 +233,7 @@ export const SessionFilterMenu = ({
                         defaultChecked: sidebarSessionFilterDefaults(scopeId).childSessions,
                         onChange: (checked: boolean) => setFilters({childSessions: checked}),
                     },
-                ] satisfies FilterMenuSection[]
+                ] satisfies FilterMenuItem[]
             ).filter((section) => facets.includes(section.key as SessionFilterFacet)),
         [
             facets,
