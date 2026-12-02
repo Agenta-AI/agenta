@@ -82,6 +82,24 @@ describe("DriveFormDialog", () => {
         expect(inputs).toContain("price-lists")
     })
 
+    it("opens the slug field when the name gives no slug", async () => {
+        await show()
+        await change(nameInput(), "研究資料")
+        expect(document.querySelectorAll("input")).toHaveLength(2)
+        expect(byText("Create drive", "button")?.hasAttribute("disabled")).toBe(true)
+    })
+
+    it("keeps a space typed in the slug as a hyphen", async () => {
+        await show()
+        await change(nameInput(), "Price lists")
+        await click(byText("Edit", "button"))
+        const slugInput = document.querySelectorAll("input")[1] as HTMLInputElement
+        await change(slugInput, "price ")
+        expect(slugInput.value).toBe("price-")
+        await change(slugInput, "price-archive")
+        expect(slugInput.value).toBe("price-archive")
+    })
+
     it("edits the name and the description and keeps the slug", async () => {
         writes.editMount.mockResolvedValue({id: "m1", slug: "price-lists", name: "Prices"})
         await show({

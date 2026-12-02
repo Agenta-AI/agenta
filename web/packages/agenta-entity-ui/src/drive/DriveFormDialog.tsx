@@ -49,8 +49,8 @@ export const DriveFormDialog = ({mount, onClosed}: DriveFormDialogProps) => {
 
     const trimmedName = name.trim()
     const valid = Boolean(trimmedName && slug) && !slugError && !saving
-    // A taken slug opens the slug field so the person can fix it there.
-    const slugShown = !editing && (slugOpen || Boolean(slugError))
+    // A taken slug, or a name that gives no slug (no ASCII letters), opens the slug field.
+    const slugShown = !editing && (slugOpen || Boolean(slugError) || Boolean(trimmedName && !slug))
     const close = () => setOpen(false)
 
     const onChangeName = (next: string) => {
@@ -142,7 +142,9 @@ export const DriveFormDialog = ({mount, onClosed}: DriveFormDialogProps) => {
                         value={slug}
                         onChange={(event) => {
                             setSlugTouched(true)
-                            setSlug(slugifyBase(event.target.value))
+                            // A space becomes a hyphen now: slugifyBase trims, so it would drop a
+                            // trailing space before the next word is typed.
+                            setSlug(slugifyBase(event.target.value.replace(/\s/g, "-")))
                             setSlugError(null)
                         }}
                     />
