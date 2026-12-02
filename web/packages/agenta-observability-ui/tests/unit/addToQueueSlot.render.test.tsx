@@ -74,6 +74,8 @@ vi.mock("@agenta/ui/ui", () => ({
     DropdownMenuItem: () => null,
     DropdownMenuSeparator: () => null,
     DropdownMenuTrigger: ({children}: {children: ReactNode}) => <>{children}</>,
+}))
+vi.mock("@agenta/ui/composed", () => ({
     SimpleTooltip: ({children}: {children: ReactNode}) => <>{children}</>,
 }))
 

@@ -10,7 +10,6 @@ import {
     ChartBar,
 } from "@phosphor-icons/react"
 
-/** The nav group a developer view's link sits in. */
 export type DeveloperNavSection = "developer"
 
 export interface DeveloperViewNav {
@@ -39,7 +38,7 @@ export interface DeveloperView {
 }
 
 /**
- * Every developer view /m has, rebuilt from the old app one at a time.
+ * Every developer view /m has.
  *
  * Only beta developer mode shows them, unless a deployment forces a view on for everyone: see
  * `enabledDeveloperViewsAtom` and `readForcedDeveloperViewIds`. Keep this file free of view code:

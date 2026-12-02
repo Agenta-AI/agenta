@@ -9,7 +9,7 @@ import {
 import {useQueryClient} from "@tanstack/react-query"
 import {useSetAtom} from "jotai"
 
-import {draftToMetrics, type HumanEvaluatorDraft} from "./humanEvaluatorForm"
+import {draftToMetrics, type HumanEvaluatorDraft} from "./humanEvaluatorDraft"
 
 export type SaveHumanEvaluatorResult =
     | {ok: true; created: CreatedHumanEvaluator | null}

@@ -52,7 +52,6 @@ export interface OnboardingFlowProps {
     onboardingPath: string
     /** sessionStorage key; answers survive a reload or an auth redirect. */
     draftKey: string
-    /** The steps to show, in order. */
     steps: OnboardingSteps
     catalog: OnboardingCatalog
     model: OnboardingModel

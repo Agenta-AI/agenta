@@ -3,6 +3,7 @@ import type {ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 import {BuilderIcon} from "@agenta/ui/agent-icon"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {PhoneScreenHeader} from "@agenta/ui/phone"
 import {
     Button,
@@ -20,7 +21,6 @@ import {cn} from "@/lib/utils"
 import type {BuilderChatRow} from "./useBuilderChatList"
 import {useChatAgeLabel} from "./useChatAgeLabel"
 
-/** Chats in the title menu. */
 export const TITLE_MENU_CHATS = 5
 
 const headerClass =
@@ -66,16 +66,17 @@ export const BuilderHeader = ({
     const age = useChatAgeLabel()
     const now = Date.now()
     const iconButton = (label: string, icon: ReactNode, onClick: () => void) => (
-        <Button
-            variant="ghost"
-            size="icon-compact"
-            aria-label={label}
-            title={label}
-            onClick={onClick}
-            className="shrink-0"
-        >
-            {icon}
-        </Button>
+        <SimpleTooltip title={label}>
+            <Button
+                variant="ghost"
+                size="icon-compact"
+                aria-label={label}
+                onClick={onClick}
+                className="shrink-0"
+            >
+                {icon}
+            </Button>
+        </SimpleTooltip>
     )
     const titleMenu = (
         <DropdownMenu>
@@ -95,7 +96,11 @@ export const BuilderHeader = ({
                     <span className="min-w-0 truncate" title={title}>
                         {title}
                     </span>
-                    <CaretDown aria-hidden size={12} className="shrink-0 text-muted-foreground" />
+                    <CaretDown
+                        aria-hidden
+                        size={12}
+                        className="ag-caret shrink-0 text-muted-foreground"
+                    />
                 </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-[280px]">
@@ -121,18 +126,7 @@ export const BuilderHeader = ({
         </DropdownMenu>
     )
     if (phone) {
-        const newChat = (
-            <Button
-                variant="ghost"
-                size="icon-compact"
-                aria-label={t("builder.panel.newChat")}
-                title={t("builder.panel.newChat")}
-                onClick={onNewChat}
-                className="shrink-0"
-            >
-                <Plus aria-hidden />
-            </Button>
-        )
+        const newChat = iconButton(t("builder.panel.newChat"), <Plus aria-hidden />, onNewChat)
         return (
             <PhoneScreenHeader
                 title={isHistory ? t("builder.panel.chatHistory") : titleMenu}
@@ -161,18 +155,19 @@ export const BuilderHeader = ({
             )}
             {iconButton(t("builder.panel.newChat"), <Plus aria-hidden />, onNewChat)}
             {openInBuilderHref ? (
-                <Button
-                    asChild
-                    variant="ghost"
-                    size="icon-compact"
-                    className="shrink-0"
-                    aria-label={t("builder.panel.openInBuilder")}
-                    title={t("builder.panel.openInBuilder")}
-                >
-                    <Link href={openInBuilderHref} data-testid="builder-open-in-builder">
-                        <ArrowsOutSimple aria-hidden />
-                    </Link>
-                </Button>
+                <SimpleTooltip title={t("builder.panel.openInBuilder")}>
+                    <Button
+                        asChild
+                        variant="ghost"
+                        size="icon-compact"
+                        className="shrink-0"
+                        aria-label={t("builder.panel.openInBuilder")}
+                    >
+                        <Link href={openInBuilderHref} data-testid="builder-open-in-builder">
+                            <ArrowsOutSimple aria-hidden />
+                        </Link>
+                    </Button>
+                </SimpleTooltip>
             ) : null}
             {iconButton(t("builder.panel.close"), <X aria-hidden />, onClose)}
         </div>

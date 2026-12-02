@@ -20,7 +20,8 @@
  */
 
 import {timeAgo} from "@agenta/shared/utils"
-import {BylineText, InitialsAvatar} from "@agenta/ui"
+import {BylineText, getAvatarColorStyle, getInitials} from "@agenta/ui/components/presentational"
+import {Avatar, AvatarFallback} from "@agenta/ui/ui"
 
 import {useUserDisplayName, useIsCurrentUser} from "./atoms"
 
@@ -116,7 +117,12 @@ export function UserAuthorLabel({
                 className={`inline-flex items-center gap-1.5 text-ellipsis overflow-hidden ${className ?? ""}`}
             >
                 {showAvatar && displayName && (
-                    <InitialsAvatar name={displayName} className="w-4 h-4 text-caption" />
+                    <Avatar
+                        className="size-4 text-caption"
+                        style={getAvatarColorStyle(displayName)}
+                    >
+                        <AvatarFallback>{getInitials(displayName)}</AvatarFallback>
+                    </Avatar>
                 )}
                 <BylineText name={displayName ?? ""} at={at as string} isYou={isCurrentUser} />
             </span>
@@ -136,7 +142,11 @@ export function UserAuthorLabel({
         <span
             className={`inline-flex items-center gap-1.5 text-ellipsis overflow-hidden ${className ?? ""}`}
         >
-            {showAvatar && <InitialsAvatar name={displayName} className="w-4 h-4 text-caption" />}
+            {showAvatar && (
+                <Avatar className="size-4 text-caption" style={getAvatarColorStyle(displayName)}>
+                    <AvatarFallback>{getInitials(displayName)}</AvatarFallback>
+                </Avatar>
+            )}
             {showPrefix && prefix && `${prefix} `}
             {label}
         </span>

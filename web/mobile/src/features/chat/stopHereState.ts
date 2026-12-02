@@ -1,4 +1,4 @@
-export type CancelledStopAction =
+type CancelledStopAction =
     | "settle-parked"
     | "settle-idle"
     | "abort-settled"

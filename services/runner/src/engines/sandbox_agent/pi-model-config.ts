@@ -300,6 +300,57 @@ function entryAheadOfCatalog(
 }
 
 /**
+ * Agenta's provider keys that Pi names differently. A base-URL override or a model registration
+ * must name Pi's own provider, or it targets a provider Pi has no models for.
+ */
+const PI_PROVIDER_IDS: Record<string, string> = {
+  together_ai: "together",
+  gemini: "google",
+};
+
+export function piProviderId(provider: string | undefined): string | undefined {
+  return provider ? (PI_PROVIDER_IDS[provider] ?? provider) : provider;
+}
+
+/**
+ * The host each of Pi's built-in providers calls. Pi keeps a base URL per model and builds the
+ * path from it, and one provider can mix API styles: OpenRouter's Claude models use the Anthropic
+ * Messages API at `https://openrouter.ai/api`, its other models the OpenAI API at
+ * `https://openrouter.ai/api/v1`. A provider-wide base URL override replaces all of them, so a
+ * route to the provider's own host must leave Pi's bases in place.
+ */
+export const PI_BUILTIN_PROVIDER_HOSTS: Record<string, string> = {
+  anthropic: "api.anthropic.com",
+  google: "generativelanguage.googleapis.com",
+  groq: "api.groq.com",
+  minimax: "api.minimax.io",
+  mistral: "api.mistral.ai",
+  openai: "api.openai.com",
+  openrouter: "openrouter.ai",
+  together: "api.together.ai",
+  xai: "api.x.ai",
+};
+
+/** True when `baseUrl` points at the host Pi's built-in provider `piProvider` already calls. */
+export function piBuiltinServesBaseUrl(
+  piProvider: string | undefined,
+  baseUrl: string,
+): boolean {
+  const host = piProvider ? PI_BUILTIN_PROVIDER_HOSTS[piProvider] : undefined;
+  const url = URL.parse(baseUrl);
+  return host !== undefined && url?.protocol === "https:" && url.host === host;
+}
+
+/**
+ * The base URL to give Pi's provider `piProvider`. Pi's Mistral client appends
+ * `v1/chat/completions` itself (its own default base is `https://api.mistral.ai`), while a
+ * resolved route can carry the versioned API base that OpenAI-style clients use.
+ */
+export function piProviderBaseUrl(piProvider: string | undefined, baseUrl: string): string {
+  return piProvider === "mistral" ? baseUrl.replace(/\/v1\/?$/, "") : baseUrl;
+}
+
+/**
  * Plan the registration of a requested model that Pi's built-in registry does not carry.
  *
  * Returns `undefined` — register nothing — for every case that does not need it:
@@ -327,7 +378,8 @@ export function buildPiModelRegistrationPlan(
 
   const separator = requested.indexOf("/");
   if (separator <= 0) return undefined;
-  const provider = requested.slice(0, separator);
+  // The request names Agenta's provider (`gemini/...`); the registry and models.json name Pi's.
+  const provider = piProviderId(requested.slice(0, separator)) as string;
   const modelId = requested.slice(separator + 1);
   if (!modelId || !registry.hasProvider(provider)) return undefined;
 

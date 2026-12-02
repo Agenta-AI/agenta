@@ -64,7 +64,7 @@ export const ApprovalDock = ({
     if (approvals.length === 0) return null
     return (
         <div
-            // The card sits 16 px in: the builder panel (S03) and a phone (M05).
+            // The card sits 16 px in: the builder panel and a phone.
             className={`bg-background shrink-0 px-4 pt-3 ${
                 // When the composer sits below it brings its own top padding, so only the
                 // bottom-most dock pads the safe area — a full pb here just doubles the gap.

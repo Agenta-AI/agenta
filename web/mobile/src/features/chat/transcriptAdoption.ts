@@ -2,7 +2,7 @@ import {isSessionTranscript, type SessionTranscript} from "@agenta/chat/assets"
 import {shouldAdoptServerTranscript} from "@agenta/entities/session"
 
 /** What the screen renders right now — the local half of the shared adoption rule. */
-export interface RenderedTranscript {
+interface RenderedTranscript {
     messageCount: number
     /** Rows the rendered transcript was built from; used only for legacy, unsequenced logs. */
     recordCount: number | undefined

@@ -39,7 +39,7 @@ export const AgentChannelsScreen = ({
             actions={<AgentBuilderButton />}
             headClassName={OPEN_VIEW_HIDES_HEAD}
         >
-            {/* On a phone the channel rows run edge to edge (M13). */}
+            {/* On a phone the channel rows run edge to edge. */}
             <div className={phone ? PAGE_GUTTERS_BLEED : undefined}>
                 <AgentChannels
                     agentId={agentId}

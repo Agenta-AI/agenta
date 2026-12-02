@@ -51,7 +51,7 @@ const rememberSnapshot = (
  *
  * `pollMs` > 0 tightens the cadence (a running turn / pending approval): each tick marks the
  * records stale and re-reads through the shared cache. Foreground-only — a hidden tab skips
- * ticks entirely (the records query is the heavy one; see the plan's cost note).
+ * ticks entirely (the records query is the heavy one).
  *
  * The returned `refresh` is the tick's body as a stable callback, so the live relay
  * (`useSessionWatch`) can drive the exact same revalidate path push-style.
@@ -85,7 +85,6 @@ export const useSessionTranscript = (sessionId: string, pollMs = 0) => {
      */
     const adopt = useCallback(
         (transcript: SessionTranscript | null): boolean => {
-            // A late resolve for a previous session must never land.
             if (sessionRef.current !== sessionId) return false
             const shouldAdopt = shouldAdoptTranscript(transcript, {
                 messageCount: messagesRef.current.length,

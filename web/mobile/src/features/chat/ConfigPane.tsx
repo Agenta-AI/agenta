@@ -29,7 +29,7 @@ export const ConfigPane = ({
 
     return (
         // On a phone the size container lets a section screen fill the pane (its primary action at
-        // the bottom). The sections' own 16 px inset is the pane's line (ALIGN-01).
+        // the bottom). The sections' own 16 px inset is the pane's line.
         <div
             className={
                 page

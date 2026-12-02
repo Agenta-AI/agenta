@@ -87,7 +87,7 @@
     "settings.watchWalkthrough": "观看演示",
     "settings.webhooks": "Webhook",
     "settings.workspace": "成员",
-    "items.newMinorVersion": "新的次要版本：{{version}}",
+    "items.newMinorVersion": "新版本：{{version}}",
     "items.newPatchVersion": "新的补丁版本：{{version}}",
     "items.securityUpdate": "安全更新：{{version}}",
     "items.releasesBehind_other": "落后 {{count}} 个版本",

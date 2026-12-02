@@ -8,9 +8,9 @@ import {type ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import {ConfigRowTriangle, Tag} from "@agenta/ui/components/presentational"
+import {IconTile} from "@agenta/ui/composed"
 import {cn} from "@agenta/ui/styles"
 import {
-    IconTile,
     SkeletonBlock,
     Tooltip,
     TooltipContent,
@@ -237,8 +237,8 @@ export function ItemRow({
                 <div className="min-w-0 flex-1">
                     <div
                         className={cn(
-                            "truncate font-normal leading-5",
-                            "text-label",
+                            "truncate font-normal",
+                            "text-label leading-5",
                             descriptor.monoName !== false && "font-mono",
                         )}
                     >

@@ -15,7 +15,6 @@ import {
 import {SkillUpdateCell} from "./SkillUpdateCell"
 import {SkillUsedByCell} from "./SkillUsedByCell"
 
-/** One skill's cells, in column order. */
 export const SkillRowCells = ({
     row,
     narrow,

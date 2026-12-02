@@ -1141,8 +1141,8 @@ describe("the persisted ModelRef", () => {
  * "provider 'openrouter' is not supported by harness 'claude'". The family now comes from the pick.
  */
 describe("a deployment-hosted connection's provider family", () => {
-    /** Bedrock through Claude Code: the id names the model only, the kind names the hosting. */
-    const bedrock = custom("1", "bedrock", ["claude-3-sonnet-20240229-v1:0"], {
+    /** Bedrock through Claude Code: the kind names the hosting, not the family. */
+    const bedrock = custom("1", "bedrock", ["us.anthropic.claude-3-sonnet-20240229-v1:0"], {
         name: "aws-bedrock-52e8f59f0d07",
         slug: "aws-bedrock-52e8f59f0d07",
         harnesses: ["claude"],
@@ -1161,7 +1161,7 @@ describe("a deployment-hosted connection's provider family", () => {
         // "bedrock" is a hosting mechanism; Claude Code reaches exactly one family, so there is
         // nothing to guess. The server accepts claude + anthropic + bedrock.
         expect(selectionFromModelRow(bedrockRow())).toEqual({
-            modelId: "claude-3-sonnet-20240229-v1:0",
+            modelId: "us.anthropic.claude-3-sonnet-20240229-v1:0",
             provider: "anthropic",
             mode: "agenta",
             slug: "aws-bedrock-52e8f59f0d07",
@@ -1187,26 +1187,29 @@ describe("a deployment-hosted connection's provider family", () => {
                 existing: previous,
             }),
         ).toEqual({
-            model: "claude-3-sonnet-20240229-v1:0",
+            model: "us.anthropic.claude-3-sonnet-20240229-v1:0",
             provider: "anthropic",
             connection: {mode: "agenta", slug: "aws-bedrock-52e8f59f0d07"},
         })
     })
 
     it("writes no provider at all rather than a stale one when the family is undecidable", () => {
-        // Same shape on Pi, which reaches several families: nothing resolves the vendor of an
-        // opaque bedrock id, so the field is omitted and the vault record speaks for itself.
-        const piBedrock = custom("2", "bedrock", ["some-opaque-id"], {
-            name: "bedrock-pi",
-            slug: "bedrock-pi",
+        // Pi reaches several families: nothing resolves the vendor of an opaque id on a
+        // deployment kind, so the field is omitted and the vault record speaks for itself.
+        const piAzure = custom("3", "azure", ["some-opaque-id"], {
+            name: "azure-pi",
+            slug: "azure-pi",
             harnesses: ["pi_core"],
         })
         const rows = buildConnectionPickerRows({
-            connections: [piBedrock],
-            capabilities: CAPABILITIES,
+            connections: [piAzure],
+            capabilities: {
+                ...CAPABILITIES,
+                pi_core: {...CAPABILITIES.pi_core, deployments: ["direct", "azure"]},
+            },
             harnessIds: HARNESS_IDS,
         })
-        const selection = selectionFromModelRow(rows.find((row) => row.key === "2")!.models[0])
+        const selection = selectionFromModelRow(rows.find((row) => row.key === "3")!.models[0])
         expect(selection.provider).toBeNull()
         expect(
             composeModelValue({
@@ -1217,6 +1220,22 @@ describe("a deployment-hosted connection's provider family", () => {
                 existing: {model: "openrouter/some-model", provider: "openrouter"},
             }),
         ).not.toHaveProperty("provider")
+    })
+
+    it("offers no agent a Bedrock id that is not a Claude inference profile", () => {
+        // The LLM gateway serves agents only Claude inference profiles on Bedrock; an opaque id
+        // stays on the connection for classic prompts.
+        const piBedrock = custom("2", "bedrock", ["some-opaque-id"], {
+            name: "bedrock-pi",
+            slug: "bedrock-pi",
+            harnesses: ["pi_core"],
+        })
+        const rows = buildConnectionPickerRows({
+            connections: [piBedrock],
+            capabilities: CAPABILITIES,
+            harnessIds: HARNESS_IDS,
+        })
+        expect(rows.find((row) => row.key === "2")?.models ?? []).toEqual([])
     })
 })
 
@@ -1232,7 +1251,7 @@ describe("buildConnectionPickerRows: a provisioned connection wears Agenta's mar
     })
 
     it("keys the icon on the manager-only policy, not on the deployment kind", () => {
-        const managed = custom("m1", "bedrock", ["Agenta/custom/anthropic/claude-fable-5"], {
+        const managed = custom("m1", "bedrock", ["Agenta/bedrock/us.anthropic.claude-fable-5"], {
             name: "Agenta",
             managementPolicy: SecretManagementPolicy.ManagerOnly,
         })
@@ -1242,7 +1261,7 @@ describe("buildConnectionPickerRows: a provisioned connection wears Agenta's mar
     })
 
     it("leaves an ordinary custom connection on its own provider mark", () => {
-        const own = custom("c1", "bedrock", ["my-bedrock/custom/anthropic/claude-fable-5"])
+        const own = custom("c1", "bedrock", ["my-bedrock/bedrock/us.anthropic.claude-fable-5"])
         const [row] = buildConnectionPickerRows(args(own))
         expect(row.iconKey).toBe("bedrock")
     })
