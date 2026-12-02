@@ -15,6 +15,7 @@ const LOADERS: Partial<Record<SettingsTabKey, Loader>> = {
     mcpEndpoints: () => import("./McpServersTab").then((m) => m.McpServersTab),
     channels: () => import("./ChannelsTab").then((m) => m.ChannelsTab),
     apiKeys: () => import("./ApiKeysTab").then((m) => m.ApiKeysTab),
+    serviceAccounts: () => import("./ServiceAccountsTab").then((m) => m.ServiceAccountsTab),
     webhooks: () => import("./WebhooksTab").then((m) => m.WebhooksTab),
     analytics: () => import("./AnalyticsTab").then((m) => m.AnalyticsTab),
     billing: () => import("./BillingTab").then((m) => m.BillingTab),

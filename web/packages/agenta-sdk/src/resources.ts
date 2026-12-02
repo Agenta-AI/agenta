@@ -24,6 +24,7 @@ import {OrganizationsClient} from "@agentaai/api-client/resources/organizations"
 import {ProjectsClient} from "@agentaai/api-client/resources/projects"
 import {QueriesClient} from "@agentaai/api-client/resources/queries"
 import {SecretsClient} from "@agentaai/api-client/resources/secrets"
+import {ServiceAccountsClient} from "@agentaai/api-client/resources/serviceAccounts"
 import {SessionsClient} from "@agentaai/api-client/resources/sessions"
 import {SharingClient} from "@agentaai/api-client/resources/sharing"
 import {SkillsClient} from "@agentaai/api-client/resources/skills"
@@ -84,6 +85,11 @@ export function getSecretsClient(): SecretsClient {
 let _keys: KeysClient | undefined
 export function getKeysClient(): KeysClient {
     return (_keys ??= new KeysClient(buildClientOptions()))
+}
+
+let _serviceAccounts: ServiceAccountsClient | undefined
+export function getServiceAccountsClient(): ServiceAccountsClient {
+    return (_serviceAccounts ??= new ServiceAccountsClient(buildClientOptions()))
 }
 
 let _users: UsersClient | undefined
