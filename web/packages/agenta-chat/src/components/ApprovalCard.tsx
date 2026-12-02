@@ -182,8 +182,9 @@ export const ApprovalCard = ({
     const appName = sourceKey ? integration?.name : undefined
     // A call that names an agent by its slug or id: describe it again with the agent's name.
     const agentName = useAgentDisplayName(base?.agentRef)
-    // A change that names drives by slug: describe it again with their names.
-    const driveNames = useDriveNames(base?.driveRefs)
+    // A change that names drives by slug: describe it again with their names. A batch looks up
+    // the drives of all its calls below.
+    const driveNames = useDriveNames(batched ? undefined : base?.driveRefs)
     const preview = useMemo(
         () =>
             current && (appName || agentName || driveNames)
