@@ -94,8 +94,10 @@ vi.mock("next/router", () => ({
 }))
 
 import {BuilderChatTitle} from "@/features/builder-page/BuilderChatTitle"
-import {PaneSessionBar} from "@/features/builder-page/PaneSessionBar"
+import {PaneNewSessionButton} from "@/features/builder-page/PaneNewSessionButton"
+import {PaneSessionList} from "@/features/builder-page/PaneSessionList"
 import {PaneSessions, usePaneSessionPick} from "@/features/builder-page/PaneSessions"
+import {PaneSessionSwitcher} from "@/features/builder-page/PaneSessionSwitcher"
 import {queryClient} from "@/lib/queryClient"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true
@@ -140,11 +142,15 @@ const render = async (node: ReactNode) => {
     })
 }
 
+/** As the agent pane shows it: the open session with its switcher and "+", or the list. */
 const Pane = () => {
     const pick = usePaneSessionPick("p1", "agent-1")
+    if (!pick.session)
+        return <PaneSessionList pick={pick} onOpen={pick.pick} onNew={pick.startNew} />
     return (
         <>
-            <PaneSessionBar pick={pick} />
+            <PaneSessionSwitcher pick={pick} />
+            <PaneNewSessionButton pick={pick} />
             <PaneSessions pick={pick} agentId="agent-1" projectId="p1" workspaceId="w1" />
         </>
     )

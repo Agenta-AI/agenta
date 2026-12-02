@@ -81,13 +81,18 @@
     "sessionsFailed": "Die Sessions konnten nicht geladen werden.",
     "newSessionShort": "Neu",
     "openItem": "Element öffnen",
+    "homeAgents": "Agents",
     "closeTab": "{{name}} schließen",
-    "moreTabs": "{{count}} weitere",
     "kindAgent": "Agent",
     "kindAutomation": "Automatisierung",
     "kindTool": "Tool",
     "kindApp": "App",
+    "kindFiles": "Dateien",
+    "kindSettings": "Einstellungen",
+    "slashNewDescription": "Einen neuen Builder-Chat starten",
+    "changeAgent": "Einen anderen Agent wählen",
     "itemNotShown": "Dieses Element kann hier noch nicht angezeigt werden.",
     "changedByBuilder": "Vom Builder geändert",
-    "noChatsYet": "Noch keine Sitzungen. Starte eine mit „Neue Sitzung“."
+    "noChatsYet": "Noch keine Sitzungen. Starte eine mit „Neue Sitzung“.",
+    "switchSession": "Sitzung wechseln"
 }

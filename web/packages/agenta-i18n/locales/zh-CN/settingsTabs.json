@@ -1,7 +1,7 @@
 {
     "accountDescription": "你的个人资料。你所在组织的其他成员可以看到这些信息。",
     "analyticsDescription": "查看你的 Agent 的费用、运行频率以及完成的可靠程度。",
-    "apiKeysDescription": "管理用于验证请求的 API 密钥。",
+    "apiKeysDescription": "个人密钥在此项目中以你的身份操作。它拥有你的角色，可以查看你的私有 Agent 和对话，它创建的内容归你所有。",
     "apiKeysDocs": "了解 API",
     "auditLogDescription": "查看整个组织中所做的更改。",
     "billingDescription": "跟踪你的套餐已使用了多少。",
@@ -26,5 +26,6 @@
     "toolsDocs": "了解工具",
     "webhooksDescription": "将工作流事件发送到你自己的 HTTP 端点，附带签名负载和投递重试。",
     "workspaceDescription": "管理成员、邀请和访问权限。",
-    "workspaceDocs": "了解角色"
+    "workspaceDocs": "了解角色",
+    "serviceAccountsDescription": "用于此项目中 CI 任务和集成的账号。创建它们的人离开后，其密钥仍可继续使用。"
 }

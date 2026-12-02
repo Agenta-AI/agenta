@@ -17,6 +17,8 @@ export interface BuilderPanelProps {
     onClose: () => void
     /** The builder covers the screen: the phone header with its back arrow (M04 to M06). */
     phone?: boolean
+    /** The header's expand fills the page with the pane; without it, it opens the builder page. */
+    expand?: {full: boolean; onToggle: () => void}
     /** The composer takes the focus once it shows (an open from Ask Builder). */
     autoFocus?: boolean
 }

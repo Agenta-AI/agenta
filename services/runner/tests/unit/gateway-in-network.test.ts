@@ -1,6 +1,6 @@
 /**
- * An in-process harness reaches the model gateway over the in-network api hop
- * (`gateway-in-network.ts`), not through the public load balancer.
+ * A harness on the runner (`inprocess` or `local`) reaches the model gateway over the in-network
+ * api hop (`gateway-in-network.ts`), not through the public load balancer.
  *
  * Run: pnpm exec vitest run tests/unit/gateway-in-network.test.ts
  */
@@ -48,7 +48,6 @@ beforeEach(() => {
     AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER: "daytona",
     AGENTA_RUNNER_DAYTONA_API_KEY: "k",
   };
-  delete process.env.AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED;
   resetRunnerConfigCache();
 });
 afterEach(() => {
@@ -74,6 +73,27 @@ describe("inNetworkApiRoute", () => {
     assert.equal(inNetworkApiRoute(`https://eu.example.com/apix${ROUTE}`), undefined);
   });
 
+  it("moves a host.docker.internal route when the public host is localhost or 0.0.0.0", () => {
+    for (const publicUrl of ["http://localhost/api", "http://0.0.0.0/api"]) {
+      process.env.AGENTA_API_URL = publicUrl;
+      assert.equal(
+        inNetworkApiRoute(`http://host.docker.internal/api${ROUTE}`),
+        `${INTERNAL}${ROUTE}`,
+      );
+    }
+  });
+
+  it("matches host.docker.internal only for a localhost or 0.0.0.0 public host", () => {
+    process.env.AGENTA_API_URL = "http://10.0.0.5/api";
+    assert.equal(inNetworkApiRoute(`http://host.docker.internal/api${ROUTE}`), undefined);
+    process.env.AGENTA_API_URL = "http://localhost:8080/api";
+    assert.equal(inNetworkApiRoute(`http://host.docker.internal/api${ROUTE}`), undefined);
+  });
+
+  it("leaves a route with user info alone", () => {
+    assert.equal(inNetworkApiRoute(`https://user@eu.example.com/api${ROUTE}`), undefined);
+  });
+
   it("does nothing without both bases", () => {
     delete process.env.AGENTA_API_INTERNAL_URL;
     assert.equal(inNetworkApiRoute(`${PUBLIC}${ROUTE}`), undefined);
@@ -86,6 +106,22 @@ describe("inNetworkApiRoute", () => {
 describe("routeGatewayInNetwork", () => {
   it("moves an in-process Pi run's gateway route", () => {
     const request = piRun({ sandbox: "inprocess" });
+    routeGatewayInNetwork(request);
+    assert.equal(request.modelConnection?.endpoint?.baseUrl, `${INTERNAL}${ROUTE}`);
+  });
+
+  it("moves a local run's gateway route: the harness is a child process of the runner", () => {
+    const request = piRun({ sandbox: "local", harness: "claude_code" });
+    routeGatewayInNetwork(request);
+    assert.equal(request.modelConnection?.endpoint?.baseUrl, `${INTERNAL}${ROUTE}`);
+  });
+
+  it("moves a local run on a localhost public base (compose and Helm defaults)", () => {
+    process.env.AGENTA_API_URL = "http://localhost/api";
+    const request = piRun({
+      sandbox: "local",
+      modelConnection: gatewayConnection(`http://host.docker.internal/api${ROUTE}`),
+    });
     routeGatewayInNetwork(request);
     assert.equal(request.modelConnection?.endpoint?.baseUrl, `${INTERNAL}${ROUTE}`);
   });
@@ -111,6 +147,14 @@ describe("the gateway transport check", () => {
   it("accepts the in-network api hop over plain http", () => {
     const result = materializeModelEnvironment({
       modelConnection: gatewayConnection(`${INTERNAL}${ROUTE}`),
+    } as AgentRunRequest);
+    assert.equal(result.ok, true);
+  });
+
+  it("accepts the public api address over plain http", () => {
+    process.env.AGENTA_API_URL = "http://10.0.0.5/api";
+    const result = materializeModelEnvironment({
+      modelConnection: gatewayConnection(`http://10.0.0.5/api${ROUTE}`),
     } as AgentRunRequest);
     assert.equal(result.ok, true);
   });

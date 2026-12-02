@@ -1,6 +1,7 @@
 from typing import List
 from fastapi import Request, HTTPException
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import NoResultFound
 
 from oss.src.utils.common import APIRouter
 from oss.src.services import api_key_service
@@ -8,6 +9,7 @@ from oss.src.models.api.api_models import ListAPIKeysResponse
 
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.access.permissions.service import check_action_access
+from oss.src.apis.fastapi.shared.personal import require_person_principal
 
 
 router = APIRouter()
@@ -21,7 +23,8 @@ async def list_api_keys(
     request: Request,
 ) -> List[ListAPIKeysResponse]:
     """
-    List all API keys associated with the authenticated user.
+    List the personal API keys of the authenticated user in the project. Service keys
+    are listed under `/service-accounts/{service_account_id}/keys/`.
 
     Args:
         request (Request): The incoming request object.
@@ -30,6 +33,7 @@ async def list_api_keys(
         List[ListAPIKeysResponse]: A list of API Keys associated with the user.
     """
 
+    require_person_principal(request)
     has_permission = await check_action_access(
         user_uid=request.state.user_id,
         project_id=request.state.project_id,
@@ -68,7 +72,7 @@ async def create_api_key(
     request: Request,
 ):
     """
-    Creates an API key for a user.
+    Creates a personal API key: it acts as the user, with the user's role.
 
     Args:
         request (Request): The request object containing the user ID in the request state.
@@ -77,6 +81,7 @@ async def create_api_key(
         str: The created API key.
     """
 
+    require_person_principal(request)
     has_permission = await check_action_access(
         user_uid=request.state.user_id,
         project_id=request.state.project_id,
@@ -117,7 +122,7 @@ async def delete_api_key(
     key_prefix: str,
 ):
     """
-    Delete an API key with the given key prefix for the authenticated user.
+    Delete a personal API key of the authenticated user by its prefix.
 
     Args:
         key_prefix (str): The prefix of the API key to be deleted.
@@ -130,6 +135,7 @@ async def delete_api_key(
         HTTPException: If the API key is not found or does not belong to the user.
     """
 
+    require_person_principal(request)
     has_permission = await check_action_access(
         user_uid=request.state.user_id,
         project_id=request.state.project_id,
@@ -148,7 +154,7 @@ async def delete_api_key(
             user_id=request.state.user_id, key_prefix=key_prefix
         )
         return {"message": "API key deleted successfully"}
-    except KeyError:
+    except NoResultFound:
         raise HTTPException(
             status_code=404, detail="API key not found or does not belong to the user."
         )

@@ -1,7 +1,7 @@
 {
     "accountDescription": "Seu perfil pessoal. Estes dados são visíveis para os outros membros das suas organizações.",
     "analyticsDescription": "Veja quanto seus agentes custam, com que frequência são executados e com que confiabilidade terminam.",
-    "apiKeysDescription": "Gerencie as chaves de API usadas para autenticar requisições.",
+    "apiKeysDescription": "Uma chave pessoal age como você neste projeto. Ela tem a sua função, vê seus agentes e chats privados, e o que ela cria pertence a você.",
     "apiKeysDocs": "Saiba mais sobre a API",
     "auditLogDescription": "Revise as alterações feitas em toda a sua organização.",
     "billingDescription": "Acompanhe quanto do seu plano você usou.",
@@ -26,5 +26,6 @@
     "toolsDocs": "Saiba mais sobre ferramentas",
     "webhooksDescription": "Envie eventos de fluxos de trabalho para seus próprios endpoints HTTP, com payloads assinados e novas tentativas de entrega.",
     "workspaceDescription": "Gerencie membros, convites e acesso.",
-    "workspaceDocs": "Saiba mais sobre funções"
+    "workspaceDocs": "Saiba mais sobre funções",
+    "serviceAccountsDescription": "Contas para jobs de CI e integrações neste projeto. As chaves delas continuam funcionando quando a pessoa que as criou sai."
 }

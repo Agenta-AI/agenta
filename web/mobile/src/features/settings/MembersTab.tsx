@@ -5,7 +5,6 @@ import {projectPermissionQueryPrefix} from "@agenta/entities/access"
 import type {WorkspaceMember} from "@agenta/entities/organization"
 import {
     assignWorkspaceRole,
-    fetchOfferedRoles,
     inviteToWorkspace,
     removeFromWorkspace,
     resendInviteToWorkspace,
@@ -41,7 +40,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@agenta/ui/ui"
-import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query"
+import {useMutation, useQueryClient} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
 import {useRouter} from "next/compat/router"
 
@@ -53,6 +52,7 @@ import {memberRole, MemberRoleCell, memberRoleLabel} from "./MemberRoleCell"
 import {ResetPasswordLinkDialog} from "./ResetPasswordLinkDialog"
 import type {SettingsTabProps} from "./settingsTabProps"
 import {useConfirmModal} from "./useConfirmModal"
+import {useOfferedRoles} from "./useOfferedRoles"
 import {useSettingsOrg} from "./useSettingsOrg"
 
 /** Mobile binding for Members: invite and remove as dialogs, your own name renamed in place. */
@@ -107,18 +107,13 @@ export const MembersTab = ({workspaceId: routeWorkspaceId, projectId}: SettingsT
         (signedInMember ? ["admin", "owner"].includes(memberRole(signedInMember)) : false)
 
     // The roles this organization offers, which is what an invite and a role change may set.
-    // Keyed by organization, because another organization on another plan offers another set.
-    const roles = useQuery({
-        queryKey: ["offered-roles", organizationId, projectId],
-        queryFn: () => fetchOfferedRoles(projectId),
-        enabled: Boolean(projectId) && (inviteOpen || canChangeRoles),
-    })
-    const offeredRoles = (roles.data ?? []).map((entry) => entry.role_name)
+    const roles = useOfferedRoles(projectId, inviteOpen || canChangeRoles)
+    const offeredRoles = roles.roles
 
     const emailValid = isValidEmailAddress(email.trim())
     const showEmailError = emailTouched && Boolean(email.trim()) && !emailValid
     // A role is required wherever the API offers roles; still loading counts as offered.
-    const roleMissing = (roles.isPending || offeredRoles.length > 0) && !role
+    const roleMissing = (roles.loading || offeredRoles.length > 0) && !role
 
     const closeInvite = () => {
         setInviteOpen(false)

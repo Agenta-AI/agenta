@@ -1,6 +1,6 @@
 export {useOptionalViewStack, useViewStack} from "./context"
 export {DrawerViewChrome} from "./DrawerViewChrome"
-export {defineView, useViewForm, useViewTitle, ViewFooterStart} from "./hooks"
+export {defineView, useViewForm, useViewHeaderSlot, useViewTitle, ViewFooterStart} from "./hooks"
 export {PhoneViewChrome, PhoneViewHeader} from "./PhoneViewChrome"
 export {ViewFormActions} from "./ViewFormActions"
 export {

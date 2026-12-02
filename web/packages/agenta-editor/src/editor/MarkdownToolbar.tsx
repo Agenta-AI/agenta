@@ -23,6 +23,7 @@ import {
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuSeparator,
+    DropdownMenuShortcut,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
 import {Input} from "@agenta/ui/ui"
@@ -50,6 +51,7 @@ import {
 import {$getNearestNodeOfType} from "@lexical/utils"
 import {
     CaretDownIcon,
+    CodeBlockIcon,
     CodeIcon,
     LinkBreakIcon,
     LinkIcon as LinkIcon,
@@ -57,9 +59,14 @@ import {
     ListNumbersIcon,
     QuotesIcon,
     TableIcon as TableIcon,
+    TextAaIcon,
     TextBIcon,
+    TextHOneIcon,
+    TextHThreeIcon,
+    TextHTwoIcon,
     TextItalicIcon,
     TextStrikethroughIcon,
+    TextTIcon,
 } from "@phosphor-icons/react"
 import {
     $createParagraphNode,
@@ -83,11 +90,23 @@ const BLOCK_TYPES = [
     {key: "code", labelKey: "ui.editor.codeBlock"},
 ] as const
 
+/** A text style's mark in the "Aa" menu, so its label lines up with the other rows. */
+const BLOCK_ICONS = {
+    paragraph: TextTIcon,
+    h1: TextHOneIcon,
+    h2: TextHTwoIcon,
+    h3: TextHThreeIcon,
+    quote: QuotesIcon,
+    code: CodeBlockIcon,
+} as const
+
 export interface MarkdownToolbarProps {
     /** Disable the buttons (e.g. while the editor shows raw Markdown source or is read-only). */
     disabled?: boolean
     /** `default`: block select, B, I, S, code, list, table. `inline`: H1-H3, lists, quote, link. */
     layout?: "default" | "inline"
+    /** False keeps the default layout on one scrolling line (a header bar). @default true */
+    wrap?: boolean
 }
 
 // Quiet icon buttons; aria-pressed shows the kit's selected look.
@@ -161,7 +180,11 @@ const $currentBlockType = (): string => {
     return blockTypeOf($getRoot().getFirstChild())
 }
 
-export function MarkdownToolbar({disabled = false, layout = "default"}: MarkdownToolbarProps) {
+export function MarkdownToolbar({
+    disabled = false,
+    layout = "default",
+    wrap = true,
+}: MarkdownToolbarProps) {
     const t = useT(uiEditorCatalog, commonCatalog)
     const [editor] = useLexicalComposerContext()
     const [active, setActive] = useState({
@@ -189,6 +212,8 @@ export function MarkdownToolbar({disabled = false, layout = "default"}: Markdown
     const scrollRef = useRef<HTMLDivElement | null>(null)
     useScrollFadeEdges(scrollRef, {axis: "x"})
     const iconSize = layout === "default" ? "icon-xs" : "icon-compact"
+    // One line in a header bar: below its full width the inline tools fold into "Aa".
+    const fold = !wrap && layout === "default"
     const mac = useIsMacPlatform()
     // Lexical's own bindings for bold and italic.
     const modKey = (key: string) => shortcutFaces({modifiers: ["mod"], key}, mac)
@@ -369,13 +394,140 @@ export function MarkdownToolbar({disabled = false, layout = "default"}: Markdown
             blockType === level,
         )
 
-    return (
+    // The room a header bar gives the tools: all of them, the style menu and "Aa", or "Aa" alone.
+    const roomRef = useRef<HTMLDivElement | null>(null)
+    const [room, setRoom] = useState<"full" | "mid" | "min">("full")
+    useEffect(() => {
+        const el = roomRef.current
+        if (!fold || !el || typeof ResizeObserver === "undefined") return undefined
+        const observer = new ResizeObserver(([entry]) => {
+            const width = entry.contentRect.width
+            setRoom(width >= 352 ? "full" : width >= 200 ? "mid" : "min")
+        })
+        observer.observe(el)
+        return () => observer.disconnect()
+    }, [fold])
+
+    // Opening the link field keeps the editor's selection, from the button or the "Aa" menu.
+    const openLink = (next: boolean) => {
+        setLinkOpen(next)
+        if (!next) return
+        setLinkDraft(linkUrl)
+        linkSelection.current = editor.getEditorState().read(() => $getSelection()?.clone() ?? null)
+    }
+
+    const aaMenu = (
+        <DropdownMenu>
+            <Tip title={t("ui.editor.formatting")}>
+                <DropdownMenuTrigger asChild disabled={disabled}>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size={iconSize}
+                        aria-label={t("ui.editor.formatting")}
+                        disabled={disabled}
+                        onMouseDown={keepEditorSelection}
+                        className={TOOL_CLASS}
+                    >
+                        <TextAaIcon size={14} />
+                    </Button>
+                </DropdownMenuTrigger>
+            </Tip>
+            <DropdownMenuContent align="start">
+                {(
+                    [
+                        [
+                            "bold",
+                            <TextBIcon key="b" />,
+                            t("ui.editor.bold"),
+                            active.bold,
+                            modKey("B"),
+                        ],
+                        [
+                            "italic",
+                            <TextItalicIcon key="i" />,
+                            t("ui.editor.italic"),
+                            active.italic,
+                            modKey("I"),
+                        ],
+                        [
+                            "strikethrough",
+                            <TextStrikethroughIcon key="s" />,
+                            t("ui.editor.strikethrough"),
+                            active.strikethrough,
+                        ],
+                        ["code", <CodeIcon key="c" />, t("ui.editor.inlineCode"), active.code],
+                    ] as const
+                ).map(([format, icon, label, isActive, shortcut]) => (
+                    <DropdownMenuItem
+                        key={format}
+                        className={cn(isActive && "bg-selected text-foreground")}
+                        onMouseDown={keepEditorSelection}
+                        onSelect={() => formatText(format)}
+                    >
+                        {icon}
+                        {label}
+                        {shortcut ? (
+                            <DropdownMenuShortcut>{shortcut.join("")}</DropdownMenuShortcut>
+                        ) : null}
+                    </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                    className={cn(active.bullet && "bg-selected text-foreground")}
+                    onMouseDown={keepEditorSelection}
+                    onSelect={() =>
+                        editor.dispatchCommand(INSERT_UNORDERED_LIST_COMMAND, undefined)
+                    }
+                >
+                    <ListIcon />
+                    {t("ui.editor.bulletedList")}
+                </DropdownMenuItem>
+                {fold && room === "min" ? (
+                    // "Aa" alone on the bar: it also holds the text styles and a table.
+                    <>
+                        <DropdownMenuSeparator />
+                        {BLOCK_TYPES.map((b) => {
+                            const Icon = BLOCK_ICONS[b.key]
+                            return (
+                                <DropdownMenuItem
+                                    key={b.key}
+                                    className={cn(
+                                        b.key === blockType && "bg-selected text-foreground",
+                                    )}
+                                    onMouseDown={keepEditorSelection}
+                                    onSelect={() => formatBlock(b.key)}
+                                >
+                                    <Icon />
+                                    {t(b.labelKey)}
+                                </DropdownMenuItem>
+                            )
+                        })}
+                        {active.insideTable ? null : <DropdownMenuSeparator />}
+                        {active.insideTable ? null : (
+                            <DropdownMenuItem
+                                onMouseDown={keepEditorSelection}
+                                onSelect={() => insertTable(3, 3)}
+                            >
+                                <TableIcon />
+                                {t("ui.editor.insertTable")}
+                            </DropdownMenuItem>
+                        )}
+                    </>
+                ) : null}
+            </DropdownMenuContent>
+        </DropdownMenu>
+    )
+
+    const bar = (
         // Narrow widths scroll sideways with faded edges instead of wrapping.
         <div
             ref={scrollRef}
             className={cn(
                 "ag-scroll-fade-x flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-                layout === "inline" ? "flex-nowrap" : "sm:flex-wrap sm:overflow-x-visible",
+                layout === "inline" || !wrap ? "flex-nowrap" : "sm:flex-wrap sm:overflow-x-visible",
+                // On a header bar the tools sit at the end of the line.
+                fold && "justify-end",
             )}
         >
             {layout === "inline" ? (
@@ -384,7 +536,7 @@ export function MarkdownToolbar({disabled = false, layout = "default"}: Markdown
                     {headingButton("h2")}
                     {headingButton("h3")}
                 </>
-            ) : (
+            ) : fold && room === "min" ? null : (
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild disabled={disabled}>
                         <Button
@@ -394,7 +546,7 @@ export function MarkdownToolbar({disabled = false, layout = "default"}: Markdown
                             aria-label={t("ui.editor.textStyle")}
                             disabled={disabled}
                             onMouseDown={keepEditorSelection}
-                            className="min-w-28 justify-between"
+                            className={cn("justify-between", !fold && "min-w-28")}
                         >
                             <span className="truncate">{blockLabel}</span>
                             <CaretDownIcon className="ag-caret shrink-0 text-muted-foreground" />
@@ -415,54 +567,60 @@ export function MarkdownToolbar({disabled = false, layout = "default"}: Markdown
                 </DropdownMenu>
             )}
 
-            {divider}
-            {button(
-                "b",
-                t("ui.editor.bold"),
-                <TextBIcon size={14} />,
-                () => formatText("bold"),
-                active.bold,
-                modKey("B"),
-            )}
-            {button(
-                "i",
-                t("ui.editor.italic"),
-                <TextItalicIcon size={14} />,
-                () => formatText("italic"),
-                active.italic,
-                modKey("I"),
-            )}
-            {button(
-                "s",
-                t("ui.editor.strikethrough"),
-                <TextStrikethroughIcon size={14} />,
-                () => formatText("strikethrough"),
-                active.strikethrough,
-            )}
-            {button(
-                "code",
-                t("ui.editor.inlineCode"),
-                <CodeIcon size={14} />,
-                () => formatText("code"),
-                active.code,
-            )}
-            {divider}
-            {button(
-                "ul",
-                t("ui.editor.bulletedList"),
-                <ListIcon size={14} />,
-                () => editor.dispatchCommand(INSERT_UNORDERED_LIST_COMMAND, undefined),
-                active.bullet,
-            )}
-            {layout === "inline"
-                ? button(
-                      "ol",
-                      t("ui.editor.numberedList"),
-                      <ListNumbersIcon size={14} />,
-                      () => editor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND, undefined),
-                      active.ordered,
-                  )
-                : null}
+            {fold && room === "mid" ? (
+                // Too narrow for the inline tools: the "Aa" menu holds them.
+                <span className="flex items-center gap-1">{aaMenu}</span>
+            ) : null}
+            <span className={fold && room !== "full" ? "hidden" : "contents"}>
+                {divider}
+                {button(
+                    "b",
+                    t("ui.editor.bold"),
+                    <TextBIcon size={14} />,
+                    () => formatText("bold"),
+                    active.bold,
+                    modKey("B"),
+                )}
+                {button(
+                    "i",
+                    t("ui.editor.italic"),
+                    <TextItalicIcon size={14} />,
+                    () => formatText("italic"),
+                    active.italic,
+                    modKey("I"),
+                )}
+                {button(
+                    "s",
+                    t("ui.editor.strikethrough"),
+                    <TextStrikethroughIcon size={14} />,
+                    () => formatText("strikethrough"),
+                    active.strikethrough,
+                )}
+                {button(
+                    "code",
+                    t("ui.editor.inlineCode"),
+                    <CodeIcon size={14} />,
+                    () => formatText("code"),
+                    active.code,
+                )}
+                {divider}
+                {button(
+                    "ul",
+                    t("ui.editor.bulletedList"),
+                    <ListIcon size={14} />,
+                    () => editor.dispatchCommand(INSERT_UNORDERED_LIST_COMMAND, undefined),
+                    active.bullet,
+                )}
+                {layout === "inline"
+                    ? button(
+                          "ol",
+                          t("ui.editor.numberedList"),
+                          <ListNumbersIcon size={14} />,
+                          () => editor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND, undefined),
+                          active.ordered,
+                      )
+                    : null}
+            </span>
             {layout === "inline"
                 ? button(
                       "quote",
@@ -473,20 +631,10 @@ export function MarkdownToolbar({disabled = false, layout = "default"}: Markdown
                   )
                 : null}
             {layout === "inline" ? divider : null}
-
-            {/* The panel bar (default layout) has no link button. */}
+            {/* "Aa" alone holds the tools; the panel bar (default layout) has no link button. */}
+            {fold && room === "min" ? <span className="inline-flex">{aaMenu}</span> : null}
             {layout === "inline" ? (
-                <Popover
-                    open={disabled ? false : linkOpen}
-                    onOpenChange={(next) => {
-                        setLinkOpen(next)
-                        if (!next) return
-                        setLinkDraft(linkUrl)
-                        linkSelection.current = editor
-                            .getEditorState()
-                            .read(() => $getSelection()?.clone() ?? null)
-                    }}
-                >
+                <Popover open={disabled ? false : linkOpen} onOpenChange={openLink}>
                     <Tip title={t("ui.editor.link")}>
                         <PopoverTrigger asChild disabled={disabled}>
                             <Button
@@ -599,7 +747,7 @@ export function MarkdownToolbar({disabled = false, layout = "default"}: Markdown
                         </DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>
-            ) : (
+            ) : fold && room === "min" ? null : (
                 <Popover open={disabled ? false : tableOpen} onOpenChange={setTableOpen}>
                     <Tip title={t("ui.editor.insertTable")}>
                         <PopoverTrigger asChild disabled={disabled}>
@@ -628,5 +776,12 @@ export function MarkdownToolbar({disabled = false, layout = "default"}: Markdown
                 </Popover>
             )}
         </div>
+    )
+    return fold ? (
+        <div ref={roomRef} className="w-full min-w-0">
+            {bar}
+        </div>
+    ) : (
+        bar
     )
 }

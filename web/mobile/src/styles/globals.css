@@ -508,8 +508,21 @@
 .ag-panel-motion:not([data-mode="push"])[data-state="closed"] {
     animation: ag-panel-slide-out var(--duration-base) var(--ease-in-out) forwards;
 }
+/* Back from the full page: a short settle, no width change, so nothing beside it reflows. */
+.ag-panel-motion[data-unfull][data-state="open"] {
+    animation: ag-panel-unfull var(--duration-base) var(--ease-out);
+}
+@keyframes ag-panel-unfull {
+    from {
+        opacity: 0.6;
+        transform: translateX(-24px);
+    }
+}
 @media (prefers-reduced-motion: reduce) {
     .ag-panel-motion[data-state] {
+        animation: none;
+    }
+    .ag-panel-motion[data-unfull][data-state="open"] {
         animation: none;
     }
 }

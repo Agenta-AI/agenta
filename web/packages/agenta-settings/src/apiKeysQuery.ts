@@ -6,7 +6,7 @@ import {fetchAllListApiKeys} from "./api/apiKeys"
 import type {ApiKeyRow} from "./useApiKeys"
 
 /**
- * The workspace's API keys, as a query atom.
+ * The caller's personal API keys, as a query atom.
  *
  * This used to be `useEffect` + `useState` + a manual `fetchAllListApiKeys`, which the frontend
  * conventions rule out for data fetching — and it showed: every mount refetched, two surfaces
@@ -23,16 +23,22 @@ export const apiKeysQueryAtomFamily = atomFamily((workspaceId: string) =>
             queryKey: ["settings", "api-keys", workspaceId, projectId],
             queryFn: async () => {
                 const records = await fetchAllListApiKeys(workspaceId)
-                // The table keys rows off `key` and reads arbitrary fields off the record.
-                return records.map((record) => ({
-                    ...record,
-                    key: record.prefix,
-                    id: record.prefix,
-                })) as ApiKeyRow[]
+                // `/keys/` is deleted by prefix and names the expiry `expiration_date`.
+                return records.map(
+                    (record): ApiKeyRow => ({
+                        id: record.prefix,
+                        prefix: record.prefix,
+                        created_at: record.created_at ?? null,
+                        expires_at: record.expiration_date ?? null,
+                        last_used_at:
+                            typeof record.last_used_at === "string" ? record.last_used_at : null,
+                    }),
+                )
             },
             enabled: Boolean(workspaceId.trim()),
             staleTime: 60_000,
             refetchOnWindowFocus: false,
+            retry: false,
         }
     }),
 )

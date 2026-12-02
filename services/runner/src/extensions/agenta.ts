@@ -591,6 +591,8 @@ function registerAgentaExtension(
       skills: control.skills,
       skillsDropped: control.skillsDropped,
       customConnection: control.customConnection,
+      selectedModel: control.selectedModel,
+      modelSubstituted: control.modelSubstituted,
       redactor,
       serializedBatchTransport: spool,
     });

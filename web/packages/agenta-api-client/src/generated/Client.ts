@@ -23,6 +23,7 @@ import { OrganizationsClient } from "./api/resources/organizations/client/Client
 import { ProjectsClient } from "./api/resources/projects/client/Client.js";
 import { QueriesClient } from "./api/resources/queries/client/Client.js";
 import { SecretsClient } from "./api/resources/secrets/client/Client.js";
+import { ServiceAccountsClient } from "./api/resources/serviceAccounts/client/Client.js";
 import { SessionsClient } from "./api/resources/sessions/client/Client.js";
 import { SharingClient } from "./api/resources/sharing/client/Client.js";
 import { SkillsClient } from "./api/resources/skills/client/Client.js";
@@ -62,6 +63,7 @@ export class AgentaApiClient {
     protected _testsets: TestsetsClient | undefined;
     protected _queries: QueriesClient | undefined;
     protected _folders: FoldersClient | undefined;
+    protected _serviceAccounts: ServiceAccountsClient | undefined;
     protected _sessions: SessionsClient | undefined;
     protected _applications: ApplicationsClient | undefined;
     protected _workflows: WorkflowsClient | undefined;
@@ -143,6 +145,10 @@ export class AgentaApiClient {
 
     public get folders(): FoldersClient {
         return (this._folders ??= new FoldersClient(this._options));
+    }
+
+    public get serviceAccounts(): ServiceAccountsClient {
+        return (this._serviceAccounts ??= new ServiceAccountsClient(this._options));
     }
 
     public get sessions(): SessionsClient {

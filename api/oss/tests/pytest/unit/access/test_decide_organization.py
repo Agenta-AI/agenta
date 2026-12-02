@@ -75,14 +75,12 @@ async def test_non_member_is_refused(memberships):
     assert not decision.allowed and decision.reason == DecisionReason.NOT_MEMBER
 
 
-async def test_api_key_of_owner_is_refused(memberships):
+async def test_legacy_and_service_keys_of_owner_are_refused(memberships):
     organization_id, owner = uuid4(), uuid4()
     memberships.roles[(organization_id, owner)] = "owner"
-    for kind in ("api_key", "human"):  # a project key, and an M6 personal key
+    for kind in ("api_key", "service_account"):  # a legacy key, a service key
         access = make_request_access(
-            envelope=make_envelope(
-                kind=kind, principal_id=owner if kind == "human" else uuid4()
-            ),
+            envelope=make_envelope(kind=kind, principal_id=uuid4()),
             credential_kind="api_key",
             acting_user_id=owner,
         )
@@ -92,6 +90,21 @@ async def test_api_key_of_owner_is_refused(memberships):
         assert not decision.allowed
         assert decision.reason == DecisionReason.MISSING_CAPABILITY
     assert memberships.calls == []
+
+
+async def test_personal_key_of_owner_decides_with_the_owner_role(memberships):
+    """A personal key acts fully as its user (owner decision, 2026-12-02): the user's
+    own organization role decides, as for the browser."""
+    organization_id, owner = uuid4(), uuid4()
+    memberships.roles[(organization_id, owner)] = "owner"
+    access = make_request_access(
+        envelope=make_envelope(kind="human", principal_id=owner),
+        credential_kind="api_key",
+    )
+    decision = await decide_organization(
+        access=access, organization_id=organization_id, action=ACTION
+    )
+    assert decision.allowed
 
 
 async def test_run_credential_of_owner_is_refused(memberships):

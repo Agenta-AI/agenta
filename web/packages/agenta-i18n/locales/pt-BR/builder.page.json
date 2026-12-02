@@ -81,13 +81,18 @@
     "sessionsFailed": "Não foi possível carregar as sessões.",
     "newSessionShort": "Nova",
     "openItem": "Abrir um item",
+    "homeAgents": "Agentes",
     "closeTab": "Fechar {{name}}",
-    "moreTabs": "Mais {{count}}",
     "kindAgent": "Agente",
     "kindAutomation": "Automação",
     "kindTool": "Ferramenta",
     "kindApp": "App",
+    "kindFiles": "Arquivos",
+    "kindSettings": "Configurações",
+    "slashNewDescription": "Iniciar um novo chat do Builder",
+    "changeAgent": "Escolher outro agente",
     "itemNotShown": "Este item ainda não pode ser exibido aqui.",
     "changedByBuilder": "Alterado pelo Builder",
-    "noChatsYet": "Ainda não há sessões. Inicie uma com Nova sessão."
+    "noChatsYet": "Ainda não há sessões. Inicie uma com Nova sessão.",
+    "switchSession": "Trocar de sessão"
 }

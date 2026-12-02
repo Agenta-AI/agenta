@@ -7,7 +7,7 @@ Let a personal agent find, run and read team agents and files with its user's ow
 ## ADDED Requirements
 
 ### Requirement: Door eligibility
-A run SHALL get the three doors at start only if its principal is `human`, its authority has no source, its origin is `web`, and its project is that human's personal project. Every other run SHALL get no doors.
+A run SHALL get the three doors at start only if its principal is `human`, its origin is `web`, and its project is that human's personal project. Every other run SHALL get no doors.
 
 #### Scenario: API key
 - **WHEN** a run started with a personal or service API key calls a door
@@ -33,7 +33,7 @@ Each door call SHALL be allowed only if the parent run's door limits allow it, t
 - **THEN** Bob's agent SHALL NOT appear.
 
 ### Requirement: Child run
-A run-an-agent door SHALL run the target agent in the target project with the parent's principal and restrictions, no doors, no source, `origin = child` and `parent_run_id` set. Its trace, files and usage SHALL land in the target, in a session private to the principal. The result SHALL be stored only in the personal session.
+A run-an-agent door SHALL run the target agent in the target project with the parent's principal and restrictions, no doors, `origin = child` and `parent_run_id` set. Its trace, files and usage SHALL land in the target, in a session private to the principal. The result SHALL be stored only in the personal session.
 
 #### Scenario: Run a Sales agent
 - **WHEN** Alice's personal agent runs the Sales report agent

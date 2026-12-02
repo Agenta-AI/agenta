@@ -1,5 +1,7 @@
+import json
 from copy import deepcopy
 from datetime import datetime, timezone
+from pathlib import Path
 from uuid import UUID
 
 import pytest
@@ -1743,3 +1745,101 @@ def test_calculate_costs_prices_llm_typed_spans(monkeypatch):
 
     costs = span_idx[ROOT_UUID].attributes["ag"]["metrics"]["costs"]["incremental"]
     assert costs == {"prompt": 0.12, "completion": 0.34, "total": 0.46}
+
+
+# Bedrock spans, read from a test deployment (`fixtures/bedrock_spans.json`).
+# litellm prices claude-haiku-4-5 on Bedrock per token: the `us.` inference profile at
+# input 1.1e-6, cache write 1.375e-6, output 5.5e-6; the base model id 10% lower.
+BEDROCK_SPANS = json.loads(
+    (Path(__file__).parent / "fixtures" / "bedrock_spans.json").read_text()
+)
+
+
+def _bedrock_span(name: str) -> OTelFlatSpan:
+    fixture = deepcopy(BEDROCK_SPANS[name])
+    return OTelFlatSpan(
+        trace_id=TRACE_UUID,
+        span_id=ROOT_UUID,
+        span_name=fixture["span_name"],
+        span_type=SpanType.CHAT,
+        start_time=datetime(2026, 12, 1, tzinfo=timezone.utc),
+        attributes=fixture["attributes"],
+    )
+
+
+def test_bedrock_agent_span_is_priced_at_the_inference_profile_rate():
+    # The SDK no longer marks a Bedrock connection as custom.
+    span = _bedrock_span("pi_agent_chat")
+    del span.attributes["ag"]["meta"]["model"]["custom_connection"]
+
+    calculate_costs({span.span_id: span})
+
+    # Exclusive input: 3 fresh + 6894 cache writes, and 6 output tokens.
+    costs = _incremental_costs(span)
+    assert costs["prompt"] == pytest.approx(3 * 1.1e-6 + 6894 * 1.375e-6)
+    assert costs["completion"] == pytest.approx(6 * 5.5e-6)
+    assert "pricing" not in span.attributes["ag"]["meta"]
+
+
+def test_bedrock_profile_without_a_price_falls_back_to_its_base_model():
+    # litellm has no `apac.` price for this model, only the base id's.
+    span = _llm_span(
+        tokens={"prompt": 1000, "completion": 100},
+        meta={
+            "request": {"model": "apac.anthropic.claude-sonnet-4-5-20250929-v1:0"},
+            "response": {"model": "anthropic.claude-sonnet-4-5-20250929-v1:0"},
+        },
+    )
+
+    calculate_costs({span.span_id: span})
+
+    assert _incremental_costs(span)["total"] == pytest.approx(0.0045)
+
+
+def test_calculate_costs_prices_the_response_model_when_the_request_is_none():
+    span = _llm_span(
+        tokens={"prompt": 1000, "completion": 100},
+        meta={"request": None, "response": {"model": "claude-sonnet-4-5"}},
+    )
+
+    calculate_costs({span.span_id: span})
+
+    assert _incremental_costs(span)["total"] == pytest.approx(0.0045)
+
+
+def test_bedrock_agent_span_from_an_older_sdk_stays_unpriced():
+    span = _bedrock_span("pi_agent_chat")
+
+    calculate_costs({span.span_id: span})
+
+    assert _incremental_costs(span) is None
+    assert span.attributes["ag"]["meta"]["pricing"] == {
+        "error": "custom_connection",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    }
+
+
+def test_bedrock_classic_prompt_span_keeps_the_cost_litellm_reported():
+    span = _bedrock_span("classic_litellm_chat")
+
+    calculate_costs({span.span_id: span})
+
+    # 18 * 1.1e-6 + 39 * 5.5e-6: the same profile rate as the agent span.
+    assert _incremental_costs(span) == {"total": pytest.approx(0.0002343)}
+
+
+def test_other_custom_connection_span_stays_unpriced():
+    # An OpenAI-compatible custom endpoint that serves a public model name.
+    span = _llm_span(
+        tokens={"prompt": 1000, "completion": 100},
+        meta={
+            "model": {"custom_connection": True},
+            "request": {"model": "gpt-4o"},
+            "response": {"model": "gpt-4o-2024-08-06"},
+        },
+    )
+
+    calculate_costs({span.span_id: span})
+
+    assert _incremental_costs(span) is None
+    assert span.attributes["ag"]["meta"]["pricing"]["error"] == "custom_connection"

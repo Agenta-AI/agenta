@@ -40,6 +40,7 @@ SESSION_CALLING_SESSION_ID_TAG_KEY = "ag.calling_session.id"
 SESSION_CALLING_SESSION_TURN_ID_TAG_KEY = "ag.calling_session.turn_id"
 SESSION_CALLING_SESSION_AGENT_ID_TAG_KEY = "ag.calling_session.agent_id"
 SESSION_CALLING_SESSION_REVISION_ID_TAG_KEY = "ag.calling_session.revision_id"
+SESSION_CALLING_SESSION_TOOL_CALL_ID_TAG_KEY = "ag.calling_session.tool_call_id"
 
 # Where the session's CURRENT name came from. Stamped "manual" by a header edit a person
 # authored, and left alone by an automatic one, so the row always answers "does a person
@@ -66,6 +67,7 @@ SESSION_RESERVED_TAG_KEYS = frozenset(
         SESSION_CALLING_SESSION_TURN_ID_TAG_KEY,
         SESSION_CALLING_SESSION_AGENT_ID_TAG_KEY,
         SESSION_CALLING_SESSION_REVISION_ID_TAG_KEY,
+        SESSION_CALLING_SESSION_TOOL_CALL_ID_TAG_KEY,
         SESSION_NAME_SOURCE_TAG_KEY,
         SESSION_NAME_REVISION_TAG_KEY,
     }
@@ -156,6 +158,10 @@ def _calling_session_tags(
         tags[SESSION_CALLING_SESSION_REVISION_ID_TAG_KEY] = str(
             calling_session.revision_id
         )
+    if calling_session.tool_call_id is not None:
+        tags[SESSION_CALLING_SESSION_TOOL_CALL_ID_TAG_KEY] = (
+            calling_session.tool_call_id
+        )
     return tags
 
 
@@ -223,6 +229,7 @@ def decode_session_attribution(
                 turn_id=tags.get(SESSION_CALLING_SESSION_TURN_ID_TAG_KEY),
                 agent_id=tags.get(SESSION_CALLING_SESSION_AGENT_ID_TAG_KEY),
                 revision_id=tags.get(SESSION_CALLING_SESSION_REVISION_ID_TAG_KEY),
+                tool_call_id=tags.get(SESSION_CALLING_SESSION_TOOL_CALL_ID_TAG_KEY),
             )
         except ValidationError:
             calling_session = None
