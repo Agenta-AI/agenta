@@ -22,10 +22,9 @@ import {cn} from "@/lib/utils"
 
 import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 import {openMainSidebar, useSelectedSidebar} from "../agent-sidebar/selectedSidebar"
-import {agentEntryHref} from "../agents/agentEntry"
 import {linkedAgentIdOf} from "../builder/builderChatLink"
 import {newBuilderSessionId} from "../builder/newBuilderSession"
-import {openInNewTab, swapToAgent} from "../builder/swapToAgent"
+import {openAgentInNewTab, swapToAgent} from "../builder/swapToAgent"
 import {SessionWorkspaceDrawers} from "../chat/SessionWorkspaceDrawers"
 import {ChatLoading} from "../chat/states/ChatStates"
 import {ChatUnreachable} from "../chat/states/ChatUnreachable"
@@ -320,13 +319,28 @@ export const BuilderPage = ({
             confirm: leaveActiveTab,
         })
     }
-    const openAgentInNewTab = (agentId: string) =>
-        openInNewTab(agentEntryHref(`/w/${workspaceId}/p/${projectId}`, agentId))
+    const openAgentTab = (agentId: string) => {
+        if (!userId) return
+        openAgentInNewTab({store, userId, workspaceId, projectId, agentId, chatId: sessionId})
+    }
+    const fullScreenButton = (
+        <SimpleTooltip title={t("builder.page.fullScreen")}>
+            <Button
+                variant="ghost"
+                size="icon-compact"
+                aria-label={t("builder.page.fullScreen")}
+                aria-pressed={layout.fullScreen}
+                onClick={() => setLayout({fullScreen: !layout.fullScreen})}
+            >
+                {layout.fullScreen ? <ArrowsInSimple /> : <ArrowsOutSimple />}
+            </Button>
+        </SimpleTooltip>
+    )
     // The rows of a next steps block (design D7), one stable value for the chat.
     const nextSteps: NextStepsActions = {
         testIt: (agent) => void showSession(agent, {session: null, focus: true, follow: false}),
         openAgent: (agent) => swapTo(agent.id),
-        openAgentInNewTab: (agent) => openAgentInNewTab(agent.id),
+        openAgentInNewTab: (agent) => openAgentTab(agent.id),
         openStep: (agent, kind) => void showPaneTab(agent, NEXT_STEP_PANE_TABS[kind]),
     }
     const nextStepsRef = useRef(nextSteps)
@@ -487,24 +501,17 @@ export const BuilderPage = ({
                                     : t("builder.page.followBuilder")}
                             </Button>
                         ) : null}
-                        <SimpleTooltip title={t("builder.page.fullScreen")}>
-                            <Button
-                                variant="ghost"
-                                size="icon-compact"
-                                aria-label={t("builder.page.fullScreen")}
-                                aria-pressed={layout.fullScreen}
-                                onClick={() => setLayout({fullScreen: !layout.fullScreen})}
-                            >
-                                {layout.fullScreen ? <ArrowsInSimple /> : <ArrowsOutSimple />}
-                            </Button>
-                        </SimpleTooltip>
                         {showsPaneSplitMenu(activeTab) ? (
                             <PaneSplitMenu
                                 agentName={activeAgentName || t("builder.page.kindAgent")}
                                 onSwap={() => swapTo(activeTab.id)}
-                                onOpenInNewTab={() => openAgentInNewTab(activeTab.id)}
-                            />
-                        ) : null}
+                                onOpenInNewTab={() => openAgentTab(activeTab.id)}
+                            >
+                                {fullScreenButton}
+                            </PaneSplitMenu>
+                        ) : (
+                            fullScreenButton
+                        )}
                     </>
                 )}
                 <SimpleTooltip title={t("builder.page.hideOpenItems")}>

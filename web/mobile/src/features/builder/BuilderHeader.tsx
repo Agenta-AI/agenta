@@ -93,6 +93,39 @@ export const BuilderHeader = ({
             </Button>
         </SimpleTooltip>
     )
+    const expandIcon = expand ? (
+        <SimpleTooltip
+            title={expand.full ? t("builder.panel.exitFull") : t("builder.panel.expandFull")}
+        >
+            <Button
+                variant="ghost"
+                size="icon-compact"
+                className="shrink-0"
+                aria-label={
+                    expand.full ? t("builder.panel.exitFull") : t("builder.panel.expandFull")
+                }
+                aria-pressed={expand.full}
+                onClick={expand.onToggle}
+                data-testid="builder-expand-full"
+            >
+                {expand.full ? <ArrowsInSimple aria-hidden /> : <ArrowsOutSimple aria-hidden />}
+            </Button>
+        </SimpleTooltip>
+    ) : openInBuilderHref ? (
+        <SimpleTooltip title={t("builder.panel.openInBuilder")}>
+            <Button
+                asChild
+                variant="ghost"
+                size="icon-compact"
+                className="shrink-0"
+                aria-label={t("builder.panel.openInBuilder")}
+            >
+                <Link href={openInBuilderHref} data-testid="builder-open-in-builder">
+                    <ArrowsOutSimple aria-hidden />
+                </Link>
+            </Button>
+        </SimpleTooltip>
+    ) : null
     const titleMenu = (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -169,49 +202,8 @@ export const BuilderHeader = ({
                 <div className="flex min-w-0 flex-1">{titleMenu}</div>
             )}
             {iconButton(t("builder.panel.newChat"), <Plus aria-hidden />, onNewChat)}
-            {expand ? (
-                <SimpleTooltip
-                    title={
-                        expand.full ? t("builder.panel.exitFull") : t("builder.panel.expandFull")
-                    }
-                >
-                    <Button
-                        variant="ghost"
-                        size="icon-compact"
-                        className="shrink-0"
-                        aria-label={
-                            expand.full
-                                ? t("builder.panel.exitFull")
-                                : t("builder.panel.expandFull")
-                        }
-                        aria-pressed={expand.full}
-                        onClick={expand.onToggle}
-                        data-testid="builder-expand-full"
-                    >
-                        {expand.full ? (
-                            <ArrowsInSimple aria-hidden />
-                        ) : (
-                            <ArrowsOutSimple aria-hidden />
-                        )}
-                    </Button>
-                </SimpleTooltip>
-            ) : openInBuilderHref ? (
-                <SimpleTooltip title={t("builder.panel.openInBuilder")}>
-                    <Button
-                        asChild
-                        variant="ghost"
-                        size="icon-compact"
-                        className="shrink-0"
-                        aria-label={t("builder.panel.openInBuilder")}
-                    >
-                        <Link href={openInBuilderHref} data-testid="builder-open-in-builder">
-                            <ArrowsOutSimple aria-hidden />
-                        </Link>
-                    </Button>
-                </SimpleTooltip>
-            ) : null}
-            {/* Beside the icon on every Builder panel (design D10): the builder page in place or
-                in a new tab, on this chat. */}
+            {/* The icon, with the caret beside it on every Builder panel (design D10): the builder
+                page in place or in a new tab, on this chat. */}
             {openInBuilderHref ? (
                 <SplitCaretMenu
                     label={t("builder.panel.swapOrOpen")}
@@ -230,8 +222,12 @@ export const BuilderHeader = ({
                             onSelect: () => openInNewTab(openInBuilderHref),
                         },
                     ]}
-                />
-            ) : null}
+                >
+                    {expandIcon}
+                </SplitCaretMenu>
+            ) : (
+                expandIcon
+            )}
             {iconButton(t("builder.panel.close"), <X aria-hidden />, onClose)}
         </div>
     )

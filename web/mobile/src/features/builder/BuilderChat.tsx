@@ -12,7 +12,6 @@ import {atom, useAtomValue, useSetAtom, useStore} from "jotai"
 import Router from "next/router"
 
 import {useAgentRow} from "../agent-layout/useAgentRow"
-import {agentEntryHref} from "../agents/agentEntry"
 import {agentHandoffPath} from "../agents/agentHandoff"
 import {NextStepsContext, nextStepPageHref, type NextStepsActions} from "../builder-page/nextSteps"
 import {useBuilderTestSessions} from "../builder-page/useBuilderTestSessions"
@@ -30,6 +29,7 @@ import {useLivenessPoll} from "../sessions/useLivenessPoll"
 
 import {builderChatHref} from "./builderChatHref"
 import {rememberBuilderChat} from "./builderChatLink"
+import {readBuilderChatParam} from "./builderChatParam"
 import {BuilderHeader, TITLE_MENU_CHATS} from "./BuilderHeader"
 import type {BuilderPanelProps} from "./BuilderPanel"
 import {ChatHistory} from "./ChatHistory"
@@ -50,7 +50,7 @@ import {readPagePart, removedPagePartAtom} from "./pagePart"
 import {QuickActions} from "./QuickActions"
 import {RecentChats} from "./RecentChats"
 import {sentContextDivider} from "./SentContextDivider"
-import {keepChatBesideAgent, openInNewTab, swapToAgent} from "./swapToAgent"
+import {keepChatBesideAgent, openAgentInNewTab, swapToAgent} from "./swapToAgent"
 import {builderChatLinkVersionAtom, useBuilderChatList} from "./useBuilderChatList"
 
 /** Frames to wait for the composer to mount before the open focus gives up. */
@@ -103,9 +103,12 @@ export const BuilderChat = ({
 
     // Null: the open rule waits for the chat list. Mounted per agent (`BuilderPanel` keys it), so
     // another agent runs the rule again and never shows the last agent's chat.
+    // A new browser tab of the agent's page opens on the chat its link names (design D10); once the
+    // panel showed a chat, the last shown chat wins, so a remount on the same page keeps it.
     const [builderSessionId, setBuilderSessionId] = useState<string | null>(() => {
         const last = readLastShownChat(userId, projectId)
-        return last?.subject === key ? last.builderSessionId : null
+        if (last?.subject === key) return last.builderSessionId
+        return givenSubject.kind === "agent" ? readBuilderChatParam() : null
     })
     const [view, setView] = useState<"chat" | "history">("chat")
 
@@ -211,7 +214,8 @@ export const BuilderChat = ({
         return {
             testIt: (agent) => swap(agent.id),
             openAgent: (agent) => swap(agent.id),
-            openAgentInNewTab: (agent) => openInNewTab(agentEntryHref(base, agent.id)),
+            openAgentInNewTab: (agent) =>
+                openAgentInNewTab({...chat, workspaceId, agentId: agent.id}),
             openStep: (agent, kind) => {
                 keepChatBesideAgent({...chat, agentId: agent.id})
                 void Router.push(nextStepPageHref(base, agent.id, kind))

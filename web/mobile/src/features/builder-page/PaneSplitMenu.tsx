@@ -1,3 +1,5 @@
+import type {ReactNode} from "react"
+
 import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {ArrowSquareOut, ArrowsLeftRight} from "@phosphor-icons/react"
@@ -12,17 +14,20 @@ export const showsPaneSplitMenu = (tab: BuilderTab | null): tab is BuilderTab & 
 
 /**
  * The caret attached to the pane's Expand icon on an agent tab (design D10): "Swap with the chat"
- * and "Open <agent> in a new tab", for the open tab's agent. The Settings and Files tabs show no
- * caret.
+ * and "Open <agent> in a new tab", for the open tab's agent. The menu opens when the pointer rests on
+ * the icon or the caret. The Settings and Files tabs show no caret.
  */
 export const PaneSplitMenu = ({
     agentName,
     onSwap,
     onOpenInNewTab,
+    children,
 }: {
     agentName: string
     onSwap: () => void
     onOpenInNewTab: () => void
+    /** The Expand icon. */
+    children: ReactNode
 }) => {
     const t = useT(builderPageCatalog)
     return (
@@ -43,6 +48,8 @@ export const PaneSplitMenu = ({
                     onSelect: onOpenInNewTab,
                 },
             ]}
-        />
+        >
+            {children}
+        </SplitCaretMenu>
     )
 }

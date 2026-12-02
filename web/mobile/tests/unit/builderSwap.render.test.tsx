@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /**
  * "Swap with the chat" and "Open in a new tab" (design D10): the swap opens the Builder panel on
- * the same chat before it navigates to a new empty session of the agent; the carets show their
- * items, only on an agent tab in the pane and on every Builder panel.
+ * the same chat before it navigates to a new empty session of the agent; the new tab's link names
+ * the chat. The carets show their items, only on an agent tab in the pane and on every Builder
+ * panel, on a hover of the icon and the caret or a click on the caret.
  */
 import {sessionFilesPaneOpenAtomFamily} from "@agenta/entity-ui/drive"
 import {act, cleanup, fireEvent, render, screen, waitFor} from "@testing-library/react"
@@ -16,7 +17,7 @@ import {
 import {readBuilderChats} from "../../src/features/builder/builderChatLink"
 import {BuilderHeader} from "../../src/features/builder/BuilderHeader"
 import {readLastShownChat} from "../../src/features/builder/lastShownChat"
-import {openInNewTab, swapToAgent} from "../../src/features/builder/swapToAgent"
+import {openAgentInNewTab, openInNewTab, swapToAgent} from "../../src/features/builder/swapToAgent"
 import {PaneSplitMenu, showsPaneSplitMenu} from "../../src/features/builder-page/PaneSplitMenu"
 
 const pushed = vi.hoisted(() => ({paths: [] as string[]}))
@@ -98,6 +99,24 @@ describe("swapToAgent", () => {
         expect(pushed.paths).toEqual([])
     })
 
+    it("opens the agent in a new tab on the same chat, and leaves this page as it is", () => {
+        const open = vi.spyOn(window, "open").mockReturnValue(null)
+        const store = createStore()
+        openAgentInNewTab({store, workspaceId: "w1", ...chat})
+        expect(open).toHaveBeenCalledWith(
+            "/m/w/w1/p/p1/agents/agent-1?open=playground&builderChat=chat-1",
+            "_blank",
+            "noopener",
+        )
+        // The new tab reads the stored panel state and the chat link.
+        expect(store.get(agentPanelStateAtomFamily(panelStateKey("u1", "p1"))).content).toBe(
+            "builder",
+        )
+        expect(readBuilderChats("u1", "p1", "agent-1")).toEqual(["chat-1"])
+        expect(pushed.paths).toEqual([])
+        open.mockRestore()
+    })
+
     it("opens a new tab under the app's base path", () => {
         const open = vi.spyOn(window, "open").mockReturnValue(null)
         openInNewTab("/w/w1/p/p1/agents/agent-1")
@@ -123,7 +142,9 @@ describe("pane caret", () => {
                 agentName="Email Summary"
                 onSwap={onSwap}
                 onOpenInNewTab={onOpenInNewTab}
-            />,
+            >
+                <button type="button">Expand</button>
+            </PaneSplitMenu>,
         )
         const caret = screen.getByRole("button", {name: "Swap or open in a new tab"})
         openCaret(caret)
@@ -134,6 +155,58 @@ describe("pane caret", () => {
         ])
         fireEvent.click(items[0])
         expect(onSwap).toHaveBeenCalled()
+    })
+})
+
+describe("caret menu on hover", () => {
+    /** A mouse pointer event; jsdom has no PointerEvent, so React reads `pointerType` off a MouseEvent. */
+    const mouse = (el: HTMLElement, type: string, init: MouseEventInit = {}) =>
+        act(() => {
+            const event = new MouseEvent(type, {bubbles: true, cancelable: true, ...init})
+            Object.defineProperty(event, "pointerType", {value: "mouse"})
+            el.dispatchEvent(event)
+        })
+    // React builds enter and leave from `pointerover` and `pointerout`.
+    const hover = (el: HTMLElement, type: "pointerEnter" | "pointerLeave") =>
+        mouse(el, type === "pointerEnter" ? "pointerover" : "pointerout", {
+            relatedTarget: type === "pointerEnter" ? null : document.body,
+        })
+
+    it("opens while the mouse rests on the icon, keeps the icon's click, closes after a leave", async () => {
+        const onExpand = vi.fn()
+        render(
+            <PaneSplitMenu agentName="Email Summary" onSwap={vi.fn()} onOpenInNewTab={vi.fn()}>
+                <button type="button" onClick={onExpand}>
+                    Expand
+                </button>
+            </PaneSplitMenu>,
+        )
+        const icon = screen.getByRole("button", {name: "Expand"})
+        hover(icon, "pointerEnter")
+        expect(await screen.findAllByRole("menuitem")).toHaveLength(2)
+        const caret = screen.getByRole("button", {name: "Swap or open in a new tab"})
+        // The click on the caret that follows the hover keeps the menu open.
+        mouse(caret, "pointerdown", {button: 0})
+        expect(screen.getAllByRole("menuitem")).toHaveLength(2)
+        hover(icon, "pointerLeave")
+        await waitFor(() => expect(screen.queryAllByRole("menuitem")).toHaveLength(0))
+        fireEvent.click(icon)
+        expect(onExpand).toHaveBeenCalledTimes(1)
+    })
+
+    it("stays open while the mouse moves from the icon into the menu", async () => {
+        render(
+            <PaneSplitMenu agentName="Email Summary" onSwap={vi.fn()} onOpenInNewTab={vi.fn()}>
+                <button type="button">Expand</button>
+            </PaneSplitMenu>,
+        )
+        const icon = screen.getByRole("button", {name: "Expand"})
+        hover(icon, "pointerEnter")
+        const [first] = await screen.findAllByRole("menuitem")
+        hover(icon, "pointerLeave")
+        hover(first.closest("[role=menu]") as HTMLElement, "pointerEnter")
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        expect(screen.getAllByRole("menuitem")).toHaveLength(2)
     })
 })
 
