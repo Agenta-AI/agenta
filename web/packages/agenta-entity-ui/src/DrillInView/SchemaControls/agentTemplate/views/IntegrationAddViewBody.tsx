@@ -10,12 +10,12 @@ import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 import {useAtomValue} from "jotai"
 
 import type {CreatedConnection} from "../../../../gatewayTool/components/ConnectForm"
+import {buildIntegrationRows, removeIntegrationRow, type IntegrationRow} from "../../toolUtils"
 import {
     IntegrationCatalog,
     type IntegrationCatalogAdding,
     type IntegrationCatalogProps,
 } from "../IntegrationCatalog"
-import {buildIntegrationRows, removeIntegrationRow, type IntegrationRow} from "../../toolUtils"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 import {useAgentTools} from "../useAgentTools"
 
