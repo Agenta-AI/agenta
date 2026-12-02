@@ -97,6 +97,8 @@
     "switchSession": "セッションを切り替え",
     "followingBuilder": "ビルダーをフォロー中",
     "followBuilder": "ビルダーをフォロー",
+    "followingBuilderTooltip": "ペインにビルダーの操作が表示されます。クリックするとフォローを停止します。",
+    "followBuilderTooltip": "クリックするとビルダーのフォローを再開します。",
     "testRunning": "テストセッションを実行中",
     "testCompleted": "テストセッションが完了しました",
     "testFailed": "テストセッションが失敗しました",

@@ -97,6 +97,8 @@
     "switchSession": "Sitzung wechseln",
     "followingBuilder": "Folgt dem Builder",
     "followBuilder": "Dem Builder folgen",
+    "followingBuilderTooltip": "Der Bereich zeigt, was der Builder tut. Klicken, um nicht mehr zu folgen.",
+    "followBuilderTooltip": "Klicken, um dem Builder wieder zu folgen.",
     "testRunning": "Testsitzung läuft",
     "testCompleted": "Testsitzung abgeschlossen",
     "testFailed": "Testsitzung fehlgeschlagen",

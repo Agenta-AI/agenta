@@ -97,6 +97,8 @@
     "switchSession": "Switch session",
     "followingBuilder": "Following the builder",
     "followBuilder": "Follow the builder",
+    "followingBuilderTooltip": "The pane shows what the builder does. Click to stop following.",
+    "followBuilderTooltip": "Click to follow the builder again.",
     "testRunning": "Test session running",
     "testCompleted": "Test session completed",
     "testFailed": "Test session failed",
