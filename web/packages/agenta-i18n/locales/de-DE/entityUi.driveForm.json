@@ -1,0 +1,11 @@
+{
+    "createTitle": "Laufwerk erstellen",
+    "editTitle": "Laufwerk bearbeiten",
+    "name": "Name",
+    "nameHelp": "Agenten öffnen dieses Laufwerk unter drives/{{slug}}/.",
+    "slug": "Slug",
+    "slugTaken": "Ein anderes Laufwerk verwendet diesen Slug.",
+    "description": "Beschreibung",
+    "descriptionPlaceholder": "Optional",
+    "saveFailed": "Das Laufwerk konnte nicht gespeichert werden."
+}

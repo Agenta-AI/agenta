@@ -173,7 +173,7 @@ export const DriveItemContextMenu = ({
     children: ReactElement | ReactElement[]
 }) => {
     const t = useT(driveExplorerCatalog)
-    const copyLink = useContext(DriveLinkContext)
+    const copyLink = useContext(DriveLinkContext)?.copyLink
     // The tiles/rows are themselves click targets — keep a menu click from also selecting them.
     const stop = (event: {stopPropagation: () => void}) => event.stopPropagation()
 

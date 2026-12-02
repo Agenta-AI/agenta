@@ -9,7 +9,11 @@
  */
 import {z} from "zod"
 
-import {sessionSharingStateSchema, visibilitySchema} from "../../sharing/core/schema"
+import {
+    accessPolicySchema,
+    sessionSharingStateSchema,
+    visibilitySchema,
+} from "../../sharing/core/schema"
 
 /**
  * One durable, append-only record event row. Validates the wire shape (backend renamed the
@@ -400,12 +404,21 @@ export const mountFileContentResponseSchema = z.object({
     content: z.string().nullish(),
 })
 
-/** A mount row (a drive): the durable prefix bound to a session (or, later, an agent). */
+/** A mount row (a drive): the durable prefix bound to a session, an agent, or the project. */
 export const mountSchema = z.object({
     id: z.string(),
     slug: z.string().nullish(),
     name: z.string().nullish(),
+    description: z.string().nullish(),
     session_id: z.string().nullish(),
+    /** Set on an agent's own drive. */
+    agent_id: z.string().nullish(),
+    created_at: z.string().nullish(),
+    created_by_id: z.string().nullish(),
+    /** Who may open the drive. Only `POST /mounts/query` sets it; read it through `driveVisibility`. */
+    access: accessPolicySchema.nullish(),
+    /** The agents the caller can see that list the drive. Only `POST /mounts/query` sets it. */
+    used_by: z.array(z.object({id: z.string().nullish()})).nullish(),
 })
 
 export const sessionMountsResponseSchema = z.object({

@@ -1,0 +1,15 @@
+{
+    "createDrive": "Criar drive",
+    "searchDrives": "Pesquisar drives",
+    "visibility": "Visibilidade",
+    "all": "Todos",
+    "private": "Privado",
+    "shared": "Compartilhado",
+    "usedBy": "Usado por",
+    "createdBy": "Criado por",
+    "moreAgents": "+{{count}}",
+    "driveActions": "Ações do drive",
+    "emptyTitle": "Nenhum drive ainda",
+    "emptyBody": "Crie um drive para guardar arquivos que vários agentes usam.",
+    "loadFailed": "Não foi possível carregar os drives"
+}

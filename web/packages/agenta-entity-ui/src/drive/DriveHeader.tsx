@@ -33,7 +33,7 @@ import {
     X,
 } from "@phosphor-icons/react"
 
-import {DriveBreadcrumb} from "./DriveBreadcrumb"
+import {DriveBreadcrumb, type DriveCrumbs} from "./DriveBreadcrumb"
 import {DriveRetryButton} from "./DriveFileRow"
 import {SelectedMark} from "./DriveMenuMark"
 
@@ -45,6 +45,8 @@ export interface DriveHeaderProps {
     selectedPath: string | null
     isFolder: boolean
     rootLabel: string
+    /** A drive page's own parent crumb and drive root. */
+    crumbs?: DriveCrumbs
     onNavigate: (path: string) => void
     canGoBack: boolean
     canGoForward: boolean
@@ -82,6 +84,7 @@ export const DriveHeader = ({
     selectedPath,
     isFolder,
     rootLabel,
+    crumbs,
     onNavigate,
     canGoBack,
     canGoForward,
@@ -288,6 +291,7 @@ export const DriveHeader = ({
                         rootLabel={rootLabel}
                         isFile={!isFolder}
                         onNavigate={onNavigate}
+                        crumbs={crumbs}
                     />
                 </div>
             </div>

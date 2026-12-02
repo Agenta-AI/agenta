@@ -7,6 +7,7 @@
     "billingDescription": "Track how much of your plan you have used.",
     "billingPlanDescription": "Your plan, its limits, and payment details.",
     "channelsDescription": "Let people chat with your agents in apps like Slack and WhatsApp.",
+    "drivesDescription": "Folders of files your agents keep and share.",
     "creditsDescription": "What your organization has left, where it went, and how to add more.",
     "integrationsDescription": "Connect the apps your agents can use.",
     "integrationsDocs": "Learn more about integrations",

@@ -30,6 +30,7 @@ import {
     TabsTrigger,
 } from "@agenta/ui/ui"
 import {
+    ArrowSquareOut,
     CaretDown,
     ChatCircleText,
     Clock,
@@ -193,6 +194,7 @@ type DriveToolbarProps = DriveToolbarSlot &
               /** Absent at the root (nothing to copy). */
               onCopyPath?: () => void
               onCopyLink?: () => void
+              onOpenInNewTab?: () => void
               onDownloadAll?: () => void
               downloadingAll?: boolean
               /** Read only (a phone): no write entries in the ⋯ menu. */
@@ -211,6 +213,7 @@ type DriveToolbarProps = DriveToolbarSlot &
               actions?: DriveFileActions
               onCopyPath?: () => void
               onCopyLink?: () => void
+              onOpenInNewTab?: () => void
               onDownload?: () => void
           }
         | {
@@ -229,6 +232,7 @@ type DriveToolbarProps = DriveToolbarSlot &
               previewKind?: DriveFileKind
               onCopyPath?: () => void
               onCopyLink?: () => void
+              onOpenInNewTab?: () => void
               onDownload?: () => void
               /** Read only (a phone): no Rename or Delete in the ⋯ menu. */
               readOnly?: boolean
@@ -268,6 +272,7 @@ const FileActionsMenu = ({
     appView,
     onCopyPath,
     onCopyLink,
+    onOpenInNewTab,
     onDownload,
     readOnly,
     phoneMenu,
@@ -281,6 +286,7 @@ const FileActionsMenu = ({
     /** Read-side actions, offered on a read-only mount too. */
     onCopyPath?: () => void
     onCopyLink?: () => void
+    onOpenInNewTab?: () => void
     onDownload?: () => void
 }) => {
     const t = useT(driveExplorerCatalog, driveBrowserCatalog)
@@ -333,6 +339,12 @@ const FileActionsMenu = ({
                     <DropdownMenuItem onSelect={onCopyLink}>
                         <LinkSimple />
                         {t("entityUi.driveExplorer.copyLink")}
+                    </DropdownMenuItem>
+                ) : null}
+                {onOpenInNewTab ? (
+                    <DropdownMenuItem onSelect={onOpenInNewTab}>
+                        <ArrowSquareOut />
+                        {t("entityUi.driveExplorer.openInNewTab")}
                     </DropdownMenuItem>
                 ) : null}
                 {readOnly ? null : (
@@ -464,6 +476,7 @@ export function DriveToolbar(props: DriveToolbarProps) {
             actions,
             onCopyPath,
             onCopyLink,
+            onOpenInNewTab,
             onDownloadAll,
             downloadingAll,
             readOnly,
@@ -535,6 +548,7 @@ export function DriveToolbar(props: DriveToolbarProps) {
                         actions,
                         onCopyPath,
                         onCopyLink,
+                        onOpenInNewTab,
                         onDownloadAll,
                         downloadingAll,
                         readOnly,
@@ -590,6 +604,7 @@ export function DriveToolbar(props: DriveToolbarProps) {
             actions,
             onCopyPath,
             onCopyLink,
+            onOpenInNewTab,
             onDownload,
         } = props
         const rendered = mode === "rendered"
@@ -601,6 +616,7 @@ export function DriveToolbar(props: DriveToolbarProps) {
                     actions={actions}
                     onCopyPath={onCopyPath}
                     onCopyLink={onCopyLink}
+                    onOpenInNewTab={onOpenInNewTab}
                     onDownload={onDownload}
                 />
             </>
@@ -647,6 +663,7 @@ export function DriveToolbar(props: DriveToolbarProps) {
         previewKind,
         onCopyPath,
         onCopyLink,
+        onOpenInNewTab,
         onDownload,
         readOnly,
         phone,
@@ -657,6 +674,7 @@ export function DriveToolbar(props: DriveToolbarProps) {
             appView={appView}
             onCopyPath={onCopyPath}
             onCopyLink={onCopyLink}
+            onOpenInNewTab={onOpenInNewTab}
             onDownload={onDownload}
             readOnly={readOnly}
             phoneMenu={phone?.menu}

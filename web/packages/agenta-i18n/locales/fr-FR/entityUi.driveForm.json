@@ -1,0 +1,11 @@
+{
+    "createTitle": "Créer un lecteur",
+    "editTitle": "Modifier le lecteur",
+    "name": "Nom",
+    "nameHelp": "Les agents ouvrent ce lecteur dans drives/{{slug}}/.",
+    "slug": "Slug",
+    "slugTaken": "Un autre lecteur utilise ce slug.",
+    "description": "Description",
+    "descriptionPlaceholder": "Facultatif",
+    "saveFailed": "Impossible d’enregistrer le lecteur."
+}

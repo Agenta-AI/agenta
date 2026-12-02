@@ -149,7 +149,8 @@ const configOfKey = (key: ConfigKey): AgentDriveConfig | null =>
 
 const slugsKeyOf = (entries: readonly DriveEntry[]) => entries.map((e) => e.slug).join("\n")
 
-const driveMountsQueryFamily = atomFamily((slugsKey: string) =>
+/** The project's active drives with these slugs (newline-joined); null when the lookup failed. */
+export const driveMountsQueryFamily = atomFamily((slugsKey: string) =>
     atomWithQuery<Mount[] | null>((get) => {
         const projectId = get(projectIdAtom) ?? ""
         const slugs = slugsKey ? slugsKey.split("\n") : []

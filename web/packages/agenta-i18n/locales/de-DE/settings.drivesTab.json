@@ -1,0 +1,6 @@
+{
+    "archiveTitle": "{{name}} archivieren?",
+    "archiveBody": "Agenten, die es verwenden, können seine Dateien nicht mehr öffnen.",
+    "archived": "Laufwerk archiviert",
+    "archiveFailed": "Das Laufwerk konnte nicht archiviert werden"
+}
