@@ -1267,11 +1267,6 @@ class GatewayEgressConfig(BaseModel):
     and upstream-supplied URLs reached with a provider credential attached, so the range
     check and the https requirement are on unless an operator turns them off deliberately.
 
-    Also distinct from `AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED`, which is read only by the
-    SDK and the runner (`sdks/python/agenta/sdk/agents/connections/models.py`,
-    `services/runner/src/engines/sandbox_agent/run-plan.ts`) and governs the hop *into*
-    Agenta rather than egress out of it.
-
     Turning this on does not open every internal address by accident on a dev stack: the
     narrower escape hatches are `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` and the mock upstreams
     admitted while `AGENTA_GATEWAYS_MOCKS_ENABLED` is on.

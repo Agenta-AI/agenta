@@ -89,6 +89,9 @@ REQUIRED = {
     # probe fail with connection refused and the pod never becomes ready, which is what
     # happened on a live GKE cluster. See runner_bind_address() below for the value check.
     "AGENTA_RUNNER_HOST",
+    # The in-cluster API address. A harness on the local sandbox calls the model gateway there;
+    # the public address may be `localhost`, which is the runner pod itself.
+    "AGENTA_API_INTERNAL_URL",
 }
 
 

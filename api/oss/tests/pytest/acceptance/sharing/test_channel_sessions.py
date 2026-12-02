@@ -164,7 +164,7 @@ def test_only_the_owner_binds_a_private_agent(sharing_cast):
     assert bound.json()["agent"]["flags"]["is_active"] is True
 
     # Made private after it was bound: the binding stays on.
-    shared = new_agent(alice, visibility="project")
+    shared = new_agent(alice, visibility="project", home_drive=False)
     bound = _bind(
         alice, sharing_cast, {"workflow_revision": {"id": shared["revision_id"]}}
     )
@@ -194,7 +194,7 @@ def test_flags_only_reactivation_of_a_private_agent(sharing_cast):
     bob = sharing_cast["bob"]
 
     # A project agent's binding: a flags-only edit turns it off and on again.
-    shared = new_agent(alice, visibility="project")
+    shared = new_agent(alice, visibility="project", home_drive=False)
     bound = _bind(
         alice, sharing_cast, {"workflow_revision": {"id": shared["revision_id"]}}
     )

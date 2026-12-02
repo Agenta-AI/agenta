@@ -216,7 +216,7 @@ def test_environment_trigger_private_target_paused(sharing_cast):
     starts no session."""
 
     alice, bob = sharing_cast["alice"], sharing_cast["bob"]
-    agent = new_agent(alice, visibility="project")
+    agent = new_agent(alice, visibility="project", home_drive=False)
     # Deploying is an admin's act (an editor may not commit environment revisions).
     environment = _environment(sharing_cast["dana"], agent)
     minute = _tick_minute()
