@@ -254,8 +254,8 @@ const buildStep = (
  * The property order alone cannot be trusted: on the way from the harness to the API the
  * `properties` object can arrive with its keys sorted alphabetically, and when the agent sent no
  * `x-ag-order` the API builds one from that order. The `required` list is an array, so it keeps
- * the order the agent wrote. Inside each group `x-ag-order` decides, so an `x-ag-order` the agent
- * sent itself is followed.
+ * the order the agent wrote. Inside the optional groups `x-ag-order` decides, so an
+ * `x-ag-order` the agent sent itself is followed there.
  */
 export function buildElicitationSteps(payload: ElicitationRequestPayload): ElicitationForm {
     const {properties} = payload.requestedSchema
