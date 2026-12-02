@@ -91,7 +91,10 @@ def download(url: str, target: Path) -> Path:
     if not target.exists():
         target.parent.mkdir(parents=True, exist_ok=True)
         with urllib.request.urlopen(url, timeout=600) as response:
-            target.write_bytes(response.read())
+            data = response.read()
+        partial = target.with_name(target.name + ".part")
+        partial.write_bytes(data)
+        os.replace(partial, target)
     return target
 
 
@@ -139,25 +142,45 @@ def claude_sdk_version(acp_version: str) -> str:
     return meta["dependencies"][CLAUDE_SDK]
 
 
+def run_clean(command: List[str], timeout: int) -> "subprocess.CompletedProcess[str]":
+    """Run a command with a clean environment, so an outer Claude Code session's variables
+    do not change the result. A failure carries the end of stderr."""
+    env = {"HOME": os.environ["HOME"], "PATH": os.environ["PATH"]}
+    try:
+        return subprocess.run(
+            command,
+            check=True,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=timeout,
+        )
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError(
+            f"{' '.join(command[:2])} failed ({error.returncode}): {(error.stderr or '')[-500:]}"
+        ) from error
+
+
 def claude_models(sdk_version: str, work_dir: Path) -> List[str]:
     """The model values one claude-agent-sdk build offers to the local Claude login."""
     prefix = work_dir / f"claude-agent-sdk-{sdk_version}"
     sdk = prefix / "node_modules" / CLAUDE_SDK / "sdk.mjs"
     if not sdk.exists():
-        subprocess.run(
-            ["npm", "install", "--prefix", str(prefix), f"{CLAUDE_SDK}@{sdk_version}"],
-            check=True,
-            capture_output=True,
+        # No install scripts, and only HOME and PATH in the environment, so a new release
+        # cannot read the session's secrets.
+        run_clean(
+            [
+                "npm",
+                "install",
+                "--ignore-scripts",
+                "--prefix",
+                str(prefix),
+                f"{CLAUDE_SDK}@{sdk_version}",
+            ],
+            timeout=300,
         )
-    # A clean environment, so an outer Claude Code session's variables do not change the list.
-    env = {"HOME": os.environ["HOME"], "PATH": os.environ["PATH"]}
-    result = subprocess.run(
-        ["node", str(HERE / "probe_claude_models.mjs"), str(sdk)],
-        check=True,
-        capture_output=True,
-        text=True,
-        env=env,
-        timeout=180,
+    result = run_clean(
+        ["node", str(HERE / "probe_claude_models.mjs"), str(sdk)], timeout=180
     )
     return [line.split("\t", 1)[0] for line in result.stdout.splitlines() if line]
 

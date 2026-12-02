@@ -136,7 +136,7 @@ the next: start each command with the env line of step 1, and write `$RUN`, `$ST
 ### 1. Start
 
 ```bash
-set -a; . ~/.agenta-model-check.env; set +a; : "${AGENTA_MODEL_SYNC_HOME:=$HOME/agenta-model-sync}" "${AGENTA_MODEL_SYNC_WORKTREE:=$AGENTA_MODEL_SYNC_HOME/worktree}"
+SKILL=.agents/skills/sync-model-catalog; set -a; . ~/.agenta-model-check.env; set +a; : "${AGENTA_MODEL_SYNC_HOME:=$HOME/agenta-model-sync}" "${AGENTA_MODEL_SYNC_WORKTREE:=$AGENTA_MODEL_SYNC_HOME/worktree}"
 git fetch -q origin
 uv run $SKILL/daily_state.py start
 ```
@@ -325,8 +325,8 @@ cd "$AGENTA_MODEL_CHECK_STACK_DIR"
 test -z "$(git status --porcelain --untracked-files=no)"   # not clean: every case not_run, owner item stack_not_clean
 STACK_BEFORE=$(git rev-parse HEAD)
 docker tag "$AGENTA_MODEL_CHECK_RUNNER_IMAGE" model-sync-runner:before   # only when the branch changes services/runner
-git merge --no-ff --no-edit <branch>     # conflict: git merge --abort, every case not_run, owner item stack_merge_conflict
-echo "$STACK_BEFORE" > "$AGENTA_MODEL_SYNC_HOME/stack-before"
+echo "$STACK_BEFORE" > "$AGENTA_MODEL_SYNC_HOME/stack-before"   # before the merge, so a crash right after it is restored
+git merge --no-ff --no-edit <branch> || { git merge --abort; rm -f "$AGENTA_MODEL_SYNC_HOME/stack-before"; }   # conflict: every case not_run, owner item stack_merge_conflict
 env $(uv run "$AGENTA_MODEL_SYNC_WORKTREE/$SKILL/daily_state.py" compose-unset) \
   bash ./hosting/docker-compose/run.sh $AGENTA_MODEL_CHECK_RUNSH_ARGS --recreate api --recreate services --recreate runner
 curl -fsS --retry 12 --retry-delay 10 --retry-all-errors "$AGENTA_MODEL_CHECK_BASE/api/health"

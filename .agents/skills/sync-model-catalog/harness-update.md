@@ -115,9 +115,14 @@ A saved agent names a model id. After the update it must still run.
 - [ ] The real-run check of the daily job, on the stack running this branch, for each route of the
       updated harness (daily job step 7).
 
-A stop rule here: revert this harness's commit (`git revert --no-edit <commit>` when it is
-committed, else `git checkout -- services/runner`), keep the rest of the pull request, and report
-the failed check as owner item `harness_update_failed`.
+Any failed check other than the real-run check is a stop rule: revert this harness's commit
+(`git revert --no-edit <commit>` when it is committed, else `git checkout -- services/runner`), keep
+the rest of the pull request, and report the failed check as an owner item of kind
+`harness_update_failed`. Run the other checks before the real-run check, so the revert happens
+before the stack tests the pull request. A failed case of the real-run check follows step 7 of
+the daily job instead: the model leaves the recommended list and the owner item has kind
+`model_run_failed`. The harness commit stays, because the case failed for one model and not for
+the whole update. Test the stack again after any revert.
 
 ## 9. Version skew
 

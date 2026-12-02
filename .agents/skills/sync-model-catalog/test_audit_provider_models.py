@@ -74,7 +74,7 @@ def test_an_unknown_family_is_reported_and_an_ignored_alias_is_not():
 
 
 def test_a_newer_model_the_catalog_lacks_waits_for_pi():
-    catalog = GOOGLE_CATALOG - {"gemini/gemini-4-neon"}
+    catalog = (GOOGLE_CATALOG - {"gemini/gemini-4-neon"}) | {"gemini/gemini-3.9-neon"}
     models = {
         **GOOGLE,
         "gemini-3.9-neon": {"type": "chat", "release_date": "2026-01-01"},
@@ -82,10 +82,7 @@ def test_a_newer_model_the_catalog_lacks_waits_for_pi():
 
     proposal = audit.tier_proposal("gemini", models, catalog, [])
 
-    assert proposal["not_in_catalog"] == [
-        "gemini/gemini-4-neon",
-        "gemini/gemini-3.9-neon",
-    ]
+    assert proposal["not_in_catalog"] == ["gemini/gemini-4-neon"]
     assert "large" not in proposal["tiers"]
 
 

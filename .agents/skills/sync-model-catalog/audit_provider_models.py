@@ -247,6 +247,7 @@ def tier_proposal(
     chosen: Dict[str, str] = {}
     skipped_preview: List[str] = []
     not_in_catalog: List[str] = []
+    waiting: set = set()
     unplaced: List[Dict[str, Any]] = []
     for model_id, model in ordered:
         catalog_id = f"{provider}/{model_id}"
@@ -265,12 +266,15 @@ def tier_proposal(
                     }
                 )
             continue
-        if tier in chosen:
+        if tier in chosen or tier in waiting:
             continue
         if is_preview(model_id, model):
             skipped_preview.append(catalog_id)
         elif catalog_id not in catalog:
+            # The newest stable model of the tier waits for Pi. An older model of the
+            # same tier is not recommended in its place.
             not_in_catalog.append(catalog_id)
+            waiting.add(tier)
         else:
             chosen[tier] = catalog_id
     return {
