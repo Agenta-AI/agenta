@@ -30,8 +30,7 @@ export const ApiKeysTab = ({workspaceId, projectId}: SettingsTabProps) => {
     // The project and role of the page where Create key was clicked, kept with the secret.
     const [createdKey, setCreatedKey] = useState<{
         secret: string
-        project: string
-        role: string
+        project?: {name: string; role: string}
     } | null>(null)
     const [error, setError] = useState<string | null>(null)
 
@@ -42,8 +41,10 @@ export const ApiKeysTab = ({workspaceId, projectId}: SettingsTabProps) => {
             setError(null)
             setCreatedKey({
                 secret,
-                project: project?.project_name ?? "",
-                role: project?.user_role ?? "",
+                project:
+                    project?.project_name && project.user_role
+                        ? {name: project.project_name, role: project.user_role}
+                        : undefined,
             })
         },
         onWorkspacePending: () => setError(t("settings.apiKeysTab.workspacePending")),
@@ -99,11 +100,16 @@ export const ApiKeysTab = ({workspaceId, projectId}: SettingsTabProps) => {
             <KeyRevealDialog
                 secret={createdKey?.secret ?? null}
                 title={t("settings.apiKeysTab.revealTitle")}
+                // Without the project's name and the reader's role, that line is left out.
                 facts={[
-                    t("settings.apiKeysTab.revealActsAsYou", {
-                        project: createdKey?.project ?? "",
-                        role: memberRoleLabel(createdKey?.role ?? "", t),
-                    }),
+                    ...(createdKey?.project
+                        ? [
+                              t("settings.apiKeysTab.revealActsAsYou", {
+                                  project: createdKey.project.name,
+                                  role: memberRoleLabel(createdKey.project.role, t),
+                              }),
+                          ]
+                        : []),
                     t("settings.apiKeysTab.revealStopsIfYouLeave"),
                 ]}
                 onClose={() => setCreatedKey(null)}
