@@ -81,6 +81,7 @@ vi.mock("@agenta/chat/model", () => ({
     getLivePendingApprovals: () => [{approvalId: "gate-1", toolName: "send_email"}],
     isSessionTurnStopping: () => false,
 }))
+vi.mock("@agenta/chat/skin", () => ({resolveToolDisplay: (name: string) => ({label: name})}))
 vi.mock("@agenta/chat/assets", () => ({
     latestTurnId: () => null,
     // Never settles: the stop under test is the call that starts it.

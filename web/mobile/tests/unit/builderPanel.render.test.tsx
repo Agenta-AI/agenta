@@ -181,6 +181,8 @@ const Layout = ({agentId}: {agentId: string}) => {
     const subject = useMemo(() => ({kind: "agent" as const, id: agentId, name: ""}), [agentId])
     const close = useCallback(() => void (panel.closed += 1), [])
     const [full, setFull] = useState(false)
+    // Stable like BuilderAskPane's, so a page change does not render the memoized panel.
+    const expand = useMemo(() => ({full, onToggle: () => setFull((value) => !value)}), [full])
     return (
         <BuilderPanel
             subject={subject}
@@ -188,7 +190,7 @@ const Layout = ({agentId}: {agentId: string}) => {
             projectId="p1"
             onClose={close}
             phone={panel.phone}
-            expand={panel.phone ? undefined : {full, onToggle: () => setFull(!full)}}
+            expand={panel.phone ? undefined : expand}
         />
     )
 }
@@ -654,13 +656,13 @@ describe("BuilderPanel: on a phone (M04, M06)", () => {
         expect(container.querySelector('[aria-label="Back to Session"]')).toBeNull()
     })
 
-    it("shows 48 px ready requests and 44 px recent chats", async () => {
+    it("shows 48 px ready requests and recent chats at the list row height (SIZE-02)", async () => {
         rememberBuilderChat(user(), "p1", "agent-1", "old-chat")
         list.rows = [{session_id: "old-chat", name: "Daily summary", updated_at: hoursAgo(100)}]
         await render()
         const row = byTestId("builder-ready-requests")?.querySelector("button")
         expect(row?.className).toContain("min-h-row-double")
-        expect(byTestId("builder-chat-row")?.className).toContain("h-11")
+        expect(byTestId("builder-chat-row")?.className).toContain("h-row-single")
         // M04: the intro, composer and quick actions at the top, Recent chats at the bottom.
         expect(byTestId("new-chat-footer")?.getAttribute("data-layout")).toBe("top")
         expect(
@@ -677,7 +679,7 @@ describe("BuilderPanel: on a phone (M04, M06)", () => {
         expect(
             [...container.querySelectorAll('[role="heading"], h1')].map((h) => h.textContent),
         ).toContain("Chat history")
-        expect(byTestId("builder-chat-row")?.className).toContain("min-h-14")
+        expect(byTestId("builder-chat-row")?.className).toContain("h-row-single")
         await click(container.querySelector('[aria-label="Back to the chat"]'))
         expect(byTestId("builder-chat-history")).toBeNull()
         expect(seen.props?.sessionId).toBe(sessionId)
