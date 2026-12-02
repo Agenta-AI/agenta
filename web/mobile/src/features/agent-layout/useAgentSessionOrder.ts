@@ -1,12 +1,12 @@
 import {useCallback, useMemo, useSyncExternalStore} from "react"
 
+import {sidebarSessionFiltersAtomFamily} from "@agenta/navigation"
 import {
     sessionTabScope,
     usePublishRenderedSessionTabs,
     useSessionCardList,
     type UseSessionCardListArgs,
 } from "@agenta/sessions/state"
-import {sidebarSessionFiltersAtomFamily} from "@agenta/navigation"
 import {useQueryClient, type Query} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
 

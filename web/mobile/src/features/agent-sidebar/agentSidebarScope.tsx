@@ -21,8 +21,8 @@ import {
     SidebarToggleButton,
 } from "@agenta/navigation-ui"
 import {sessionRowVm} from "@agenta/sessions/row"
-import {useSessionTree} from "@agenta/sessions-ui"
 import {pendingBySessionId, useActionableInteractions} from "@agenta/sessions/state"
+import {useSessionTree} from "@agenta/sessions-ui"
 import {keepPreviousData, useQuery} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
 import {useRouter} from "next/router"
