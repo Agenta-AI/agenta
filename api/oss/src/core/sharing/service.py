@@ -837,7 +837,7 @@ class SharingService(ResourcePolicyInterface):
         #
         drives: Sequence[MountVisibility] = (),
         home_drives: Sequence[MountVisibility] = (),
-        own_drive_used_by_others: bool = False,
+        home_drive_used_by_others: bool = False,
     ) -> AgentSharingState:
         """Only the active human owner changes the visibility.
 
@@ -847,7 +847,10 @@ class SharingService(ResourcePolicyInterface):
         `DriveNotOwned`). To `private`, every home drive must pass the home rule
         (`HomeDriveNotAllowed`), except the agent's own drive when it is shared: it
         becomes private with the agent in the same transaction, unless
-        `own_drive_used_by_others` (another agent uses it).
+        `home_drive_used_by_others` (another agent uses it). The caller reads that flag
+        before the write, and the write does not check it again: an agent that starts
+        to use the drive in between loses it at run time, until the agent is shared
+        again.
 
         Each decision reads the agent's own drive row again (uncached), and the write
         compares it under the agent's lock: a row written in between (the release 2
@@ -899,7 +902,7 @@ class SharingService(ResourcePolicyInterface):
                     if (
                         drive.agent_id == str(artifact_id)
                         and policy.visibility == Visibility.PROJECT
-                        and not own_drive_used_by_others
+                        and not home_drive_used_by_others
                     ):
                         private_mount_ids.append(drive.mount_id)
                         continue
@@ -1153,8 +1156,9 @@ class SharingService(ResourcePolicyInterface):
         """Read `expected`, decide, write; on a conflict decide once more on the
         committed policy and retry once. A decision equal to the current policy
         writes nothing. `share_mount_ids` (filled by `decide`) become shared, and
-        `private_mount_ids` private, in the same transaction. `agent_drive_policy` (filled by `decide`) is the own drive row the
-        decision saw; the write compares it under the lock."""
+        `private_mount_ids` private, in the same transaction. `agent_drive_policy`
+        (filled by `decide`) is the own drive row the decision saw; the write compares
+        it under the lock."""
 
         principal = access.principal
         current = await self._dao.fetch_agent_policy(

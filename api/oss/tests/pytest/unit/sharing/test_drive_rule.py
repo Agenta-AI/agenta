@@ -321,7 +321,7 @@ async def _change(w, artifact_id, visibility, drives=(), homes=(), used=False):
         visibility=visibility,
         drives=drives,
         home_drives=homes,
-        own_drive_used_by_others=used,
+        home_drive_used_by_others=used,
     )
 
 
