@@ -437,6 +437,23 @@ def test_the_report_names_the_tested_version_and_the_test_session():
     assert "Then one sentence that names the version you tested" not in instructions
 
 
+def test_a_ready_report_leaves_the_next_steps_to_the_rows():
+    """QA 2026-12-02: the builder wrote "What's next: A (recommended) ... B" as text and also
+    called `suggest_next_steps`; the design (F1-11) shows a short report and the rows only.
+    Lettered options stay for real decisions."""
+    instructions = " ".join(_agent()["instructions"]["agents_md"].split())
+
+    assert "Offer lettered choices, one recommended." not in instructions
+    assert (
+        'the report itself has no lettered choices, no "What\'s next" list and no list '
+        "of steps" in instructions
+    )
+    assert (
+        "a real decision (for example a question during improvement) gets lettered"
+        in (instructions)
+    )
+
+
 def test_the_builder_adds_session_tools_where_the_runtime_reads_them():
     """QA D7: the builder must write the session tools into the `agenta_tools` entry, the
     entry the runtime expands; a `type: platform` entry is refused at save."""
