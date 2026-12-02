@@ -37,7 +37,7 @@ export const SidebarBackButton = ({
                 className,
             )}
         >
-            <ArrowLeft size={16} className="shrink-0" />
+            <ArrowLeft size={16} className="shrink-0 text-muted-foreground" />
             {!collapsed && <span className="truncate">{text}</span>}
         </button>
     )

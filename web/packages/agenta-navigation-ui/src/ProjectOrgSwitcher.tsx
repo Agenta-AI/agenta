@@ -404,11 +404,11 @@ export const ProjectOrgSwitcherView = ({
         <div
             ref={rowRef}
             className={clsx(
-                // pr-3: controls on the right end on the row actions' line, 12px in from the edge.
+                // pr-2.5: a control's 12px glyph ends on the right line, 16px from the edge, like row text.
                 "flex gap-1",
                 side === "bottom" ? "h-12 shrink-0" : "pb-1.5",
                 compact && "justify-between",
-                collapsed ? "flex-col items-center px-2" : "w-full items-center pl-2 pr-3",
+                collapsed ? "flex-col items-center px-2" : "w-full items-center pl-2 pr-2.5",
             )}
         >
             {/* Collapsed, the rail is one icon wide: the trailing control stacks above the

@@ -11,7 +11,7 @@ import clsx from "clsx"
 import {useAtom} from "jotai"
 import type {PrimitiveAtom} from "jotai"
 
-import {SidebarLayoutContext} from "./sidebarLayout"
+import {SidebarLayoutContext, useSidebarActionSize} from "./sidebarLayout"
 
 export interface SidebarToggleButtonProps {
     /** The rail's collapsed state. Defaults to the shared atom both shells already use. */
@@ -31,6 +31,7 @@ export const SidebarToggleButton = ({
     // The phone sheet names itself "the sidebar", as its menu button does ("Open the sidebar").
     const phone = useContext(SidebarLayoutContext) === "phone"
     const [collapsed, setCollapsed] = useAtom(collapsedAtom)
+    const actionSize = useSidebarActionSize()
 
     const label = onDismiss
         ? t(phone ? "ui.phone.closeSidebar" : "navigation.chrome.closeNavigation")
@@ -41,7 +42,7 @@ export const SidebarToggleButton = ({
             <Button
                 type="button"
                 variant="ghost"
-                size="icon-xs"
+                size={actionSize}
                 className={clsx("shrink-0 text-muted-foreground hover:text-foreground", className)}
                 aria-label={label}
                 onClick={() => (onDismiss ? onDismiss() : setCollapsed((c) => !c))}

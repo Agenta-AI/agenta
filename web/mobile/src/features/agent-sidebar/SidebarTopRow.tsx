@@ -18,8 +18,8 @@ export const SidebarTopRow = ({
             </div>
         )
     return (
-        // pr-3: the toggle ends on the row actions' line, 12px in from the edge.
-        <div className="flex h-12 w-full shrink-0 items-center justify-between gap-0.5 pl-2 pr-3">
+        // pr-2.5: the toggle's glyph ends on the right line, 16px from the edge.
+        <div className="flex h-12 w-full shrink-0 items-center justify-between gap-0.5 pl-2 pr-2.5">
             {back}
             {toggle}
         </div>

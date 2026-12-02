@@ -457,7 +457,7 @@ export const ArrangeablePages = ({
                                         moreOpen && ROW_SELECTED,
                                     )}
                                 >
-                                    <span data-row-icon className="flex">
+                                    <span data-row-icon className="flex text-muted-foreground">
                                         <DotsThree size={16} />
                                     </span>
                                 </button>

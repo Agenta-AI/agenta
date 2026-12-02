@@ -2,6 +2,7 @@ import {useEffect, useRef, type RefObject} from "react"
 
 import {useT} from "@agenta/i18n"
 import navigationCatalog from "@agenta/i18n/catalogs/navigation"
+import {useSidebarActionSize} from "@agenta/navigation-ui"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {Button} from "@agenta/ui/ui"
 import {ChatCircleIcon} from "@phosphor-icons/react"
@@ -38,6 +39,7 @@ const useAnchorWindow = (ref: RefObject<HTMLButtonElement | null>) => {
 /** The sidebar's live chat icon, beside Help and drawn like it (SidebarIconMenu's trigger). */
 export const LiveChatNavButton = () => {
     const t = useT(navigationCatalog)
+    const actionSize = useSidebarActionSize()
     const unread = useAtomValue(liveChatUnreadAtom)
     const open = useAtomValue(liveChatOpenAtom)
     const ref = useRef<HTMLButtonElement>(null)
@@ -53,7 +55,7 @@ export const LiveChatNavButton = () => {
                 ref={ref}
                 type="button"
                 variant="ghost"
-                size="icon-xs"
+                size={actionSize}
                 data-live-chat-trigger
                 aria-label={unread ? t("navigation.chrome.liveChatUnread", {count: unread}) : label}
                 aria-pressed={open}

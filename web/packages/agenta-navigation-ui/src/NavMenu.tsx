@@ -71,7 +71,7 @@ const GROUP_CHILDREN = `ml-6 ${ROW_LIST} border-0 border-l border-solid border-b
 const SECTION_CHILDREN = ROW_LIST
 // Hidden at rest; shows on row hover or focus, while its popover is open, and on touch.
 const ROW_ACTION =
-    "relative z-[1] mr-1 flex shrink-0 items-center opacity-0 transition-opacity group-hover/navrow:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100 pointer-coarse:opacity-100"
+    "relative z-[1] mr-0.5 flex shrink-0 items-center opacity-0 transition-opacity group-hover/navrow:opacity-100 focus-within:opacity-100 has-[[data-state=open]]:opacity-100 pointer-coarse:opacity-100"
 // A small icon button inside a row: muted, 24px, its hover stacks on the row's (SURF-06).
 const SMALL_ICON_BUTTON =
     "shrink-0 text-muted-foreground no-underline hover:bg-secondary hover:text-foreground"
@@ -228,11 +228,25 @@ const HEADING_HOVER_ACTION =
 
 /** Every full-width sidebar label: 12px meta text starting on the icon line (16px). */
 const HEADING_TEXT =
-    "w-full shrink-0 pb-1 pl-4 pr-3 pt-3 text-meta text-muted-foreground select-none"
+    "w-full shrink-0 pb-1 pl-4 pr-2.5 pt-3 text-meta text-muted-foreground select-none"
 
 /** A group heading in a list: a 28px rail row (ROW-01); its 24px buttons overlap the padding. */
 const GROUP_HEADING_TEXT =
-    "w-full shrink-0 pb-1 pl-4 pr-3 pt-2 text-meta text-muted-foreground select-none"
+    "w-full shrink-0 pb-1 pl-4 pr-2.5 pt-2 text-meta text-muted-foreground select-none"
+
+/**
+ * A collapsible heading's rows fold with its caret (MOTION-01). Shut, the source sends no rows,
+ * so the last open ones fold away. `-mt-1`/`pt-1` cancel the list gap while shut.
+ */
+const GroupRows = ({open, children}: {open: boolean; children: ReactNode}) => {
+    const last = useRef<ReactNode>(null)
+    if (open) last.current = children
+    return (
+        <HeightCollapse open={open} className="-mt-1 shrink-0">
+            <div className={clsx(ROW_LIST, "pt-1")}>{open ? children : last.current}</div>
+        </HeightCollapse>
+    )
+}
 
 const GroupLabelRow = memo(function GroupLabelRow({item}: {item: NavItem}) {
     const t = useT(navigationCatalog)
@@ -468,7 +482,7 @@ const LeafRow = memo(function LeafRow({
             {/* Above the stretched link anchor, like a group's action. */}
             {item.rowAction ? <span className={ROW_ACTION}>{item.rowAction}</span> : null}
             {item.trailing ? (
-                <span className="relative z-[1] mr-1 flex shrink-0 items-center gap-1">
+                <span className="relative z-[1] mr-0.5 flex shrink-0 items-center gap-1">
                     {item.trailing}
                 </span>
             ) : null}
@@ -633,6 +647,26 @@ const NavMenuImpl = ({
     const navRef = useRef<HTMLElement>(null)
 
     // `depth` 0 is a row of the rail itself; deeper rows sit inside a group.
+    // A collapsible heading takes the flat rows after it, up to the next heading, into GroupRows.
+    const renderChildren = (children: NavItem[], depth: number): ReactNode[] => {
+        const out: ReactNode[] = []
+        for (let i = 0; i < children.length; i++) {
+            const child = children[i]
+            out.push(renderItem(child, depth))
+            if (!child.isGroupLabel || !child.onClick) continue
+            const rows: NavItem[] = []
+            while (i + 1 < children.length && !children[i + 1].isGroupLabel) {
+                rows.push(children[++i])
+            }
+            out.push(
+                <GroupRows key={`${child.key}-rows`} open={!child.isCollapsed}>
+                    {rows.map((row) => renderItem(row, depth))}
+                </GroupRows>,
+            )
+        }
+        return out
+    }
+
     const renderItem = (item: NavItem, depth: number): ReactNode => {
         const selected = selectedKeys.includes(item.key)
         // A group that hides its children on the icon rail is a plain link there — no flyout, and
@@ -656,7 +690,7 @@ const NavMenuImpl = ({
                         )}
                         onClick={rowClickHandler(item, onItemSelect)}
                     >
-                        {item.icon}
+                        <span className={iconClass(true, selected)}>{item.icon}</span>
                         {item.link && !item.disabled ? (
                             <RowLabelCollapsed item={item} onItemSelect={onItemSelect} />
                         ) : null}
@@ -673,7 +707,7 @@ const NavMenuImpl = ({
                     <Fragment key={item.key}>
                         {leaf}
                         {collapsed && item.trailing ? (
-                            <div className="mx-auto flex flex-col items-center gap-0.5">
+                            <div className="mx-auto flex flex-col items-center gap-1">
                                 {item.trailing}
                             </div>
                         ) : null}
@@ -700,7 +734,7 @@ const NavMenuImpl = ({
                                 selected && ROW_SELECTED,
                             )}
                         >
-                            {item.icon}
+                            <span className={iconClass(depth === 0, selected)}>{item.icon}</span>
                             {/* Allow the flex item to shrink so the title truncates instead of wrapping. */}
                             {!collapsed ? (
                                 <span className="min-w-0 flex-1 truncate text-left">
@@ -802,7 +836,7 @@ const NavMenuImpl = ({
                             {/* z-[1] for the same reason as the caret: the link anchor is stretched
                             over the whole row, and this has to stay clickable above it. */}
                             {item.groupAction ? (
-                                <span className="relative z-[1] mr-1 flex shrink-0 items-center">
+                                <span className="relative z-[1] mr-0.5 flex shrink-0 items-center">
                                     {item.groupAction}
                                 </span>
                             ) : null}
@@ -811,7 +845,7 @@ const NavMenuImpl = ({
                                 <SimpleTooltip title={toggleLabel}>
                                     <span
                                         aria-hidden
-                                        className="mr-1 flex size-control-xs shrink-0 items-center justify-center text-muted-foreground"
+                                        className="mr-0.5 flex size-control-xs shrink-0 items-center justify-center text-muted-foreground"
                                     >
                                         <CollapseCaret open={open} className="text-inherit" />
                                     </span>
@@ -825,7 +859,7 @@ const NavMenuImpl = ({
                                         aria-expanded={open}
                                         aria-label={toggleLabel}
                                         // z-[1] keeps the toggle clickable above the stretched link anchor.
-                                        className={clsx("relative z-[1] mr-1", SMALL_ICON_BUTTON)}
+                                        className={clsx("relative z-[1] mr-0.5", SMALL_ICON_BUTTON)}
                                         onClick={(event) => {
                                             event.preventDefault()
                                             event.stopPropagation()
@@ -840,7 +874,7 @@ const NavMenuImpl = ({
                     )}
                     {item.scrollChildren ? (
                         <ScrollGroupChildren className={childrenClass} onReachEnd={item.onReachEnd}>
-                            {(item.submenu ?? []).map((child) => renderItem(child, depth + 1))}
+                            {renderChildren(item.submenu ?? [], depth + 1)}
                         </ScrollGroupChildren>
                     ) : (
                         // `shrink-0`: HeightCollapse's wrapper is `overflow-hidden`, which drops a
@@ -848,7 +882,7 @@ const NavMenuImpl = ({
                         // shrank and clipped its own rows instead of holding its height.
                         <HeightCollapse open={open} className="shrink-0">
                             <div className={clsx(childrenClass, DRAG_GHOST)}>
-                                {(item.submenu ?? []).map((child) => renderItem(child, depth + 1))}
+                                {renderChildren(item.submenu ?? [], depth + 1)}
                             </div>
                         </HeightCollapse>
                     )}
