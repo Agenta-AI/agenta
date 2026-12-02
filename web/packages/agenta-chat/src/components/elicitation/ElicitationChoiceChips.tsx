@@ -35,6 +35,8 @@ export interface ElicitationChoiceChipsProps {
     labelledBy: string
     touch?: boolean
     disabled?: boolean
+    /** The id of this question's error message, when Accept found a problem with it. */
+    errorId?: string
     onChange: (value: unknown) => void
 }
 
@@ -44,6 +46,7 @@ export const ElicitationChoiceChips = ({
     labelledBy,
     touch,
     disabled,
+    errorId,
     onChange,
 }: ElicitationChoiceChipsProps) => {
     const t = useT(chatElicitationCatalog)
@@ -71,13 +74,21 @@ export const ElicitationChoiceChips = ({
     // Picking "Other…" opens the field before anything is typed, so it cannot hang on the value.
     const [otherOpen, setOtherOpen] = useState(typedOther !== "")
     const showOther = otherIndex >= 0 && (otherOpen || typedOther !== "")
+    // While the field is open on a single choice, the value is the typed text, even when that
+    // text matches a listed option on the way ("Red" while typing "Redwood").
+    const typingOther = !multi && otherIndex >= 0 && otherOpen
+    const otherText = typingOther ? String(value ?? "") : typedOther
 
     const isOn = (index: number) =>
-        index === otherIndex ? showOther : multi ? checked.has(index) : index === selected
+        index === otherIndex
+            ? showOther
+            : multi
+              ? checked.has(index)
+              : !typingOther && index === selected
 
     // The pointer or the keyboard focus, which the description line follows.
     const [pointed, setPointed] = useState<number | null>(null)
-    const shownIndex = pointed ?? (multi ? -1 : selected)
+    const shownIndex = pointed ?? (multi || typingOther ? -1 : selected)
     const hasDescriptions = rows.some((row) => row.description)
     const description = rows[shownIndex]?.description ?? ""
 
@@ -101,8 +112,8 @@ export const ElicitationChoiceChips = ({
                 }
                 return
             }
+            if (!otherOpen) onChange("")
             setOtherOpen(true)
-            if (selected !== otherIndex) onChange("")
             focusOther()
             return
         }
@@ -146,6 +157,8 @@ export const ElicitationChoiceChips = ({
             <div
                 role={multi ? "group" : "radiogroup"}
                 aria-labelledby={labelledBy}
+                aria-invalid={errorId ? true : undefined}
+                aria-errormessage={errorId}
                 className="flex flex-wrap gap-1.5"
             >
                 {rows.map((row, index) => {
@@ -193,7 +206,7 @@ export const ElicitationChoiceChips = ({
                     data-elicitation-other
                     aria-label={t("chat.elicitation.otherTypeValue")}
                     placeholder={t("chat.elicitation.otherTypeValue")}
-                    value={typedOther}
+                    value={otherText}
                     disabled={disabled}
                     onChange={(event) => onChange(nextOtherValue(event.target.value))}
                     className={INPUT}

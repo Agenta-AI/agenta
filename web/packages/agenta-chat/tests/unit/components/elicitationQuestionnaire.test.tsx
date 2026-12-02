@@ -267,3 +267,49 @@ describe("the layout switch", () => {
         expect(screen.queryByRole("radio", {name: "All questions"})).toBeNull()
     })
 })
+
+describe("review fixes", () => {
+    it("keeps typing in Other when the text passes through a listed option", () => {
+        const {onOutput, container} = setup()
+        const source = within(
+            container.querySelector('[data-elicitation-question="source"]') as HTMLElement,
+        )
+
+        fireEvent.click(source.getByRole("radio", {name: "Other…"}))
+        const field = source.getByLabelText("Other — type a value") as HTMLInputElement
+        fireEvent.change(field, {target: {value: "link"}})
+        expect(field.value).toBe("link")
+        expect(source.getByRole("radio", {name: "link"}).getAttribute("aria-checked")).toBe("false")
+        fireEvent.change(field, {target: {value: "links only"}})
+        fireEvent.click(screen.getByText("Accept"))
+
+        expect(onOutput.mock.calls[0][0].output).toMatchObject({
+            content: {source: "links only"},
+        })
+    })
+
+    it("marks the failing question invalid and points to its message", () => {
+        const {container} = setup()
+
+        fireEvent.click(screen.getByText("Accept"))
+
+        const question = container.querySelector(
+            '[data-elicitation-question="source"]',
+        ) as HTMLElement
+        const group = within(question).getByRole("radiogroup")
+        expect(group.getAttribute("aria-invalid")).toBe("true")
+        const message = document.getElementById(group.getAttribute("aria-errormessage") ?? "")
+        expect(message?.textContent).toBe("Pick one to continue")
+    })
+
+    it("lets Enter on the layout switch switch, not answer the question", () => {
+        store.set(ELICITATION_LAYOUT_KEY, "one")
+        const {onOutput} = setup()
+        const all = screen.getByRole("radio", {name: "All questions"})
+
+        fireEvent.keyDown(all, {key: "Enter"})
+
+        expect(screen.getByText("1/4")).toBeTruthy()
+        expect(onOutput).not.toHaveBeenCalled()
+    })
+})

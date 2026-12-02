@@ -40,7 +40,11 @@ const setup = () => {
     return {...view, onOutput}
 }
 
-const accept = () => fireEvent.keyDown(screen.getByRole("group"), {key: "Enter", metaKey: true})
+const accept = () =>
+    fireEvent.keyDown(document.querySelector("[data-elicitation-card]") as HTMLElement, {
+        key: "Enter",
+        metaKey: true,
+    })
 
 describe("the recorded request_input call", () => {
     it("parses, and asks the two choices and the multiline field in the written order", () => {

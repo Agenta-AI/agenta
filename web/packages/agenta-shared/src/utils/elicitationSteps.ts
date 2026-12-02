@@ -258,7 +258,10 @@ const buildStep = (
  */
 export function buildElicitationSteps(payload: ElicitationRequestPayload): ElicitationForm {
     const {properties} = payload.requestedSchema
-    const required = new Set(payload.requestedSchema.required ?? [])
+    // A required name with no property behind it would reach `buildStep` with no field.
+    const required = new Set(
+        (payload.requestedSchema.required ?? []).filter((name) => Object.hasOwn(properties, name)),
+    )
     const order = payload.requestedSchema["x-ag-order"] ?? Object.keys(properties)
     const isFreeText = (name: string) =>
         normalizeStringFormat(properties[name].format) === "multiline"

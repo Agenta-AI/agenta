@@ -133,7 +133,7 @@ type Action =
     | {type: "restore"; values: Record<string, unknown>; skipped: string[]; at: Place}
 
 const withoutError = (errors: Record<string, string>, name: string): Record<string, string> => {
-    if (!(name in errors)) return errors
+    if (!Object.hasOwn(errors, name)) return errors
     const next = {...errors}
     delete next[name]
     return next
@@ -483,7 +483,7 @@ export const useElicitationStepper = ({
             const blocked = validateStep(candidate, state.values[candidate.name])
             if (blocked) errors[candidate.name] = blocked
         }
-        const failing = steps.find((candidate) => candidate.name in errors)
+        const failing = steps.find((candidate) => Object.hasOwn(errors, candidate.name))
         if (failing) {
             dispatch({type: "errors", errors})
             return failing.name

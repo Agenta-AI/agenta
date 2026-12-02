@@ -292,7 +292,9 @@ const LiveCard = ({
     }, [submitting, stepper])
 
     // "Answer question 2 to send": the first question that failed on Accept.
-    const firstFailing = steps.findIndex((candidate) => candidate.name in stepper.errors)
+    const firstFailing = steps.findIndex((candidate) =>
+        Object.hasOwn(stepper.errors, candidate.name),
+    )
 
     /** The one-screen Accept: send everything, or bring the first problem into view. */
     const acceptAll = useCallback(() => {
@@ -302,9 +304,9 @@ const LiveCard = ({
         if (!failing) return
         setFiredAction(null)
         requestAnimationFrame(() => {
-            const question = cardRef.current?.querySelector<HTMLElement>(
-                `[data-elicitation-question="${CSS.escape(failing)}"]`,
-            )
+            const question = Array.from(
+                cardRef.current?.querySelectorAll<HTMLElement>("[data-elicitation-question]") ?? [],
+            ).find((candidate) => candidate.dataset.elicitationQuestion === failing)
             // "nearest" only: anything else scrolls the transcript behind the dock.
             question?.scrollIntoView?.({block: "nearest"})
             question
@@ -462,6 +464,10 @@ const LiveCard = ({
             if (typing) (target as HTMLElement).blur()
             return
         }
+
+        // A focused button (the layout switch, the arrows, Dismiss, Skip) keeps its own keys. The
+        // option rows are not buttons, so the question shortcuts below still reach them.
+        if (target?.tagName === "BUTTON" && !isReview) return
 
         // The review screen is a list of answers: walk it and press Enter to go fix one.
         if (isReview) {
@@ -819,10 +825,16 @@ const QuestionList = ({
             {steps.map((step, index) => {
                 const labelId = `${baseId}-${index}`
                 const hasRows = optionRowsFor(step).length > 0
+                const error = Object.hasOwn(errors, step.name) ? errors[step.name] : null
+                const errorId = error ? `${labelId}-error` : undefined
                 return (
                     <div
                         key={step.name}
                         data-elicitation-question={step.name}
+                        // The chip row names its own error; other controls get it from here.
+                        role={hasRows ? undefined : "group"}
+                        aria-labelledby={hasRows ? undefined : labelId}
+                        aria-describedby={hasRows ? undefined : errorId}
                         className="flex shrink-0 flex-col gap-1.5"
                     >
                         <span
@@ -844,6 +856,7 @@ const QuestionList = ({
                                 labelledBy={labelId}
                                 touch={touch}
                                 disabled={disabled}
+                                errorId={errorId}
                                 onChange={(value) => onChange(step.name, value)}
                             />
                         ) : (
@@ -862,9 +875,9 @@ const QuestionList = ({
                                 onSubmit={noop}
                             />
                         )}
-                        {errors[step.name] ? (
-                            <p className="m-0 text-meta leading-snug text-destructive">
-                                {errors[step.name]}
+                        {error ? (
+                            <p id={errorId} className="m-0 text-meta leading-snug text-destructive">
+                                {error}
                             </p>
                         ) : null}
                     </div>
