@@ -15,8 +15,8 @@ import {ListTable, type ListTableColumn, type ListTableGroup} from "@agenta/ui/l
 
 import type {SessionRowVerbs} from "../sessions/SessionListTable"
 import {deriveSessionGroups} from "../sessions/sessionListView"
-import {useSessionTableTree} from "../sessions/useSessionTableTree"
 import {SessionsNoMatch} from "../sessions/states/SessionsNoMatch"
+import {useSessionTableTree} from "../sessions/useSessionTableTree"
 
 import {AgentActivityRowCells} from "./AgentActivityRowCells"
 import {

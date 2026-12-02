@@ -25,7 +25,7 @@ import {cn} from "@/lib/utils"
 
 import {SessionRowMenu} from "../sessions/SessionRowMenu"
 
-const noop = () => {}
+const noop = () => undefined
 
 /** Archived is a state the reader chose. The kebab keeps full weight; unarchiving lives there. */
 const FADED = "opacity-60"
