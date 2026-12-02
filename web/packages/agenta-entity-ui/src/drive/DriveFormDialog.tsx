@@ -49,8 +49,10 @@ export const DriveFormDialog = ({mount, onClosed}: DriveFormDialogProps) => {
 
     const trimmedName = name.trim()
     const valid = Boolean(trimmedName && slug) && !slugError && !saving
-    // A taken slug, or a name that gives no slug (no ASCII letters), opens the slug field.
-    const slugShown = !editing && (slugOpen || Boolean(slugError) || Boolean(trimmedName && !slug))
+    // A taken slug, or a name that gives no slug (no ASCII letters), opens the slug field. A
+    // typed slug keeps it open, so the field does not close under the cursor.
+    const slugShown =
+        !editing && (slugOpen || slugTouched || Boolean(slugError) || Boolean(trimmedName && !slug))
     const close = () => setOpen(false)
 
     const onChangeName = (next: string) => {

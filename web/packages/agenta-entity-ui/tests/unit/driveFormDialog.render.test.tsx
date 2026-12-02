@@ -87,6 +87,12 @@ describe("DriveFormDialog", () => {
         await change(nameInput(), "研究資料")
         expect(document.querySelectorAll("input")).toHaveLength(2)
         expect(byText("Create drive", "button")?.hasAttribute("disabled")).toBe(true)
+        const slugInput = document.querySelectorAll("input")[1] as HTMLInputElement
+        await change(slugInput, "r")
+        await change(slugInput, "research")
+        expect(document.querySelectorAll("input")).toHaveLength(2)
+        expect(slugInput.value).toBe("research")
+        expect(byText("Create drive", "button")?.hasAttribute("disabled")).toBe(false)
     })
 
     it("keeps a space typed in the slug as a hyphen", async () => {
