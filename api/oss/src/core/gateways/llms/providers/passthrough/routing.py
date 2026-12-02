@@ -40,6 +40,11 @@ DIRECT_BASE_URLS: Dict[str, str] = {
     "xai": "https://api.x.ai/v1",
 }
 
+# Direct providers whose Messages endpoint does not sit under their base URL.
+_DIRECT_MESSAGES_URLS: Dict[str, str] = {
+    "minimax": "https://api.minimax.io/anthropic/v1/messages",
+}
+
 
 def _no_route(*, provider_key: str, detail: str) -> LLMUpstreamError:
     return LLMUpstreamError(provider_key=provider_key, status_code=None, detail=detail)
@@ -63,6 +68,12 @@ def _path_segment_model(route: LLMResolvedRoute) -> str:
 
 def _direct_url(route: LLMResolvedRoute, protocol: LLMProtocol) -> str:
     base_url = route.base_url or DIRECT_BASE_URLS.get(route.provider_key)
+    if (
+        protocol == LLMProtocol.MESSAGES
+        and route.provider_key in _DIRECT_MESSAGES_URLS
+        and base_url == DIRECT_BASE_URLS.get(route.provider_key)
+    ):
+        return _DIRECT_MESSAGES_URLS[route.provider_key]
     if not base_url:
         raise _no_route(
             provider_key=route.provider_key,

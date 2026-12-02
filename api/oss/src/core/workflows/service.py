@@ -172,7 +172,12 @@ from oss.src.core.workflows.change_set import (
     apply_change_set,
     editable_scope,
 )
-from oss.src.core.workflows.new_agent import new_agent_revision_data, new_agent_slug
+from oss.src.core.workflows.new_agent import (
+    new_agent_revision_data,
+    new_agent_slug,
+    operations_set_model,
+    with_caller_model,
+)
 from oss.src.core.workflows.read_config import (
     ReadConfigError,
     clamp_max_bytes,
@@ -6051,13 +6056,20 @@ class SimpleWorkflowsService:
         return simple_workflow
 
     def compose_new_agent(
-        self, operations: Optional[List[Any]]
+        self,
+        operations: Optional[List[Any]],
+        *,
+        caller_agent: Optional[Dict[str, Any]] = None,
     ) -> tuple[dict, Optional[str], List[CommitWarning]]:
-        """The first data of a new agent: the "New agent" template with ``operations``
-        applied the way an agent's own commit applies them. Returns the data, the derived
-        message clauses and the engine's warnings. Writes nothing: `create_agent` saves
-        it, and the approval preview of `create_agent` shows it."""
-        data = new_agent_revision_data()
+        """The first data of a new agent: the "New agent" template with the creating
+        agent's model (``caller_agent`` is its ``parameters.agent``, see
+        ``with_caller_model``), then ``operations`` applied the way an agent's own commit
+        applies them. Returns the data, the derived message clauses and the engine's
+        warnings. Writes nothing: `create_agent` saves it, and the approval preview of
+        `create_agent` shows it."""
+        if operations_set_model(operations):
+            caller_agent = None
+        data = with_caller_model(new_agent_revision_data(), caller_agent)
         if not operations:
             return data, None, []
         return self.workflows_service._apply_delta(
@@ -6084,6 +6096,7 @@ class SimpleWorkflowsService:
         session_id: str,
         read_scope: AgentReadScope,
         first_agent_owner_user_id: Optional[UUID] = None,
+        caller_agent: Optional[Dict[str, Any]] = None,
     ) -> CreatedAgent:
         """A new agent from the "New agent" template, with an agent's operations applied.
 
@@ -6105,7 +6118,9 @@ class SimpleWorkflowsService:
         template data. A retry across a deploy that changed the "New agent" template
         therefore finishes the same agent with the new template. This edge case is accepted.
         """
-        data, derived, warnings = self.compose_new_agent(operations)
+        data, derived, warnings = self.compose_new_agent(
+            operations, caller_agent=caller_agent
+        )
         if derived:
             message = f"{message}; {derived}"
 

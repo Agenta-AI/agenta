@@ -1141,7 +1141,7 @@ files that differs from the default the code applies when the variable is absent
 | Env var | Code default | `env.oss.dev.example` / `env.ee.dev.example` | `env.oss.gh.example` / `env.ee.gh.example` | Helm `values.yaml` |
 |---|---|---|---|---|
 | `AGENTA_MCP_GATEWAY_ENABLED` | `true` | `true` | `true` | `true` |
-| `AGENTA_LLM_GATEWAY_ENABLED` | `false` | `false` | `false` | `false` |
+| `AGENTA_LLM_GATEWAY_ENABLED` | `true` | `true` | `true` | `true` |
 | `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` | empty | commented out | commented out | empty |
 | `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` | `false` | `true` | `true` | unset |
 | `AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS` | `43200` | unset | unset | unset |
@@ -1181,10 +1181,9 @@ route, the MCP settings tab disappears, and an agent dials its declared MCP serv
 the way it did before the gateway existed.
 
 The **LLM gateway** does the same for model calls, keeping your provider key out of the
-sandbox. It is **off** by default, because turning it on changes how every model call in the
-project is routed, and that is not a change an upgrade should make for you. While it is off,
-a model call resolves the project's stored provider key and injects it into the run, exactly
-as before. Set `AGENTA_LLM_GATEWAY_ENABLED=true` to route model calls through the gateway.
+sandbox. It is on by default. `AGENTA_LLM_GATEWAY_ENABLED=false` turns it off: a model call
+then resolves the project's stored provider key and injects it into the run. An env file that
+already says `false` keeps the gateway off until you change that line to `true` or remove it.
 
 Both are read by the API, which is the authority. The agent SDK carries no switch of its own:
 it asks the API and takes the older path when the API says that gateway is not serving. The
