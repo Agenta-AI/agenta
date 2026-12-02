@@ -433,7 +433,13 @@ export const BuilderPage = ({
                                     data-testid="builder-follow-switch"
                                     aria-pressed={layout.following}
                                     className={cn("shrink-0", layout.following && "bg-accent")}
-                                    onClick={() => setLayout({following: !layout.following})}
+                                    onClick={(event) => {
+                                        setLayout({following: !layout.following})
+                                        // A pointer click lets go of focus, so the next key press
+                                        // does not draw the keyboard ring on it; Enter or Space
+                                        // (detail 0) keeps focus for keyboard use.
+                                        if (event.detail > 0) event.currentTarget.blur()
+                                    }}
                                 >
                                     {layout.following ? (
                                         <Eye aria-hidden />
