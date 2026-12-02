@@ -71,7 +71,6 @@ export const BuilderTabContent = ({
                 changedSections={tab.changedSections}
                 onSectionOpened={onSectionOpened}
                 guardRef={guardRef}
-                builderSessionId={builderSessionId}
                 workspaceId={workspaceId}
                 projectId={projectId}
                 following={following}
