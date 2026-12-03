@@ -40,7 +40,11 @@ const setup = () => {
     return {...view, onOutput}
 }
 
-const next = () => fireEvent.keyDown(screen.getByRole("group"), {key: "Enter", metaKey: true})
+const accept = () =>
+    fireEvent.keyDown(document.querySelector("[data-elicitation-card]") as HTMLElement, {
+        key: "Enter",
+        metaKey: true,
+    })
 
 describe("the recorded request_input call", () => {
     it("parses, and asks the two choices and the multiline field in the written order", () => {
@@ -62,29 +66,29 @@ describe("the recorded request_input call", () => {
 })
 
 describe("what the form shows", () => {
-    it("shows the first decision with its options, the recommended one first", () => {
+    it("shows every decision on one screen, the recommended option first and picked", () => {
         const {container} = setup()
 
         expect(container.querySelector("[data-elicitation-message]")?.textContent).toBe(
             "Two decisions before I build the agent.",
         )
-        expect(screen.getByText("1/3")).toBeTruthy()
+        expect(screen.queryByText("1/3")).toBeNull()
         expect(container.textContent).toContain("When should the agent run?")
+        expect(container.textContent).toContain("3. ")
         const text = container.textContent ?? ""
         expect(text.indexOf("On every new ticket")).toBeGreaterThan(-1)
         expect(text.indexOf("On every new ticket")).toBeLessThan(text.indexOf("Once a day"))
+        const recommended = screen.getByRole("radio", {name: /^On every new ticket/})
+        expect(recommended.getAttribute("aria-checked")).toBe("true")
     })
 })
 
 describe("the answer payload", () => {
-    it("sends the defaults and the typed note as one accept result", async () => {
+    it("accepts the whole proposal with the typed note in one step", async () => {
         const {onOutput} = setup()
 
-        next() // decision 1: the default stays
-        next() // decision 2: the default stays
         fireEvent.change(screen.getByRole("textbox"), {target: {value: CHOICE_FORM_NOTES}})
-        next() // review
-        next() // send
+        accept()
 
         await waitFor(() => expect(onOutput).toHaveBeenCalledTimes(1))
         expect(onOutput).toHaveBeenCalledWith({
@@ -98,14 +102,11 @@ describe("the answer payload", () => {
         })
     })
 
-    it("sends the option the person picks instead of the default, and leaves a skipped note out", async () => {
+    it("sends the option the person picks instead of the default, and leaves an empty note out", async () => {
         const {onOutput} = setup()
 
         fireEvent.click(screen.getByText("Once a day"))
-        next() // to decision 2
-        next() // to the note
-        fireEvent.click(screen.getByText("Skip"))
-        next() // send from the review
+        fireEvent.click(screen.getByText("Accept"))
 
         await waitFor(() => expect(onOutput).toHaveBeenCalledTimes(1))
         const {output} = onOutput.mock.calls[0][0]
@@ -113,13 +114,10 @@ describe("the answer payload", () => {
         expect(output.content).toEqual({trigger: "daily", reply: "draft"})
     })
 
-    it("sends a decline result with no content when the person declines on the review", async () => {
+    it("sends a decline result with no content when the person skips the form", async () => {
         const {onOutput} = setup()
 
-        next()
-        next()
-        next() // review
-        fireEvent.click(screen.getByText("Decline"))
+        fireEvent.click(screen.getByText("Skip"))
 
         await waitFor(() => expect(onOutput).toHaveBeenCalledTimes(1))
         expect(onOutput.mock.calls[0][0].output).toEqual({

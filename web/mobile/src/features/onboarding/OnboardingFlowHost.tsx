@@ -11,7 +11,7 @@ import {
     workflowMolecule,
 } from "@agenta/entities/workflow"
 import {classifyAgentIntent} from "@agenta/shared/analytics"
-import {isBillingEnabled, isToolsEnabled, isWalletsEnabled} from "@agenta/shared/api/env"
+import {isBillingEnabled, isWalletsEnabled} from "@agenta/shared/api/env"
 import {loadAgentIconCatalog} from "@agenta/ui/agent-icon"
 import {useAtomValue, useSetAtom, useStore} from "jotai"
 import {useRouter} from "next/router"
@@ -35,6 +35,7 @@ import {
 } from "./onboardingDraft"
 import {OnboardingFlow} from "./OnboardingFlow"
 import {endOnboarding, isOnboardingInvited, isOnboardingPending} from "./onboardingPending"
+import {storeOnboardingPersona} from "./onboardingPersona"
 import {personProperties, signupSurveyProperties} from "./onboardingQuestions"
 import {
     isFixedStep,
@@ -47,7 +48,6 @@ import {RegistrationOffer} from "./RegistrationOffer"
 import {isLargeCompany, shouldOfferRegistration} from "./registrationOfferRules"
 import {registrationSurvey} from "./registrationSurvey"
 import {useOnboardingModel} from "./useOnboardingModel"
-import {useSeedToolConnections} from "./useSeedToolConnections"
 
 /** Wires the flow to the draft agent, the catalog, analytics, and the shared create path. */
 export const OnboardingFlowHost = ({
@@ -60,7 +60,7 @@ export const OnboardingFlowHost = ({
 }: {
     base: string
     projectId: string
-    /** The local draft agent Create commits; `null` while it is still being minted. */
+    /** The local draft agent a template loads over; `null` while it is still being minted. */
     entityId: string | null
     userId: string | null
     /** Answers the signup survey's email question on cloud. */
@@ -68,7 +68,7 @@ export const OnboardingFlowHost = ({
     /** Where Skip leads. */
     homeUrl: string
 }) => {
-    // Without a pending mark the page is a preview: no analytics and no tool seeding.
+    // Without a pending mark the page is a preview: no analytics.
     const [preview] = useState(() => !userId || !isOnboardingPending(userId))
     // An account that joined through an invite answers the questions and goes to the project.
     const [invited] = useState(() => !preview && !!userId && isOnboardingInvited(userId))
@@ -94,15 +94,8 @@ export const OnboardingFlowHost = ({
     )
     const configuration = useAtomValue(useMemo(() => draftConfigurationAtom(entityId), [entityId]))
     const updateConfiguration = useSetAtom(workflowMolecule.actions.updateConfiguration)
-    const toolsEnabled = useMemo(() => isToolsEnabled(), [])
-    const connectionsQuery = useToolConnectionsQuery()
-    const {connections} = connectionsQuery
+    const {connections} = useToolConnectionsQuery()
     const apps = useMemo(() => connectedApps(connections), [connections])
-    useSeedToolConnections({
-        enabled: toolsEnabled && !preview && !invited,
-        connections,
-        loaded: !connectionsQuery.isLoading && !connectionsQuery.error,
-    })
     const newAgent = useNewAgentAction(base)
     // Files stage against a session id before the agent exists, as on Home.
     const [sessionId] = useState(newId)
@@ -197,34 +190,38 @@ export const OnboardingFlowHost = ({
         apps: chosenApps,
         templateKey,
     }: FirstAgentInput) => {
-        if (!entityId) return false
-        updateConfiguration(
-            entityId,
-            onboardingConfiguration(configuration ?? {}, {apps: chosenApps, connections}),
-        )
+        // Only a template loads over the configured draft; a typed request creates no agent.
+        if (templateKey) {
+            if (!entityId) return false
+            updateConfiguration(
+                entityId,
+                onboardingConfiguration(configuration ?? {}, {apps: chosenApps, connections}),
+            )
+        }
         track("onboarding_create_clicked")
         trackIntent(templateKey ?? null, firstMessage)
         const staged = attachments.files
         const parts = staged.length > 0 ? stagedFilesToParts(staged, sessionId) : undefined
-        // Cleared before the hand-off: the chat route seeds its tray from this session's store.
+        // Cleared before the hand-off: the builder page seeds its tray from this session's store.
         attachments.clearAttachments(staged.map((file) => file.uid))
-        // A template's package sets its own name, instructions, tools, trigger and model.
-        const created = await newAgent.createFromPrompt({
+        // A template's package sets its own name, instructions, tools, trigger and model. A typed
+        // request creates no agent: the builder does, so only a template reports a created agent.
+        const handedOff = await newAgent.createFromPrompt({
             text: firstMessage,
-            // Empty for a blank start: the create core's default, which the agent renames from its task.
             name: name || undefined,
-            entityId,
+            entityId: entityId ?? undefined,
             templateKey: templateKey ?? undefined,
             sessionId,
             parts,
             onCreated: (agent) => {
-                if (userId) endOnboarding(userId)
                 track("onboarding_agent_created", {revision_id: agent.revisionId})
-                void applyIcon(agent.appId, icon).catch(() => undefined)
+                if (icon) void applyIcon(agent.appId, icon).catch(() => undefined)
             },
         })
-        if (!created) attachments.restoreAttachments(staged)
-        return created
+        // Onboarding ends once the builder page has opened; a failed hand-off keeps it.
+        if (handedOff && userId) endOnboarding(userId)
+        if (!handedOff) attachments.restoreAttachments(staged)
+        return handedOff
     }
 
     const onQuestionsDone = () => {
@@ -251,6 +248,9 @@ export const OnboardingFlowHost = ({
             error={newAgent.error}
             attachments={attachments}
             onStepCompleted={onStepCompleted}
+            onAnswer={(question, value) => {
+                if (userId && question === "persona") storeOnboardingPersona(userId, value)
+            }}
             onQuestionsDone={invited ? onQuestionsDone : undefined}
             onCreate={onCreate}
             onSkip={onSkip}

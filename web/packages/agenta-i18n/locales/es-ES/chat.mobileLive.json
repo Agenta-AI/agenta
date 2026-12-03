@@ -3,9 +3,14 @@
     "couldNotIdentifyRun": "No se pudo identificar la ejecución que detener. Inténtalo de nuevo.",
     "couldNotLoadEarlier": "No se pudieron cargar los mensajes anteriores de esta sesión.",
     "couldNotStopRun": "No se pudo detener la ejecución. Puede que siga en marcha.",
+    "peekApproval": "Esperando tu aprobación",
+    "peekChildApproval": "Otra sesión necesita tu aprobación",
+    "peekQuestion": "Una pregunta para ti",
+    "peekSecret": "Se necesita un secreto",
+    "peekSetup": "Tus cuentas necesitan configuración",
     "rewindAnyway": "Retroceder de todos modos",
-    "rewindBody": "{{tools}} ya se ejecutó. Retroceder vuelve a ejecutar la conversación desde aquí, pero NO lo deshará.",
-    "rewindTitle": "¿Retroceder más allá de una herramienta que ya se ejecutó?",
+    "rewindBody": "Retroceder elimina los mensajes posteriores a este punto. No deshace lo que el agente ya hizo: {{tools}}.",
+    "rewindTitle": "¿Retroceder este chat?",
     "runAlreadyFinished": "Esa ejecución ya había terminado. La sesión está ejecutando otra cosa ahora.",
     "tryAgain": "Intentar de nuevo"
 }

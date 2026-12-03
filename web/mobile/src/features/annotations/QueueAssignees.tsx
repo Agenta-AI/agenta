@@ -1,5 +1,6 @@
-import {useUserDisplayName} from "@agenta/entities/shared"
-import {Avatar, AvatarFallback, Badge, SimpleTooltip} from "@agenta/ui/ui"
+import {useActorName} from "@agenta/entities/shared"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {Avatar, AvatarFallback, Badge} from "@agenta/ui/ui"
 
 const initials = (name: string) =>
     name
@@ -10,7 +11,7 @@ const initials = (name: string) =>
         .join("")
 
 const AssigneeChip = ({userId}: {userId: string}) => {
-    const name = useUserDisplayName(userId) ?? userId.slice(0, 8)
+    const name = useActorName(userId) ?? userId.slice(0, 8)
     return (
         <Badge variant="default" className="gap-1.5 pl-0.5">
             <Avatar size="small" className="size-5 text-caption">

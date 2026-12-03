@@ -9,10 +9,9 @@ export const isBuilderRoute = (pathname: string): boolean =>
 const SESSION_ROUTE = /\/sessions\/\[session_id\]$/
 
 /** The routes that belong to one agent: a session, and the agent route with its pages. */
-export const isAgentScopedRoute = (pathname: string): boolean =>
+const isAgentScopedRoute = (pathname: string): boolean =>
     SESSION_ROUTE.test(pathname) || AGENT_ROUTE.test(pathname)
 
-/** The session id of a session page, else null. */
 export const routeSessionId = (pathname: string, query: Query): string | null =>
     SESSION_ROUTE.test(pathname) && typeof query.session_id === "string" ? query.session_id : null
 

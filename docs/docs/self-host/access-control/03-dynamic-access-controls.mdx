@@ -95,7 +95,7 @@ Used by `counters` and `gauges` map values.
 | `free` | integer \| null | `null` | Free-tier allowance before paid or capped usage applies. |
 | `limit` | integer \| null | `null` | Hard cap; `null` = unlimited. |
 | `strict` | boolean \| null | `null` | If `true`, the request that would cross the limit is itself rejected (no "one free overshoot"). `null` is treated as `false`. |
-| `retention` | integer \| null | `null` | Retention window in **minutes**. Must be one of the canonical `Retention` enum values: `0` (ephemeral), `60` (hourly), `1440` (daily), `44640` (monthly ≈ 31d), `131040` (quarterly ≈ 91d), `525600` (yearly ≈ 365d). Used by `traces_ingested` and `events_ingested` for retention flush. |
+| `retention` | integer \| null | `null` | Retention window in **minutes**. Must be one of the canonical `Retention` enum values: `0` (ephemeral), `60` (hourly), `1440` (daily), `44640` (monthly ≈ 31d), `131040` (quarterly ≈ 91d), `525600` (yearly ≈ 365d). Used by `traces_ingested`, `events_ingested` and `records_ingested` for retention flush. |
 | `scope` | string \| null | `null` | Granularity of the meter row: `"organization"` (default when `null`), `"project"`, or `"user"`. `"workspace"` is read as `"organization"`. |
 | `period` | string \| null | `null` | Metering bucket: `"daily"`, `"monthly"`, `"yearly"`. `null` means non-periodic (used for gauges). Replaces the pre-reshape `monthly: true` boolean. |
 
@@ -105,12 +105,13 @@ Used by `counters` and `gauges` map values.
 
 ### Counter keys {#counter-keys}
 
-`evaluations_run`, `traces_ingested`, `traces_retrieved`, `credits_consumed`, `events_ingested`.
+`evaluations_run`, `traces_ingested`, `traces_retrieved`, `credits_consumed`, `events_ingested`, `records_ingested`.
 
-`traces_ingested` and `events_ingested` are independent retention domains: each has its own
-counter, its own retention window, its own admin flush endpoint
-(`/admin/spans/flush` and `/admin/events/flush`), and its own cron
-schedule. Setting one does not affect the other. `events_ingested` is
+`traces_ingested`, `events_ingested` and `records_ingested` are independent retention domains:
+each has its own counter, its own retention window, its own admin flush endpoint
+(`/admin/spans/flush`, `/admin/events/flush` and `/admin/records/flush`), and its own cron
+schedule. `records_ingested` counts session records: the messages, tool calls and tool
+results in a session's history. Setting one does not affect the other. `events_ingested` is
 also an enforced usage counter: event publishing performs a soft quota
 check before queueing, the events worker applies the authoritative meter
 adjust, and operators can set `limit` as well as `retention` per plan.
@@ -160,7 +161,8 @@ via `AGENTA_ACCESS_PLANS`:
       "traces_ingested":  {"period": "monthly"},
       "traces_retrieved": {"strict": true, "scope": "user", "period": "daily"},
       "credits_consumed": {"strict": true, "period": "monthly"},
-      "events_ingested":  {"period": "monthly"}
+      "events_ingested":  {"period": "monthly"},
+      "records_ingested": {"period": "monthly"}
     },
     "gauges": {
       "users": {"strict": true}
@@ -175,6 +177,7 @@ What's notable about the code-default shape:
 - **No counter has a `limit`.** Every counter is `limit: null` (omitted), so the meters layer tracks usage but never blocks a request. `strict: true` is structurally present so it kicks in the moment a `limit` is added.
 - **`traces_ingested` retention is unset.** The tracing-flush job iterates plans and skips this one — traces are kept forever unless you opt in.
 - **`events_ingested` retention is also unset.** Same behavior for events.
+- **`records_ingested` retention is also unset.** Same behavior for session records.
 - **`users` is unlimited.** No seat cap; `strict: true` would only enforce if you add a `limit`.
 
 :::tip Prefer the overlay for one-knob tweaks

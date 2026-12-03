@@ -17,8 +17,9 @@ import {useT} from "@agenta/i18n"
 import driveRailCatalog from "@agenta/i18n/catalogs/entityUi.driveRail"
 import filesPaneCatalog from "@agenta/i18n/catalogs/entityUi.filesPane"
 import {Tag} from "@agenta/ui/components/presentational"
-import {Button, SimpleTooltip as Tooltip, Spinner} from "@agenta/ui/ui"
-import {FolderOpen, FolderSimple, Sidebar} from "@phosphor-icons/react"
+import {SimpleTooltip as Tooltip} from "@agenta/ui/composed"
+import {Button, Spinner} from "@agenta/ui/ui"
+import {Folder, FolderOpen, SidebarSimple} from "@phosphor-icons/react"
 import {useAtom, useSetAtom} from "jotai"
 import {atomWithStorage} from "jotai/utils"
 import {AnimatePresence, MotionConfig, motion} from "motion/react"
@@ -131,7 +132,7 @@ export function ContextRail({
                 >
                     <Tooltip title={t("entityUi.filesPane.showFiles")} side="left">
                         <span className="flex h-7 w-7 items-center justify-center rounded-sm text-muted-foreground transition-colors group-hover:text-foreground">
-                            <Sidebar size={15} />
+                            <SidebarSimple size={15} />
                         </span>
                     </Tooltip>
                     {drive.fileCount > 0 || drive.partialErrored ? (
@@ -157,7 +158,7 @@ export function ContextRail({
                                 tooltip={false}
                             >
                                 <span className="relative flex h-7 w-7 items-center justify-center text-muted-foreground">
-                                    <FolderSimple size={15} />
+                                    <Folder size={15} />
                                     {drive.fileCount > 0 ? (
                                         <span className="absolute right-0 top-0 flex h-3.5 min-w-3.5 items-center justify-center rounded-sm bg-primary px-1 text-caption font-semibold leading-none text-background">
                                             {drive.fileCount}
@@ -256,7 +257,7 @@ const ExpandedRail = ({
                             onClick={onCollapse}
                             aria-label={t("entityUi.driveRail.collapsePanel")}
                         >
-                            <Sidebar size={13} />
+                            <SidebarSimple size={13} />
                         </Button>
                     </Tooltip>
                 </div>

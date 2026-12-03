@@ -532,14 +532,19 @@ def world(monkeypatch) -> _World:
     return world
 
 
-def _call(world, name, caller, **arguments):
+def _call(world, name, caller, _waits=None, **arguments):
     return getattr(writes, name)(
         world.services,
         caller=caller,
         project_id=world.project_id,
         user_id=caller.envelope.authority.principal.id,
         arguments=arguments,
+        **(_waits or {}),
     )
+
+
+# A harness whose tool call limit is above every wait (Claude Code and Pi on the runner).
+_LONG_LIMIT = {"call_budget_ms": 1_800_000}
 
 
 def _error(result):
@@ -625,6 +630,8 @@ async def test_an_agent_starts_a_copy_of_itself_with_the_calling_turns_authority
     assert record.id == "s-calling" and record.agent_id == research.id
     assert record.turn_id == execution_id == start["calling_turn_id"]
     assert record.revision_id == research.latest
+    # The chat finds the session its call started by this id.
+    assert record.tool_call_id == "call-1"
     # The result is the marked form of the running child turn.
     lines = _lines(result.content)
     assert result.content.startswith("[Update from child session child-ag:start:")
@@ -728,7 +735,11 @@ async def test_a_draft_run_starts_its_own_agent_and_the_record_names_no_revision
     # turn ran no saved revision.
     assert start["revision_id"] == research.latest
     assert start["calling_session"] == SessionCallingSession(
-        id="s-calling", turn_id=execution_id, agent_id=research.id, revision_id=None
+        id="s-calling",
+        turn_id=execution_id,
+        agent_id=research.id,
+        revision_id=None,
+        tool_call_id="t",
     )
 
 
@@ -794,6 +805,7 @@ async def test_the_builder_starts_from_the_turn_row_the_runner_writes(world):
         turn_id=execution_id,
         agent_id=BUILDER_AGENT_ID,
         revision_id=builder_revision,
+        tool_call_id="t",
     )
 
 
@@ -1747,6 +1759,7 @@ async def test_a_wait_returns_one_block_per_session_when_one_ends(world):
         world,
         "wait_for_sessions",
         caller,
+        _LONG_LIMIT,
         session_ids=[globex.session_id, initech.session_id],
     )
 
@@ -2201,6 +2214,71 @@ async def test_a_start_that_cannot_be_confirmed_is_a_retryable_refusal(world):
 
 
 @pytest.mark.asyncio
+async def test_a_start_whose_model_needs_setup_says_so_and_leaves_no_session(world):
+    """QA 2026-12-02: the agent service answered 422 needs-setup, the builder read
+    "could not confirm" and retried, and each try left an empty session."""
+    from oss.src.core.sessions.starts.types import (  # noqa: PLC0415
+        SessionStartRejected,
+    )
+
+    research = world.workflows.add("market-research")
+    caller, _ = world.calling(agent=research)
+    abandoned = []
+
+    async def abandon_claimed_session(*, project_id, session_id):
+        abandoned.append(session_id)
+        return True
+
+    world.store.abandon_claimed_session = abandon_claimed_session
+
+    async def rejected(**_):
+        raise SessionStartRejected(
+            session_id="child-1",
+            failure_code="agent_needs_setup",
+            failure_details={"missing": ["model"]},
+        )
+
+    world.starts.start_once = rejected
+    result = await _call(
+        world,
+        "start_session",
+        caller,
+        agent="market-research",
+        text="Go",
+        tool_call_id="t",
+    )
+    error = _error(result)
+    assert error["code"] == "agent_needs_setup"
+    assert error["retryable"] is False
+    assert "Set up the model" in error["next_step"]
+    assert abandoned == ["child-1"]
+
+
+@pytest.mark.asyncio
+async def test_another_rejected_start_stays_not_confirmed(world):
+    from oss.src.core.sessions.starts.types import (  # noqa: PLC0415
+        SessionStartRejected,
+    )
+
+    research = world.workflows.add("market-research")
+    caller, _ = world.calling(agent=research)
+
+    async def rejected(**_):
+        raise SessionStartRejected(session_id="child-1", failure_code="other")
+
+    world.starts.start_once = rejected
+    result = await _call(
+        world,
+        "start_session",
+        caller,
+        agent="market-research",
+        text="Go",
+        tool_call_id="t",
+    )
+    assert _error(result)["code"] == "dispatch_not_confirmed"
+
+
+@pytest.mark.asyncio
 async def test_the_short_wait_fits_in_what_the_call_has_left(world):
     research = world.workflows.add("market-research")
     caller, _ = world.calling(agent=research)
@@ -2216,6 +2294,7 @@ async def test_the_short_wait_fits_in_what_the_call_has_left(world):
         world,
         "start_session",
         caller,
+        _LONG_LIMIT,
         agent="market-research",
         text="Go",
         wait_ms=60_000,
@@ -2224,6 +2303,20 @@ async def test_the_short_wait_fits_in_what_the_call_has_left(world):
     assert result.ok
     # 75 s limit, less the 5 s reserve and the 30 s used: 40 s of short wait.
     assert world.clock.now == pytest.approx(70)
+
+    # The same start from a harness with the default 60 s limit: 25 s of short wait.
+    world.clock.now = 0.0
+    result = await _call(
+        world,
+        "start_session",
+        caller,
+        agent="market-research",
+        text="Go again",
+        wait_ms=60_000,
+        tool_call_id="t2",
+    )
+    assert result.ok
+    assert world.clock.now == pytest.approx(55)
 
 
 @pytest.mark.asyncio
@@ -2363,3 +2456,149 @@ async def test_a_queued_send_whose_turn_already_ended_removes_its_schedule(world
     )
     assert result.ok
     assert world.triggers.purged == [world.triggers.created[0]["schedule_id"]]
+
+
+# -- the caller's tool call limit and a caller that went away -----------------------------
+
+
+def test_the_callers_limit_comes_from_the_runner_header():
+    assert writes.caller_budget_ms({}) == writes.CALLER_BUDGET_DEFAULT_MS
+    assert writes.caller_budget_ms(None) == writes.CALLER_BUDGET_DEFAULT_MS
+    assert (
+        writes.caller_budget_ms({writes.TOOL_CALL_BUDGET_HEADER: "1800000"})
+        == 1_800_000
+    )
+    assert (
+        writes.caller_budget_ms({writes.TOOL_CALL_BUDGET_HEADER: "soon"})
+        == writes.CALLER_BUDGET_DEFAULT_MS
+    )
+    assert writes.caller_budget_ms({writes.TOOL_CALL_BUDGET_HEADER: "5"}) == 5
+
+
+@pytest.mark.asyncio
+async def test_a_long_wait_answers_inside_the_default_limit(world):
+    """Without the runner's header the wait fits in the 60 s that Claude Code and Codex
+    allow, and answers `running` rather than an answer that nobody reads."""
+    research = world.workflows.add("market-research")
+    caller, _ = world.calling(agent=research)
+    child = world.child(caller, agent=research, is_running=True)
+    result = await _call(
+        world,
+        "wait_for_sessions",
+        caller,
+        session_ids=[child.session_id],
+        wait_ms=300000,
+    )
+    assert _lines(result.content)["status"] == "running"
+    assert world.clock.now == pytest.approx(55.0)
+
+
+@pytest.mark.asyncio
+async def test_a_long_wait_answers_inside_the_named_limit(world):
+    research = world.workflows.add("market-research")
+    caller, _ = world.calling(agent=research)
+    child = world.child(caller, agent=research, is_running=True)
+    result = await _call(
+        world,
+        "wait_for_sessions",
+        caller,
+        {"call_budget_ms": 30_000},
+        session_ids=[child.session_id],
+        wait_ms=300000,
+    )
+    assert _lines(result.content)["status"] == "running"
+    assert world.clock.now == pytest.approx(25.0)
+
+
+@pytest.mark.asyncio
+async def test_a_long_limit_keeps_the_whole_wait(world):
+    research = world.workflows.add("market-research")
+    caller, _ = world.calling(agent=research)
+    child = world.child(caller, agent=research, is_running=True)
+    await _call(
+        world,
+        "wait_for_sessions",
+        caller,
+        _LONG_LIMIT,
+        session_ids=[child.session_id],
+        wait_ms=300000,
+    )
+    assert world.clock.now == pytest.approx(300.0)
+
+
+@pytest.mark.asyncio
+async def test_the_short_wait_answers_inside_the_callers_limit(world):
+    research = world.workflows.add("market-research")
+    caller, _ = world.calling(agent=research)
+    result = await _call(
+        world,
+        "start_session",
+        caller,
+        {"call_budget_ms": 30_000},
+        agent="market-research",
+        text="Go",
+        wait_ms=60000,
+        tool_call_id="t",
+    )
+    assert _lines(result.content)["status"] == "running"
+    assert world.clock.now == pytest.approx(25.0)
+
+
+@pytest.mark.asyncio
+async def test_a_wait_whose_caller_left_leaves_the_update_in_the_queue(world):
+    """The harness gave up, or the turn stopped, and the runner closed the request. The
+    update that arrives then stays pending, so it starts the calling session's next turn
+    instead of being removed and returned to nobody."""
+    research = world.workflows.add("market-research")
+    caller, _ = world.calling(agent=research)
+    child = world.child(caller, agent=research, is_running=True)
+    gone = {"now": False}
+
+    def arrive(now):
+        if now >= 3 and not gone["now"]:
+            # The update and the disconnect land in the same second.
+            child.flags.is_running = False
+            world.update_row(caller, child.session_id, status=ChildTurnStatus.completed)
+            gone["now"] = True
+
+    async def is_disconnected():
+        return gone["now"]
+
+    world.clock.on_sleep = arrive
+    result = await _call(
+        world,
+        "wait_for_sessions",
+        caller,
+        {**_LONG_LIMIT, "is_disconnected": is_disconnected},
+        session_ids=[child.session_id],
+        wait_ms=300000,
+    )
+    assert result.content == ""
+    assert world.clock.now == pytest.approx(3.0)
+    assert world.store.inputs["s-calling"][0].state == PendingInputState.pending
+
+
+@pytest.mark.asyncio
+async def test_a_failed_disconnect_check_reads_as_a_caller_that_is_there(world):
+    research = world.workflows.add("market-research")
+    caller, _ = world.calling(agent=research)
+    child = world.child(caller, agent=research, is_running=True)
+
+    def arrive(now):
+        if now >= 3 and not world.store.inputs.get("s-calling"):
+            child.flags.is_running = False
+            world.update_row(caller, child.session_id, status=ChildTurnStatus.completed)
+
+    async def is_disconnected():
+        raise RuntimeError("no transport")
+
+    world.clock.on_sleep = arrive
+    result = await _call(
+        world,
+        "wait_for_sessions",
+        caller,
+        {**_LONG_LIMIT, "is_disconnected": is_disconnected},
+        session_ids=[child.session_id],
+    )
+    assert _lines(result.content)["status"] == "completed"
+    assert world.store.inputs["s-calling"][0].state == PendingInputState.removed

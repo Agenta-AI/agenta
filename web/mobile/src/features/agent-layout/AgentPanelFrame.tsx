@@ -16,7 +16,7 @@ import {cn} from "@agenta/ui/styles"
 import {DialogScope, ResizeEdgeLine} from "@agenta/ui/ui"
 
 /**
- * push = beside the page; overlay = over the page's right side (under 1100 px or widened);
+ * push = beside the page; overlay = over the page's right side (under 1100 px);
  * full = it covers the whole screen (a phone).
  */
 export type PanelMode = "push" | "overlay" | "full"
@@ -52,7 +52,7 @@ export const AgentPanelFrame = ({
     present: boolean
     mode: PanelMode
     width: number
-    /** Null: no resize edge (a widened view). */
+    /** Null: no resize edge (the full page). */
     resize: PanelResize | null
     /** A class that sets the top of the overlay (the header height). */
     overlayTop?: string
@@ -64,6 +64,14 @@ export const AgentPanelFrame = ({
     const tControls = useT(uiControlsCatalog)
     // While the pane grows or shrinks its content keeps the settled width, so nothing reflows.
     const [animating, setAnimating] = useState(false)
+    // Leaving the full page settles in place: the open animation would grow the width from zero.
+    const [prevMode, setPrevMode] = useState(mode)
+    const [unfull, setUnfull] = useState(false)
+    if (prevMode !== mode) {
+        setPrevMode(mode)
+        setUnfull(prevMode === "full" && open)
+    }
+    if (!open && unfull) setUnfull(false)
     const clamp = (value: number) =>
         resize ? Math.min(resize.max, Math.max(resize.min, value)) : value
     // Beside the page the panel may draw narrower than `width` (the page keeps its column), and
@@ -150,7 +158,7 @@ export const AgentPanelFrame = ({
 
     return (
         <>
-            {/* Over the page the panel dims what it covers; a click there closes it (LAYOUT-04). */}
+            {/* Over the page the panel dims what it covers; a click there closes it. */}
             {present && mode === "overlay" ? (
                 <div
                     aria-hidden
@@ -180,6 +188,7 @@ export const AgentPanelFrame = ({
                 data-state={open ? "open" : "closed"}
                 data-mode={mode}
                 data-animating={animating || undefined}
+                data-unfull={unfull || undefined}
                 onAnimationStart={(event) => {
                     if (event.target === event.currentTarget) setAnimating(true)
                 }}

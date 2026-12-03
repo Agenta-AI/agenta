@@ -14,7 +14,7 @@ import {
     type Release,
 } from "@agenta/navigation"
 import {Button, Checkbox, Dialog, DialogClose, DialogContent, DialogTitle} from "@agenta/ui/ui"
-import {ArrowUpRight, Sparkle, Wrench, X} from "@phosphor-icons/react"
+import {ArrowCircleUp, ArrowSquareOut, Bug, X} from "@phosphor-icons/react"
 import {useAtom, useAtomValue} from "jotai"
 
 import {cn} from "@/lib/utils"
@@ -125,8 +125,9 @@ export const WhatsNewDialog = () => {
                                         </span>
                                         <span
                                             className={cn(
-                                                // row-double: 48 tall, the two lines centered (ROW-01).
-                                                "box-border flex h-row-double min-w-0 flex-col justify-center gap-0.5 rounded-lg px-2 transition-colors",
+                                                // row-double: 48 tall, the two lines centered (ROW-01). A row
+                                                // whose tags wrap grows instead of clipping its title.
+                                                "box-border flex min-h-row-double min-w-0 flex-col justify-center gap-0.5 rounded-lg px-2 py-1.5 transition-colors",
                                                 active ? "bg-selected" : "group-hover:bg-accent",
                                             )}
                                         >
@@ -176,7 +177,7 @@ export const WhatsNewDialog = () => {
                         className="mt-auto flex items-center gap-1 px-2 pt-4 text-label text-muted-foreground no-underline hover:text-foreground"
                     >
                         {t("education.whatsNew.viewAll")}
-                        <ArrowUpRight size={12} aria-hidden />
+                        <ArrowSquareOut size={12} aria-hidden />
                     </a>
                 </div>
 
@@ -227,12 +228,12 @@ export const WhatsNewDialog = () => {
                             <div className="flex flex-col gap-2">
                                 <ReleaseItemsSection
                                     title={t("education.whatsNew.improvements")}
-                                    icon={Sparkle}
+                                    icon={ArrowCircleUp}
                                     items={selected.improvements}
                                 />
                                 <ReleaseItemsSection
                                     title={t("education.whatsNew.fixes")}
-                                    icon={Wrench}
+                                    icon={Bug}
                                     items={selected.fixes}
                                 />
                             </div>
@@ -258,7 +259,7 @@ export const WhatsNewDialog = () => {
                                 rel="noreferrer"
                             >
                                 {t("education.whatsNew.readChangelog")}
-                                <ArrowUpRight className="size-3" aria-hidden />
+                                <ArrowSquareOut className="size-3" aria-hidden />
                             </a>
                         </Button>
                     </div>

@@ -21,7 +21,7 @@ import {StackGuards} from "./StackGuards"
 const AgentChannelPresence = dynamic(() => import("./AgentChannelPresence"), {ssr: false})
 
 /** On a phone, the section shown as its own screen and the way back to the rows. */
-export interface PhoneSectionScreen {
+interface PhoneSectionScreen {
     shown: PhoneSection | null
     close: () => void
 }
@@ -36,7 +36,7 @@ export const AgentConfigHost = ({
     phone = false,
     sectionScreen: pageSectionScreen,
     shown = true,
-    widen,
+    expand,
     onClose,
     page = false,
     onWorkflowRevisionCommitted,
@@ -57,7 +57,7 @@ export const AgentConfigHost = ({
     sectionScreen?: ReturnType<typeof usePhoneSectionScreen>
     /** The pane is on screen: only then is a section screen a level of the browser back. */
     shown?: boolean
-    widen?: PanelChromeControls["widen"]
+    expand?: PanelChromeControls["expand"]
     onClose?: () => void
     /** The agent's Configuration page, not a pane: its view header drops the pane's rule. */
     page?: boolean
@@ -86,8 +86,8 @@ export const AgentConfigHost = ({
         if (!shown) closeSection()
     }, [shown, closeSection])
     const chrome = useMemo<PanelChromeControls>(
-        () => ({phone, widen, onClose, page}),
-        [phone, widen, onClose, page],
+        () => ({phone, expand, onClose, page}),
+        [phone, expand, onClose, page],
     )
     return (
         // The bridge holds the stack, so an open view gets the same host parts as the tab's root.

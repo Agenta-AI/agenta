@@ -44,6 +44,9 @@ import {
   isPiModelConfigApplicable,
   isPiModelRegistrationPlan,
   PI_MODELS_JSON_FILENAME,
+  piBuiltinServesBaseUrl,
+  piProviderBaseUrl,
+  piProviderId,
   serializePiModelsJson,
   type PiModelsJsonPlan,
 } from "./pi-model-config.ts";
@@ -618,19 +621,6 @@ export async function uploadPiToolSpecsToSandbox(
 }
 
 /**
- * Agenta's provider keys that Pi names differently. The override must name Pi's own provider,
- * or it registers a provider Pi has no models for and nothing is selectable.
- */
-const PI_PROVIDER_IDS: Record<string, string> = {
-  together_ai: "together",
-  gemini: "google",
-};
-
-export function piProviderId(provider: string | undefined): string | undefined {
-  return provider ? (PI_PROVIDER_IDS[provider] ?? provider) : provider;
-}
-
-/**
  * Env the Agenta Pi extension reads. Per-turn trace context, capture policy, and redaction values
  * ride the stable read-once control file; the endpoint and authorization stay in the runner.
  */
@@ -652,14 +642,20 @@ export function buildPiExtensionEnv(
   // already routes this run through its own `models.json` provider (`pi-model-config.ts`) —
   // two competing registrations for the same run would race for the provider. A gateway-routed
   // non-custom connection goes through the same override, which is how Pi receives the gateway
-  // credential header.
+  // credential header. A route to the provider's own host gets no override: Pi's built-in bases
+  // already reach it, and one override cannot serve a provider whose models use different APIs.
   const modelBaseUrl = request.modelConnection?.endpoint?.baseUrl;
-  if (modelBaseUrl !== undefined && !isPiModelConfigApplicable(request)) {
-    const gatewayHeaders = materializeGatewayHeaders(request);
-    const isGatewayRoute = Object.keys(gatewayHeaders).length > 0;
+  const gatewayHeaders = materializeGatewayHeaders(request);
+  const isGatewayRoute = Object.keys(gatewayHeaders).length > 0;
+  const provider = piProviderId(request.modelConnection?.provider);
+  if (
+    modelBaseUrl !== undefined &&
+    !isPiModelConfigApplicable(request) &&
+    (isGatewayRoute || !piBuiltinServesBaseUrl(provider, modelBaseUrl))
+  ) {
     env[PI_MODEL_PROVIDER_OVERRIDE_ENV] = encodePiModelProviderOverride({
-      provider: piProviderId(request.modelConnection?.provider),
-      baseUrl: modelBaseUrl,
+      provider,
+      baseUrl: piProviderBaseUrl(provider, modelBaseUrl),
       ...(isGatewayRoute ? { headers: gatewayHeaders } : {}),
       // credentialMode "none" leaves no real key anywhere; without SOME apiKey Pi may treat the
       // model as unavailable for selection (see PiModelProviderOverride.apiKey).
@@ -1294,34 +1290,72 @@ export async function uploadSkillsToSandbox(
   }
 }
 
-/** Recursively upload a host directory tree into a sandbox path via the FS API. */
+/** Requests in flight at once for one uploaded tree (each one is a daemon round trip). */
+const UPLOAD_CONCURRENCY = 8;
+
+/**
+ * Upload a host directory tree into a sandbox path via the FS API: the deepest folders first (the
+ * daemon's mkdir makes the parents), then the files, `UPLOAD_CONCURRENCY` requests at a time.
+ */
 export async function uploadDirToSandbox(
   sandbox: any,
   srcDir: string,
   destDir: string,
 ): Promise<void> {
-  await sandbox.mkdirFs({ path: destDir });
-  for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
-    const srcPath = join(srcDir, entry.name);
-    const destPath = `${destDir}/${entry.name}`;
-    let isDir = entry.isDirectory();
-    let isFile = entry.isFile();
-    if (entry.isSymbolicLink()) {
+  const leaves: string[] = [];
+  const files: Array<{ src: string; dest: string }> = [];
+  const walk = (src: string, dest: string): void => {
+    let hasSubdir = false;
+    for (const entry of readdirSync(src, { withFileTypes: true })) {
+      const srcPath = join(src, entry.name);
+      const destPath = `${dest}/${entry.name}`;
+      let isDir = entry.isDirectory();
+      let isFile = entry.isFile();
+      if (entry.isSymbolicLink()) {
+        try {
+          const st = statSync(srcPath);
+          isDir = st.isDirectory();
+          isFile = st.isFile();
+        } catch {
+          continue;
+        }
+      }
+      if (isDir) {
+        hasSubdir = true;
+        walk(srcPath, destPath);
+      } else if (isFile) files.push({ src: srcPath, dest: destPath });
+    }
+    if (!hasSubdir) leaves.push(dest);
+  };
+  walk(srcDir, destDir);
+  await runPooled(leaves, (path) => sandbox.mkdirFs({ path }));
+  await runPooled(files, ({ src, dest }) =>
+    sandbox.writeFsFile({ path: dest }, readFileSync(src, "utf-8")),
+  );
+}
+
+/**
+ * Run `work` over `items`, at most `UPLOAD_CONCURRENCY` at a time. After the first failure no new
+ * item starts; the call waits for the ones in flight and then rejects with that failure.
+ */
+async function runPooled<T>(
+  items: T[],
+  work: (item: T) => Promise<unknown>,
+): Promise<void> {
+  let next = 0;
+  let failure: { error: unknown } | undefined;
+  const worker = async (): Promise<void> => {
+    while (!failure && next < items.length) {
+      const item = items[next++]!;
       try {
-        const st = statSync(srcPath);
-        isDir = st.isDirectory();
-        isFile = st.isFile();
-      } catch {
-        continue;
+        await work(item);
+      } catch (error) {
+        failure ??= { error };
       }
     }
-    if (isDir) {
-      await uploadDirToSandbox(sandbox, srcPath, destPath);
-    } else if (isFile) {
-      await sandbox.writeFsFile(
-        { path: destPath },
-        readFileSync(srcPath, "utf-8"),
-      );
-    }
-  }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(UPLOAD_CONCURRENCY, items.length) }, worker),
+  );
+  if (failure) throw failure.error;
 }

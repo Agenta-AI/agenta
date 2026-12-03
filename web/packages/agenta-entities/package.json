@@ -52,6 +52,7 @@
         "./runnable": "./src/runnable/index.ts",
         "./runnable/deploy": "./src/runnable/deploy.ts",
         "./secret": "./src/secret/index.ts",
+        "./serviceAccount": "./src/serviceAccount/index.ts",
         "./session": "./src/session/index.ts",
         "./shared": "./src/shared/index.ts",
         "./sharing": "./src/sharing/index.ts",
@@ -72,6 +73,7 @@
         "./workflow/commitDiff": "./src/workflow/commitDiff/index.ts"
     },
     "dependencies": {
+        "@agenta/editor": "workspace:../agenta-editor",
         "@agenta/sdk": "workspace:../agenta-sdk",
         "@agenta/shared": "workspace:../agenta-shared",
         "@agenta/ui": "workspace:../agenta-ui",

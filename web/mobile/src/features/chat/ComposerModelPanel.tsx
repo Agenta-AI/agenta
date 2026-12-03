@@ -15,10 +15,10 @@ import {
 } from "@agenta/ui/select-llm-provider"
 
 /**
- * The composer's model list (canvas page 8): one list grouped by connection, each model with its
- * raw id, a check on the current one, and "Manage model providers" at the end. It opens above
- * the composer from the model button or from `/model`, and only `/model` offers the way back to
- * the commands.
+ * The composer's model list: one list grouped by connection, each model with its
+ * raw id, a check on the current one, and "Manage model providers" at the end. It opens from
+ * the model button or from `/model`, below the composer in an empty chat and above it otherwise,
+ * and only `/model` offers the way back to the commands.
  */
 export const ComposerModelPanel = ({
     groups,
@@ -29,6 +29,7 @@ export const ComposerModelPanel = ({
     onManageProviders,
     onBackToCommands,
     triggerRef,
+    maxHeight,
 }: {
     groups: ProviderGroup[]
     selectedKey: string | null | undefined
@@ -41,6 +42,8 @@ export const ComposerModelPanel = ({
     onBackToCommands?: () => void
     /** The model button: a press on it is its own toggle, not a press outside. */
     triggerRef?: RefObject<HTMLElement | null>
+    /** The room on the side it opens to; the list scrolls inside it. */
+    maxHeight?: number
 }) => {
     const t = useT(chatMobileComposerCatalog)
     const rootRef = useRef<HTMLDivElement | null>(null)
@@ -115,6 +118,7 @@ export const ComposerModelPanel = ({
             // An open layer for the chat's shortcuts (`isOverlayOpen`), as a Radix popover is.
             data-state="open"
             aria-label={t("chat.mobileComposer.searchModels")}
+            style={maxHeight ? {maxHeight} : undefined}
             className="bg-popover text-popover-foreground shadow-overlay flex outline-none max-h-[min(540px,60dvh)] flex-col rounded-lg p-1"
         >
             <ModelPickerList

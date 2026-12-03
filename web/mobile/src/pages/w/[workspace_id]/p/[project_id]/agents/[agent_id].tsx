@@ -1,3 +1,5 @@
+import {useEffect} from "react"
+
 import dynamic from "next/dynamic"
 import {useRouter} from "next/router"
 
@@ -28,6 +30,13 @@ const AgentConfigurationPage = dynamic(
         ),
     {loading: () => <AgentConfigurationPageSkeleton />},
 )
+const AgentAutomationsPage = dynamic(
+    () =>
+        import("@/features/agent-pages/AgentAutomationsScreen").then(
+            (m) => m.AgentAutomationsScreen,
+        ),
+    {loading: () => <AgentConfigurationPageSkeleton />},
+)
 const AgentAnalyticsPage = dynamic(
     () => import("@/features/agent-pages/AgentAnalyticsScreen").then((m) => m.AgentAnalyticsScreen),
     {loading: () => <AgentAnalyticsPageSkeleton />},
@@ -43,6 +52,17 @@ export default function AgentOverviewPage() {
         view,
         tab,
     } = router.query
+    // Automations moved from a Configuration tab to its own page: old links land there.
+    const movedAutomations = view === "configuration" && tab === "automations"
+    useEffect(() => {
+        if (!movedAutomations) return
+        const query: Record<string, string | string[] | undefined> = {
+            ...router.query,
+            view: "automations",
+        }
+        delete query.tab
+        void router.replace({query}, undefined, {shallow: true})
+    }, [movedAutomations, router])
     if (
         typeof workspaceId !== "string" ||
         typeof projectId !== "string" ||
@@ -51,10 +71,17 @@ export default function AgentOverviewPage() {
         return null
     }
     // The agent pages are views of this route (`?view=`). Keyed by agent: each agent's page has
-    // its own filters. One builder host holds all four, so the builder panel stays mounted on a
+    // its own filters. One builder host holds them all, so the builder panel stays mounted on a
     // move between them.
     const page =
-        view === "configuration" ? (
+        view === "automations" || movedAutomations ? (
+            <AgentAutomationsPage
+                key={agentId}
+                workspaceId={workspaceId}
+                projectId={projectId}
+                agentId={agentId}
+            />
+        ) : view === "configuration" ? (
             <AgentConfigurationPage
                 key={agentId}
                 workspaceId={workspaceId}

@@ -1,5 +1,11 @@
 /** The agent pages that are views of the agent route (`agents/[agent_id]?view=`). */
-export const AGENT_PAGE_VIEWS = ["configuration", "channels", "analytics", "sessions"] as const
+const AGENT_PAGE_VIEWS = [
+    "configuration",
+    "automations",
+    "channels",
+    "analytics",
+    "sessions",
+] as const
 export type AgentPageView = (typeof AGENT_PAGE_VIEWS)[number]
 
 export const isAgentPageView = (value: unknown): value is AgentPageView =>

@@ -34,6 +34,7 @@
             "/w/[workspace_id]/p/[project_id]/automations": 1069373,
             "/w/[workspace_id]/p/[project_id]/automations/[automation_id]": 1732940,
             "/w/[workspace_id]/p/[project_id]/automations/new": 1365892,
+            "/w/[workspace_id]/p/[project_id]/drives/[drive_slug]": 977243,
             "/w/[workspace_id]/p/[project_id]/endpoints": 1048889,
             "/w/[workspace_id]/p/[project_id]/evaluations": 1087566,
             "/w/[workspace_id]/p/[project_id]/evaluations/results/[evaluation_id]": 1062630,

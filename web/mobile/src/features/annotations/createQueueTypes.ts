@@ -15,7 +15,7 @@ export interface CreateQueueValues {
     evaluators: SelectedEvaluator[]
 }
 
-export interface CreateQueueErrors {
+interface CreateQueueErrors {
     name?: string
     kind?: string
     evaluators?: string

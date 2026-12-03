@@ -13,7 +13,7 @@
 
 import type {Event} from "@agenta/entities/event"
 import {eventByIdAtomFamily} from "@agenta/entities/event"
-import {UserAuthorLabel, useIsCurrentUser, useUserDisplayName} from "@agenta/entities/shared/user"
+import {UserAuthorLabel, useIsCurrentUser, useActorName} from "@agenta/entities/shared/user"
 import {useT, createT} from "@agenta/i18n"
 import settingsAuditCatalog from "@agenta/i18n/catalogs/settings.audit"
 import settingsAuditEventTypesCatalog from "@agenta/i18n/catalogs/settings.auditEventTypes"
@@ -119,7 +119,7 @@ export const ActorCell = ({eventId, names, currentUserId}: ActorCellProps) => {
     const t = useT(settingsAuditCatalog)
     const event = useAtomValue(eventByIdAtomFamily(eventId))
     const actor = event ? readActor(event) : null
-    const registeredName = useUserDisplayName(actor)
+    const registeredName = useActorName(actor)
     const registeredYou = useIsCurrentUser(actor)
     const hostName = actor ? names?.get(actor) : undefined
 

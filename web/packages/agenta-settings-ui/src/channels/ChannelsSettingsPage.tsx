@@ -4,7 +4,7 @@ import {useT, type CatalogKey} from "@agenta/i18n"
 import channelsPageCatalog from "@agenta/i18n/catalogs/channels.page"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import {Button} from "@agenta/ui/ui"
-import {GearSix, LinkBreak} from "@phosphor-icons/react"
+import {Gear, LinkBreak} from "@phosphor-icons/react"
 
 import type {ConfirmDestructive} from "../confirm"
 import {
@@ -178,7 +178,7 @@ export const ChannelsSettingsPage = ({
                                         connection.status === "pending"
                                             ? t("channels.page.finishLinking")
                                             : t("common.manage"),
-                                    icon: <GearSix size={14} />,
+                                    icon: <Gear size={14} />,
                                     hidden: hiddenOwner,
                                     onClick: () => openConnection(connection),
                                 },

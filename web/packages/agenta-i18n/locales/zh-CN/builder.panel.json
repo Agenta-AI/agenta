@@ -1,7 +1,8 @@
 {
     "newChat": "新对话",
     "close": "关闭构建器",
-    "openInBuilder": "在构建器中打开",
+    "expandFull": "扩展到整页",
+    "exitFull": "退出整页",
     "chatHistory": "对话历史",
     "back": "返回",
     "chat": "对话",
@@ -15,6 +16,7 @@
     "untitledChat": "未命名对话",
     "noChatsYet": "还没有关于这个 Agent 的对话。",
     "noChatMatches": "没有与搜索匹配的对话。",
+    "historyEmptyLine": "你在这里开始的对话会显示在此列表中。",
     "listFailed": "无法加载对话。",
     "tryAgain": "重试",
     "ageMinutes": "{{value}} 分钟",
@@ -31,5 +33,7 @@
     "optimizeRequest": "优化 {{agent}}。根据它最近的会话写 3 个测试请求并运行，然后试用更便宜或更快的模型，把成本和回答并排给我看。",
     "explain": "解释工作方式",
     "explainLine": "我会总结它的指令、工具和自动化",
-    "explainRequest": "解释 {{agent}} 做什么、使用哪些工具和自动化，以及它可能在哪里出错。"
+    "explainRequest": "解释 {{agent}} 做什么、使用哪些工具和自动化，以及它可能在哪里出错。",
+    "swapWithChat": "与对话互换",
+    "openBuilderInNewTab": "在新标签页中打开构建器"
 }

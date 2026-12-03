@@ -2,13 +2,13 @@
 
 import {memo, useCallback, useState} from "react"
 
+import {EditorProvider} from "@agenta/editor/editor"
+import {SharedEditor} from "@agenta/editor/shared-editor"
 import {useT} from "@agenta/i18n"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
 import {CollapseToggleButton} from "@agenta/ui/components/presentational"
-import {EditorProvider} from "@agenta/ui/editor"
-import {SharedEditor} from "@agenta/ui/shared-editor"
 import {Button, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
-import {CopySimple} from "@phosphor-icons/react"
+import {Copy} from "@phosphor-icons/react"
 import clsx from "clsx"
 
 type EditorLanguage = "python" | "javascript" | "typescript"
@@ -57,7 +57,7 @@ const ScriptEditor = memo(function ScriptEditor({
                                 className="invisible group-hover/script:visible"
                                 onClick={() => navigator.clipboard.writeText(value)}
                             >
-                                <CopySimple size={14} />
+                                <Copy size={14} />
                             </Button>
                         </TooltipTrigger>
                         <TooltipContent>{t("entityUi.schemaControls.copy")}</TooltipContent>

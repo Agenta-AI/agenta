@@ -106,6 +106,22 @@ def _head(*, is_agent=True, is_static=False, workflow_id=TARGET, archived=False)
     )
 
 
+CALLER_LLM = {
+    "model": "anthropic/claude-haiku-5-5",
+    "provider": "anthropic",
+    "connection": {"mode": "agenta", "slug": "anthropic-key"},
+}
+
+
+def _caller_with_model():
+    """The calling agent's head when it names a model, as the builder does once a project
+    commits its model."""
+    head = _head(workflow_id=CALLER)
+    head.data.parameters["agent"]["llm"] = dict(CALLER_LLM)
+    head.data.parameters["agent"]["harness"] = {"kind": "claude"}
+    return head
+
+
 @pytest.fixture
 def workflows():
     return {
@@ -884,6 +900,51 @@ class TestEditAgentConfig:
         assert other.content.code == own.content.code
         service.commit_workflow_revision.assert_not_awaited()
 
+    async def test_drives_are_editable_for_another_agent_only(self, service):
+        """The builder attaches, detaches and changes the drives of another agent; the
+        save's drive checks run in the commit. An agent still cannot change its own."""
+        drives = [{"slug": "playbooks", "access": "read"}]
+        operation = {
+            "operation": "set",
+            "target": ["parameters", "agent", "drives"],
+            "value": drives,
+        }
+
+        own = await _call(
+            handle_commit_revision,
+            service,
+            workflow_revision={
+                "workflow_variant_id": str(TARGET_VARIANT),
+                "base_revision_id": str(HEAD),
+                "delta": {"operations": [operation]},
+            },
+        )
+        assert own.content.code == "out_of_scope"
+        service.commit_workflow_revision.assert_not_awaited()
+
+        other = await _call(
+            handle_edit_agent_config, service, **_edit_args(operations=[operation])
+        )
+        assert other.ok, other.content
+        assert _committed(service).data.parameters["agent"]["drives"] == drives
+
+    @pytest.mark.parametrize("field", ["home_drive", "has_session_drive"])
+    async def test_the_home_drive_keys_stay_refused_for_another_agent(
+        self, service, field
+    ):
+        operation = {
+            "operation": "set",
+            "target": ["parameters", "agent", field],
+            "value": "playbooks",
+        }
+
+        result = await _call(
+            handle_edit_agent_config, service, **_edit_args(operations=[operation])
+        )
+
+        assert result.content.code == "out_of_scope"
+        service.commit_workflow_revision.assert_not_awaited()
+
     async def test_tools_integrations_and_agenta_tools_are_editable(self, service):
         # Spec: adding an integration or turning on an Agenta tool for the target commits.
         # How the `agenta_tools` key reaches the map is the engine's (test_change_set.py).
@@ -1070,6 +1131,47 @@ class TestCreateAgent:
             **over,
         }
 
+    async def test_a_create_may_attach_drives(self, service, create):
+        drives = [{"slug": "playbooks", "access": "read"}]
+        result = await _call(
+            handle_create_agent,
+            service,
+            **self._args(
+                operations=[
+                    {
+                        "operation": "set",
+                        "target": ["parameters", "agent", "drives"],
+                        "value": drives,
+                    }
+                ]
+            ),
+        )
+
+        assert result.ok, result.content
+        request = create.await_args.kwargs["simple_workflow_create"]
+        assert request.data.parameters["agent"]["drives"] == drives
+
+    async def test_a_full_drive_list_creates_nothing(self, service, create):
+        """The first commit adds the agent's own drive, so 8 stated drives leave it no
+        place. Refused before the first write, so a corrected call makes one agent."""
+        result = await _call(
+            handle_create_agent,
+            service,
+            **self._args(
+                operations=[
+                    {
+                        "operation": "set",
+                        "target": ["parameters", "agent", "drives"],
+                        "value": [{"slug": f"notes-{i}"} for i in range(8)],
+                    }
+                ]
+            ),
+        )
+
+        assert result.content.code == "invalid_drive_entry"
+        assert result.content.next_step.startswith("No agent was created.")
+        create.assert_not_awaited()
+
     async def test_a_name_only_gives_the_new_agent_template_and_the_creator(
         self, service, create
     ):
@@ -1141,6 +1243,71 @@ class TestCreateAgent:
             "set agents_md; added skill pdf-tools"
         )
         assert result.content["warnings"] == []
+
+    async def test_the_new_agent_takes_the_callers_model_and_harness(
+        self, service, create
+    ):
+        service.fetch_workflow_revision.return_value = _caller_with_model()
+
+        result = await _call(handle_create_agent, service, **self._args())
+
+        assert result.ok, result.content
+        assert service.fetch_workflow_revision.await_args.kwargs["workflow_ref"].id == (
+            CALLER
+        )
+        agent = create.await_args.kwargs["simple_workflow_create"].data.parameters[
+            "agent"
+        ]
+        template = new_agent_revision_data()["parameters"]["agent"]
+        assert agent["llm"] == CALLER_LLM
+        assert agent["harness"] == {**template["harness"], "kind": "claude"}
+        # The rest is the template's: the sandbox, the runner and the tools.
+        assert agent["sandbox"] == template["sandbox"]
+        assert agent["runner"] == template["runner"]
+
+    async def test_a_model_in_the_operations_wins_over_the_callers(
+        self, service, create
+    ):
+        service.fetch_workflow_revision.return_value = _caller_with_model()
+        chosen = {"model": "gpt-5.6-luna", "provider": "openai"}
+
+        result = await _call(
+            handle_create_agent,
+            service,
+            **self._args(
+                operations=[
+                    {
+                        "operation": "set",
+                        "target": ["parameters", "agent", "llm"],
+                        "value": chosen,
+                    }
+                ]
+            ),
+        )
+
+        assert result.ok, result.content
+        agent = create.await_args.kwargs["simple_workflow_create"].data.parameters[
+            "agent"
+        ]
+        assert agent["llm"] == chosen
+        # The caller's Claude harness does not come along with another model.
+        template = new_agent_revision_data()["parameters"]["agent"]
+        assert agent["harness"] == template["harness"]
+
+    async def test_a_caller_the_read_scope_hides_gives_no_model(
+        self, service, hidden, create
+    ):
+        # A direct call names the caller; a hidden agent's configuration is not read.
+        hidden.add(CALLER)
+        service.fetch_workflow_revision.return_value = _caller_with_model()
+
+        result = await _call(handle_create_agent, service, **self._args())
+
+        assert result.ok, result.content
+        agent = create.await_args.kwargs["simple_workflow_create"].data.parameters[
+            "agent"
+        ]
+        assert agent == new_agent_revision_data()["parameters"]["agent"]
 
     async def test_other_arguments_make_another_agent(self, service, create):
         await _call(handle_create_agent, service, **self._args())
@@ -1459,8 +1626,15 @@ class TestCreateAgentRetry:
             return variant
 
         async def fetch_workflow_revision(
-            *, project_id, workflow_variant_ref, workflow_revision_ref=None
+            *,
+            project_id,
+            workflow_ref=None,
+            workflow_variant_ref=None,
+            workflow_revision_ref=None,
         ):
+            if workflow_ref is not None:
+                # The calling agent's head: this store holds no revision of it.
+                return None
             if workflow_revision_ref is None:
                 # The variant's head: its latest revision.
                 return next(
@@ -1800,6 +1974,22 @@ class TestPreviewAgentChange:
 
     async def test_a_create_without_operations_previews_the_template(self, service):
         # `operations` is optional on a create: the template is saved as it is.
+        result = await self._preview(
+            service,
+            CREATE_AGENT_CALL_REF,
+            name="Invoice helper",
+            caller_agent_id=str(CALLER),
+            caller_session_id=SESSION,
+        )
+
+        assert result.ok, result.content
+        assert result.content == {"applies": True, "operations": [], "changes": []}
+
+    async def test_a_create_preview_does_not_list_the_callers_model(self, service):
+        # The save gives the new agent the caller's model; the card shows only the call's
+        # own changes, on a base that already has it.
+        service.fetch_workflow_revision.return_value = _caller_with_model()
+
         result = await self._preview(
             service,
             CREATE_AGENT_CALL_REF,

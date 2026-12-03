@@ -40,6 +40,7 @@ from time import monotonic
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Sequence
 from uuid import UUID
 
+from agenta.sdk.agents.requirements import AGENT_NEEDS_SETUP, AGENT_NEEDS_SETUP_MESSAGE
 from agenta.sdk.agents.tools.models import ReferenceToolConfig, target_permission
 from agenta.sdk.decorators.running import WorkflowServiceRequest
 
@@ -104,9 +105,13 @@ from oss.src.core.sharing.service import get_sharing_service
 from oss.src.core.sharing.types import SharingConflict
 from oss.src.core.tools.dtos import AgentError, PlatformHandlerResult
 from oss.src.core.tools.exceptions import PlatformToolHandlerRefused
-from oss.src.core.sessions.starts.types import SessionStartNotDurable
+from oss.src.core.sessions.starts.types import (
+    SessionStartNotDurable,
+    SessionStartRejected,
+)
 from oss.src.core.tools.platform_handlers import (
     START_SEND_TIMEOUT_MS,
+    WAIT_FOR_SESSIONS_TIMEOUT_MS,
     SessionCaller,
     _ArgumentsRefused,
     _FIND_AGENT_STEP,
@@ -140,6 +145,13 @@ SESSION_NAME_MAX_CHARS = 200
 # A start or a send answers inside its tool call limit: the short wait gets only the
 # time that the lock, the dispatch and the schedule left, less this reserve.
 _CALL_RESERVE_MS = 5_000
+
+# The harness that runs the calling agent gives up on one tool call after its own limit,
+# and an answer that comes later reaches nobody. The runner names that limit in this
+# header. Without the header, every wait fits in the 60 s that Claude Code and Codex use
+# by default, so an older runner or an unknown harness still gets its answer.
+TOOL_CALL_BUDGET_HEADER = "x-agenta-tool-call-budget-ms"
+CALLER_BUDGET_DEFAULT_MS = 60_000
 
 # The waits read the calling session's queue once per second (design D4).
 _POLL_SECONDS = 1.0
@@ -304,6 +316,18 @@ def _calling_turn_not_found(message: str) -> _Refusal:
 
 
 DISPATCH_NOT_CONFIRMED = "dispatch_not_confirmed"
+
+
+def _agent_needs_setup(details: Optional[Dict[str, Any]]) -> _Refusal:
+    """The child's first turn did not start: its agent's model needs setup. A retry fails
+    the same way until a person sets the model up."""
+    return _refusal(
+        AGENT_NEEDS_SETUP,
+        AGENT_NEEDS_SETUP_MESSAGE,
+        "Set up the model of this agent (or ask the person to), then start the session "
+        "again.",
+        details=details if isinstance(details, dict) else None,
+    )
 
 
 def _dispatch_not_confirmed(*, is_start: bool) -> _Refusal:
@@ -1040,6 +1064,48 @@ async def _consume(
     return {child: "\n\n".join(blocks) for child, blocks in texts.items()}
 
 
+def caller_budget_ms(headers: Any) -> int:
+    """The calling harness's limit for one tool call, from the runner's header. A
+    missing or unreadable value gives the default that fits every known harness."""
+    raw = None
+    try:
+        raw = headers.get(TOOL_CALL_BUDGET_HEADER) if headers is not None else None
+    except Exception:  # noqa: BLE001 - any header object without `get` reads as absent
+        raw = None
+    try:
+        value = int(str(raw).strip()) if raw is not None else None
+    except ValueError:
+        value = None
+    if value is None or value <= 0:
+        return CALLER_BUDGET_DEFAULT_MS
+    return value
+
+
+def _fitted_wait_ms(
+    services: SessionWriteServices,
+    *,
+    started_at: float,
+    wait_ms: int,
+    limit_ms: int,
+) -> int:
+    """`wait_ms`, cut so that the call answers inside `limit_ms`: less the time this
+    call already used and a reserve for the answer."""
+    used_ms = int((services.clock() - started_at) * 1000)
+    return max(0, min(wait_ms, limit_ms - _CALL_RESERVE_MS - used_ms))
+
+
+async def _caller_gone(
+    is_disconnected: Optional[Callable[[], Awaitable[bool]]],
+) -> bool:
+    """Whether the caller closed the request. A failed check reads as still there."""
+    if is_disconnected is None:
+        return False
+    try:
+        return bool(await is_disconnected())
+    except Exception:  # noqa: BLE001 - the wait goes on as if the caller were there
+        return False
+
+
 async def wait_for_updates(
     services: SessionWriteServices,
     *,
@@ -1050,6 +1116,7 @@ async def wait_for_updates(
     wait_ms: int,
     turn_ids: Optional[Dict[str, str]] = None,
     settled: Optional[Callable[[], Awaitable[List[str]]]] = None,
+    is_disconnected: Optional[Callable[[], Awaitable[bool]]] = None,
 ) -> Dict[str, str]:
     """Read the calling session's queue once per second until a named child has an
     update that reports an ending or a pause, or `wait_ms` passes. Returns the text of
@@ -1058,13 +1125,26 @@ async def wait_for_updates(
     `turn_ids` limits a child to the update of one turn (the short wait: the turn that
     the call started). `settled` names the children that no longer run; when one of
     them has had no update for the grace, the wait ends, because its update was
-    delivered before."""
+    delivered before.
+
+    `is_disconnected` says whether the caller closed the request: its harness gave up
+    on the call, or its turn stopped. The wait then ends at once and consumes nothing,
+    so the update stays in the queue and starts the calling session's next turn. It is
+    read before every consume, because an update that this call removes and cannot
+    return is lost."""
     deadline = services.clock() + wait_ms / 1000
     settled_since: Dict[str, float] = {}
     while True:
         pending = await services.inputs_dao.list_pending(
             project_id=project_id, session_id=calling_session_id
         )
+        if await _caller_gone(is_disconnected):
+            log.info(
+                "[SESSION-TOOLS] wait ended: the caller closed the request",
+                project_id=str(project_id),
+                session_id=calling_session_id,
+            )
+            return {}
         rows = [
             row
             for row in _update_rows(pending, children)
@@ -1328,12 +1408,21 @@ def _running_block(
 
 
 def _remaining_wait_ms(
-    services: SessionWriteServices, *, started_at: float, wait_ms: int
+    services: SessionWriteServices,
+    *,
+    started_at: float,
+    wait_ms: int,
+    call_budget_ms: int = CALLER_BUDGET_DEFAULT_MS,
 ) -> int:
-    """The short wait that still fits in the call: `wait_ms`, cut to the tool call
-    limit less the time this call already used and a reserve for the answer."""
-    used_ms = int((services.clock() - started_at) * 1000)
-    return max(0, min(wait_ms, START_SEND_TIMEOUT_MS - _CALL_RESERVE_MS - used_ms))
+    """The short wait that still fits in the call: `wait_ms`, cut to the lower of the
+    op's limit and the calling harness's limit, less the time this call already used
+    and a reserve for the answer."""
+    return _fitted_wait_ms(
+        services,
+        started_at=started_at,
+        wait_ms=wait_ms,
+        limit_ms=min(START_SEND_TIMEOUT_MS, call_budget_ms),
+    )
 
 
 def _queued_result(session_id: str) -> Dict[str, str]:
@@ -1395,6 +1484,8 @@ async def start_session(
     project_id: UUID,
     user_id: UUID,
     arguments: Any,
+    call_budget_ms: int = CALLER_BUDGET_DEFAULT_MS,
+    is_disconnected: Optional[Callable[[], Awaitable[bool]]] = None,
 ) -> PlatformHandlerResult:
     started_at = services.clock()
     try:
@@ -1522,6 +1613,7 @@ async def start_session(
                     agent_id=caller.run_agent_id,
                     # None for a calling turn that ran an unsaved configuration.
                     revision_id=calling_revision_id(calling.turn),
+                    tool_call_id=tool_call_id,
                 ),
                 calling_turn_id=calling.first_execution_id,
                 boundary=CHILD_RUN_BOUNDARY,
@@ -1531,6 +1623,19 @@ async def start_session(
         return PlatformHandlerResult.failure(e.error)
     except AccessDenied as e:
         return PlatformHandlerResult.failure(_access_denied_from(caller, e))
+    except SessionStartRejected as e:
+        if e.failure_code != AGENT_NEEDS_SETUP:
+            return PlatformHandlerResult.failure(
+                _dispatch_not_confirmed(is_start=True).error
+            )
+        # No turn ran in the session the start wrote: remove it, so no empty session
+        # stays behind for each try.
+        await services.streams_dao.abandon_claimed_session(
+            project_id=project_id, session_id=e.session_id
+        )
+        return PlatformHandlerResult.failure(
+            _agent_needs_setup(e.failure_details).error
+        )
     except SessionStartNotDurable:
         return PlatformHandlerResult.failure(
             _dispatch_not_confirmed(is_start=True).error
@@ -1563,7 +1668,12 @@ async def start_session(
         revision=child_revision,
         minutes=minutes,
     )
-    wait_ms = _remaining_wait_ms(services, started_at=started_at, wait_ms=wait_ms)
+    wait_ms = _remaining_wait_ms(
+        services,
+        started_at=started_at,
+        wait_ms=wait_ms,
+        call_budget_ms=call_budget_ms,
+    )
     texts = (
         await wait_for_updates(
             services,
@@ -1573,6 +1683,7 @@ async def start_session(
             children=[started.session_id],
             wait_ms=wait_ms,
             turn_ids={started.session_id: started.execution_id},
+            is_disconnected=is_disconnected,
         )
         if wait_ms > 0
         else {}
@@ -1643,6 +1754,8 @@ async def send_session_message(
     project_id: UUID,
     user_id: UUID,
     arguments: Any,
+    call_budget_ms: int = CALLER_BUDGET_DEFAULT_MS,
+    is_disconnected: Optional[Callable[[], Awaitable[bool]]] = None,
 ) -> PlatformHandlerResult:
     started_at = services.clock()
     try:
@@ -1758,7 +1871,12 @@ async def send_session_message(
     )
     if started_turn is None:
         return PlatformHandlerResult(content=_queued_result(session_id))
-    wait_ms = _remaining_wait_ms(services, started_at=started_at, wait_ms=wait_ms)
+    wait_ms = _remaining_wait_ms(
+        services,
+        started_at=started_at,
+        wait_ms=wait_ms,
+        call_budget_ms=call_budget_ms,
+    )
     texts = (
         await wait_for_updates(
             services,
@@ -1768,6 +1886,7 @@ async def send_session_message(
             children=[session_id],
             wait_ms=wait_ms,
             turn_ids={session_id: started_turn},
+            is_disconnected=is_disconnected,
         )
         if wait_ms > 0
         else {}
@@ -1790,7 +1909,10 @@ async def wait_for_sessions(
     project_id: UUID,
     user_id: UUID,
     arguments: Any,
+    call_budget_ms: int = CALLER_BUDGET_DEFAULT_MS,
+    is_disconnected: Optional[Callable[[], Awaitable[bool]]] = None,
 ) -> PlatformHandlerResult:
+    started_at = services.clock()
     try:
         _check_project(caller, project_id)
         parsed = _parse_arguments(arguments)
@@ -1836,15 +1958,32 @@ async def wait_for_sessions(
                 idle.append(session_id)
         return idle
 
-    texts = await wait_for_updates(
+    # The wait ends inside the calling harness's tool call limit, so the answer reaches
+    # the caller. A longer `wait_ms` returns the current `status: running` block, and the
+    # model waits again or ends its turn; the child update then starts its next turn.
+    wait_ms = _fitted_wait_ms(
         services,
-        project_id=project_id,
-        user_id=user_id,
-        calling_session_id=caller.run_session_id,
-        children=session_ids,
+        started_at=started_at,
         wait_ms=wait_ms,
-        settled=settled,
+        limit_ms=min(WAIT_FOR_SESSIONS_TIMEOUT_MS, call_budget_ms),
     )
+    texts = (
+        await wait_for_updates(
+            services,
+            project_id=project_id,
+            user_id=user_id,
+            calling_session_id=caller.run_session_id,
+            children=session_ids,
+            wait_ms=wait_ms,
+            settled=settled,
+            is_disconnected=is_disconnected,
+        )
+        if wait_ms > 0
+        else {}
+    )
+    if await _caller_gone(is_disconnected):
+        # Nobody reads the answer; the status reads below would be wasted work.
+        return PlatformHandlerResult(content="")
     blocks = []
     for session_id in session_ids:
         if session_id in texts:

@@ -19,6 +19,7 @@ import {
 import {
     ConnectionDock,
     ConnectionFocusProvider,
+    ConnectionPeek,
     ConnectionWarningStrip,
     ElicitationDock,
     ModelSetupBanner,
@@ -42,7 +43,10 @@ import {
     SendRefusedError,
     type TurnViewModel,
 } from "@agenta/chat/model"
+import {resolveToolDisplay} from "@agenta/chat/skin"
 import {getSessionTurnId} from "@agenta/chat/state"
+import {QuoteSelectionLayer} from "@agenta/editor/quote-selection"
+import type {RichChatInputHandle, SlashCommandSection} from "@agenta/editor/rich-chat-input"
 import {
     cancelSessionExecution,
     dropUnacceptedLocalSessionAtom,
@@ -51,6 +55,7 @@ import {
     registerLocalSessionAtom,
 } from "@agenta/entities/session"
 import {
+    builderAgentModelPendingAtomFamily,
     invalidateAgentCommittedRevisionCache,
     workflowBuildKitOverlayReadyAtomFamily,
     workflowMolecule,
@@ -65,11 +70,17 @@ import chatMobileLiveCatalog from "@agenta/i18n/catalogs/chat.mobileLive"
 import {isOnScreen, isOverlayOpen} from "@agenta/shared/utils"
 import {message, modal} from "@agenta/ui/app-message"
 import {ChatBubble} from "@agenta/ui/components/presentational"
-import {QuoteSelectionLayer} from "@agenta/ui/quote-selection"
-import type {RichChatInputHandle} from "@agenta/ui/rich-chat-input"
+import {IconTile} from "@agenta/ui/composed"
 import {isAltChord} from "@agenta/ui/shortcuts"
 import {cn} from "@agenta/ui/styles"
 import {Button} from "@agenta/ui/ui"
+import {
+    Key,
+    Question,
+    ShieldCheck,
+    UserCircle,
+    type Icon as PhosphorIcon,
+} from "@phosphor-icons/react"
 import {useQueryClient} from "@tanstack/react-query"
 import type {FileUIPart, UIMessage} from "ai"
 import {useAtomValue, useSetAtom, useStore} from "jotai"
@@ -105,6 +116,7 @@ import {ConnectModelStrip} from "./ConnectModelStrip"
 import {ownsShortcutAt} from "./conversationFocus"
 import {useConversationRole} from "./conversationRole"
 import {ConversationRoot} from "./ConversationRoot"
+import {DockStack, type StackedDock} from "./DockStack"
 import {hasUnsavedConfigEdits} from "./hasUnsavedConfigEdits"
 import {MODEL_KEY_WAIT_LIMIT_MS, pendingTaskDecision} from "./pendingTaskPolicy"
 import {ReadOnlyComposerNotice} from "./ReadOnlyComposerNotice"
@@ -128,24 +140,22 @@ import {useTranscriptAutoScroll} from "./useTranscriptAutoScroll"
 
 const tNow = createT(chatMobileLiveCatalog)
 
+/** What a dock behind the stack shows when it lifts: a 16px Mark and its title. */
+const dockPeek = (Glyph: PhosphorIcon, title: string) => (
+    <>
+        <IconTile aria-hidden size={16}>
+            <Glyph />
+        </IconTile>
+        <span className="truncate">{title}</span>
+    </>
+)
+
 // Loaded on the first Set up that no Configuration pane can take.
 const ProvidersDrawer = dynamic(
     () => import("./RunErrorProviderDrawer").then((m) => m.RunErrorProviderDrawer),
     {ssr: false},
 )
 
-/**
- * The LIVE conversation screen — the same engine the desktop chat runs on
- * (`useAgentConversation`: transport, streaming, hydration from records, localStorage cache,
- * queue, approvals, persistence), with mobile's skin: TurnRow transcript, the bottom approval
- * dock, and the pinned composer. Mount with `key={sessionId}`.
- *
- * Approvals route through the ENGINE (approve/deny ride the stream transport and auto-resume,
- * for live and restored gates alike — desktop parity). Steer (deny + redirect note) keeps
- * mobile's detached resume path; after it fires, the records change and the watch relay's
- * `revalidate()` folds the resumed turn in.
- */
-/** The caret is in a field that is not ours — leave it there. */
 /** A scroll edge mask without its top fade. */
 const withoutTopFade = (mask: string): string =>
     mask === scrollEdgeMask(true, true)
@@ -154,11 +164,23 @@ const withoutTopFade = (mask: string): string =>
           ? "none"
           : mask
 
+/** The caret is in a field that is not ours — leave it there. */
 const isTypingElsewhere = (active: Element | null): boolean =>
     active instanceof HTMLElement &&
     active !== document.body &&
     (active.isContentEditable || active.tagName === "INPUT" || active.tagName === "TEXTAREA")
 
+/**
+ * The LIVE conversation screen — the same engine the desktop chat runs on
+ * (`useAgentConversation`: transport, streaming, hydration from records, localStorage cache,
+ * queue, approvals, persistence), with mobile's skin: TurnRow transcript, the bottom approval
+ * dock, and the pinned composer. Mount with `key={sessionId}`.
+ *
+ * Approvals route through the ENGINE (approve/deny ride the stream transport and auto-resume,
+ * for live and restored gates alike). Steer (deny + redirect note) keeps mobile's detached
+ * resume path; after it fires, the records change and the watch relay's `revalidate()` folds
+ * the resumed turn in.
+ */
 export const LiveConversation = ({
     entityId,
     sessionId,
@@ -185,6 +207,7 @@ export const LiveConversation = ({
     composerPlaceholder,
     inputRef,
     hideSlashCommands = false,
+    slashSections,
     hideComposer = false,
     userMessageAccessory,
     onMessagesChanged,
@@ -204,7 +227,6 @@ export const LiveConversation = ({
     /** The session is private to the reader (`isPrivateToViewer`): the builder's approval card
      *  then offers "Always auto-approve". False while unknown. */
     privateSession?: boolean
-    /** React Query timestamp used to reject the sender's stale post-settle liveness snapshot. */
     /** Scopes the session tab rail to this agent's sessions. */
     agentId?: string | null
     /** The reader cannot send (`!sharing.can_send`): a notice takes the composer's place. */
@@ -245,9 +267,11 @@ export const LiveConversation = ({
     inputRef?: MutableRefObject<RichChatInputHandle | null>
     /** The `/` palette would change the agent's own configuration: offer none (the builder). */
     hideSlashCommands?: boolean
+    /** The host's own `/` palette, in place of the agent's commands. */
+    slashSections?: SlashCommandSection[]
     /**
-     * No composer and no model or credit strips: a finished automation run is read here only
-     * (F05). Its approval and connect cards still answer.
+     * No composer and no model or credit strips: a finished automation run is read here only.
+     * Its approval and connect cards still answer.
      */
     hideComposer?: boolean
     /**
@@ -454,12 +478,25 @@ export const LiveConversation = ({
     // Subscribed here so the check starts with the screen's other requests.
     const modelSetup = useAgentModelSetup(entityId)
     const setupBlocked = modelSetup.blocked && !modelBlocked
-    // Set up on the banner goes where "Manage model providers" goes: the pane's Model view when
-    // this chat's agent has a Configuration pane, else the providers drawer (the builder).
+    // Set up on the banner: the pane's Model view, the builder pane's "Add a provider", else the providers drawer.
     const modelProviders = useManageModelProviders()
+    // The builder's Set up picks another model in its composer; with no model to pick, it goes on
+    // to the providers to add one.
+    const setUpProviders = modelProviders.setUp
+    const setUpModel = useCallback(() => {
+        const openPicker = builderChat ? modelPickerRef.current : null
+        if (openPicker) openPicker()
+        else setUpProviders()
+    }, [builderChat, setUpProviders])
+    // A new project's builder has no model until the web app commits the default one in the
+    // background; a run sent before that lands carries no model and the gateway refuses it.
+    const builderModelPending = useAtomValue(
+        builderAgentModelPendingAtomFamily(builderChat ? entityId : ""),
+    )
     // The strips stay hidden until the vault, the wallet and the needs-setup check answer, but the
     // parked task must NOT go out on that same unknown — see `pendingTaskPolicy`.
-    const modelKeyLoading = modelKey.loading || walletPending || modelSetup.loading
+    const modelKeyLoading =
+        modelKey.loading || walletPending || modelSetup.loading || builderModelPending
 
     // The wait for the vault, the wallet and the needs-setup check is bounded (`pendingTaskPolicy`).
     // This stays 0 while the wait is on and becomes the elapsed time when the deadline fires, which
@@ -496,9 +533,6 @@ export const LiveConversation = ({
         input?.focus()
     }, [cancelEdit, composerRef])
 
-    // Landing on a session — a new one from `+` or the shortcut, or a switch to an existing one —
-    // puts the caret in the composer, once it can take input. Not while the caret is already in
-    // some other field: a self-commit remounts this screen mid-edit in the config pane.
     // One gate for every write on this screen.
     const locked = !canSend || Boolean(readOnly)
     // Access can go while a confirm dialog is open: late callbacks read the gate as it is now.
@@ -512,8 +546,11 @@ export const LiveConversation = ({
         }
     }, [locked])
     const disabled = conversation.isHydrating || modelBlocked || walletPending || locked
-    // Not in a side conversation (the builder chats, a pane session): its composer waits at rest
-    // (S07, M04), and on a phone a focus there opens the keyboard over the page.
+    // Landing on a session — a new one from `+` or the shortcut, or a switch to an existing one —
+    // puts the caret in the composer, once it can take input. Not while the caret is already in
+    // some other field: a self-commit remounts this screen mid-edit in the config pane.
+    // Not in a side conversation (the builder chats, a pane session): its composer waits at rest,
+    // and on a phone a focus there opens the keyboard over the page.
     const sideConversation = builderChat || role === "embedded"
     useEffect(() => {
         if (disabled || sideConversation) return
@@ -607,7 +644,12 @@ export const LiveConversation = ({
     // A view with no composer (an automation run) has nothing to send, so the card stays away.
     const personalSetupOpen = personalSetup.open && !hideComposer && !readOnly && !accessPending
     useEffect(() => {
-        if (!pendingTask || pendingTask.delivery || locked) return
+        if (!pendingTask || locked) return
+        // A task abandoned on the wait bound still goes out by itself once the checks answer.
+        const waitedOut = pendingTask.delivery === "failed" && Boolean(pendingTask.waitedOut)
+        if (pendingTask.delivery && !waitedOut) return
+        // Once the person sent a message, a late send would land after it: the retry stays theirs.
+        if (waitedOut && (!firstTurn || conversation.sendInFlight)) return
         const decision = pendingTaskDecision({
             sessionId,
             sentFor: null,
@@ -615,6 +657,7 @@ export const LiveConversation = ({
             modelKeyLoading,
             modelKeyWaitedMs,
             modelBlocked: modelBlocked || setupBlocked,
+            waitedOut,
         })
         if (decision === "hold") return
         if (decision === "abandon") {
@@ -623,6 +666,7 @@ export const LiveConversation = ({
         }
         void sendPendingTask({
             sessionId,
+            retry: waitedOut,
             send: (task) =>
                 send({text: task.text, executionText: task.executionText, parts: task.parts}),
         })
@@ -638,6 +682,8 @@ export const LiveConversation = ({
         sendPendingTask,
         failPendingTask,
         locked,
+        firstTurn,
+        conversation.sendInFlight,
     ])
 
     const queryClient = useQueryClient()
@@ -956,6 +1002,27 @@ export const LiveConversation = ({
         elicitationPending: elicits.open,
         onOutput: conversation.sendToolOutput,
     })
+    // The stack's front card; a connect card is `connect:<toolCallId>`.
+    const [dockFront, setDockFront] = useState<string | null>(null)
+    const connectForward = connects.bringForward
+    const bringConnectForward = useCallback(
+        (toolCallId: string) => {
+            connectForward(toolCallId)
+            setDockFront(`connect:${toolCallId}`)
+        },
+        [connectForward],
+    )
+    const focusConnects = useMemo(
+        () => ({...connects, bringForward: bringConnectForward}),
+        [connects, bringConnectForward],
+    )
+    const onDockFront = useCallback(
+        (key: string) => {
+            setDockFront(key)
+            if (key.startsWith("connect:")) connectForward(key.slice("connect:".length))
+        },
+        [connectForward],
+    )
     const secrets = useSecretDock({
         messages: conversation.messages,
         enabled: interactionAvailability.parkedDocks && !locked,
@@ -996,8 +1063,7 @@ export const LiveConversation = ({
 
     // Rewind: re-run the conversation from a turn. The hook only SCANS (it never opens dialogs),
     // so the warning about tools that already ran, and putting a rewound user message back into
-    // the composer, are this surface's job — same division the desktop uses. `composerRef` is
-    // declared above, with the parked task that also refills the input.
+    // the composer, are this surface's job — same division the desktop uses.
     const {rewind} = conversation
     const handleRewind = useCallback(
         (turn: TurnViewModel) => {
@@ -1017,7 +1083,12 @@ export const LiveConversation = ({
             }
             modal.confirm({
                 title: tNow("chat.mobileLive.rewindTitle"),
-                content: tNow("chat.mobileLive.rewindBody", {tools: plan.sideEffects.join(", ")}),
+                // Readable names ("Rename session"), not wire names ("mcp__agenta-tools__…").
+                content: tNow("chat.mobileLive.rewindBody", {
+                    tools: [
+                        ...new Set(plan.sideEffects.map((name) => resolveToolDisplay(name).label)),
+                    ].join(", "),
+                }),
                 okText: tNow("chat.mobileLive.rewindAnyway"),
                 okButtonProps: {danger: true},
                 cancelText: tNow("chat.mobileLive.cancel"),
@@ -1107,9 +1178,7 @@ export const LiveConversation = ({
                     ) : null}
                     {conversation.isEmpty ? (
                         // The SAME card the desktop shows a conversation with no messages: who you are
-                        // about to talk to. A blank session is not an error state — /m rendered nothing
-                        // here, and for a freshly minted one it claimed the history was unavailable,
-                        // which is a different and much more alarming thing to say.
+                        // about to talk to. A blank session is not an error state.
                         <div
                             className={`${groupLayout === "middle" ? "mx-auto mt-auto" : groupLayout === "top" ? "mx-auto" : "m-auto"} w-full max-w-[420px]`}
                         >
@@ -1153,11 +1222,12 @@ export const LiveConversation = ({
         )
     }
 
+    const secretFront = secrets.front
     // The stuck context divider marks the top edge; a fade there would wash it out.
     const edgeMask = hasAccessory ? withoutTopFade(autoScroll.edgeMask) : autoScroll.edgeMask
     // Wraps transcript AND dock: a parked "Connect to X below" row taps through to X's card.
     const scaffold = (
-        <ConnectionFocusProvider connects={connects}>
+        <ConnectionFocusProvider connects={focusConnects}>
             <ScreenScaffold
                 scrollRef={autoScroll.ref}
                 onScroll={autoScroll.onScroll}
@@ -1174,10 +1244,7 @@ export const LiveConversation = ({
                 scrollStyle={{maskImage: edgeMask, WebkitMaskImage: edgeMask}}
                 footer={
                     <div className={groupLayout ? "relative flex grow flex-col" : "relative"}>
-                        {/* What you have lined up stays visible while a gate is open: the queued
-                        message is the acknowledgement that the user's Send was not lost. */}
-                        {/* Not for a reader who cannot send: every row control (send now, edit,
-                        remove) writes, and nothing they queued can go out from here. */}
+                        {/* Outside the stack: what you lined up stays in view while a gate is open. */}
                         {!locked && (conversation.queued.length > 0 || conversation.editingId) ? (
                             <div className="bg-background shrink-0 px-4 pt-3 pb-0">
                                 <ContentRail>
@@ -1198,97 +1265,147 @@ export const LiveConversation = ({
                             </div>
                         ) : null}
                         {conversation.connectionWarning ? (
-                            <ContentRail>
-                                <ConnectionWarningStrip message={conversation.connectionWarning} />
-                            </ContentRail>
-                        ) : null}
-                        {approvalsOpen ? (
-                            <ApprovalDock
-                                approvals={pendingApprovals}
-                                actions={approvalActions}
-                                entityId={entityId}
-                                bottomMost={false}
-                                // On a phone the card owns the bottom edge while it waits (COMPACT-01).
-                                phoneBottomMost={!locked && !hideComposer && !readOnly}
-                                readOnly={locked}
-                                readOnlyNote={readOnly?.approvalNote}
-                                privateSession={privateSession}
-                            />
-                        ) : null}
-                        {/* A child session's approval, one card per child, each answered in the
-                        child. Its own access rule decides the buttons, not this chat's. */}
-                        {childApprovals.length > 0 ? (
-                            // Bounded, so many waiting children never push the composer off
-                            // the screen.
-                            <div className="ag-scroll-quiet max-h-[40dvh] min-h-0 overflow-y-auto">
-                                {childApprovals.map((child) => (
-                                    <ChildSessionApproval
-                                        key={child.sessionId}
-                                        sessionId={child.sessionId}
-                                        approvals={child.approvals}
-                                        projectId={projectId}
-                                        workspaceId={workspaceId}
-                                        bottomMost={false}
-                                    />
-                                ))}
-                            </div>
-                        ) : null}
-                        {/* Parked question forms, between approval and connect — the same order as
-                        desktop, and the same order as the keyboard precedence. */}
-                        {secrets.front ? (
-                            <div className="bg-background shrink-0 px-4 pt-3 pb-0">
+                            // The same 16px frame as the docks, so the edges line up (ALIGN-01).
+                            <div className="shrink-0 px-4 pt-3">
                                 <ContentRail>
-                                    <SecretRequestDock
-                                        key={secrets.front.toolCallId}
-                                        meta={secrets.front}
-                                        revisionId={entityId}
-                                        onAdoptRevision={adoptSecretRevision}
-                                        canEditSecrets={canEditSecrets}
-                                        onOutput={secrets.settle}
+                                    <ConnectionWarningStrip
+                                        message={conversation.connectionWarning}
                                     />
                                 </ContentRail>
                             </div>
                         ) : null}
-                        {elicits.open ? (
-                            <div className="bg-background shrink-0 px-4 pt-3 pb-0">
-                                <ContentRail>
-                                    <ElicitationDock
-                                        elicits={elicits}
-                                        onOutput={elicits.settle}
-                                        touch
-                                    />
-                                </ContentRail>
-                            </div>
-                        ) : null}
-                        {/* Parked connections. The rail and padding are all this host adds; the dock
-                        itself is the shared package component. */}
-                        {connects.open ? (
-                            <div className="bg-background shrink-0 px-4 pt-3 pb-0">
-                                <ContentRail>
-                                    <ConnectionDock
-                                        connects={connects}
-                                        onOutput={connects.settle}
-                                        touch
-                                    />
-                                </ContentRail>
-                            </div>
-                        ) : null}
-                        {/* The viewer's own accounts for this agent's "user" items. Not `locked`: a
-                        reloaded chat with no turns has no session row, so sending stays off, and
-                        the card holds no message. */}
-                        {personalSetupOpen ? (
-                            <div className="bg-background shrink-0 px-4 pt-3 pb-0">
-                                <ContentRail>
-                                    <PersonalAccountsCard
-                                        workflowId={personalSetup.workflowId}
-                                        items={personalSetup.items}
-                                        pendingKeys={personalSetup.pendingKeys}
-                                        onContinue={personalSetup.close}
-                                        onDismiss={personalSetup.close}
-                                    />
-                                </ContentRail>
-                            </div>
-                        ) : null}
+                        {/* One dock in front, the rest behind it as card edges (gates first). */}
+                        <DockStack
+                            front={dockFront}
+                            onFrontChange={onDockFront}
+                            docks={(
+                                [
+                                    approvalsOpen && {
+                                        key: "approval",
+                                        gate: true,
+                                        peek: dockPeek(
+                                            ShieldCheck,
+                                            t("chat.mobileLive.peekApproval"),
+                                        ),
+                                        render: (front: boolean) => (
+                                            <ApprovalDock
+                                                approvals={pendingApprovals}
+                                                actions={approvalActions}
+                                                entityId={entityId}
+                                                bottomMost={false}
+                                                // On a phone the card owns the bottom edge while it waits (COMPACT-01).
+                                                phoneBottomMost={
+                                                    !locked && !hideComposer && !readOnly
+                                                }
+                                                readOnly={locked}
+                                                readOnlyNote={readOnly?.approvalNote}
+                                                privateSession={privateSession}
+                                                // A card behind the stack never takes the keys.
+                                                shortcuts={front}
+                                            />
+                                        ),
+                                    },
+                                    // Child sessions' approvals: each is answered in its child, by its rules.
+                                    childApprovals.length > 0 && {
+                                        key: "child-approvals",
+                                        gate: true,
+                                        peek: dockPeek(
+                                            ShieldCheck,
+                                            t("chat.mobileLive.peekChildApproval"),
+                                        ),
+                                        render: () => (
+                                            // Bounded, so many children never push the composer off screen.
+                                            <div className="ag-scroll-quiet max-h-[40dvh] min-h-0 overflow-y-auto">
+                                                {childApprovals.map((child) => (
+                                                    <ChildSessionApproval
+                                                        key={child.sessionId}
+                                                        sessionId={child.sessionId}
+                                                        approvals={child.approvals}
+                                                        projectId={projectId}
+                                                        workspaceId={workspaceId}
+                                                        bottomMost={false}
+                                                    />
+                                                ))}
+                                            </div>
+                                        ),
+                                    },
+                                    // Parked question forms, between approval and connect: the keyboard order.
+                                    secretFront && {
+                                        key: "secret",
+                                        gate: true,
+                                        peek: dockPeek(Key, t("chat.mobileLive.peekSecret")),
+                                        render: () => (
+                                            <div className="bg-background shrink-0 px-4 pt-3 pb-0">
+                                                <ContentRail>
+                                                    <SecretRequestDock
+                                                        key={secretFront.toolCallId}
+                                                        meta={secretFront}
+                                                        revisionId={entityId}
+                                                        onAdoptRevision={adoptSecretRevision}
+                                                        canEditSecrets={canEditSecrets}
+                                                        onOutput={secrets.settle}
+                                                    />
+                                                </ContentRail>
+                                            </div>
+                                        ),
+                                    },
+                                    elicits.open && {
+                                        key: "elicit",
+                                        gate: true,
+                                        peek: dockPeek(Question, t("chat.mobileLive.peekQuestion")),
+                                        render: () => (
+                                            <div className="bg-background shrink-0 px-4 pt-3 pb-0">
+                                                <ContentRail>
+                                                    <ElicitationDock
+                                                        elicits={elicits}
+                                                        onOutput={elicits.settle}
+                                                        touch
+                                                    />
+                                                </ContentRail>
+                                            </div>
+                                        ),
+                                    },
+                                    // Each parked connection is its own card in the stack.
+                                    ...(connects.open ? connects.stack : []).map((meta) => ({
+                                        key: `connect:${meta.toolCallId}`,
+                                        gate: true,
+                                        peek: <ConnectionPeek meta={meta} />,
+                                        render: (front: boolean) => (
+                                            <div className="bg-background shrink-0 px-4 pt-3 pb-0">
+                                                <ContentRail>
+                                                    <ConnectionDock
+                                                        meta={meta}
+                                                        onOutput={connects.settle}
+                                                        // A card behind the stack never takes the keys.
+                                                        shortcutsEnabled={
+                                                            front && connects.shortcutsEnabled
+                                                        }
+                                                    />
+                                                </ContentRail>
+                                            </div>
+                                        ),
+                                    })),
+                                    // The viewer's own accounts for this agent's "user" items.
+                                    personalSetupOpen && {
+                                        key: "personal",
+                                        peek: dockPeek(UserCircle, t("chat.mobileLive.peekSetup")),
+                                        render: () => (
+                                            <div className="bg-background shrink-0 px-4 pt-3 pb-0">
+                                                <ContentRail>
+                                                    <PersonalAccountsCard
+                                                        workflowId={personalSetup.workflowId}
+                                                        items={personalSetup.items}
+                                                        pendingKeys={personalSetup.pendingKeys}
+                                                        onContinue={personalSetup.close}
+                                                        onDismiss={personalSetup.close}
+                                                    />
+                                                </ContentRail>
+                                            </div>
+                                        ),
+                                    },
+                                ] as (StackedDock | false | null | undefined)[]
+                            ).filter((dock): dock is StackedDock => Boolean(dock))}
+                        />
                         {/* A new chat's quick actions sit above the banner, which stays next to the
                         composer it disables. */}
                         {newChat ? aboveComposer : null}
@@ -1310,7 +1427,7 @@ export const LiveConversation = ({
                                     {modelBlocked ? null : (
                                         <ModelSetupBanner
                                             revisionId={entityId}
-                                            onSetUp={modelProviders.open}
+                                            onSetUp={setUpModel}
                                         />
                                     )}
                                     {modelProviders.drawerOpen ? (
@@ -1376,7 +1493,7 @@ export const LiveConversation = ({
                         ) : (
                             <Composer
                                 // A new chat's group: 16 px under the intro, and the quick actions
-                                // 12 px under the box (S07), 14 px on a phone (M04).
+                                // 12 px under the box, 14 px on a phone.
                                 className={cn(
                                     groupLayout && Boolean(belowComposer) && "pt-0 pb-3.5 md:pb-3",
                                     // Kept mounted (the draft stays); the approval card has the edge.
@@ -1447,16 +1564,20 @@ export const LiveConversation = ({
                                 modelPickerRef={modelPickerRef}
                                 headerExtra={composerHeaderExtra}
                                 hideSlashCommands={hideSlashCommands}
-                                modelButtonHidden={modelBlocked || setupBlocked}
+                                slashSections={slashSections}
+                                // The builder has no Model view to fix its model in: its
+                                // composer keeps the picker when the model needs setup.
+                                modelButtonHidden={modelBlocked || (setupBlocked && !builderChat)}
                                 // Same gate the rail's `+` uses: starting one needs an agent.
                                 onNewSession={
                                     agentId ? () => startBlankSession(agentId) : undefined
                                 }
                             />
                         )}
-                        {belowComposer}
+                        {/* On the composer's column, in a pane or across a full page. */}
+                        {belowComposer ? <ContentRail>{belowComposer}</ContentRail> : null}
                         {newChat && newChatFooter ? (
-                            <div className="mt-auto">{newChatFooter}</div>
+                            <ContentRail className="mt-auto">{newChatFooter}</ContentRail>
                         ) : null}
                     </div>
                 }

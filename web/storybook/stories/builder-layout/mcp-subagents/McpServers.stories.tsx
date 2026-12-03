@@ -22,8 +22,8 @@ const panel: AgentPanelApi = {
     close: async () => true,
     configTab: "agent",
     setConfigTab: () => undefined,
-    wide: false,
-    setWide: () => undefined,
+    full: false,
+    setFull: () => undefined,
     phone: false,
     available: {files: true, configuration: true, builder: false},
 }

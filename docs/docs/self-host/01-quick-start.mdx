@@ -73,7 +73,7 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file ho
 
 ## Upgrade Agenta
 
-To update Agenta, get the newest compose files and pull the latest images. Database migrations run on their own when Agenta starts.
+To update Agenta, get the newest compose files and pull the latest images. Database migrations run on their own when Agenta starts, unless your env file sets `ALEMBIC_AUTO_MIGRATIONS=false`. In that case, run them by hand with the [manual migration command](/self-host/upgrade-and-migrate/upgrading#manual-migration-process).
 
 1. In the folder where you cloned Agenta, get the newest compose files. A release can change them:
 ```bash

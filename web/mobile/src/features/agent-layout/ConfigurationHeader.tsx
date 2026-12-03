@@ -4,8 +4,9 @@ import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import agentLayoutPanelCatalog from "@agenta/i18n/catalogs/agentLayout.panel"
 import agentPagesPhoneCatalog from "@agenta/i18n/catalogs/agentPages.phone"
 import {BuilderIcon} from "@agenta/ui/agent-icon"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {PhoneScreenHeader} from "@agenta/ui/phone"
-import {Button, SimpleTooltip} from "@agenta/ui/ui"
+import {Button} from "@agenta/ui/ui"
 
 import {AgentConfigTabs} from "./AgentConfigTabs"
 import {useAgentPanel} from "./agentPanelContext"
@@ -56,7 +57,7 @@ export const ConfigurationHeader = ({
     )
     if (!panel.phone)
         // The pane header: the session bar's 48 px, the tab text on the pane's 16 px line.
-        return tabRow(paneBack, () => void panel.close())
+        return tabRow(paneBack)
     if (phoneSection)
         return (
             <PhoneScreenHeader

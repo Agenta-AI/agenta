@@ -12,7 +12,6 @@ import {runNowText} from "./runNowText"
 
 const tNow = createT(automationsScreensCatalog)
 
-/** The words for each reason a run cannot start. */
 export const RUN_NOW_BLOCKED_TEXT = {
     agent: "automations.screens.blockedAgent",
     instruction: "automations.screens.blockedInstruction",
@@ -21,7 +20,6 @@ export const RUN_NOW_BLOCKED_TEXT = {
 
 export type RunNowBlockedReason = keyof typeof RUN_NOW_BLOCKED_TEXT
 
-/** Why "Run now" cannot start, or null when it can. */
 export const runNowBlockedReason = ({
     agentId,
     instruction,

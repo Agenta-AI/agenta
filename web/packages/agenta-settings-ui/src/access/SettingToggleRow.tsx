@@ -4,7 +4,7 @@ import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import settingsAccessCatalog from "@agenta/i18n/catalogs/settings.access"
 import {FieldHelp, Spinner, Switch} from "@agenta/ui/ui"
-import {CheckCircle, Lock} from "@phosphor-icons/react"
+import {CheckCircle, LockSimple} from "@phosphor-icons/react"
 
 export interface SettingToggleRowProps {
     title: string
@@ -56,7 +56,7 @@ export const SettingToggleRow = ({
                 <p className="m-0 mt-0.5 text-label text-muted-foreground">{description}</p>
                 {disabled && disabledReason ? (
                     <p className="m-0 mt-1 flex items-center gap-1 text-meta text-warning">
-                        <Lock size={14} />
+                        <LockSimple size={14} />
                         {disabledReason}
                     </p>
                 ) : null}

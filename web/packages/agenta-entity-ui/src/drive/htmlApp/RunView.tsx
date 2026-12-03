@@ -2,6 +2,15 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react"
 
 import {
+    frameRectToRoot,
+    PreviewCommentLayer,
+    toPinQueries,
+    usePreviewComments,
+    type PreviewPick,
+    type PreviewPinRect,
+    type PreviewRect,
+} from "@agenta/editor/quote-selection"
+import {
     SANDBOX_FLAGS,
     buildRunFrame,
     isFrameNavigated,
@@ -12,17 +21,9 @@ import {
 import {createT, useT} from "@agenta/i18n"
 import driveAppCatalog from "@agenta/i18n/catalogs/entityUi.driveApp"
 import type {PickerRect} from "@agenta/shared/previewPicker"
-import {
-    frameRectToRoot,
-    PreviewCommentLayer,
-    toPinQueries,
-    usePreviewComments,
-    type PreviewPick,
-    type PreviewPinRect,
-    type PreviewRect,
-} from "@agenta/ui/quote-selection"
-import {Button, SimpleTooltip as Tooltip, Skeleton, cn} from "@agenta/ui/ui"
-import {ArrowsClockwise, CaretLeft, Copy, LockSimple, Warning} from "@phosphor-icons/react"
+import {SimpleTooltip as Tooltip} from "@agenta/ui/composed"
+import {Button, Skeleton, cn} from "@agenta/ui/ui"
+import {ArrowClockwise, CaretLeft, Copy, LockSimple, Warning} from "@phosphor-icons/react"
 import {createPortal} from "react-dom"
 
 import {ROW_ICON_BTN} from "../DriveHeader"
@@ -424,7 +425,7 @@ export function RunView({
                     aria-label={t("entityUi.driveApp.refresh")}
                     className={ROW_ICON_BTN}
                 >
-                    <ArrowsClockwise size={14} />
+                    <ArrowClockwise size={14} />
                 </Button>
             </Tooltip>
         </>

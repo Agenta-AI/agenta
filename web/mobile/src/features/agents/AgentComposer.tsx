@@ -18,11 +18,9 @@ import {stashPendingTaskAtom, takePendingTaskAtom} from "../home/pendingTask"
  */
 export const AgentComposer = ({
     agentId,
-    agentName,
     base,
 }: {
     agentId: string
-    agentName: string
     /** `/w/:workspace/p/:project` */
     base: string
 }) => {

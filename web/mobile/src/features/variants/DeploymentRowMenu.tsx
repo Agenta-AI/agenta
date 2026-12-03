@@ -1,3 +1,4 @@
+import {DotsVerticalIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -5,14 +6,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {
-    ArrowCounterClockwise,
-    Code,
-    Copy,
-    DotsThreeVertical,
-    Eye,
-    Play,
-} from "@phosphor-icons/react"
+import {ArrowCounterClockwise, Code, Copy, Eye, Play} from "@phosphor-icons/react"
 import Link from "next/link"
 
 /** The /w row actions beta developer mode adds. Revert then shows disabled, with its reason. */
@@ -39,7 +33,7 @@ export const DeploymentRowMenu = ({
     <DropdownMenu>
         <DropdownMenuTrigger asChild>
             <Button type="button" size="icon-xs" variant="ghost" aria-label="Deployment actions">
-                <DotsThreeVertical aria-hidden className="size-3.5" />
+                <DotsVerticalIcon aria-hidden />
             </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">

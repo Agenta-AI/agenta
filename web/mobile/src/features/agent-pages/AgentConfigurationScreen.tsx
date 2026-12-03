@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from "react"
 
-import {AgentOperationsSkeleton, usePhoneSectionScreen} from "@agenta/entity-ui/drill-in"
+import {usePhoneSectionScreen} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
 import agentLayoutPanelCatalog from "@agenta/i18n/catalogs/agentLayout.panel"
 import agentPagesPageCatalog from "@agenta/i18n/catalogs/agentPages.page"
@@ -9,15 +9,14 @@ import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls
 import {AgentRevisionStatus} from "@agenta/playground-ui/agent-page-header"
 import {composerPrefillRequestAtom} from "@agenta/shared/state"
 import {LoadError} from "@agenta/ui/components/presentational"
+import {PageToolbar, Segmented} from "@agenta/ui/composed"
 import {PhoneScreenHeader, useIsPhone} from "@agenta/ui/phone"
-import {PageToolbar, Segmented} from "@agenta/ui/ui"
 import {ReportOpenViewItemContext, type OpenViewItem} from "@agenta/ui/view-stack"
 import {useAtomValue} from "jotai"
 import {useRouter} from "next/router"
 
 import {AccessTab} from "../agent-layout/AccessTab"
 import {AgentConfigHost} from "../agent-layout/AgentConfigHost"
-import {AutomationsTab} from "../agent-layout/AutomationsTab"
 import {usePublishPageContext} from "../builder/pageContext"
 import {ConfigPane} from "../chat/ConfigPane"
 import {SessionWorkspaceDrawers} from "../chat/SessionWorkspaceDrawers"
@@ -63,7 +62,7 @@ export const AgentConfigurationScreen = ({
     usePublishPageContext({kind: "configuration", tab, ...(item ? {item} : {})})
     // The open views: a form with edits asks before a navigation.
     const guard = useRef<PageViewStackGuardApi | null>(null)
-    // On a phone a section row opens the section as its own page (M07).
+    // On a phone a section row opens the section as its own page.
     const sectionScreen = usePhoneSectionScreen(phone)
     const shownSection = sectionScreen.shown
 
@@ -85,23 +84,13 @@ export const AgentConfigurationScreen = ({
                 />
             </div>
         ) : !revisionId ? (
-            tab === "agent" ? (
-                <AgentConfigSectionsSkeleton />
-            ) : (
-                <AgentOperationsSkeleton sticky={false} />
-            )
-        ) : tab === "agent" ? (
-            <ConfigPane entityId={revisionId} page />
+            <AgentConfigSectionsSkeleton />
         ) : (
-            <AutomationsTab
-                revisionId={revisionId}
-                workspaceId={workspaceId}
-                projectId={projectId}
-            />
+            <ConfigPane entityId={revisionId} page />
         )
 
     const configuration = t("agentSidebar.configuration")
-    // An open view hides the page head; on a phone it covers the page as its own screen (M07).
+    // An open view hides the page head; on a phone it covers the page as its own screen.
     const [viewsOpen, setViewsOpen] = useState(false)
     const phoneSection = phone && shownSection && revisionId ? shownSection : null
     const screen =
@@ -116,6 +105,7 @@ export const AgentConfigurationScreen = ({
                   ),
               }
             : undefined
+    const fill = !screen && viewsOpen
     // One tree on every width, so a resize or a section keeps the open views and their edits.
     return (
         <>
@@ -143,6 +133,8 @@ export const AgentConfigurationScreen = ({
                     </>
                 }
                 screen={screen}
+                // An open view or the Automations list fills the page and scrolls inside it.
+                fillBody={fill}
                 // Inside an item its own crumb and footer are the header (no page head over it).
                 headClassName={viewsOpen ? "hidden" : undefined}
                 toolbar={
@@ -167,7 +159,13 @@ export const AgentConfigurationScreen = ({
             >
                 {/* The pane's 16 px inset sits on the page column's line. */}
                 <div
-                    className={screen ? "flex min-h-0 flex-1 flex-col" : "-mx-4"}
+                    className={
+                        screen
+                            ? "flex min-h-0 flex-1 flex-col"
+                            : fill
+                              ? "-mx-4 flex min-h-0 flex-1 flex-col"
+                              : "-mx-4"
+                    }
                     aria-busy={tab !== "access" && !revisionId && !failed}
                 >
                     <ReportOpenViewItemContext.Provider value={setItem}>

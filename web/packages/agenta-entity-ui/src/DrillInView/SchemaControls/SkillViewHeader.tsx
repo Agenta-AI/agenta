@@ -9,6 +9,8 @@ import {useT} from "@agenta/i18n"
 import skillFormCatalog from "@agenta/i18n/catalogs/entityUi.skillForm"
 import skillsGalleryCatalog from "@agenta/i18n/catalogs/skills.gallery"
 import {SkillMark} from "@agenta/ui/agent-icon"
+import {ItemViewTitle, SimpleTooltip, type ItemViewTitleEditable} from "@agenta/ui/composed"
+import {DotsIcon} from "@agenta/ui/icons"
 import {BottomSheet, useIsPhone} from "@agenta/ui/phone"
 import {cn} from "@agenta/ui/styles"
 import {
@@ -18,15 +20,12 @@ import {
     DropdownMenuItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
-    ItemViewTitle,
     MENU_ITEM,
     Popover,
     PopoverContent,
     PopoverTrigger,
-    SimpleTooltip,
-    type ItemViewTitleEditable,
 } from "@agenta/ui/ui"
-import {DotsThree, DownloadSimple} from "@phosphor-icons/react"
+import {DownloadSimple} from "@phosphor-icons/react"
 
 import {downloadSkill, skillDownloadKind} from "./skillDownload"
 
@@ -115,7 +114,7 @@ export function SkillViewHeader({
             disabled={busy}
             className="shrink-0"
         >
-            <DotsThree aria-hidden />
+            <DotsIcon aria-hidden />
         </Button>
     )
     // A line before the first danger action (F07 f10: before Archive).

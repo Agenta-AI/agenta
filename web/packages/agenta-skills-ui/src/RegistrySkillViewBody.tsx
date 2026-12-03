@@ -9,6 +9,7 @@
  */
 import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState} from "react"
 
+import type {RegistrySkillParams} from "@agenta/editor/drill-in"
 import {AgentChip} from "@agenta/entity-ui/agent"
 import {
     firstBadFile,
@@ -39,7 +40,6 @@ import {
 } from "@agenta/skills"
 import {invalidateSkillsListCache} from "@agenta/skills/state"
 import {message} from "@agenta/ui/app-message"
-import type {RegistrySkillParams} from "@agenta/ui/drill-in"
 import {cn} from "@agenta/ui/styles"
 import {
     Alert,
@@ -60,7 +60,7 @@ import {
     Spinner,
 } from "@agenta/ui/ui"
 import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
-import {Archive, ArrowUUpLeft, Plus} from "@phosphor-icons/react"
+import {Archive, ArrowCounterClockwise, Plus} from "@phosphor-icons/react"
 import {useQuery} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
 import Link from "next/link"
@@ -443,7 +443,7 @@ const RegistrySkillEditor = ({
                         {archiveBusy ? (
                             <Spinner size="small" />
                         ) : (
-                            <ArrowUUpLeft aria-hidden size={14} />
+                            <ArrowCounterClockwise aria-hidden size={14} />
                         )}
                         {t("skills.gallery.restore")}
                     </Button>

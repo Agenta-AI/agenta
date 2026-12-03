@@ -75,7 +75,8 @@ NON_FORWARDABLE_REQUEST_HEADERS = frozenset(
         "cookie",
         "authorization",
         # The key Google's SDKs send. On the native Gemini door Pi sends a placeholder here;
-        # the gateway authenticates with `x-ag-credentials` and Vertex with the platform's own.
+        # the gateway authenticates with `x-ag-credentials`, and the upstream gets the
+        # endpoint's own credential.
         "x-goog-api-key",
     }
 )
@@ -142,7 +143,9 @@ def no_cookie_jar() -> CookieJar:
 # Header names whose value is a credential the gateway injected. `Authorization` and the
 # two vendor key headers; a custom endpoint's `extras` are configuration, not secrets, so
 # they are not scanned for.
-_INJECTED_CREDENTIAL_HEADERS = frozenset({"authorization", "x-api-key", "api-key"})
+_INJECTED_CREDENTIAL_HEADERS = frozenset(
+    {"authorization", "x-api-key", "api-key", "x-goog-api-key"}
+)
 
 # Below this length a value is too short to identify anything, and scanning for it would
 # refuse responses over a coincidence. Public because an organization credential must be

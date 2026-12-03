@@ -1,5 +1,138 @@
 [
     {
+        "id": "v0.133.0",
+        "date": "2026-12-02",
+        "features": [
+            {
+                "id": "v0-133-0-shared-drives-builder-setup",
+                "title": "Shared drives and builder setup",
+                "body": "Your agents can now share files. Create a drive in **Settings > Drives** and attach it to each agent that needs its files. This gives your agents a common context: the same documents, data and instructions, kept in one place.\n\nWe improved how you create agents. New agents are now built with the builder agent by default. The builder is an agent we tuned for one job: helping you build agents. It knows Agenta, it knows how to build good agents, and it knows your workspace, so it gets better with each agent you build. It tests the new agent with you and improves it until it works the way you want.\n\nAPI keys now come in two kinds. Personal API keys act as you, with your role. Service accounts hold keys for CI jobs and integrations.",
+                "link": "https://agenta.ai/docs/changelog/v0-133-0-shared-drives-builder-setup",
+                "cover": "builder"
+            }
+        ],
+        "improvements": [
+            {
+                "area": "Builder",
+                "text": "A test session that the builder starts shows as a card in the chat, and the side pane can follow it"
+            },
+            {
+                "area": "Builder",
+                "text": "The builder asks all its questions in one form, with the recommended answers already picked"
+            },
+            {
+                "area": "Builder",
+                "text": "Swap with the chat moves between the builder page and the agent's own page, with the same builder chat open"
+            },
+            {
+                "area": "Agents",
+                "text": "Each agent that nobody styled gets its own icon and tile color, so you can tell your agents apart"
+            },
+            {
+                "area": "Model providers",
+                "text": "Agents can run Claude models on AWS Bedrock. A Bedrock connection asks for a Bedrock API key and an AWS region"
+            },
+            {
+                "area": "Model providers",
+                "text": "Agents on your own Gemini key keep Gemini's thinking levels and image input"
+            },
+            {
+                "area": "Models",
+                "text": "Agents on a ChatGPT subscription can use GPT-6.2 Sol and GPT-6.2 Astra"
+            },
+            {
+                "area": "Observability",
+                "text": "Traces show a cost for more agent models, for example GPT-6.2 Sol and Gemini 4 Argon, and for agent runs on a Bedrock connection"
+            },
+            {
+                "area": "Members",
+                "text": "You can resend an invitation in Settings > Members. When your install sends no email, you get a new link to share"
+            },
+            {
+                "area": "Sessions",
+                "text": "Agenta Cloud keeps your full session history. Messages, tool calls and tool results have no retention limit"
+            },
+            {
+                "area": "Billing",
+                "text": "On Agenta Cloud, built-in models cost the provider's list price plus 5%, down from 20%"
+            },
+            {
+                "area": "Helm",
+                "text": "The Helm chart has SMTP settings, so a self-hosted install can send invitation emails"
+            }
+        ],
+        "fixes": [
+            {
+                "area": "Drives",
+                "text": "Make private on a new agent no longer fails. The agent's own drive becomes private with it"
+            },
+            {
+                "area": "Builder",
+                "text": "In the builder's side pane, an agent's Drives tab lists that agent's drives, not the files of the builder chat"
+            },
+            {
+                "area": "Builder",
+                "text": "When you answer a builder form and then connect an account, the builder keeps your answers and does not ask again"
+            },
+            {
+                "area": "Agents",
+                "text": "An approval that waits for you survives a server restart, and approving it continues the run"
+            },
+            {
+                "area": "Model providers",
+                "text": "When a project has two keys for one provider and the agent names none, the agent asks you to choose one, instead of using either key"
+            },
+            {
+                "area": "Model providers",
+                "text": "Agents on your own Mistral, MiniMax or OpenRouter Claude key no longer fail with a 404 error"
+            },
+            {
+                "area": "Agents",
+                "text": "A custom provider model whose name starts with a provider, such as openai/gpt-oss-120b on Groq, now runs"
+            },
+            {
+                "area": "Models",
+                "text": "The ChatGPT subscription no longer lists two models that a ChatGPT account cannot run"
+            },
+            {
+                "area": "Models",
+                "text": "The model picker shows the correct prices for GPT-5.6 Terra and GPT-5.6 Luna. What you pay did not change"
+            },
+            {
+                "area": "Builder",
+                "text": "A new builder chat shows under Today in the Sessions list, not under Earlier"
+            },
+            {
+                "area": "SSO",
+                "text": "Changes to an SSO provider's name, slug and description are now saved"
+            },
+            {
+                "area": "Sessions",
+                "text": "A ZIP file that you attach stays a ZIP file, instead of being read as a Word document"
+            },
+            {
+                "area": "Evaluations",
+                "text": "When you rename an evaluation run or change its status, you can still find it by its evaluator, test set or application"
+            },
+            {
+                "area": "Self-hosting",
+                "text": "With the LLM gateway off, agents can use the newest Gemini and Together models"
+            },
+            {
+                "area": "Self-hosting",
+                "text": "AGENTA_ACCESS_EMAIL_DISABLED now also hides the email form on the sign-in page"
+            },
+            {
+                "area": "Docker Compose",
+                "text": "With the nginx option, long model answers are no longer cut after 30 seconds, and agents that make many calls at once no longer get 503 errors"
+            },
+            {
+                "area": "Update notices",
+                "text": "The What's new list no longer cuts off a release title that has two tags"
+            }
+        ]
+    },
+    {
         "id": "v0.132.0",
         "date": "2026-11-30",
         "features": [
@@ -328,19 +461,5 @@
         "improvements": [],
         "fixes": [],
         "upgradeNotesLink": "https://agenta.ai/docs/self-host/upgrade-and-migrate/upgrading#upgrading-to-01270-workspaces-are-removed"
-    },
-    {
-        "id": "v0.126.0",
-        "date": "2026-10-28",
-        "features": [
-            {
-                "id": "organization-ai-connections",
-                "title": "Share AI provider connections",
-                "body": "Organization owners and admins can now add an AI provider connection once for the whole organization, instead of in every project. Find it in Settings, on the **Organization** tab.\n\n- Choose which projects can use each connection. Picking single projects needs an Enterprise plan.\n- Pick an organization connection in an agent's model list.",
-                "link": "https://agenta.ai/docs/changelog/organization-ai-connections"
-            }
-        ],
-        "improvements": [],
-        "fixes": []
     }
 ]

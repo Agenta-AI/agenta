@@ -6,18 +6,17 @@ import sessionsMobileListCatalog from "@agenta/i18n/catalogs/sessions.mobileList
 import {useSessionFilters, type SessionStatusFilter} from "@agenta/sessions/state"
 import {FilterMenu, type FilterMenuItem} from "@agenta/ui/filter-menu"
 import {
+    Archive,
     ArrowBendDownRight,
-    Broadcast,
-    CalendarBlank,
+    Asterisk,
     ChatCircle,
     Clock,
-    ClockCounterClockwise,
-    Folder,
     Lightning,
-    ListBullets,
     Minus,
+    Pulse,
     Robot,
-    SquaresFour,
+    Rows,
+    Shapes,
 } from "@phosphor-icons/react"
 
 import {
@@ -97,9 +96,8 @@ export const SessionFilterMenu = ({
             {
                 key: "type",
                 label: t("sessions.mobileList.type"),
-                // A bolt, not the robot: the robot means AGENT throughout this app, and an
-                // automation is a trigger that ran one.
-                icon: <Lightning size={ICON} />,
+                // Shapes, the Type facet icon (ICON-05); the options carry the chat and bolt.
+                icon: <Shapes size={ICON} />,
                 value: mode ? "automation" : "chat",
                 defaultValue: "chat",
                 options: [
@@ -121,7 +119,7 @@ export const SessionFilterMenu = ({
             {
                 key: "status",
                 label: t("sessions.mobileList.status"),
-                icon: <Broadcast size={ICON} />,
+                icon: <Pulse size={ICON} />,
                 value: status,
                 defaultValue: "all",
                 // Ordered by what it costs to miss, and each dot is the one a row of that status
@@ -131,7 +129,7 @@ export const SessionFilterMenu = ({
                     {
                         value: "all",
                         label: t("sessions.mobileList.all"),
-                        icon: <SquaresFour size={ICON} />,
+                        icon: <Asterisk size={ICON} />,
                     },
                     {
                         value: "waiting",
@@ -196,14 +194,14 @@ export const SessionFilterMenu = ({
             {
                 key: "activity",
                 label: t("sessions.mobileList.lastActivity"),
-                icon: <ClockCounterClockwise size={ICON} />,
+                icon: <Clock size={ICON} />,
                 value: view.activity,
                 defaultValue: defaultView.activity,
                 options: [
                     {
                         value: "all",
                         label: t("sessions.mobileList.all"),
-                        icon: <SquaresFour size={ICON} />,
+                        icon: <Asterisk size={ICON} />,
                     },
                     {
                         value: "24h",
@@ -227,12 +225,12 @@ export const SessionFilterMenu = ({
                 kind: "toggle",
                 key: "archived",
                 label: t("sessions.mobileList.onlyArchived"),
-                icon: <Folder size={ICON} />,
+                icon: <Archive size={ICON} />,
                 checked: archivedOnly,
                 onChange: setArchivedOnly,
             },
-            // Sessions that an agent in another session created. Hidden by default and added to
-            // the chat list when on; the automations list is a different set, so it has no switch.
+            // Sessions that an agent in another session created, on by default: off dots the menu.
+            // The automations list is a different set, so it has no switch.
             ...(mode
                 ? []
                 : [
@@ -242,13 +240,14 @@ export const SessionFilterMenu = ({
                           label: t("sessions.mobileList.showChildSessions"),
                           icon: <ArrowBendDownRight size={ICON} />,
                           checked: showChildSessions,
+                          defaultChecked: true,
                           onChange: setShowChildSessions,
                       },
                   ]),
             {
                 key: "group",
                 label: t("sessions.mobileList.groupBy"),
-                icon: <ListBullets size={ICON} />,
+                icon: <Rows size={ICON} />,
                 block: "sort",
                 value: view.group,
                 options: [
@@ -265,12 +264,12 @@ export const SessionFilterMenu = ({
                     {
                         value: "date",
                         label: t("sessions.mobileList.date"),
-                        icon: <CalendarBlank size={ICON} />,
+                        icon: <Clock size={ICON} />,
                     },
                     {
                         value: "status",
                         label: t("sessions.mobileList.status"),
-                        icon: <Broadcast size={ICON} />,
+                        icon: <Pulse size={ICON} />,
                     },
                     {
                         value: "none",
@@ -308,7 +307,8 @@ export const SessionFilterMenu = ({
         status !== "all" ||
         Boolean(mode) ||
         archivedOnly ||
-        (showChildSessions && !mode) ||
+        // On is the default: hiding them is what narrows the list.
+        (!showChildSessions && !mode) ||
         !isDefaultSessionListView(view, defaultView)
 
     return (

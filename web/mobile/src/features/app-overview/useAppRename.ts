@@ -11,7 +11,7 @@ import {
 import {message} from "@agenta/ui/app-message"
 import {useAtomValue} from "jotai"
 
-export type DescriptionState = "loading" | "ready" | "failed"
+type DescriptionState = "loading" | "ready" | "failed"
 
 /** The first error a name has, or null. The checks run in this order. */
 export const validateAppName = (

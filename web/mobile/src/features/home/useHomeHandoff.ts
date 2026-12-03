@@ -36,8 +36,7 @@ export const useHomeHandoff = (base: string, projectId: string) => {
         return id
     })
     const attachments = useComposerAttachments({sessionId, largeFilesToDrive: true})
-    // The task path navigates too, and the moment between send and the chat route mounting was
-    // silent. On success the page unmounts, so this only ever has to come back down on failure.
+    // On success the page unmounts, so this only ever has to come back down on failure.
     const [starting, setStarting] = useState(false)
 
     const stagedParts = useCallback(
@@ -100,24 +99,23 @@ export const useHomeHandoff = (base: string, projectId: string) => {
             templateKey?: string
         }) => {
             const {staged, parts, text} = stagedParts(typed)
-            // Same ordering as `onStartTask`: the create navigates to the chat route, which seeds
-            // its tray from the store on mount, so the rows must be gone before that.
+            // Same ordering as `onStartTask`: the hand-off navigates to the builder page, which
+            // seeds its tray from the store on mount, so the rows must be gone before that.
             attachments.clearAttachments(staged.map((file) => file.uid))
             const ok = await newAgent.createFromPrompt({
                 text,
                 sessionId,
                 parts,
-                // A template names the agent after itself; free text leaves the create core's
-                // own default to name it from the task.
+                // A template names the agent after itself; free text goes to the builder, which
+                // names the agent it creates.
                 name: templateName,
                 // Loads the template's package. Absent for free text.
                 templateKey,
             })
             if (ok) return
             // The same channel the chat composer uses for a send that did not land: docked above
-            // the input, dismissable, and the draft is still there. Without it a failed create
-            // just stopped spinning and said nothing. Generic on purpose: `newAgent.error` here
-            // is this closure's copy from before the failure, and would always read null.
+            // the input, dismissable, and the draft is still there. Generic on purpose: `newAgent.error`
+            // here is this closure's copy from before the failure, and would always read null.
             attachments.restoreAttachments(staged)
             attachments.setRejections([{name: "Agent", reason: "couldn't be created — try again."}])
         },

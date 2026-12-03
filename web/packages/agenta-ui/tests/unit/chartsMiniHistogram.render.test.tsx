@@ -2,7 +2,7 @@
 import {cleanup, render, screen} from "@testing-library/react"
 import {afterEach, describe, expect, it} from "vitest"
 
-import {MiniHistogram} from "../../src/components/presentational/charts"
+import {MiniHistogram} from "../../src/patterns/presentational/charts"
 
 afterEach(cleanup)
 

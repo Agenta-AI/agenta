@@ -23,8 +23,10 @@ import { join } from "node:path";
 
 import type { AgentRunRequest } from "../../src/protocol.ts";
 import {
-  PI_MODELS_AHEAD_OF_CATALOG,
+  PiModelConfigError,
   buildPiModelRegistrationPlan,
+  generatedPiModel,
+  piProviderId,
   describePiModelsJsonPlan,
   isPiModelRegistrationPlan,
   piModelsJsonProviderId,
@@ -38,6 +40,10 @@ import {
   type PiBuiltinRegistry,
 } from "../../src/engines/sandbox_agent/pi-builtin-registry.ts";
 import { prepareLocalPiAssets } from "../../src/engines/sandbox_agent/pi-assets.ts";
+import { pickModel } from "../../src/engines/sandbox_agent/model.ts";
+import { PKG_ROOT } from "../../src/engines/sandbox_agent/daemon.ts";
+import { realpathSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 
 /** A stand-in for Pi's static table: one gateway provider with one reasoning model. */
 const OPENROUTER_BASE: PiBuiltinModel = {
@@ -220,6 +226,100 @@ describe("buildPiModelRegistrationPlan (compat borrowed from a sibling)", () => 
   });
 });
 
+/**
+ * Stand-ins for Pi's `google` and `together` tables. Agenta names these providers `gemini` and
+ * `together_ai`, and that is the prefix a run's model id carries.
+ */
+const GEMINI_FLASH: PiBuiltinModel = {
+  id: "gemini-3.5-flash",
+  api: "google-generative-ai",
+  provider: "google",
+  compat: { supportsStrictTools: false },
+};
+const GEMINI_PRO: PiBuiltinModel = {
+  id: "gemini-3.1-pro-preview",
+  api: "google-generative-ai",
+  provider: "google",
+  compat: { supportsStrictTools: false },
+};
+const TOGETHER_KIMI: PiBuiltinModel = {
+  id: "moonshotai/Kimi-K3",
+  api: "openai-completions",
+  provider: "together",
+  compat: { supportsDeveloperRole: false },
+};
+const piNamedRegistry: PiBuiltinRegistry = {
+  hasProvider: (provider) => provider === "google" || provider === "together",
+  models: (provider) =>
+    provider === "google"
+      ? [GEMINI_FLASH, GEMINI_PRO]
+      : provider === "together"
+        ? [TOGETHER_KIMI]
+        : [],
+};
+
+describe("buildPiModelRegistrationPlan (Agenta provider names that Pi names differently)", () => {
+  it("registers a gemini/ model Pi lacks under Pi's google provider", () => {
+    const plan = buildPiModelRegistrationPlan(
+      piRequest("gemini/gemini-9-preview"),
+      piNamedRegistry,
+    );
+
+    assert.deepEqual(plan, {
+      builtinProvider: "google",
+      models: [{ id: "gemini-9-preview", compat: { supportsStrictTools: false } }],
+    });
+    assert.equal(
+      JSON.parse(serializePiModelsJson(plan as PiModelRegistrationPlan)).providers
+        .google.models[0].id,
+      "gemini-9-preview",
+    );
+  });
+
+  it("registers a together_ai/ model Pi lacks under Pi's together provider", () => {
+    const plan = buildPiModelRegistrationPlan(
+      piRequest("together_ai/moonshotai/Kimi-K4"),
+      piNamedRegistry,
+    );
+
+    assert.equal(plan?.builtinProvider, "together");
+    assert.equal(plan?.models[0].id, "moonshotai/Kimi-K4");
+  });
+
+  it("writes NO entry for a gemini/ model Pi already has", () => {
+    assert.equal(
+      buildPiModelRegistrationPlan(
+        piRequest("gemini/gemini-3.5-flash"),
+        piNamedRegistry,
+      ),
+      undefined,
+    );
+  });
+
+  it("still writes NO entry for a provider Pi does not have under either name", () => {
+    assert.equal(
+      buildPiModelRegistrationPlan(
+        piRequest("perplexityai/sonar-pro"),
+        piNamedRegistry,
+      ),
+      undefined,
+    );
+  });
+
+  it("asks the harness for the registered id, which Pi then offers exactly", () => {
+    const plan = buildPiModelRegistrationPlan(
+      piRequest("gemini/gemini-4-neon"),
+      piNamedRegistry,
+    ) as PiModelRegistrationPlan;
+    const wanted = `${piModelsJsonProviderId(plan)}/${plan.models[0].id}`;
+    const allowed = ["google/gemini-3.5-flash", "google/gemini-4-neon"];
+
+    assert.equal(pickModel(allowed, wanted), "google/gemini-4-neon");
+    // The request's own spelling resolves to the same option by its suffix.
+    assert.equal(pickModel(allowed, "gemini/gemini-4-neon"), "google/gemini-4-neon");
+  });
+});
+
 describe("buildPiModelRegistrationPlan (no plan — the cases that must stay untouched)", () => {
   it("writes NO entry for a model the provider already has built in", () => {
     assert.equal(
@@ -364,154 +464,220 @@ describe("Pi's real built-in registry (the table the pinned harness runs)", () =
   });
 });
 
-describe("models newer than the pinned Pi catalog", () => {
-  // Pi 0.87.1 carries Opus 5.5 and Grok 4.7 itself, so the runner registers nothing for them and
-  // Pi prices each turn from its own catalog instead of from a runner-side copy.
-  it("leaves Opus 5.5 and Grok 4.7 to the pinned catalog, which prices them", async () => {
+describe("a Claude model on a Bedrock connection (served through the gateway)", () => {
+  it("registers the Bedrock inference profile id under Pi's anthropic provider", async () => {
     const registry = await loadPiBuiltinRegistry();
     assert.ok(registry);
+    const id = "us.anthropic.claude-haiku-4-5-20251001-v1:0";
 
-    const opus = registry
-      .models("anthropic")
-      .find((model) => model.id === "claude-opus-5-5");
-    assert.deepEqual(pickRates(opus?.cost), {
-      input: 4,
-      output: 20,
-      cacheRead: 0.2,
-      cacheWrite: 5,
-    });
-    const grok = registry
-      .models("xai")
-      .find((model) => model.id === "grok-4.7");
-    assert.deepEqual(pickRates(grok?.cost), {
-      input: 2,
-      output: 6,
-      cacheRead: 0.5,
-      cacheWrite: 0,
-    });
-
-    assert.equal(
-      buildPiModelRegistrationPlan(
-        piRequest("anthropic/claude-opus-5-5"),
-        registry,
-      ),
-      undefined,
+    const plan = buildPiModelRegistrationPlan(
+      piRequest(`anthropic/${id}`),
+      registry,
     );
-    assert.equal(
-      buildPiModelRegistrationPlan(piRequest("xai/grok-4.7"), registry),
-      undefined,
+
+    // The gateway route is Anthropic Messages, so Pi must drive it with its anthropic provider.
+    assert.equal(plan?.builtinProvider, "anthropic");
+    assert.deepEqual(
+      plan?.models.map((model) => model.id),
+      [id],
     );
   });
+});
 
-  // Pi carries Sonnet 5.5, GPT-6.1 Sol (since 0.99.1) and Haiku 5.5 (since 1.x) itself, so the
-  // runner registers nothing for them.
-  it("leaves Sonnet 5.5, GPT-6.1 Sol and Haiku 5.5 to the pinned catalog, which prices them", async () => {
-    const registry = await loadPiBuiltinRegistry();
-    assert.ok(registry);
+/** The runner file, read as data (the module under test imports the same file). */
+const GENERATED = JSON.parse(
+  readFileSync(join(import.meta.dirname, "../../config/pi-models.generated.json"), "utf8"),
+) as {
+  _generator: { sources: { pi_ai: { version: string } } };
+  providers: Record<string, { models: PiModelEntry[] }>;
+};
 
-    const sonnet = registry
-      .models("anthropic")
-      .find((model) => model.id === "claude-sonnet-5-5");
-    assert.deepEqual(pickRates(sonnet?.cost), {
-      input: 2,
-      output: 10,
-      cacheRead: 0.1,
-      cacheWrite: 2.5,
-    });
-    const haiku = registry
-      .models("anthropic")
-      .find((model) => model.id === "claude-haiku-5-5");
-    assert.deepEqual(pickRates(haiku?.cost), {
-      input: 0.1,
-      output: 0.5,
-      cacheRead: 0.01,
-      cacheWrite: 0.125,
-    });
-    const sol = registry
-      .models("openai")
-      .find((model) => model.id === "gpt-6.1-sol");
-    assert.deepEqual(pickRates(sol?.cost), {
-      input: 2,
-      output: 10,
-      cacheRead: 0.1,
-      cacheWrite: 2.5,
-    });
+/** The SDK catalog file the picker reads. */
+const SDK_CATALOG = JSON.parse(
+  readFileSync(
+    join(
+      import.meta.dirname,
+      "../../../../sdks/python/agenta/sdk/agents/data/pi_models.generated.json",
+    ),
+    "utf8",
+  ),
+) as {
+  models: Array<{
+    id: string;
+    provider: string;
+    pricing: Record<string, number> | null;
+    context_window: number | null;
+    modalities: string[] | null;
+    reasoning: boolean | null;
+  }>;
+};
 
-    assert.equal(
-      buildPiModelRegistrationPlan(
-        piRequest("anthropic/claude-sonnet-5-5"),
-        registry,
-      ),
-      undefined,
-    );
-    assert.equal(
-      buildPiModelRegistrationPlan(piRequest("openai/gpt-6.1-sol"), registry),
-      undefined,
-    );
-    assert.equal(
-      buildPiModelRegistrationPlan(
-        piRequest("anthropic/claude-haiku-5-5"),
-        registry,
-      ),
-      undefined,
-    );
+function generatedEntries(): Array<[string, PiModelEntry]> {
+  return Object.entries(GENERATED.providers).flatMap(([provider, block]) =>
+    block.models.map((model): [string, PiModelEntry] => [provider, model]),
+  );
+}
+
+/** The installed Pi's table without one model, so a test does not depend on which Pi is pinned. */
+function withoutModel(
+  registry: PiBuiltinRegistry,
+  provider: string,
+  id: string,
+): PiBuiltinRegistry {
+  return {
+    hasProvider: registry.hasProvider,
+    models: (name) =>
+      registry.models(name).filter((model) => !(name === provider && model.id === id)),
+  };
+}
+
+describe("models the runner file lists (the newest Pi list)", () => {
+  it("registers the whole entry of a Gemini model the installed Pi lacks (direct route)", async () => {
+    const installed = await loadPiBuiltinRegistry();
+    assert.ok(installed);
+    const registry = withoutModel(installed, "google", "gemini-4-neon");
+
+    const plan = buildPiModelRegistrationPlan(piRequest("gemini/gemini-4-neon"), registry);
+
+    assert.equal(plan?.builtinProvider, "google");
+    const entry = plan?.models[0];
+    assert.deepEqual(entry, generatedPiModel("google", "gemini-4-neon"));
+    for (const fact of ["cost", "contextWindow", "maxTokens", "reasoning", "input", "thinkingLevelMap"]) {
+      assert.ok(entry && fact in entry, fact);
+    }
+    const document = JSON.parse(serializePiModelsJson(plan as PiModelRegistrationPlan));
+    assert.deepEqual(document.providers.google.models, [entry]);
   });
 
-  // Pi 1.5.2 does not carry GPT-6.2 Sol or Astra. Each registers on its predecessor's request
-  // surface with its own prices, so a run is not priced at $0.
-  it("registers GPT-6.2 Sol and Astra on their predecessors' request surface with their own prices", async () => {
-    const registry = await loadPiBuiltinRegistry();
-    assert.ok(registry);
-    const cases: Array<[string, string, Record<string, unknown>]> = [
-      ["gpt-6.2-sol", "gpt-6.1-sol", { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }],
-      ["gpt-6.2-astra", "gpt-6-astra", { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 }],
-    ];
-    for (const [id, base, rates] of cases) {
-      const builtin: { compat?: unknown; contextWindow?: number } | undefined = registry
-        .models("openai")
-        .find((model) => model.id === base);
-      assert.ok(builtin, base);
-      const plan = buildPiModelRegistrationPlan(piRequest(`openai/${id}`), registry);
-      assert.equal(plan?.builtinProvider, "openai");
-      const entry = plan?.models[0];
-      assert.equal(entry?.id, id);
-      assert.deepEqual(entry?.compat, builtin.compat, id);
-      assert.equal(entry?.reasoning, true, id);
-      assert.deepEqual(pickRates(entry?.cost as Record<string, unknown>), rates, id);
-      assert.equal((entry?.cost as { tiers?: Array<{ inputTokensAbove: number }> })?.tiers?.[0]?.inputTokensAbove, 272000, id);
-      assert.equal(entry?.contextWindow, builtin.contextWindow, id);
-      // Effort `none` is rejected, as on the predecessor.
-      assert.equal(entry?.thinkingLevelMap?.off, null, id);
+  it("registers GPT-6.2 Sol and Astra on the ChatGPT login and the OpenAI key with full facts", async () => {
+    const installed = await loadPiBuiltinRegistry();
+    assert.ok(installed);
+    for (const provider of ["openai-codex", "openai"]) {
+      for (const id of ["gpt-6.2-sol", "gpt-6.2-astra"]) {
+        const registry = withoutModel(installed, provider, id);
+        const plan = buildPiModelRegistrationPlan(piRequest(`${provider}/${id}`), registry);
+        assert.equal(plan?.builtinProvider, provider, id);
+        const entry = plan?.models[0];
+        assert.deepEqual(entry, generatedPiModel(provider, id), `${provider}/${id}`);
+        assert.equal(entry?.reasoning, true, id);
+        assert.ok((entry?.contextWindow ?? 0) >= 272000, id);
+        assert.ok((entry?.maxTokens ?? 0) > 16384, id);
+        assert.ok(pickRates(entry?.cost)?.input, id);
+        assert.ok((entry?.cost as { tiers?: unknown[] })?.tiers?.length, id);
+        assert.equal(
+          (entry?.compat as Record<string, unknown> | undefined)?.allowedFallbackModels,
+          undefined,
+        );
+      }
     }
   });
 
-  // Hy4 Flash is an OpenRouter default that Pi 1.5.2 does not carry. Without an entry it would
-  // register as a text-only 128K model and lose tool-result images.
-  it("registers Hy4 Flash with Hy4's image input and context, at its own price", async () => {
+  it("registers every model the installed Pi lacks with its runner file entry", async () => {
     const registry = await loadPiBuiltinRegistry();
     assert.ok(registry);
-    const builtin:
-      | { input?: unknown; reasoning?: boolean; contextWindow?: number; maxTokens?: number }
-      | undefined = registry.models("openrouter").find((model) => model.id === "tencent/hy4");
-    assert.ok(builtin);
+    let registered = 0;
+    for (const [provider, model] of generatedEntries()) {
+      if (registry.models(provider).some((builtin) => builtin.id === model.id)) continue;
+      const plan = buildPiModelRegistrationPlan(piRequest(`${provider}/${model.id}`), registry);
+      assert.deepEqual(plan, { builtinProvider: provider, models: [model] }, `${provider}/${model.id}`);
+      registered++;
+    }
+    assert.ok(registered > 0);
+  });
+
+  it("writes NO entry for any model the installed Pi already has, on any provider", async () => {
+    const registry = await loadPiBuiltinRegistry();
+    assert.ok(registry);
+    let skipped = 0;
+    for (const [provider, model] of generatedEntries()) {
+      if (!registry.models(provider).some((builtin) => builtin.id === model.id)) continue;
+      assert.equal(
+        buildPiModelRegistrationPlan(piRequest(`${provider}/${model.id}`), registry),
+        undefined,
+        `${provider}/${model.id}`,
+      );
+      skipped++;
+    }
+    assert.ok(skipped > 0);
+    // The same through Agenta's provider names.
+    for (const model of ["gemini/gemini-3.5-flash", "anthropic/claude-opus-5-5", "openai-codex/gpt-6.1-sol"]) {
+      assert.equal(buildPiModelRegistrationPlan(piRequest(model), registry), undefined, model);
+    }
+  });
+
+  it("registers a retired model for a saved agent once the installed Pi drops it", async () => {
+    // pi-ai 1.7.0 no longer lists o4-mini; the runner file keeps its last entry.
+    const installed = await loadPiBuiltinRegistry();
+    assert.ok(installed);
+    const kept = generatedPiModel("openai", "o4-mini");
+    assert.ok(kept);
+
+    const newerPi = withoutModel(installed, "openai", "o4-mini");
+    assert.deepEqual(buildPiModelRegistrationPlan(piRequest("openai/o4-mini"), newerPi), {
+      builtinProvider: "openai",
+      models: [kept],
+    });
+  });
+
+  // Pi 1.5.2 listed these models and Pi 1.7.0 does not. An agent saved with one of them must still
+  // run: the runner registers the id, and Pi 1.7.0's own models.json reader accepts the entry.
+  it("registers a model Pi 1.7.0 dropped, so a saved agent still selects it", async () => {
+    const harness = realpathSync(join(PKG_ROOT, "node_modules", "@earendil-works", "pi-coding-agent"));
+    const { ModelConfig } = (await import(
+      pathToFileURL(join(harness, "dist", "core", "model-config.js")).href
+    )) as {
+      ModelConfig: { load(path: string): Promise<{ getError(): string | undefined }> };
+    };
+    const registry = await loadPiBuiltinRegistry();
+    assert.ok(registry);
+    const dir = tempDir("pi-dropped-model-");
+    for (const [model, piProvider] of [
+      ["gemini/gemini-3.1-flash-lite-preview", "google"],
+      ["groq/llama-3.3-70b-versatile", "groq"],
+      ["mistral/devstral-medium-latest", "mistral"],
+      ["openai/o4-mini", "openai"],
+      ["openrouter/moonshotai/kimi-k2-thinking", "openrouter"],
+      ["together_ai/openai/gpt-oss-120b", "together"],
+    ]) {
+      const modelId = model.slice(model.indexOf("/") + 1);
+      assert.equal(registry.models(piProvider).some((builtin) => builtin.id === modelId), false, model);
+      const plan = buildPiModelRegistrationPlan(piRequest(model), registry);
+      assert.equal(plan?.builtinProvider, piProvider, model);
+      assert.equal(plan?.models[0].id, modelId, model);
+      const path = join(dir, `${piProvider}.json`);
+      writeFileSync(path, serializePiModelsJson(plan as PiModelRegistrationPlan));
+      assert.equal((await ModelConfig.load(path)).getError(), undefined, model);
+    }
+  });
+
+  it("refuses an entry whose API the installed Pi does not speak for that provider", () => {
+    const olderPi: PiBuiltinRegistry = {
+      hasProvider: (provider) => provider === "google",
+      models: () => [{ id: "gemini-1-old", api: "google-old-api" }],
+    };
+
+    assert.throws(
+      () => buildPiModelRegistrationPlan(piRequest("gemini/gemini-4-neon"), olderPi),
+      (err: unknown) =>
+        err instanceof PiModelConfigError &&
+        err.message.includes("google/gemini-4-neon") &&
+        err.message.includes('"google-generative-ai"') &&
+        err.message.includes(`Pi ${GENERATED._generator.sources.pi_ai.version}`),
+    );
+  });
+
+  it("keeps the routing-variant path for an id the runner file lacks", async () => {
+    const registry = await loadPiBuiltinRegistry();
+    assert.ok(registry);
+    assert.equal(generatedPiModel("openrouter", "deepseek/deepseek-v4-flash:nitro"), undefined);
     const plan = buildPiModelRegistrationPlan(
-      piRequest("openrouter/tencent/hy4-flash"),
+      piRequest("openrouter/deepseek/deepseek-v4-flash:nitro"),
       registry,
     );
-    assert.equal(plan?.builtinProvider, "openrouter");
-    const entry = plan?.models[0];
-    assert.equal(entry?.id, "tencent/hy4-flash");
-    assert.deepEqual(entry?.input, builtin.input);
-    assert.ok((entry?.input as string[] | undefined)?.includes("image"));
-    assert.equal(entry?.reasoning, builtin.reasoning);
-    assert.equal(entry?.contextWindow, builtin.contextWindow);
-    assert.equal(entry?.maxTokens, builtin.maxTokens);
-    assert.deepEqual(pickRates(entry?.cost as Record<string, unknown>), {
-      input: 0.035,
-      output: 0.1405,
-      cacheRead: 0.0015,
-      cacheWrite: 0,
-    });
+    const base = registry
+      .models("openrouter")
+      .find((model) => model.id === "deepseek/deepseek-v4-flash");
+    assert.equal(plan?.models[0].contextWindow, base?.contextWindow);
   });
 
   it("gives an unknown anthropic model no fallback list against the real table", async () => {
@@ -525,53 +691,118 @@ describe("models newer than the pinned Pi catalog", () => {
     }
   });
 
-  it("lists only models the pinned catalog still lacks", async () => {
+  it("writes entries the installed Pi accepts in models.json", async () => {
+    // Load each registration through the installed Pi's own models.json reader, so a key or value
+    // from the newer Pi that the installed one rejects fails here and not in a run.
+    const harness = realpathSync(join(PKG_ROOT, "node_modules", "@earendil-works", "pi-coding-agent"));
+    const { ModelConfig } = (await import(
+      pathToFileURL(join(harness, "dist", "core", "model-config.js")).href
+    )) as {
+      ModelConfig: { load(path: string): Promise<{ getError(): string | undefined }> };
+    };
     const registry = await loadPiBuiltinRegistry();
     assert.ok(registry);
-    for (const id of Object.keys(PI_MODELS_AHEAD_OF_CATALOG)) {
-      const separator = id.indexOf("/");
-      const provider = id.slice(0, separator);
-      const modelId = id.slice(separator + 1);
-      assert.equal(
-        registry.models(provider).some((model) => model.id === modelId),
-        false,
-        `${id} is in the pinned Pi catalog now; drop its entry`,
+    const dir = tempDir("pi-models-json-");
+    for (const [provider, model] of generatedEntries()) {
+      if (registry.models(provider).some((builtin) => builtin.id === model.id)) continue;
+      const path = join(dir, `${provider}.json`);
+      writeFileSync(
+        path,
+        serializePiModelsJson({ builtinProvider: provider, models: [model] }),
       );
+      const config = await ModelConfig.load(path);
+      assert.equal(config.getError(), undefined, `${provider}/${model.id}`);
+    }
+  });
+});
+
+describe("the runner file and the SDK catalog agree", () => {
+  const BASE_RATES: Array<[string, string]> = [
+    ["input", "input_per_mtok"],
+    ["output", "output_per_mtok"],
+    ["cacheRead", "cache_read_per_mtok"],
+    ["cacheWrite", "cache_write_per_mtok"],
+  ];
+
+  it("lists every SDK entry under its Pi provider name with the same facts", () => {
+    for (const sdk of SDK_CATALOG.models) {
+      const piProvider = piProviderId(sdk.provider) as string;
+      const modelId = sdk.id.slice(sdk.provider.length + 1);
+      const runner = generatedPiModel(piProvider, modelId);
+      assert.ok(runner, `${sdk.id} is missing under ${piProvider} in the runner file`);
+      const cost = runner.cost as Record<string, number> | undefined;
+      for (const [runnerField, sdkField] of BASE_RATES) {
+        assert.equal(cost?.[runnerField], sdk.pricing?.[sdkField], `${sdk.id} ${sdkField}`);
+      }
+      assert.equal(runner.contextWindow ?? null, sdk.context_window, `${sdk.id} context window`);
+      assert.equal(runner.reasoning ?? null, sdk.reasoning, `${sdk.id} reasoning`);
+      assert.deepEqual(runner.input ?? null, sdk.modalities, `${sdk.id} input`);
     }
   });
 
-  it("matches the SDK's curated additions, so the picker and the run agree on price", () => {
-    const curated = JSON.parse(
-      readFileSync(
-        join(
-          import.meta.dirname,
-          "../../../../sdks/python/agenta/sdk/agents/data/pi_models.curated.json",
-        ),
-        "utf8",
+  it("lists no runner entry that the SDK catalog lacks", () => {
+    const sdkIds = new Set(
+      SDK_CATALOG.models.map(
+        (sdk) => `${piProviderId(sdk.provider)}/${sdk.id.slice(sdk.provider.length + 1)}`,
       ),
-    ) as {
-      additions: Array<{
-        id: string;
-        pricing: Record<string, number>;
-        context_window: number;
-      }>;
-    };
-    const additions = new Map(curated.additions.map((entry) => [entry.id, entry]));
-
-    for (const [id, known] of Object.entries(PI_MODELS_AHEAD_OF_CATALOG)) {
-      const addition = additions.get(id);
-      assert.ok(addition, `${id} has no SDK catalog addition`);
-      assert.deepEqual(
-        pickRates(known.cost as unknown as Record<string, unknown>),
-        {
-          input: addition.pricing.input_per_mtok,
-          output: addition.pricing.output_per_mtok,
-          cacheRead: addition.pricing.cache_read_per_mtok,
-          cacheWrite: addition.pricing.cache_write_per_mtok,
-        },
-        id,
-      );
+    );
+    for (const [provider, model] of generatedEntries()) {
+      assert.ok(sdkIds.has(`${provider}/${model.id}`), `${provider}/${model.id} is not in the SDK catalog`);
     }
+    assert.equal(sdkIds.size, generatedEntries().length);
+  });
+
+  it("keeps no endpoint or header in any runner entry", () => {
+    for (const [provider, model] of generatedEntries()) {
+      for (const key of ["baseUrl", "headers", "provider"]) {
+        assert.equal(key in model, false, `${provider}/${model.id} ${key}`);
+      }
+    }
+  });
+
+  it("finds a together_ai SDK entry under Pi's together provider", () => {
+    const sdk = SDK_CATALOG.models.find((model) => model.provider === "together_ai");
+    assert.ok(sdk);
+    assert.ok(generatedPiModel("together", sdk.id.slice("together_ai/".length)));
+  });
+});
+
+describe("mixed runner and catalog versions", () => {
+  // The models the previous SDK catalog offered by hand, before the newest Pi list carried them.
+  // An older SDK (agent service or API image) still offers them to this runner.
+  const PREVIOUS_SDK_ADDITIONS = [
+    "openai/gpt-6.2-astra",
+    "openai/gpt-6.2-sol",
+    "openrouter/tencent/hy4-flash",
+    "openrouter/google/gemini-4-argon",
+    "openrouter/google/gemini-4-carbon",
+    "openrouter/google/gemini-4-hydrogen",
+    "openrouter/google/gemini-4-neon",
+  ];
+
+  it("plans every model an older SDK offers, from Pi itself or from the runner file", async () => {
+    const registry = await loadPiBuiltinRegistry();
+    assert.ok(registry);
+    for (const id of PREVIOUS_SDK_ADDITIONS) {
+      const plan = buildPiModelRegistrationPlan(piRequest(id), registry);
+      const [provider, ...rest] = id.split("/");
+      const modelId = rest.join("/");
+      if (registry.models(provider).some((model) => model.id === modelId)) {
+        assert.equal(plan, undefined, id);
+      } else {
+        assert.deepEqual(plan?.models[0], generatedPiModel(provider, modelId), id);
+      }
+    }
+  });
+
+  it("registers a model a newer catalog offers and this runner's file lacks as before", () => {
+    // An older runner has an older file: a model it does not list takes the sibling path, so the
+    // run still selects the model, with Pi's defaults for the facts it cannot derive.
+    const plan = buildPiModelRegistrationPlan(piRequest("gemini/gemini-9-preview"), piNamedRegistry);
+    assert.deepEqual(plan, {
+      builtinProvider: "google",
+      models: [{ id: "gemini-9-preview", compat: { supportsStrictTools: false } }],
+    });
   });
 });
 

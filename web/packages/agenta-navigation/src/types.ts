@@ -111,6 +111,8 @@ export interface SidebarArrange {
     hidden: SidebarConfig[]
     onArrange: (visible: string[], hidden: string[]) => void
     onReset: () => void
+    /** Opens the host's "Edit sidebar" dialog; absent, the More menu has no such row. */
+    onEdit?: () => void
 }
 
 export interface SidebarSection {

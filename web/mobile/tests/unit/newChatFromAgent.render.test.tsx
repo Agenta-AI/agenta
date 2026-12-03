@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * A chat the user is creating is theirs (M3 gate, QA/latency finding 2). The agent page's
+ * A chat the user is creating is theirs. The agent page's
  * composer mints a session id, stashes the first message and opens the chat route. That
  * session has no row yet, so its sharing read answers 404; before the fix the id was never
  * marked fresh, `canSend` waited for a sharing state that could not exist, and the stashed

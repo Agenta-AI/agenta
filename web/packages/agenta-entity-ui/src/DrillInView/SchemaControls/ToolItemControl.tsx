@@ -18,14 +18,14 @@
 
 import {memo, useCallback, useEffect, useMemo, useRef, useState} from "react"
 
+import {useDrillInUI} from "@agenta/editor/drill-in"
 import {useT} from "@agenta/i18n"
 import toolFormCatalog from "@agenta/i18n/catalogs/entityUi.toolForm"
 import {safeStringify} from "@agenta/shared/utils"
 import {CollapseToggleButton, getCollapseStyle} from "@agenta/ui/components/presentational"
-import {useDrillInUI} from "@agenta/ui/drill-in"
 import {getProviderIcon} from "@agenta/ui/select-llm-provider"
 import {Button, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
-import {CopySimple, GraphIcon, MinusCircle} from "@phosphor-icons/react"
+import {Copy, GraphIcon, MinusCircle} from "@phosphor-icons/react"
 import clsx from "clsx"
 
 import {TOOL_PROVIDERS_META, TOOL_SPECS, parseGatewayFunctionName, type ToolObj} from "./toolUtils"
@@ -461,7 +461,7 @@ const ToolHeader = memo(function ToolHeader({
                                     aria-label={t("entityUi.toolForm.duplicate")}
                                     onClick={onDuplicate}
                                 >
-                                    <CopySimple size={14} />
+                                    <Copy size={14} />
                                 </Button>
                             </TooltipTrigger>
                             <TooltipContent>{t("entityUi.toolForm.duplicate")}</TooltipContent>

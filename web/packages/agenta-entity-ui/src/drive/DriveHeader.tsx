@@ -6,6 +6,7 @@ import {type DriveId} from "@agenta/entities/drive"
 import {useT} from "@agenta/i18n"
 import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
 import {getShortcut, shortcutAria, shortcutFaces} from "@agenta/shared/utils"
+import {SimpleTooltip as Tooltip} from "@agenta/ui/composed"
 import {ShortcutKeys} from "@agenta/ui/shortcuts"
 import {
     Button,
@@ -14,26 +15,25 @@ import {
     DropdownMenuItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
-    SimpleTooltip as Tooltip,
 } from "@agenta/ui/ui"
 import {PaneHeader} from "@agenta/ui/view-stack"
 import {
-    ArrowsIn,
-    ArrowsOut,
+    ArrowsInSimple,
+    ArrowsOutSimple,
     CaretDoubleRight,
     CaretLeft,
     CaretRight,
     ClockCountdown,
     Copy,
     EyeSlash,
-    FunnelSimple,
+    Funnel,
     GitBranch,
-    Sidebar,
+    SidebarSimple,
     WarningCircle,
     X,
 } from "@phosphor-icons/react"
 
-import {DriveBreadcrumb} from "./DriveBreadcrumb"
+import {DriveBreadcrumb, type DriveCrumbs} from "./DriveBreadcrumb"
 import {DriveRetryButton} from "./DriveFileRow"
 import {SelectedMark} from "./DriveMenuMark"
 
@@ -45,6 +45,8 @@ export interface DriveHeaderProps {
     selectedPath: string | null
     isFolder: boolean
     rootLabel: string
+    /** A drive page's own parent crumb and drive root. */
+    crumbs?: DriveCrumbs
     onNavigate: (path: string) => void
     canGoBack: boolean
     canGoForward: boolean
@@ -74,12 +76,17 @@ export interface DriveHeaderProps {
     partialErrored?: boolean
     onRetry?: () => void
     retrying?: boolean
+    /** Row 2's controls on this line (one bar); unset keeps row 2 its own row. */
+    toolsRef?: (element: HTMLElement | null) => void
+    /** Row 2's view menu carries the filters (a folder is open): no funnel here. */
+    filtersInToolbar?: boolean
 }
 
 export const DriveHeader = ({
     selectedPath,
     isFolder,
     rootLabel,
+    crumbs,
     onNavigate,
     canGoBack,
     canGoForward,
@@ -105,6 +112,8 @@ export const DriveHeader = ({
     partialErrored,
     onRetry,
     retrying,
+    toolsRef,
+    filtersInToolbar = false,
 }: DriveHeaderProps) => {
     const t = useT(driveExplorerCatalog)
     const expandLabel =
@@ -125,7 +134,7 @@ export const DriveHeader = ({
                 onClick={onToggleExpand}
                 className={ROW_ICON_BTN}
             >
-                {expanded ? <ArrowsIn size={14} /> : <ArrowsOut size={14} />}
+                {expanded ? <ArrowsInSimple size={14} /> : <ArrowsOutSimple size={14} />}
             </Button>
         </Tooltip>
     ) : null
@@ -145,42 +154,51 @@ export const DriveHeader = ({
             onClose={panel ? onClose : undefined}
             actions={
                 <>
+                    {toolsRef ? (
+                        <div
+                            ref={toolsRef}
+                            data-header-tools=""
+                            className="flex min-w-0 flex-[999_1_0%] items-center justify-end gap-1 empty:hidden has-[[data-fixed-tools]]:shrink-0 has-[[data-fixed-tools]]:basis-auto"
+                        />
+                    ) : null}
                     <DrivePartialError
                         partialErrored={partialErrored}
                         onRetry={onRetry}
                         retrying={retrying}
                     />
                     {expandPlacement === "before-options" && !panel ? expandButton : null}
-                    <Tooltip title={t("entityUi.driveExplorer.viewOptions")}>
-                        <span className="inline-flex">
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        aria-label={t("entityUi.driveExplorer.viewOptions")}
-                                        className={ROW_ICON_BTN}
-                                    >
-                                        <FunnelSimple size={14} />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="min-w-55">
-                                    <DriveViewOptionItems
-                                        copyText={copyText}
-                                        ids={ids}
-                                        showOrigin={showOrigin}
-                                        showTemporary={showTemporary}
-                                        onToggleTemporary={onToggleTemporary}
-                                        showHidden={showHidden}
-                                        onToggleHidden={onToggleHidden}
-                                        inGitScope={inGitScope}
-                                        showGitignored={showGitignored}
-                                        onToggleGitignored={onToggleGitignored}
-                                    />
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        </span>
-                    </Tooltip>
+                    {filtersInToolbar ? null : (
+                        <Tooltip title={t("entityUi.driveExplorer.viewOptions")}>
+                            <span className="inline-flex">
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            aria-label={t("entityUi.driveExplorer.viewOptions")}
+                                            className={ROW_ICON_BTN}
+                                        >
+                                            <Funnel size={14} />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" className="min-w-55">
+                                        <DriveViewOptionItems
+                                            copyText={copyText}
+                                            ids={ids}
+                                            showOrigin={showOrigin}
+                                            showTemporary={showTemporary}
+                                            onToggleTemporary={onToggleTemporary}
+                                            showHidden={showHidden}
+                                            onToggleHidden={onToggleHidden}
+                                            inGitScope={inGitScope}
+                                            showGitignored={showGitignored}
+                                            onToggleGitignored={onToggleGitignored}
+                                        />
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            </span>
+                        </Tooltip>
+                    )}
                     <Tooltip
                         title={
                             treeVisible
@@ -196,7 +214,7 @@ export const DriveHeader = ({
                             onClick={onToggleTree}
                             className={treeVisible ? ROW_ICON_BTN_ON : ROW_ICON_BTN}
                         >
-                            <Sidebar size={14} weight={treeVisible ? "fill" : undefined} />
+                            <SidebarSimple size={14} weight={treeVisible ? "fill" : undefined} />
                         </Button>
                     </Tooltip>
                     {onClose && closeVariant === "collapse" ? (
@@ -223,7 +241,7 @@ export const DriveHeader = ({
                 </>
             }
         >
-            <div className="flex min-w-0 flex-1 items-center gap-1">
+            <div className="flex min-w-0 flex-1 items-center gap-0.5">
                 {onClose && closeVariant === "close" ? (
                     <Tooltip title={t("entityUi.driveExplorer.close")}>
                         <Button
@@ -271,13 +289,14 @@ export const DriveHeader = ({
                     </Button>
                 </Tooltip>
                 {/* The crumb takes the row's slack and scrolls sideways when a deep path outgrows it. */}
-                <div className="ml-1 flex min-w-0 flex-1 items-center">
+                <div className="flex min-w-5 flex-1 items-center">
                     <DriveBreadcrumb
                         variant="icons"
                         shown={selectedPath ?? ""}
                         rootLabel={rootLabel}
                         isFile={!isFolder}
                         onNavigate={onNavigate}
+                        crumbs={crumbs}
                     />
                 </div>
             </div>
@@ -300,7 +319,7 @@ type ViewOptionProps = Pick<
 >
 
 /** The "View options" entries: file filters, then the inspector's raw ids. */
-const DriveViewOptionItems = ({
+export const DriveViewOptionItems = ({
     copyText,
     ids,
     showOrigin,
@@ -403,7 +422,7 @@ export const DriveHeaderMenuItems = (props: DriveHeaderProps) => {
                 aria-checked={props.treeVisible}
                 onSelect={props.onToggleTree}
             >
-                <Sidebar />
+                <SidebarSimple />
                 {t("entityUi.driveExplorer.showFileTree")}
                 <SelectedMark on={props.treeVisible} />
             </DropdownMenuItem>

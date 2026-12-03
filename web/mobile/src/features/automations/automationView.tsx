@@ -2,7 +2,6 @@ import {AutomationPaneSkeleton, type AutomationKind} from "@agenta/automation-ui
 import {defineView} from "@agenta/ui/view-stack"
 import dynamic from "next/dynamic"
 
-/** The body's own loading shape while its code loads, in the view's place (STATE-02). */
 const AutomationViewLoading = () => <AutomationPaneSkeleton />
 
 export interface AutomationViewParams {
@@ -18,11 +17,8 @@ export interface AutomationViewParams {
 }
 
 /**
- * One automation as a view (F05 f5): the name with its switch, "Runs" and "Settings". The switch
- * and "Save" in "Settings" write the automation at once (target "project"); no agent version is
- * saved, and the view stays open after Save. Leaving asks first only when the settings differ from
- * the saved automation. The chrome draws the action row: Delete at its start
- * (`ViewFooterStart`), then Cancel and Save.
+ * Save writes the automation at once (target "project"); no agent version is saved, and the view
+ * stays open after Save.
  */
 export const automationView = defineView<AutomationViewParams>({
     id: "automations.automation",
@@ -41,7 +37,6 @@ export interface AutomationNewViewParams {
     references: Record<string, {id?: string; slug?: string}>
 }
 
-/** "New automation" (F05 f3, f4): the form of the kind chosen in "Add automation". */
 export const automationNewView = defineView<AutomationNewViewParams>({
     id: "automations.new",
     apply: "on_save",

@@ -6,14 +6,15 @@ import type {SessionRowVm} from "@agenta/sessions/row"
 import {useSessionFilterAtoms, useSessionPins, useSessionsList} from "@agenta/sessions/state"
 import {SessionListLoadMore, type SessionMenuEntry} from "@agenta/sessions-ui"
 import {LoadError} from "@agenta/ui/components/presentational"
-import {useMediaQuery} from "@agenta/ui/hooks"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {
     LIST_COLUMN_WIDTH,
     ListTable,
     type ListTableColumn,
     type ListTableGroup,
+    useListTableFits,
 } from "@agenta/ui/list-table"
-import {Button, SimpleTooltip} from "@agenta/ui/ui"
+import {Button} from "@agenta/ui/ui"
 import {PlusIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
@@ -21,6 +22,7 @@ import {deriveSessionGroups, type SessionGrouping} from "./sessionListView"
 import {SessionRowCells} from "./SessionRowCells"
 import {SessionsNoMatch} from "./states/SessionsNoMatch"
 import {useProjectHasSessions} from "./useProjectHasSessions"
+import {useSessionTableTree} from "./useSessionTableTree"
 
 const tNow = createT(sessionsMobileListCatalog)
 
@@ -94,8 +96,7 @@ const NARROW_COLUMNS: ListTableColumn[] = [
 /** The Sessions page of one agent: every row has that agent, so there is no Agent column. */
 const LOCKED_AGENT_WIDE_COLUMNS = WIDE_COLUMNS.filter((column) => column.key !== "agent")
 
-/** Tailwind's `sm`. Below it the Agent column goes; the minima then fit a 375px screen. */
-const WIDE_QUERY = "(min-width: 640px)"
+/** Narrower than this, the Agent column goes; the minima then fit a 375px screen. */
 const WIDE_MIN_WIDTH = 650
 const NARROW_MIN_WIDTH = 272
 
@@ -160,13 +161,16 @@ export const SessionListTable = ({
         hideChildSessions: true,
     })
     const {toggle: togglePin} = useSessionPins()
-    // Picks the COLUMN SET, not a `display` value: header and body read one array. Asked as
-    // "wide?" because the shared hook starts false before it reads the viewport, and a phone
-    // is the common case here — the wide-first paint was visible.
-    const narrow = !useMediaQuery(WIDE_QUERY)
+    // Picks the COLUMN SET, not a `display` value: header and body read one array. Measured on
+    // the table, not the window: an open right pane narrows it too.
+    const {ref: tableRef, fits} = useListTableFits(WIDE_MIN_WIDTH)
+    const narrow = !fits
     // The APPLIED term, not the field's draft: the empty state quotes what the rows were actually
     // queried for, so it can never name a search that has not run yet.
-    const term = useAtomValue(useSessionFilterAtoms().search).trim()
+    const filterAtoms = useSessionFilterAtoms()
+    const term = useAtomValue(filterAtoms.search).trim()
+    // The filter's "Show sessions created by other sessions" brings them in, under their parent.
+    const showChildSessions = useAtomValue(filterAtoms.showChildSessions)
 
     const probe = useProjectHasSessions(list.isEmpty && !list.isPlaceholder && !list.isPending)
 
@@ -200,6 +204,7 @@ export const SessionListTable = ({
         }
         return out
     }, [agentNames, agentNamesReady, group, list.groups])
+    const tree = useSessionTableTree({groups, enabled: showChildSessions})
 
     // Under agent grouping every row in a group shares the agent, so the first row names it.
     // Pins and "No agent yet" are not agents, and "Unknown agent" is one the roster no longer
@@ -246,6 +251,7 @@ export const SessionListTable = ({
                 }
             >
                 <ListTable
+                    ref={tableRef}
                     columns={
                         narrow
                             ? NARROW_COLUMNS
@@ -267,7 +273,7 @@ export const SessionListTable = ({
                     // The page of one agent draws the light chevron on its headings (A02).
                     groupCaret={lockedAgentId ? "chevron" : "fill"}
                     loading={list.isPending}
-                    groups={groups}
+                    groups={tree.groups}
                     rowKey={(vm) => vm.id}
                     onOpenRow={verbs.open}
                     collapsedKeys={collapsed}
@@ -293,6 +299,8 @@ export const SessionListTable = ({
                             onMenuSelect={verbs.onMenuSelect}
                             onRenameRow={verbs.onRenameRow}
                             onTogglePin={togglePin}
+                            treeRow={tree.rowOf.get(vm.id)}
+                            onToggleTree={tree.toggle}
                         />
                     )}
                 />

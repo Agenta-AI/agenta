@@ -1,7 +1,7 @@
 import {useT} from "@agenta/i18n"
 import skillsListCatalog from "@agenta/i18n/catalogs/skills.list"
-import {LoadingButton} from "@agenta/ui/ui"
-import {ArrowsClockwise} from "@phosphor-icons/react"
+import {LoadingButton} from "@agenta/ui/composed"
+import {ArrowClockwise} from "@phosphor-icons/react"
 
 import {useSkillUpdates, useSkillUpdatesBusy, useSkillsWithUpdates} from "./useSkillUpdates"
 
@@ -34,7 +34,7 @@ export const SkillSourceUpdateAction = ({ids}: {ids: string[]}) => {
             disabled={busy}
             onClick={() => void check(ids)}
         >
-            {busy ? null : <ArrowsClockwise aria-hidden size={12} />}
+            {busy ? null : <ArrowClockwise aria-hidden size={12} />}
             {t("skills.list.checkUpdates")}
         </LoadingButton>
     )

@@ -1,0 +1,15 @@
+{
+    "createDrive": "Crear unidad",
+    "searchDrives": "Buscar unidades",
+    "visibility": "Visibilidad",
+    "all": "Todas",
+    "private": "Privada",
+    "shared": "Compartida",
+    "usedBy": "Usada por",
+    "createdBy": "Creada por",
+    "moreAgents": "+{{count}}",
+    "driveActions": "Acciones de la unidad",
+    "emptyTitle": "Aún no hay unidades",
+    "emptyBody": "Crea una unidad para guardar archivos que usan varios agentes.",
+    "loadFailed": "No se pudieron cargar las unidades"
+}

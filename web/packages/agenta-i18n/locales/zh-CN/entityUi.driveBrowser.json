@@ -65,5 +65,7 @@
     "uploadedName": "已上传 {{name}}",
     "uploadedFiles": "已上传 {{number}} 个文件",
     "showingHiddenFiles": "{{label}} · 正在显示隐藏文件",
-    "showingGitignoredFiles": "{{label}} · 正在显示被 git 忽略的文件"
+    "showingGitignoredFiles": "{{label}} · 正在显示被 git 忽略的文件",
+    "filter": "筛选",
+    "new": "新建"
 }

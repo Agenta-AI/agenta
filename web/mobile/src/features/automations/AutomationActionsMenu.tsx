@@ -6,6 +6,7 @@ import {createT, useT} from "@agenta/i18n"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
 import {message} from "@agenta/ui/app-message"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     AlertDialog,
     AlertDialogCancel,
@@ -21,7 +22,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {ClockCounterClockwise, DotsThree, Pause, Play, Trash} from "@phosphor-icons/react"
+import {ClockCounterClockwise, Pause, Play, Trash} from "@phosphor-icons/react"
 import {useRouter} from "next/router"
 
 import {useAutomationRunNow} from "./useAutomationRunNow"
@@ -29,36 +30,28 @@ import {useAutomationRunNow} from "./useAutomationRunNow"
 const tNow = createT(automationsScreensCatalog)
 
 /**
- * The automation's own actions — everything that acts on the row rather than on a field.
- *
- * A kebab, because none of these is a thing to do often and one of them is one keystroke from
- * being irreversible. Delete asks first with the "Delete this automation?" dialog (F06 f4), which
- * names the automation, so it is never a generic "are you sure".
- *
- * On a list row the kebab is the row's only control, so it also carries the three things the
- * detail screen exposes as its own controls — Run now, run history, and the on/off switch.
- * `surface` decides which set applies, so the detail screen never offers a second copy of a
- * control already sitting beside it.
+ * On a list row the kebab is the row's only control, so it also carries Run now, run history and
+ * the on/off switch. `surface` decides which set applies, so the detail screen never offers a
+ * second copy of a control already beside it.
  */
 export const AutomationActionsMenu = ({
     automation,
     base,
     onLeave,
+    onOpenRuns,
     surface = "detail",
 }: {
     automation: Automation
     /** `/w/:workspace/p/:project` */
     base: string
-    /**
-     * `"list"` adds the actions the detail screen already shows as controls of its own. On the
-     * list the kebab is all a row has.
-     */
     surface?: "detail" | "list"
     /**
      * Navigate past the unsaved-changes guard. A deleted automation has nothing left to save, so
      * asking about its draft would be asking about a row that no longer exists.
      */
     onLeave?: (url: string) => void
+    /** Opens the run history in place; absent, it is the automation's own page. */
+    onOpenRuns?: () => void
 }) => {
     const t = useT(automationsScreensCatalog, automationsPanelCatalog)
     const router = useRouter()
@@ -106,13 +99,7 @@ export const AutomationActionsMenu = ({
                         variant="ghost"
                         aria-label={t("automations.screens.actionsAria")}
                     >
-                        {/* Bigger than the box would give it: three small dots read smaller than
-                            a glyph that fills its box, so matching by measurement mismatches by
-                            eye. */}
-                        <DotsThree
-                            aria-hidden
-                            className={surface === "list" ? "size-3.5" : "size-4"}
-                        />
+                        <DotsIcon aria-hidden />
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-popover-sm">
@@ -124,9 +111,13 @@ export const AutomationActionsMenu = ({
                             </DropdownMenuItem>
                             <DropdownMenuItem
                                 onSelect={() =>
-                                    void router
-                                        .push(`${base}/automations/${automation.id}?view=runs`)
-                                        .catch(() => undefined)
+                                    onOpenRuns
+                                        ? onOpenRuns()
+                                        : void router
+                                              .push(
+                                                  `${base}/automations/${automation.id}?view=runs`,
+                                              )
+                                              .catch(() => undefined)
                                 }
                             >
                                 <ClockCounterClockwise aria-hidden size={14} />

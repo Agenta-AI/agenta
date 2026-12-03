@@ -149,7 +149,8 @@ const configOfKey = (key: ConfigKey): AgentDriveConfig | null =>
 
 const slugsKeyOf = (entries: readonly DriveEntry[]) => entries.map((e) => e.slug).join("\n")
 
-const driveMountsQueryFamily = atomFamily((slugsKey: string) =>
+/** The project's active drives with these slugs (newline-joined); null when the lookup failed. */
+export const driveMountsQueryFamily = atomFamily((slugsKey: string) =>
     atomWithQuery<Mount[] | null>((get) => {
         const projectId = get(projectIdAtom) ?? ""
         const slugs = slugsKey ? slugsKey.split("\n") : []
@@ -166,6 +167,20 @@ const driveMountsQueryFamily = atomFamily((slugsKey: string) =>
 /** The lookup's answer alone, so the drives recompute when it changes and not on a fetch flag. */
 const driveMountsDataFamily = atomFamily((slugsKey: string) =>
     selectAtom(driveMountsQueryFamily(slugsKey), (query) => query.data),
+)
+
+/** The names of the drives with these slugs (joined by a newline), by slug. Undefined until the
+ * lookup answers; a slug the project has no drive for is left out. */
+export const driveNamesBySlugAtomFamily = atomFamily((slugs: string) =>
+    atom((get): Readonly<Record<string, string>> | undefined => {
+        const mounts = get(driveMountsDataFamily(slugs))
+        if (!mounts) return undefined
+        return Object.fromEntries(
+            mounts.flatMap((mount) =>
+                mount.slug && mount.name?.trim() ? [[mount.slug, mount.name.trim()]] : [],
+            ),
+        )
+    }),
 )
 
 const legacyHomeDataFamily = atomFamily((artifactId: string) =>

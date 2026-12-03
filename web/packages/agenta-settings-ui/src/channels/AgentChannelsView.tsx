@@ -1,20 +1,14 @@
-import {useState, type ReactNode} from "react"
+import {useEffect, useState, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import agentChannelsCatalog from "@agenta/i18n/catalogs/agentPages.channels"
 import channelsHubCatalog from "@agenta/i18n/catalogs/channels.hub"
 import channelsPageCatalog from "@agenta/i18n/catalogs/channels.page"
 import commonCatalog from "@agenta/i18n/catalogs/common"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {PhoneScreenHeader, useIsPhone} from "@agenta/ui/phone"
-import {
-    Alert,
-    Button,
-    Sheet,
-    SheetContent,
-    SheetTitle,
-    SimpleTooltip,
-    SkeletonBlock,
-} from "@agenta/ui/ui"
+import {Alert, Button, Sheet, SheetContent, SheetTitle, SkeletonBlock} from "@agenta/ui/ui"
+import {PaneFooterSlotContext, PaneHeader} from "@agenta/ui/view-stack"
 import {ArrowLeft, CaretRight, ChatCircleText, Code} from "@phosphor-icons/react"
 
 import {SettingsCatalogSection, type SettingsCatalogItem} from "../shared/SettingsCatalog"
@@ -53,6 +47,8 @@ export interface AgentChannelsViewProps extends Pick<
     agentId: string
     /** The agent's Channels page: the page says the intro; a desktop shows a grid. */
     page?: boolean
+    /** A manage view or connect steps opened or closed in place of the list. */
+    onOpenViewChange?: (open: boolean) => void
 }
 
 /**
@@ -83,10 +79,15 @@ export const AgentChannelsView = (props: AgentChannelsViewProps) => {
                 props.renderOpenView ? (
                     props.renderOpenView(view)
                 ) : (
-                    <InlineChannelView {...view} />
+                    <InlineChannelView {...view} page={props.page} />
                 )
             ) : null,
     })
+    const viewOpen = Boolean(panel)
+    const {onOpenViewChange} = props
+    useEffect(() => {
+        onOpenViewChange?.(viewOpen)
+    }, [viewOpen, onOpenViewChange])
     // A manage view or connect steps are open: they take the place of the list.
     if (panel) return <>{panel}</>
 
@@ -512,8 +513,17 @@ const ChannelRowsSkeleton = ({phone}: {phone: boolean}) => (
 )
 
 /** A manage view or connect steps, in place of the list, under "Channels › {title}". */
-const InlineChannelView = ({title, icon, onClose, onBack, children}: ChannelsPanelRenderProps) => {
+const InlineChannelView = ({
+    title,
+    icon,
+    onClose,
+    onBack,
+    page = false,
+    children,
+}: ChannelsPanelRenderProps & {page?: boolean}) => {
     const t = useT(channelsPageCatalog, commonCatalog)
+    // On a page the view fills it: the crumb stays, the body scrolls, the actions sit at the end.
+    const [footer, setFooter] = useState<HTMLElement | null>(null)
     // On a phone the manage view and the connect steps cover the screen, with a back arrow to the
     // step before or to Channels (M13). The sheet keeps focus inside; Escape goes back too.
     const phone = useIsPhone()
@@ -538,6 +548,36 @@ const InlineChannelView = ({title, icon, onClose, onBack, children}: ChannelsPan
             </Sheet>
         )
     }
+    if (page)
+        return (
+            <div className="flex min-h-0 flex-1 flex-col" data-testid="agent-channels-open-view">
+                {/* The same crumb line as every other view on a page (CONS-02). */}
+                <PaneHeader
+                    back={
+                        onBack
+                            ? {title: t("common.back"), onBack}
+                            : {title: t("channels.page.title"), onBack: onClose}
+                    }
+                    title={
+                        <span className="flex min-w-0 items-center gap-1.5 text-label text-foreground">
+                            {icon}
+                            <span className="truncate">{title}</span>
+                        </span>
+                    }
+                    className="mb-4 h-8 border-b-0 px-0"
+                />
+                {/* Room on both sides, so a row's fill can hang outside the line (ALIGN-01). */}
+                <div className="-mx-4 min-h-0 flex-1 overflow-y-auto px-4">
+                    <PaneFooterSlotContext.Provider value={footer}>
+                        {children}
+                    </PaneFooterSlotContext.Provider>
+                </div>
+                <div
+                    ref={setFooter}
+                    className="flex shrink-0 items-center justify-end gap-2 pb-6 pt-4 empty:hidden"
+                />
+            </div>
+        )
     return (
         <div className="flex flex-col gap-4" data-testid="agent-channels-open-view">
             <nav className="flex min-w-0 items-center gap-1.5 text-body">

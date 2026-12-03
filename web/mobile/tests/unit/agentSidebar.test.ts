@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type {SidebarSessionFilters} from "@agenta/navigation"
+import {arrangeSessionTree} from "@agenta/sessions/tree"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {orderAgentsLikeMainSidebar} from "../../src/features/agent-sidebar/agentOrder"
@@ -192,11 +193,12 @@ describe("the agent sidebar's session rows", () => {
         expect(onRetry).toHaveBeenCalledOnce()
     })
 
-    it("lists New session first, then Configuration, Channels and Analytics, then Sessions", () => {
+    it("lists New session first, then Configuration, Automations, Channels and Analytics, then Sessions", () => {
         const items = agentSidebarItems(base)
         expect(items.pages.map((item) => item.key)).toEqual([
             "agent-sidebar-new-session",
             "agent-sidebar-configuration",
+            "agent-sidebar-automations",
             "agent-sidebar-channels",
             "agent-sidebar-analytics",
         ])
@@ -245,6 +247,8 @@ describe("the agent sidebar's session rows", () => {
             title: "One",
             activityAt: new Date().toISOString(),
             status: "idle" as const,
+            parentId: null,
+            running: false,
         }
         const narrowed = sessionsGroup(
             agentSidebarItems({...base, sessions: [session], total: 30, filtered: true}),
@@ -261,6 +265,8 @@ describe("the agent sidebar's session rows", () => {
             title: "One",
             activityAt: new Date().toISOString(),
             status: "idle" as const,
+            parentId: null,
+            running: false,
         }
         const group = sessionsGroup(agentSidebarItems({...base, sessions: [session], total: 42}))
         expect(group.suffix).toBeUndefined()
@@ -270,6 +276,50 @@ describe("the agent sidebar's session rows", () => {
             agentSidebarItems({...base, sessions: [session], total: 42, phone: true}),
         )
         expect(phone.submenu!.at(-1)!.title).toBe("agentSidebar.showOlderSessionsShort")
+    })
+})
+
+describe("the agent sidebar's session tree", () => {
+    const t = ((key: string) => key) as never
+    const day = (offset: number) => new Date(Date.now() - offset * 86_400_000).toISOString()
+    const session = (sessionId: string, activityAt: string, parentId: string | null = null) => ({
+        sessionId,
+        appId: "a1",
+        name: sessionId,
+        archived: false,
+        title: sessionId,
+        activityAt,
+        status: "idle" as const,
+        parentId,
+        running: false,
+    })
+    const sessions = [session("child", day(0), "parent"), session("parent", day(1))]
+    const headingOf = (collapsed: ReadonlySet<string>) => {
+        const rows = arrangeSessionTree(sessions, {
+            id: (row) => row.sessionId,
+            parentId: (row) => row.parentId,
+            collapsed,
+        })
+        const items = agentSidebarItems({
+            projectURL: "/w/w1/p/p1",
+            agentId: "a1",
+            newSessionHref: "/w/w1/p/p1/agents/a1",
+            onNewSession: () => undefined,
+            sessions,
+            total: null,
+            t,
+            tree: {rows, toggle: () => undefined},
+        })
+        return items.sessions.submenu!.map((row) => row.key)
+    }
+
+    it("keeps a tree under its newest child's day when the parent is collapsed", () => {
+        const open = headingOf(new Set())
+        expect(open[0]).toBe("agent-sidebar-day-today")
+        const collapsed = headingOf(new Set(["parent"]))
+        expect(collapsed[0]).toBe("agent-sidebar-day-today")
+        expect(collapsed).toContain("agent-sidebar-session-parent")
+        expect(collapsed).not.toContain("agent-sidebar-session-child")
     })
 })
 
@@ -349,6 +399,7 @@ describe("the agent sidebar's filters as server predicates", () => {
         status: "all",
         type: "all",
         activity: "all",
+        childSessions: true,
     }
     afterEach(() => vi.useRealTimers())
 
@@ -375,6 +426,14 @@ describe("the agent sidebar's filters as server predicates", () => {
         expect(agentSessionsNarrowing({...all, type: "chat"}, null)?.excludeOrigins).toEqual([
             "trigger",
         ])
+        // Child sessions stay out unless the filter shows them.
+        expect(
+            agentSessionsNarrowing({...all, childSessions: false}, null)?.excludeOrigins,
+        ).toEqual(["calling_session"])
+        expect(
+            agentSessionsNarrowing({...all, type: "chat", childSessions: false}, null)
+                ?.excludeOrigins,
+        ).toEqual(["trigger", "calling_session"])
         expect(agentSessionsNarrowing({...all, type: "automation"}, null)?.origins).toEqual([
             "trigger",
         ])

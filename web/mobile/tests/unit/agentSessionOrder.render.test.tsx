@@ -4,30 +4,41 @@ import {
     renderedSessionTabsAtomFamily,
     sessionTabScope,
 } from "@agenta/sessions/state"
+import {sessionTreeCollapsedAtomFamily} from "@agenta/sessions/tree"
+import {SESSION_MENU_TREE_LIST} from "@agenta/sessions-ui"
 import {QueryClient, QueryClientProvider, useQuery} from "@tanstack/react-query"
-import {renderHook, waitFor} from "@testing-library/react"
+import {act, renderHook, waitFor} from "@testing-library/react"
 import {createStore, Provider} from "jotai"
 import {describe, expect, it, vi} from "vitest"
 
 import {useAgentSessionOrder} from "@/features/agent-layout/useAgentSessionOrder"
 
-const lastArgs = vi.hoisted(() => ({limit: undefined as number | undefined}))
+const row = (id: string, parent?: string) => ({
+    id,
+    stream: {calling_session: parent ? {id: parent} : null},
+})
+const FLAT = [
+    {key: "pinned", rows: [row("s-2")]},
+    {key: "recent", rows: [row("s-1"), row("s-3")]},
+]
+const lastArgs = vi.hoisted(() => ({
+    limit: undefined as number | undefined,
+    groups: [] as unknown[],
+}))
 vi.mock("@agenta/sessions/state", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@agenta/sessions/state")>()),
     useSessionCardList: (args: {limit?: number}) => ({
         // Records the limit, so the test can see that revealed rows are not cut.
         limit: (lastArgs.limit = args.limit),
-        groups: [
-            {key: "pinned", rows: [{id: "s-2"}]},
-            {key: "recent", rows: [{id: "s-1"}, {id: "s-3"}]},
-        ],
+        groups: lastArgs.groups,
     }),
 }))
 
-const setup = () => {
+const setup = (groups: unknown[] = FLAT, sessionId: string | null = null) => {
+    lastArgs.groups = groups
     const store = createStore()
     const client = new QueryClient()
-    const hook = renderHook(() => useAgentSessionOrder("agent-1"), {
+    const hook = renderHook(() => useAgentSessionOrder("agent-1", sessionId), {
         wrapper: ({children}) => (
             <QueryClientProvider client={client}>
                 <Provider store={store}>{children}</Provider>
@@ -45,6 +56,24 @@ describe("the agent's session order", () => {
         expect(nearestSurvivingTab(order, new Set(["s-1"]), "s-1")).toBe("s-3")
         // Rows the menu revealed with "Show more" stay in the order: no cut at the menu's 20.
         expect(lastArgs.limit).toBeGreaterThan(20)
+    })
+
+    it("publishes the menu's tree order, without the children of a collapsed parent", () => {
+        // Newest first: the child ran last, so the list has it above its parent.
+        const groups = [{key: "recent", rows: [row("c", "p"), row("o"), row("p")]}]
+        const {store} = setup(groups)
+        const order = store.get(renderedSessionTabsAtomFamily(sessionTabScope("agent-1")))
+        // The menu draws the parent first with its child under it.
+        expect(order).toEqual(["p", "c", "o"])
+        expect(nearestSurvivingTab(order, new Set(["p"]), "p")).toBe("c")
+
+        const toggle = () => store.set(sessionTreeCollapsedAtomFamily(SESSION_MENU_TREE_LIST), "p")
+        act(toggle)
+        expect(store.get(renderedSessionTabsAtomFamily(sessionTabScope("agent-1")))).toEqual([
+            "p",
+            "o",
+        ])
+        act(toggle)
     })
 
     it("reports a failed session-list request of this agent that a list reads now", async () => {

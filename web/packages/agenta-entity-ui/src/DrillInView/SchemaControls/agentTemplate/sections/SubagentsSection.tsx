@@ -75,6 +75,7 @@ export const subagentsSection = ({
                     onClick={openAddSubagents}
                 />
             ) : undefined,
+        docsHref: "https://docs.agenta.ai/reference/agents/subagents",
         emptyAction:
             !disabled && openAddSubagents
                 ? {label: t("entityUi.agentTemplate.addSubagent"), onClick: openAddSubagents}

@@ -151,6 +151,7 @@ import {
   runCredential,
   mcpPermissionsFromRequest,
   shouldSuppressPausedToolCallUpdate,
+  harnessToolCallBudgetMs,
 } from "./runtime-policy.ts";
 import {
   appendSessionTurn,
@@ -665,6 +666,7 @@ export async function runTurn(
     const run = (deps.createOtel ?? createSandboxAgentOtel)({
       harness: plan.harness,
       model: env.model,
+      modelSubstituted: env.modelSubstituted === true,
       customConnection: servedByCustomConnection(request.modelConnection),
       skills: plan.workspace.skillDirs.map((s) => s.name),
       skillsDropped: plan.workspace.skillsDropped,
@@ -1556,6 +1558,8 @@ export async function runTurn(
           signal,
           gatewayPolicy: request.gatewayPolicy,
           gatewayGate,
+          // The API ends a wait inside the harness's own tool-call limit.
+          toolCallBudgetMs: harnessToolCallBudgetMs(plan.acpAgent, plan.isPi),
         },
       );
       // Ordering invariant: the relay's stale-file sweep must complete before the
@@ -1921,7 +1925,13 @@ export async function runTurn(
         record.promptPromise = promptPromise;
       }
     }
-    await turn.toolRelay?.stop();
+    // A stopped turn aborts its in-flight relayed calls instead of draining them; a turn that
+    // parked an approval keeps them, because its harness resumes and still reads their answers.
+    await turn.toolRelay?.stop({
+      abortInFlight:
+        stopReason === "cancelled" &&
+        !(opts.approvalParkMode && env.parkedApprovals.size > 0),
+    });
     if (stopReason === "cancelled") {
       // `agent_settled` publishes Pi's partial native trace. Ask the adapter to finish that lifecycle
       // before draining; the outer environment teardown would otherwise cancel Pi only after the

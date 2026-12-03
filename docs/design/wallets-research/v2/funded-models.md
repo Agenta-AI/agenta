@@ -149,6 +149,10 @@ and restore it on the way back, for any OpenAI client.
 
 ## Prices
 
+Current rule (2026-12-01): every built-in model is billed at its current list price x 1.05.
+The rate card is the source of truth. The rest of this section records the first rows, as
+they were at launch.
+
 `api/ee/src/core/measurements/rate_card.py`, CURRENT list price x 1.75. Source:
 cloud.google.com/vertex-ai/generative-ai/pricing, read 2026-10-02, global endpoint, "through
 December 31, 2026". Both models have the same price.

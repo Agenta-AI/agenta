@@ -3,7 +3,7 @@ import {createElement} from "react"
 import {promptWorkflowsListQueryStateAtom} from "@agenta/entities/workflow"
 import {playgroundSessionPath} from "@agenta/sessions/link"
 import {addPendingSessionOpenAtom} from "@agenta/sessions/state"
-import {ChatsCircleIcon, CircleIcon, CircleNotchIcon, LightningIcon} from "@phosphor-icons/react"
+import {ChatsIcon, CircleIcon, CircleNotchIcon, LightningIcon} from "@phosphor-icons/react"
 import {atom, getDefaultStore} from "jotai"
 
 import {MAIN_SIDEBAR_SCOPE_ID, SESSIONS_SIDEBAR_KEY} from "../constants"
@@ -98,7 +98,7 @@ const ENTITIES: SidebarEntity[] = [
     }),
     defineSidebarEntity<SessionSidebarRef>(MAIN_SIDEBAR_SCOPE_ID, SESSIONS_SIDEBAR_KEY, {
         kind: "app",
-        icon: createElement(ChatsCircleIcon, {size: 14}),
+        icon: createElement(ChatsIcon, {size: 14}),
         listAtom: sidebarSessionsListAtomFamily(MAIN_SIDEBAR_SCOPE_ID),
         getLabel: (session) => session.name || "Untitled session",
         // The session's own deep link, so copy/open-in-new-tab lands here (#5974).

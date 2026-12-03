@@ -2,10 +2,6 @@ import {useT} from "@agenta/i18n"
 import settingsStatesCatalog from "@agenta/i18n/catalogs/settings.states"
 import {SkeletonBlock} from "@agenta/ui/ui"
 
-// States for the Access & Security tab, which is driven by the organization query. It used to
-// `return null` for all three of loading, error and no-flags, so a slow query and a failed one
-// were both a blank tab with nothing to read and nothing to press.
-
 const SkeletonSection = ({rows}: {rows: number}) => (
     <section className="flex flex-col gap-3" aria-hidden>
         <div className="flex flex-col gap-1.5">

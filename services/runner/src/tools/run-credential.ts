@@ -16,6 +16,11 @@ import {
 export interface ToolCallbackRuntime {
   endpoint: string;
   credential: () => string | undefined;
+  /**
+   * How long the harness waits for one tool call, sent to the API with every platform-op call
+   * so a wait there answers in time (`harnessToolCallBudgetMs`). Absent: the API's default.
+   */
+  toolCallBudgetMs?: number;
 }
 
 export const RUN_CREDENTIAL_EXPIRED_ERROR = {

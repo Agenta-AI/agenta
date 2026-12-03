@@ -1,18 +1,9 @@
 import {useState} from "react"
 
 import type {Workflow} from "@agenta/entities/workflow"
-import {useT} from "@agenta/i18n"
-import commonCatalog from "@agenta/i18n/catalogs/common"
 import {message} from "@agenta/ui/app-message"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
     Button,
     DropdownMenu,
     DropdownMenuContent,
@@ -21,10 +12,11 @@ import {
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
 import {copyToClipboard} from "@agenta/ui/utils"
-import {Copy, DotsThreeVertical, PencilSimple, Trash} from "@phosphor-icons/react"
+import {Copy, PencilSimple, Trash} from "@phosphor-icons/react"
 import dynamic from "next/dynamic"
 
 import {useProjectPermission} from "../context/useProjectPermission"
+import {ConfirmModalDialog} from "../settings/ConfirmModalDialog"
 import {useConfirmModal} from "../settings/useConfirmModal"
 
 import {useAppArchive} from "./useAppArchive"
@@ -49,7 +41,6 @@ export const AppActionsMenu = ({
 }) => {
     const canEdit = useProjectPermission(projectId, "edit_workflows") && !evaluator
     const [renameOpen, setRenameOpen] = useState(false)
-    const t = useT(commonCatalog)
     const confirmDialog = useConfirmModal()
     const {confirm} = confirmDialog
     const archive = useAppArchive({projectId, appId: app.id, base})
@@ -81,7 +72,7 @@ export const AppActionsMenu = ({
                         variant="ghost"
                         aria-label={evaluator ? "Evaluator actions" : "Prompt actions"}
                     >
-                        <DotsThreeVertical aria-hidden className="size-4" />
+                        <DotsIcon aria-hidden />
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-60">
@@ -115,53 +106,7 @@ export const AppActionsMenu = ({
                     onClose={() => setRenameOpen(false)}
                 />
             ) : null}
-            <AlertDialog
-                open={Boolean(confirmDialog.request)}
-                onOpenChange={(next) => {
-                    if (!next && !confirmDialog.pending) confirmDialog.close()
-                }}
-            >
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>{confirmDialog.request?.title ?? ""}</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {confirmDialog.request?.message ?? ""}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    {confirmDialog.error ? (
-                        <p className="m-0 text-body text-destructive">{confirmDialog.error}</p>
-                    ) : null}
-                    <AlertDialogFooter>
-                        <AlertDialogCancel asChild>
-                            <Button
-                                variant="outline"
-                                onClick={confirmDialog.close}
-                                disabled={confirmDialog.pending}
-                            >
-                                {confirmDialog.request?.cancelText ?? t("common.cancel")}
-                            </Button>
-                        </AlertDialogCancel>
-                        <AlertDialogAction asChild>
-                            <Button
-                                variant={
-                                    confirmDialog.request?.danger === false
-                                        ? "default"
-                                        : "destructive"
-                                }
-                                disabled={confirmDialog.pending}
-                                onClick={(event) => {
-                                    event.preventDefault()
-                                    void confirmDialog.runConfirm()
-                                }}
-                            >
-                                {confirmDialog.pending
-                                    ? t("common.working")
-                                    : (confirmDialog.request?.okText ?? t("common.confirm"))}
-                            </Button>
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmModalDialog dialog={confirmDialog} />
         </>
     )
 }

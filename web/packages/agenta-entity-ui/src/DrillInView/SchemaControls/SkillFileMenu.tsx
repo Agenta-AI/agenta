@@ -9,8 +9,9 @@ import {useMemo, useState, type KeyboardEvent} from "react"
 import {useT} from "@agenta/i18n"
 import skillFormCatalog from "@agenta/i18n/catalogs/entityUi.skillForm"
 import skillViewCatalog from "@agenta/i18n/catalogs/entityUi.skillView"
+import {InputAffix, SimpleTooltip} from "@agenta/ui/composed"
 import {cn} from "@agenta/ui/styles"
-import {Button, InputAffix, MENU_ITEM, SimpleTooltip} from "@agenta/ui/ui"
+import {Button, MENU_ITEM} from "@agenta/ui/ui"
 import {
     CaretDown,
     Check,
@@ -168,7 +169,7 @@ export function SkillFileMenu({
 
     return (
         <div className={cn("flex flex-col", !inSheet && "max-h-[min(560px,70vh)]")}>
-            <div className={cn("shrink-0 pb-1", inSheet ? "px-2" : "p-1.5")}>
+            <div className={cn("shrink-0", inSheet ? "px-2" : "p-1.5", "pb-1")}>
                 <InputAffix
                     autoFocus={!inSheet}
                     value={query}

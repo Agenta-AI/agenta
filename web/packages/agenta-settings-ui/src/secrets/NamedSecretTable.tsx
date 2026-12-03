@@ -18,6 +18,7 @@ import settingsSharedCatalog from "@agenta/i18n/catalogs/settings.shared"
 import {getSettingsSidebarIcon} from "@agenta/settings"
 import type {LlmProvider} from "@agenta/shared/types"
 import {LoadError} from "@agenta/ui/components/presentational"
+import {IconTile} from "@agenta/ui/composed"
 import {
     formatListDateTime,
     LIST_COLUMN_WIDTH,
@@ -26,8 +27,8 @@ import {
     type ListTableColumn,
     type ListTableGroup,
 } from "@agenta/ui/list-table"
-import {Button, IconTile} from "@agenta/ui/ui"
-import {PencilSimpleLine, Plus, Trash, Vault} from "@phosphor-icons/react"
+import {Button} from "@agenta/ui/ui"
+import {PencilSimple, Plus, Trash, Vault} from "@phosphor-icons/react"
 import {atom, useAtomValue} from "jotai"
 
 import {SettingsPageActions} from "../SettingsPageShell"
@@ -317,7 +318,7 @@ export const NamedSecretTable = ({
                                     {
                                         key: "edit",
                                         label: t("common.edit"),
-                                        icon: <PencilSimpleLine size={14} />,
+                                        icon: <PencilSimple size={14} />,
                                         hidden: !openSecret,
                                         onClick: () => openSecret?.(record),
                                     },
