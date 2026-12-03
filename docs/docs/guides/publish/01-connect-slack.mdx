@@ -1,4 +1,5 @@
 ---
+slug: /guides/connect-slack
 title: "Connect an agent to Slack"
 sidebar_label: "Connect Slack"
 description: "Add an Agenta agent to your Slack workspace so your team can mention it in a channel and work with it in threads."
@@ -12,34 +13,45 @@ Connect an agent to Slack, and your team can mention it in a channel or send it 
 
 <Stream controls src="391096c48f236d79358e21ba0b16a890" height="400px" />
 
-You set this up in two places: Agenta, where you name the assistant and get its app manifest, and Slack, where you create the app from that manifest.
+There are two ways to connect. The Agenta app takes one click. Your own Slack app gives the assistant its own name and avatar, and takes about 5 minutes.
 
 ## Before you start
 
 You need:
 
 - **An agent in Agenta** that you want your team to use in Slack. It can be shared with the project or private. Only the owner of a private agent can connect it. See [Share agents and chats](/guides/share-agents-and-chats).
-- **Permission to create and install apps** in your Slack workspace.
+- **Permission to install apps** in your Slack workspace. To connect your own app, you also need permission to create apps.
 
-:::info[Who can read Slack conversations]
-Slack conversations with the agent are chats in Agenta, including direct messages. For an agent that is shared with the project, everyone in the project can read these chats and send to them in Agenta. They have no owner. For a private agent, new chats belong to the agent's owner. Only the owner, and the people the owner shares a chat with, can see them. When you pick the agent, Agenta shows this notice with your project's name. For a project named Acme support: "For a shared agent, everyone in Acme support can read its Slack conversations in Agenta, including direct messages. For a private agent, new conversations are private to its owner." Chats that already exist keep who can see them, and the owner can share a private chat.
-
-Everyone in the Slack channel can talk to the agent, also when the agent is private. When someone sends a message to one of these chats in Agenta, the agent's answer also goes to the Slack thread.
-
-A private agent in Slack can read the drives it lists, also its owner's private drives. So anyone in the Slack channel can ask it about the files in those drives.
+:::info
+For a shared agent, everyone in the project can read its Slack conversations in Agenta, including direct messages. See [Who can read Slack conversations](#who-can-read-slack-conversations).
 :::
 
-## 1. Name the assistant in Agenta
+## Connect with the Agenta app
+
+The Agenta app needs no manifest and no secrets.
 
 1. Open the agent's chat and click **Publish**.
 2. Next to **Slack**, click **Add**.
-3. Choose to use your own Slack app.
+3. Choose **Agenta app**, then click **Add to Slack**.
+4. Finish the install in the Slack window that opens.
+
+Then [choose where the assistant answers](#choose-where-the-assistant-answers). If Agenta shows "This deployment has no hosted Slack app", connect your own app instead.
+
+## Connect your own Slack app
+
+Use your own app to give the assistant its own name and avatar.
+
+### 1. Name the assistant in Agenta
+
+1. Open the agent's chat and click **Publish**.
+2. Next to **Slack**, click **Add**.
+3. Choose **Your own app**, then **New app**. To reuse an app you already created in Slack, choose **Existing app** and go to [step 3](#3-paste-the-apps-credentials-into-agenta).
 4. Fill in how the assistant shows up in Slack:
    - **Name**: the display name, such as `Outreach drafter`.
    - **Handle**: what people type to mention it, such as `@outreachdrafter`. Use letters, numbers, periods, hyphens, and underscores.
    - **Description**: one short sentence on what it does.
 
-## 2. Create the Slack app from the manifest
+### 2. Create the Slack app from the manifest
 
 1. In the **Create app** step, click **Copy** to copy the manifest. Agenta fills it with the name, handle, and description you entered.
 2. Click **Open Slack app settings**.
@@ -47,7 +59,7 @@ A private agent in Slack can read the drives it lists, also its owner's private 
 4. Select your workspace, paste the manifest, and click **Next**.
 5. Review what the app can do, then click **Create and Install** to install it to your workspace.
 
-## 3. Paste the app's credentials into Agenta
+### 3. Paste the app's credentials into Agenta
 
 Copy three values from the app's settings in Slack:
 
@@ -59,14 +71,14 @@ Copy three values from the app's settings in Slack:
 
 Paste them into the **Connect** step in Agenta, then click **Connect app**. Agenta checks the values with Slack before it saves them. After saving, they stay masked.
 
-## 4. Choose where the assistant answers
+## Choose where the assistant answers
 
-After it connects, the Slack panel shows the app as **Live**. Under **Answers in**, choose where the assistant responds:
+After the app connects, the Slack panel shows the app as **Live**. Under **Answers in**, choose where the assistant responds:
 
 - **Direct messages**: anyone in the workspace can send it a direct message.
 - **Channels**: it replies in a thread when someone mentions it in a channel.
 
-To add the assistant to a channel, invite it there from Slack (for example, `/invite @outreachdrafter`). The channel then appears under **Channels it's in**. In the video, the assistant is added to an `#outreach` channel with channel replies turned on.
+To add the assistant to channels, click **Add channel** and pick one or more channels. The app joins public channels itself. For a private channel, run `/invite @outreachdrafter` in that channel first. The channels then appear under **Channels it's in**. In the video, the assistant is added to an `#outreach` channel with channel replies turned on.
 
 To answer in some channels only, open **Advanced** and set **Channels it answers in** to **Only these channels**, then check the channels. A channel you leave unchecked stays in the list, marked **Off**. A channel the assistant joins later stays off until you check it. Group DMs count as channels.
 
@@ -76,11 +88,11 @@ Under **Access**, **Who can message it** is **Everyone** by default. Choose **Sp
 
 When someone who is not on the list mentions the assistant or sends it a direct message, they get one short private note, at most once a day. The same happens when someone mentions it in a channel it does not answer in, or sends it a direct message while **Direct messages** is off. Only the owner of a private agent can change these settings.
 
-## 5. Mention the agent in Slack
+## Mention the agent in Slack
 
 In the channel, mention the agent and ask for what you need. For example:
 
-> @Outreachdrafter Find the five newest contacts added to HubSpot this week. Research their companies and draft a personalized welcome email for each, signed John. Show me the research and drafts for review before sending.
+> @outreachdrafter Find the five newest contacts added to HubSpot this week. Research their companies and draft a personalized welcome email for each, signed John. Show me the research and drafts for review before sending.
 
 The agent reacts with 👀 when it picks up your request. Open the thread to follow its response. When it has finished, the 👀 changes to ✅.
 
@@ -99,6 +111,14 @@ Open the agent's **Publish** panel and click **Slack** to come back to the conne
 
 Changes save automatically.
 
+## Who can read Slack conversations
+
+Slack conversations with the agent are chats in Agenta, including direct messages. For an agent that is shared with the project, everyone in the project can read these chats and send to them in Agenta. They have no owner. For a private agent, new chats belong to the agent's owner. Only the owner, and the people the owner shares a chat with, can see them. When you pick the agent, Agenta shows this notice with your project's name. For a project named Acme support: "For a shared agent, everyone in Acme support can read its Slack conversations in Agenta, including direct messages. For a private agent, new conversations are private to its owner." Chats that already exist keep who can see them, and the owner can share a private chat.
+
+Everyone in the Slack channel who may message the agent under **Who can message it** can talk to it, also when the agent is private. When someone sends a message to one of these chats in Agenta, the agent's answer also goes to the Slack thread.
+
+A private agent in Slack can read the drives it lists, also its owner's private drives. So anyone who may message it in the Slack channel can ask it about the files in those drives.
+
 ## If the agent becomes private
 
 When the owner makes a connected agent private, the agent keeps answering in Slack through the connections the owner made. A connection that another member made stops answering; the owner can connect the agent again. New Slack chats with it are private to the owner. Chats that already exist keep who can see them.
@@ -107,4 +127,4 @@ If a connection is off, open it in **Channels** and click **Turn on**.
 
 ## Other channels
 
-You can publish the same agent to Telegram and WhatsApp from the same **Publish** panel. See [Connect a WhatsApp number to an agent](/guides/connect-whatsapp).
+You can publish the same agent to Discord, Microsoft Teams, Telegram and WhatsApp from the same **Publish** panel. See [Connect Discord](/guides/connect-discord), [Connect Microsoft Teams](/guides/connect-microsoft-teams), [Connect Telegram](/guides/connect-telegram) and [Connect WhatsApp](/guides/connect-whatsapp).

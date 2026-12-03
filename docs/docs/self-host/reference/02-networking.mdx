@@ -1,6 +1,5 @@
 ---
 title: Networking Configuration
-slug: /self-host/infrastructure/networking
 description: "Understanding Agenta's network topology, container communication patterns, and networking environment variables"
 sidebar_position: 2
 ---
@@ -279,7 +278,7 @@ kubectl -n agenta exec deploy/agenta-api -- \
 
 An HTTP status such as `401` means the provider is reachable. `000`, or an error such as `Could not resolve host`, means it is not.
 
-A custom provider on a private address or on plain HTTP, such as Ollama at `http://10.0.0.7:11434/v1`, also needs the egress guard open. The Docker Compose templates set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`. The Helm chart leaves the guard on: set `gatewayEgress.insecureAllowed: true` in your values file. With the guard open, any user who can create a custom provider can make the API call an address inside your network. See [Agenta gateways](/self-host/configuration#agenta-gateways).
+A custom provider on a private address or on plain HTTP, such as Ollama at `http://10.0.0.7:11434/v1`, also needs the egress guard open. The Docker Compose templates set `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`. The Helm chart leaves the guard on: set `gatewayEgress.insecureAllowed: true` in your values file. With the guard open, any user who can create a custom provider can make the API call an address inside your network. See [Agenta gateways](/self-host/reference/configuration#agenta-gateways).
 
 ### 3. Nothing cuts a long model call
 
@@ -294,7 +293,7 @@ awk 'index($0, "location ~ ^/api/gateways/") {f=1} f && /proxy_read_timeout/ {pr
 
 The answer is `proxy_read_timeout 1820s;`.
 
-**Helm.** A Daytona run passes the ingress. A run on the local sandbox does not. See [Long model calls through an ingress](/self-host/guides/deploy-to-kubernetes#long-model-calls-through-an-ingress). Check the annotations of the Ingress:
+**Helm.** A Daytona run passes the ingress. A run on the local sandbox does not. See [Long model calls through an ingress](/self-host/deploy/deploy-to-kubernetes#long-model-calls-through-an-ingress). Check the annotations of the Ingress:
 
 ```bash
 kubectl -n agenta get ingress agenta -o jsonpath='{.metadata.annotations}'

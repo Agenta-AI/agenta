@@ -2,16 +2,15 @@
 title: "Run agents in a cloud sandbox (Daytona)"
 sidebar_label: "Cloud sandbox (Daytona)"
 description: "Enable the Daytona sandbox provider on the runner: credentials, the sandbox snapshot, store and API reachability, and a smoke test."
-slug: /self-host/agent-execution/daytona
 sidebar_position: 2
 ---
 
 Daytona runs each agent in an isolated cloud sandbox instead of the runner container. This page
 sets it up on an existing deployment. For what the sandbox isolates, see
-[Sandbox isolation and security](/self-host/agent-execution/sandbox-isolation-and-security).
+[Sandbox isolation and security](/self-host/concepts/sandbox-isolation-and-security).
 
 Every variable on this page is set on the `runner` service. Defaults and validation rules are in
-the [runner reference](/self-host/configuration#agent-runner). `AGENTA_API_URL` (step 5) is the
+the [runner reference](/self-host/reference/configuration#agent-runner). `AGENTA_API_URL` (step 5) is the
 exception: set it in the env file that every container loads.
 
 ## Before you start
@@ -55,7 +54,7 @@ sandboxes, so a key minted only for sandboxes fails every run that carries a mod
 Grant the key in `AGENTA_RUNNER_DAYTONA_API_KEY` permission to manage Secrets, or reissue it with
 that permission. The runner never falls back to sending keys as plaintext on its own. To send them
 as plain environment variables instead, set `AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS=off`. See
-[Hiding API keys from the sandbox](/self-host/configuration#hiding-api-keys-from-the-sandbox).
+[Hiding API keys from the sandbox](/self-host/reference/configuration#hiding-api-keys-from-the-sandbox).
 :::
 
 For Helm:
@@ -135,7 +134,7 @@ upgrade that raises the recipe version.
 
 To give agents extra tools (a browser, the `gh` CLI, a language runtime) or different sandbox
 resources, add them to the recipe. See
-[Customize the agent runtime](/self-host/agent-execution/customize-the-agent-runtime).
+[Customize the agent runtime](/self-host/agents/customize-the-agent-runtime).
 
 :::info
 `AGENTA_RUNNER_DAYTONA_SNAPSHOT` and `AGENTA_RUNNER_DAYTONA_IMAGE` are mutually exclusive. Set one
@@ -145,7 +144,7 @@ or the other. If you set neither, the runner starts sandboxes from `agenta-agent
 ## 4. Make the store reachable from the sandbox
 
 Agents keep files across turns in a working directory that lives in the
-[durable store](/self-host/configuration#store-durable-object-store). A Daytona sandbox mounts that
+[durable store](/self-host/reference/configuration#store-durable-object-store). A Daytona sandbox mounts that
 directory from inside the cloud, so it reaches the store over the public internet. If the store
 endpoint is not publicly reachable, the sandbox starts without the mount, working directories are
 ephemeral, and the runner logs a mount-degradation warning.
@@ -240,7 +239,7 @@ The answer is `200`. When the runner starts a sandbox, it calls the gateway addr
 the sandbox. If no answer comes within 10 seconds, the run stops before the agent starts.
 
 A proxy in front of the API must not cut a long model call. See
-[Network requirements for agent runs](/self-host/infrastructure/networking#network-requirements-for-agent-runs).
+[Network requirements for agent runs](/self-host/reference/networking#network-requirements-for-agent-runs).
 
 ## 6. Smoke test
 
@@ -254,12 +253,12 @@ runner daytona target=eu artifact=snapshot:agenta-agent-sandbox-v8
 
 The first run creates a sandbox in your Daytona account. Later turns reuse a warm sandbox until it
 stops or is deleted. See
-[warm sessions and scale](/self-host/configuration#warm-sessions-and-scale).
+[warm sessions and scale](/self-host/reference/configuration#warm-sessions-and-scale).
 
 :::info Mounted subscription logins are local-only
 A personal Pi, Claude, or ChatGPT login authenticates a harness through a directory mounted into
 the runner container. Agenta does not upload that login to a Daytona sandbox, so Daytona runs use a
-model API key instead. See [Use your own subscription](/self-host/use-your-own-subscription).
+model API key instead. See [Use your own subscription](/self-host/agents/use-your-own-subscription).
 
 A Claude token pasted in `Settings > AI providers` works on Daytona. See
 [Connect a Claude subscription](/guides/connect-a-claude-subscription).
@@ -303,7 +302,7 @@ every run that carries a model or MCP key.
 with that permission. The runner never falls back to sending keys as plaintext. If you would rather
 not grant the permission, set `AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS=off` on the runner and recreate
 it; keys then reach the sandbox as plain environment variables, where the agent can read them. See
-[Hiding API keys from the sandbox](/self-host/configuration#hiding-api-keys-from-the-sandbox).
+[Hiding API keys from the sandbox](/self-host/reference/configuration#hiding-api-keys-from-the-sandbox).
 
 ### A run fails with `The sandbox cannot reach the Agenta API at <origin>`
 
@@ -321,7 +320,7 @@ mount-degradation warning.
 
 ## Next
 
-- [Customize the agent runtime](/self-host/agent-execution/customize-the-agent-runtime) adds tools,
+- [Customize the agent runtime](/self-host/agents/customize-the-agent-runtime) adds tools,
   folders, or resources to the sandbox.
-- [Run agents locally](/self-host/agent-execution/run-agents-locally) runs agents in the runner
+- [Run agents locally](/self-host/agents/run-agents-locally) runs agents in the runner
   container instead.

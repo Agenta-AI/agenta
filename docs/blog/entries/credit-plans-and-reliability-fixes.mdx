@@ -41,7 +41,7 @@ When an organization has no credits left, a new task does not start and is not c
 
 ## For self-hosters
 
-Upgrade notes for version 0.122.5. The [configuration reference](/self-host/configuration) lists every variable named here.
+Upgrade notes for version 0.122.5. The [configuration reference](/self-host/reference/configuration) lists every variable named here.
 
 - **Span and trace queries return one page.** `POST /spans/query`, `POST /traces/query` and the legacy `POST /tracing/spans/query` now return 100 rows when the request sets no `windowing.limit`, and at most 1000 rows. When more rows match, the response has a `windowing` object. Send it back as `windowing` to read the next page. A client that expected every row in one response must follow this cursor. You can change the limits with `AGENTA_API_TRACING_QUERY_DEFAULT_LIMIT` and `AGENTA_API_TRACING_QUERY_MAX_LIMIT`. See the [query pattern guide](/reference/api-guide/query-pattern).
 - **Custom workflow URLs are checked.** The API now applies the gateway outbound rules to the URL of a custom workflow or evaluator, and service calls no longer follow redirects. A custom workflow on a private network or on plain HTTP needs `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`, or its host in `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST`. The Docker Compose env templates already set the flag. The Helm chart and the Railway templates leave it unset. A custom workflow that answers with a redirect now fails, so point its URL at the final address.
