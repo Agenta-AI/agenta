@@ -4,6 +4,7 @@
     "agentsIn": "{{project}} のエージェント",
     "allAgents": "すべてのエージェント",
     "analytics": "分析",
+    "automations": "自動化",
     "channels": "チャネル",
     "configuration": "設定",
     "creatingAgent": "エージェントを作成中…",

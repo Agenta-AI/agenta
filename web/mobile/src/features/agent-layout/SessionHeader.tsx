@@ -79,7 +79,7 @@ export const SessionHeader = ({
     const heldCommit = useAtomValue(heldCommitAtomFamily(sessionId))
     const session = useSessionHeader(projectId, sessionId)
     // The agent's session order: archiving the open session moves to the next one.
-    const sessionOrder = useAgentSessionOrder(agentId)
+    const sessionOrder = useAgentSessionOrder(agentId, sessionId)
     const showAgentActions = Boolean(agentId) && !agentHidden
     // No header button for the shortcuts sheet; `?` still opens it.
     const [shortcutsOpen, setShortcutsOpen] = useState(false)

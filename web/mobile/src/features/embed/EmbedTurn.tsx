@@ -112,7 +112,7 @@ const EmbedTurnInner = ({
                 }}
                 header={fileList}
                 content={
-                    <div className="flex min-w-0 max-w-full flex-col gap-3">
+                    <div className="flex min-w-0 max-w-full flex-col gap-2">
                         <ActivityTimeline
                             messageId={turn.message.id}
                             sessionId={sessionId}

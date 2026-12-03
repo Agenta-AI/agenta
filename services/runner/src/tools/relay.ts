@@ -71,6 +71,7 @@ import {
 } from "./gateway-policy.ts";
 import type { ClientToolRelay } from "./client-tool-relay.ts";
 import {
+  RELAY_CANCEL_SUFFIX,
   RELAY_POLL_MS,
   RELAY_REQ_SUFFIX,
   RELAY_RES_SUFFIX,
@@ -101,6 +102,7 @@ export type {
 // shared with the in-sandbox writer); importers that still reach it through this module
 // keep working while they migrate.
 export {
+  RELAY_CANCEL_SUFFIX,
   RELAY_POLL_MS,
   RELAY_REQ_SUFFIX,
   RELAY_RES_SUFFIX,
@@ -725,7 +727,12 @@ async function executeAllowedRelayedTool(
     spec.callRef ?? "",
     req.toolCallId,
     args,
-    { timeoutMs: spec.timeoutMs, runKind: runContext?.run?.kind, signal },
+    {
+      timeoutMs: spec.timeoutMs,
+      runKind: runContext?.run?.kind,
+      signal,
+      toolCallBudgetMs: callback.toolCallBudgetMs,
+    },
   );
 }
 
@@ -736,6 +743,7 @@ function isRelayFileName(name: string): boolean {
   return (
     name.endsWith(RELAY_REQ_SUFFIX) ||
     name.endsWith(RELAY_RES_SUFFIX) ||
+    name.endsWith(RELAY_CANCEL_SUFFIX) ||
     name.includes(`${RELAY_REQ_SUFFIX}.tmp.`) ||
     name.includes(`${RELAY_RES_SUFFIX}.tmp.`)
   );
@@ -816,6 +824,10 @@ export async function sweepStaleRelayFiles(
   }
 }
 
+/** Abort reasons of one relayed call: its writer withdrew it, or its turn ended. */
+const RELAY_WITHDRAWN = "relay_withdrawn";
+const RELAY_TURN_ENDED = "relay_turn_ended";
+
 /** The loop's wait outcome AT DISCOVERY time, for the stage=relay_pickup line. */
 type RelayWakeTag = "activity" | "timeout" | "closed" | "poll";
 
@@ -852,9 +864,20 @@ export function startToolRelay(
     gatewayPolicy?: GatewayPolicy;
     /** The pause-capable gateway gate. Absent means a gateway call fails closed. */
     gatewayGate?: GatewayToolGate;
+    /** The harness's limit for one tool call, sent to the API (`harnessToolCallBudgetMs`). */
+    toolCallBudgetMs?: number;
   },
-): { ready: Promise<void>; stop: () => Promise<void> } {
+): {
+  ready: Promise<void>;
+  stop: (opts?: { abortInFlight?: boolean }) => Promise<void>;
+} {
   let active = true;
+  if (callback && opts?.toolCallBudgetMs) {
+    callback = { ...callback, toolCallBudgetMs: opts.toolCallBudgetMs };
+  }
+  // One abort per executing request, keyed by relay id. A writer that stops waiting leaves a
+  // cancel marker, and the loop aborts the call, so the API sees its request close.
+  const cancels = new Map<string, AbortController>();
   const log = opts?.log ?? (() => {});
   // Single switch between the two pause outcomes; defaults OFF so an un-flagged caller keeps Pi's
   // write-no-answer behavior.
@@ -900,6 +923,11 @@ export function startToolRelay(
   // waits on it. Parses, executes against the private spec, and publishes the
   // response (or the error) the in-sandbox writer is waiting on.
   const execute = async (id: string, raw: string): Promise<void> => {
+    const cancel = new AbortController();
+    cancels.set(id, cancel);
+    const signal = opts?.signal
+      ? AbortSignal.any([opts.signal, cancel.signal])
+      : cancel.signal;
     let res: RelayResponse;
     try {
       const req = JSON.parse(raw) as RelayRequest;
@@ -915,7 +943,7 @@ export function startToolRelay(
         opts?.authorizer,
         gatewaySeam,
         opts?.log,
-        opts?.signal,
+        signal,
       );
       if (text instanceof RelayRefusal) {
         // `ok: false` is what makes every transport call this an error. The in-sandbox client
@@ -936,8 +964,24 @@ export function startToolRelay(
         ok: false,
         error: err instanceof Error ? err.message : String(err),
       };
+    } finally {
+      cancels.delete(id);
+    }
+    // The writer withdrew the request and reads no answer: write none.
+    if (cancel.signal.aborted && cancel.signal.reason === RELAY_WITHDRAWN) {
+      log(`[relay] stage=relay_cancelled id=${id}`);
+      return;
     }
     await writeResponse(id, res);
+  };
+
+  // A cancel marker aborts the call it names, if it still runs, then goes away. One whose call
+  // already ended, or never started (the writer removed its unclaimed request), is only removed.
+  const withdraw = async (cancelName: string): Promise<void> => {
+    const id = cancelName.slice(0, -RELAY_CANCEL_SUFFIX.length);
+    cancels.get(id)?.abort(RELAY_WITHDRAWN);
+    const removed = await removeRelayFile(host, `${relayDir}/${cancelName}`);
+    if (!removed) removeFailed.add(cancelName);
   };
 
   // Pickup phase: read the request file, then clear it from the dir. The loop AWAITS
@@ -1078,8 +1122,13 @@ export function startToolRelay(
         // This iteration's pickup phases (and remove retries): all awaited below,
         // BEFORE the next wait, so no watch window arms over a lingering file.
         const pickups: Promise<void>[] = [];
+        let cancelNames: string[] = [];
         try {
           const names = await host.list(relayDir);
+          cancelNames = names.filter(
+            (name) =>
+              name.endsWith(RELAY_CANCEL_SUFFIX) && !removeFailed.has(name),
+          );
           // Retry earlier failed delete-on-pickup removals until gone from the listing.
           for (const name of [...removeFailed]) {
             if (!names.includes(name)) {
@@ -1102,6 +1151,10 @@ export function startToolRelay(
           // Transient (dir not created yet, or a poll raced sandbox teardown): retry.
         }
         if (pickups.length > 0) await Promise.allSettled(pickups);
+        // Cancels after pickups: a request and its cancel in one listing start, then abort.
+        if (cancelNames.length > 0) {
+          await Promise.allSettled(cancelNames.map((name) => withdraw(name)));
+        }
         // A safety-poll ("timeout") wake that FOUND work while the suspended watch
         // claimed healthy is a watch miss (plan decision 4): it feeds demotion.
         if (
@@ -1158,8 +1211,15 @@ export function startToolRelay(
 
   return {
     ready,
-    stop: async () => {
+    stop: async (stopOpts?: { abortInFlight?: boolean }) => {
       active = false;
+      // A turn the person stopped reads no more tool results, so a call still running for it
+      // (a `wait_for_sessions` can wait 10 minutes) is aborted rather than drained: the API sees
+      // its request close and a wait there consumes nothing. Each aborted call still answers its
+      // writer, with an error, so nothing waits out its own limit.
+      if (stopOpts?.abortInFlight) {
+        for (const cancel of cancels.values()) cancel.abort(RELAY_TURN_ENDED);
+      }
       // Close before awaiting the loop so a held 30 s safety-poll wait resolves
       // ("closed") immediately instead of pinning stop() on its timer.
       source?.close();

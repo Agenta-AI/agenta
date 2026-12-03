@@ -1,6 +1,7 @@
 import type {ComponentType, ReactNode} from "react"
 
 import {IntegrationTile} from "@agenta/entity-ui/clientTools"
+import {IconTile} from "@agenta/ui/composed"
 import {CollapseCaret} from "@agenta/ui/ui"
 import {
     Brain,
@@ -139,7 +140,7 @@ export const ActivityNode = ({
             className={`relative z-10 flex size-6 shrink-0 items-center justify-center rounded-round border border-border-muted bg-background ${tone}`}
         >
             {showLogo ? (
-                <IntegrationTile label={appLabel ?? ""} logo={logo} size={16} />
+                <IntegrationTile label={appLabel ?? ""} logo={logo} size={12} />
             ) : (
                 <Glyph
                     size={14}
@@ -184,12 +185,12 @@ export const StepCaret = ({open}: {open: boolean}) => <CollapseCaret open={open}
 /** What the run is parked on: an approval, or one of the asks a client tool makes. */
 export type WaitingKind = "approval" | ActivityIcon
 
-/** The node slot beside the collapsed line while parked on the reader, wearing what it waits for. */
+/** The node slot beside the collapsed line while parked on the reader: a Mark of what it waits for. */
 export const WaitingGlyph = ({kind = "approval"}: {kind?: WaitingKind}) => {
     const Glyph = kind === "approval" ? ShieldCheck : KIND_GLYPHS[kind]
     return (
-        <span aria-hidden className="flex size-6 shrink-0 items-center justify-center">
-            <Glyph size={14} />
-        </span>
+        <IconTile aria-hidden size={20}>
+            <Glyph />
+        </IconTile>
     )
 }

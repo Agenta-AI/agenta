@@ -67,6 +67,7 @@ export const skillsSection = ({
                 onClick={handleAddSkill}
             />
         ) : undefined,
+        docsHref: "https://docs.agenta.ai/guides/manage-skills",
         emptyAction: !disabled
             ? {label: t("entityUi.agentTemplate.addSkill"), onClick: handleAddSkill}
             : undefined,

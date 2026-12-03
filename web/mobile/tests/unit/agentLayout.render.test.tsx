@@ -326,7 +326,7 @@ describe("the session screen on the agent layout", () => {
         files.open = false
     })
 
-    it("opens Files at the width Configuration and Builder use, and Expand fills the page", async () => {
+    it("opens Files at the width Configuration and Builder use, and Expand fills the page and back", async () => {
         files.open = true
         localStorage.setItem(
             panelStateKey("anonymous", "proj-1"),
@@ -346,7 +346,7 @@ describe("the session screen on the agent layout", () => {
         files.open = false
     })
 
-    it("opens another session at the stored width after a full-page expand", async () => {
+    it("opens another session at the stored width after a full page", async () => {
         files.open = true
         localStorage.setItem(
             panelStateKey("anonymous", "proj-1"),

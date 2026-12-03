@@ -23,6 +23,13 @@ export const TOOL_CALL_TIMEOUT_MS = Number(
   process.env.AGENTA_AGENT_TOOLS_TIMEOUT ?? 30000,
 );
 
+/**
+ * The harness's limit for one tool call, in milliseconds. The API's session waits end inside it
+ * (`api/oss/src/core/tools/session_writes.py`), because a harness that gave up never reads a
+ * later answer.
+ */
+export const TOOL_CALL_BUDGET_HEADER = "x-agenta-tool-call-budget-ms";
+
 /** Permissive default when a resolved tool has no input schema. */
 export const EMPTY_OBJECT_SCHEMA = {
   type: "object",
@@ -191,6 +198,8 @@ export interface CallAgentaToolOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
   runKind?: string;
+  /** The harness's own limit for this tool call, sent as `TOOL_CALL_BUDGET_HEADER`. */
+  toolCallBudgetMs?: number;
   /**
    * Private routing sent beside `data` for the two gateway call references (contracts section
    * 6): the provider, the integration, the selected connection, and the tool key. The runner
@@ -260,6 +269,11 @@ export async function callAgentaTool(
   };
   if (authorization) headers["authorization"] = authorization;
   if (options.runKind) headers["x-agenta-run-kind"] = options.runKind;
+  if (options.toolCallBudgetMs && options.toolCallBudgetMs > 0) {
+    headers[TOOL_CALL_BUDGET_HEADER] = String(
+      Math.floor(options.toolCallBudgetMs),
+    );
+  }
 
   const budgetMs = callbackFetchTimeoutMs(options.timeoutMs);
   const timeoutSignal = AbortSignal.timeout(budgetMs);
