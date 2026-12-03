@@ -76,7 +76,10 @@ export interface SessionTreeOptions<T> {
     groupOf?: (item: T) => string
     /** Rows a person put in place by hand: their tree sits at their own place, not its newest. */
     placed?: ReadonlySet<string>
-    /** Rows whose children are hidden. */
+    /**
+     * Rows whose children are hidden. A collapsed row above `focusId` still shows the branch
+     * down to it, so the open session never drops out of the list.
+     */
     collapsed?: ReadonlySet<string>
     /** The open (or hovered) session: its line up to its root is drawn as lineage. */
     focusId?: string | null
@@ -176,6 +179,16 @@ export const arrangeSessionTree = <T>(
         return node ? (title?.(node.item) ?? node.id) : null
     }
 
+    // The open session and the rows above it: a collapsed row on this path shows only this
+    // branch, so the open session stays in the list.
+    const focusPath = new Set<string>()
+    for (let node = focusId ? byId.get(focusId) : undefined; node; ) {
+        focusPath.add(node.id)
+        node = node.parentId ? byId.get(node.parentId) : undefined
+    }
+    const shownKids = (node: Node<T>) =>
+        collapsed?.has(node.id) ? node.kids.filter((kid) => focusPath.has(kid.id)) : node.kids
+
     // `apart`: deeper than `maxDepth`, so drawn at that depth with no bend, its parent named.
     interface Flat {
         node: Node<T>
@@ -193,11 +206,11 @@ export const arrangeSessionTree = <T>(
         apart: boolean,
     ) => {
         flat.push({node, depth, lasts, detached, apart})
-        if (collapsed?.has(node.id)) return
-        node.kids.forEach((kid, index) =>
+        const kids = shownKids(node)
+        kids.forEach((kid, index) =>
             depth >= maxDepth
                 ? walk(kid, depth, lasts, false, true)
-                : walk(kid, depth + 1, [...lasts, index === node.kids.length - 1], false, false),
+                : walk(kid, depth + 1, [...lasts, index === kids.length - 1], false, false),
         )
     }
     for (const root of roots) {
@@ -222,7 +235,7 @@ export const arrangeSessionTree = <T>(
         descendantCount: countOf(node),
         collapsed: Boolean(collapsed?.has(node.id)) && node.kids.length > 0,
         columns: lasts.map((last, column) => columnFor(!apart && column === depth - 1, last)),
-        drop: node.kids.length > 0 && !collapsed?.has(node.id) && depth < maxDepth ? piece() : null,
+        drop: shownKids(node).length > 0 && depth < maxDepth ? piece() : null,
     }))
 
     const indexOf = new Map(rows.map((row, index) => [row.id, index]))

@@ -97,6 +97,29 @@ describe("arrangeSessionTree", () => {
         expect(rows[0].drop).toBeNull()
     })
 
+    it("keeps the open session in view under a collapsed row, without its siblings", () => {
+        const items: Item[] = [
+            {id: "p"},
+            {id: "a", parent: "p"},
+            {id: "a1", parent: "a"},
+            {id: "b", parent: "p"},
+        ]
+        const rows = arrangeSessionTree<Item>(items, {
+            ...opts,
+            collapsed: new Set(["p"]),
+            focusId: "a1",
+        })
+        expect(ids(rows)).toEqual(["p", "a", "a1"])
+        // The row stays collapsed: its toggle still says so and counts every child.
+        expect(rows[0]).toMatchObject({collapsed: true, descendantCount: 3})
+        expect(rows[0].drop).not.toBeNull()
+        expect(guides(rowOf(rows, "a"))).toEqual(["elbow"])
+        // Focus on a row that is not under the collapsed one changes nothing.
+        expect(
+            ids(arrangeSessionTree<Item>(items, {...opts, collapsed: new Set(["p"]), focusId: "q"})),
+        ).toEqual(["p"])
+    })
+
     it("never crosses headings: a parent under another heading leaves a detached root", () => {
         const rows = arrangeSessionTree<Item>(
             [
