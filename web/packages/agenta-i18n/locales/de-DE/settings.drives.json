@@ -11,5 +11,7 @@
     "driveActions": "Volume-Aktionen",
     "emptyTitle": "Noch keine Volumes",
     "emptyBody": "Erstelle ein Volume für Dateien, die mehrere Agenten verwenden.",
-    "loadFailed": "Volumes konnten nicht geladen werden"
+    "loadFailed": "Volumes konnten nicht geladen werden",
+    "sharedDrives": "Geteilte Volumes",
+    "agentDrives": "Agenten-Volumes"
 }

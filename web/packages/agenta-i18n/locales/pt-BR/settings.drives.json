@@ -11,5 +11,7 @@
     "driveActions": "Ações do volume",
     "emptyTitle": "Nenhum volume ainda",
     "emptyBody": "Crie um volume para guardar arquivos que vários agentes usam.",
-    "loadFailed": "Não foi possível carregar os volumes"
+    "loadFailed": "Não foi possível carregar os volumes",
+    "sharedDrives": "Volumes compartilhados",
+    "agentDrives": "Volumes de agentes"
 }

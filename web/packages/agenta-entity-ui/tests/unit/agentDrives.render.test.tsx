@@ -144,14 +144,15 @@ const mount = async (element: ReturnType<typeof createElement>) => {
         ),
     )
 }
-const openAttach = async (params: {slug?: string}) => {
+/** `title` is the view's crumb: the drive's name when a listed drive opens it. */
+const openAttach = async (params: {slug?: string}, title = "Attach a volume") => {
     await mount(
         <ViewStackHost chrome={Chrome} rootTitle="Agent">
             <Opener view={driveAttachView} params={params} target={AGENT} />
         </ViewStackHost>,
     )
     await click(byText("open"))
-    await findByText("here:Attach a volume")
+    await findByText(`here:${title}`)
 }
 const button = (label: string) =>
     [...document.querySelectorAll("button")].find((b) => b.textContent === label)
@@ -219,6 +220,7 @@ describe("Drives section rows", () => {
                     access: "read-write",
                     home: true,
                     mount: home,
+                    name: "Docs Q&A",
                     missing: false,
                 },
             ]),
@@ -239,6 +241,7 @@ describe("Drives section rows", () => {
                     access: "read",
                     home: false,
                     mount: priceLists,
+                    name: "Price lists",
                     missing: false,
                 },
             ]),
@@ -255,7 +258,16 @@ describe("Drives section rows", () => {
 
     it("shows a drive that is not available by its slug, with a remove", async () => {
         const {removeDrive} = await renderBody(
-            rows([{slug: "old-notes", access: "read", home: false, mount: null, missing: true}]),
+            rows([
+                {
+                    slug: "old-notes",
+                    access: "read",
+                    home: false,
+                    mount: null,
+                    name: "old-notes",
+                    missing: true,
+                },
+            ]),
         )
         expect(host.textContent).toContain("old-notes")
         expect(host.textContent).toContain("Not available")
@@ -270,6 +282,7 @@ describe("Drives section rows", () => {
             access: "read" as const,
             home: false,
             mount: null,
+            name: `d${i}`,
             missing: false,
         }))
         const section = drivesSection({
@@ -290,18 +303,18 @@ describe("Drives section rows", () => {
 })
 
 describe("Attach a volume", () => {
-    it("lists the shared drives the agent does not list yet, and Create new drive", async () => {
+    it("offers Create new volume first, then the drives the agent does not list yet", async () => {
         await openAttach({})
-        expect(await options()).toEqual(["research-notesShared", "Create new volume"])
+        expect(await options()).toEqual(["Create new volume", "Research notes"])
     })
 
     it("also lists private drives for a private agent", async () => {
         fx.visibility = "private"
         await openAttach({})
         expect(await options()).toEqual([
-            "research-notesShared",
-            "launch-notesPrivate",
             "Create new volume",
+            "Research notes",
+            "Launch notesPrivate",
         ])
     })
 
@@ -310,7 +323,7 @@ describe("Attach a volume", () => {
         await keyDown(driveSelect(), "ArrowDown")
         await click(
             [...document.querySelectorAll('[role="option"]')].find((node) =>
-                node.textContent?.startsWith("research-notes"),
+                node.textContent?.startsWith("Research notes"),
             ),
         )
         await click(byText("Read and write"))
@@ -326,7 +339,7 @@ describe("Attach a volume", () => {
     })
 
     it("changes the access of a listed drive, and removes it", async () => {
-        await openAttach({slug: "price-lists"})
+        await openAttach({slug: "price-lists"}, "Price lists")
         expect((driveSelect() as HTMLButtonElement).disabled).toBe(true)
         await click(byText("Read and write"))
         await click(button("Save"))
@@ -337,7 +350,7 @@ describe("Attach a volume", () => {
             ]),
         )
 
-        await openAttach({slug: "price-lists"})
+        await openAttach({slug: "price-lists"}, "Price lists")
         await click(await findByText("Remove from agent"))
         await click(button("Remove"))
         await waitFor(() =>
@@ -351,7 +364,7 @@ describe("Attach a volume", () => {
             await keyDown(driveSelect(), "ArrowDown")
             await click(
                 [...document.querySelectorAll('[role="option"]')].find((node) =>
-                    node.textContent?.startsWith("research-notes"),
+                    node.textContent?.startsWith("Research notes"),
                 ),
             )
         }

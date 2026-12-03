@@ -19,20 +19,22 @@ import settingsDrivesCatalog from "@agenta/i18n/catalogs/settings.drives"
 import {ChoiceSwitch} from "@agenta/ui/composed"
 import {
     Badge,
-    Button,
     Field,
     Select,
     SelectContent,
+    SelectGroup,
     SelectItem,
+    SelectLabel,
     SelectSeparator,
     SelectTrigger,
     SelectValue,
 } from "@agenta/ui/ui"
 import {useViewForm, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
-import {LockSimple, Plus, UsersThree} from "@phosphor-icons/react"
+import {LockSimple, Plus} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {DriveFormDialog} from "../../../../drive/DriveFormDialog"
+import {useDriveNames} from "../../../../drive/useDriveNames"
 import {useAgentDriveRows} from "../sections/DrivesSection"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 
@@ -45,18 +47,13 @@ const DRIVE_FIELD_ID = "agent-drive-attach-drive"
 /** The select's "Create new drive" entry; never a slug (slugs have no underscore). */
 const NEW_DRIVE = "__new_drive__"
 
-/** Private (a lock) or Shared (people), as the Drives list shows it. */
-const VisibilityChip = ({mount}: {mount: Mount}) => {
+/** A lock for a private drive; a shared drive, the usual case, shows nothing. */
+const PrivateChip = ({mount}: {mount: Mount}) => {
     const t = useT(settingsDrivesCatalog)
-    const visibility = driveVisibility(mount)
-    if (!visibility) return null
-    return visibility === "private" ? (
+    if (driveVisibility(mount) !== "private") return null
+    return (
         <Badge icon={<LockSimple />} className="shrink-0">
             {t("settings.drives.private")}
-        </Badge>
-    ) : (
-        <Badge icon={<UsersThree />} className="shrink-0">
-            {t("settings.drives.shared")}
         </Badge>
     )
 }
@@ -67,7 +64,7 @@ const VisibilityChip = ({mount}: {mount: Mount}) => {
  * it sees shared drives only.
  */
 const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewParams>) => {
-    const t = useT(agentDrivesCatalog)
+    const t = useT(agentDrivesCatalog, settingsDrivesCatalog)
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     const {permissions} = useDrillInUI()
     const drives = useAgentDriveRows(writer.agent, writer.revisionId)
@@ -86,10 +83,11 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
     const [confirming, setConfirming] = useState(false)
     const slug = params.slug ?? picked
     const access = pickedAccess ?? editing?.access ?? "read"
-    useViewTitle(t("entityUi.agentDrives.attachTitle"))
+    const mounts = projectMounts.data ?? []
+    const names = useDriveNames(mounts)
+    useViewTitle(editing ? editing.name : t("entityUi.agentDrives.attachTitle"))
 
     const listed = new Set(drives.rows.map((row) => row.slug))
-    const mounts = projectMounts.data ?? []
     const options = params.slug
         ? mounts.filter((mount) => mount.slug === params.slug)
         : mounts.filter(
@@ -98,6 +96,19 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
                   !listed.has(mount.slug) &&
                   (agentPrivate || driveVisibility(mount) !== "private"),
           )
+    // Shared drives first: they are what an agent attaches; other agents' own drives come after.
+    const optionGroups = [
+        {
+            key: "shared",
+            label: t("settings.drives.sharedDrives"),
+            mounts: options.filter((mount) => !mount.agent_id),
+        },
+        {
+            key: "agent",
+            label: t("settings.drives.agentDrives"),
+            mounts: options.filter((mount) => Boolean(mount.agent_id)),
+        },
+    ].filter((group) => group.mounts.length > 0)
     const full = drives.rows.length >= MAX_AGENT_DRIVES
     // Without a known legacy home, the first attach would write a list that drops it.
     const homeKnown = drives.legacyHomeSlug !== undefined
@@ -133,23 +144,7 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
 
     return (
         <div className="flex flex-col gap-3 px-4 py-3">
-            <Field
-                label={t("entityUi.agentDrives.drive")}
-                htmlFor={DRIVE_FIELD_ID}
-                labelEnd={
-                    canCreate ? (
-                        <Button
-                            variant="link"
-                            size="xs"
-                            className="px-0"
-                            onClick={() => setCreating(true)}
-                        >
-                            <Plus data-icon="inline-start" />
-                            {t("entityUi.agentDrives.newDrive")}
-                        </Button>
-                    ) : undefined
-                }
-            >
+            <Field label={t("entityUi.agentDrives.drive")} htmlFor={DRIVE_FIELD_ID}>
                 <Select
                     value={slug}
                     onValueChange={(value) => {
@@ -166,21 +161,9 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
                         <SelectValue placeholder={t("entityUi.agentDrives.selectDrive")} />
                     </SelectTrigger>
                     <SelectContent>
-                        {options.map((mount) => (
-                            <SelectItem
-                                key={mount.id}
-                                value={mount.slug ?? ""}
-                                className="[&>span:first-child]:flex [&>span:first-child]:items-center [&>span:first-child]:gap-2"
-                            >
-                                <span className="min-w-0 truncate font-mono">{mount.slug}</span>
-                                <span className="ml-auto flex">
-                                    <VisibilityChip mount={mount} />
-                                </span>
-                            </SelectItem>
-                        ))}
+                        {/* First, so a long list of agent drives does not bury it. */}
                         {canCreate ? (
                             <>
-                                {options.length > 0 ? <SelectSeparator /> : null}
                                 <SelectItem
                                     value={NEW_DRIVE}
                                     className="[&>span:first-child]:flex [&>span:first-child]:items-center [&>span:first-child]:gap-2"
@@ -192,8 +175,28 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
                                     />
                                     <span>{t("entityUi.agentDrives.createNewDrive")}</span>
                                 </SelectItem>
+                                {options.length > 0 ? <SelectSeparator /> : null}
                             </>
                         ) : null}
+                        {optionGroups.map((group, index) => (
+                            <SelectGroup key={group.key}>
+                                {index > 0 ? <SelectSeparator /> : null}
+                                {/* Editing shows the one listed drive: a heading says nothing. */}
+                                {params.slug ? null : <SelectLabel>{group.label}</SelectLabel>}
+                                {group.mounts.map((mount) => (
+                                    <SelectItem
+                                        key={mount.id}
+                                        value={mount.slug ?? ""}
+                                        className="[&>span:first-child]:flex [&>span:first-child]:items-center [&>span:first-child]:gap-2"
+                                    >
+                                        <span className="min-w-0 truncate">{names[mount.id]}</span>
+                                        <span className="ml-auto flex">
+                                            <PrivateChip mount={mount} />
+                                        </span>
+                                    </SelectItem>
+                                ))}
+                            </SelectGroup>
+                        ))}
                     </SelectContent>
                 </Select>
             </Field>
@@ -224,7 +227,7 @@ const DriveAttachViewBody = ({params, target, nav}: ViewProps<DriveAttachViewPar
             ) : null}
             <RemoveFromAgentDialog
                 open={confirming}
-                name={editing?.mount?.name || editing?.slug || ""}
+                name={editing?.name ?? ""}
                 body={t("entityUi.agentDrives.removeBody")}
                 onConfirm={() => {
                     setConfirming(false)

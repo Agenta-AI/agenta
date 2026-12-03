@@ -27,6 +27,12 @@ vi.mock("@agenta/entities/workflow", () => ({
     workflowMolecule: {selectors: {artifactName: (id: string) => `name:${id}`}},
 }))
 
+vi.mock("@agenta/entity-ui/drive", () => ({
+    // An agent's own drive goes by its agent's name.
+    useDriveNames: (mounts: {id: string; name: string; agent_id?: string}[]) =>
+        Object.fromEntries(mounts.map((m) => [m.id, m.agent_id ?? m.name])),
+}))
+
 vi.mock("@agenta/entity-ui/agent", () => ({
     AgentChip: ({workflowId}: {workflowId: string}) => (
         <span data-testid="agent">{workflowId}</span>
@@ -72,7 +78,7 @@ const DOCS_QA = {
     id: "m2",
     slug: "docs-qa-files",
     name: "Docs Q&A",
-    agent_id: "a3",
+    agent_id: "docs-agent",
     created_by_id: "other",
     access: {visibility: "private", owner_user_id: "me"},
     used_by: [],
@@ -116,11 +122,21 @@ describe("DriveTable", () => {
         expect(screen.queryByText("price-lists")).toBeNull()
     })
 
+    it("lists shared drives before agents' own drives, an agent's drive by the agent's name", () => {
+        show()
+        const text = document.body.textContent ?? ""
+        expect(text.indexOf("Shared volumes")).toBeLessThan(text.indexOf("Price lists"))
+        expect(text.indexOf("Price lists")).toBeLessThan(text.indexOf("Agent volumes"))
+        expect(text.indexOf("Agent volumes")).toBeLessThan(text.indexOf("docs-agent"))
+        expect(screen.queryByText("Docs Q&A")).toBeNull()
+    })
+
     it("narrows to private drives", () => {
         show()
         fireEvent.click(screen.getByRole("radio", {name: /Private/}))
         expect(screen.queryByText("Price lists")).toBeNull()
-        expect(screen.getByText("Docs Q&A")).toBeTruthy()
+        expect(screen.queryByText("Shared volumes")).toBeNull()
+        expect(screen.getByText("docs-agent")).toBeTruthy()
     })
 
     it("offers Open, Edit and Archive on a drive", () => {
@@ -129,10 +145,19 @@ describe("DriveTable", () => {
         expect(menuItems()).toEqual(["Open", "Edit", "Archive"])
     })
 
-    it("hides Archive on an agent's own drive", () => {
+    it("hides Edit and Archive on an agent's own drive", () => {
         show()
-        openRowMenu("Docs Q&A")
-        expect(menuItems()).toEqual(["Open", "Edit"])
+        openRowMenu("docs-agent")
+        expect(menuItems()).toEqual(["Open"])
+    })
+
+    it("finds an agent's drive by the agent's name", () => {
+        show()
+        fireEvent.change(screen.getByPlaceholderText("Search volumes"), {
+            target: {value: "docs-ag"},
+        })
+        expect(screen.queryByText("Price lists")).toBeNull()
+        expect(screen.getByText("docs-agent")).toBeTruthy()
     })
 
     it("shows a viewer Open only, and no Create drive", () => {
