@@ -1,4 +1,5 @@
 import {message} from "@agenta/ui/app-message"
+import {DotsVerticalIcon} from "@agenta/ui/icons"
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -10,7 +11,6 @@ import {
     ArchiveIcon,
     ArrowCounterClockwise,
     Copy,
-    DotsThreeVertical,
     Eye,
     DesktopIcon,
     GearSix,
@@ -59,7 +59,7 @@ export const EvaluatorRowMenu = ({
                 aria-label="Evaluator actions"
                 className="relative flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground after:absolute after:-inset-1.5 after:content-[''] hover:bg-accent hover:text-foreground"
             >
-                <DotsThreeVertical size={16} />
+                <DotsVerticalIcon />
             </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-max min-w-40">

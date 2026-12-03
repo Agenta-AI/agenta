@@ -21,6 +21,7 @@ import type {ClientToolMeta} from "@agenta/shared/clientTools"
 import {projectIdAtom} from "@agenta/shared/state"
 import {isValidUUID} from "@agenta/shared/utils"
 import {LoadingButton} from "@agenta/ui/composed"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -30,7 +31,7 @@ import {
     Input,
     Textarea,
 } from "@agenta/ui/ui"
-import {DotsThree, PencilSimple, Robot} from "@phosphor-icons/react"
+import {PencilSimple, Robot} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
 
@@ -680,7 +681,7 @@ const SecretRequestCard = ({
                                         aria-label={t("entityUi.clientTools.secretOptions")}
                                         disabled={busy}
                                     >
-                                        <DotsThree size={16} />
+                                        <DotsIcon />
                                     </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">

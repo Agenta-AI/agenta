@@ -1,5 +1,6 @@
 import {useT} from "@agenta/i18n"
 import agentActionsCatalog from "@agenta/i18n/catalogs/entityUi.agentActions"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     cn,
     DropdownMenu,
@@ -12,7 +13,6 @@ import {
     Archive,
     Broadcast,
     Copy,
-    DotsThree,
     ArrowCounterClockwise,
     PencilSimple,
     Rocket,
@@ -95,7 +95,7 @@ export const AgentActionsMenu = ({
                         className,
                     )}
                 >
-                    <DotsThree size={16} />
+                    <DotsIcon />
                 </button>
             </DropdownMenuTrigger>
             {/* Sized to its longest verb rather than to a number: at a fixed 180 "Open

@@ -17,6 +17,7 @@ import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
 import {isCommentModeChord} from "@agenta/shared/previewPicker"
 import {getShortcut, isOnScreen, isOverlayOpen, shortcutText} from "@agenta/shared/utils"
 import {SimpleTooltip as Tooltip} from "@agenta/ui/composed"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -36,7 +37,6 @@ import {
     Clock,
     Code,
     Copy,
-    DotsThree,
     DownloadSimple,
     GridFour,
     HardDrive,
@@ -152,7 +152,7 @@ const MoreTrigger = () => {
                 aria-label={t("entityUi.driveBrowser.moreActions")}
                 className={ROW_ICON_BTN}
             >
-                <DotsThree size={14} />
+                <DotsIcon />
             </Button>
         </DropdownMenuTrigger>
     )

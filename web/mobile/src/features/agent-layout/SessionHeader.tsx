@@ -9,10 +9,11 @@ import {agentAutoCommitStatusAtomFamily} from "@agenta/playground/state"
 import {AgentRevisionStatus} from "@agenta/playground-ui/agent-page-header"
 import {BuilderIcon} from "@agenta/ui/agent-icon"
 import {SimpleTooltip} from "@agenta/ui/composed"
+import {DotsIcon} from "@agenta/ui/icons"
 import {KeyboardShortcutsSheet, useShortcutsSheetHotkey} from "@agenta/ui/shortcuts"
 import {cn} from "@agenta/ui/styles"
 import {Button} from "@agenta/ui/ui"
-import {DotsThree, Folder, LockSimpleIcon, SlidersHorizontal} from "@phosphor-icons/react"
+import {Folder, LockSimpleIcon, SlidersHorizontal} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {PageTitle} from "@/components/PageTitle"
@@ -167,7 +168,7 @@ export const SessionHeader = ({
                 aria-label={moreLabel}
                 className={HEADER_ICON_CLASS}
             >
-                <DotsThree aria-hidden className="size-4" />
+                <DotsIcon aria-hidden />
             </Button>
         )
         return (

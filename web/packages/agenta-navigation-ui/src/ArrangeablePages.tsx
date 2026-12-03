@@ -11,6 +11,7 @@ import {useT} from "@agenta/i18n"
 import navigationCatalog from "@agenta/i18n/catalogs/navigation"
 import type {SidebarArrange, SidebarConfig} from "@agenta/navigation"
 import {SimpleTooltip} from "@agenta/ui/composed"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     MENU_ITEM,
@@ -20,7 +21,7 @@ import {
     PopoverTrigger,
     cn,
 } from "@agenta/ui/ui"
-import {ArrowCounterClockwise, DotsThree, PushPin, SlidersHorizontal} from "@phosphor-icons/react"
+import {ArrowCounterClockwise, PushPin, SlidersHorizontal} from "@phosphor-icons/react"
 import {
     AnimatePresence,
     Reorder,
@@ -458,7 +459,7 @@ export const ArrangeablePages = ({
                                     )}
                                 >
                                     <span data-row-icon className="flex text-muted-foreground">
-                                        <DotsThree size={16} />
+                                        <DotsIcon />
                                     </span>
                                 </button>
                             </PopoverTrigger>
@@ -543,7 +544,7 @@ export const ArrangeablePages = ({
                             dropping && DROP_TARGET,
                         )}
                     >
-                        <DotsThree size={16} className="shrink-0 text-muted-foreground" />
+                        <DotsIcon className="shrink-0 text-muted-foreground" />
                         <span className="min-w-0 flex-1 truncate">
                             {keepsLast
                                 ? t("navigation.arrange.keepOne")

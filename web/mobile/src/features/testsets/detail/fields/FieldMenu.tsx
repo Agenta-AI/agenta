@@ -3,6 +3,7 @@ import {useT} from "@agenta/i18n"
 import valueViewCatalog from "@agenta/i18n/catalogs/chat.valueView"
 import viewTypesCatalog from "@agenta/i18n/catalogs/entityUi.viewTypes"
 import editorCatalog from "@agenta/i18n/catalogs/testsets.testcaseEditor"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -14,7 +15,6 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {DotsThree} from "@phosphor-icons/react"
 
 /** What the field menu can do to the column of a field. */
 export interface FieldColumnActions {
@@ -74,7 +74,7 @@ export const FieldMenu = ({
                     aria-label={t("testsets.testcaseEditor.fieldActions", {name})}
                     className="text-muted-foreground opacity-0 group-hover/field:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
                 >
-                    <DotsThree aria-hidden size={14} />
+                    <DotsIcon aria-hidden />
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">

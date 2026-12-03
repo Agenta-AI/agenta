@@ -10,6 +10,7 @@ import subagentViewsCatalog from "@agenta/i18n/catalogs/entityUi.subagentViews"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
 import {agentIconChrome, type AgentIconSelection} from "@agenta/ui/agent-icon"
 import {EmptyState, SearchInput, SimpleTooltip} from "@agenta/ui/composed"
+import {DotsIcon} from "@agenta/ui/icons"
 import {cn} from "@agenta/ui/styles"
 import {
     Button,
@@ -18,7 +19,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {Check, DotsThree, Plus, Robot, Trash} from "@phosphor-icons/react"
+import {Check, Plus, Robot, Trash} from "@phosphor-icons/react"
 
 import {ScrollFadeArea} from "../../../shared/ScrollFadeArea"
 
@@ -124,7 +125,7 @@ function AddedRow({
                                     aria-label={t("ui.controls.moreActions")}
                                     className={`${ROW_ACTION} aria-expanded:bg-secondary`}
                                 >
-                                    <DotsThree aria-hidden />
+                                    <DotsIcon aria-hidden />
                                 </Button>
                             </DropdownMenuTrigger>
                         </SimpleTooltip>

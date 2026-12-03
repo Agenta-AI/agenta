@@ -1,3 +1,4 @@
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     AppWindowIcon,
     ArchiveIcon,
@@ -25,7 +26,6 @@ import {
     CopyIcon,
     CpuIcon,
     DatabaseIcon,
-    DotsThreeIcon,
     DownloadSimpleIcon,
     ExportIcon,
     FileTextIcon,
@@ -115,7 +115,8 @@ export const termIcons: Partial<Record<string, Icon>> = {
     CopyIcon,
     CpuIcon,
     DatabaseIcon,
-    DotsThreeIcon,
+    // The term table names the Phosphor icon; the app draws it through DotsIcon.
+    DotsThreeIcon: DotsIcon,
     DownloadSimpleIcon,
     ExportIcon,
     FileTextIcon,

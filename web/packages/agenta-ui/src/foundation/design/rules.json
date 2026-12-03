@@ -198,8 +198,8 @@
                     "id": "ICON-01",
                     "rule": "Phosphor, one weight: regular plus a 1.6-unit outline (17.6 units, about 27% lighter than bold)",
                     "why": "Two stroke weights side by side look like two products. Plain regular strokes look faint at the 12 to 16px icon sizes, and bold looks heavy, so the app draws regular paths with a thin outline in the same color.",
-                    "avoid": "`lucide-react` or a second icon library; a `weight` prop other than `fill`; a filled icon that does not show a state",
-                    "do": "Phosphor with no `weight` prop: the app sets `iconWeight` and the `data-icon-stroke` outline from `design/icons.ts` once, through `IconContext`; the outline rule is in `web/mobile/src/styles/globals.css`. Pass `weight=\"fill\"` only to show a state, and `undefined` (not `\"regular\"`) for the off state",
+                    "avoid": "`lucide-react` or a second icon library; a `weight` prop other than `fill`; `DotsThree` or `DotsThreeVertical` imported directly instead of `DotsIcon` or `DotsVerticalIcon`; a filled icon that does not show a state",
+                    "do": "Phosphor with no `weight` prop: the app sets `iconWeight` and the `data-icon-stroke` outline from `design/icons.ts` once, through `IconContext`; the outline rule is in `web/mobile/src/styles/globals.css`. Pass `weight=\"fill\"` only to show a state, and `undefined` (not `\"regular\"`) for the off state. One exception: three-dot icons use `DotsIcon` or `DotsVerticalIcon` from `@agenta/ui/icons`, which draw `DotsThree` bold at 16px, because regular dots are about 1.4px wide at 14px and read as specks",
                     "checkedBy": ["ratchet", "lint", "review"]
                 },
                 {
