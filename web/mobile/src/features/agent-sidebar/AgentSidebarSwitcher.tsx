@@ -205,7 +205,7 @@ export const AgentSidebarSwitcher = ({
         </div>
     )
 
-    // One rail row: a 16px Mark on the icon line, one label line, a turning caret.
+    // One rail row: a 20px Mark centred on the icon column (14–34px), the label on the text line.
     const trigger = (
         <button
             type="button"
@@ -214,10 +214,12 @@ export const AgentSidebarSwitcher = ({
             className={cn(
                 "focus-ring flex h-row-dense cursor-pointer items-center rounded-md border-0 bg-transparent p-0 text-foreground [font-family:inherit] hover:bg-accent data-[state=open]:bg-accent",
                 COLOR_MOTION,
-                collapsed ? "w-row-dense justify-center" : "w-full min-w-0 gap-2 px-2 text-left",
+                collapsed
+                    ? "w-row-dense justify-center"
+                    : "w-full min-w-0 gap-1.5 pl-1.5 pr-2 text-left",
             )}
         >
-            {agentId ? <SwitcherTile agentId={agentId} size={16} /> : <BuilderTile size={16} />}
+            {agentId ? <SwitcherTile agentId={agentId} size={20} /> : <BuilderTile size={20} />}
             {collapsed ? null : (
                 <>
                     <span className="min-w-0 flex-1 truncate text-label">{name}</span>
