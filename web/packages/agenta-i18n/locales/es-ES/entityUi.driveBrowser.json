@@ -69,5 +69,7 @@
     "uploadedName": "Se ha subido {{name}}",
     "uploadedFiles": "Se han subido {{number}} archivos",
     "showingHiddenFiles": "{{label}} · se muestran los archivos ocultos",
-    "showingGitignoredFiles": "{{label}} · se muestran los archivos ignorados por git"
+    "showingGitignoredFiles": "{{label}} · se muestran los archivos ignorados por git",
+    "filter": "Filtrar",
+    "new": "Nuevo"
 }

@@ -3,5 +3,6 @@
     "remove": "移除上下文",
     "add": "将此页面添加为上下文",
     "configuration": "配置",
-    "noAgent": "无 Agent"
+    "noAgent": "无 Agent",
+    "session": "会话：{{name}}"
 }

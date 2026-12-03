@@ -91,10 +91,10 @@ const renderExplorer = async (readOnly: boolean, initialPath = "", shown: object
     await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
 }
 
-/** Opens row 2's "More actions" menu and reads its entries, and whether each one is on. */
-const folderMenu = async () => {
+/** Opens a row 2 menu ("More actions", or "New" for a folder's writes) and reads its entries. */
+const folderMenu = async (label = "More actions") => {
     const trigger = [...host.querySelectorAll("button")].find(
-        (button) => button.getAttribute("aria-label") === "More actions",
+        (button) => button.getAttribute("aria-label") === label,
     )!
     await act(async () => {
         trigger.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true}))
@@ -119,7 +119,7 @@ describe("DriveExplorer read only", () => {
 
     it("offers the folder's writes when it is editable", async () => {
         await renderExplorer(false)
-        const menu = await folderMenu()
+        const menu = await folderMenu("New")
         for (const entry of WRITES) expect(menu[entry]).toBe(true)
     })
 
@@ -140,13 +140,14 @@ describe("DriveExplorer read only", () => {
 })
 
 describe("DriveExplorer on a phone (M03)", () => {
-    it("draws one row: the crumb, Grid and List, the sort, and More actions", async () => {
+    it("draws one row: the crumb, the View menu (view, sort, filter), and More actions", async () => {
         await renderExplorer(true)
         // No row 1: its Back, Forward, View options and file tree buttons are not in the row.
         const labels = [...host.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"))
         expect(labels).not.toContain("Back")
         expect(labels).not.toContain("View options")
-        expect(labels).toContain("Sort")
+        expect(labels).toContain("View")
+        expect(labels).toContain("More actions")
         expect(host.textContent).toContain("All files")
     })
 
@@ -200,6 +201,7 @@ describe("DriveExplorer on a phone (M03)", () => {
         await renderExplorer(false)
         const labels = [...host.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"))
         expect(labels).toContain("Back")
-        expect(labels).toContain("View options")
+        // A folder's filters sit in row 2's View menu, so row 1 has no View options.
+        expect(labels).toContain("View")
     })
 })

@@ -16,7 +16,7 @@ import {cn} from "@agenta/ui/styles"
 import {DialogScope, ResizeEdgeLine} from "@agenta/ui/ui"
 
 /**
- * push = beside the page; overlay = over the page's right side (under 1100 px or widened);
+ * push = beside the page; overlay = over the page's right side (under 1100 px);
  * full = it covers the whole screen (a phone).
  */
 export type PanelMode = "push" | "overlay" | "full"
@@ -52,7 +52,7 @@ export const AgentPanelFrame = ({
     present: boolean
     mode: PanelMode
     width: number
-    /** Null: no resize edge (a widened view). */
+    /** Null: no resize edge (the full page). */
     resize: PanelResize | null
     /** A class that sets the top of the overlay (the header height). */
     overlayTop?: string

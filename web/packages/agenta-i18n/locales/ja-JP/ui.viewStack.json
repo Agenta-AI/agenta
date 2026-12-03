@@ -7,6 +7,7 @@
     "saveChanges": "変更を保存",
     "saveFailed": "変更を保存できませんでした。もう一度お試しください。",
     "saving": "保存中…",
-    "widen": "パネルを広げる",
+    "expandFull": "ページ全体に広げる",
+    "exitFull": "ページ全体表示を終了",
     "unsavedChanges": "未保存の変更があります"
 }

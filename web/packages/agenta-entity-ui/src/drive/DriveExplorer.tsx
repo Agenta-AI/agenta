@@ -65,6 +65,7 @@ import {
     DriveHeaderMenuItems,
     type DriveHeaderProps,
     DrivePartialError,
+    DriveViewOptionItems,
 } from "./DriveHeader"
 import {
     type DriveItemWriteActions,
@@ -668,6 +669,7 @@ export function DriveExplorer({
     // The preview's comment mode, keyed by the open file; the toolbar's Comment toggle shares it.
     const commentKey = selectedPath == null ? null : `${selectedMount?.id ?? ""}:${selectedPath}`
     let headerInToolbar = false
+    let filtersInToolbar = false
     // On a phone the one row spans the tree and the content, as row 1 does elsewhere.
     let phoneRow: ReactNode = null
     let body: ReactNode
@@ -736,6 +738,7 @@ export function DriveExplorer({
                   menu: <DriveHeaderMenuItems {...headerProps} />,
               }
             : undefined
+        filtersInToolbar = Boolean(chrome && selectedIsFolder && !phoneRowParts)
         // Row 2 follows the selection.
         const contentHeader = !chrome ? null : selectedIsFolder ? (
             <DriveToolbar
@@ -747,6 +750,8 @@ export function DriveExplorer({
                 {...folderMenu}
                 phone={phoneRowParts}
                 headerSlot={headerSlot}
+                // A phone's ⋯ menu already lists the filters with row 1's controls.
+                filters={filtersInToolbar ? <DriveViewOptionItems {...headerProps} /> : undefined}
             />
         ) : editableMarkdown ? (
             <DriveToolbar
@@ -974,6 +979,7 @@ export function DriveExplorer({
                         <DriveHeader
                             {...headerProps}
                             toolsRef={touch ? undefined : setHeaderToolsEl}
+                            filtersInToolbar={filtersInToolbar}
                         />
                     )}
                     <input
