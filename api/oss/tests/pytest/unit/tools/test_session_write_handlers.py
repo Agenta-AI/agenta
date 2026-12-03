@@ -2472,10 +2472,7 @@ def test_the_callers_limit_comes_from_the_runner_header():
         writes.caller_budget_ms({writes.TOOL_CALL_BUDGET_HEADER: "soon"})
         == writes.CALLER_BUDGET_DEFAULT_MS
     )
-    assert (
-        writes.caller_budget_ms({writes.TOOL_CALL_BUDGET_HEADER: "5"})
-        == writes.CALLER_BUDGET_MIN_MS
-    )
+    assert writes.caller_budget_ms({writes.TOOL_CALL_BUDGET_HEADER: "5"}) == 5
 
 
 @pytest.mark.asyncio

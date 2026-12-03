@@ -4685,6 +4685,9 @@ class PlatformToolHandlerRegistration:
     # The session writes and the builder's trigger creates take the router's
     # `SessionWriteServices` as `session_writes`.
     needs_session_writes: bool = False
+    # The session writes that wait take the router's check for a caller that closed the
+    # request as `is_disconnected`, so a wait stops and consumes nothing.
+    needs_disconnect_check: bool = False
 
 
 PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
@@ -4915,6 +4918,7 @@ PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
         elevated_permission=Permission.RUN_SESSIONS,
         needs_session_caller=True,
         needs_session_writes=True,
+        needs_disconnect_check=True,
     ),
     SEND_SESSION_MESSAGE_CALL_REF: PlatformToolHandlerRegistration(
         call_ref=SEND_SESSION_MESSAGE_CALL_REF,
@@ -4923,6 +4927,7 @@ PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
         elevated_permission=Permission.RUN_SESSIONS,
         needs_session_caller=True,
         needs_session_writes=True,
+        needs_disconnect_check=True,
     ),
     WAIT_FOR_SESSIONS_CALL_REF: PlatformToolHandlerRegistration(
         call_ref=WAIT_FOR_SESSIONS_CALL_REF,
@@ -4931,6 +4936,7 @@ PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
         elevated_permission=Permission.VIEW_SESSIONS,
         needs_session_caller=True,
         needs_session_writes=True,
+        needs_disconnect_check=True,
     ),
     CANCEL_SESSION_CALL_REF: PlatformToolHandlerRegistration(
         call_ref=CANCEL_SESSION_CALL_REF,
@@ -5044,6 +5050,7 @@ async def dispatch_platform_tool_handler(
         extra["gate_reader"] = gate_reader
     if registration.needs_session_writes:
         extra["session_writes"] = session_writes
+    if registration.needs_disconnect_check:
         extra["is_disconnected"] = is_disconnected
     return await registration.handler(
         arguments=arguments,

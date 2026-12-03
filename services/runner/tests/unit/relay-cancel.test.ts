@@ -310,6 +310,50 @@ describe("the loopback MCP server and a cancelled tools/call", () => {
     }
   });
 
+  it("cancelling one call in a batch leaves its sibling running", async () => {
+    const api = await endpoint();
+    const dir = tempDir();
+    const relay = startToolRelay(
+      localRelayHost(),
+      dir,
+      [WAIT_SPEC],
+      fixedToolCallback({ endpoint: api.url, authorization: "ApiKey secret" }),
+    );
+    const mcp = await startInternalToolMcpServer([WAIT_SPEC], dir);
+    try {
+      await relay.ready;
+      // Two calls whose ids differ only in their JSON type: `10` and `"10"`.
+      const call = (id: number | string) => ({
+        jsonrpc: "2.0",
+        id,
+        method: "tools/call",
+        params: { name: WAIT_SPEC.name, arguments: { session_ids: ["s"] } },
+      });
+      void post(mcp.url, mcp.authorizationToken, [call(10), call("10")]).catch(
+        () => {},
+      );
+      assert.ok(
+        await until(() => api.headers.length === 2, 5000),
+        "both calls started",
+      );
+
+      await post(mcp.url, mcp.authorizationToken, {
+        jsonrpc: "2.0",
+        method: "notifications/cancelled",
+        params: { requestId: 10, reason: "timeout" },
+      });
+      assert.ok(
+        await until(() => api.closed() === 1, 3000),
+        "the cancelled call closed on the API",
+      );
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      assert.equal(api.closed(), 1, "the sibling call is still running");
+    } finally {
+      await relay.stop({ abortInFlight: true });
+      await mcp.close();
+    }
+  });
+
   it("a closed HTTP request stops the call on the API", async () => {
     const api = await endpoint();
     const dir = tempDir();

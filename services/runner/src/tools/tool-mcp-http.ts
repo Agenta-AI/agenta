@@ -352,7 +352,8 @@ export function startInternalToolMcpServer(
   // request still open when the turn ends).
   const active = new Set<ServerResponse>();
   // The abort of each pending `tools/call`, by JSON-RPC id, for `notifications/cancelled`.
-  const pendingCalls = new Map<string, AbortController>();
+  // The id keeps its JSON type: `1` and `"1"` are two different requests.
+  const pendingCalls = new Map<string | number, AbortController>();
 
   /** Abort a paused request: destroy the socket with no body written, so nothing settles late. */
   const abortPaused = (res: ServerResponse): void => {
@@ -369,11 +370,13 @@ export function startInternalToolMcpServer(
     const callSignal = signal
       ? AbortSignal.any([signal, requestAbort.signal])
       : requestAbort.signal;
-    const callKeys: string[] = [];
+    // The calls this request registered, each with its own abort. A batch gives every call
+    // its own abort, so cancelling one call leaves its siblings running.
+    const callAborts = new Map<string | number, AbortController>();
     res.on("close", () => {
       active.delete(res);
-      for (const key of callKeys) {
-        if (pendingCalls.get(key) === requestAbort) pendingCalls.delete(key);
+      for (const [key, abort] of callAborts) {
+        if (pendingCalls.get(key) === abort) pendingCalls.delete(key);
       }
       if (!res.writableFinished) requestAbort.abort();
     });
@@ -418,17 +421,18 @@ export function startInternalToolMcpServer(
         for (const message of Array.isArray(parsed) ? parsed : [parsed]) {
           if (message?.method === "notifications/cancelled") {
             const requestId = message?.params?.requestId;
-            if (requestId !== undefined && requestId !== null) {
-              pendingCalls.get(String(requestId))?.abort();
+            if (typeof requestId === "string" || typeof requestId === "number") {
+              pendingCalls.get(requestId)?.abort();
             }
           } else if (
             message?.method === "tools/call" &&
-            message?.id !== undefined &&
-            message?.id !== null
+            (typeof message?.id === "string" || typeof message?.id === "number")
           ) {
-            const key = String(message.id);
-            pendingCalls.set(key, requestAbort);
-            callKeys.push(key);
+            const abort = Array.isArray(parsed)
+              ? new AbortController()
+              : requestAbort;
+            pendingCalls.set(message.id, abort);
+            callAborts.set(message.id, abort);
           }
         }
         // A batch is an array; handle each and answer with an array of the responses that have
@@ -475,9 +479,14 @@ export function startInternalToolMcpServer(
             );
             return;
           }
+          const abortOf = (m: any) =>
+            typeof m?.id === "string" || typeof m?.id === "number"
+              ? callAborts.get(m.id)
+              : undefined;
           const responses = await Promise.all(
-            parsed.map((m) =>
-              handle(
+            parsed.map((m) => {
+              const own = abortOf(m);
+              return handle(
                 m,
                 specByName,
                 specs,
@@ -485,16 +494,19 @@ export function startInternalToolMcpServer(
                 clientToolRelay,
                 executableToolGate,
                 log,
-                callSignal,
-              ),
-            ),
+                own ? AbortSignal.any([callSignal, own.signal]) : callSignal,
+              );
+            }),
           );
           // A paused tool in the batch aborts the whole request (no result for any).
           if (responses.some((r) => r === MCP_PAUSED)) {
             abortPaused(res);
             return;
           }
-          const out = responses.filter((r) => r !== undefined);
+          // A cancelled call gets no response; its siblings keep theirs.
+          const out = responses.filter(
+            (r, i) => r !== undefined && !abortOf(parsed[i])?.signal.aborted,
+          );
           if (out.length === 0) {
             res.writeHead(202);
             res.end();

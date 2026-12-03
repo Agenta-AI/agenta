@@ -152,7 +152,6 @@ _CALL_RESERVE_MS = 5_000
 # by default, so an older runner or an unknown harness still gets its answer.
 TOOL_CALL_BUDGET_HEADER = "x-agenta-tool-call-budget-ms"
 CALLER_BUDGET_DEFAULT_MS = 60_000
-CALLER_BUDGET_MIN_MS = 10_000
 
 # The waits read the calling session's queue once per second (design D4).
 _POLL_SECONDS = 1.0
@@ -1079,7 +1078,7 @@ def caller_budget_ms(headers: Any) -> int:
         value = None
     if value is None or value <= 0:
         return CALLER_BUDGET_DEFAULT_MS
-    return max(CALLER_BUDGET_MIN_MS, value)
+    return value
 
 
 def _fitted_wait_ms(
