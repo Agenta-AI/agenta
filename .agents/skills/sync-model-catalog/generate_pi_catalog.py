@@ -96,6 +96,24 @@ HELD_PRICES: Dict[str, Dict[str, Any]] = {
             "pi-ai 1.5.2 price until the price is checked again."
         ),
     },
+    "gemini/gemini-4-argon": {
+        "cost": {"input": 4, "output": 20, "cacheRead": 0.2, "cacheWrite": 0},
+        "reason": (
+            "Google's price is $4 input, $0.20 cached input and $20 output per million tokens "
+            "starting December 1, 2026 (aistudio.google.com/docs/pricing, read 2026-12-01), "
+            "and the rate card bills that price. pi-ai 1.7.0 still lists the earlier $2 / "
+            "$0.10 / $10."
+        ),
+    },
+    "gemini/gemini-4-carbon": {
+        "cost": {"input": 4, "output": 20, "cacheRead": 0.2, "cacheWrite": 0},
+        "reason": (
+            "Google's price is $4 input, $0.20 cached input and $20 output per million tokens "
+            "starting December 1, 2026 (aistudio.google.com/docs/pricing, read 2026-12-01), "
+            "and the rate card bills that price. pi-ai 1.7.0 still lists the earlier $2 / "
+            "$0.10 / $10."
+        ),
+    },
 }
 
 PRICE_FIELDS = (

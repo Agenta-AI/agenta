@@ -53,6 +53,7 @@ import {
     registerLocalSessionAtom,
 } from "@agenta/entities/session"
 import {
+    builderAgentModelPendingAtomFamily,
     invalidateAgentCommittedRevisionCache,
     workflowBuildKitOverlayReadyAtomFamily,
     workflowMolecule,
@@ -458,9 +459,23 @@ export const LiveConversation = ({
     const setupBlocked = modelSetup.blocked && !modelBlocked
     // Set up on the banner: the pane's Model view, the builder pane's "Add a provider", else the providers drawer.
     const modelProviders = useManageModelProviders()
+    // The builder's Set up picks another model in its composer; with no model to pick, it goes on
+    // to the providers to add one.
+    const setUpProviders = modelProviders.setUp
+    const setUpModel = useCallback(() => {
+        const openPicker = builderChat ? modelPickerRef.current : null
+        if (openPicker) openPicker()
+        else setUpProviders()
+    }, [builderChat, setUpProviders])
+    // A new project's builder has no model until the web app commits the default one in the
+    // background; a run sent before that lands carries no model and the gateway refuses it.
+    const builderModelPending = useAtomValue(
+        builderAgentModelPendingAtomFamily(builderChat ? entityId : ""),
+    )
     // The strips stay hidden until the vault, the wallet and the needs-setup check answer, but the
     // parked task must NOT go out on that same unknown — see `pendingTaskPolicy`.
-    const modelKeyLoading = modelKey.loading || walletPending || modelSetup.loading
+    const modelKeyLoading =
+        modelKey.loading || walletPending || modelSetup.loading || builderModelPending
 
     // The wait for the vault, the wallet and the needs-setup check is bounded (`pendingTaskPolicy`).
     // This stays 0 while the wait is on and becomes the elapsed time when the deadline fires, which
@@ -1317,7 +1332,7 @@ export const LiveConversation = ({
                                     {modelBlocked ? null : (
                                         <ModelSetupBanner
                                             revisionId={entityId}
-                                            onSetUp={modelProviders.setUp}
+                                            onSetUp={setUpModel}
                                         />
                                     )}
                                     {modelProviders.drawerOpen ? (
@@ -1455,7 +1470,9 @@ export const LiveConversation = ({
                                 headerExtra={composerHeaderExtra}
                                 hideSlashCommands={hideSlashCommands}
                                 slashSections={slashSections}
-                                modelButtonHidden={modelBlocked || setupBlocked}
+                                // The builder has no Model view to fix its model in: its
+                                // composer keeps the picker when the model needs setup.
+                                modelButtonHidden={modelBlocked || (setupBlocked && !builderChat)}
                                 // Same gate the rail's `+` uses: starting one needs an agent.
                                 onNewSession={
                                     agentId ? () => startBlankSession(agentId) : undefined

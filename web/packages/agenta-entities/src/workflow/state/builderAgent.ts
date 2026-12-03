@@ -5,6 +5,7 @@
  */
 import {projectIdAtom, sessionAtom} from "@agenta/shared/state"
 import {atom, getDefaultStore} from "jotai"
+import {atomFamily} from "jotai-family"
 import {atomWithQuery, queryClientAtom} from "jotai-tanstack-query"
 
 import {resolveAgentModelSelection} from "../../secret/core"
@@ -52,6 +53,25 @@ export const builderAgentWorkflowIdAtom = atom<string | null>((get) => {
 })
 
 /**
+ * The model the default rule picks for the loaded builder, read only while it has no model.
+ * `sourcesLoading` is true while the model sources have not answered.
+ */
+const builderDefaultModelSelectionAtom = atom((get) => {
+    const revisionId = get(builderAgentRevisionBaseQueryAtom).data ?? null
+    const revision = revisionId ? (get(workflowQueryAtomFamily(revisionId)).data ?? null) : null
+    const needsModel = !!revision && !builderRevisionHasModel(revision)
+    const candidates = needsModel ? get(agentModelCandidatesAtomFamily(true)) : null
+    const selection =
+        candidates?.status === "ready"
+            ? resolveAgentModelSelection({
+                  candidates: candidates.candidates,
+                  last: selectionFromAgentCreationPrefs(get(agentCreationPrefsAtom)),
+              })
+            : null
+    return {selection, sourcesLoading: candidates?.status === "loading"}
+})
+
+/**
  * The new-agent default model for a builder that has none, committed once in the background.
  *
  * It never holds up the builder: the model sources (connections, built-in models, subscription
@@ -64,15 +84,7 @@ const builderAgentDefaultModelQueryAtom = atomWithQuery<boolean>((get) => {
     const projectId = get(projectIdAtom)
     const revisionId = get(builderAgentRevisionBaseQueryAtom).data ?? null
     const revision = revisionId ? (get(workflowQueryAtomFamily(revisionId)).data ?? null) : null
-    const needsModel = !!revision && !builderRevisionHasModel(revision)
-    const candidates = needsModel ? get(agentModelCandidatesAtomFamily(true)) : null
-    const selection =
-        candidates?.status === "ready"
-            ? resolveAgentModelSelection({
-                  candidates: candidates.candidates,
-                  last: selectionFromAgentCreationPrefs(get(agentCreationPrefsAtom)),
-              })
-            : null
+    const {selection} = get(builderDefaultModelSelectionAtom)
     return {
         queryKey: [
             "workflows",
@@ -104,6 +116,31 @@ export const builderAgentRevisionIdQueryAtom = atom((get) => {
     get(builderAgentDefaultModelQueryAtom)
     return get(builderAgentRevisionBaseQueryAtom)
 })
+
+/**
+ * Whether a run of the builder revision `revisionId` must wait for the default model.
+ *
+ * True while that revision is the builder this project reads, it has no model, and the
+ * background commit can still give it one: the model sources have not answered, the commit is
+ * on its way, or it landed and the builder is being read again. A run sent in that window goes
+ * out with no model and the gateway refuses it. False once the builder has a model, and when
+ * there is nothing to wait for (no usable model, or the commit was refused): the chat's own
+ * checks then say that a model is needed.
+ */
+export const builderAgentModelPendingAtomFamily = atomFamily((revisionId: string) =>
+    atom((get) => {
+        if (!revisionId) return false
+        if ((get(builderAgentRevisionBaseQueryAtom).data ?? null) !== revisionId) return false
+        const revision = get(workflowQueryAtomFamily(revisionId)).data ?? null
+        if (!revision || builderRevisionHasModel(revision)) return false
+        const {selection, sourcesLoading} = get(builderDefaultModelSelectionAtom)
+        if (sourcesLoading) return true
+        if (!selection) return false
+        const commit = get(builderAgentDefaultModelQueryAtom)
+        // `true` is a commit (or a conflict) whose new builder revision has not been read yet.
+        return !commit.isError && commit.data !== false
+    }),
+)
 
 /** Read the builder's revision again, after a commit of its fields. */
 export function invalidateBuilderAgentRevisionCache(): void {

@@ -253,10 +253,8 @@ def new_agent(
     `variant_id`, `revision_id`, `slug`, `access`.
 
     By default the API creates the agent's own drive with the agent's visibility and
-    sets it as home. A shared agent's home drive is then shared, and the home rule
-    refuses to make that agent private (409 `home_drive_not_allowed`). A test that
-    makes a shared agent private passes `home_drive=False`: the first revision states
-    `"drives": []` and `"home_drive": null`, so the API creates no drive."""
+    sets it as home. With `home_drive=False` the first revision states `"drives": []`
+    and `"home_drive": null`, so the API creates no drive."""
 
     slug = f"m3-{uuid4().hex[:12]}"
     parameters = mock_parameters(behavior, **behavior_kwargs)
