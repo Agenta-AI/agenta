@@ -441,7 +441,9 @@ function ToolGroup({
                                 }
                                 onChange={onChangeToolPermission}
                                 disabled={disabled}
-                                options={typeof options === "function" ? options(tool.key) : options}
+                                options={
+                                    typeof options === "function" ? options(tool.key) : options
+                                }
                                 lockedReason={lockedTool?.(tool.key)}
                                 readOnly={readOnly}
                                 valuesAsText={valuesAsText}
