@@ -326,6 +326,64 @@ const sidebar: SidebarsConfig = {
     },
     {
       type: "category",
+      label: "Service Accounts",
+      link: {
+        type: "doc",
+        id: "reference/api/service-accounts",
+      },
+      items: [
+        {
+          type: "doc",
+          id: "reference/api/create-service-account",
+          label: "Create Service Account",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "reference/api/query-service-accounts",
+          label: "Query Service Accounts",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "reference/api/fetch-service-account",
+          label: "Fetch Service Account",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
+          id: "reference/api/edit-service-account",
+          label: "Edit Service Account",
+          className: "api-method put",
+        },
+        {
+          type: "doc",
+          id: "reference/api/delete-service-account",
+          label: "Delete Service Account",
+          className: "api-method delete",
+        },
+        {
+          type: "doc",
+          id: "reference/api/create-service-account-key",
+          label: "Create Service Account Key",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "reference/api/list-service-account-keys",
+          label: "List Service Account Keys",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
+          id: "reference/api/delete-service-account-key",
+          label: "Delete Service Account Key",
+          className: "api-method delete",
+        },
+      ],
+    },
+    {
+      type: "category",
       label: "Workflows",
       link: {
         type: "doc",
@@ -3126,13 +3184,13 @@ const sidebar: SidebarsConfig = {
           type: "doc",
           id: "reference/api/set-session-stream-header",
           label: "Set Session Stream Header",
-          className: "api-method post",
+          className: "api-method put",
         },
         {
           type: "doc",
           id: "reference/api/set-session-stream-header",
           label: "Set Session Stream Header",
-          className: "api-method put",
+          className: "api-method post",
         },
         {
           type: "doc",
