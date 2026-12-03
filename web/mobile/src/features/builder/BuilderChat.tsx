@@ -72,6 +72,7 @@ export const BuilderChat = ({
     projectId,
     userId,
     onClose,
+    showClose = true,
     expand,
     phone = false,
     autoFocus = false,
@@ -338,6 +339,7 @@ export const BuilderChat = ({
                         : null
                 }
                 onClose={onClose}
+                showClose={showClose}
                 expand={expand}
                 phone={phone}
                 backTitle={onSessionPage ? tPhone("agentLayout.phone.session") : undefined}

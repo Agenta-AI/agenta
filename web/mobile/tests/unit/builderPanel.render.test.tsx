@@ -439,7 +439,7 @@ describe("BuilderPanel: page context", () => {
         onSession()
         await render()
         expect(byTestId("builder-context-chip")?.textContent).toBe(
-            "Support triage · Charged twice for March",
+            "Support triage · Session: Charged twice for March",
         )
         const send = seen.props!.beforeSend!
         let first = ""
@@ -502,7 +502,7 @@ describe("BuilderPanel: page context", () => {
         headers.rows.s2 = {name: "Login fails on Safari"}
         await act(async () => switchSession("s2"))
         expect(byTestId("builder-context-chip")?.textContent).toBe(
-            "Support triage · Login fails on Safari",
+            "Support triage · Session: Login fails on Safari",
         )
     })
 
@@ -611,7 +611,7 @@ describe("BuilderPanel: same-agent switch", () => {
         await act(async () => switchSession("s2"))
 
         expect(byTestId("builder-context-chip")?.textContent).toBe(
-            "Support triage · Login fails on Safari",
+            "Support triage · Session: Login fails on Safari",
         )
         // No render and no remount of the conversation: its composer text, scroll position and
         // running answer are untouched.

@@ -65,14 +65,13 @@ export const AutomationsTab = ({
             ),
         [revisionId, stack],
     )
+    const disabled = !editAccess.pending && !editAccess.allowed
     return (
-        <div
-            className={`ag-scroll-no-bar h-full min-h-0 overflow-y-auto ${phone ? "flex flex-col" : ""}`}
-        >
+        <div className="ag-scroll-no-bar flex h-full min-h-0 flex-col overflow-y-auto">
             <DrillInBridgeProvider projectId={projectId}>
                 <AgentOperationsSections
                     revisionId={revisionId}
-                    disabled={!editAccess.pending && !editAccess.allowed}
+                    disabled={disabled}
                     sticky={false}
                     showFiles={false}
                     // The automations open as views; the session workspace still mounts the

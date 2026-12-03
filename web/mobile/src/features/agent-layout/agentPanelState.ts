@@ -4,7 +4,7 @@ import {atomFamily, atomWithStorage} from "jotai/utils"
 export type PanelContent = "files" | "configuration" | "builder"
 export type ConfigTab = "agent" | "automations" | "channels" | "access"
 
-/** Stored per user and project. Open views and the 760 px widen are never stored. */
+/** Stored per user and project. Open views and the full page are never stored. */
 interface AgentPanelState {
     /** null = closed */
     content: PanelContent | null
@@ -17,7 +17,6 @@ interface AgentPanelState {
 export const PANEL_MIN = 320
 export const PANEL_MAX = 640
 const PANEL_DEFAULT = 320
-export const PANEL_WIDE = 760
 /** Below this window width the panel lies over the conversation instead of pushing it. */
 export const OVERLAY_BELOW = 1100
 /** Below this window width a panel content opens full screen (the phone path). */

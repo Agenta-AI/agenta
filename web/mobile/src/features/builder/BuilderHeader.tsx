@@ -55,6 +55,7 @@ export const BuilderHeader = ({
     openInBuilderHref,
     expand,
     onClose,
+    showClose = true,
     phone = false,
     backTitle,
 }: {
@@ -71,6 +72,8 @@ export const BuilderHeader = ({
     /** Fills the page with the pane, and back. */
     expand?: {full: boolean; onToggle: () => void}
     onClose: () => void
+    /** Draws Close; the back arrow on a phone closes either way. */
+    showClose?: boolean
     /** The builder covers a phone screen: the phone header, with 44 px controls. */
     phone?: boolean
     /** On a phone, the screen the back arrow of the chat returns to ("Session"). */
@@ -208,7 +211,7 @@ export const BuilderHeader = ({
             ) : (
                 expandIcon
             )}
-            {iconButton(t("builder.panel.close"), <X aria-hidden />, onClose)}
+            {showClose ? iconButton(t("builder.panel.close"), <X aria-hidden />, onClose) : null}
         </div>
     )
 }

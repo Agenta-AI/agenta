@@ -14,6 +14,7 @@ import {
     BroadcastIcon,
     ChartLineUpIcon,
     ChatsIcon,
+    LightningIcon,
     PlusIcon,
     SlidersHorizontalIcon,
 } from "@phosphor-icons/react"
@@ -69,6 +70,7 @@ type AgentSidebarText = (
         | "agentSidebar.configuration"
         | "agentSidebar.channels"
         | "agentSidebar.analytics"
+        | "agentSidebar.automations"
         | "agentSidebar.sessions"
         | "agentSidebar.seeAllSessions"
         | "agentSidebar.today"
@@ -262,6 +264,11 @@ export const agentSidebarItems = ({
                 "configuration",
                 t("agentSidebar.configuration"),
                 createElement(SlidersHorizontalIcon, {size: 16}),
+            ),
+            pageRow(
+                "automations",
+                t("agentSidebar.automations"),
+                createElement(LightningIcon, {size: 16}),
             ),
             pageRow(
                 "channels",

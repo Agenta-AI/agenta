@@ -192,11 +192,12 @@ describe("the agent sidebar's session rows", () => {
         expect(onRetry).toHaveBeenCalledOnce()
     })
 
-    it("lists New session first, then Configuration, Channels and Analytics, then Sessions", () => {
+    it("lists New session first, then Configuration, Automations, Channels and Analytics, then Sessions", () => {
         const items = agentSidebarItems(base)
         expect(items.pages.map((item) => item.key)).toEqual([
             "agent-sidebar-new-session",
             "agent-sidebar-configuration",
+            "agent-sidebar-automations",
             "agent-sidebar-channels",
             "agent-sidebar-analytics",
         ])
