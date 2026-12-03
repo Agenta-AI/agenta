@@ -14,7 +14,7 @@ import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
 import accountSwitchCatalog from "@agenta/i18n/catalogs/entityUi.accountSwitch"
 import {ChoiceSwitch} from "@agenta/ui/composed"
 import {Button} from "@agenta/ui/ui"
-import {AppWindow, Users, Warning} from "@phosphor-icons/react"
+import {User, UsersThree, Warning} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {useOwnerWord} from "../../../../accounts/OwnerField"
@@ -157,7 +157,7 @@ export function IntegrationAccountBlock({
                         }
                         aria-label={t("entityUi.accountSwitch.sharedAccount")}
                         disabled={disabled}
-                        icon={<AppWindow size={14} />}
+                        icon={<UsersThree size={14} />}
                     />
                 </div>
             )}
@@ -235,7 +235,7 @@ function YourAccount({
                         })),
                 ]}
                 connectLabel={t("entityUi.accounts.connectAnother", {name})}
-                icon={<Users size={14} />}
+                icon={<User size={14} />}
                 onChange={(value) => void pick(value)}
                 aria-label={t("entityUi.accountSwitch.yourAccount")}
                 disabled={choice.busy || loading || failed}

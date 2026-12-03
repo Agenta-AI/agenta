@@ -32,6 +32,7 @@ Check each item that applies to your deployment:
 - **Helm with ingress-nginx and Daytona:** raise the read timeout of the gateway paths to 1820 seconds. See [Long model calls through an ingress](/self-host/guides/deploy-to-kubernetes#long-model-calls-through-an-ingress).
 - **Docker Compose with your own copy of `nginx.conf`** (`--profile with-nginx`): copy the `/api/gateways/` location block from the new `hosting/docker-compose/oss/nginx/nginx.conf`. Without it, nginx cuts a model answer after 30 seconds of silence and limits the gateway calls from one address to 10 requests per second.
 - **Custom providers:** if a run fails with `Open the provider <slug> in Settings and save it once.`, open that provider in **Settings**, then save it.
+- **Several connections for one provider:** an agent that names no connection now fails when its project has more than one connection for the agent's provider. The run fails with `multiple connections for provider '<provider>' (<connections>); name one in the config`. Before this release, the agent used one of the connections. In the agent's model picker, choose the model under one of the connections.
 - **Pi on Bedrock** runs only through the gateway. With the gateway off, a Pi agent on a Bedrock connection fails. An agent on Bedrock through the gateway needs a connection with a Bedrock API key.
 
 ## Upgrading to 0.133.0: API keys become personal keys and service accounts
@@ -46,6 +47,7 @@ The conversion moves and deletes keys. Its down migration is lossy: it removes t
 
 - For each person who has keys in a project, the upgrade creates one service account named `API keys of` followed by that person's email, with the description "Made from old API keys". It gets the person's role in the project, or Admin for the Owner. The person's keys in that project become keys of this service account. They keep their value and work as before.
 - Keys whose creator no longer has access to the project (removed member, deleted user, no creator) are deleted.
+- Hidden keys are deleted. Older releases made them for the app containers that version 0.36.4 removed, and the UI never showed them. A service account that holds only hidden keys is deleted with them. A hidden key or a service account that a schedule, a subscription, an evaluation or a session runs as is kept. The preview below still lists these keys and accounts, because a later step of the upgrade (revision `oss000000074`) deletes them.
 - The migration prints its report in the migration log before it writes: per project, the service accounts it creates, the keys it moves, and each key it deletes with its prefix and creator.
 - Personal API keys start empty. Members create them in **Settings** → **Personal API keys**.
 
@@ -63,6 +65,8 @@ The script is read only. It prints the same report the migration prints.
 ### What changes for API keys
 
 - Organization actions (invites, role changes, member removal, SSO and billing settings, organization credentials and licenses) accept a personal API key, with its member's role. They return `403` for a service key, for a key that an old pod created during the rollout, and for an agent run. A converted key is a service key, so a script that used an old key for these actions stops working: create a personal key for it.
+- Your profile and API key management also accept only a personal API key or a browser session. A script that reads your profile or creates keys with an old key stops working: create a personal key for it.
+- A converted key keeps working after the person who made it leaves the project, because it belongs to their `API keys of` service account. When a person leaves, delete that service account in **Settings** → **Service accounts** to stop their old keys.
 - A service key can set up Slack and Telegram connections and choose the agents that answer in them. It cannot link a Telegram account to a person. A sender who is not linked to an Agenta user acts with the service account's role.
 - Automations, schedules and evaluations that an old key created keep running as the key's service account.
 

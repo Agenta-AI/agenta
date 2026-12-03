@@ -1,7 +1,7 @@
 import {useUpcomingTriggers} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
 import agentsOverview from "@agenta/i18n/catalogs/agents.overview"
-import {Clock, Lightning} from "@phosphor-icons/react"
+import {CalendarBlank, Lightning} from "@phosphor-icons/react"
 import {useRouter} from "next/router"
 
 import {AgentOverviewCard} from "./AgentOverviewCard"
@@ -48,7 +48,7 @@ export const AgentAutomationsCard = ({
                         key={row.id}
                         icon={
                             row.kind === "schedule" ? (
-                                <Clock size={ICON} />
+                                <CalendarBlank size={ICON} />
                             ) : (
                                 <Lightning size={ICON} weight="fill" />
                             )

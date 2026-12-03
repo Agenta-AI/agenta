@@ -18,7 +18,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {Check, DotsThreeVertical, Plus, Robot, Trash} from "@phosphor-icons/react"
+import {Check, DotsThree, Plus, Robot, Trash} from "@phosphor-icons/react"
 
 import {ScrollFadeArea} from "../../../shared/ScrollFadeArea"
 
@@ -124,7 +124,7 @@ function AddedRow({
                                     aria-label={t("ui.controls.moreActions")}
                                     className={`${ROW_ACTION} aria-expanded:bg-secondary`}
                                 >
-                                    <DotsThreeVertical aria-hidden />
+                                    <DotsThree aria-hidden />
                                 </Button>
                             </DropdownMenuTrigger>
                         </SimpleTooltip>

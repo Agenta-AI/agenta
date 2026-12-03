@@ -12,7 +12,7 @@ import agentsOverview from "@agenta/i18n/catalogs/agents.overview"
 import {InlineRenameInput, useDeferredMenuSelect, useInlineRename} from "@agenta/sessions-ui"
 import {useMediaQuery} from "@agenta/ui/hooks"
 import {Button, SkeletonBlock} from "@agenta/ui/ui"
-import {ChatCircleDots} from "@phosphor-icons/react"
+import {ChatCircle} from "@phosphor-icons/react"
 
 import {FOCUS_RING} from "@/lib/interactive"
 import {cn} from "@/lib/utils"
@@ -145,7 +145,7 @@ export const AgentOverviewTitle = ({
                 onClick={onOpenChat}
                 className="hidden shrink-0 lg:inline-flex"
             >
-                <ChatCircleDots aria-hidden />
+                <ChatCircle aria-hidden />
                 {t("agents.overview.openChat")}
             </Button>
             {/* Held back until the record lands: until then the destructive verbs would act on

@@ -5,7 +5,7 @@ import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
 import type {OwnerKind} from "@agenta/shared/types"
 import {ChoiceSwitch} from "@agenta/ui/composed"
 import {Field} from "@agenta/ui/ui"
-import {Buildings, User, UsersThree, type IconProps} from "@phosphor-icons/react"
+import {Buildings, FolderSimple, User, type IconProps} from "@phosphor-icons/react"
 
 /** Who owns a connection, narrow to wide: the person, the project, the organization. */
 export const OWNER_ORDER: readonly OwnerKind[] = ["user", "project", "organization"]
@@ -13,7 +13,7 @@ export const OWNER_ORDER: readonly OwnerKind[] = ["user", "project", "organizati
 /** One glyph per owner, wherever an owner is named (the Owner field, the Owner filter). */
 export const OWNER_ICON: Record<OwnerKind, ComponentType<IconProps>> = {
     user: User,
-    project: UsersThree,
+    project: FolderSimple,
     organization: Buildings,
 }
 

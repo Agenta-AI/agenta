@@ -103,6 +103,7 @@ export {
 } from "./state/retrievedRevision"
 export {
     BUILDER_AGENT_SLUG,
+    builderAgentModelPendingAtomFamily,
     builderAgentRevisionIdQueryAtom,
     builderAgentWorkflowIdAtom,
 } from "./state/builderAgent"

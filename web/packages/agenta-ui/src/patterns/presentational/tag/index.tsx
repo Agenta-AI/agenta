@@ -23,7 +23,7 @@ import {type CatalogKey, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import uiStatusCatalog from "@agenta/i18n/catalogs/ui.status"
 import {type MappingStatus, getMappingStatusConfig} from "@agenta/shared/utils"
-import {MagicWand, PencilSimpleLine, Warning, X} from "@phosphor-icons/react"
+import {MagicWand, PencilSimple, Warning, X} from "@phosphor-icons/react"
 
 import {cn} from "../../../foundation/utils/cn"
 import {Badge, type BadgeProps} from "../../../primitives/badge"
@@ -161,7 +161,7 @@ function TagImpl({
     } else if (draft) {
         variant = "default"
         content = label ?? t("ui.status.draft")
-        leadingIcon = showIcon === false ? undefined : (icon ?? <PencilSimpleLine size={14} />)
+        leadingIcon = showIcon === false ? undefined : (icon ?? <PencilSimple size={14} />)
     } else if (sync != null) {
         const cfg = SYNC[sync]
         if (!cfg) return null

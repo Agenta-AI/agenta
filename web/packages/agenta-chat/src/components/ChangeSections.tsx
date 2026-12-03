@@ -15,16 +15,16 @@ import {PhoneScreenHeader, useIsPhone} from "@agenta/ui/phone"
 import {Sheet, SheetContent, SheetTitle} from "@agenta/ui/ui"
 import {
     ArrowRight,
-    BookOpen,
+    Compass,
     Cpu,
     FileText,
-    GearSix,
+    Gear,
     HardDrive,
+    HardDrives,
     Plugs,
     Plus,
     ShieldCheck,
     Sparkle,
-    SquaresFour,
     Warning,
     Wrench,
     X,
@@ -41,13 +41,13 @@ import type {
 const SECTION_ICON: Record<ApprovalChangeSection, Icon> = {
     instructions: FileText,
     model: Cpu,
-    skills: BookOpen,
-    mcps: Plugs,
-    integrations: SquaresFour,
+    skills: Compass,
+    mcps: HardDrives,
+    integrations: Plugs,
     tools: Wrench,
     drives: HardDrive,
     permissions: ShieldCheck,
-    settings: GearSix,
+    settings: Gear,
 }
 
 /**

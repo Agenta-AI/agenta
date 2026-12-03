@@ -28,7 +28,7 @@ import {
     EmptyMedia,
     EmptyTitle,
 } from "@agenta/ui/ui"
-import {Check, DotsThreeVertical, MagnifyingGlass, Plus, Trash} from "@phosphor-icons/react"
+import {Check, DotsThree, MagnifyingGlass, Plus, Trash} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {filterSkillOptions, pickerEmbedEntry, toPickerItem} from "./pickerOptions"
@@ -73,7 +73,7 @@ function AddedRow({option, onRemove}: {option: SkillListItem; onRemove: () => vo
                                     aria-label={t("ui.controls.moreActions")}
                                     className={`${ROW_ACTION} aria-expanded:bg-secondary`}
                                 >
-                                    <DotsThreeVertical aria-hidden />
+                                    <DotsThree aria-hidden />
                                 </Button>
                             </DropdownMenuTrigger>
                         </SimpleTooltip>

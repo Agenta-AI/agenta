@@ -2,7 +2,7 @@ import {useMemo} from "react"
 
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import {ListIcon, SquaresFourIcon} from "@phosphor-icons/react"
+import {GridFourIcon, ListBulletsIcon} from "@phosphor-icons/react"
 
 import {Segmented, type SegmentedOption} from "../../composed/controls/segmented"
 import {cn} from "../../foundation/utils/cn"
@@ -31,12 +31,12 @@ export const ListTableViewToggle = ({
         () => [
             {
                 value: "list",
-                icon: <ListIcon size={14} aria-hidden />,
+                icon: <ListBulletsIcon size={14} aria-hidden />,
                 "aria-label": "List",
             },
             {
                 value: "grid",
-                icon: <SquaresFourIcon size={14} aria-hidden />,
+                icon: <GridFourIcon size={14} aria-hidden />,
                 "aria-label": "Cards",
             },
         ],

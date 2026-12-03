@@ -10,7 +10,7 @@ import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
 import {BottomSheet} from "@agenta/ui/phone"
 import {cn} from "@agenta/ui/styles"
 import {Button, MENU_ITEM, Popover, PopoverContent, PopoverTrigger, Spinner} from "@agenta/ui/ui"
-import {CaretDown, ListBullets, MagnifyingGlass, Plus} from "@phosphor-icons/react"
+import {CaretDown, Chats, MagnifyingGlass, Plus} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 import Link from "next/link"
 import {useRouter} from "next/router"
@@ -135,7 +135,7 @@ export const SessionMenu = ({
                 onClick={() => setOpen(false)}
                 className={cn(MENU_ITEM, MENU_ROW, "no-underline")}
             >
-                <ListBullets aria-hidden className="text-muted-foreground" />
+                <Chats aria-hidden className="text-muted-foreground" />
                 {t("agentLayout.header.sessions")}
             </Link>
         </div>

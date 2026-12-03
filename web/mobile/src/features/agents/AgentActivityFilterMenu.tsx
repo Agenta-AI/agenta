@@ -4,7 +4,7 @@ import {useT} from "@agenta/i18n"
 import agentsActivity from "@agenta/i18n/catalogs/agents.activity"
 import {useSessionFilters, type SessionStatusFilter} from "@agenta/sessions/state"
 import {FilterMenu, type FilterMenuSection} from "@agenta/ui/filter-menu"
-import {CalendarBlank, Clock, Minus, Rows, SquaresFour, Waveform} from "@phosphor-icons/react"
+import {Asterisk, Clock, Minus, Pulse, Rows} from "@phosphor-icons/react"
 
 import type {SessionActivityWindow} from "../sessions/sessionListView"
 
@@ -48,14 +48,14 @@ export const AgentActivityFilterMenu = ({
             {
                 key: "status",
                 label: t("agents.activity.filterStatus"),
-                icon: <Waveform size={ICON} />,
+                icon: <Pulse size={ICON} />,
                 value: status,
                 defaultValue: "all",
                 options: [
                     {
                         value: "all",
                         label: t("agents.activity.filterAll"),
-                        icon: <SquaresFour size={ICON} />,
+                        icon: <Asterisk size={ICON} />,
                     },
                     {
                         value: "waiting",
@@ -87,7 +87,7 @@ export const AgentActivityFilterMenu = ({
                     {
                         value: "all",
                         label: t("agents.activity.filterAll"),
-                        icon: <SquaresFour size={ICON} />,
+                        icon: <Asterisk size={ICON} />,
                     },
                     {
                         value: "24h",
@@ -123,12 +123,12 @@ export const AgentActivityFilterMenu = ({
                     {
                         value: "date",
                         label: t("agents.activity.filterDate"),
-                        icon: <CalendarBlank size={ICON} />,
+                        icon: <Clock size={ICON} />,
                     },
                     {
                         value: "status",
                         label: t("agents.activity.filterStatus"),
-                        icon: <Waveform size={ICON} />,
+                        icon: <Pulse size={ICON} />,
                     },
                 ],
                 onChange: (value) => onChange({...view, group: value as AgentActivityGrouping}),
