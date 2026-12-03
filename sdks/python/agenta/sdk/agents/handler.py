@@ -35,7 +35,11 @@ from agenta.sdk.agents.connections import (
     UnsupportedDeploymentError,
     UnsupportedProviderError,
 )
-from agenta.sdk.agents.tools import PlatformToolConfig, ResolvedToolSet
+from agenta.sdk.agents.tools import (
+    PlatformToolConfig,
+    ResolvedToolSet,
+    drop_person_only_tools,
+)
 from agenta.sdk.agents.adapters import SandboxAgentBackend, make_harness
 from agenta.sdk.agents.errors import AgentRunFailed, SandboxNotAllowedError
 from agenta.sdk.agents.utils.wire import sanitize_runner_error
@@ -722,7 +726,11 @@ def make_agent_handler(composition: Optional[AgentComposition] = None):
             # is the config the turn actually runs — the thing a HITL gate must be resumable
             # under. Carried, redacted and capped at the wire (`utils/effective_config.py`).
             effective_parameters=parameters,
-            tool_specs=resolved_tools.tool_specs,
+            # Dropped here, not in the resolver: the session facts resolve beside the tools.
+            tool_specs=drop_person_only_tools(
+                resolved_tools.tool_specs,
+                session_context.origin if session_context else None,
+            ),
             tool_callback=resolved_tools.tool_callback,
             # The private per-tool decisions for the agent's gateway connections. It must
             # reach the wire: an absent policy reads as deny at the runner, so a seam that
