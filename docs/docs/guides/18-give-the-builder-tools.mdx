@@ -1,0 +1,41 @@
+---
+title: "Give the builder your tools"
+sidebar_label: "Give the builder your tools"
+description: "Connect your project's integrations, MCP servers and skills to the builder. Each tool you add asks before it runs, or stays denied."
+---
+
+The builder is the agent on the `Builder` page that builds and improves your agents. It comes with its own tools. You can also give it your project's integrations, MCP servers and skills, for example an MCP server with your API docs, so it can read them while it works.
+
+A change here applies to the builder for everyone in the project.
+
+## Open the builder settings
+
+1. Click `Builder` in the sidebar.
+2. Open the right pane with the button at the top right of the page, then click `Settings`.
+
+The tab lists `Model providers`, then three sections: **Integrations**, **MCP servers** and **Skills**. They work like the same sections in an agent's **Configuration** column. The builder's own tools and skills are not listed, and you cannot change them.
+
+## Add an integration
+
+1. Click the plus on **Integrations**, or `Add integration`.
+2. Pick the integration and its connection. For how integrations work, see [Tools and integrations](/concepts/tools-and-integrations).
+
+## Add an MCP server
+
+1. Click the plus on **MCP servers**. The `Add MCP server` drawer lists the project's connections.
+2. Click `Add` on a connection. To connect a new server first, click `Connect server`. See [Add an MCP server](/guides/add-an-mcp-server).
+
+## Add a skill
+
+1. Click the plus on **Skills**. The list shows the skills in your project.
+2. Add the skill. A skill with the same name as one of the builder's own skills is refused. Rename it first.
+
+To write a new skill, see [Manage skills](/guides/manage-skills).
+
+## Permissions
+
+Every tool you add starts on `Always ask`: the builder asks you before each call. In the item's drawer, `Default permission` and each tool's permission offer only `Always ask` and `Deny all`. The other values are disabled.
+
+Everyone in the project uses the same builder, so a tool you add runs in their sessions too. Asking first keeps a person in charge of each call. For how approvals work, see [Control what an agent can do](/guides/control-what-an-agent-can-do). To remove a tool, open its row and click `Remove from agent`.
+
+Changes save on their own.
