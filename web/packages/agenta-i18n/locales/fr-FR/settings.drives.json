@@ -11,5 +11,7 @@
     "driveActions": "Actions du lecteur",
     "emptyTitle": "Aucun lecteur pour l’instant",
     "emptyBody": "Créez un lecteur pour conserver les fichiers que plusieurs agents utilisent.",
-    "loadFailed": "Impossible de charger les lecteurs"
+    "loadFailed": "Impossible de charger les lecteurs",
+    "sharedDrives": "Lecteurs partagés",
+    "agentDrives": "Lecteurs des agents"
 }

@@ -11,5 +11,7 @@
     "driveActions": "Laufwerksaktionen",
     "emptyTitle": "Noch keine Laufwerke",
     "emptyBody": "Erstelle ein Laufwerk für Dateien, die mehrere Agenten verwenden.",
-    "loadFailed": "Laufwerke konnten nicht geladen werden"
+    "loadFailed": "Laufwerke konnten nicht geladen werden",
+    "sharedDrives": "Geteilte Laufwerke",
+    "agentDrives": "Agenten-Laufwerke"
 }

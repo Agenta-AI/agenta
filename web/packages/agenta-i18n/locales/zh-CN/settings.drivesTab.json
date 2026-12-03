@@ -2,5 +2,7 @@
     "archiveTitle": "归档 {{name}}？",
     "archiveBody": "使用它的 Agent 将无法再打开其中的文件。",
     "archived": "云盘已归档",
-    "archiveFailed": "无法归档云盘"
+    "archiveFailed": "无法归档云盘",
+    "created": "云盘已创建",
+    "saved": "云盘已保存"
 }

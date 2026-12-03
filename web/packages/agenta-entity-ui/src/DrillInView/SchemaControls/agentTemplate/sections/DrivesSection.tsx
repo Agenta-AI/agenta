@@ -25,6 +25,7 @@ import {SimpleTooltip} from "@agenta/ui/composed"
 import {HardDrive, House, LockSimple, PencilSimple, Plus} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
+import {useDriveNames} from "../../../../drive/useDriveNames"
 import {ItemRow, ItemRowSkeleton} from "../ItemRow"
 import {SectionAddButton} from "../SectionAddButton"
 import {SectionEmpty} from "../SectionEmpty"
@@ -40,6 +41,8 @@ export interface AgentDriveRow {
     access: DriveAccess
     home: boolean
     mount: Mount | null
+    /** The name the row shows: an agent's own drive goes by its agent's name. */
+    name: string
     /** No active drive with this slug that the member may open: an archived or hidden drive. */
     missing: boolean
 }
@@ -61,11 +64,24 @@ export const useAgentDriveRows = (
     const parameters = {agent}
     const state = useAtomValue(agentDrivesStateForParameters(parameters, artifactId))
     const config = agentDriveConfig(parameters)
+    const names = useDriveNames([
+        ...(state.homeMount ? [state.homeMount] : []),
+        ...state.linked.map((drive) => drive.mount),
+    ])
     if (!config) {
         const home = state.homeMount
         return {
             rows: home?.slug
-                ? [{slug: home.slug, access: "read-write", home: true, mount: home, missing: false}]
+                ? [
+                      {
+                          slug: home.slug,
+                          access: "read-write",
+                          home: true,
+                          mount: home,
+                          name: names[home.id] || home.slug,
+                          missing: false,
+                      },
+                  ]
                 : [],
             loading: state.isPending,
             legacyHomeSlug: state.isPending || state.isError ? undefined : (home?.slug ?? null),
@@ -78,6 +94,7 @@ export const useAgentDriveRows = (
             ...entry,
             home: entry.slug === config.homeSlug,
             mount,
+            name: (mount && names[mount.id]) || entry.slug,
             missing: known && !mount,
         }
     })
@@ -114,8 +131,7 @@ export const drivesSection = ({
         title: tNow("entityUi.agentDrives.drives"),
         summary: count ? tNow("entityUi.modelHarness.attachedCount", {count}) : tNow("common.none"),
         empty: count === 0 && !drives.loading,
-        phoneSummary:
-            drives.rows.map((row) => row.mount?.name || row.slug).join(", ") || tNow("common.none"),
+        phoneSummary: drives.rows.map((row) => row.name).join(", ") || tNow("common.none"),
         indicator: sectionIndicator("drives"),
         extra: !disabled ? (
             <SectionAddButton
@@ -176,7 +192,6 @@ export const DrivesSectionBody = ({
 }) => {
     const t = useT(agentDrivesCatalog)
     const [removing, setRemoving] = useState<AgentDriveRow | null>(null)
-    const nameOf = (row: AgentDriveRow) => row.mount?.name || row.slug
 
     if (drives.loading) {
         return (
@@ -206,10 +221,10 @@ export const DrivesSectionBody = ({
                     </AccessIcon>
                 )
                 return (
-                    <div key={row.slug} title={`${nameOf(row)}\n${path}`}>
+                    <div key={row.slug} title={`${row.name}\n${path}`}>
                         <ItemRow
                             descriptor={{
-                                name: nameOf(row),
+                                name: row.name,
                                 monoName: false,
                                 description: path,
                                 monoDescription: true,
@@ -240,7 +255,7 @@ export const DrivesSectionBody = ({
             })}
             <RemoveFromAgentDialog
                 open={removing !== null}
-                name={removing ? nameOf(removing) : ""}
+                name={removing ? removing.name : ""}
                 body={t("entityUi.agentDrives.removeBody")}
                 onConfirm={() => {
                     if (removing) removeDrive(removing.slug)

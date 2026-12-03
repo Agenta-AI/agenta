@@ -2,5 +2,7 @@
     "archiveTitle": "Archiver {{name}} ?",
     "archiveBody": "Les agents qui l’utilisent ne pourront plus ouvrir ses fichiers.",
     "archived": "Lecteur archivé",
-    "archiveFailed": "Impossible d’archiver le lecteur"
+    "archiveFailed": "Impossible d’archiver le lecteur",
+    "created": "Lecteur créé",
+    "saved": "Lecteur enregistré"
 }

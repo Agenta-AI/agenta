@@ -5,6 +5,7 @@ import {type Mount} from "@agenta/entities/session"
 import {UserAuthorLabel, useIsCurrentUser} from "@agenta/entities/shared"
 import {workflowMolecule} from "@agenta/entities/workflow"
 import {AgentChip} from "@agenta/entity-ui/agent"
+import {useDriveNames} from "@agenta/entity-ui/drive"
 import {formatLocale, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import settingsDrivesCatalog from "@agenta/i18n/catalogs/settings.drives"
@@ -73,8 +74,10 @@ interface DriveRow extends Mount {
     key: string
 }
 
-const matches = (mount: Mount, term: string) =>
-    !term || [mount.name, mount.slug].some((value) => value?.toLowerCase().includes(term))
+/** `shownName` is the name the row shows. */
+const matches = (mount: Mount, term: string, shownName: string | undefined) =>
+    !term ||
+    [mount.name, mount.slug, shownName].some((value) => value?.toLowerCase().includes(term))
 
 const shownFor = (filter: DriveVisibilityFilter, mount: Mount) => {
     if (filter === "all") return true
@@ -146,6 +149,8 @@ export const DriveTable = ({onOpen, onCreate, onEdit, onArchive}: DriveTableProp
     const t = useT(commonCatalog, settingsDrivesCatalog, settingsSharedCatalog)
     const phone = useIsPhone()
     const query = useAtomValue(projectMountsQueryAtom)
+    // The names on screen, so a search finds an agent's drive by its agent's name.
+    const names = useDriveNames(query.data ?? [])
     const [search, setSearch] = useState("")
     const [filter, setFilter] = useState<DriveVisibilityFilter>("all")
     const {columns, shows, wide} = usePhoneColumns(
@@ -156,10 +161,22 @@ export const DriveTable = ({onOpen, onCreate, onEdit, onArchive}: DriveTableProp
     const term = search.trim().toLowerCase()
     const groups = useMemo<ListTableGroup<DriveRow>[]>(() => {
         const rows = (query.data ?? [])
-            .filter((mount) => shownFor(filter, mount) && matches(mount, term))
+            .filter((mount) => shownFor(filter, mount) && matches(mount, term, names[mount.id]))
             .map((mount) => ({...mount, key: mount.id}))
-        return [{key: "drives", label: null, rows}]
-    }, [query.data, filter, term])
+        // Shared drives first: an agent's own drive is one of many and buries them.
+        return [
+            {
+                key: "shared",
+                label: t("settings.drives.sharedDrives"),
+                rows: rows.filter((row) => !row.agent_id),
+            },
+            {
+                key: "agent",
+                label: t("settings.drives.agentDrives"),
+                rows: rows.filter((row) => Boolean(row.agent_id)),
+            },
+        ].filter((group) => group.rows.length > 0)
+    }, [query.data, filter, term, t, names])
 
     const create = onCreate ? (
         <Button disabled={query.isPending} onClick={onCreate}>
@@ -244,6 +261,7 @@ export const DriveTable = ({onOpen, onCreate, onEdit, onArchive}: DriveTableProp
                     wrapRow={hoverableRow}
                     rowKey={(record) => record.key}
                     minWidth={0}
+                    showGroupCount
                     onOpenRow={onOpen}
                     loading={query.isPending}
                     // A phone shows one column: a lone header there says nothing.
@@ -258,7 +276,8 @@ export const DriveTable = ({onOpen, onCreate, onEdit, onArchive}: DriveTableProp
                                         <HardDrive />
                                     </IconTile>
                                 }
-                                title={record.name || record.slug || ""}
+                                title={names[record.id] ?? record.name ?? ""}
+                                meta={record.description || undefined}
                                 badge={<VisibilityChip mount={record} />}
                             />
                             {shows("used_by") ? <UsedBy mount={record} /> : null}
@@ -283,7 +302,8 @@ export const DriveTable = ({onOpen, onCreate, onEdit, onArchive}: DriveTableProp
                                         key: "edit",
                                         label: t("common.edit"),
                                         icon: <PencilSimple size={14} />,
-                                        hidden: !onEdit,
+                                        // An agent's drive shows its agent's name: a rename would not show.
+                                        hidden: !onEdit || Boolean(record.agent_id),
                                         onClick: () => onEdit?.(record),
                                     },
                                     {type: "divider"},

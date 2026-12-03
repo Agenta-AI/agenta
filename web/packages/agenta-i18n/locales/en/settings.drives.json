@@ -11,5 +11,7 @@
     "driveActions": "Drive actions",
     "emptyTitle": "No drives yet",
     "emptyBody": "Create a drive to keep files that several agents use.",
-    "loadFailed": "Could not load drives"
+    "loadFailed": "Could not load drives",
+    "sharedDrives": "Shared drives",
+    "agentDrives": "Agent drives"
 }

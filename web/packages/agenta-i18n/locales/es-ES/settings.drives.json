@@ -11,5 +11,7 @@
     "driveActions": "Acciones de la unidad",
     "emptyTitle": "Aún no hay unidades",
     "emptyBody": "Crea una unidad para guardar archivos que usan varios agentes.",
-    "loadFailed": "No se pudieron cargar las unidades"
+    "loadFailed": "No se pudieron cargar las unidades",
+    "sharedDrives": "Unidades compartidas",
+    "agentDrives": "Unidades de agentes"
 }
