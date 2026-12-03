@@ -8,6 +8,8 @@ export const DEFAULT_SETTINGS_TAB = "workspace"
 
 export type SettingsTabKey =
     | "apiKeys"
+    | "drives"
+    | "serviceAccounts"
     | "secrets"
     | "llms"
     | "analytics"
@@ -33,7 +35,8 @@ export interface SettingsAccess {
     /** Whether this deployment serves the MCP gateway the endpoints tab manages. */
     canShowMcpEndpoints: boolean
     canShowTools: boolean
-    canViewApiKeys: boolean
+    /** Whether the reader may list the project's service accounts (`view_service_accounts`). */
+    canViewServiceAccounts?: boolean
     canViewEvents: boolean
     isEE: boolean
     isOwner: boolean
@@ -118,6 +121,11 @@ export const SETTINGS_TABS: SettingsTabDefinition[] = [
         descriptionKey: "settingsTabs.channelsDescription",
     },
     {
+        key: "drives",
+        scope: "project",
+        descriptionKey: "settingsTabs.drivesDescription",
+    },
+    {
         key: "apiKeys",
         scope: "project",
         descriptionKey: "settingsTabs.apiKeysDescription",
@@ -125,6 +133,11 @@ export const SETTINGS_TABS: SettingsTabDefinition[] = [
             labelKey: "settingsTabs.apiKeysDocs",
             href: `${DOCS_BASE}/reference/api-guide/overview`,
         },
+    },
+    {
+        key: "serviceAccounts",
+        scope: "project",
+        descriptionKey: "settingsTabs.serviceAccountsDescription",
     },
     {
         key: "webhooks",
@@ -230,6 +243,8 @@ const SETTINGS_LABELS: Record<
     CatalogKey<typeof navigationCatalog>
 > = {
     apiKeys: "navigation.settings.apiKeys",
+    drives: "navigation.settings.drives",
+    serviceAccounts: "navigation.settings.serviceAccounts",
     secrets: "navigation.settings.secrets",
     // The tab key stays `llms` so existing `?tab=llms` links keep working.
     llms: "navigation.settings.llms",
@@ -262,8 +277,8 @@ export const getSettingsTabLabel = (key: SettingsTabKey, access: SettingsAccess)
 // to, so membership is enough. Its destructive row actions gate on ownership per row.
 export const isSettingsTabVisible = (key: SettingsTabKey, access: SettingsAccess) => {
     switch (key) {
-        case "apiKeys":
-            return access.canViewApiKeys
+        case "serviceAccounts":
+            return Boolean(access.canViewServiceAccounts)
         case "tools":
             return access.canShowTools
         case "mcpEndpoints":

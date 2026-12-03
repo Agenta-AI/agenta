@@ -19,7 +19,12 @@ Pins come from `services/runner/package.json`. For each harness with a newer rel
 - Claude: the models the `claude-agent-sdk` bundled by the newest claude-agent-acp offers that
   the pinned one does not (`probe_claude_models.mjs`, with the local Claude login).
 
-`updates_needed` names each harness whose newer build adds a model, with those models. A failed probe is listed
+`updates_needed` names each harness whose newer build adds a model, with those models and
+`cases`: the real-run cases (`harness,provider,model,route`) of each new model. They are also
+the routes on which that model fails while the pinned build runs. For Pi,
+only models the SDK catalog lists count. An update whose package an open pull request into the
+release branch already moves is listed under `pending` with that pull request's number, and not
+under `updates_needed`. A failed probe is listed
 under `errors` and does not stop the others. Downloads are kept in `--work-dir` (default
 `$AGENTA_MODEL_SYNC_HOME/cache`).
 """
@@ -35,11 +40,12 @@ import sys
 import tarfile
 import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[2]
 RUNNER_PACKAGE_JSON = REPO_ROOT / "services/runner/package.json"
+SDK_CATALOG = REPO_ROOT / "sdks/python/agenta/sdk/agents/data/pi_models.generated.json"
 REGISTRY = "https://registry.npmjs.org"
 CODEX_BINARY = "package/vendor/x86_64-unknown-linux-musl/bin/codex"
 CLAUDE_SDK = "@anthropic-ai/claude-agent-sdk"
@@ -186,6 +192,8 @@ def check(
     latest: Dict[str, str],
     installed_pi_ai: str,
     work_dir: Path,
+    catalog: set,
+    open_pins: Dict[str, List[Tuple[int, str]]],
 ) -> Dict[str, Any]:
     packages = {
         key: {
@@ -197,6 +205,7 @@ def check(
         for key in PACKAGES
     }
     updates: List[Dict[str, Any]] = []
+    pending: List[Dict[str, Any]] = []
     errors: List[Dict[str, str]] = []
 
     def compare(harness: str, versions: Dict[str, str], probe, resolve) -> None:
@@ -209,8 +218,35 @@ def check(
                 {"harness": harness, "error": f"{type(error).__name__}: {error}"}
             )
             return
-        if models:
-            updates.append({"harness": harness, "versions": versions, "models": models})
+        if harness == "pi_core":
+            models = [m for m in models if f"openai-codex/{m}" in catalog]
+        if not models:
+            return
+        update = {
+            "harness": harness,
+            "versions": versions,
+            "models": models,
+            "cases": harness_cases(harness, models),
+        }
+        # Pending only when one open PR moves every package of the update to at least
+        # the detected version; a PR that moves one package, or to an older version,
+        # does not make this update.
+        prs = {number for p in versions for number, _ in open_pins.get(p, [])}
+        covering = sorted(
+            number
+            for number in prs
+            if all(
+                any(
+                    n == number and not is_newer(v, pin)
+                    for n, pin in open_pins.get(p, [])
+                )
+                for p, v in versions.items()
+            )
+        )
+        if covering:
+            pending.append({**update, "pull_request": covering[0]})
+        else:
+            updates.append(update)
 
     if packages["pi_coding_agent"]["newer"]:
         compare(
@@ -243,14 +279,85 @@ def check(
         "schema_version": 1,
         "packages": packages,
         "updates_needed": updates,
+        "pending": pending,
         "errors": errors,
     }
+
+
+def harness_cases(harness: str, models: List[str]) -> List[str]:
+    """The real-run cases of the models a harness update brings. Pi brings `openai-codex`
+    models, which run only on the ChatGPT subscription route; the other providers' models run
+    on the pinned Pi already, because the runner registers them from its own file."""
+    if harness == "pi_core":
+        return [f"pi_core,openai-codex,openai-codex/{m},subscription" for m in models]
+    provider = "openai" if harness == "codex" else "anthropic"
+    return [
+        f"{harness},{provider},{m},{route}"
+        for m in models
+        for route in ("gateway", "subscription")
+    ]
+
+
+def open_pr_pins(release_branch: str) -> Dict[str, List[Tuple[int, str]]]:
+    """Package -> (number, version) of each open pull request into the release branch whose
+    `services/runner/package.json` changes that package's version."""
+    listed = subprocess.run(
+        [
+            "gh",
+            "pr",
+            "list",
+            "--repo",
+            "Agenta-AI/agenta",
+            "--state",
+            "open",
+            "--base",
+            release_branch,
+            "--limit",
+            "200",
+            "--json",
+            "number,files",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    pins: Dict[str, List[Tuple[int, str]]] = {}
+    for pr in json.loads(listed.stdout):
+        if not any(f["path"] == "services/runner/package.json" for f in pr["files"]):
+            continue
+        files = subprocess.run(
+            [
+                "gh",
+                "api",
+                f"repos/Agenta-AI/agenta/pulls/{pr['number']}/files",
+                "--paginate",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        for changed in json.loads(files.stdout):
+            if changed["filename"] != "services/runner/package.json":
+                continue
+            for line in changed.get("patch", "").splitlines():
+                if not line.startswith("+"):
+                    continue
+                for package in PACKAGES.values():
+                    match = re.search(rf'"{re.escape(package)}":\s*"([^"]+)"', line)
+                    if match:
+                        pins.setdefault(package, []).append(
+                            (pr["number"], match.group(1))
+                        )
+    return pins
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, required=True, help="write the JSON here")
     parser.add_argument("--work-dir", type=Path, help="download cache")
+    parser.add_argument(
+        "--release-branch", required=True, help="the open release branch, from `start`"
+    )
     args = parser.parse_args()
 
     sys.path.insert(0, str(HERE))
@@ -265,6 +372,12 @@ def main() -> int:
         {key: latest_version(name) for key, name in PACKAGES.items()},
         installed_pi_ai,
         work_dir,
+        {
+            m["id"]
+            for m in json.loads(SDK_CATALOG.read_text())["models"]
+            if not m.get("retired")
+        },
+        open_pr_pins(args.release_branch),
     )
     text = json.dumps(result, indent=2) + "\n"
     args.out.write_text(text)

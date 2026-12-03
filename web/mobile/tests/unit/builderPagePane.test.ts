@@ -108,6 +108,33 @@ describe("agentResults", () => {
         expect(agentResults(messages).map((result) => result.toolCallId)).toEqual(["c1"])
         expect(agentResults([])).toEqual([])
     })
+
+    it("reads a secret saved on another agent as a save of its Secrets", () => {
+        const configured = {
+            status: "configured",
+            secret: {slug: "tavily-api-key"},
+            env_var: "TAVILY_API_KEY",
+            revision_id: "rev-3",
+            agent: {id: "agent-job-hunt", name: "Job Hunt Research Assistant"},
+        }
+        const messages = [
+            assistant("m1", [
+                toolPart("request_secret", "s1", configured),
+                // Skipped, or an agent's own secret: no agent to point at.
+                toolPart("request_secret", "s2", {status: "cancelled"}),
+                toolPart("request_secret", "s3", {...configured, agent: undefined}),
+            ]),
+        ]
+        expect(agentResults(messages)).toEqual([
+            {
+                toolCallId: "s1",
+                agent: {id: "agent-job-hunt", name: "Job Hunt Research Assistant"},
+                saved: true,
+                revisionId: "rev-3",
+                changedSections: ["secrets"],
+            },
+        ])
+    })
 })
 
 describe("latestContextAgent", () => {
@@ -135,10 +162,24 @@ describe("linkedAgentIdOf", () => {
 
 describe("builder layout storage", () => {
     it("keeps the width, the hidden state and full screen, and clamps the width", () => {
-        writeBuilderPaneLayout({width: 5000, hidden: true, fullScreen: false})
-        expect(readBuilderPaneLayout()).toEqual({width: 1100, hidden: true, fullScreen: false})
+        writeBuilderPaneLayout({width: 5000, hidden: true, fullScreen: false, following: true})
+        expect(readBuilderPaneLayout()).toEqual({
+            width: 1100,
+            hidden: true,
+            fullScreen: false,
+            following: true,
+        })
         window.localStorage.setItem(BUILDER_LAYOUT_KEY, "not json")
         expect(readBuilderPaneLayout()).toEqual(DEFAULT_BUILDER_PANE_LAYOUT)
+    })
+
+    it("follows the builder by default and keeps the switch off after a reload", () => {
+        expect(DEFAULT_BUILDER_PANE_LAYOUT.following).toBe(true)
+        // A layout stored before the switch existed follows.
+        window.localStorage.setItem(BUILDER_LAYOUT_KEY, JSON.stringify({width: 600}))
+        expect(readBuilderPaneLayout().following).toBe(true)
+        writeBuilderPaneLayout({...DEFAULT_BUILDER_PANE_LAYOUT, following: false})
+        expect(readBuilderPaneLayout().following).toBe(false)
     })
 })
 

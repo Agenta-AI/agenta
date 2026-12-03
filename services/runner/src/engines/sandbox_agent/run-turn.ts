@@ -665,6 +665,7 @@ export async function runTurn(
     const run = (deps.createOtel ?? createSandboxAgentOtel)({
       harness: plan.harness,
       model: env.model,
+      modelSubstituted: env.modelSubstituted === true,
       customConnection: servedByCustomConnection(request.modelConnection),
       skills: plan.workspace.skillDirs.map((s) => s.name),
       skillsDropped: plan.workspace.skillsDropped,

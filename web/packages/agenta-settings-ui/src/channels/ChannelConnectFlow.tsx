@@ -9,21 +9,20 @@ import {scrollBehavior} from "@agenta/ui/styles"
 import {Alert, Button, Field, Input, Spinner, Textarea} from "@agenta/ui/ui"
 import {PaneFooter, ViewStep} from "@agenta/ui/view-stack"
 import {
+    AppWindow,
+    ArrowClockwise,
     ArrowLeft,
     ArrowSquareOut,
-    ArrowsClockwise,
     At,
-    ChatsCircle,
+    Broadcast,
+    Chats,
     Check,
     Clock,
     DownloadSimple,
     Eye,
-    FileText,
-    Lightning,
-    Link,
-    Plug,
+    LinkSimple,
+    Plus,
     QrCode as QrCodeIcon,
-    Wrench,
 } from "@phosphor-icons/react"
 
 import {ChoiceCards, type ChoiceCardOption} from "./ChoiceCards"
@@ -615,14 +614,14 @@ export const ChannelConnectFlow = ({
                   value: "hosted",
                   title: t("channels.connect.agentaApp"),
                   desc: t("channels.connect.agentaAppDesc", {handle: hostedHandle}),
-                  icon: <Lightning />,
+                  icon: <Broadcast />,
                   recommended: true,
               },
               {
                   value: "custom",
                   title: t("channels.connect.ownApp"),
                   desc: t("channels.connect.ownAppDesc"),
-                  icon: <Wrench />,
+                  icon: <AppWindow />,
               },
           ]
         : [
@@ -632,7 +631,7 @@ export const ChannelConnectFlow = ({
                   desc: hostedConnectedHere
                       ? t("channels.connect.agentaBotConnected", {handle: hostedHandle})
                       : t("channels.connect.agentaBotDesc"),
-                  icon: <Lightning />,
+                  icon: <Broadcast />,
                   recommended: !hostedConnectedHere,
                   disabled: hostedConnectedHere,
               },
@@ -640,7 +639,7 @@ export const ChannelConnectFlow = ({
                   value: "custom",
                   title: t("channels.connect.ownBot"),
                   desc: t("channels.connect.ownBotDesc"),
-                  icon: <Wrench />,
+                  icon: <AppWindow />,
               },
           ]
 
@@ -1048,7 +1047,7 @@ export const ChannelConnectFlow = ({
                                         body: t("channels.connect.factReadsBody"),
                                     },
                                     {
-                                        icon: <ChatsCircle size={16} />,
+                                        icon: <Chats size={16} />,
                                         title: t("channels.connect.factThreadsTitle"),
                                         body: t("channels.connect.factThreadsBody", {
                                             handle: hostedHandle,
@@ -1056,7 +1055,7 @@ export const ChannelConnectFlow = ({
                                         }),
                                     },
                                     {
-                                        icon: <ArrowsClockwise size={16} />,
+                                        icon: <ArrowClockwise size={16} />,
                                         title: t("channels.connect.factMaintainTitle"),
                                         body: t("channels.connect.factMaintainBody"),
                                     },
@@ -1122,13 +1121,13 @@ export const ChannelConnectFlow = ({
                                         desc: t("channels.connect.newAppDesc", {
                                             agent: agentName,
                                         }),
-                                        icon: <FileText />,
+                                        icon: <Plus />,
                                     },
                                     {
                                         value: "existing" as const,
                                         title: t("channels.connect.existingApp"),
                                         desc: t("channels.connect.existingAppDesc"),
-                                        icon: <Plug />,
+                                        icon: <AppWindow />,
                                     },
                                 ]}
                                 value={slackApp}
@@ -1266,7 +1265,7 @@ export const ChannelConnectFlow = ({
                                                 }}
                                                 data-testid="channels-copy-telegram-link"
                                             >
-                                                {linkCopied ? <Check /> : <Link />}
+                                                {linkCopied ? <Check /> : <LinkSimple />}
                                             </Button>
                                         </SimpleTooltip>
                                     </div>

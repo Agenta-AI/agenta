@@ -44,7 +44,7 @@ import {
 } from "@agenta/chat/model"
 import {getSessionTurnId} from "@agenta/chat/state"
 import {QuoteSelectionLayer} from "@agenta/editor/quote-selection"
-import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
+import type {RichChatInputHandle, SlashCommandSection} from "@agenta/editor/rich-chat-input"
 import {
     cancelSessionExecution,
     dropUnacceptedLocalSessionAtom,
@@ -53,6 +53,7 @@ import {
     registerLocalSessionAtom,
 } from "@agenta/entities/session"
 import {
+    builderAgentModelPendingAtomFamily,
     invalidateAgentCommittedRevisionCache,
     workflowBuildKitOverlayReadyAtomFamily,
     workflowMolecule,
@@ -185,6 +186,7 @@ export const LiveConversation = ({
     composerPlaceholder,
     inputRef,
     hideSlashCommands = false,
+    slashSections,
     hideComposer = false,
     userMessageAccessory,
     onMessagesChanged,
@@ -244,6 +246,8 @@ export const LiveConversation = ({
     inputRef?: MutableRefObject<RichChatInputHandle | null>
     /** The `/` palette would change the agent's own configuration: offer none (the builder). */
     hideSlashCommands?: boolean
+    /** The host's own `/` palette, in place of the agent's commands. */
+    slashSections?: SlashCommandSection[]
     /**
      * No composer and no model or credit strips: a finished automation run is read here only.
      * Its approval and connect cards still answer.
@@ -453,12 +457,25 @@ export const LiveConversation = ({
     // Subscribed here so the check starts with the screen's other requests.
     const modelSetup = useAgentModelSetup(entityId)
     const setupBlocked = modelSetup.blocked && !modelBlocked
-    // Set up on the banner goes where "Manage model providers" goes: the pane's Model view when
-    // this chat's agent has a Configuration pane, else the providers drawer (the builder).
+    // Set up on the banner: the pane's Model view, the builder pane's "Add a provider", else the providers drawer.
     const modelProviders = useManageModelProviders()
+    // The builder's Set up picks another model in its composer; with no model to pick, it goes on
+    // to the providers to add one.
+    const setUpProviders = modelProviders.setUp
+    const setUpModel = useCallback(() => {
+        const openPicker = builderChat ? modelPickerRef.current : null
+        if (openPicker) openPicker()
+        else setUpProviders()
+    }, [builderChat, setUpProviders])
+    // A new project's builder has no model until the web app commits the default one in the
+    // background; a run sent before that lands carries no model and the gateway refuses it.
+    const builderModelPending = useAtomValue(
+        builderAgentModelPendingAtomFamily(builderChat ? entityId : ""),
+    )
     // The strips stay hidden until the vault, the wallet and the needs-setup check answer, but the
     // parked task must NOT go out on that same unknown — see `pendingTaskPolicy`.
-    const modelKeyLoading = modelKey.loading || walletPending || modelSetup.loading
+    const modelKeyLoading =
+        modelKey.loading || walletPending || modelSetup.loading || builderModelPending
 
     // The wait for the vault, the wallet and the needs-setup check is bounded (`pendingTaskPolicy`).
     // This stays 0 while the wait is on and becomes the elapsed time when the deadline fires, which
@@ -606,7 +623,12 @@ export const LiveConversation = ({
     // A view with no composer (an automation run) has nothing to send, so the card stays away.
     const personalSetupOpen = personalSetup.open && !hideComposer && !readOnly && !accessPending
     useEffect(() => {
-        if (!pendingTask || pendingTask.delivery || locked) return
+        if (!pendingTask || locked) return
+        // A task abandoned on the wait bound still goes out by itself once the checks answer.
+        const waitedOut = pendingTask.delivery === "failed" && Boolean(pendingTask.waitedOut)
+        if (pendingTask.delivery && !waitedOut) return
+        // Once the person sent a message, a late send would land after it: the retry stays theirs.
+        if (waitedOut && (!firstTurn || conversation.sendInFlight)) return
         const decision = pendingTaskDecision({
             sessionId,
             sentFor: null,
@@ -614,6 +636,7 @@ export const LiveConversation = ({
             modelKeyLoading,
             modelKeyWaitedMs,
             modelBlocked: modelBlocked || setupBlocked,
+            waitedOut,
         })
         if (decision === "hold") return
         if (decision === "abandon") {
@@ -622,6 +645,7 @@ export const LiveConversation = ({
         }
         void sendPendingTask({
             sessionId,
+            retry: waitedOut,
             send: (task) =>
                 send({text: task.text, executionText: task.executionText, parts: task.parts}),
         })
@@ -637,6 +661,8 @@ export const LiveConversation = ({
         sendPendingTask,
         failPendingTask,
         locked,
+        firstTurn,
+        conversation.sendInFlight,
     ])
 
     const queryClient = useQueryClient()
@@ -1306,7 +1332,7 @@ export const LiveConversation = ({
                                     {modelBlocked ? null : (
                                         <ModelSetupBanner
                                             revisionId={entityId}
-                                            onSetUp={modelProviders.open}
+                                            onSetUp={setUpModel}
                                         />
                                     )}
                                     {modelProviders.drawerOpen ? (
@@ -1443,16 +1469,20 @@ export const LiveConversation = ({
                                 modelPickerRef={modelPickerRef}
                                 headerExtra={composerHeaderExtra}
                                 hideSlashCommands={hideSlashCommands}
-                                modelButtonHidden={modelBlocked || setupBlocked}
+                                slashSections={slashSections}
+                                // The builder has no Model view to fix its model in: its
+                                // composer keeps the picker when the model needs setup.
+                                modelButtonHidden={modelBlocked || (setupBlocked && !builderChat)}
                                 // Same gate the rail's `+` uses: starting one needs an agent.
                                 onNewSession={
                                     agentId ? () => startBlankSession(agentId) : undefined
                                 }
                             />
                         )}
-                        {belowComposer}
+                        {/* On the composer's column, in a pane or across a full page. */}
+                        {belowComposer ? <ContentRail>{belowComposer}</ContentRail> : null}
                         {newChat && newChatFooter ? (
-                            <div className="mt-auto">{newChatFooter}</div>
+                            <ContentRail className="mt-auto">{newChatFooter}</ContentRail>
                         ) : null}
                     </div>
                 }

@@ -267,6 +267,36 @@ def _request_secret_revision() -> WorkflowRevision:
     )
 
 
+def request_secret_tool(*, with_agent: bool) -> Dict[str, Any]:
+    """The `request_secret` client tool entry, for an agent that lists it inline. With
+    `with_agent`, the call names the agent that gets the secret (the builder's form);
+    without it, the secret goes to the agent of the chat, as the embeddable entry says."""
+    # A new dict on each call, so the changes below never reach the embeddable entry.
+    tool = _request_secret_revision().data.parameters["tool"]
+    if not with_agent:
+        return tool
+    tool["description"] = (
+        "Ask the person to configure a custom secret for one of the agents you build, in "
+        "a card. Name that agent in `agent`; the secret is saved for it, not for you. "
+        + tool["description"]
+    )
+    schema = tool["input_schema"]
+    schema["properties"] = {
+        "agent": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": (
+                "The agent's `slug` or `id`, as `list_agents` returns it. The secret is "
+                "saved for that agent."
+            ),
+        },
+        **schema["properties"],
+    }
+    schema["required"] = ["agent", *schema["required"]]
+    return tool
+
+
 REQUEST_INPUT_TOOL_NAME = "request_input"
 
 
@@ -315,9 +345,9 @@ def _request_input_revision() -> WorkflowRevision:
                         "'multiline' for any long or free-form text field (notes, a "
                         "description, a message body) and 'cron' for a recurring schedule "
                         "(renders a friendly schedule builder; the value is a 5-field cron "
-                        'expression). For a form with SEVERAL questions, set "x-ag-stepper": true on '
-                        "requestedSchema to present one question at a time with a final "
-                        "review step. NEVER request secrets "
+                        "expression). A form with SEVERAL questions shows them all on one "
+                        'screen. Set "x-ag-stepper": true on requestedSchema only to present '
+                        "one question at a time with a final review step. NEVER request secrets "
                         "(passwords, API keys, tokens), and never ask about one through a form "
                         "(its name, env var, or purpose). For a connected account use "
                         "request_connection; for a custom secret use request_secret when a "

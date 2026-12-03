@@ -3,7 +3,7 @@ import type {ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import loadErrorCatalog from "@agenta/i18n/catalogs/ui.loadError"
-import {ArrowClockwiseIcon, WarningIcon} from "@phosphor-icons/react"
+import {ArrowClockwiseIcon, WarningCircleIcon} from "@phosphor-icons/react"
 
 import {cn} from "../../../foundation/utils/cn"
 import {Button} from "../../../primitives/button"
@@ -47,7 +47,7 @@ export const LoadError = ({
         >
             <EmptyHeader>
                 <EmptyMedia variant="icon" className="bg-destructive/10 text-destructive">
-                    <WarningIcon />
+                    <WarningCircleIcon />
                 </EmptyMedia>
                 <EmptyTitle>{title}</EmptyTitle>
                 {description ? <EmptyDescription>{description}</EmptyDescription> : null}

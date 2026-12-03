@@ -16,7 +16,8 @@ import {
  * Carried as a code rather than left to the sentence, because the one caller that has to tell this
  * failure apart is in another package and would otherwise match on prose. It is not always a
  * failure: a transcript reloaded after an approved gate replays its tool output, and the second
- * submit is redundant rather than wrong.
+ * submit is redundant rather than wrong. A gate the runner never saved a row for fails the same
+ * way, and no refresh brings that one back.
  */
 export const APPROVAL_NOT_PENDING = "approval_not_pending"
 
@@ -136,7 +137,9 @@ export const respondInteractionAnswersAtom = atom(
             rows = toolCallIds.map((toolCallId) => rowForToolCall(states, toolCallId))
         }
         if (rows.some((row) => !row?.id)) {
-            throw new Error("One or more approvals are no longer pending. Refresh and retry.")
+            throw new ApprovalNotPendingError(
+                "One or more approvals are no longer pending. Refresh and retry.",
+            )
         }
 
         const resolvedRows = rows as NonNullable<(typeof rows)[number]>[]

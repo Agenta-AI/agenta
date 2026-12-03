@@ -584,6 +584,8 @@ interface SessionPredicatesParams {
     search?: string
     liveness?: {is_alive?: boolean; is_running?: boolean; is_attached?: boolean}
     origins?: SessionOrigin[]
+    /** Sessions that these calling sessions created (`ids` are the calling sessions' ids). */
+    calling_session?: {ids?: string[]}
 }
 
 interface SessionExcludeParams {
@@ -628,6 +630,8 @@ export interface QuerySessionsParams {
     excludeSessionIds?: string[]
     origin?: SessionOrigin
     excludeOrigins?: SessionOrigin[]
+    /** Only the sessions these calling sessions created (a builder chat's test sessions). */
+    callingSessionIds?: string[]
     appId?: string
     abortSignal?: AbortSignal
     lowPriority?: boolean
@@ -738,6 +742,7 @@ export async function querySessionsFlatPage({
     excludeSessionIds,
     origin,
     excludeOrigins,
+    callingSessionIds,
     appId,
     abortSignal,
     lowPriority,
@@ -750,8 +755,16 @@ export async function querySessionsFlatPage({
     return querySessionsPage({
         projectId,
         session:
-            search !== undefined || flags !== undefined || origin !== undefined
-                ? {search, liveness: flags, origins: origin ? [origin] : undefined}
+            search !== undefined ||
+            flags !== undefined ||
+            origin !== undefined ||
+            callingSessionIds !== undefined
+                ? {
+                      search,
+                      liveness: flags,
+                      origins: origin ? [origin] : undefined,
+                      ...(callingSessionIds ? {calling_session: {ids: callingSessionIds}} : {}),
+                  }
                 : undefined,
         sessionIds,
         exclude:

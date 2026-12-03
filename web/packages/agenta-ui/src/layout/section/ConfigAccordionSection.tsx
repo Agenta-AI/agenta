@@ -36,7 +36,7 @@ import {
     useState,
 } from "react"
 
-import {Lock} from "@phosphor-icons/react"
+import {LockSimple} from "@phosphor-icons/react"
 
 import {IconTile} from "../../composed/layout/icon-tile"
 import {cn} from "../../foundation/utils/cn"
@@ -381,8 +381,8 @@ export function ConfigAccordionSection({
                               : cn("bg-transparent", noDivider ? "border-transparent" : divider),
                       )
                     : !noDivider && cn("border-0 border-b border-solid", divider),
-                // A tiled section is one grouped block, open or closed: a muted card (SURF-01).
-                iconTile && "-mx-2.5 rounded-lg bg-muted",
+                // A tiled section is a muted card (SURF-01); its fill always shows, so its edge, not its icon, sits on the content line.
+                iconTile && "rounded-lg bg-muted",
                 className,
             )}
         >
@@ -457,13 +457,16 @@ export function ConfigAccordionSection({
                                 <TooltipProvider>
                                     <Tooltip>
                                         <TooltipTrigger asChild>
-                                            <Lock size={14} className="text-[var(--ag-zinc-5)]" />
+                                            <LockSimple
+                                                size={14}
+                                                className="text-[var(--ag-zinc-5)]"
+                                            />
                                         </TooltipTrigger>
                                         <TooltipContent>{lockedReason}</TooltipContent>
                                     </Tooltip>
                                 </TooltipProvider>
                             ) : (
-                                <Lock size={14} className="text-[var(--ag-zinc-5)]" />
+                                <LockSimple size={14} className="text-[var(--ag-zinc-5)]" />
                             )
                         ) : opensDrawer ? (
                             canvas && drawerAffordance === "triangle" ? (

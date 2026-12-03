@@ -51,6 +51,8 @@ export const startBlankSession = (
     agentId: string,
     // `replace` for a route that forwards here, so Back does not land on it and forward again.
     navigate: "push" | "replace" = "push",
+    /** More of the link, kept on the session's address (`name=value&...`). */
+    query = "",
 ): string => {
     // A second tap is the same intent, so it gets the session already opening rather than
     // nothing: a caller that seeds state by id then seeds the one that mounts.
@@ -59,7 +61,9 @@ export const startBlankSession = (
     pending = sessionId
     // Released on both outcomes: a cancelled navigation RESOLVES false rather than throwing,
     // and a refused one throws, and either way the person has to be able to ask again.
-    void Promise.resolve(Router[navigate](`${base}/sessions/${sessionId}?agent=${agentId}`))
+    void Promise.resolve(
+        Router[navigate](`${base}/sessions/${sessionId}?agent=${agentId}${query && `&${query}`}`),
+    )
         .catch(() => undefined)
         .finally(() => {
             if (pending === sessionId) pending = null

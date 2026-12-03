@@ -1,4 +1,4 @@
-import {Shield} from "@phosphor-icons/react"
+import {ShieldCheck} from "@phosphor-icons/react"
 
 import {ChangedPathsProvider, type ChangedPaths} from "../../../../drawers/shared"
 
@@ -29,7 +29,7 @@ export const permissionsSection = ({
     )
     return {
         key: "permissions",
-        icon: <Shield size={14} />,
+        icon: <ShieldCheck size={14} />,
         title: t("entityUi.agentTemplate.permissions"),
         summary: mh.runnerPermissionSummary,
         // The phone row names the policy only ("Allow reads", M07).

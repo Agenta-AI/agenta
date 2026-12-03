@@ -1,0 +1,11 @@
+{
+    "createTitle": "Criar drive",
+    "editTitle": "Editar drive",
+    "name": "Nome",
+    "nameHelp": "Os agentes abrem este drive em drives/{{slug}}/.",
+    "slug": "Slug",
+    "slugTaken": "Outro drive usa este slug.",
+    "description": "Descrição",
+    "descriptionPlaceholder": "Opcional",
+    "saveFailed": "Não foi possível salvar o drive."
+}

@@ -1,0 +1,15 @@
+{
+    "createDrive": "Créer un lecteur",
+    "searchDrives": "Rechercher des lecteurs",
+    "visibility": "Visibilité",
+    "all": "Tous",
+    "private": "Privé",
+    "shared": "Partagé",
+    "usedBy": "Utilisé par",
+    "createdBy": "Créé par",
+    "moreAgents": "+{{count}}",
+    "driveActions": "Actions du lecteur",
+    "emptyTitle": "Aucun lecteur pour l’instant",
+    "emptyBody": "Créez un lecteur pour conserver les fichiers que plusieurs agents utilisent.",
+    "loadFailed": "Impossible de charger les lecteurs"
+}

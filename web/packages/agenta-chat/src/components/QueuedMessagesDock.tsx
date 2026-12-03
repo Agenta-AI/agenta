@@ -25,10 +25,10 @@ import {Button} from "@agenta/ui/ui"
 import {
     CaretUp,
     File as FileIcon,
+    Hourglass,
     PencilSimple,
     Quotes,
     SpeakerHigh,
-    Stack,
     Trash,
     VideoCamera,
 } from "@phosphor-icons/react"
@@ -327,7 +327,7 @@ const QueuedMessagesDock = ({
             {/* px-3 so the icon starts on the same 13px line as the row text below it and the
                 composer's own text — the card reads as one left edge, not three. */}
             <div className="flex items-center gap-2 px-3 py-1.5">
-                <Stack size={14} className="shrink-0 text-muted-foreground" aria-hidden />
+                <Hourglass size={14} className="shrink-0 text-muted-foreground" aria-hidden />
                 <span className="min-w-0 truncate text-label text-muted-foreground">
                     {t("chat.queuedMessagesDock.queuedCount", {count: queued.length})}
                     {held ? t("chat.queuedMessagesDock.waitsForAnswer") : ""}

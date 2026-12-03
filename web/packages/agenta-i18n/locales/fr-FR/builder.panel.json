@@ -2,6 +2,8 @@
     "newChat": "Nouveau chat",
     "close": "Fermer le Builder",
     "openInBuilder": "Ouvrir dans le Builder",
+    "expandFull": "Agrandir en pleine page",
+    "exitFull": "Quitter la pleine page",
     "chatHistory": "Historique des chats",
     "back": "Retour",
     "chat": "Chat",
@@ -31,5 +33,7 @@
     "optimizeRequest": "Optimise {{agent}}. Écris 3 requêtes de test à partir de ses sessions récentes, exécute-les, puis essaie un modèle moins cher ou plus rapide et montre-moi le coût et les réponses côte à côte.",
     "explain": "Expliquer son fonctionnement",
     "explainLine": "Je résume ses instructions, ses outils et ses automatisations",
-    "explainRequest": "Explique ce que fait {{agent}}, quels outils et automatisations il utilise, et où il peut se tromper."
+    "explainRequest": "Explique ce que fait {{agent}}, quels outils et automatisations il utilise, et où il peut se tromper.",
+    "swapWithChat": "Échanger avec le chat",
+    "openBuilderInNewTab": "Ouvrir le Builder dans un nouvel onglet"
 }

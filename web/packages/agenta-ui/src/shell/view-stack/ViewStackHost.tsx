@@ -26,6 +26,7 @@ import {Button} from "../../primitives/button"
 import {
     ViewEntryContext,
     ViewFooterStartContext,
+    ViewHeaderEndContext,
     ViewStackContext,
     type ViewEntryApi,
 } from "./context"
@@ -131,6 +132,8 @@ export const ViewStackHost = ({
     const [titles, setTitles] = useState<Record<number, string>>({})
     // The chrome's action row slot for the top view's `ViewFooterStart`.
     const [footerStart, setFooterStart] = useState<HTMLElement | null>(null)
+    // The chrome's header slot for the top view's tools (`useViewHeaderSlot`).
+    const [headerEnd, setHeaderEnd] = useState<HTMLElement | null>(null)
     const [saving, setSaving] = useState(false)
     const [failedKey, setFailedKey] = useState<number | null>(null)
     const [question, setQuestion] = useState<PendingQuestion | null>(null)
@@ -486,6 +489,7 @@ export const ViewStackHost = ({
                             topForm ? {...topForm, saving, saveFailed: failedKey === top.key} : null
                         }
                         footerStartRef={setFooterStart}
+                        headerEndRef={setHeaderEnd}
                         onBack={topForm?.back ?? (() => void back())}
                         onCancel={topForm?.cancel ?? cancel}
                         onSave={() => void save()}
@@ -500,6 +504,7 @@ export const ViewStackHost = ({
                                 depth={(index + 1) as 1 | 2}
                                 readOnly={phone && Boolean(entry.view.readOnlyOnPhone)}
                                 footerStart={entry === top ? footerStart : null}
+                                headerEnd={entry === top ? headerEnd : null}
                                 setForms={setForms}
                                 setTitles={setTitles}
                                 push={push}
@@ -574,6 +579,7 @@ const MountedView = ({
     depth,
     readOnly,
     footerStart,
+    headerEnd,
     setForms,
     setTitles,
     push,
@@ -589,6 +595,7 @@ const MountedView = ({
     depth: 1 | 2
     readOnly: boolean
     footerStart: HTMLElement | null
+    headerEnd: HTMLElement | null
     setForms: (update: (prev: Record<number, ViewForm>) => Record<number, ViewForm>) => void
     setTitles: (update: (prev: Record<number, string>) => Record<number, string>) => void
     push: <C>(
@@ -665,12 +672,14 @@ const MountedView = ({
         >
             <ViewEntryContext.Provider value={api}>
                 <ViewFooterStartContext.Provider value={footerStart}>
-                    <Component
-                        params={entry.params}
-                        target={entry.target}
-                        nav={nav}
-                        readOnly={readOnly || undefined}
-                    />
+                    <ViewHeaderEndContext.Provider value={headerEnd}>
+                        <Component
+                            params={entry.params}
+                            target={entry.target}
+                            nav={nav}
+                            readOnly={readOnly || undefined}
+                        />
+                    </ViewHeaderEndContext.Provider>
                 </ViewFooterStartContext.Provider>
             </ViewEntryContext.Provider>
         </div>

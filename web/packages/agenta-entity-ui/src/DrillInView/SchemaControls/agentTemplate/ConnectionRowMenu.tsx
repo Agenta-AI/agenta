@@ -13,7 +13,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {ArrowClockwise, DotsThreeVertical, MinusCircle, Trash, XCircle} from "@phosphor-icons/react"
+import {ArrowClockwise, DotsThree, LinkBreak, MinusCircle, Trash} from "@phosphor-icons/react"
 
 /** An item a host adds to the menu, such as Run or Make default. */
 export interface ConnectionMenuItem {
@@ -52,7 +52,7 @@ export function ConnectionRowMenu({
                         // Always shown; `secondary` stacks on the row's hover fill (SURF-06).
                         className="text-muted-foreground hover:bg-secondary hover:text-foreground aria-expanded:bg-secondary"
                     >
-                        <DotsThreeVertical aria-hidden />
+                        <DotsThree aria-hidden />
                     </Button>
                 </DropdownMenuTrigger>
             </SimpleTooltip>
@@ -69,7 +69,7 @@ export function ConnectionRowMenu({
                 </DropdownMenuItem>
                 {onRevoke ? (
                     <DropdownMenuItem onSelect={onRevoke}>
-                        <XCircle />
+                        <LinkBreak />
                         {t("entityUi.integrationDrawer.revoke")}
                     </DropdownMenuItem>
                 ) : null}

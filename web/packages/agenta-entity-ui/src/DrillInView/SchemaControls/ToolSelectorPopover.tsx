@@ -32,8 +32,9 @@ import {
     Code,
     GraphIcon,
     MagnifyingGlass,
+    Plugs,
     Plus,
-    Sparkle,
+    Wrench,
 } from "@phosphor-icons/react"
 import clsx from "clsx"
 
@@ -880,7 +881,7 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
                 <div className="flex-1 min-h-0 overflow-y-auto p-1 flex flex-col gap-1">
                     <div>
                         <SectionHeader
-                            icon={<Sparkle size={12} />}
+                            icon={<Wrench size={12} />}
                             title={t("entityUi.toolSelector.builtInTools")}
                         />
                         <div className="flex flex-col gap-0.5">
@@ -927,7 +928,7 @@ export const ToolSelectorPopover = memo(function ToolSelectorPopover({
                     {gatewayTools?.enabled && (
                         <div>
                             <SectionHeader
-                                icon={<Plus size={12} />}
+                                icon={<Plugs size={12} />}
                                 title={t("entityUi.toolSelector.thirdPartyTools")}
                                 right={
                                     <Button

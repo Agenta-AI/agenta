@@ -7,7 +7,7 @@ import {
     toolIntegrationDetailQueryFamily,
     type ToolConnection,
 } from "@agenta/entities/gatewayTool"
-import {useUserDisplayName} from "@agenta/entities/shared"
+import {useActorName} from "@agenta/entities/shared"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
@@ -15,7 +15,7 @@ import integrationDrawerCatalog from "@agenta/i18n/catalogs/entityUi.integration
 import {timeAgo} from "@agenta/shared/utils"
 import {BottomSheet, PHONE_BUTTON_CLASS, useIsPhone} from "@agenta/ui/phone"
 import {Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle} from "@agenta/ui/ui"
-import {ArrowSquareOut, Lightning} from "@phosphor-icons/react"
+import {ArrowSquareOut, Wrench} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 import Image from "next/image"
 
@@ -56,7 +56,7 @@ export const IntegrationConnectionDetail = ({
     const actions = (firstPage?.actions ?? []).slice(0, ACTION_PREVIEW)
     const actionTotal = firstPage?.total ?? integration?.actions_count ?? actions.length
 
-    const connectedBy = useUserDisplayName(connection.created_by_id)
+    const connectedBy = useActorName(connection.created_by_id)
     const connectedWhen = stamp(connection.created_at)
     const works = isConnectionActive(connection) && isConnectionValid(connection)
     const scheme = String(connection.data?.auth_scheme ?? "")
@@ -133,7 +133,7 @@ export const IntegrationConnectionDetail = ({
                                 title={action.description ?? undefined}
                                 className="flex min-w-0 items-center gap-2 text-label text-foreground"
                             >
-                                <Lightning
+                                <Wrench
                                     size={12}
                                     aria-hidden
                                     className="shrink-0 text-muted-foreground"

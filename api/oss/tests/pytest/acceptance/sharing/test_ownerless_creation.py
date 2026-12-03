@@ -8,6 +8,7 @@ requested `private` is dropped, never refused.
 import pytest
 
 from oss.tests.pytest.acceptance.sharing.support import (
+    service_key,
     agent_access_row,
     fetch_sharing,
     heartbeat,
@@ -39,8 +40,8 @@ def _assert_ownerless_agent(cast, agent):
     assert policy.get("owner_user_id") is None
 
 
-def test_api_key_private_request_creates_ownerless(sharing_cast):
-    agent = new_agent(sharing_cast.alice_key, visibility="private")
+def test_service_key_private_request_creates_ownerless(sharing_cast):
+    agent = new_agent(service_key(sharing_cast["dana"]), visibility="private")
     _assert_ownerless_agent(sharing_cast, agent)
 
 

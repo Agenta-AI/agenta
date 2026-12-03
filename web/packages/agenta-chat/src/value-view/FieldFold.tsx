@@ -4,7 +4,7 @@ import {useT, type CatalogKey, type TranslationValues} from "@agenta/i18n"
 import valueViewCatalog from "@agenta/i18n/catalogs/chat.valueView"
 import {lineCount, TEXT_LONG_CHARS} from "@agenta/shared/utils"
 import {Button} from "@agenta/ui/ui"
-import {ArrowsOut} from "@phosphor-icons/react"
+import {ArrowsOutSimple} from "@phosphor-icons/react"
 
 /** A folded field shows this many lines. */
 export const FOLD_LINES = 8
@@ -107,7 +107,7 @@ export const FieldFold = ({
                         className="text-muted-foreground"
                         onClick={onOpenFullView}
                     >
-                        <ArrowsOut size={12} aria-hidden />
+                        <ArrowsOutSimple size={12} aria-hidden />
                         {t("chat.valueView.openFullView")}
                     </Button>
                 ) : null}

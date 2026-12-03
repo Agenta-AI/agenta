@@ -124,7 +124,8 @@ def handle_adapter_exceptions():
 
 def _request_principal(request: Request) -> PrincipalRef:
     """The principal a created or edited trigger runs as: the request's principal
-    (a human, or an API key). Never taken from the body."""
+    (a human, also with a personal key, or a service account). Never taken from the
+    body."""
 
     principal = getattr(request.state, "principal", None)
     if principal is None:

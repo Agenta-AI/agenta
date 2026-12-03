@@ -18,22 +18,22 @@ import {
 } from "@agenta/ui/ui"
 import {PaneHeader} from "@agenta/ui/view-stack"
 import {
-    ArrowsIn,
-    ArrowsOut,
+    ArrowsInSimple,
+    ArrowsOutSimple,
     CaretDoubleRight,
     CaretLeft,
     CaretRight,
     ClockCountdown,
     Copy,
     EyeSlash,
-    FunnelSimple,
+    Funnel,
     GitBranch,
-    Sidebar,
+    SidebarSimple,
     WarningCircle,
     X,
 } from "@phosphor-icons/react"
 
-import {DriveBreadcrumb} from "./DriveBreadcrumb"
+import {DriveBreadcrumb, type DriveCrumbs} from "./DriveBreadcrumb"
 import {DriveRetryButton} from "./DriveFileRow"
 import {SelectedMark} from "./DriveMenuMark"
 
@@ -45,6 +45,8 @@ export interface DriveHeaderProps {
     selectedPath: string | null
     isFolder: boolean
     rootLabel: string
+    /** A drive page's own parent crumb and drive root. */
+    crumbs?: DriveCrumbs
     onNavigate: (path: string) => void
     canGoBack: boolean
     canGoForward: boolean
@@ -74,12 +76,15 @@ export interface DriveHeaderProps {
     partialErrored?: boolean
     onRetry?: () => void
     retrying?: boolean
+    /** Row 2's controls on this line (one bar); unset keeps row 2 its own row. */
+    toolsRef?: (element: HTMLElement | null) => void
 }
 
 export const DriveHeader = ({
     selectedPath,
     isFolder,
     rootLabel,
+    crumbs,
     onNavigate,
     canGoBack,
     canGoForward,
@@ -105,6 +110,7 @@ export const DriveHeader = ({
     partialErrored,
     onRetry,
     retrying,
+    toolsRef,
 }: DriveHeaderProps) => {
     const t = useT(driveExplorerCatalog)
     const expandLabel =
@@ -125,7 +131,7 @@ export const DriveHeader = ({
                 onClick={onToggleExpand}
                 className={ROW_ICON_BTN}
             >
-                {expanded ? <ArrowsIn size={14} /> : <ArrowsOut size={14} />}
+                {expanded ? <ArrowsInSimple size={14} /> : <ArrowsOutSimple size={14} />}
             </Button>
         </Tooltip>
     ) : null
@@ -145,6 +151,13 @@ export const DriveHeader = ({
             onClose={panel ? onClose : undefined}
             actions={
                 <>
+                    {toolsRef ? (
+                        <div
+                            ref={toolsRef}
+                            data-header-tools=""
+                            className="flex min-w-0 flex-[999_1_0%] items-center justify-end gap-1 empty:hidden"
+                        />
+                    ) : null}
                     <DrivePartialError
                         partialErrored={partialErrored}
                         onRetry={onRetry}
@@ -161,7 +174,7 @@ export const DriveHeader = ({
                                         aria-label={t("entityUi.driveExplorer.viewOptions")}
                                         className={ROW_ICON_BTN}
                                     >
-                                        <FunnelSimple size={14} />
+                                        <Funnel size={14} />
                                     </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end" className="min-w-55">
@@ -196,7 +209,7 @@ export const DriveHeader = ({
                             onClick={onToggleTree}
                             className={treeVisible ? ROW_ICON_BTN_ON : ROW_ICON_BTN}
                         >
-                            <Sidebar size={14} weight={treeVisible ? "fill" : undefined} />
+                            <SidebarSimple size={14} weight={treeVisible ? "fill" : undefined} />
                         </Button>
                     </Tooltip>
                     {onClose && closeVariant === "collapse" ? (
@@ -278,6 +291,7 @@ export const DriveHeader = ({
                         rootLabel={rootLabel}
                         isFile={!isFolder}
                         onNavigate={onNavigate}
+                        crumbs={crumbs}
                     />
                 </div>
             </div>
@@ -403,7 +417,7 @@ export const DriveHeaderMenuItems = (props: DriveHeaderProps) => {
                 aria-checked={props.treeVisible}
                 onSelect={props.onToggleTree}
             >
-                <Sidebar />
+                <SidebarSimple />
                 {t("entityUi.driveExplorer.showFileTree")}
                 <SelectedMark on={props.treeVisible} />
             </DropdownMenuItem>

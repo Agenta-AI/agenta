@@ -14,7 +14,7 @@ import {
     type Release,
 } from "@agenta/navigation"
 import {Button, Checkbox, Dialog, DialogClose, DialogContent, DialogTitle} from "@agenta/ui/ui"
-import {ArrowUpRight, Sparkle, Wrench, X} from "@phosphor-icons/react"
+import {ArrowCircleUp, ArrowSquareOut, Bug, X} from "@phosphor-icons/react"
 import {useAtom, useAtomValue} from "jotai"
 
 import {cn} from "@/lib/utils"
@@ -177,7 +177,7 @@ export const WhatsNewDialog = () => {
                         className="mt-auto flex items-center gap-1 px-2 pt-4 text-label text-muted-foreground no-underline hover:text-foreground"
                     >
                         {t("education.whatsNew.viewAll")}
-                        <ArrowUpRight size={12} aria-hidden />
+                        <ArrowSquareOut size={12} aria-hidden />
                     </a>
                 </div>
 
@@ -228,12 +228,12 @@ export const WhatsNewDialog = () => {
                             <div className="flex flex-col gap-2">
                                 <ReleaseItemsSection
                                     title={t("education.whatsNew.improvements")}
-                                    icon={Sparkle}
+                                    icon={ArrowCircleUp}
                                     items={selected.improvements}
                                 />
                                 <ReleaseItemsSection
                                     title={t("education.whatsNew.fixes")}
-                                    icon={Wrench}
+                                    icon={Bug}
                                     items={selected.fixes}
                                 />
                             </div>
@@ -259,7 +259,7 @@ export const WhatsNewDialog = () => {
                                 rel="noreferrer"
                             >
                                 {t("education.whatsNew.readChangelog")}
-                                <ArrowUpRight className="size-3" aria-hidden />
+                                <ArrowSquareOut className="size-3" aria-hidden />
                             </a>
                         </Button>
                     </div>

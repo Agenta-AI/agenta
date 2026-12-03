@@ -25,6 +25,7 @@ export {
 export {AccountPage, type AccountPageProps} from "./AccountPage"
 export {ApiKeysPage, type ApiKeysPageProps} from "./ApiKeysPage"
 export {NamedSecretTable, type NamedSecretTableProps} from "./secrets/NamedSecretTable"
+export {DriveTable, type DriveTableProps} from "./drives/DriveTable"
 export {
     addAccountOwners,
     ownersWithDefault,
@@ -225,3 +226,12 @@ export {
     type AgentSnippetLang,
     type PublishButtonProps,
 } from "./publish"
+export {
+    ServiceAccountsPage,
+    type ServiceAccountsPageProps,
+} from "./serviceAccounts/ServiceAccountsPage"
+export {
+    ServiceAccountDetail,
+    type ServiceAccountDetailProps,
+} from "./serviceAccounts/ServiceAccountDetail"
+export {ServiceAccountIcon} from "./serviceAccounts/ServiceAccountIcon"

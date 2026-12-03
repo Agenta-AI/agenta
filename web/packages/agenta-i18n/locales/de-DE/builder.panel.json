@@ -2,6 +2,8 @@
     "newChat": "Neuer Chat",
     "close": "Builder schließen",
     "openInBuilder": "Im Builder öffnen",
+    "expandFull": "Auf ganze Seite erweitern",
+    "exitFull": "Ganze Seite verlassen",
     "chatHistory": "Chatverlauf",
     "back": "Zurück",
     "chat": "Chat",
@@ -31,5 +33,7 @@
     "optimizeRequest": "Optimiere {{agent}}. Schreib 3 Testanfragen aus seinen letzten Sitzungen, führe sie aus, probier dann ein günstigeres oder schnelleres Modell und zeig mir die Kosten und die Antworten nebeneinander.",
     "explain": "Erklären, wie er funktioniert",
     "explainLine": "Ich fasse seine Anweisungen, Werkzeuge und Automatisierungen zusammen",
-    "explainRequest": "Erklär, was {{agent}} macht, welche Werkzeuge und Automatisierungen er nutzt und wo er Fehler machen kann."
+    "explainRequest": "Erklär, was {{agent}} macht, welche Werkzeuge und Automatisierungen er nutzt und wo er Fehler machen kann.",
+    "swapWithChat": "Mit dem Chat tauschen",
+    "openBuilderInNewTab": "Builder in neuem Tab öffnen"
 }

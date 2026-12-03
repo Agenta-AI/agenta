@@ -3,7 +3,7 @@ import type {ComponentType, ReactNode} from "react"
 import {createT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import uiTableCatalog from "@agenta/i18n/catalogs/ui.table"
-import {Copy, DotsThreeVertical, DownloadSimple} from "@phosphor-icons/react"
+import {Copy, DotsThree, DownloadSimple} from "@phosphor-icons/react"
 
 import {CopyTooltip} from "../../../composed/feedback/copy-tooltip"
 import {SimpleTooltip} from "../../../composed/feedback/simple-tooltip"
@@ -609,7 +609,7 @@ function createActionsColumn<T extends InfiniteTableRowBase>(
                                         size="sm"
                                         aria-label={tNow("common.actions")}
                                     >
-                                        <DotsThreeVertical />
+                                        <DotsThree />
                                     </Button>
                                 </DropdownMenuTrigger>
                             </span>

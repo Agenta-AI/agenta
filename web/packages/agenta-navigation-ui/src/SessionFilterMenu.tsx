@@ -22,12 +22,12 @@ import {
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {FilterMenu, type FilterMenuItem} from "@agenta/ui/filter-menu"
 import {
-    FunnelSimpleIcon,
-    HourglassIcon,
-    ListBulletsIcon,
+    ClockIcon,
+    FunnelIcon,
     PulseIcon,
     ArrowBendDownRightIcon,
     RobotIcon,
+    RowsIcon,
     ShapesIcon,
 } from "@phosphor-icons/react"
 import {useAtom, useAtomValue, useSetAtom} from "jotai"
@@ -39,7 +39,7 @@ const ALL_AGENTS = "__all__"
 const ICON = 16
 
 /** The filter glyph; the icon-xs trigger sizes it to 12px. */
-const FilterGlyph = () => <FunnelSimpleIcon aria-hidden />
+const FilterGlyph = () => <FunnelIcon aria-hidden />
 
 type FilterTextKey = CatalogKey<typeof sessionFilterCatalog> | CatalogKey<typeof commonCatalog>
 
@@ -167,7 +167,7 @@ export const SessionFilterMenu = ({
                     {
                         key: "groupBy",
                         label: t("shell.sessionFilter.groupBy"),
-                        icon: <ListBulletsIcon size={ICON} />,
+                        icon: <RowsIcon size={ICON} />,
                         value: filters.groupBy,
                         options: withLabels(GROUP_BY_OPTIONS),
                         onChange: (value) => setFilters({groupBy: value as SidebarSessionGroupBy}),
@@ -216,8 +216,7 @@ export const SessionFilterMenu = ({
                     {
                         key: "activity",
                         label: t("shell.sessionFilter.lastActivity"),
-                        // Not a clock: clock icons mean History (ICON-05).
-                        icon: <HourglassIcon size={ICON} />,
+                        icon: <ClockIcon size={ICON} />,
                         value: filters.activity,
                         options: withLabels(ACTIVITY_OPTIONS),
                         onChange: (value) =>

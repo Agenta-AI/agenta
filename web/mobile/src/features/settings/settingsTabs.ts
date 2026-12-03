@@ -22,7 +22,9 @@ export const AVAILABLE_SETTINGS_TABS: SettingsTabKey[] = [
     "secrets",
     "mcpEndpoints",
     "channels",
+    "drives",
     "apiKeys",
+    "serviceAccounts",
     "webhooks",
     "analytics",
     "credits",
@@ -44,6 +46,8 @@ interface RoleReach {
     analytics: {allowed: boolean; pending: boolean}
     /** Owns the organization, which Access & Security needs. */
     owner: {isOwner: boolean; pending: boolean}
+    /** May list the project's service accounts. */
+    serviceAccounts: {allowed: boolean; pending: boolean}
 }
 
 /** Read the role checks once, from the route, for the tab list and the tab guard alike. */
@@ -56,6 +60,7 @@ const useRoleReach = (): RoleReach => {
         projectId,
         analytics: useProjectPermissionState(projectId, "view_spans"),
         owner: useOrganizationOwner(workspaceId),
+        serviceAccounts: useProjectPermissionState(projectId, "view_service_accounts"),
     }
 }
 
@@ -67,7 +72,12 @@ const useRoleReach = (): RoleReach => {
  * name a role's reach (Analytics, Access & Security) come from the backend check, so a reader never
  * opens a page whose every request the API would refuse; the rest are optimistic view flags.
  */
-const useSettingsAccess = ({projectId, analytics, owner}: RoleReach): SettingsAccess => {
+const useSettingsAccess = ({
+    projectId,
+    analytics,
+    owner,
+    serviceAccounts,
+}: RoleReach): SettingsAccess => {
     // Feature gates come from the shared helpers the desktop uses, so a tab cannot be visible
     // here and hidden there.
     const billingEnabled = isBillingEnabled()
@@ -84,7 +94,7 @@ const useSettingsAccess = ({projectId, analytics, owner}: RoleReach): SettingsAc
             billingEnabled,
             canShowMcpEndpoints: mcpGatewayEnabled,
             canShowTools: toolsEnabled,
-            canViewApiKeys: true,
+            canViewServiceAccounts: serviceAccounts.allowed,
             canViewEvents: true,
             // The API always runs the enterprise code path; the plan decides the features.
             isEE: true,
@@ -101,6 +111,7 @@ const useSettingsAccess = ({projectId, analytics, owner}: RoleReach): SettingsAc
         }),
         [
             analytics.allowed,
+            serviceAccounts.allowed,
             billingEnabled,
             owner.isOwner,
             toolsEnabled,
@@ -114,6 +125,9 @@ const useSettingsAccess = ({projectId, analytics, owner}: RoleReach): SettingsAc
 
 /** The settings tabs this reader may see, for the tab list. */
 export const useMobileSettingsAccess = (): SettingsAccess => useSettingsAccess(useRoleReach())
+
+/** The route of one drive's page, which the Settings nav shows under Drives. */
+export const isDrivePagePath = (pathname: string) => pathname.endsWith("/drives/[drive_slug]")
 
 /** Where Settings opens with no `?tab=`, and where a tab this app cannot show falls back to. */
 export const DEFAULT_MOBILE_SETTINGS_TAB: SettingsTabKey = "llms"
@@ -130,6 +144,9 @@ export const useActiveSettingsTab = (): SettingsTabKey => {
     const reach = useRoleReach()
     const access = useSettingsAccess(reach)
 
+    // A drive's own page sits under Drives.
+    if (isDrivePagePath(router.pathname)) return "drives"
+
     const fromQuery = typeof router.query.tab === "string" ? router.query.tab : null
     const fromPath = router.asPath.split("?")[1]
         ? new URLSearchParams(router.asPath.split("?")[1]).get("tab")
@@ -144,6 +161,12 @@ export const useActiveSettingsTab = (): SettingsTabKey => {
     // Analytics reads trace content: a role without it would see an empty page of refusals. The
     // tab holds while the check is in flight, so a reader who may open it is never bounced.
     if (requested === "analytics" && !access.canViewAnalytics && !reach.analytics.pending)
+        return DEFAULT_MOBILE_SETTINGS_TAB
+    if (
+        requested === "serviceAccounts" &&
+        !access.canViewServiceAccounts &&
+        !reach.serviceAccounts.pending
+    )
         return DEFAULT_MOBILE_SETTINGS_TAB
     // Access & Security belongs to the organization owner; it holds while ownership is unknown.
     if (requested === "organization" && !access.isOwner && !reach.owner.pending)

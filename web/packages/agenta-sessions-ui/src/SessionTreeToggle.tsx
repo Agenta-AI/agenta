@@ -39,7 +39,7 @@ export const SessionTreeToggle = ({
                             role="img"
                             aria-label={t("sessions.rows.hiddenSessionRunning")}
                             title={t("sessions.rows.hiddenSessionRunning")}
-                            className="size-1.5 rounded-full bg-success motion-safe:animate-pulse"
+                            className="size-1.5 rounded-round bg-success motion-safe:animate-pulse"
                         />
                     ) : null}
                     {formatNumber(count)}

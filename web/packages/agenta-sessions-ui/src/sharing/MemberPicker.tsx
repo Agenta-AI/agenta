@@ -15,7 +15,7 @@ import {
     SkeletonBlock,
     cn,
 } from "@agenta/ui/ui"
-import {MagnifyingGlassIcon, UsersIcon, XIcon} from "@phosphor-icons/react"
+import {MagnifyingGlassIcon, UsersThreeIcon, XIcon} from "@phosphor-icons/react"
 
 import {memberPickerCopy} from "./copy"
 import {PersonAvatar, personName, type SharingPerson} from "./people"
@@ -236,7 +236,7 @@ export const MemberPicker = ({
                         <Empty className="gap-3 p-4">
                             <EmptyHeader>
                                 <EmptyMedia variant="icon">
-                                    <UsersIcon />
+                                    <UsersThreeIcon />
                                 </EmptyMedia>
                                 <EmptyTitle className="text-label font-normal">
                                     {memberPickerCopy.noMembersTitle}

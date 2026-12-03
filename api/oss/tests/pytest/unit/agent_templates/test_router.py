@@ -13,6 +13,7 @@ from oss.src.apis.fastapi.agent_templates.router import AgentTemplatesRouter
 from oss.src.core.agent_templates.catalog import AgentTemplateCatalog
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.agent_templates.dtos import (
+    TemplateFirstMessage,
     TemplateLoadResult,
     TemplateRepositoryEntry,
     TemplateRepositoryScan,
@@ -27,6 +28,7 @@ from oss.src.core.agent_templates.exceptions import (
 )
 from oss.src.core.sessions.inputs.types import SessionInputIdempotencyConflict
 from oss.src.core.sessions.starts.types import SessionStartNotDurable
+from oss.src.core.workflows.types import AgentReferenceUnresolved
 
 
 CATALOG = AgentTemplateCatalog(
@@ -858,3 +860,67 @@ async def test_load_gives_the_first_session_the_requested_visibility(
     assert loader.load.await_args.kwargs["session_access"] == AccessPolicy(
         visibility=Visibility(expected), owner_user_id=USER_ID
     )
+
+
+@pytest.mark.asyncio
+async def test_create_only_load_returns_201_with_first_message_and_no_session(
+    monkeypatch,
+):
+    loader = AsyncMock()
+    result = TemplateLoadResult(
+        workflow_id=uuid4(),
+        workflow_slug="outbound-prospecting-12345678",
+        variant_id=uuid4(),
+        revision_id=uuid4(),
+        replayed=False,
+        first_message=TemplateFirstMessage(
+            content="Configure the agent.\n\nAgenta created the agent ...",
+            display_content="Configure the agent.",
+        ),
+    )
+    loader.load.return_value = result
+    monkeypatch.setattr(
+        router_module, "check_action_access", AsyncMock(return_value=True)
+    )
+
+    response = await _post(_app(loader), body={**_body(), "create_only": True})
+
+    assert response.status_code == 201
+    payload = response.json()
+    assert payload["session_id"] is None
+    assert payload["execution_id"] is None
+    assert payload["input_id"] is None
+    assert payload["first_message"] == {
+        "content": "Configure the agent.\n\nAgenta created the agent ...",
+        "display_content": "Configure the agent.",
+    }
+    assert loader.load.await_args.kwargs["command"].create_only is True
+
+
+@pytest.mark.asyncio
+async def test_load_without_create_only_sends_the_default(monkeypatch):
+    loader = AsyncMock()
+    loader.load.return_value = _result()
+    monkeypatch.setattr(
+        router_module, "check_action_access", AsyncMock(return_value=True)
+    )
+
+    response = await _post(_app(loader))
+
+    assert response.status_code == 201
+    assert response.json()["first_message"] is None
+    assert loader.load.await_args.kwargs["command"].create_only is False
+
+
+@pytest.mark.asyncio
+async def test_load_passes_the_read_scope_and_hides_an_unseen_replay(monkeypatch):
+    loader = AsyncMock()
+    loader.load.side_effect = AgentReferenceUnresolved()
+    monkeypatch.setattr(
+        router_module, "check_action_access", AsyncMock(return_value=True)
+    )
+
+    response = await _post(_app(loader), body={**_body(), "create_only": True})
+
+    assert response.status_code == 404
+    assert loader.load.await_args.kwargs["read_scope"] is not None

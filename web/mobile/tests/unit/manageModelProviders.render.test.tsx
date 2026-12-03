@@ -13,6 +13,7 @@ import {createStore, Provider} from "jotai"
 import {describe, expect, it, vi} from "vitest"
 
 import {AgentPanelContext, type AgentPanelApi} from "@/features/agent-layout/agentPanelContext"
+import {BuilderPaneContext} from "@/features/builder-page/builderPaneContext"
 import {BuilderChatContext} from "@/features/chat/builderChat"
 import {useManageModelProviders} from "@/features/chat/useManageModelProviders"
 
@@ -57,6 +58,24 @@ describe("Manage model providers", () => {
         expect(result.current.drawerOpen).toBe(true)
         expect(store.get(openAgentConfigSectionAtom)).toBeNull()
         expect(store.get(configPaneRevealRequestAtom)).toBeNull()
+    })
+
+    it("on the builder page, Manage opens the providers list and Set up opens Add a provider", () => {
+        const openModelProviders = vi.fn()
+        const store = createStore()
+        const wrapper = ({children}: {children: ReactNode}) => (
+            <Provider store={store}>
+                <BuilderPaneContext.Provider value={{openModelProviders}}>
+                    <BuilderChatContext.Provider value>{children}</BuilderChatContext.Provider>
+                </BuilderPaneContext.Provider>
+            </Provider>
+        )
+        const {result} = renderHook(() => useManageModelProviders(), {wrapper})
+        act(() => result.current.open())
+        expect(openModelProviders).toHaveBeenLastCalledWith("modelProviders")
+        act(() => result.current.setUp())
+        expect(openModelProviders).toHaveBeenLastCalledWith("addProvider")
+        expect(result.current.drawerOpen).toBe(false)
     })
 
     it.each([

@@ -38,6 +38,7 @@ vi.mock("@/features/builder-page/AgentPicker", () => ({
 }))
 vi.mock("@/features/builder-page/NewBuilderChat", () => ({NewBuilderChat: () => null}))
 vi.mock("@/features/builder-page/MoreIdeasDialog", () => ({MoreIdeasDialog: () => null}))
+vi.mock("next/router", () => import("../support/nextRouter").then((m) => m.nextRouterModule))
 
 import {BuilderPageChat} from "@/features/builder-page/BuilderPageChat"
 import {queryClient} from "@/lib/queryClient"
@@ -66,7 +67,7 @@ afterEach(() => {
     host.remove()
 })
 
-const render = async (isNew: boolean) => {
+const render = async (isNew: boolean, newAgent = false) => {
     await act(async () => {
         root.render(
             <QueryClientProvider client={queryClient}>
@@ -83,6 +84,7 @@ const render = async (isNew: boolean) => {
                         onFirstSend={() => undefined}
                         onMessagesChanged={() => undefined}
                         dialogContainer={null}
+                        newAgent={newAgent}
                     />
                 </Provider>
             </QueryClientProvider>,
@@ -102,6 +104,13 @@ describe("BuilderPageChat", () => {
         expect(byId("composer")?.getAttribute("data-placeholder")).toBe(
             "Describe the job, or pick a start below",
         )
+    })
+
+    it("shows ideas for a new agent in place of the quick actions", async () => {
+        await render(true, true)
+        const above = byId("above")
+        expect(above?.querySelector('[data-testid="builder-page-new-agent-ideas"]')).not.toBe(null)
+        expect(above?.querySelector('[data-testid="builder-page-quick-actions"]')).toBe(null)
     })
 
     it("does not ask what to build in a chat opened from the address", async () => {

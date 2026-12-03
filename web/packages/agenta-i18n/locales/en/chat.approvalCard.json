@@ -8,10 +8,15 @@
     "approve": "Approve",
     "approveAll": "Approve all",
     "cancel": "Cancel",
+    "createAgentSchedule": "Create a schedule for the agent {{agent}}: {{when}}. The schedule starts a session of that agent each time it runs.",
+    "createAgentSubscription": "Create a trigger for the agent {{agent}}: {{name}}. The trigger starts a session of that agent each time it fires.",
     "deny": "Deny",
     "denyAll": "Deny all",
     "denyAndSend": "Deny & send",
     "hideDetails": "Hide the details",
+    "itemContent": "Content",
+    "itemEvent": "Event",
+    "itemName": "Name",
     "needsApproval": "Needs your approval",
     "redirect": "Redirect",
     "seeWhatChanges": "See what changes ({{count}})",
@@ -20,5 +25,6 @@
     "startSessionMessage": "First message",
     "startSessionName": "Session name",
     "steerHint": "Deny this step and tell the agent what to do instead — your note runs as the next message.",
-    "steerPlaceholder": "e.g. write to staging, not prod — or ask for something else entirely"
+    "steerPlaceholder": "For example: write to staging, not prod. Or ask for something else.",
+    "writeAgentFile": "Write the file {{path}} in the drive of the agent {{agent}}. If the file exists, this replaces it."
 }
