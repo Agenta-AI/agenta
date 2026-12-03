@@ -29,7 +29,10 @@ vi.mock("../../src/DrillInView/SchemaControls/agentTemplate/PermissionPolicySele
     ),
 }))
 
-import {AgentaToolsSection} from "../../src/DrillInView/SchemaControls/agentTemplate/AgentaToolsSection"
+import {
+    AgentaToolsSection,
+    agentaToolsPreset,
+} from "../../src/DrillInView/SchemaControls/agentTemplate/AgentaToolsSection"
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -147,5 +150,23 @@ describe("Agenta tools section", () => {
             ),
         )
         expect(host.textContent).not.toContain("Playground-only")
+    })
+})
+
+describe("agentaToolsPreset with an on/off tool", () => {
+    const withReplies = {
+        rename_session: "write",
+        get_current_session: "read",
+        suggest_replies: "read",
+    } as const
+
+    it.each([
+        ["allow_all", {rename_session: "allow", get_current_session: "allow"}],
+        ["always_ask", {rename_session: "ask", get_current_session: "ask"}],
+        ["ask_writes", {rename_session: "ask", get_current_session: "allow"}],
+        ["deny_all", {}],
+    ] as const)("reads %s whether suggest_replies is on or off", (preset, tools) => {
+        expect(agentaToolsPreset({...tools}, withReplies)).toBe(preset)
+        expect(agentaToolsPreset({...tools, suggest_replies: "allow"}, withReplies)).toBe(preset)
     })
 })

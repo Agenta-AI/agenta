@@ -81,6 +81,9 @@ const permissionGroupsExpandedAtom = atomWithStorage<Record<string, boolean>>(
     {},
 )
 
+/** One menu for every tool, or a menu per tool key. */
+type ToolOptions = PermissionPolicyOption[] | ((toolKey: string) => PermissionPolicyOption[])
+
 /** What one row's control shows, where it is not the saved default. */
 export interface PermissionRowValue {
     value: GatewayPermission
@@ -155,8 +158,8 @@ export interface PermissionDrawerSource {
     /** Group headers. Defaults to the Composio wording. */
     readOnlyLabel?: string
     writeLabel?: string
-    /** The per-tool menu, when a source needs its own labels. Defaults to the four shared values. */
-    toolOptions?: PermissionPolicyOption[]
+    /** The per-tool menu, when a source needs its own labels (or per tool). Defaults to the four shared values. */
+    toolOptions?: ToolOptions
     /**
      * The default-permission menu, when the Composio five do not describe this source. A source
      * that brings its own owns its help lines too.
@@ -381,7 +384,7 @@ function ToolGroup({
     permissions: GatewayConnectionPermissions
     onChangeToolPermission: (toolKey: string, permission: GatewayPermission) => void
     disabled?: boolean
-    options: PermissionPolicyOption[]
+    options: ToolOptions
     lockedTool?: (toolKey: string) => string | null
     rowValue?: (toolKey: string) => PermissionRowValue | undefined
     readOnly?: boolean
@@ -438,7 +441,7 @@ function ToolGroup({
                                 }
                                 onChange={onChangeToolPermission}
                                 disabled={disabled}
-                                options={options}
+                                options={typeof options === "function" ? options(tool.key) : options}
                                 lockedReason={lockedTool?.(tool.key)}
                                 readOnly={readOnly}
                                 valuesAsText={valuesAsText}
