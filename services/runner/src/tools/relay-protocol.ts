@@ -11,6 +11,12 @@
 
 export const RELAY_REQ_SUFFIX = ".req.json";
 export const RELAY_RES_SUFFIX = ".res.json";
+/**
+ * A cancel marker: the writer stopped waiting for this request (its caller gave up, or the turn
+ * stopped). The runner aborts the matching call, so the API sees the request close and a wait
+ * there consumes nothing it cannot return.
+ */
+export const RELAY_CANCEL_SUFFIX = ".cancel.json";
 export const RELAY_POLL_MS = Number(
   process.env.AGENTA_AGENT_TOOLS_RELAY_POLLING ?? 300,
 );

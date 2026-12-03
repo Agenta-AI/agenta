@@ -418,6 +418,44 @@ def _child_run_envelope(request: Request) -> Optional[RunEnvelope]:
     return child_envelope(parent=parent) if parent is not None else None
 
 
+class CallerDisconnectWatch:
+    """Whether the caller closed its request, for the session waits.
+
+    Starlette's `Request.is_disconnected()` reads `receive` inside an already cancelled
+    scope. Behind a `BaseHTTPMiddleware` (the auth middleware is one), that `receive`
+    always yields first, so the check never sees the disconnect. One background task
+    that awaits `receive` sees it as soon as the server reports it. The task starts on
+    the first check, so a call that never waits starts none, and `close()` stops it
+    when the call returns."""
+
+    def __init__(self, request: Any) -> None:
+        self._receive = getattr(request, "receive", None)
+        self._gone = asyncio.Event()
+        self._task: Optional[asyncio.Task] = None
+
+    async def __call__(self) -> bool:
+        if self._receive is None:
+            return False
+        if self._task is None:
+            self._task = asyncio.create_task(self._listen())
+            await asyncio.sleep(0)
+        return self._gone.is_set()
+
+    async def _listen(self) -> None:
+        try:
+            while True:
+                message = await self._receive()
+                if message.get("type") == "http.disconnect":
+                    self._gone.set()
+                    return
+        except Exception:  # noqa: BLE001 - an unreadable transport reads as connected
+            return
+
+    def close(self) -> None:
+        if self._task is not None and not self._task.done():
+            self._task.cancel()
+
+
 class ToolsRouter:
     def __init__(
         self,
@@ -1691,6 +1729,7 @@ class ToolsRouter:
             arguments=body.data.function.arguments,
             workflows_service=self.workflows_service,
         )
+        caller_watch = CallerDisconnectWatch(request)
         try:
             response = await dispatch_platform_tool_handler(
                 call_ref=call_ref,
@@ -1719,11 +1758,16 @@ class ToolsRouter:
                 sessions_service=self.sessions_service,
                 gate_reader=self.gate_reader,
                 session_writes=self.session_writes,
+                # A wait ends when the runner closes the request, so an abandoned wait
+                # never consumes a child update that it cannot return.
+                is_disconnected=caller_watch,
             )
         except AdmissionDenied as refusal:
             return _admission_error_result(body=body, child=envelope, refusal=refusal)
         except PlatformToolHandlerError as e:
             raise HTTPException(status_code=e.status_code, detail=e.message) from e
+        finally:
+            caller_watch.close()
 
         # The boundary reads only the generic result now. It used to reach into a
         # `TestRunResponse` by field name, so registering any second handler meant teaching

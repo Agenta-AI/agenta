@@ -13,7 +13,7 @@ export {
   type McpServerPermissions,
 } from "../../mcp-permission.ts";
 import { materializeGatewayHeaders } from "./run-plan.ts";
-import { commandTimeoutSeconds } from "./run-limits.ts";
+import { commandTimeoutSeconds, resolveRunLimits } from "./run-limits.ts";
 import {
   configuredIngestBases,
   isAgentaIngest,
@@ -213,6 +213,39 @@ export function shouldSuppressPausedToolCallUpdate(
   return false;
 }
 
+/** The MCP tool-call limit the runner gives Claude Code: the run's per-tool-call limit. */
+export function claudeMcpToolTimeoutMs(): number {
+  return resolveRunLimits().toolCallMs;
+}
+
+/**
+ * Codex gives up on an MCP tool call after its `tool_timeout_sec`, 60 s by default. codex-acp
+ * (2.8.0) builds the server entry from the ACP request with only `url` and `http_headers`, so the
+ * runner cannot raise it; the API fits every wait inside this limit instead.
+ */
+export const CODEX_MCP_TOOL_TIMEOUT_MS = 60_000;
+
+/**
+ * How long the harness waits for one Agenta tool call before it gives up, in milliseconds. The
+ * relay sends it to the API with every tool call, and the API ends a wait before it, so the
+ * answer reaches the harness. `undefined` for an unknown harness: the API then uses its own
+ * safe default.
+ *
+ *  - Claude Code: `MCP_TOOL_TIMEOUT`, set by `applyClaudeConnectionEnv`.
+ *  - Codex: its default MCP tool timeout (see `CODEX_MCP_TOOL_TIMEOUT_MS`).
+ *  - Pi: Agenta tools run in the Agenta extension, which has no tool timeout of its own; the
+ *    run's per-tool-call limit bounds them.
+ */
+export function harnessToolCallBudgetMs(
+  acpAgent: string | undefined,
+  isPi: boolean,
+): number | undefined {
+  if (isPi) return resolveRunLimits().toolCallMs;
+  if (acpAgent === "claude") return claudeMcpToolTimeoutMs();
+  if (acpAgent === "codex") return CODEX_MCP_TOOL_TIMEOUT_MS;
+  return undefined;
+}
+
 const CLAUDE_STRICT_DEPLOYMENTS = new Set([
   "custom",
   "bedrock",
@@ -268,6 +301,12 @@ export function applyClaudeConnectionEnv(
   const commandMs = commandTimeoutSeconds(undefined) * 1000;
   env.BASH_MAX_TIMEOUT_MS = String(commandMs);
   env.BASH_DEFAULT_TIMEOUT_MS = String(Math.min(120_000, commandMs));
+
+  // Claude Code gives up on an MCP tool call after 60 s by default and reports "The operation
+  // timed out.", while an Agenta tool such as `wait_for_sessions` may wait up to 10 minutes. Give
+  // MCP tool calls the run's own per-tool-call limit, so the runner's watchdog, not Claude Code,
+  // bounds them. `MCP_TIMEOUT` is the server startup timeout and is left alone.
+  env.MCP_TOOL_TIMEOUT = String(claudeMcpToolTimeoutMs());
 
   const deployment = request.modelConnection?.deployment;
   const selectedModel = request.model;
