@@ -3,7 +3,7 @@ import {type ReactNode, useState, useMemo, useCallback} from "react"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import uiTableCatalog from "@agenta/i18n/catalogs/ui.table"
-import {DownloadSimple, Eye, GearSix, Trash} from "@phosphor-icons/react"
+import {DownloadSimple, Eye, Gear, Trash} from "@phosphor-icons/react"
 
 import {SimpleTooltip} from "../../../../composed/feedback/simple-tooltip"
 import {Button} from "../../../../primitives/button"
@@ -146,7 +146,7 @@ const TableSettingsDropdown = <RowType extends object>({
                                     aria-label={t("ui.table.tableSettings")}
                                     onClick={(e) => e.stopPropagation()}
                                 >
-                                    <GearSix size={16} />
+                                    <Gear size={16} />
                                 </Button>
                             </DropdownMenuTrigger>
                         </span>

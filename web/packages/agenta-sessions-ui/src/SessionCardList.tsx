@@ -18,13 +18,7 @@ import {
 import {timeAgo} from "@agenta/shared/utils"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {SkeletonBlock, Spinner} from "@agenta/ui/ui"
-import {
-    ArrowRightIcon,
-    ChatCircleIcon,
-    ChatsIcon,
-    ClockIcon,
-    LightningIcon,
-} from "@phosphor-icons/react"
+import {ArrowRightIcon, ChatCircleIcon, ChatsIcon, LightningIcon} from "@phosphor-icons/react"
 import clsx from "clsx"
 import {AnimatePresence, MotionConfig, motion} from "motion/react"
 
@@ -185,11 +179,11 @@ const Row = ({
             onClick={() => onOpenRow(vm)}
             className="group box-border flex w-full pointer-coarse:relative cursor-pointer items-start gap-3 border-0 border-b border-solid border-border-muted bg-transparent px-2 py-3 text-left hover:bg-accent"
         >
-            {/* A glyph for the KIND of row, with the status as a dot on its shoulder — the clock
+            {/* A glyph for the KIND of row, with the status as a dot on its shoulder — the bolt
                 and the chat bubble separate automation runs from conversations without a heading. */}
             <SimpleTooltip title={vm.status.label}>
                 <span className="relative mt-0.5 flex shrink-0 text-muted-foreground">
-                    {origin ? <ClockIcon size={18} /> : <ChatCircleIcon size={18} />}
+                    {origin ? <LightningIcon size={18} /> : <ChatCircleIcon size={18} />}
                     <span
                         className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-round border border-solid border-background ${vm.status.dotClassName} ${
                             vm.status.pulse ? "motion-safe:animate-pulse" : ""

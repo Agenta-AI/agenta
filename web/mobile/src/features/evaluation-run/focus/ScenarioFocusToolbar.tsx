@@ -4,7 +4,7 @@ import {useT} from "@agenta/i18n"
 import focusCatalog from "@agenta/i18n/catalogs/evaluations.scenarioFocus"
 import {Button} from "@agenta/ui/ui"
 import {copyToClipboard} from "@agenta/ui/utils"
-import {ArrowsIn, ArrowsOut, Check, ClipboardText} from "@phosphor-icons/react"
+import {ArrowsInSimple, ArrowsOutSimple, Check, ClipboardText} from "@phosphor-icons/react"
 
 /**
  * The drawer's tools beside its title: full screen (on a wide screen; a phone already shows the
@@ -38,7 +38,7 @@ export const ScenarioFocusToolbar = ({
                 title={fullScreenLabel}
                 onClick={() => onFullScreen(!fullScreen)}
             >
-                {fullScreen ? <ArrowsIn /> : <ArrowsOut />}
+                {fullScreen ? <ArrowsInSimple /> : <ArrowsOutSimple />}
             </Button>
             <Button
                 variant="ghost"

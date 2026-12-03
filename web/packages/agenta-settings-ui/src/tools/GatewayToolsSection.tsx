@@ -24,7 +24,7 @@ import settingsSharedCatalog from "@agenta/i18n/catalogs/settings.shared"
 import settingsToolsCatalog from "@agenta/i18n/catalogs/settings.tools"
 import {message} from "@agenta/ui/app-message"
 import {FilterMenu, type FilterMenuSection} from "@agenta/ui/filter-menu"
-import {SquaresFour, Tag} from "@phosphor-icons/react"
+import {Asterisk, Tag} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import type {ConfirmDestructive} from "../confirm"
@@ -102,7 +102,7 @@ export default function GatewayToolsSection({
                           {
                               value: "all",
                               label: t("settings.shared.ownerAll"),
-                              icon: <SquaresFour size={14} />,
+                              icon: <Asterisk size={14} />,
                           },
                           ...categories.map((item) => ({
                               value: item.id,

@@ -11,7 +11,7 @@ import {
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
 import {copyToClipboard} from "@agenta/ui/utils"
-import {Copy, DotsThreeVertical, PencilSimple, Trash} from "@phosphor-icons/react"
+import {Copy, DotsThree, PencilSimple, Trash} from "@phosphor-icons/react"
 import dynamic from "next/dynamic"
 
 import {useProjectPermission} from "../context/useProjectPermission"
@@ -71,7 +71,7 @@ export const AppActionsMenu = ({
                         variant="ghost"
                         aria-label={evaluator ? "Evaluator actions" : "Prompt actions"}
                     >
-                        <DotsThreeVertical aria-hidden className="size-4" />
+                        <DotsThree aria-hidden className="size-4" />
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-60">

@@ -5,7 +5,7 @@ import {useT} from "@agenta/i18n"
 import providerDrawerCatalog from "@agenta/i18n/catalogs/entityUi.providerDrawer"
 import {ConfigAccordionSection} from "@agenta/ui/components/presentational"
 import {useViewStack} from "@agenta/ui/view-stack"
-import {FadersHorizontal} from "@phosphor-icons/react"
+import {Cpu} from "@phosphor-icons/react"
 
 /** A section the Settings tab can be asked to open. */
 export type BuilderSettingsSection = "modelProviders" | "addProvider"
@@ -36,7 +36,7 @@ export const SettingsTabRoot = ({
         // The session playground's section rows (CONS-02), in its panel inset.
         <div className="flex flex-col gap-2 px-3 pt-3">
             <ConfigAccordionSection
-                icon={<FadersHorizontal aria-hidden />}
+                icon={<Cpu aria-hidden />}
                 title={t("entityUi.providerDrawer.modelProviders")}
                 onOpen={openModelProviders}
                 canvas="panel"

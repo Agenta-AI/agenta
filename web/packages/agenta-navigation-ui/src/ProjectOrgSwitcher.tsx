@@ -11,7 +11,7 @@ import {
     CaretDown,
     CaretRight,
     Check,
-    GearSix,
+    Gear,
     Plus,
     SignOut,
     X,
@@ -332,7 +332,7 @@ export const ProjectOrgSwitcherView = ({
                             onOrgSettings()
                         }}
                     >
-                        <GearSix className="shrink-0" />
+                        <Gear className="shrink-0" />
                         <span className="flex-1">
                             {t("navigation.projectMenu.organizationSettings")}
                         </span>

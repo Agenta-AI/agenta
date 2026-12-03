@@ -5,14 +5,20 @@ import {
     DropdownMenuSubContent,
     DropdownMenuSubTrigger,
 } from "@agenta/ui/ui"
-import {ChatDotsIcon, NoteIcon, RobotIcon, SquaresFourIcon, type Icon} from "@phosphor-icons/react"
+import {
+    ChatDotsIcon,
+    RobotIcon,
+    SquaresFourIcon,
+    TextboxIcon,
+    type Icon,
+} from "@phosphor-icons/react"
 
 import {promptsCopy} from "./promptsCopy"
 
 /** The prompt types the old app offers, in its order. */
 const PROMPT_TYPES: readonly {type: AppType; Icon: Icon}[] = [
     {type: "chat", Icon: ChatDotsIcon},
-    {type: "completion", Icon: NoteIcon},
+    {type: "completion", Icon: TextboxIcon},
     {type: "agent", Icon: RobotIcon},
 ]
 

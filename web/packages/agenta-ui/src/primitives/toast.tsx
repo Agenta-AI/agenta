@@ -4,8 +4,8 @@ import {
     CheckCircleIcon,
     CircleNotchIcon,
     InfoIcon,
+    WarningCircleIcon,
     WarningIcon,
-    WarningOctagonIcon,
     XIcon,
 } from "@phosphor-icons/react"
 import {Toaster as Sonner, type ToasterProps} from "sonner"
@@ -79,7 +79,7 @@ function Toaster({
                 success: <CheckCircleIcon />,
                 info: <InfoIcon />,
                 warning: <WarningIcon />,
-                error: <WarningOctagonIcon className="text-error" />,
+                error: <WarningCircleIcon className="text-error" />,
                 loading: <CircleNotchIcon className="animate-spin" />,
                 close: <XIcon />,
             }}

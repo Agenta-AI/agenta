@@ -12,7 +12,13 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {Archive, DotsThreeIcon, Note, PencilSimple, Rocket} from "@phosphor-icons/react"
+import {
+    Archive,
+    DotsThreeIcon,
+    PencilSimple,
+    Rocket,
+    SlidersHorizontal,
+} from "@phosphor-icons/react"
 
 import {useAgentIconChrome} from "./agentIcon"
 import {Tip} from "./Tip"
@@ -155,7 +161,7 @@ export const AgentCard = ({
                 {/* The same words and marks [[AgentActionsMenu]] uses: one object, one set of
                     verbs, whichever surface offers them. */}
                 <DropdownMenuItem onSelect={onOpenOverview}>
-                    <Note size={16} />
+                    <SlidersHorizontal size={16} />
                     {t("entityUi.agentActions.openConfiguration")}
                 </DropdownMenuItem>
                 {onOpenPlayground ? (

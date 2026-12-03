@@ -31,7 +31,7 @@ import {
     AlertDialogTitle,
     Button,
 } from "@agenta/ui/ui"
-import {Archive, ArrowUUpLeft, Plus} from "@phosphor-icons/react"
+import {Archive, ArrowCounterClockwise, Plus} from "@phosphor-icons/react"
 import {useAtom, useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
 
@@ -321,7 +321,7 @@ export const SkillListScreen = ({
                                     loading={bulkPending}
                                     onClick={() => void runBulk(restoreMany)}
                                 >
-                                    {bulkPending ? null : <ArrowUUpLeft aria-hidden />}
+                                    {bulkPending ? null : <ArrowCounterClockwise aria-hidden />}
                                     {t("skills.list.restore")}
                                 </LoadingButton>
                             ) : (

@@ -12,7 +12,7 @@ import {SimpleTooltip} from "@agenta/ui/composed"
 import {KeyboardShortcutsSheet, useShortcutsSheetHotkey} from "@agenta/ui/shortcuts"
 import {cn} from "@agenta/ui/styles"
 import {Button} from "@agenta/ui/ui"
-import {DotsThree, FolderSimple, LockSimpleIcon, SlidersHorizontal} from "@phosphor-icons/react"
+import {DotsThree, Folder, LockSimpleIcon, SlidersHorizontal} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {PageTitle} from "@/components/PageTitle"
@@ -154,7 +154,7 @@ export const SessionHeader = ({
                       ),
                   ]
                 : []),
-            panelEntry("files", t("agentLayout.header.files"), <FolderSimple />),
+            panelEntry("files", t("agentLayout.header.files"), <Folder />),
             ...(showAgentActions && panel.available.builder
                 ? [panelEntry("builder", t("agentLayout.header.builder"), <BuilderIcon />)]
                 : []),
@@ -284,7 +284,7 @@ export const SessionHeader = ({
                           <SlidersHorizontal className="size-4" />,
                       )
                     : null}
-                {icon("files", t("agentLayout.header.files"), <FolderSimple className="size-4" />)}
+                {icon("files", t("agentLayout.header.files"), <Folder className="size-4" />)}
                 {showAgentActions && panel.available.builder
                     ? icon(
                           "builder",

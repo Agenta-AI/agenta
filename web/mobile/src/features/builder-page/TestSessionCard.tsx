@@ -4,7 +4,7 @@ import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {sessionRowVm} from "@agenta/sessions/row"
 import {Button, Spinner} from "@agenta/ui/ui"
-import {ChatsCircle, Pause, Prohibit, Question, Warning} from "@phosphor-icons/react"
+import {Chats, Pause, Prohibit, Question, Warning} from "@phosphor-icons/react"
 
 import type {TestSessionStatus} from "./builderTestSessions"
 
@@ -18,7 +18,7 @@ const TITLE_KEYS = {
 } as const satisfies Record<TestSessionStatus, string>
 
 const ICONS: Record<Exclude<TestSessionStatus, "running">, ReactNode> = {
-    completed: <ChatsCircle size={12} />,
+    completed: <Chats size={12} />,
     failed: <Warning size={12} />,
     cancelled: <Prohibit size={12} />,
     paused: <Pause size={12} />,
