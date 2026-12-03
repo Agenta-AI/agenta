@@ -44,7 +44,7 @@ const BuilderPhoneFrame = ({
     )
     const composer = (
         <div className="flex flex-col gap-2 rounded-xl p-3 ring-1 ring-inset ring-colorBorderSecondary">
-            <ContextChip projectId={projectId} subject={SUBJECT} phone />
+            <ContextChip projectId={projectId} subject={SUBJECT} />
             <span className="text-[15px] text-colorTextTertiary">
                 {t("builder.panel.placeholder")}
             </span>
@@ -65,7 +65,6 @@ const BuilderPhoneFrame = ({
                 onOpenChat={noop}
                 onOpenHistory={noop}
                 onNewChat={noop}
-                openInBuilderHref="#"
                 onClose={noop}
                 phone
                 backTitle="Session"

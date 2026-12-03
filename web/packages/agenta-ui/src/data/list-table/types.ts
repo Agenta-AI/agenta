@@ -1,4 +1,4 @@
-import type {ReactNode} from "react"
+import type {ReactNode, Ref} from "react"
 
 /**
  * One column of the frame. The label is the consumer's — this package never learns what an
@@ -212,5 +212,7 @@ export interface ListTableBaseProps<Row> {
     flashKeys?: ReadonlySet<string>
     /** Row selection with a select-all and a bulk bar. Absent ⇒ no checkbox column. */
     selection?: ListTableSelection<Row>
+    /** The frame's outer box: `useListTableFits` measures it. */
+    ref?: Ref<HTMLDivElement>
     className?: string
 }

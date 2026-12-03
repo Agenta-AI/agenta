@@ -1,7 +1,6 @@
 {
     "newChat": "Novo chat",
     "close": "Fechar o Builder",
-    "openInBuilder": "Abrir no Builder",
     "expandFull": "Expandir para a página inteira",
     "exitFull": "Sair da página inteira",
     "chatHistory": "Histórico de chats",
@@ -17,6 +16,7 @@
     "untitledChat": "Chat sem título",
     "noChatsYet": "Ainda não há chats sobre este agente.",
     "noChatMatches": "Nenhum chat corresponde à sua busca.",
+    "historyEmptyLine": "As conversas que você iniciar aqui aparecem nesta lista.",
     "listFailed": "Não foi possível carregar os chats.",
     "tryAgain": "Tentar novamente",
     "ageMinutes": "{{value}} min",

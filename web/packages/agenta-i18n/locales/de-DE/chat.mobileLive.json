@@ -4,8 +4,8 @@
     "couldNotLoadEarlier": "Frühere Nachrichten dieser Sitzung konnten nicht geladen werden.",
     "couldNotStopRun": "Der Lauf konnte nicht beendet werden. Er läuft möglicherweise noch.",
     "rewindAnyway": "Trotzdem zurückspulen",
-    "rewindBody": "{{tools}} wurde bereits ausgeführt. Beim Zurückspulen wird die Unterhaltung ab hier erneut ausgeführt, das Ergebnis wird aber NICHT rückgängig gemacht.",
-    "rewindTitle": "Über ein bereits ausgeführtes Werkzeug hinaus zurückspulen?",
+    "rewindBody": "Der Agent hat danach bereits Folgendes getan: {{tools}}. Beim Zurückspulen läuft der Chat ab hier erneut. Diese Änderungen werden nicht rückgängig gemacht.",
+    "rewindTitle": "Diesen Chat zurückspulen?",
     "runAlreadyFinished": "Dieser Lauf war bereits beendet. Die Sitzung führt jetzt etwas anderes aus.",
     "tryAgain": "Erneut versuchen"
 }

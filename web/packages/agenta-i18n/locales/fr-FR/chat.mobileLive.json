@@ -4,8 +4,8 @@
     "couldNotLoadEarlier": "Impossible de charger les messages précédents de cette session.",
     "couldNotStopRun": "Impossible d’arrêter l’exécution. Elle est peut-être encore en cours.",
     "rewindAnyway": "Revenir quand même",
-    "rewindBody": "{{tools}} a déjà été exécuté. Revenir en arrière relance la conversation à partir d’ici, mais n’annule PAS cette exécution.",
-    "rewindTitle": "Revenir avant un outil déjà exécuté ?",
+    "rewindBody": "Après ce point, l’agent a déjà fait ceci : {{tools}}. Revenir en arrière relance le chat à partir d’ici. Ces changements ne sont pas annulés.",
+    "rewindTitle": "Revenir en arrière dans ce chat ?",
     "runAlreadyFinished": "Cette exécution était déjà terminée. La session exécute autre chose maintenant.",
     "tryAgain": "Réessayer"
 }

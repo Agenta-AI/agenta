@@ -22,10 +22,10 @@ export const NewChatIntro = ({subject}: {subject: BuilderSubject; phone?: boolea
             <IconTile size={40} tone="neutral" aria-hidden>
                 <BuilderIcon />
             </IconTile>
-            <h2 className="m-0 mt-3 text-title text-foreground">
+            <h2 className="m-0 mt-3 text-body font-normal text-foreground">
                 {copy ? tAsk(copy.question, {name}) : t("builder.panel.question", {agent: name})}
             </h2>
-            <p className="m-0 mt-1 max-w-[320px] text-body-sm text-muted-foreground">
+            <p className="m-0 mt-1 max-w-popover-md text-body-sm text-muted-foreground">
                 {copy ? tAsk(copy.intro) : t("builder.panel.intro")}
             </p>
         </div>

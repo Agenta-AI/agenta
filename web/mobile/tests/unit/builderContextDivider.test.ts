@@ -1,6 +1,7 @@
 /**
  * The builder transcript groups sent messages by subject: a divider where the agent changes from
- * the last sent message, including to none (the chip removed). A page part alone never splits.
+ * the last sent message, including to none (the chip removed), or where another item is picked
+ * on a list page. A session page part alone never splits.
  */
 import type {UIMessage} from "ai"
 import {describe, expect, it} from "vitest"
@@ -27,7 +28,25 @@ const withSession = (id: string, name: string): PageContext => ({
     page: {kind: "session", session: {id: "s1", name: "Breaking changes check"}},
 })
 
+const pickedAutomation = (id: string, name: string): PageContext => ({
+    subject: {kind: "automations"},
+    page: {kind: "pick", item: {kind: "automation", id, name}},
+    has_unsaved_draft: false,
+})
+
 describe("sentContextDivider", () => {
+    it("draws a divider when another automation is picked on the Automations page", () => {
+        const first = sent(pickedAutomation("t1", "hn-morning-digest"), "what is this doing?")
+        const second = sent(pickedAutomation("t2", "Monday weekly report"), "how about this")
+        expect(sentContextDivider(second, [first])).not.toBeNull()
+    })
+
+    it("draws no divider when the same automation stays picked", () => {
+        const first = sent(pickedAutomation("t1", "hn-morning-digest"), "what is this doing?")
+        const second = sent(pickedAutomation("t1", "hn-morning-digest"), "and when?")
+        expect(sentContextDivider(second, [first])).toBeNull()
+    })
+
     it("draws a divider when the chip names another agent, with no page part", () => {
         const first = sent(withSession("a1", "Library Docs Researcher"), "improve it")
         const second = sent(agentOnly("a2", "Bug Triage Assistant"), "what is this agent for?")

@@ -20,13 +20,13 @@ import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens
 import {LoadError} from "@agenta/ui/components/presentational"
 import {PageToolbar} from "@agenta/ui/composed"
 import {useFilterMenuView} from "@agenta/ui/filter-menu"
-import {useMediaQuery} from "@agenta/ui/hooks"
 import {
     LIST_COLUMN_WIDTH,
     ListTable,
     ListTableNameCell,
     ListTableViewToggle,
     type ListTableColumn,
+    useListTableFits,
 } from "@agenta/ui/list-table"
 import {Button} from "@agenta/ui/ui"
 import {Plus} from "@phosphor-icons/react"
@@ -87,8 +87,7 @@ const actionsColumn = (t: ScreenText): ListTableColumn => ({
     width: LIST_COLUMN_WIDTH.actions,
 })
 
-/** The sessions table's line, so the two nav entries slim down at the same width. */
-const WIDE_QUERY = "(min-width: 640px)"
+/** Narrower than this, the list keeps the name and the last run only. */
 const WIDE_MIN_WIDTH = 690
 const NARROW_MIN_WIDTH = 300
 
@@ -122,9 +121,11 @@ export const AutomationListScreen = ({
         (mode: AutomationListView["mode"]) => setView({...view, mode}),
         [setView, view],
     )
+    // The table's own width, not the window's: an open right pane narrows it too.
+    const {ref: tableRef, fits} = useListTableFits(WIDE_MIN_WIDTH)
+    const narrow = !fits
     // Group headings carry a chevron, so it has to do something: collapsed keys, not a flag per
     // group, because the groups themselves come and go as the view changes.
-    const narrow = !useMediaQuery(WIDE_QUERY)
     const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
     const toggleGroup = useCallback(
         (key: string) =>
@@ -143,6 +144,7 @@ export const AutomationListScreen = ({
             [automations],
         ),
         isLoading,
+        Boolean(error),
     )
 
     // The menu's Agent row offers the same roster the rows label from, named the same way.
@@ -184,6 +186,7 @@ export const AutomationListScreen = ({
 
         return (
             <ListTable
+                ref={tableRef}
                 columns={narrow ? narrowColumns(t) : wideColumns(t)}
                 minWidth={narrow ? NARROW_MIN_WIDTH : WIDE_MIN_WIDTH}
                 view={view.mode}

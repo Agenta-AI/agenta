@@ -3,13 +3,13 @@ import type {ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import skillsListCatalog from "@agenta/i18n/catalogs/skills.list"
-import {useMediaQuery} from "@agenta/ui/hooks"
 import {
     LIST_CARD_MIN_WIDTH,
     LIST_COLUMN_WIDTH,
     ListTable,
     type ListTableColumn,
     type ListTableView,
+    useListTableFits,
 } from "@agenta/ui/list-table"
 
 import {SkillCardBody} from "./SkillCardBody"
@@ -61,8 +61,7 @@ const narrowColumns = (t: ListText): ListTableColumn[] => [
     actionsColumn(t, LIST_COLUMN_WIDTH.actions),
 ]
 
-/** Tailwind's `sm`. Below it Source and Used by go; the minima then fit a 375px screen. */
-const WIDE_QUERY = "(min-width: 640px)"
+/** Narrower than this, Source and Used by go; the minima then fit a 375px screen. */
 const WIDE_MIN_WIDTH = 680
 const NARROW_MIN_WIDTH = 320
 
@@ -101,7 +100,8 @@ export const SkillListTable = ({
     onToggleGroup: (key: string) => void
 }) => {
     const t = useT(skillsListCatalog)
-    const narrow = !useMediaQuery(WIDE_QUERY)
+    const {ref: tableRef, fits} = useListTableFits(WIDE_MIN_WIDTH)
+    const narrow = !fits
 
     // Only a source group is one repository; ungrouped, the single run mixes sources.
     const groupActions = useCallback(
@@ -115,6 +115,7 @@ export const SkillListTable = ({
 
     return (
         <ListTable
+            ref={tableRef}
             columns={narrow ? narrowColumns(t) : wideColumns(t, group)}
             minWidth={narrow ? NARROW_MIN_WIDTH : WIDE_MIN_WIDTH}
             view={view}
