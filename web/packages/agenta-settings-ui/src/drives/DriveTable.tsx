@@ -32,7 +32,7 @@ import {
     Trash,
     UsersThree,
 } from "@phosphor-icons/react"
-import {useAtomValue} from "jotai"
+import {atom, useAtomValue} from "jotai"
 
 import {SettingsPageActions} from "../SettingsPageShell"
 import {ConnectionsToolbar} from "../shared/ConnectionsToolbar"
@@ -60,15 +60,12 @@ type T = ReturnType<
 
 const columnsFor = (t: T): ListTableColumn[] => [
     {key: "name", label: t("common.name"), width: LIST_COLUMN_WIDTH.primary},
-    {key: "used_by", label: t("settings.drives.usedBy"), width: "132px"},
+    {key: "used_by", label: t("settings.drives.usedBy"), width: LIST_COLUMN_WIDTH.name},
     {key: "created_by", label: t("settings.drives.createdBy"), width: LIST_COLUMN_WIDTH.secondary},
     {key: "created_at", label: t("common.created"), width: LIST_COLUMN_WIDTH.name},
     {key: "actions", label: t("common.actions"), srOnly: true, width: LIST_COLUMN_WIDTH.actions},
 ]
 const PHONE_KEYS = ["name", "actions"]
-
-/** "Used by" shows this many agents, then "+N". */
-const SHOWN_AGENTS = 4
 
 interface DriveRow extends Mount {
     key: string
@@ -85,49 +82,47 @@ const shownFor = (filter: DriveVisibilityFilter, mount: Mount) => {
     return filter === "private" ? visibility === "private" : visibility === "project"
 }
 
-/** Private (a lock) or Shared (people). */
-const VisibilityChip = ({mount}: {mount: Mount}) => {
+/** A lock on a private drive; shared is the usual case and shows nothing. */
+const PrivateChip = ({mount}: {mount: Mount}) => {
     const t = useT(settingsDrivesCatalog)
-    const visibility = driveVisibility(mount)
-    if (!visibility) return null
-    return visibility === "private" ? (
+    if (driveVisibility(mount) !== "private") return null
+    return (
         <Badge icon={<LockSimple />} className="shrink-0">
             {t("settings.drives.private")}
         </Badge>
-    ) : (
-        <Badge icon={<UsersThree />} className="shrink-0">
-            {t("settings.drives.shared")}
-        </Badge>
     )
 }
 
-/** One agent's Mark, with its name on hover. */
-const UsedByAgent = ({agentId}: {agentId: string}) => {
-    const name = useAtomValue(workflowMolecule.selectors.artifactName(agentId))
-    return (
-        <SimpleTooltip title={name || undefined}>
-            <span className="flex shrink-0" aria-label={name || undefined}>
-                <AgentChip workflowId={agentId} size={24} />
-            </span>
-        </SimpleTooltip>
-    )
-}
-
+/** The first agent by Mark and name, then "+N" with the other names on hover. */
 const UsedBy = ({mount}: {mount: Mount}) => {
     const t = useT(commonCatalog, settingsDrivesCatalog)
     const ids = (mount.used_by ?? []).flatMap((ref) => (ref.id ? [ref.id] : []))
-    if (!ids.length)
-        return <span className="text-label text-muted-foreground">{t("common.none")}</span>
-    const rest = ids.length - SHOWN_AGENTS
+    const key = ids.join(",")
+    const namesAtom = useMemo(
+        () =>
+            atom((get) =>
+                key
+                    .split(",")
+                    .filter(Boolean)
+                    .map((id) => get(workflowMolecule.selectors.artifactName(id)) || ""),
+            ),
+        [key],
+    )
+    const names = useAtomValue(namesAtom) ?? []
+    const [first, ...others] = ids
+    if (!first) return <span className="text-label text-muted-foreground">{t("common.none")}</span>
     return (
-        <span className="flex items-center gap-1 text-label text-muted-foreground">
-            {ids.slice(0, SHOWN_AGENTS).map((id) => (
-                <UsedByAgent key={id} agentId={id} />
-            ))}
-            {rest > 0 ? (
-                <span className="tabular-nums">
-                    {t("settings.drives.moreAgents", {count: rest})}
-                </span>
+        <span className="flex min-w-0 items-center gap-2 text-label">
+            <AgentChip workflowId={first} size={20} />
+            <span className="truncate text-foreground" title={names[0] || undefined}>
+                {names[0]}
+            </span>
+            {others.length ? (
+                <SimpleTooltip title={names.slice(1).filter(Boolean).join(", ") || undefined}>
+                    <span className="shrink-0 tabular-nums text-muted-foreground">
+                        {t("settings.drives.moreAgents", {count: others.length})}
+                    </span>
+                </SimpleTooltip>
             ) : null}
         </span>
     )
@@ -277,8 +272,11 @@ export const DriveTable = ({onOpen, onCreate, onEdit, onArchive}: DriveTableProp
                                     </IconTile>
                                 }
                                 title={names[record.id] ?? record.name ?? ""}
-                                meta={record.description || undefined}
-                                badge={<VisibilityChip mount={record} />}
+                                meta={
+                                    record.description ||
+                                    (record.agent_id ? t("settings.drives.agentFiles") : undefined)
+                                }
+                                badge={<PrivateChip mount={record} />}
                             />
                             {shows("used_by") ? <UsedBy mount={record} /> : null}
                             {shows("created_by") ? (

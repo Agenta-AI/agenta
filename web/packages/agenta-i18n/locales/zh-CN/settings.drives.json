@@ -13,5 +13,6 @@
     "emptyBody": "创建一个存储卷，存放多个 Agent 共用的文件。",
     "loadFailed": "无法加载存储卷",
     "sharedDrives": "共享存储卷",
-    "agentDrives": "智能体存储卷"
+    "agentDrives": "智能体存储卷",
+    "agentFiles": "智能体文件"
 }

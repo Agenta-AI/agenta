@@ -13,5 +13,6 @@
     "emptyBody": "Créez un volume pour conserver les fichiers que plusieurs agents utilisent.",
     "loadFailed": "Impossible de charger les volumes",
     "sharedDrives": "Volumes partagés",
-    "agentDrives": "Volumes des agents"
+    "agentDrives": "Volumes des agents",
+    "agentFiles": "Fichiers de l'agent"
 }
