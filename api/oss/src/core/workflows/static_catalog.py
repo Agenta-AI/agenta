@@ -12,6 +12,13 @@ stores them in the project's workflow tables under the entry's fixed ids, and ev
 them on top of the code version. Everything else in the entry stays code-defined. For such an
 entry a version is the project's commit, as for any agent, not a catalogue version.
 
+An entry may also map ``extendable`` list paths to the one kind of item a project may add
+there (``gateway_connection``, ``mcp_server`` or ``skill_reference``). A read puts the
+project's items after the entry's own items; a commit stores only the project's items, drops
+own items sent back (matched by key) and refuses any other kind. On the builder every
+permission of a project item must be ``ask`` or ``deny``, so the code-defined agent never runs
+a project's tool without a person's approval.
+
 The catalogue is the concrete :class:`StaticWorkflowProvider`. It holds, per reserved slug, a
 ``latest`` version pointer and a map of immutable versions. An artifact-level lookup (no version)
 resolves to ``latest``; a revision-level lookup with a version pins that immutable version. Updating
@@ -22,7 +29,7 @@ user cannot author or shadow it, and the code version never comes from Postgres.
 values of an entry's editable fields are read from the project's tables.
 """
 
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union, get_args
 from uuid import UUID, uuid5, NAMESPACE_DNS
 
 from agenta.sdk.agents.adapters.agenta_builtins import (
@@ -71,6 +78,7 @@ from oss.src.core.workflows.dtos import (
 from oss.src.core.workflows.interfaces import StaticWorkflowProvider
 from oss.src.core.workflows.types import (
     STATIC_SLUG_PREFIX,
+    ProjectItemKind,
     is_static_workflow_slug,
 )
 
@@ -478,6 +486,12 @@ _STATIC_WORKFLOWS: Dict[str, Dict[str, Any]] = {
         # the root of revision `data`. Not `harness.permissions`: those rules decide which
         # builder tools may run.
         "editable": ["parameters.agent.llm", "parameters.agent.harness.kind"],
+        # The lists a project may add items to, after the builder's own, by item kind.
+        "extendable": {
+            "parameters.agent.tools": "gateway_connection",
+            "parameters.agent.mcps": "mcp_server",
+            "parameters.agent.skills": "skill_reference",
+        },
         "latest": "v1",
         "versions": {"v1": builder_agent_revision},
     },
@@ -574,6 +588,11 @@ class StaticWorkflowCatalog(StaticWorkflowProvider):
                     f"{sorted(versions)}."
                 )
             self._validate_editable(slug=slug, editable=entry.get("editable"))
+            self._validate_extendable(
+                slug=slug,
+                extendable=entry.get("extendable"),
+                editable=entry.get("editable") or [],
+            )
             for version, revision in versions.items():
                 if callable(revision):
                     continue
@@ -616,18 +635,61 @@ class StaticWorkflowCatalog(StaticWorkflowProvider):
         if len(set(paths)) != len(paths):
             raise ValueError(f"Static workflow {slug!r} editable paths repeat.")
 
+    @staticmethod
+    def _validate_extendable(
+        *, slug: str, extendable: Any, editable: List[str]
+    ) -> None:
+        """An ``extendable`` map holds dotted paths under ``parameters``, each with a known
+        item kind, and no path shares a subtree with an ``editable`` path."""
+        if extendable is None:
+            return
+        if not isinstance(extendable, dict) or not extendable:
+            raise ValueError(
+                f"Static workflow {slug!r} extendable must be a non-empty map of paths."
+            )
+        editable_paths = [tuple(path.split(".")) for path in editable]
+        for path, kind in extendable.items():
+            segments = tuple(path.split(".")) if isinstance(path, str) else ()
+            if len(segments) < 2 or segments[0] != "parameters" or not all(segments):
+                raise ValueError(
+                    f"Static workflow {slug!r} extendable path {path!r} must be a dotted "
+                    "path under 'parameters'."
+                )
+            if kind not in get_args(ProjectItemKind):
+                raise ValueError(
+                    f"Static workflow {slug!r} extendable path {path!r} has unknown kind "
+                    f"{kind!r}."
+                )
+            for other in editable_paths:
+                shorter = min(len(segments), len(other))
+                if segments[:shorter] == other[:shorter]:
+                    raise ValueError(
+                        f"Static workflow {slug!r} extendable path {path!r} overlaps "
+                        f"editable path {'.'.join(other)!r}."
+                    )
+
+    def _entry(self, *, id: Optional[UUID], slug: Optional[str]) -> Dict[str, Any]:
+        resolved_slug = slug
+        if id is not None:
+            match = self._index_by_id.get(id)
+            resolved_slug = match[0] if match is not None else None
+        return (self._catalog.get(resolved_slug) if resolved_slug else None) or {}
+
     def editable_paths(
         self,
         *,
         id: Optional[UUID] = None,
         slug: Optional[str] = None,
     ) -> List[str]:
-        resolved_slug = slug
-        if id is not None:
-            match = self._index_by_id.get(id)
-            resolved_slug = match[0] if match is not None else None
-        entry = self._catalog.get(resolved_slug) if resolved_slug else None
-        return list((entry or {}).get("editable") or [])
+        return list(self._entry(id=id, slug=slug).get("editable") or [])
+
+    def extendable_lists(
+        self,
+        *,
+        id: Optional[UUID] = None,
+        slug: Optional[str] = None,
+    ) -> Dict[str, ProjectItemKind]:
+        return dict(self._entry(id=id, slug=slug).get("extendable") or {})
 
     def list_slugs(self) -> List[str]:
         """Every reserved slug in the catalogue, in declaration order.

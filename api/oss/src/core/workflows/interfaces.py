@@ -24,6 +24,7 @@ from oss.src.core.git.interfaces import GitDAOInterface
 from oss.src.core.shared.dtos import Reference, Windowing
 from oss.src.core.sharing.dtos import AccessPolicy, AgentReadScope
 from oss.src.core.workflows.dtos import WorkflowArtifact, WorkflowRevision
+from oss.src.core.workflows.types import ProjectItemKind
 
 
 class StaticWorkflowProvider(ABC):
@@ -70,6 +71,16 @@ class StaticWorkflowProvider(ABC):
         Empty for an unknown reference and for an entry without an ``editable`` list, which
         stays read-only.
         """
+
+    @abstractmethod
+    def extendable_lists(
+        self,
+        *,
+        id: Optional[UUID] = None,
+        slug: Optional[str] = None,
+    ) -> Dict[str, ProjectItemKind]:
+        """The dotted ``data`` paths of the lists a project may add items to, each with the
+        kind of item it may add. Empty for an entry without an ``extendable`` map."""
 
     @abstractmethod
     def retrieve_revision(
