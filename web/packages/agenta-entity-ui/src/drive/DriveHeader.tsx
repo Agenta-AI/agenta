@@ -146,6 +146,11 @@ export const DriveHeader = ({
         // contents. Back's icon sits on the pane's 16 px line.
         <PaneHeader
             className="gap-1 pl-2.25"
+            onWiden={
+                panel && onToggleExpand
+                    ? {wide: Boolean(expanded), onToggle: onToggleExpand}
+                    : undefined
+            }
             onClose={panel ? onClose : undefined}
             actions={
                 <>
@@ -230,24 +235,6 @@ export const DriveHeader = ({
                                 className={ROW_ICON_BTN}
                             >
                                 <CaretDoubleRight size={14} />
-                            </Button>
-                        </Tooltip>
-                    ) : null}
-                    {/* In a panel, expand fills the page and the same button restores it. */}
-                    {panel && onToggleExpand ? (
-                        <Tooltip title={expandLabel}>
-                            <Button
-                                variant="ghost"
-                                size="icon-compact"
-                                aria-label={expandLabel}
-                                aria-pressed={expanded}
-                                onClick={onToggleExpand}
-                            >
-                                {expanded ? (
-                                    <ArrowsInSimple size={16} />
-                                ) : (
-                                    <ArrowsOutSimple size={16} />
-                                )}
                             </Button>
                         </Tooltip>
                     ) : null}
