@@ -22,6 +22,7 @@ from oss.src.core.tools.dtos import (
     DiscoveredAlternative,
     DiscoveredTool,
     GatewaySearchResult,
+    ToolCatalogEntry,
     ToolConnectionState,
 )
 from oss.src.core.tools.providers.composio.dtos import (
@@ -148,6 +149,101 @@ def translate_runtime_search(
                 )
             )
     return results
+
+
+_WORD = re.compile(r"[a-z0-9]+")
+
+# Words that every description holds, so they rank nothing.
+_STOP_WORDS = frozenset(
+    "a an and any as at be by for from i in is it me my of on or the this to use "
+    "using via with".split()
+)
+
+# Verbs that most tool keys start with. They help order the tools a query matches, but
+# a tool that matches only these words does not answer the query.
+_ACTION_WORDS = frozenset(
+    "add create delete fetch find get list read remove retrieve search set show "
+    "update".split()
+)
+
+
+def _forms(word: str) -> Set[str]:
+    """The word and its singular, so ``stories`` meets ``story`` and ``lists`` ``list``."""
+    if len(word) > 4 and word.endswith("ies"):
+        return {word, word[:-3] + "y"}
+    if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+        return {word, word[:-1]}
+    return {word}
+
+
+def _words(text: Optional[str]) -> Set[str]:
+    return {
+        form for word in _WORD.findall((text or "").lower()) for form in _forms(word)
+    }
+
+
+def _query_words(query: str, integration: str) -> List[str]:
+    """The query words, without the ones that only name the integration.
+
+    "Hacker News" in a query for ``hackernews`` matches every description of that
+    catalog, so it ranks nothing.
+    """
+    words = _WORD.findall(query.lower())
+    name = integration.lower().replace("_", "")
+    for size in (1, 2, 3):
+        for start in range(len(words) - size + 1):
+            if "".join(words[start : start + size]) == name:
+                words = words[:start] + words[start + size :]
+                break
+    return list(dict.fromkeys(word for word in words if word not in _STOP_WORDS))
+
+
+def rank_catalog_entries(
+    query: str,
+    catalogs: Dict[str, List[ToolCatalogEntry]],
+) -> List[GatewaySearchResult]:
+    """Rank catalog tools by the query words they share, best first.
+
+    A query word found in the tool key scores 2, one found only in the description
+    scores 1. A tool must match at least one word that is not an action word, so a
+    query that shares only ``get`` with a catalog answers nothing. Only tools scoring
+    at least half the best score are kept. Ties keep catalog order.
+    """
+    scored: List[Tuple[int, GatewaySearchResult]] = []
+    for integration, entries in catalogs.items():
+        wanted = [
+            (_forms(word), word in _ACTION_WORDS)
+            for word in _query_words(query, integration)
+        ]
+        for entry in entries:
+            if not is_object_schema(entry.input_schema):
+                continue
+            in_key = _words(entry.key.replace("_", " "))
+            in_description = _words(entry.description)
+            hits = [
+                (2 if forms & in_key else 1 if forms & in_description else 0, action)
+                for forms, action in wanted
+            ]
+            if not any(points and not action for points, action in hits):
+                continue
+            score = sum(points for points, _ in hits)
+            scored.append(
+                (
+                    score,
+                    GatewaySearchResult(
+                        integration=integration,
+                        tool=entry.key,
+                        name=entry.key.replace("_", " ").capitalize(),
+                        description=entry.description,
+                        input_schema=entry.input_schema,
+                    ),
+                )
+            )
+    if not scored:
+        return []
+    best = max(score for score, _ in scored)
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return [result for score, result in scored if 2 * score >= best]
 
 
 def is_object_schema(schema: Optional[Dict]) -> bool:

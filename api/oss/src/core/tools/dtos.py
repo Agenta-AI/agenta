@@ -129,6 +129,7 @@ class ToolCatalogEntry(BaseModel):
     provider_action_id: str
     read_only: Optional[bool] = None
     input_schema: Optional[Dict[str, Any]] = None
+    description: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------
