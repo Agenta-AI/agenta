@@ -210,6 +210,21 @@ describe("arrangeSessionTree", () => {
         expect(rows[0].talkHidden).toBe(true)
     })
 
+    it("puts a hidden talk on the collapsed row, not on a shown row of the open branch", () => {
+        const rows = arrangeSessionTree<Item>(
+            [{id: "p"}, {id: "a", parent: "p"}, {id: "a1", parent: "a"}, {id: "a2", parent: "a"}],
+            {
+                ...opts,
+                collapsed: new Set(["p"]),
+                focusId: "a1",
+                talks: [{parentId: "a", childId: "a2", direction: "down"}],
+            },
+        )
+        expect(ids(rows)).toEqual(["p", "a", "a1"])
+        expect(rowOf(rows, "p").talkHidden).toBe(true)
+        expect(rowOf(rows, "a").talkHidden).toBe(false)
+    })
+
     it("runs a report up the line in reverse", () => {
         const rows = arrangeSessionTree<Item>([{id: "p"}, {id: "c", parent: "p"}], {
             ...opts,

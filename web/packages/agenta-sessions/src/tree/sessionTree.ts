@@ -285,9 +285,10 @@ export const arrangeSessionTree = <T>(
         const child = byId.get(talk.childId)
         if (child?.parentId !== talk.parentId) continue
         if (!indexOf.has(talk.childId)) {
-            // Hidden under a collapsed row: that row carries the talk.
+            // Hidden under a collapsed row: that row carries the talk. Rows on the open session's
+            // branch show under it, so skip shown rows that are not collapsed.
             let above = byId.get(talk.parentId)
-            while (above && !indexOf.has(above.id))
+            while (above && !(indexOf.has(above.id) && collapsed?.has(above.id)))
                 above = above.parentId ? byId.get(above.parentId) : undefined
             if (above) rows[indexOf.get(above.id)!].talkHidden = true
             continue
