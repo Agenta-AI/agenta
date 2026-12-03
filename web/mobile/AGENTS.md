@@ -1,8 +1,7 @@
 # Agenta Mobile (`web/mobile`) conventions
 
 The Agenta frontend app, served at `/m` (Next.js Pages Router, `basePath: "/m"`,
-standalone output). `web/oss` (the old desktop app) is abandoned: do not edit
-it, run it, or use it as a reference. This is the always-loaded instruction
+standalone output). The old desktop app (`web/oss`, `/w`) is deleted. This is the always-loaded instruction
 layer for work under `web/mobile`. The general frontend conventions in `web/AGENTS.md` (Fern client,
 state management, React practices) still apply EXCEPT where this file overrides
 them — styling and import rules here are deliberately different. Design doc:
@@ -11,7 +10,7 @@ them — styling and import rules here are deliberately different. Design doc:
 ## Hard rules (lint-enforced — see `eslint.config.mjs`)
 
 - **No antd. Ever.** No `antd`, `@ant-design/*`, `@ant-design/x`, and no direct
-  Lexical imports (the composer uses `@agenta/ui/rich-chat-input`).
+  Lexical imports (the composer uses `@agenta/editor/rich-chat-input`).
   No `@agenta/annotation-ui` either (it is built on antd); annotation state and helpers come
   from `@agenta/annotation`.
   UI comes from the shared shadcn kit in `@agenta/ui/ui`. Chat is built on `@agenta/chat`.
@@ -39,7 +38,7 @@ web/mobile/src/
 ## Design
 
 **Before any UI change, read `web/DESIGN.md`**: the glossary, the principles, the layout and the patterns.
-The rules and the values are in `web/packages/agenta-ui/src/design/`: `rules.json`, grouped by topic (read
+The rules and the values are in `web/packages/agenta-ui/src/foundation/design/`: `rules.json`, grouped by topic (read
 the groups your change touches), and `theme.config.ts`. `/m/design-system` shows a Do and an Avoid example for
 each rule.
 

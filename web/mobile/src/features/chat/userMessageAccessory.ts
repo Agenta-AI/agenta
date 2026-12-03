@@ -7,3 +7,6 @@ import {createContext, type ReactNode} from "react"
 export const UserMessageAccessoryContext = createContext<((messageId: string) => ReactNode) | null>(
     null,
 )
+
+/** When the session turn a user message opened started (a span time), for its accessory. */
+export const UserMessageStartedAtContext = createContext<string | null>(null)

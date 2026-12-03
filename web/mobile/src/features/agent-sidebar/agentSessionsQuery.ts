@@ -6,7 +6,7 @@ import {
 } from "@agenta/navigation"
 
 /** What the agent sidebar's filter menu narrows the list by: server predicates only. */
-export type AgentSessionsNarrowing = Pick<
+type AgentSessionsNarrowing = Pick<
     SessionListFilters,
     "flags" | "origins" | "excludeOrigins" | "activityFloor" | "sessionIds" | "excludeSessionIds"
 >
@@ -34,7 +34,7 @@ export const agentSessionsNarrowing = (
         // Idle list.
         excludeSessionIds: filters.status === "idle" && capped.length ? capped : undefined,
         origins: request.origin ? [request.origin] : undefined,
-        excludeOrigins: request.excludeOrigin ? [request.excludeOrigin] : undefined,
+        excludeOrigins: request.excludeOrigins.length ? request.excludeOrigins : undefined,
         activityFloor: request.oldest,
     }
 }

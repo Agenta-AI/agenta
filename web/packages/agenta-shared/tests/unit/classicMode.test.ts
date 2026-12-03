@@ -295,10 +295,10 @@ describe("the gate cookie", () => {
         expect(readSettledClassicModeCookie({...profile(NEW), uid: "profile-uid"})).toBeUndefined()
     })
 
-    it("publishes classic mode on only from an explicit choice", () => {
+    it("publishes 0 even when the removed classic app switch was on", () => {
         browser("u", {"nav-simplified-override": "false"})
         localStorage.setItem("agenta:settings:u:classic-app", "true")
-        expect(readSettledClassicModeCookie(profile(OLD))).toBe("1")
+        expect(readSettledClassicModeCookie(profile(OLD))).toBe("0")
     })
 
     it("never publishes 1 for an account that merely defaulted to classic mode", () => {
@@ -309,9 +309,9 @@ describe("the gate cookie", () => {
         browser("u")
         expect(readSettledClassicModeCookie(profile(OLD))).toBe("0")
 
-        // With the classic app chosen, the device decides, as before.
+        // A stale choice from the removed classic app switch changes nothing.
         localStorage.setItem("agenta:settings:u:classic-app", "true")
-        expect(readSettledClassicModeCookie(profile(OLD))).toBeNull()
+        expect(readSettledClassicModeCookie(profile(OLD))).toBe("0")
     })
 
     it("publishes simplified from a choice, the signup seed, or the cohort", () => {
@@ -327,22 +327,20 @@ describe("the gate cookie", () => {
         expect(readSettledClassicModeCookie(profile(NEW))).toBe("0")
     })
 
-    it("lets an explicit choice outrank the cohort in both directions", () => {
+    it("publishes 0 whatever the stored choices and the cohort", () => {
         browser("a", {"nav-simplified-override": "false"})
         localStorage.setItem("agenta:settings:a:classic-app", "true")
-        expect(readSettledClassicModeCookie(profile(NEW))).toBe("1")
+        expect(readSettledClassicModeCookie(profile(NEW))).toBe("0")
 
         localStorage.clear()
         browser("b", {"nav-simplified-override": "true"})
         expect(readSettledClassicModeCookie(profile(OLD))).toBe("0")
     })
 
-    it("leaves the cookie alone until the profile lands", () => {
-        // Only the cohort branch needs the profile. Clearing while it is in flight would drop a
-        // correct answer on every reload, and the gate would fall back to the device heuristic.
+    it("does not wait for the profile", () => {
         browser("u")
         localStorage.setItem("agenta:settings:u:classic-app", "true")
-        expect(readSettledClassicModeCookie(null)).toBeUndefined()
+        expect(readSettledClassicModeCookie(null)).toBe("0")
     })
 
     it("answers from storage before the profile, when storage is enough", () => {
@@ -361,17 +359,11 @@ describe("the gate cookie", () => {
         expect(readSettledClassicModeCookie(profile(OLD))).toBe("0")
     })
 
-    it("publishes 1 for Developer Mode by choice with the classic app on", () => {
-        browser("u", {"nav-simplified-override": "false"})
-        localStorage.setItem("agenta:settings:u:classic-app", "true")
-        expect(readSettledClassicModeCookie(profile(OLD))).toBe("1")
-    })
-
     it("ignores the old beta developer mode switch", () => {
         browser("u", {"nav-simplified-override": "false"})
         localStorage.setItem("agenta:settings:u:classic-app", "true")
         localStorage.setItem("agenta:settings:u:beta-developer-mode", "true")
-        expect(readSettledClassicModeCookie(profile(OLD))).toBe("1")
+        expect(readSettledClassicModeCookie(profile(OLD))).toBe("0")
     })
 
     it("ignores the classic app switch while Developer Mode is off", () => {

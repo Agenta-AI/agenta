@@ -38,14 +38,22 @@ export const ReleaseItemsSection = ({
             <ul className="m-0 grid list-none grid-cols-[max-content_1fr] items-start gap-x-4 gap-y-3 px-3 pb-2 pt-3">
                 {items.map((item, index) => (
                     <li key={`${item.area}-${index}`} className="contents">
-                        <span className="inline-flex items-center gap-1.5 justify-self-start rounded-sm bg-secondary px-2 py-0.5 text-meta text-foreground">
+                        {/* mt-px centers the 20px tag on the text's first 22px line. */}
+                        <span className="mt-px inline-flex items-center gap-1.5 justify-self-start rounded-sm bg-secondary px-2 py-0.5 text-meta text-foreground">
                             <span
                                 aria-hidden
                                 className={`size-1.5 rounded-round ${areaDot(item.area)}`}
                             />
                             {item.area}
                         </span>
-                        <span className="pt-0.5 text-body text-muted-foreground">{item.text}</span>
+                        <span className="text-body text-muted-foreground">
+                            {item.text}
+                            {item.since ? (
+                                <span className="ml-1.5 inline-flex rounded-sm bg-secondary px-1.5 whitespace-nowrap text-caption tabular-nums text-muted-foreground">
+                                    {item.since}
+                                </span>
+                            ) : null}
+                        </span>
                     </li>
                 ))}
             </ul>

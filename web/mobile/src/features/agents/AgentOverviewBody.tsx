@@ -24,14 +24,8 @@ import {AgentComposer} from "./AgentComposer"
 import {AgentConfigCard} from "./AgentConfigCard"
 import {AgentDriveCard} from "./AgentDriveCard"
 
-/**
- * The overview's body, on the shared two-column arrangement: the composer over the activity
- * tabs on the left, the agent's own state as three soft cards on the right — Configuration,
- * Files, Automations — and the two stacked below `lg`.
- */
 export const AgentOverviewBody = ({
     agentId,
-    agentName,
     base,
     agentNames,
     verbs,
@@ -39,7 +33,6 @@ export const AgentOverviewBody = ({
     channels,
 }: {
     agentId: string
-    agentName: string
     /** `/w/:workspace/p/:project` */
     base: string
     agentNames: ReadonlyMap<string, string>
@@ -93,7 +86,7 @@ export const AgentOverviewBody = ({
             scroll="columns"
             main={
                 <>
-                    <AgentComposer agentId={agentId} agentName={agentName} base={base} />
+                    <AgentComposer agentId={agentId} base={base} />
                     <div className="mt-3 flex min-h-0 flex-1 flex-col">
                         <AgentActivityTabs
                             tab={view.tab}

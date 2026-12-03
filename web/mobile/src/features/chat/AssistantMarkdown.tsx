@@ -32,7 +32,7 @@ const proseBase = [
     "[&_:not(pre)>code]:rounded-sm [&_:not(pre)>code]:border-0 [&_:not(pre)>code]:bg-secondary [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-px [&_:not(pre)>code]:text-code-sm",
     "[&_pre_code]:text-code",
     // A fence as one bordered box: a muted header with the label and Copy, the code on
-    // background (KIT-07). Streamdown ships three borders for one block.
+    // background. Streamdown ships three borders for one block.
     "[&_[data-streamdown=code-block]]:my-2 [&_[data-streamdown=code-block]]:gap-0 [&_[data-streamdown=code-block]]:overflow-hidden [&_[data-streamdown=code-block]]:rounded-md [&_[data-streamdown=code-block]]:border-border-muted [&_[data-streamdown=code-block]]:bg-background [&_[data-streamdown=code-block]]:p-0",
     "[&_[data-streamdown=code-block-header]]:h-7 [&_[data-streamdown=code-block-header]]:border-b [&_[data-streamdown=code-block-header]]:border-border-muted [&_[data-streamdown=code-block-header]]:bg-muted [&_[data-streamdown=code-block-header]]:px-3 [&_[data-streamdown=code-block-header]]:text-caption [&_[data-streamdown=code-block-header]_span]:ml-0",
     // The actions' sticky frame is unlabelled: reach it as the header's sibling.
@@ -61,13 +61,6 @@ export const chatProseClassName = `${proseBase} ${CHAT_SCALE}`
  * icon family. Module scope: one identity across streamed tokens. */
 export const markdownIcons: Partial<IconMap> = {CopyIcon, CheckIcon}
 
-/**
- * Assistant message text rendered as markdown through the shared `ChatMarkdown` renderer, so
- * mobile and desktop parse, highlight, and heal identically; only the token layer differs.
- *
- * Text is revealed on the frame clock, so incomplete-markdown repair has to outlive the last
- * delta — until the reveal drains, what is on screen is a truncated prefix.
- */
 /** A markdown link to a path, not to the web, opens the file in the Files pane (#6659). Module
  * scope so the renderer's resolver context keeps a stable identity across streamed tokens. */
 export const useDriveLinkResolver = () => chatFileResolver
@@ -75,6 +68,10 @@ export const useDriveLinkResolver = () => chatFileResolver
 /** The same links, plus an inline preview under the paragraph for each image the reply names. */
 const useReplyFileResolver = () => chatReplyFileResolver
 
+/**
+ * Text is revealed on the frame clock, so incomplete-markdown repair has to outlive the last
+ * delta — until the reveal drains, what is on screen is a truncated prefix.
+ */
 export const AssistantMarkdown = ({
     streaming,
     text,

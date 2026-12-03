@@ -2,6 +2,7 @@
     "agentNotReady": "エージェントはまだ入力を受け付けられません。",
     "alreadyUploading": "このファイルはすでにアップロード中です。{{seconds}} 秒後に再試行してください。",
     "approvalFailed": "承認に失敗しました。もう一度お試しください。",
+    "approvalLost": "この承認は失われました。続けるには新しいメッセージを送信してください。",
     "approvalNotResumed": "承認は回答されましたが、実行は再開されませんでした。",
     "backendNoAttachments": "このバックエンドはまだ添付ファイルに対応していません。",
     "cannotEditQueued": "この待機中のメッセージは編集できません。",

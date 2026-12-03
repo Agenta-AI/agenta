@@ -24,11 +24,11 @@ import {
     type ComposerAttachment,
     type useComposerAttachments,
 } from "@agenta/chat/hooks"
+import type {RichChatInputHandle, SlashCommandSection} from "@agenta/editor/rich-chat-input"
 import {useT} from "@agenta/i18n"
 import chatMobileComposerCatalog from "@agenta/i18n/catalogs/chat.mobileComposer"
 import uiLlmProviderCatalog from "@agenta/i18n/catalogs/ui.llmProvider"
 import {dismissSoftKeyboardAfterSend} from "@agenta/ui/hooks"
-import type {RichChatInputHandle} from "@agenta/ui/rich-chat-input"
 import type {FileUIPart} from "ai"
 import {AnimatePresence, motion} from "motion/react"
 import dynamic from "next/dynamic"
@@ -86,6 +86,7 @@ export const Composer = ({
     onNewSession,
     headerExtra,
     hideSlashCommands = false,
+    slashSections,
     modelButtonHidden = false,
     className,
 }: {
@@ -138,6 +139,8 @@ export const Composer = ({
      * agent is the platform's builder, whose model and permissions are not the person's to change.
      */
     hideSlashCommands?: boolean
+    /** The host's own `/` palette, in place of the agent's commands (the builder's agents). */
+    slashSections?: SlashCommandSection[]
     /**
      * The model needs setup (the "Connect a model" strip shows): no model button. The button
      * shows with no palette too: the builder chats pick the builder's model with it.
@@ -147,7 +150,7 @@ export const Composer = ({
     className?: string
 }) => {
     const t = useT(chatMobileComposerCatalog, uiLlmProviderCatalog)
-    // The builder page's new chat draws a taller box with a smaller paperclip (B01).
+    // The builder page's new chat draws a taller box with a smaller paperclip.
     const builderChat = useIsBuilderChat()
     const role = useConversationRole()
     const pageNewChat = builderChat && role === "page" && !hasTurns
@@ -378,16 +381,15 @@ export const Composer = ({
     }, [])
 
     return (
-        // 16 px under the box (S03, A01), 24 px in the builder page's new chat (B01), 20 px on
-        // a phone (M01).
+        // 16 px under the box, 24 px in the builder page's new chat, 20 px on a phone.
         <div
             className={cn(
                 // 16 px each side on every window, as the transcript: the composer and the
-                // messages share one column and both edges (LAYOUT-02).
+                // messages share one column and both edges.
                 "bg-background shrink-0 px-4 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:pb-4",
-                // B01: the ideas sit 10 px over the box, and 24 px stay under it.
+                // The ideas sit 10 px over the box, and 24 px stay under it.
                 pageNewChat && "md:pb-6 md:pt-0",
-                // A parked card holds the one primary action: Send goes quiet (ACT-01).
+                // A parked card holds the one primary action: Send goes quiet.
                 waitingOnUser &&
                     "[--ag-composer-send-bg:var(--secondary)] [--ag-composer-send-fg:var(--foreground)] [--ag-composer-send-hover-bg:var(--accent)]",
                 className,
@@ -463,9 +465,8 @@ export const Composer = ({
                         </AnimatePresence>
                         <ChatComposer
                             inputRef={richInputRef}
-                            // The session and builder composer as the canvas draws it (S03, M01).
                             surface="canvas"
-                            // B01: a two-line text area, the box 112 px high. Beside the builder
+                            // A two-line text area, the box 112 px high. Beside the builder
                             // panel, 34 px plus its 36 px chip row.
                             minHeightClassName={
                                 pageNewChat
@@ -481,7 +482,9 @@ export const Composer = ({
                             attachmentsBlocked={attachmentsBlocked}
                             initialMarkdown={draft.initialDraft}
                             onChange={draft.handleComposerChange}
-                            slashCommands={hideSlashCommands ? undefined : slash.sections}
+                            slashCommands={
+                                slashSections ?? (hideSlashCommands ? undefined : slash.sections)
+                            }
                             headerExtra={headerExtra}
                             beforeSend={
                                 modelButtonModel ? (

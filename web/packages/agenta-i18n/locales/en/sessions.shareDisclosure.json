@@ -2,6 +2,7 @@
     "back": "Back",
     "bodyAgent": "Everyone in {{project}} will be able to run this agent and make it use its connected accounts: {{accounts}}.",
     "bodyAgentNoAccounts": "Everyone in {{project}} will be able to see and run this agent.",
+    "bodyAgentNoAccountsDrive": "Everyone in {{project}} will be able to see and run this agent, and open the files in its drive.",
     "bodySession": "They will see everything in this chat, and anyone who can send can make the agent use its connected accounts: {{accounts}}.",
     "bodySessionNoAccounts": "They will see everything in this chat.",
     "cancel": "Cancel",

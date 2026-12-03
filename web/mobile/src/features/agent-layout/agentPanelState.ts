@@ -1,12 +1,11 @@
 import {atom} from "jotai"
 import {atomFamily, atomWithStorage} from "jotai/utils"
 
-/** What the right panel shows. Only these three. */
 export type PanelContent = "files" | "configuration" | "builder"
 export type ConfigTab = "agent" | "automations" | "channels" | "access"
 
 /** Stored per user and project. Open views and the 760 px widen are never stored. */
-export interface AgentPanelState {
+interface AgentPanelState {
     /** null = closed */
     content: PanelContent | null
     /** Width of the panel, the same for Files, Configuration and Builder. */
@@ -14,10 +13,10 @@ export interface AgentPanelState {
     configTab: ConfigTab
 }
 
-/** The right pane is the `panel-side` slot, 320 px (LAYOUT-04); a drag may widen it. */
+/** The right pane is the `panel-side` slot, 320 px; a drag may widen it. */
 export const PANEL_MIN = 320
 export const PANEL_MAX = 640
-export const PANEL_DEFAULT = 320
+const PANEL_DEFAULT = 320
 export const PANEL_WIDE = 760
 /** Below this window width the panel lies over the conversation instead of pushing it. */
 export const OVERLAY_BELOW = 1100

@@ -270,6 +270,7 @@ A drive is shared or private, the same two states an agent has. A shared drive i
 
 - A shared agent can attach only shared drives.
 - A private agent can attach shared drives and its owner's private drives.
+- When a shared agent becomes private and its home drive is its own shared drive, that drive becomes private to the agent's owner in the same action. If another agent uses the drive, the change is refused with HTTP `409` and the code `home_drive_not_allowed`.
 - When a private agent becomes shared, its owner's private drives that it lists become shared in the same action. The response lists them in `drives_made_shared`. If the agent lists a private drive of another member, the change is refused with HTTP `409` and the code `drive_not_owned`.
 
 A run gets a drive only when the person or key that runs it may use the drive. A drive that the run may not use is not mounted, and the agent is told that the drive is not available.
@@ -306,7 +307,7 @@ A support agent that reads a playbook and keeps nothing:
 }
 ```
 
-The agent cannot change its own `drives`, `home_drive` or `has_session_drive` with its commit tool. A person, or another agent that edits agent configurations, changes them.
+The agent cannot change its own `drives`, `home_drive` or `has_session_drive` with its commit tool. A person changes all three. An agent that edits other agents (`edit_agent_config`, `create_agent`), such as the Builder, can change their `drives`, to attach, detach or change the access of a drive, but not their `home_drive` or `has_session_drive`.
 
 ### Save errors
 
@@ -329,7 +330,7 @@ The response names the field that failed:
     "code": "drive_not_found",
     "message": "The drive 'price-lists' does not exist in this project.",
     "retryable": false,
-    "next_step": "Create the drive with POST /mounts/, then commit again.",
+    "next_step": "Create the drive first, then commit again.",
     "details": {
       "field": "parameters.agent.drives[1].slug",
       "value": "price-lists"

@@ -40,7 +40,14 @@ vi.mock("@agenta/ui/list-table", async (importOriginal) => ({
         return null
     },
 }))
-vi.mock("@agenta/sessions-ui", () => ({SessionListLoadMore: () => null}))
+vi.mock("@agenta/sessions-ui", () => ({
+    SessionListLoadMore: () => null,
+    // A flat tree: every row a root, in list order.
+    useSessionTree: ({items}: {items: unknown[]}) => ({
+        rows: items.map((item) => ({item, depth: 0})),
+        toggle: () => undefined,
+    }),
+}))
 vi.mock("@/features/sessions/useProjectHasSessions", () => ({
     useProjectHasSessions: () => ({pending: false}),
 }))

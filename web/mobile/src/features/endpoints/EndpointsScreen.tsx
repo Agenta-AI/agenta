@@ -4,7 +4,7 @@ import {
     appWorkflowsListQueryStateAtom,
     workflowVariantsListQueryStateAtomFamily,
 } from "@agenta/entities/workflow"
-import {PlugsIcon} from "@phosphor-icons/react"
+import {CodeIcon} from "@phosphor-icons/react"
 import {useQueryClient} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
 import {useRouter} from "next/router"
@@ -24,7 +24,6 @@ import {EndpointsView, type EndpointsViewState} from "./EndpointsView"
 import {useEndpointEnvironments} from "./useEndpointEnvironments"
 import {useEndpointSnippets} from "./useEndpointSnippets"
 
-/** The page column, shared with the other list pages, so the nav entries line up. */
 /**
  * How to call an app and fetch its config, per environment. The app comes from `?app=`: the
  * rail link has no params, so the page offers a picker and writes the choice back to the address.
@@ -104,7 +103,7 @@ export const EndpointsScreen = ({
                             <div className="flex min-w-0 items-center gap-2">
                                 <NavDrawer workspaceId={workspaceId} projectId={projectId} />
                                 <h1 className="m-0 flex min-w-0 flex-1 items-center gap-2 truncate text-heading text-foreground">
-                                    <PlugsIcon aria-hidden className="shrink-0" />
+                                    <CodeIcon aria-hidden className="shrink-0" />
                                     API endpoint
                                 </h1>
                                 {route.fromPath ? null : (

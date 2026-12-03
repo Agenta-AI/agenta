@@ -12,7 +12,7 @@
         "strict": true,
         "noEmit": true,
         "isolatedModules": true,
-        "baseUrl": ".",
+        "noUncheckedSideEffectImports": false,
         "paths": {
             "@/*": ["../mobile/src/*"]
         }

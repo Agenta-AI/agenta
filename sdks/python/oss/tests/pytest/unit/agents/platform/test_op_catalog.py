@@ -50,6 +50,8 @@ def test_catalog_ships_platform_builder_ops():
         "discover_tools",
         "query_workflows",
         "search_skills",
+        "read_skill",
+        "update_skill",
         "check_skill_updates",
         "apply_skill_update",
         "query_spans",
@@ -64,6 +66,8 @@ def test_catalog_ships_platform_builder_ops():
         "create_subscription",
         "list_schedules",
         "list_subscriptions",
+        "update_schedule",
+        "update_subscription",
         "list_deliveries",
         "list_connections",
         "test_subscription",
@@ -86,6 +90,13 @@ def test_catalog_ships_platform_builder_ops():
         "edit_agent_config",
         "list_agent_drives",
         "read_drive",
+        "list_drives",
+        "create_drive",
+        "write_drive",
+        "write_agent_file",
+        "create_agent_schedule",
+        "create_agent_subscription",
+        "suggest_next_steps",
         "list_sessions",
         "read_session",
         "read_session_spans",
@@ -94,6 +105,49 @@ def test_catalog_ships_platform_builder_ops():
         "wait_for_sessions",
         "cancel_session",
     }
+
+
+@pytest.mark.parametrize(
+    "op,payload",
+    [
+        ("create_agent_schedule", "create_schedule"),
+        ("create_agent_subscription", "create_subscription"),
+    ],
+)
+def test_the_builder_trigger_ops_name_the_agent_and_never_the_destination(op, payload):
+    """The self-only ops bind the destination from the run; these take `agent` and the same
+    payload, and the handler sets the destination. The model can never send `references`."""
+    entry = get_platform_op(op)
+    schema = entry.resolved_input_schema()
+    payload_schema = get_platform_op(payload).resolved_input_schema()
+
+    assert entry.handler == f"tools.agenta.{op}"
+    assert entry.read_only is False
+    assert entry.timeout_ms == 30000
+    assert entry.context_bindings == {}
+    assert schema["additionalProperties"] is False
+    assert list(schema["properties"]) == ["agent", *payload_schema["properties"]]
+    assert schema["required"][0] == "agent"
+    assert "references" not in schema["properties"]
+    assert "references" not in schema["properties"]["data"]["properties"]
+    assert "does not follow later commits" not in entry.description
+
+
+def test_write_agent_file_and_suggest_next_steps_are_builder_handler_ops():
+    write = get_platform_op("write_agent_file")
+    steps = get_platform_op("suggest_next_steps")
+
+    assert write.read_only is False
+    assert write.resolved_input_schema()["required"] == ["agent", "path", "content"]
+    assert steps.read_only is True
+    step = steps.resolved_input_schema()["properties"]["steps"]
+    assert step["maxItems"] == 3
+    assert step["items"]["properties"]["kind"]["enum"] == [
+        "connect_channel",
+        "share_access",
+        "connect_app",
+    ]
+    assert step["items"]["properties"]["detail"]["maxLength"] == 80
 
 
 def test_app_ops_are_handler_mode_and_hide_their_bound_fields():

@@ -12,8 +12,8 @@ from uuid import uuid4
 
 import pytest
 
-from oss.src.utils.common import is_ee
 from oss.tests.pytest.utils.plans import organization_limit
+from oss.tests.pytest.utils.sessions import session_headers
 
 
 def _create_org(authed_api, admin_api, name):
@@ -50,13 +50,18 @@ def _create_member_account(admin_api, *, email):
     return next(iter(response.json()["accounts"].values()))
 
 
-def _owner_key_headers(authed_api, admin_api, organization_id):
-    """An API key of the organization's default project for its owner.
+def _owner_session_headers(authed_api, admin_api):
+    """The owner signed in: organization writes refuse every API key."""
+    profile = authed_api("GET", "/profile")
+    assert profile.status_code == 200, profile.text
+    return session_headers(
+        admin_api, user_id=profile.json()["id"], email=profile.json()["email"]
+    )
 
-    An organization-level write by an API key must come from that organization's
-    default project. The account's own key belongs to its first organization, so a
-    write on an organization created here needs a key of the new one.
-    """
+
+def _owner_key_headers(authed_api, admin_api, organization_id):
+    """The owner's personal key of the organization's default project. It acts as the
+    owner, organization writes included."""
     projects = authed_api("GET", "/projects/")
     assert projects.status_code == 200, projects.text
     candidates = [
@@ -87,9 +92,6 @@ def _owner_key_headers(authed_api, admin_api, organization_id):
 
 @pytest.mark.usefixtures("cls_account")
 class TestOrganizationLifecycle:
-    @pytest.mark.skipif(
-        not is_ee(), reason="the organization limit runs on the enterprise path"
-    )
     def test_create_organization_is_refused_at_the_instance_limit(
         self, authed_api, admin_api
     ):
@@ -128,14 +130,15 @@ class TestOrganizationLifecycle:
         new_name = f"renamed-{uuid4().hex[:8]}"
         path = f"/organizations/{created['id']}"
 
-        # A key of another organization's project is refused.
-        refused = authed_api("PUT", path, json={"name": new_name})
-        assert refused.status_code == 403, refused.text
-
-        headers = _owner_key_headers(authed_api, admin_api, created["id"])
-        response = admin_api("PUT", path, json={"name": new_name}, headers=headers)
+        # The owner's personal key acts as the owner (also a key of another
+        # organization's project), as the owner signed in does.
+        response = authed_api("PUT", path, json={"name": new_name})
         assert response.status_code == 200, response.text
         assert response.json()["name"] == new_name
+
+        headers = _owner_session_headers(authed_api, admin_api)
+        response = admin_api("PUT", path, json={"name": new_name}, headers=headers)
+        assert response.status_code == 200, response.text
 
     def test_update_without_fields_returns_400(self, authed_api, admin_api):
         created = _create_org(authed_api, admin_api, f"org-{uuid4().hex[:8]}")
@@ -147,9 +150,7 @@ class TestOrganizationLifecycle:
         created = _create_org(authed_api, admin_api, f"org-{uuid4().hex[:8]}")
         path = f"/organizations/{created['id']}"
 
-        refused = authed_api("DELETE", path)
-        assert refused.status_code == 403, refused.text
-
+        # The owner's personal key acts as the owner.
         headers = _owner_key_headers(authed_api, admin_api, created["id"])
         response = admin_api("DELETE", path, headers=headers)
         assert response.status_code == 200, response.text
@@ -178,15 +179,8 @@ class TestOrganizationLifecycle:
         assert membership.status_code == 200, membership.text
 
         path = f"/organizations/{created['id']}/transfer/{target_user_id}"
-        refused = authed_api("POST", path)
-        assert refused.status_code == 403, refused.text
-        # The caller is the owner: the refusal is the key rule's, as for the other
-        # organization writes.
-        assert refused.json()["detail"] == (
-            "You do not have permission to perform this action"
-        )
-
-        headers = _owner_key_headers(authed_api, admin_api, created["id"])
+        # The owner signs in (a personal key would act as the owner too).
+        headers = _owner_session_headers(authed_api, admin_api)
         response = admin_api("POST", path, headers=headers)
         assert response.status_code == 200, response.text
         assert response.json()["owner_id"] == target_user_id

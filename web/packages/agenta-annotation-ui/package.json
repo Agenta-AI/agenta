@@ -6,25 +6,21 @@
     "main": "./src/index.ts",
     "types": "./src/index.ts",
     "scripts": {
-        "build": "tsc --noEmit",
-        "types:check": "tsc --noEmit",
+        "build": "tsgo --noEmit",
+        "types:check": "tsgo --noEmit",
         "lint": "eslint --config ../eslint.config.mjs src/"
     },
     "exports": {
-        ".": "./src/index.ts",
-        "./components": "./src/components/index.ts",
         "./context": "./src/context/index.ts",
-        "./state": "./src/state/index.ts",
-        "./queue-list": "./src/components/AnnotationQueuesView/index.tsx",
-        "./session": "./src/components/AnnotationSession/index.tsx",
         "./create-drawer": "./src/components/CreateQueueDrawer/index.tsx",
         "./add-to-queue": "./src/components/AddToQueuePopover/index.tsx"
     },
     "dependencies": {
         "@agenta/annotation": "workspace:../agenta-annotation",
+        "@agenta/editor": "workspace:../agenta-editor",
         "@agenta/entities": "workspace:../agenta-entities",
-        "@agenta/i18n": "workspace:../agenta-i18n",
         "@agenta/entity-ui": "workspace:../agenta-entity-ui",
+        "@agenta/i18n": "workspace:../agenta-i18n",
         "@agenta/shared": "workspace:../agenta-shared",
         "@agenta/ui": "workspace:../agenta-ui",
         "@phosphor-icons/react": "^2.1.10",

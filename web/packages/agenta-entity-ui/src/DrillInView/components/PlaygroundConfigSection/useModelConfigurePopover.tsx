@@ -10,13 +10,13 @@
 
 import {useCallback, useEffect, useMemo, useState} from "react"
 
+import type {DrillInUIComponents} from "@agenta/editor/drill-in"
+import {formatLabel} from "@agenta/editor/drill-in"
 import {selectedOptionLabel} from "@agenta/entities/secret"
 import type {EntitySchemaProperty} from "@agenta/entities/shared"
 import {createT} from "@agenta/i18n"
 import playgroundConfigCatalog from "@agenta/i18n/catalogs/entityUi.playgroundConfig"
 import {getOptionsFromSchema} from "@agenta/shared/utils"
-import type {DrillInUIComponents} from "@agenta/ui/drill-in"
-import {formatLabel} from "@agenta/ui/drill-in"
 import {Button, Tabs, TabsContent, TabsList, TabsTrigger} from "@agenta/ui/ui"
 import {ArrowLeft} from "@phosphor-icons/react"
 
@@ -387,10 +387,15 @@ export function useModelConfigurePopover({
             typeof promptModelInfo?.llmConfigValue?.model === "string"
                 ? promptModelInfo.llmConfigValue.model
                 : ""
+        const schemaDefaultModel = promptModelInfo?.modelSchema?.default
         setFallbackDetail({
             mode: "new",
             index: null,
-            draft: {model: primaryModel || "gpt-4o-mini"},
+            draft: {
+                model:
+                    primaryModel ||
+                    (typeof schemaDefaultModel === "string" ? schemaDefaultModel : ""),
+            },
         })
     }, [promptModelInfo])
 
@@ -427,6 +432,11 @@ export function useModelConfigurePopover({
 
     const handleCommitFallbackDetail = useCallback(() => {
         if (!fallbackDetail) return
+        // A new fallback with no model chosen is dropped, not saved.
+        if (fallbackDetail.mode === "new" && !fallbackDetail.draft.model) {
+            setFallbackDetail(null)
+            return
+        }
         const nextConfigs =
             fallbackDetail.mode === "edit" && fallbackDetail.index !== null
                 ? fallbackConfigs.map((config, configIndex) =>

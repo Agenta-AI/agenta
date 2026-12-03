@@ -1,8 +1,11 @@
 import type {ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
+import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
 import skillsPageCatalog from "@agenta/i18n/catalogs/skills.page"
 import type {SkillOriginInfo} from "@agenta/skills"
+import {BuilderIcon} from "@agenta/ui/agent-icon"
+import {LoadingButton, SimpleTooltip} from "@agenta/ui/composed"
 import {useIsExpandedWindow} from "@agenta/ui/hooks"
 import {
     Button,
@@ -11,26 +14,24 @@ import {
     DropdownMenuItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
-    LoadingButton,
-    SimpleTooltip,
 } from "@agenta/ui/ui"
 import {
     Archive,
+    ArrowClockwise,
     ArrowCounterClockwise,
-    ArrowsClockwise,
     ArrowSquareOut,
-    ArrowUUpLeft,
     DotsThree,
     DownloadSimple,
 } from "@phosphor-icons/react"
 
+import {AskBuilderButton} from "../builder/AskBuilderButton"
+
 import {skillGithubUrl} from "./skillRoutes"
 
-/** The skill page's actions: Discard and Save while there are edits, then the ⋯ menu. */
+/** Ask Builder, Discard and Save, then ⋯; below `lg` Ask Builder and Discard move into ⋯. */
 export const SkillPageActions = ({
     editable,
     dirty,
-    canSave,
     saving,
     archived,
     builtin,
@@ -42,10 +43,10 @@ export const SkillPageActions = ({
     onArchive,
     onRestore,
     filesSlot,
+    ask,
 }: {
     editable: boolean
     dirty: boolean
-    canSave: boolean
     saving: boolean
     archived: boolean
     builtin: boolean
@@ -56,14 +57,18 @@ export const SkillPageActions = ({
     onDownload: () => void
     onArchive: () => void
     onRestore: () => void
+    /** Ask Builder: whether its pane is open, and its toggle. */
+    ask: {open: boolean; onToggle: () => void}
     /** The editor's Files toggle, right after Save. */
     filesSlot?: ReactNode
 }) => {
     const t = useT(skillsPageCatalog)
+    const tAsk = useT(builderAskCatalog)
     const expanded = useIsExpandedWindow()
     return (
         // Grouped buttons sit 4px apart (SPACE-02).
         <div className="flex items-center gap-1">
+            {expanded ? <AskBuilderButton pressed={ask.open} onClick={ask.onToggle} /> : null}
             {/* A narrow window's bar holds at most two actions (COMPACT-02): Discard moves to ⋯. */}
             {editable && dirty && expanded ? (
                 <Button variant="outline" onClick={onDiscard} disabled={saving}>
@@ -89,6 +94,15 @@ export const SkillPageActions = ({
                     </DropdownMenuTrigger>
                 </SimpleTooltip>
                 <DropdownMenuContent align="end" collisionPadding={16} className="w-popover-sm">
+                    {expanded ? null : (
+                        <>
+                            <DropdownMenuItem onSelect={ask.onToggle}>
+                                <BuilderIcon />
+                                {tAsk("builder.ask.button")}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                        </>
+                    )}
                     {editable && dirty && !expanded ? (
                         <>
                             <DropdownMenuItem onSelect={onDiscard} disabled={saving}>
@@ -100,7 +114,7 @@ export const SkillPageActions = ({
                     ) : null}
                     {origin?.repository ? (
                         <DropdownMenuItem onSelect={onCheck}>
-                            <ArrowsClockwise />
+                            <ArrowClockwise />
                             {t("skills.page.checkForUpdates")}
                         </DropdownMenuItem>
                     ) : null}
@@ -123,7 +137,7 @@ export const SkillPageActions = ({
                             <DropdownMenuSeparator />
                             {archived ? (
                                 <DropdownMenuItem onSelect={onRestore}>
-                                    <ArrowUUpLeft />
+                                    <ArrowCounterClockwise />
                                     {t("skills.page.restore")}
                                 </DropdownMenuItem>
                             ) : (

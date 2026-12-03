@@ -12,7 +12,7 @@ export const AGENT_CONFIG_TABPANEL_ID = "agent-config-tabpanel"
 
 export const agentConfigTabId = (key: string) => `agent-config-tab-${key}`
 
-export interface AgentConfigTab<K extends string> {
+interface AgentConfigTab<K extends string> {
     key: K
     label: string
     /** After the label: a "changed" dot, a count. */
@@ -41,7 +41,8 @@ export const AgentConfigTabs = <K extends string>({
         return (
             <PaneHeader
                 back={{title: back.title, onBack: back.onBack}}
-                title={back.current}
+                title={back.currentNode ?? back.current}
+                actions={back.actions}
                 onWiden={
                     widen
                         ? {wide: widen.wide, onToggle: () => widen.setWide(!widen.wide)}

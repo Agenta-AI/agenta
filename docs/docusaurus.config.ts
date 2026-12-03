@@ -780,11 +780,11 @@ const config: Config = {
 
     "docusaurus-plugin-image-zoom",
     [
-      "docusaurus-plugin-llms-txt",
+      // llms.txt, the llms-*.txt bundles and a .md file for every page.
+      "./plugins/llms-txt/index.mjs",
       {
         title: "Agenta Documentation",
         description: "The open-source workspace for your agents — build them through chat, improve them with feedback, and share them with your team.",
-        fullLLMsTxt: true,
       },
     ],
   ],

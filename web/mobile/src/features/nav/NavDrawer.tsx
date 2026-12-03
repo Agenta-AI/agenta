@@ -6,16 +6,9 @@ import phoneCatalog from "@agenta/i18n/catalogs/ui.phone"
 import type {SidebarScope} from "@agenta/navigation"
 import {sidebarOpenGroupsAtomFamily, sidebarSessionSearchOpenAtom} from "@agenta/navigation"
 import {SidebarLayoutContext, SidebarShell} from "@agenta/navigation-ui"
-import {SidebarSheet, useIsPhone} from "@agenta/ui/phone"
-import {
-    Button,
-    Sheet,
-    SheetContent,
-    SheetHeader,
-    SheetTitle,
-    SheetTrigger,
-    SimpleTooltip,
-} from "@agenta/ui/ui"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {useIsPhone} from "@agenta/ui/phone"
+import {Button, Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger} from "@agenta/ui/ui"
 import {atom, useAtomValue} from "jotai"
 import {useRouter} from "next/router"
 
@@ -29,6 +22,7 @@ import {liveChatOpenAtom} from "../support/crispChat"
 
 import {MenuIcon} from "./MenuIcon"
 import {useRailScope} from "./railScope"
+import {editSidebarOpenAtom} from "./sidebarSections"
 
 /**
  * The drawer is never collapsed. `sidebarCollapsedAtom` is persisted per origin, which `/m`
@@ -69,6 +63,11 @@ export const NavDrawer = ({
     useEffect(() => {
         if (paletteOpen) setOpen(false)
     }, [paletteOpen])
+    // Same for Edit sidebar, whose dialog would open under this sheet.
+    const editSidebarOpen = useAtomValue(editSidebarOpenAtom)
+    useEffect(() => {
+        if (editSidebarOpen) setOpen(false)
+    }, [editSidebarOpen])
     // Same for the live chat: this modal sheet would make Crisp's window inert.
     const liveChatOpen = useAtomValue(liveChatOpenAtom)
     useEffect(() => {
@@ -133,17 +132,27 @@ export const NavDrawer = ({
     )
 
     if (phone) {
-        // The sidebar brings its own Back and Close row (onDismiss), so the sheet draws none.
+        // The phone sidebar: 300 px wide, inset 8 px, a dimmed page behind it. The sidebar
+        // brings its own Back and Close row (onDismiss), so the sheet draws none.
         return (
-            <SidebarSheet
-                open={open}
-                onOpenChange={onOpenChange}
-                title={t("navigation.chrome.navigationTitle")}
-                showHeader={false}
-                trigger={menuButton(tPhone("ui.phone.openSidebar"))}
-            >
-                <SidebarLayoutContext.Provider value="phone">{shell}</SidebarLayoutContext.Provider>
-            </SidebarSheet>
+            <Sheet open={open} onOpenChange={onOpenChange}>
+                <SheetTrigger asChild>{menuButton(tPhone("ui.phone.openSidebar"))}</SheetTrigger>
+                <SheetContent
+                    side="left"
+                    data-testid="sidebar-sheet"
+                    aria-describedby={undefined}
+                    className="w-[300px] max-w-[calc(100vw-16px)] gap-0 overflow-hidden"
+                >
+                    <SheetTitle className="sr-only">
+                        {t("navigation.chrome.navigationTitle")}
+                    </SheetTitle>
+                    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+                        <SidebarLayoutContext.Provider value="phone">
+                            {shell}
+                        </SidebarLayoutContext.Provider>
+                    </div>
+                </SheetContent>
+            </Sheet>
         )
     }
 

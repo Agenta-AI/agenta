@@ -15,26 +15,25 @@ import {
     useSessionPins,
     type UseSessionCardListArgs,
 } from "@agenta/sessions/state"
+import type {SessionTreeRow} from "@agenta/sessions/tree"
 import {timeAgo} from "@agenta/shared/utils"
-import {SimpleTooltip, SkeletonBlock, Spinner} from "@agenta/ui/ui"
-import {
-    ArrowRightIcon,
-    ChatCircleIcon,
-    ChatsIcon,
-    ClockIcon,
-    LightningIcon,
-} from "@phosphor-icons/react"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {SkeletonBlock, Spinner} from "@agenta/ui/ui"
+import {ArrowRightIcon, ChatCircleIcon, ChatsIcon, LightningIcon} from "@phosphor-icons/react"
 import clsx from "clsx"
 import {AnimatePresence, MotionConfig, motion} from "motion/react"
 
-import {ROW_VARIANTS, SESSION_SPRING} from "./assets/motion"
+import {COMPACT_ROW_VARIANTS, ROW_VARIANTS, SESSION_SPRING} from "./assets/motion"
 import InlineRenameInput from "./InlineRenameInput"
 import {type SessionMenuEntry} from "./menu"
 import {SessionAgentName} from "./SessionAgentName"
 import {SessionAutomationKind} from "./SessionAutomationKind"
 import {SessionPinButton} from "./SessionPinButton"
 import {SessionRowContextMenu} from "./SessionRowContextMenu"
+import {SESSION_TREE_GEOMETRY} from "./SessionTreeGuides"
+import {SessionTreeRowFrame} from "./SessionTreeRowFrame"
 import {useInlineRename} from "./useInlineRename"
+import {useSessionTree} from "./useSessionTree"
 
 export interface SessionCardListProps extends UseSessionCardListArgs {
     emptyText: string
@@ -60,7 +59,19 @@ export interface SessionCardListProps extends UseSessionCardListArgs {
     density?: "card" | "compact"
     /** The row that is on screen — painted as the rail paints its selected entry. */
     activeRowId?: string
+    /** Compact only: sessions an agent started sit under the session that started them. */
+    tree?: boolean
 }
+
+interface TreeItem {
+    vm: SessionRowVm
+    group: string
+}
+const treeItemId = (item: TreeItem) => item.vm.id
+const treeItemParent = (item: TreeItem) => item.vm.stream.calling_session?.id
+const treeItemRunning = (item: TreeItem) => Boolean(item.vm.stream.flags?.is_running)
+const treeItemGroup = (item: TreeItem) => item.group
+const treeItemTitle = (item: TreeItem) => item.vm.title
 
 /** Title widths for the compact placeholder rows — uneven, so they read as names, not a bar chart. */
 const COMPACT_SKELETON_TITLE_WIDTHS = ["w-[58%]", "w-[42%]", "w-[66%]", "w-[36%]", "w-[50%]"]
@@ -90,6 +101,8 @@ const Row = ({
     alwaysShowPin,
     compact,
     active,
+    treeRow,
+    onToggleTree,
     onOpenRow,
     onTogglePin,
     menuFor,
@@ -102,6 +115,8 @@ const Row = ({
     alwaysShowPin: boolean
     compact: boolean
     active: boolean
+    treeRow?: SessionTreeRow<TreeItem>
+    onToggleTree: (id: string) => void
     onOpenRow: (vm: SessionRowVm) => void
     onTogglePin: (id: string) => void
     menuFor?: (vm: SessionRowVm) => SessionMenuEntry[]
@@ -134,47 +149,58 @@ const Row = ({
         <div
             onClick={() => onOpenRow(vm)}
             className={clsx(
-                "group relative box-border mb-0.5 flex h-8 w-full cursor-pointer select-none items-center gap-2 rounded-sm px-2 text-label",
+                "group relative box-border flex h-8 w-full cursor-pointer select-none items-center gap-2 rounded-sm px-2 text-label",
                 // The open session: the selected fill, same weight as the other rows.
                 active ? "bg-secondary text-foreground" : "text-foreground hover:bg-accent",
                 // focus-ring-inset (focus.css) on the row while its title button has keyboard focus.
                 "has-[button:focus-visible]:outline-2 has-[button:focus-visible]:-outline-offset-2 has-[button:focus-visible]:outline-solid has-[button:focus-visible]:outline-[var(--ring)]",
             )}
         >
-            <SimpleTooltip title={vm.status.label}>
-                <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-                    <CompactStatusGlyph vm={vm} />
-                </span>
-            </SimpleTooltip>
-            {rename.renaming ? (
-                <span
-                    className="flex min-w-0 flex-1 items-center"
-                    onClick={(event) => event.stopPropagation()}
-                >
-                    <InlineRenameInput
-                        rename={rename}
-                        className="h-6 w-full min-w-0 rounded border border-solid border-border bg-background px-1 text-label leading-6 text-foreground outline-none [font-family:inherit] focus-ring-field"
-                    />
-                </span>
-            ) : (
-                <button
-                    type="button"
-                    onClick={(event) => {
-                        event.stopPropagation()
-                        onOpenRow(vm)
-                    }}
-                    className="flex min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-inherit outline-none [font-family:inherit] [font-weight:inherit]"
-                >
-                    <span className="min-w-0 truncate" title={vm.title}>
-                        {vm.title}
+            <SessionTreeRowFrame
+                row={treeRow}
+                geometry={SESSION_TREE_GEOMETRY.menu}
+                onToggle={onToggleTree}
+                className="gap-2"
+            >
+                <span className="flex min-w-0 flex-1 items-center gap-2">
+                    <SimpleTooltip title={vm.status.label}>
+                        <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
+                            <CompactStatusGlyph vm={vm} />
+                        </span>
+                    </SimpleTooltip>
+                    {rename.renaming ? (
+                        <span
+                            className="flex min-w-0 flex-1 items-center"
+                            onClick={(event) => event.stopPropagation()}
+                        >
+                            <InlineRenameInput
+                                rename={rename}
+                                className="h-6 w-full min-w-0 rounded border border-solid border-border bg-background px-1 text-label leading-6 text-foreground outline-none [font-family:inherit] focus-ring-field"
+                            />
+                        </span>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={(event) => {
+                                event.stopPropagation()
+                                onOpenRow(vm)
+                            }}
+                            className="flex min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-inherit outline-none [font-family:inherit] [font-weight:inherit]"
+                        >
+                            <span className="min-w-0 truncate" title={vm.title}>
+                                {vm.title}
+                            </span>
+                            {vm.automation ? (
+                                <SessionAutomationKind kind={vm.automation.kind} />
+                            ) : null}
+                        </button>
+                    )}
+                    {/* No pin here: the row's context menu pins it. No gate chip: the amber dot and the group heading already say it is waiting. */}
+                    <span className="ml-auto shrink-0 text-meta leading-none text-muted-foreground">
+                        {vm.activityAt ? timeAgo(Date.parse(vm.activityAt)) : "—"}
                     </span>
-                    {vm.automation ? <SessionAutomationKind kind={vm.automation.kind} /> : null}
-                </button>
-            )}
-            {/* No pin here: the row's context menu pins it. No gate chip: the amber dot and the group heading already say it is waiting. */}
-            <span className="ml-auto shrink-0 text-meta leading-none text-muted-foreground">
-                {vm.activityAt ? timeAgo(Date.parse(vm.activityAt)) : "—"}
-            </span>
+                </span>
+            </SessionTreeRowFrame>
         </div>
     ) : (
         // A plain container, not a button: descendants of a button role are presentational, and
@@ -184,11 +210,11 @@ const Row = ({
             onClick={() => onOpenRow(vm)}
             className="group box-border flex w-full pointer-coarse:relative cursor-pointer items-start gap-3 border-0 border-b border-solid border-border-muted bg-transparent px-2 py-3 text-left hover:bg-accent"
         >
-            {/* A glyph for the KIND of row, with the status as a dot on its shoulder — the clock
+            {/* A glyph for the KIND of row, with the status as a dot on its shoulder — the bolt
                 and the chat bubble separate automation runs from conversations without a heading. */}
             <SimpleTooltip title={vm.status.label}>
                 <span className="relative mt-0.5 flex shrink-0 text-muted-foreground">
-                    {origin ? <ClockIcon size={18} /> : <ChatCircleIcon size={18} />}
+                    {origin ? <LightningIcon size={18} /> : <ChatCircleIcon size={18} />}
                     <span
                         className={`absolute -right-0.5 -top-0.5 h-2 w-2 rounded-round border border-solid border-background ${vm.status.dotClassName} ${
                             vm.status.pulse ? "motion-safe:animate-pulse" : ""
@@ -276,11 +302,11 @@ const Row = ({
             // width. Width has to come straight from CSS; the enter/exit height + gap collapse
             // below is what the animation is actually for.
             layout="position"
-            variants={ROW_VARIANTS}
+            variants={compact ? COMPACT_ROW_VARIANTS : ROW_VARIANTS}
             initial="initial"
             animate="animate"
             exit="exit"
-            className="overflow-hidden"
+            className={clsx("overflow-hidden", compact && "pb-1")}
         >
             <SessionRowContextMenu entries={entries} onSelect={onSelect}>
                 {row}
@@ -299,6 +325,7 @@ export const SessionCardList = ({
     alwaysShowPin = false,
     density = "card",
     activeRowId,
+    tree: treeOn = false,
     ...listArgs
 }: SessionCardListProps) => {
     const t = useT(sessionsRowsCatalog)
@@ -307,6 +334,33 @@ export const SessionCardList = ({
     const {toggle: togglePin} = useSessionPins()
     // An agent-scoped list is already one agent's — naming it on every row restates the heading.
     const resolvedShowAgent = showAgent ?? !listArgs.agentId
+    const treeItems = useMemo(
+        () =>
+            list.groups.flatMap((group) =>
+                group.rows.map((vm): TreeItem => ({vm, group: group.key})),
+            ),
+        [list.groups],
+    )
+    const tree = useSessionTree({
+        items: treeItems,
+        id: treeItemId,
+        parentId: treeItemParent,
+        running: treeItemRunning,
+        title: treeItemTitle,
+        list: "session-menu",
+        groupOf: treeItemGroup,
+        enabled: treeOn && compact,
+        focusId: activeRowId,
+    })
+    const treeRows = useMemo(() => {
+        const byGroup = new Map<string, SessionTreeRow<TreeItem>[]>()
+        for (const row of tree.rows) {
+            const rows = byGroup.get(row.item.group)
+            if (rows) rows.push(row)
+            else byGroup.set(row.item.group, [row])
+        }
+        return byGroup
+    }, [tree.rows])
     const flat = useMemo(
         () =>
             list.groups.flatMap((group): ReactNode[] => [
@@ -340,15 +394,17 @@ export const SessionCardList = ({
                           </motion.p>,
                       ]
                     : []),
-                ...group.rows.map((vm) => (
+                ...(treeRows.get(group.key) ?? []).map((treeRow) => (
                     <Row
-                        key={vm.id}
-                        vm={vm}
+                        key={treeRow.id}
+                        vm={treeRow.item.vm}
+                        treeRow={treeOn && compact ? treeRow : undefined}
+                        onToggleTree={tree.toggle}
                         origin={listArgs.policy?.origin === "trigger-only" ? "trigger" : undefined}
                         showAgent={resolvedShowAgent}
                         alwaysShowPin={alwaysShowPin}
                         compact={compact}
-                        active={vm.id === activeRowId}
+                        active={treeRow.id === activeRowId}
                         onOpenRow={onOpenRow}
                         onTogglePin={togglePin}
                         menuFor={menuFor}
@@ -359,6 +415,9 @@ export const SessionCardList = ({
             ]),
         [
             list.groups,
+            treeRows,
+            treeOn,
+            tree.toggle,
             listArgs.policy?.origin === "trigger-only" ? "trigger" : undefined,
             resolvedShowAgent,
             alwaysShowPin,

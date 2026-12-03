@@ -13,15 +13,21 @@ All REST endpoints are served under `/api/` on your Agenta host.
 - Cloud: `https://us.cloud.agenta.ai/api` (US) or `https://eu.cloud.agenta.ai/api` (EU)
 - Self-hosted: `$AGENTA_HOST/api`
 
+The examples in these guides use `$AGENTA_HOST`. On the cloud, set it to `https://us.cloud.agenta.ai` or `https://eu.cloud.agenta.ai`.
+
+The full OpenAPI specification is at [`https://agenta.ai/docs/openapi.json`](https://agenta.ai/docs/openapi.json). It lists every endpoint with its request and response fields.
+
 Requests are authenticated with an API key passed in the `Authorization` header:
 
 ```
 Authorization: ApiKey YOUR_API_KEY
 ```
 
+There are two kinds of API keys. A personal API key acts as the member who created it, with their role. Create one in **Settings** → **Personal API keys**. A service key acts as an Agenta service account, with the service account's role, and keeps working when the person who created it leaves. Owners and Admins create service keys in **Settings** → **Service accounts**. See [API keys and service accounts](/administration/access-control/api-keys-and-service-accounts).
+
 API keys are scoped to a single project. Endpoints do not accept a `project_id` parameter; the project is resolved from the key.
 
-A key cannot act in another project: a request such as `PATCH /projects/{id}` for a different project returns `403`. Routes that manage a workspace or an organization (invites, role changes, member removal, workspace updates) need a key of the workspace's default project.
+A key cannot act in another project: a request such as `PATCH /projects/{id}` for a different project returns `403`. Routes that manage an organization or its workspace (invites, role changes, member removal, workspace updates, organization credentials, licenses) accept a personal API key, with the role of the member who created it. They return `403` for a service key.
 
 ## Entity model
 

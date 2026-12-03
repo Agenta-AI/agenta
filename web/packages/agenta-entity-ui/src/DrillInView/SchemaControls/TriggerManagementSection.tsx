@@ -35,7 +35,7 @@ import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
 import triggersCatalog from "@agenta/i18n/catalogs/entityUi.triggers"
 import {simulatedAgentRunAtomFamily} from "@agenta/shared/state"
-import {message} from "@agenta/ui"
+import {message} from "@agenta/ui/app-message"
 import {
     AlertDialog,
     AlertDialogCancel,
@@ -49,14 +49,14 @@ import {
     DropdownMenuSeparator,
 } from "@agenta/ui/ui"
 import {
-    ArrowsClockwise,
+    ArrowClockwise,
     ClockCounterClockwise,
     Lightning,
+    LinkBreak,
     Pause,
-    PencilSimpleLine,
+    PencilSimple,
     Play,
     Trash,
-    XCircle,
 } from "@phosphor-icons/react"
 import {useSetAtom} from "jotai"
 
@@ -285,7 +285,7 @@ export function TriggerManagementSection({
                 <>
                     {runHistoryItem({kind: "subscription", id})}
                     <DropdownMenuItem onSelect={() => openSubscription(id)}>
-                        <PencilSimpleLine size={16} />
+                        <PencilSimple size={16} />
                         {tNow("entityUi.triggers.edit")}
                     </DropdownMenuItem>
                     {toggleItem(
@@ -302,7 +302,7 @@ export function TriggerManagementSection({
                             }
                         }}
                     >
-                        <ArrowsClockwise size={16} />
+                        <ArrowClockwise size={16} />
                         {tNow("entityUi.triggers.refresh")}
                     </DropdownMenuItem>
                     <DropdownMenuItem
@@ -315,7 +315,7 @@ export function TriggerManagementSection({
                             }
                         }}
                     >
-                        <XCircle size={16} />
+                        <LinkBreak size={16} />
                         {tNow("entityUi.triggers.revoke")}
                     </DropdownMenuItem>
                     {deleteItem(record.name ?? "", async () => {
@@ -351,7 +351,7 @@ export function TriggerManagementSection({
                     </DropdownMenuItem>
                     {runHistoryItem({kind: "schedule", id})}
                     <DropdownMenuItem onSelect={() => openSchedule(id)}>
-                        <PencilSimpleLine size={16} />
+                        <PencilSimple size={16} />
                         {tNow("entityUi.triggers.edit")}
                     </DropdownMenuItem>
                     {toggleItem(

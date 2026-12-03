@@ -166,6 +166,16 @@
   color: var(--contentsecondary);
 }
 
+/* Heads the groups of lines that came with later patch versions. */
+.releaseSince {
+  margin: 32px 0 8px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+  letter-spacing: -0.2px;
+  color: var(--contentprimary);
+}
+
 @media (max-width: 996px) {
   .item {
     grid-template-columns: minmax(0, 1fr);

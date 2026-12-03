@@ -1,4 +1,7 @@
+import type {MutableRefObject} from "react"
+
 import {AutomationRunConversationUnavailable} from "@agenta/automation-ui"
+import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import dynamic from "next/dynamic"
 
 import {conversationKey} from "../chat/conversationKey"
@@ -8,25 +11,16 @@ import {ChatLoading} from "../chat/states/ChatStates"
 import {useAgentEntity} from "../chat/useAgentEntity"
 import {useLivenessPoll} from "../sessions/useLivenessPoll"
 
-// The tool catalog is opened by setting an atom, so whoever opens it needs this mounted or the
-// action does nothing. An automation's run is answerable, and the agent's own connect widget
-// opens the catalog from the transcript — which is here, not in the session workspace that
-// carries the other mount. Without it a Connect request parks the turn on a drawer that never
-// appears, and nothing settles the tool call.
+// The catalog opens from an atom, and the agent's connect widget opens it from this transcript;
+// without this mount a Connect request parks the turn on a drawer that never appears.
 const CatalogDrawer = dynamic(
     () => import("@agenta/entity-ui/gatewayTool").then((m) => m.CatalogDrawer),
     {ssr: false},
 )
 
 /**
- * The run's session, as the chat screen already draws it.
- *
- * A MOUNT, not a rebuild: `LiveConversation` is the app's conversation surface, with its cards,
- * attachments and turns. An automation's run is read here with no composer (F05); its approval
- * and connect cards still answer. The builder page's pane session keeps the composer.
- *
- * Split out from the pane so the hooks below only ever run for a run that HAS a session; a
- * delivery with no transcript never enters this component (see `runSessionId`).
+ * Split out from the pane so the hooks below only run for a run that HAS a session; a delivery
+ * with no transcript never enters this component (see `runSessionId`).
  */
 export const AutomationRunConversation = ({
     sessionId,
@@ -34,6 +28,7 @@ export const AutomationRunConversation = ({
     workspaceId,
     agentId,
     withComposer = false,
+    inputRef,
 }: {
     sessionId: string
     projectId: string
@@ -42,6 +37,8 @@ export const AutomationRunConversation = ({
     agentId: string | null
     /** The builder page's pane session takes replies; an automation's run is read only (F05). */
     withComposer?: boolean
+    /** The composer's handle, for a host that focuses it. */
+    inputRef?: MutableRefObject<RichChatInputHandle | null>
 }) => {
     const {
         entityId,
@@ -74,6 +71,7 @@ export const AutomationRunConversation = ({
                 workspaceId={workspaceId}
                 agentId={resolvedAgentId}
                 hideComposer={!withComposer}
+                inputRef={inputRef}
                 running={running}
                 stopStateLoading={liveness.isLoading}
                 sessionTurnId={liveStream?.turn_id}

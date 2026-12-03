@@ -1,6 +1,7 @@
 /** The steps of the "New skill" view; in an agent, `onCreated` adds each new skill to it. */
 import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from "react"
 
+import type {NewSkillBodyProps as BridgeNewSkillBodyProps} from "@agenta/editor/drill-in"
 import {
     firstBadFile,
     scanSkillFromDataTransfer,
@@ -29,11 +30,17 @@ import {
     type SkillSourceImportResponse,
 } from "@agenta/skills"
 import {invalidateSkillsListCache} from "@agenta/skills/state"
-import type {NewSkillBodyProps as BridgeNewSkillBodyProps} from "@agenta/ui/drill-in"
+import {IconTile} from "@agenta/ui/composed"
 import {cn} from "@agenta/ui/styles"
-import {Button, Checkbox, IconTile, Input, SkeletonBlock, Spinner} from "@agenta/ui/ui"
+import {Button, Checkbox, Input, SkeletonBlock, Spinner} from "@agenta/ui/ui"
 import {useViewTitle} from "@agenta/ui/view-stack"
-import {ArrowUp, CaretRight, Export, PencilSimple, WarningCircle} from "@phosphor-icons/react"
+import {
+    CaretRight,
+    GithubLogo,
+    PencilSimple,
+    UploadSimple,
+    WarningCircle,
+} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 type Skill = Record<string, unknown>
@@ -505,7 +512,7 @@ export function NewSkillBody({start = {step: "choose"}, onCreated}: NewSkillBody
                         {reading ? (
                             <Spinner size="small" />
                         ) : (
-                            <ArrowUp size={20} className="text-muted-foreground" />
+                            <UploadSimple size={20} className="text-muted-foreground" />
                         )}
                         <span className="text-meta text-muted-foreground">
                             {/* ".zip" and ".skill" in the line's own font (F07 f7). */}
@@ -651,13 +658,13 @@ export function NewSkillBody({start = {step: "choose"}, onCreated}: NewSkillBody
                     onSelect={() => openWrite(EMPTY_SKILL, null)}
                 />
                 <WayRow
-                    icon={<ArrowUp size={14} />}
+                    icon={<UploadSimple size={14} />}
                     title={t("skills.gallery.menuUploadTitle")}
                     hint={t("skills.gallery.menuUploadHint")}
                     onSelect={() => setStep("upload")}
                 />
                 <WayRow
-                    icon={<Export size={14} />}
+                    icon={<GithubLogo size={14} />}
                     title={t("skills.gallery.menuImportTitle")}
                     hint={t("skills.gallery.menuImportHint")}
                     onSelect={() => setStep("import")}

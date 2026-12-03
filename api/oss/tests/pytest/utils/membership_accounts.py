@@ -7,7 +7,7 @@ the RBAC entitlement, so role checks apply.
 
 from uuid import uuid4
 
-from oss.src.utils.common import is_ee
+from oss.tests.pytest.utils.sessions import session_headers
 
 
 RBAC_PLAN = "cloud_v0_business"
@@ -31,8 +31,7 @@ def create_account(admin_api, *, email: str) -> dict:
             "seed_defaults": True,
         },
     }
-    if is_ee():
-        account["subscription"] = {"plan": RBAC_PLAN}
+    account["subscription"] = {"plan": RBAC_PLAN}
     resp = admin_api(
         "POST", "/admin/simple/accounts/", json={"accounts": {"u": account}}
     )
@@ -182,6 +181,13 @@ class Team:
 
     def headers(self, label: str) -> dict:
         return headers(self.keys[label])
+
+    def session(self, label: str) -> dict:
+        """The member signed in (`Bearer`). Organization writes (role changes, member
+        removal) refuse every API key."""
+        return session_headers(
+            self.admin_api, user_id=self.user_ids[label], email=self.emails[label]
+        )
 
     def delete(self) -> None:
         for email in self.emails.values():

@@ -1,7 +1,6 @@
 import {useT} from "@agenta/i18n"
 import builderPanelCatalog from "@agenta/i18n/catalogs/builder.panel"
 
-/** One line and "Try again", for a list that could not load. */
 export const ChatListFailed = ({onRetry}: {onRetry: () => void}) => {
     const t = useT(builderPanelCatalog)
     return (

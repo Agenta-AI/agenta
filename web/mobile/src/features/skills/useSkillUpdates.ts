@@ -10,7 +10,7 @@ import {atom, useAtomValue, useSetAtom} from "jotai"
 import Router from "next/router"
 
 /** Where an imported skill stands against its upstream, once someone asked. */
-export type SkillUpdateStatus = "checking" | "available" | "up_to_date" | "updated" | "failed"
+type SkillUpdateStatus = "checking" | "available" | "up_to_date" | "updated" | "failed"
 
 interface StatusEntry {
     status: SkillUpdateStatus

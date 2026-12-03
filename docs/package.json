@@ -10,6 +10,7 @@
     "build": "docusaurus build",
     "build:worker": "docusaurus build --out-dir dist/docs && node scripts/stage-worker-assets.mjs",
     "test:worker-routing": "node --test scripts/worker-routing.test.mjs",
+    "test:llms-txt": "node --test plugins/llms-txt/markdown.test.mjs",
     "build:dev": "docusaurus build --config docusaurus.config.dev.ts",
     "swizzle": "docusaurus swizzle",
     "deploy": "docusaurus deploy",
@@ -40,7 +41,6 @@
     "@mdx-js/react": "^3.0.0",
     "clsx": "^2.0.0",
     "docusaurus-plugin-image-zoom": "^2.0.0",
-    "docusaurus-plugin-llms-txt": "0.1.3",
     "docusaurus-plugin-openapi-docs": "^5.0.2",
     "docusaurus-theme-openapi-docs": "^5.0.2",
     "dotenv": "^16.4.5",
@@ -83,10 +83,7 @@
     "onlyBuiltDependencies": [
       "@parcel/watcher",
       "sharp"
-    ],
-    "patchedDependencies": {
-      "docusaurus-plugin-llms-txt@0.1.3": "patches/docusaurus-plugin-llms-txt@0.1.3.patch"
-    }
+    ]
   },
   "browserslist": {
     "production": [

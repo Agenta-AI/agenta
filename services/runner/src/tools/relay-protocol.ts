@@ -50,6 +50,26 @@ export interface ExecuteRelayResponse {
 export type RelayResponse = ExecuteRelayResponse;
 
 /** Make a tool-call id safe to use as a filename (and bounded). */
+/** The `_meta` key under which Claude Code sends its own tool-use id on an MCP `tools/call`. */
+export const CLAUDE_CODE_TOOL_USE_ID_META = "claudecode/toolUseId";
+
+/**
+ * The harness's own id for an MCP `tools/call`, or undefined when the harness sends none. Claude
+ * Code sends it in `params._meta`. The relayed call keeps it as `tool.call_id`, so a record the
+ * server keys on the call (the `tool_call_id` of a session that `start_session` created) names the
+ * call the chat shows, as on the Pi path. Bounded, because a request file is named after it.
+ */
+export function mcpHarnessCallId(params: unknown): string | undefined {
+  const meta = (params as { _meta?: unknown } | null | undefined)?._meta;
+  const raw =
+    meta && typeof meta === "object"
+      ? (meta as Record<string, unknown>)[CLAUDE_CODE_TOOL_USE_ID_META]
+      : undefined;
+  if (typeof raw !== "string") return undefined;
+  const id = raw.trim();
+  return id && id.length <= 120 ? id : undefined;
+}
+
 export function sanitizeRelayId(id: string): string {
   return id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 120) || "tool";
 }

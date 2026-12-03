@@ -5,9 +5,9 @@ import {projectPermissionQueryPrefix} from "@agenta/entities/access"
 import type {WorkspaceMember} from "@agenta/entities/organization"
 import {
     assignWorkspaceRole,
-    fetchOfferedRoles,
     inviteToWorkspace,
     removeFromWorkspace,
+    resendInviteToWorkspace,
 } from "@agenta/entities/organization"
 import {requestPasswordReset, updateUsername, useProfile} from "@agenta/entities/profile"
 import {useT} from "@agenta/i18n"
@@ -40,16 +40,19 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@agenta/ui/ui"
-import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query"
+import {useMutation, useQueryClient} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
 import {useRouter} from "next/compat/router"
 
 import {useProjectPermission} from "../context/useProjectPermission"
 
+import {ConfirmModalDialog} from "./ConfirmModalDialog"
 import {InvitedLinkDialog, type InvitedLink} from "./InvitedLinkDialog"
 import {memberRole, MemberRoleCell, memberRoleLabel} from "./MemberRoleCell"
 import {ResetPasswordLinkDialog} from "./ResetPasswordLinkDialog"
 import type {SettingsTabProps} from "./settingsTabProps"
+import {useConfirmModal} from "./useConfirmModal"
+import {useOfferedRoles} from "./useOfferedRoles"
 import {useSettingsOrg} from "./useSettingsOrg"
 
 /** Mobile binding for Members: invite and remove as dialogs, your own name renamed in place. */
@@ -71,6 +74,7 @@ export const MembersTab = ({workspaceId: routeWorkspaceId, projectId}: SettingsT
     const [roleError, setRoleError] = useState<string | null>(null)
     const [resetTarget, setResetTarget] = useState<WorkspaceMember | null>(null)
     const [invitedLink, setInvitedLink] = useState<InvitedLink | null>(null)
+    const resendDialog = useConfirmModal()
     const queryClient = useQueryClient()
 
     // Knowing the workspace is the floor; each verb below also asks the backend what this
@@ -103,18 +107,13 @@ export const MembersTab = ({workspaceId: routeWorkspaceId, projectId}: SettingsT
         (signedInMember ? ["admin", "owner"].includes(memberRole(signedInMember)) : false)
 
     // The roles this organization offers, which is what an invite and a role change may set.
-    // Keyed by organization, because another organization on another plan offers another set.
-    const roles = useQuery({
-        queryKey: ["offered-roles", organizationId, projectId],
-        queryFn: () => fetchOfferedRoles(projectId),
-        enabled: Boolean(projectId) && (inviteOpen || canChangeRoles),
-    })
-    const offeredRoles = (roles.data ?? []).map((entry) => entry.role_name)
+    const roles = useOfferedRoles(projectId, inviteOpen || canChangeRoles)
+    const offeredRoles = roles.roles
 
     const emailValid = isValidEmailAddress(email.trim())
     const showEmailError = emailTouched && Boolean(email.trim()) && !emailValid
     // A role is required wherever the API offers roles; still loading counts as offered.
-    const roleMissing = (roles.isPending || offeredRoles.length > 0) && !role
+    const roleMissing = (roles.loading || offeredRoles.length > 0) && !role
 
     const closeInvite = () => {
         setInviteOpen(false)
@@ -159,6 +158,34 @@ export const MembersTab = ({workspaceId: routeWorkspaceId, projectId}: SettingsT
         onError: (cause: unknown) =>
             setError((cause as Error)?.message || t("settings.membersTab.removeError")),
     })
+
+    // Without an email service the API answers with a new link, shown like an invite's.
+    const resendInvite = (member: WorkspaceMember) =>
+        resendDialog.confirm({
+            title: t("settings.membersTab.resendTitle"),
+            message: t("settings.membersTab.resendConfirm", {name: member.user.email}),
+            okText: t("settings.membersTab.resendAction"),
+            danger: false,
+            onOk: async () => {
+                let response: {url?: unknown}
+                try {
+                    response = await resendInviteToWorkspace(
+                        {
+                            organizationId: organizationId!,
+                            workspaceId: workspaceId!,
+                            email: member.user.email,
+                        },
+                        true,
+                    )
+                } catch {
+                    throw new Error(t("settings.membersTab.resendError"))
+                }
+                if (typeof response?.url === "string") {
+                    setInvitedLink({email: member.user.email, url: response.url})
+                }
+                onChanged()
+            },
+        })
 
     const roleMutation = useMutation({
         mutationFn: ({member, role: next}: {member: WorkspaceMember; role: string}) =>
@@ -214,6 +241,7 @@ export const MembersTab = ({workspaceId: routeWorkspaceId, projectId}: SettingsT
                 />
             )}
             onInvite={() => setInviteOpen(true)}
+            onResendInvite={resendInvite}
             onRemove={(member) => {
                 setError(null)
                 setPendingRemoval(member)
@@ -295,6 +323,7 @@ export const MembersTab = ({workspaceId: routeWorkspaceId, projectId}: SettingsT
                 </DialogContent>
             </Dialog>
 
+            <ConfirmModalDialog dialog={resendDialog} />
             <InvitedLinkDialog invited={invitedLink} onClose={() => setInvitedLink(null)} />
 
             <ResetPasswordLinkDialog

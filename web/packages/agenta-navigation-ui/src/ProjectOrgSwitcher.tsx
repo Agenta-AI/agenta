@@ -3,23 +3,15 @@ import {useCallback, useMemo, useRef, useState, type ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import navigationCatalog from "@agenta/i18n/catalogs/navigation"
-import {
-    Button,
-    IconTile,
-    MENU_ITEM,
-    Popover,
-    PopoverContent,
-    PopoverTrigger,
-    SimpleTooltip,
-    cn,
-} from "@agenta/ui/ui"
+import {IconTile, SimpleTooltip} from "@agenta/ui/composed"
+import {Button, MENU_ITEM, Popover, PopoverContent, PopoverTrigger, cn} from "@agenta/ui/ui"
 import {
     ArrowLeft,
     ArrowsLeftRight,
     CaretDown,
     CaretRight,
     Check,
-    GearSix,
+    Gear,
     Plus,
     SignOut,
     X,
@@ -340,7 +332,7 @@ export const ProjectOrgSwitcherView = ({
                             onOrgSettings()
                         }}
                     >
-                        <GearSix className="shrink-0" />
+                        <Gear className="shrink-0" />
                         <span className="flex-1">
                             {t("navigation.projectMenu.organizationSettings")}
                         </span>
@@ -381,12 +373,13 @@ export const ProjectOrgSwitcherView = ({
                 )}
                 title={collapsed ? undefined : `${projectLabel} · ${orgLabel}`}
             >
-                {/* Expanded, the Agenta mark stands outside the button; the collapsed rail keeps
-                    the project's letter tile, as it has no room for both. */}
+                {/* Collapsed, the rail keeps the project's letter tile: no room for both. */}
                 {collapsed && <EntryMark name={projectLabel} />}
                 {/* One line: the org names itself on the panel's caption. */}
                 {!collapsed && (
                     <>
+                        {/* The 16px mark sits on the icon line, its label on the text line (ALIGN-02). */}
+                        <AgentaMark width={16} height={16} className="shrink-0" />
                         <span
                             className={clsx(
                                 "min-w-0 truncate text-left text-body text-foreground",
@@ -411,10 +404,11 @@ export const ProjectOrgSwitcherView = ({
         <div
             ref={rowRef}
             className={clsx(
-                "flex gap-1 px-2",
+                // pr-2.5: a control's 12px glyph ends on the right line, 16px from the edge, like row text.
+                "flex gap-1",
                 side === "bottom" ? "h-12 shrink-0" : "pb-1.5",
                 compact && "justify-between",
-                collapsed ? "flex-col items-center" : "w-full items-center",
+                collapsed ? "flex-col items-center px-2" : "w-full items-center pl-2 pr-2.5",
             )}
         >
             {/* Collapsed, the rail is one icon wide: the trailing control stacks above the
@@ -427,14 +421,7 @@ export const ProjectOrgSwitcherView = ({
                         <span className="inline-flex">{trigger}</span>
                     </SimpleTooltip>
                 ) : (
-                    // The mark is the app's, not a control: it sits beside the trigger, and pl-2
-                    // puts it on the nav icons' column.
-                    <div className={clsx("flex min-w-0 items-center gap-1", !compact && "flex-1")}>
-                        <span className="flex shrink-0 pl-2">
-                            <AgentaMark width={20} height={20} />
-                        </span>
-                        {trigger}
-                    </div>
+                    trigger
                 )}
                 {/* A popover, not a menu: a Radix menu swallows touch scrolling of its lists. */}
                 <PopoverContent

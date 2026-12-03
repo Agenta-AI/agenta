@@ -14,9 +14,10 @@ import settingsWebhooksCatalog from "@agenta/i18n/catalogs/settings.webhooks"
 import {getSettingsSidebarIcon} from "@agenta/settings"
 import {message} from "@agenta/ui/app-message"
 import {StatusIndicator} from "@agenta/ui/components/presentational"
+import {IconTile} from "@agenta/ui/composed"
 import {ListTable, type ListTableColumn} from "@agenta/ui/list-table"
-import {Button, IconTile} from "@agenta/ui/ui"
-import {GithubLogo, PencilSimpleLine, Play, Plus, Trash, WebhooksLogo} from "@phosphor-icons/react"
+import {Button} from "@agenta/ui/ui"
+import {GithubLogo, PencilSimple, Play, Plus, Trash, WebhooksLogo} from "@phosphor-icons/react"
 import {useAtom, useSetAtom} from "jotai"
 
 import {SettingsPageActions} from "../SettingsPageShell"
@@ -266,7 +267,7 @@ export const WebhooksPage = ({
                                     {
                                         key: "edit",
                                         label: t("common.edit"),
-                                        icon: <PencilSimpleLine size={14} />,
+                                        icon: <PencilSimple size={14} />,
                                         // The form is the host's drawer; without one this opens nothing.
                                         hidden: !renderDrawer,
                                         onClick: () => handleEdit(record),

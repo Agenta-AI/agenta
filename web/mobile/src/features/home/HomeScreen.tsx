@@ -38,16 +38,11 @@ import {HomeListSkeleton, HomeSectionEmpty} from "./states/HomeStates"
 import {useHomeHandoff} from "./useHomeHandoff"
 
 /**
- * The project's home — one question, one composer, one list.
- *
  * The page's shape is the shared `HomeFocus` (`@agenta/home-ui`); only what this app alone owns
- * arrives here — the routing verbs behind the composer and its designed states. What used to sit
- * under it (sessions, automation runs, next triggers, usage) lives on the pages that own those
- * things: as summaries here they made Home a table of contents rather than a place to start work.
+ * arrives here — the routing verbs behind the composer and its designed states.
  *
- * EVERY project gets this page, empty or not. With no agents it opens on the templates tab with
- * the composer already describing one, which is the job the first-run hero used to do on a page
- * of its own. `homeSurface` only decides whether we know enough to draw it yet.
+ * EVERY project gets this page, empty or not; with no agents it opens on the templates tab.
+ * `homeSurface` only decides whether we know enough to draw it yet.
  */
 export const HomeScreen = ({workspaceId, projectId}: {workspaceId: string; projectId: string}) => {
     const t = useT(screenCatalog)
@@ -59,7 +54,7 @@ export const HomeScreen = ({workspaceId, projectId}: {workspaceId: string; proje
     const templates = useAtomValue(agentTemplatesAtom)
     const templatesStatus = useAtomValue(agentTemplatesStatusAtom)
     const refetchTemplates = useSetAtom(refetchAgentTemplatesAtom)
-    // Existing users only (they have an agent), once per new release, unless they opted out.
+    // Existing users only (they have an agent), once per new minor release, unless they opted out.
     const openWhatsNew = useSetAtom(whatsNewAtom)
     const agentsSettled = !agentsQuery.isPending && !agentsQuery.isError
     const hasAgents = agents.length > 0
@@ -69,7 +64,9 @@ export const HomeScreen = ({workspaceId, projectId}: {workspaceId: string; proje
         whatsNewCheckedRef.current = true
         // Called for new users too: the first call seeds what already shipped as seen.
         const unseen = getUnseenReleases()
-        if (hasAgents && unseen.length > 0 && !isWhatsNewOptedOut()) openWhatsNew({})
+        // Unseen minor releases only, newest first: open on the newest one.
+        if (hasAgents && unseen.length > 0 && !isWhatsNewOptedOut())
+            openWhatsNew({releaseId: unseen[0].id})
     }, [agentsSettled, hasAgents, openWhatsNew])
     const router = useRouter()
     const profile = useProfile()
@@ -93,9 +90,8 @@ export const HomeScreen = ({workspaceId, projectId}: {workspaceId: string; proje
                   isError: agentsQuery.isError,
               })
 
-    // Newest first. The list arrives in whatever order the query returns, which put agents made
-    // months ago above one created a minute earlier — and the head of this list is also what the
-    // composer binds by default.
+    // Newest first: the query's order is arbitrary, and the composer binds the head of this list
+    // by default.
     const untitledAgent = t("home.screen.untitledAgent")
     const listAgents = useMemo<HomeListAgent[]>(
         () =>

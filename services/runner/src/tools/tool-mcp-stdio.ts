@@ -50,6 +50,7 @@ import type { AdvertisedToolSpec } from "./public-spec.ts";
 // The file-relay CLIENT only (never dispatch.ts): the bundle carries file-relay code alone —
 // no direct callback (`/tools/call` POST) or code executor belongs in a sandbox child.
 import { relayToolCall, RELAY_PAUSED } from "./relay-client.ts";
+import { mcpHarnessCallId } from "./relay-protocol.ts";
 // The two required env names — the whole input contract of the shim. They live in the
 // dependency-free `tool-mcp-env.ts` so server code (`engines/sandbox_agent/mcp.ts`) shares
 // them without importing this bundle entrypoint; re-exported here for the shim's consumers.
@@ -221,13 +222,13 @@ export async function handleToolMcpMessage(
     }
     try {
       // Publish the relay request and wait for the runner's response; the runner-side loop
-      // executes the private spec server-side behind its permission guard. A fresh uuid per
-      // call keeps parallel calls from colliding on the relay filename, and the per-tool
-      // timeout budget rides the public spec.
+      // executes the private spec server-side behind its permission guard. The harness's own
+      // call id, else a fresh uuid, names the call: both are unique per call, so parallel calls
+      // never collide on the relay filename. The per-tool timeout budget rides the public spec.
       const text = await relayToolCall(
         relayDir,
         name,
-        randomUUID(),
+        mcpHarnessCallId(params) ?? randomUUID(),
         params?.arguments,
         spec.timeoutMs,
         signal,

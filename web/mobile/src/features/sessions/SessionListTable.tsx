@@ -6,6 +6,7 @@ import type {SessionRowVm} from "@agenta/sessions/row"
 import {useSessionFilterAtoms, useSessionPins, useSessionsList} from "@agenta/sessions/state"
 import {SessionListLoadMore, type SessionMenuEntry} from "@agenta/sessions-ui"
 import {LoadError} from "@agenta/ui/components/presentational"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {useMediaQuery} from "@agenta/ui/hooks"
 import {
     LIST_COLUMN_WIDTH,
@@ -13,7 +14,7 @@ import {
     type ListTableColumn,
     type ListTableGroup,
 } from "@agenta/ui/list-table"
-import {Button, SimpleTooltip} from "@agenta/ui/ui"
+import {Button} from "@agenta/ui/ui"
 import {PlusIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
@@ -21,6 +22,7 @@ import {deriveSessionGroups, type SessionGrouping} from "./sessionListView"
 import {SessionRowCells} from "./SessionRowCells"
 import {SessionsNoMatch} from "./states/SessionsNoMatch"
 import {useProjectHasSessions} from "./useProjectHasSessions"
+import {useSessionTableTree} from "./useSessionTableTree"
 
 const tNow = createT(sessionsMobileListCatalog)
 
@@ -166,7 +168,10 @@ export const SessionListTable = ({
     const narrow = !useMediaQuery(WIDE_QUERY)
     // The APPLIED term, not the field's draft: the empty state quotes what the rows were actually
     // queried for, so it can never name a search that has not run yet.
-    const term = useAtomValue(useSessionFilterAtoms().search).trim()
+    const filterAtoms = useSessionFilterAtoms()
+    const term = useAtomValue(filterAtoms.search).trim()
+    // The filter's "Show sessions created by other sessions" brings them in, under their parent.
+    const showChildSessions = useAtomValue(filterAtoms.showChildSessions)
 
     const probe = useProjectHasSessions(list.isEmpty && !list.isPlaceholder && !list.isPending)
 
@@ -200,6 +205,7 @@ export const SessionListTable = ({
         }
         return out
     }, [agentNames, agentNamesReady, group, list.groups])
+    const tree = useSessionTableTree({groups, enabled: showChildSessions})
 
     // Under agent grouping every row in a group shares the agent, so the first row names it.
     // Pins and "No agent yet" are not agents, and "Unknown agent" is one the roster no longer
@@ -267,7 +273,7 @@ export const SessionListTable = ({
                     // The page of one agent draws the light chevron on its headings (A02).
                     groupCaret={lockedAgentId ? "chevron" : "fill"}
                     loading={list.isPending}
-                    groups={groups}
+                    groups={tree.groups}
                     rowKey={(vm) => vm.id}
                     onOpenRow={verbs.open}
                     collapsedKeys={collapsed}
@@ -293,6 +299,8 @@ export const SessionListTable = ({
                             onMenuSelect={verbs.onMenuSelect}
                             onRenameRow={verbs.onRenameRow}
                             onTogglePin={togglePin}
+                            treeRow={tree.rowOf.get(vm.id)}
+                            onToggleTree={tree.toggle}
                         />
                     )}
                 />

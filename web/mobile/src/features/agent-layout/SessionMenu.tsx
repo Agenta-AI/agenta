@@ -10,7 +10,7 @@ import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
 import {BottomSheet} from "@agenta/ui/phone"
 import {cn} from "@agenta/ui/styles"
 import {Button, MENU_ITEM, Popover, PopoverContent, PopoverTrigger, Spinner} from "@agenta/ui/ui"
-import {CaretDown, ListBullets, MagnifyingGlass, Plus} from "@phosphor-icons/react"
+import {CaretDown, Chats, MagnifyingGlass, Plus} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 import Link from "next/link"
 import {useRouter} from "next/router"
@@ -19,7 +19,7 @@ import {SessionInspectorSheet} from "../chat/SessionInspectorSheet"
 import {useStartBlankSession} from "../chat/useStartBlankSession"
 import {useSessionRowMenu} from "../sessions/useSessionRowMenu"
 
-import {sessionMenuListArgs} from "./useAgentSessionOrder"
+import {sessionMenuListArgs, useSessionMenuChildSessions} from "./useAgentSessionOrder"
 
 const MENU_ROW =
     "border-0 bg-transparent text-left font-[inherit] text-foreground hover:bg-accent focus-visible:bg-accent"
@@ -68,7 +68,8 @@ export const SessionMenu = ({
         if (vm.id !== sessionId) void router.push(`${base}/sessions/${vm.id}`)
     }
     const running = useAtomValue(sessionStatusAtomFamily(sessionId)) === "running"
-    // Shown only while a run is live (MOTION-02); an idle session has no mark.
+    const childSessions = useSessionMenuChildSessions()
+    // Shown only while a run is live; an idle session has no mark.
     const runningMark = running ? (
         <span
             aria-hidden
@@ -81,8 +82,9 @@ export const SessionMenu = ({
     // One list for both widths: menu rows in the popover and the phone sheet; the row menu pins.
     const list = (
         <SessionCardList
-            {...sessionMenuListArgs(agentId)}
+            {...sessionMenuListArgs(agentId, childSessions)}
             density="compact"
+            tree={childSessions}
             activeRowId={sessionId}
             emptyText=""
             onOpenRow={openRow}
@@ -111,7 +113,6 @@ export const SessionMenu = ({
     // The menu's own rows under the sessions, the same in the popover and the phone sheet.
     const menuRows = (
         <div className="flex flex-col border-0 border-t border-solid border-border-muted pt-1">
-            {/* Menu rows, as in every menu (ROW-02). */}
             <button type="button" className={cn(MENU_ITEM, MENU_ROW)} onClick={newSession}>
                 <Plus aria-hidden className="text-muted-foreground" />
                 {t("agentLayout.header.newSession")}
@@ -134,7 +135,7 @@ export const SessionMenu = ({
                 onClick={() => setOpen(false)}
                 className={cn(MENU_ITEM, MENU_ROW, "no-underline")}
             >
-                <ListBullets aria-hidden className="text-muted-foreground" />
+                <Chats aria-hidden className="text-muted-foreground" />
                 {t("agentLayout.header.sessions")}
             </Link>
         </div>

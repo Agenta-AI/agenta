@@ -6,8 +6,8 @@
     "main": "./src/index.ts",
     "types": "./src/index.ts",
     "scripts": {
-        "build": "tsc --noEmit",
-        "types:check": "tsc --noEmit",
+        "build": "tsgo --noEmit",
+        "types:check": "tsgo --noEmit",
         "lint": "eslint --config ../eslint.config.mjs src/",
         "test": "pnpm run test:unit",
         "test:unit": "vitest run",
@@ -30,6 +30,7 @@
         "./value-view": "./src/value-view/index.ts"
     },
     "dependencies": {
+        "@agenta/editor": "workspace:../agenta-editor",
         "@agenta/entities": "workspace:../agenta-entities",
         "@agenta/entity-ui": "workspace:../agenta-entity-ui",
         "@agenta/i18n": "workspace:../agenta-i18n",

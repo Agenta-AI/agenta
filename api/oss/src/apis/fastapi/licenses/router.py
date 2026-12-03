@@ -20,7 +20,7 @@ from oss.src.apis.fastapi.licenses.models import (
     LicenseUsageResponse,
 )
 from oss.src.core.access.context import get_request_access
-from oss.src.core.access.dtos import PrincipalKind, RequestCredentialKind
+from oss.src.core.access.principals import is_person_request
 from oss.src.core.licenses.admins import count_users, is_instance_admin
 from oss.src.core.licenses.offers import (
     dismiss_registration_offer,
@@ -29,10 +29,8 @@ from oss.src.core.licenses.offers import (
 from oss.src.core.licenses.registrations import create_registration
 from oss.src.core.licenses.types import RegistrationFailed
 from oss.src.core.licenses.usage import organization_usage, project_usage
-from oss.src.utils.common import is_cloud, is_ee
+from oss.src.utils.common import is_cloud
 from oss.src.utils.exceptions import intercept_exceptions
-
-COMMUNITY_PLAN = "self_hosted_community"
 
 
 def _not_available() -> HTTPException:
@@ -50,16 +48,11 @@ def _not_instance_admin() -> HTTPException:
 
 
 async def require_instance_admin() -> None:
-    """A signed-in person in the browser, acting as themselves, who is the instance
-    admin. API keys and run credentials are refused, as for organization admin work."""
+    """A person acting as themselves (signed in, or with a personal key) who is the
+    instance admin. Service keys, legacy keys and run credentials are refused, as for
+    organization admin work (`is_person_request`)."""
     access = get_request_access()
-    if (
-        access is None
-        or access.credential_kind != RequestCredentialKind.BEARER_SESSION
-        or access.envelope is not None
-        or access.principal.kind != PrincipalKind.HUMAN
-        or access.principal.id != access.acting_user_id
-    ):
+    if not is_person_request(access):
         raise _not_instance_admin()
     if not await is_instance_admin(access.principal.id):
         raise _not_instance_admin()
@@ -104,28 +97,20 @@ class LicensesRouter:
             status_code=status.HTTP_204_NO_CONTENT,
         )
 
-        if is_ee():
-            self.router.add_api_route(
-                "/license",
-                self.activate_instance_license,
-                methods=["PUT"],
-                operation_id="activate_instance_license",
-                status_code=status.HTTP_200_OK,
-                response_model=InstanceLicenseResponse,
-            )
+        self.router.add_api_route(
+            "/license",
+            self.activate_instance_license,
+            methods=["PUT"],
+            operation_id="activate_instance_license",
+            status_code=status.HTTP_200_OK,
+            response_model=InstanceLicenseResponse,
+        )
 
     @intercept_exceptions()
     async def fetch_instance_license(self, request: Request) -> InstanceLicenseResponse:
         if is_cloud():
             raise _not_available()
         await require_instance_admin()
-
-        if not is_ee():
-            return InstanceLicenseResponse(
-                plan=COMMUNITY_PLAN,
-                usage=await _usage(request),
-                registration_offer_dismissed=await is_registration_offer_dismissed(),
-            )
 
         from ee.src.core.licenses.service import (  # noqa: PLC0415
             get_licenses_service,
@@ -186,20 +171,18 @@ class LicensesRouter:
         request's organization; `organizations` counts the instance."""
         # The usage is for self-hosted installs only. On the ee cloud this route is
         # not available, so the ee cloud check runs first.
-        if is_ee():
-            from ee.src.core.licenses.cloud import is_cloud  # noqa: PLC0415
+        from ee.src.core.licenses.cloud import is_cloud  # noqa: PLC0415
 
-            if is_cloud():
-                raise _not_available()
+        if is_cloud():
+            raise _not_available()
         access = get_request_access()
-        if (
-            access is None
-            or access.credential_kind != RequestCredentialKind.BEARER_SESSION
-            or access.principal.kind != PrincipalKind.HUMAN
-        ):
+        if not is_person_request(access):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only a person signed in to the app can read the usage.",
+                detail=(
+                    "Only a person can read the usage: sign in to the app, or use a "
+                    "personal API key."
+                ),
             )
         return LicenseUsageResponse(
             projects=await project_usage(_organization_id(request)),

@@ -2,7 +2,7 @@
 /**
  * Two conversations on one screen: the session's own ("page") and the builder chat ("embedded").
  * A run or approval shortcut acts on the focused conversation only, and on the page conversation
- * when the focus is in neither (design D6, task 7.1). The role is a context value, so a role change
+ * when the focus is in neither (design D6). The role is a context value, so a role change
  * keeps the same mount: the composer and the scroller are the same nodes with the same state.
  *
  * The engine is a stub per session id; the screen under test is the real `LiveConversation`.
@@ -102,9 +102,11 @@ vi.mock("@agenta/entities/session", async () => {
 vi.mock("@agenta/entities/workflow", async () => {
     const {atom} = await import("jotai")
     const ready = atom(true)
+    const notPending = atom(false)
     const name = atom("Support triage")
     return {
         invalidateAgentCommittedRevisionCache: vi.fn(),
+        builderAgentModelPendingAtomFamily: () => notPending,
         workflowBuildKitOverlayReadyAtomFamily: () => ready,
         workflowMolecule: {selectors: {artifactName: () => name}},
     }
@@ -119,7 +121,7 @@ vi.mock("@/features/chat/usePersonalSetupStep", () => ({
 vi.mock("@agenta/shared/utils", () => ({isOnScreen: () => true, isOverlayOpen: () => false}))
 vi.mock("@agenta/ui/app-message", () => ({message: {warning: vi.fn()}, modal: {}}))
 vi.mock("@agenta/ui/components/presentational", () => ({ChatBubble: () => null}))
-vi.mock("@agenta/ui/quote-selection", () => ({QuoteSelectionLayer: () => null}))
+vi.mock("@agenta/editor/quote-selection", () => ({QuoteSelectionLayer: () => null}))
 vi.mock("@agenta/ui/shortcuts", () => ({
     isAltChord: (e: KeyboardEvent) => e.altKey && !e.ctrlKey && !e.metaKey,
 }))

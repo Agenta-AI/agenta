@@ -4,13 +4,14 @@ import {useT} from "@agenta/i18n"
 import navigationCatalog from "@agenta/i18n/catalogs/navigation"
 import phoneCatalog from "@agenta/i18n/catalogs/ui.phone"
 import {sidebarCollapsedAtom} from "@agenta/navigation"
-import {Button, SimpleTooltip} from "@agenta/ui/ui"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {Button} from "@agenta/ui/ui"
 import {SidebarSimple, X} from "@phosphor-icons/react"
 import clsx from "clsx"
 import {useAtom} from "jotai"
 import type {PrimitiveAtom} from "jotai"
 
-import {SidebarLayoutContext} from "./sidebarLayout"
+import {SidebarLayoutContext, useSidebarActionSize} from "./sidebarLayout"
 
 export interface SidebarToggleButtonProps {
     /** The rail's collapsed state. Defaults to the shared atom both shells already use. */
@@ -30,6 +31,7 @@ export const SidebarToggleButton = ({
     // The phone sheet names itself "the sidebar", as its menu button does ("Open the sidebar").
     const phone = useContext(SidebarLayoutContext) === "phone"
     const [collapsed, setCollapsed] = useAtom(collapsedAtom)
+    const actionSize = useSidebarActionSize()
 
     const label = onDismiss
         ? t(phone ? "ui.phone.closeSidebar" : "navigation.chrome.closeNavigation")
@@ -40,7 +42,7 @@ export const SidebarToggleButton = ({
             <Button
                 type="button"
                 variant="ghost"
-                size="icon-sm"
+                size={actionSize}
                 className={clsx("shrink-0 text-muted-foreground hover:text-foreground", className)}
                 aria-label={label}
                 onClick={() => (onDismiss ? onDismiss() : setCollapsed((c) => !c))}

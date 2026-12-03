@@ -32,13 +32,14 @@ import {
     type ToolCatalogIntegrationDetails,
     type ToolConnection,
 } from "@agenta/entities/gatewayTool"
-import {useUserDisplayName} from "@agenta/entities/shared"
+import {useActorName} from "@agenta/entities/shared"
 import {createT, formatDate, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import integrationDrawerCatalog from "@agenta/i18n/catalogs/entityUi.integrationDrawer"
 import {connectionDisplayName} from "@agenta/shared/utils"
-import {HeightCollapse, ScrollSentinel} from "@agenta/ui"
+import {IconTile, SearchInput, SimpleTooltip} from "@agenta/ui/composed"
 import {useScrollFadeEdges} from "@agenta/ui/hooks"
+import {HeightCollapse, ScrollSentinel} from "@agenta/ui/layout"
 import {
     Alert,
     Badge,
@@ -50,9 +51,6 @@ import {
     EmptyHeader,
     EmptyMedia,
     EmptyTitle,
-    IconTile,
-    SearchInput,
-    SimpleTooltip,
 } from "@agenta/ui/ui"
 import {
     ArrowsLeftRight,
@@ -306,7 +304,7 @@ function ConnectedRow({
     const logo = integration?.logo ?? null
     const slug = connection.slug ?? ""
     const attention = attentionOf(connection)
-    const connectedBy = useUserDisplayName(connection.created_by_id)
+    const connectedBy = useActorName(connection.created_by_id)
 
     // A legacy per-action entry has no connection to switch, and adding again would give one
     // integration two model-facing surfaces.

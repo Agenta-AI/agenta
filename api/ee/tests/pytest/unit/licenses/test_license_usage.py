@@ -18,7 +18,6 @@ ORGANIZATION = uuid4()
 
 @pytest.fixture
 def counts(monkeypatch):
-    monkeypatch.setattr(usage, "is_ee", lambda: True)
     monkeypatch.setattr(
         entitlements_service.db_manager,
         "count_organization_projects",
@@ -84,14 +83,6 @@ async def test_a_failed_plan_read_reports_no_usage(counts, monkeypatch):
     assert await usage.organization_usage() is None
 
 
-@pytest.mark.asyncio
-async def test_the_oss_image_reports_no_usage(monkeypatch):
-    monkeypatch.setattr(usage, "is_ee", lambda: False)
-
-    assert await usage.project_usage(ORGANIZATION) is None
-    assert await usage.organization_usage() is None
-
-
 def _access(kind=RequestCredentialKind.BEARER_SESSION):
     user_id = uuid4()
     return SimpleNamespace(
@@ -102,10 +93,14 @@ def _access(kind=RequestCredentialKind.BEARER_SESSION):
     )
 
 
+@pytest.mark.parametrize(
+    "kind", [RequestCredentialKind.BEARER_SESSION, RequestCredentialKind.API_KEY]
+)
 @pytest.mark.asyncio
-async def test_a_member_reads_the_usage_of_their_organization(monkeypatch):
+async def test_a_member_reads_the_usage_of_their_organization(monkeypatch, kind):
+    # Signed in, or with a personal key (it acts fully as its user).
     monkeypatch.setattr(cloud_module, "is_cloud", lambda: False)
-    monkeypatch.setattr(licenses_router, "get_request_access", lambda: _access())
+    monkeypatch.setattr(licenses_router, "get_request_access", lambda: _access(kind))
     projects = AsyncMock(return_value={"count": 1, "limit": 1})
     monkeypatch.setattr(licenses_router, "project_usage", projects)
     monkeypatch.setattr(
@@ -125,12 +120,12 @@ async def test_a_member_reads_the_usage_of_their_organization(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_an_api_key_cannot_read_the_usage(monkeypatch):
+async def test_a_run_credential_cannot_read_the_usage(monkeypatch):
     monkeypatch.setattr(cloud_module, "is_cloud", lambda: False)
     monkeypatch.setattr(
         licenses_router,
         "get_request_access",
-        lambda: _access(RequestCredentialKind.API_KEY),
+        lambda: _access(RequestCredentialKind.RUN_CREDENTIAL),
     )
 
     with pytest.raises(HTTPException) as error:
@@ -151,3 +146,18 @@ async def test_the_usage_is_not_on_cloud(monkeypatch):
         )
 
     assert error.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_a_service_key_cannot_read_the_usage(monkeypatch):
+    monkeypatch.setattr(cloud_module, "is_cloud", lambda: False)
+    access = _access(RequestCredentialKind.API_KEY)
+    access.principal = SimpleNamespace(kind=PrincipalKind.SERVICE_ACCOUNT, id=uuid4())
+    monkeypatch.setattr(licenses_router, "get_request_access", lambda: access)
+
+    with pytest.raises(HTTPException) as error:
+        await licenses_router.LicensesRouter().fetch_license_usage(
+            SimpleNamespace(state=SimpleNamespace())
+        )
+
+    assert error.value.status_code == 403

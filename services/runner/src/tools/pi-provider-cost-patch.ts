@@ -23,7 +23,7 @@
  * with the total. When Pi has no price for the model (estimate 0), the split stays 0 and only the
  * total carries the charge: there is no honest split to invent.
  *
- * SCOPE. Only the OpenAI-completions client needs this. In pi-ai 1.5.2 the OpenRouter provider
+ * SCOPE. Only the OpenAI-completions client needs this. In pi-ai 1.7.0 the OpenRouter provider
  * serves most models through `openai-completions`, but its `anthropic/*` models go through
  * `anthropic-messages`, which this patch does not touch: whether OpenRouter's Anthropic-compatible
  * endpoint reports `usage.cost` is not verified, so those spans keep Pi's estimate. The Responses
@@ -48,7 +48,7 @@
  * embeds the same spec), and a runtime Pi install in a Daytona sandbox (`ensurePiInSandbox`).
  *
  * VERSION-PIN FRICTION, ACCEPTED. The anchors are the exact `calculateCost` call inside
- * `parseChunkUsage` that pi-ai 1.5.2 ships, and the CLI chunk's file name carries the bundle's
+ * `parseChunkUsage` that pi-ai 1.7.0 ships, and the CLI chunk's file name carries the bundle's
  * content hash. A Pi upgrade that changes
  * either breaks the image build until someone re-reads the function and updates the JSON. That is deliberate: a loose pattern that keeps
  * matching after the code moved is how a patch silently rewrites the wrong line.

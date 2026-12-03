@@ -1,4 +1,4 @@
-import type {Notice, Release, ReleaseCover, UpdateSize} from "./index"
+import type {NewerVersion, Notice, Release, ReleaseCover, ReleaseItem, UpdateSize} from "./index"
 
 const VERSION = /^v(\d+)\.(\d+)\.(\d+)$/
 
@@ -17,6 +17,26 @@ export const compareVersions = (a: string, b: string): number => {
     }
     return 0
 }
+
+/** Whether `value` is a later patch of the release's minor: same major and minor, higher patch. */
+export const isLaterPatch = (value: unknown, release: Release): boolean => {
+    const patch = isVersion(value) ? VERSION.exec(value) : null
+    const minor = VERSION.exec(release.id)
+    return Boolean(
+        patch &&
+        minor &&
+        patch[1] === minor[1] &&
+        patch[2] === minor[2] &&
+        Number(patch[3]) > Number(minor[3]),
+    )
+}
+
+/** The highest version the release covers: its id or one of its patches. */
+export const newestVersion = (release: Release): string =>
+    (release.patches ?? []).reduce(
+        (newest, patch) => (compareVersions(patch, newest) > 0 ? patch : newest),
+        release.id,
+    )
 
 // The feed is remote data: bound what it may hold, and drop an entry the dialog cannot render
 // rather than draw it half.
@@ -74,40 +94,71 @@ const isRelease = (value: unknown): value is Release => {
 // The covers this build can draw (scripts/parse-entry.mjs keeps the same list).
 const KNOWN_COVERS: readonly unknown[] = ["builder", "models", "channels"] satisfies ReleaseCover[]
 
-// A bad link or a cover this build cannot draw must not hide the release (it may carry a
-// security fix): only that field goes.
-const withSafeFields = ({upgradeNotesLink, ...release}: Release): Release => ({
+const withSafeSince = ({since, ...item}: ReleaseItem): ReleaseItem => ({
+    ...item,
+    ...(isVersion(since) ? {since} : {}),
+})
+
+// A bad link, a cover this build cannot draw, or bad patch data must not hide the release (it
+// may carry a security fix): only that field goes.
+const withSafeFields = ({upgradeNotesLink, patches, ...release}: Release): Release => ({
     ...release,
     ...(isHttpsLink(upgradeNotesLink) ? {upgradeNotesLink} : {}),
+    ...(Array.isArray(patches) &&
+    patches.length <= MAX_LIST_LENGTH &&
+    patches.every((patch) => isLaterPatch(patch, release))
+        ? {patches}
+        : {}),
     features: release.features.map(({link, cover, ...feature}) => ({
         ...feature,
         ...(isHttpsLink(link) ? {link} : {}),
         ...(KNOWN_COVERS.includes(cover) ? {cover} : {}),
     })),
+    improvements: release.improvements.map(withSafeSince),
+    fixes: release.fixes.map(withSafeSince),
 })
 
 /**
- * The bundled list plus the feed's releases it does not have, newest first. The bundled copy
- * of a release wins: it is what this build shipped.
+ * The bundled list plus the feed's releases, newest first. The bundled copy of a release wins
+ * (it is what this build shipped) unless the feed copy names a newer patch.
  */
 export const mergeReleases = (bundled: Release[], feed: readonly unknown[] = []): Release[] => {
-    const known = new Set(bundled.map((release) => release.id))
-    const added = feed
-        .slice(0, MAX_FEED_RELEASES)
-        .filter(isRelease)
-        .filter((release) => {
-            if (known.has(release.id)) return false
-            known.add(release.id)
-            return true
-        })
-        .map(withSafeFields)
-    if (added.length === 0) return bundled
-    return [...bundled, ...added].sort((a, b) => compareVersions(b.id, a.id))
+    const byId = new Map(bundled.map((release) => [release.id, release]))
+    const feedIds = new Set<string>()
+    let changed = false
+    for (const release of feed.slice(0, MAX_FEED_RELEASES).filter(isRelease).map(withSafeFields)) {
+        if (feedIds.has(release.id)) continue
+        feedIds.add(release.id)
+        const current = byId.get(release.id)
+        if (current && compareVersions(newestVersion(release), newestVersion(current)) <= 0)
+            continue
+        // A feed copy never takes away the security flag that this build shipped.
+        byId.set(release.id, current?.securityFix ? {...release, securityFix: true} : release)
+        changed = true
+    }
+    if (!changed) return bundled
+    return [...byId.values()].sort((a, b) => compareVersions(b.id, a.id))
 }
 
 /** Releases newer than the running version. None when the version is unknown. */
 export const newerReleases = (releases: Release[], version: string | null): Release[] =>
     isVersion(version) ? releases.filter((release) => compareVersions(release.id, version) > 0) : []
+
+/**
+ * Every version above `running` (release ids and their patches), each once, newest first. A
+ * version with its own entry is paired with that release. Empty when the version is unknown.
+ */
+export const newerVersions = (releases: Release[], running: string | null): NewerVersion[] => {
+    if (!isVersion(running)) return []
+    const byVersion = new Map<string, NewerVersion>()
+    for (const release of releases) byVersion.set(release.id, {version: release.id, release})
+    for (const release of releases)
+        for (const version of release.patches ?? [])
+            if (!byVersion.has(version)) byVersion.set(version, {version, release})
+    return [...byVersion.values()]
+        .filter(({version}) => compareVersions(version, running) > 0)
+        .sort((a, b) => compareVersions(b.version, a.version))
+}
 
 /** The newest release with a security fix that the running version does not have yet. */
 export const latestSecurityRelease = (
@@ -116,16 +167,21 @@ export const latestSecurityRelease = (
 ): Release | null => newerReleases(releases, version).find((release) => release.securityFix) ?? null
 
 /**
- * How big the newest missing update is, for the color of the update marks. Agenta versions are
- * 0.MINOR.PATCH, so a newer minor (or major) is "minor" and only missing patches is "patch". Any
- * missing release with a security fix makes it "security", whatever the size. Null when the
- * instance is not behind or the running version is unknown.
+ * How big the newest update that is not installed is, for the color of the update marks. Agenta
+ * versions are 0.MINOR.PATCH, so a newer minor (or major) is "minor" and only patches that are not
+ * installed is "patch". Any not-installed version that is a release with a security fix makes it
+ * "security", whatever the size. Null when the instance is not behind or the running version is
+ * unknown.
  */
-export const updateSize = (notInstalled: Release[], version: string | null): UpdateSize | null => {
+export const updateSize = (
+    notInstalled: NewerVersion[],
+    version: string | null,
+): UpdateSize | null => {
     const running = isVersion(version) ? VERSION.exec(version) : null
-    const newest = notInstalled[0] ? VERSION.exec(notInstalled[0].id) : null
+    const newest = notInstalled[0] ? VERSION.exec(notInstalled[0].version) : null
     if (!running || !newest) return null
-    if (notInstalled.some((release) => release.securityFix)) return "security"
+    if (notInstalled.some(({version, release}) => version === release.id && release.securityFix))
+        return "security"
     return running[1] === newest[1] && running[2] === newest[2] ? "patch" : "minor"
 }
 

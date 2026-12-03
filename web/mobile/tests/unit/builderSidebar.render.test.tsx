@@ -60,7 +60,12 @@ vi.mock("@agenta/entity-ui/agent", () => ({
     useAgentIconChrome: () => ({customised: false, glyph: null, className: "", style: {}}),
 }))
 
-let chatRows: {session_id: string; name: string; updated_at: string}[] = []
+let chatRows: {
+    session_id: string
+    name: string
+    updated_at: string | null
+    created_at?: string
+}[] = []
 const chatsCalls: string[] = []
 vi.mock("../../src/features/builder-page/useBuilderChats", () => ({
     useBuilderChats: (search = "") => {
@@ -85,6 +90,7 @@ vi.mock("../../src/features/builder-page/useBuilderChats", () => ({
 vi.mock("../../src/features/nav/useMobileNavItems", () => ({
     MOBILE_NAV_SCOPE_ID: "mobile-main",
     useMobileBottomNavItems: () => [],
+    useRailSessionRowWrapper: () => (_session: unknown, node: ReactNode) => node,
 }))
 
 const routerPush = vi.fn()
@@ -185,6 +191,22 @@ describe("the builder chats", () => {
         const {container} = render(<Sidebar />)
         const text = container.textContent ?? ""
         const order = ["Today", "Refund policy", "Yesterday", "Lead scoring", "Earlier", "Old chat"]
+        const positions = order.map((word) => text.indexOf(word))
+        expect(positions.every((position) => position >= 0)).toBe(true)
+        expect([...positions].sort((a, b) => a - b)).toEqual(positions)
+    })
+
+    it("dates a chat with no update yet by its creation, as the server sorts it", () => {
+        const now = new Date()
+        const daysAgo = (days: number) =>
+            new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, 12).toISOString()
+        chatRows = [
+            {session_id: "s1", name: "New chat", updated_at: null, created_at: now.toISOString()},
+            {session_id: "s2", name: "Old chat", updated_at: daysAgo(9)},
+        ]
+        const {container} = render(<Sidebar />)
+        const text = container.textContent ?? ""
+        const order = ["Today", "New chat", "Earlier", "Old chat"]
         const positions = order.map((word) => text.indexOf(word))
         expect(positions.every((position) => position >= 0)).toBe(true)
         expect([...positions].sort((a, b) => a - b)).toEqual(positions)

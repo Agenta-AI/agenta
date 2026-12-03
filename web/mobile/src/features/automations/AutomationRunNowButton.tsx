@@ -1,14 +1,13 @@
 import type {Automation} from "@agenta/automation-ui"
 import {useT} from "@agenta/i18n"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
-import {Button, SimpleTooltip} from "@agenta/ui/ui"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {Button} from "@agenta/ui/ui"
 import {Play} from "@phosphor-icons/react"
 
 import {useAutomationRunNow} from "./useAutomationRunNow"
 
 /**
- * Run this automation now, without waiting for its trigger.
- *
  * It opens a NEW session with the bound agent and sends the automation's instruction as the
  * first turn — the same hand-off Home's composer uses, so the run is under way by the time the
  * chat is on screen. A test run is a run: the reader came to see what the automation does, not

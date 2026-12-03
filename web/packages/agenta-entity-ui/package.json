@@ -6,8 +6,8 @@
     "main": "./src/index.ts",
     "types": "./src/index.ts",
     "scripts": {
-        "build": "tsc --noEmit",
-        "types:check": "tsc --noEmit",
+        "build": "tsgo --noEmit",
+        "types:check": "tsgo --noEmit",
         "lint": "eslint --config ./eslint.config.mjs src/",
         "test": "vitest run",
         "test:unit": "vitest run",
@@ -43,10 +43,12 @@
         "./drive": "./src/drive/index.ts",
         "./tool-permission": "./src/DrillInView/SchemaControls/toolPermission.ts",
         "./needs-setup": "./src/DrillInView/SchemaControls/agentTemplate/needsSetupText.ts",
+        "./schedule-text": "./src/gatewayTrigger/scheduleText.ts",
         "./clientTools": "./src/clientTools/index.ts",
         "./drive/htmlApp/kit": "./src/drive/htmlApp/kit/index.ts"
     },
     "dependencies": {
+        "@agenta/editor": "workspace:../agenta-editor",
         "@agenta/entities": "workspace:../agenta-entities",
         "@agenta/i18n": "workspace:../agenta-i18n",
         "@agenta/sessions-ui": "workspace:../agenta-sessions-ui",

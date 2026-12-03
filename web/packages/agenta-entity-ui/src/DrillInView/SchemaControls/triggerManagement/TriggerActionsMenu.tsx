@@ -4,14 +4,9 @@ import {type ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
-import {
-    Button,
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuTrigger,
-    SimpleTooltip,
-} from "@agenta/ui/ui"
-import {DotsThreeVertical} from "@phosphor-icons/react"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger} from "@agenta/ui/ui"
+import {DotsThree} from "@phosphor-icons/react"
 
 export function TriggerActionsMenu({
     name,
@@ -43,7 +38,7 @@ export function TriggerActionsMenu({
                         onClick={(e) => e.stopPropagation()}
                         className="text-muted-foreground hover:text-foreground"
                     >
-                        <DotsThreeVertical aria-hidden />
+                        <DotsThree aria-hidden />
                     </Button>
                 </DropdownMenuTrigger>
             </SimpleTooltip>

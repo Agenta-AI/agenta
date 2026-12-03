@@ -40,6 +40,7 @@ import { EMPTY_OBJECT_SCHEMA, MAX_BODY_BYTES } from "./callback.ts";
 import { runResolvedToolAllowingPause } from "./dispatch.ts";
 import { GATEWAY_RUN_CALL_REF } from "./gateway-policy.ts";
 import { RELAY_PAUSED } from "./relay-client.ts";
+import { mcpHarnessCallId } from "./relay-protocol.ts";
 import type { ClientToolRelay } from "./client-tool-relay.ts";
 import type { ExecutableToolGate } from "./executable-tool-gate.ts";
 import { assertRequiredArguments, specInputSchema } from "./spec-schema.ts";
@@ -245,7 +246,8 @@ async function handle(
       // dir, where the private spec + callback auth are applied server-side. A unique id per
       // call keeps parallel calls from colliding.
       const text = await runResolvedToolAllowingPause(spec, params?.arguments, {
-        toolCallId: callId ?? randomUUID(),
+        // The harness's own call id when it sends one (see `mcpHarnessCallId`).
+        toolCallId: mcpHarnessCallId(params) ?? callId ?? randomUUID(),
         relayDir,
         // The harness gave up on this call, or the turn ended: stop the call (through the
         // relay's cancel marker) so a wait on the API ends and consumes nothing.

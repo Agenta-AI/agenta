@@ -4,6 +4,7 @@ import type {ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import integrationDrawerCatalog from "@agenta/i18n/catalogs/entityUi.integrationDrawer"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {
     Button,
     DropdownMenu,
@@ -11,9 +12,8 @@ import {
     DropdownMenuItem,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
-    SimpleTooltip,
 } from "@agenta/ui/ui"
-import {ArrowClockwise, DotsThreeVertical, MinusCircle, Trash, XCircle} from "@phosphor-icons/react"
+import {ArrowClockwise, DotsThree, LinkBreak, MinusCircle, Trash} from "@phosphor-icons/react"
 
 /** An item a host adds to the menu, such as Run or Make default. */
 export interface ConnectionMenuItem {
@@ -52,7 +52,7 @@ export function ConnectionRowMenu({
                         // Always shown; `secondary` stacks on the row's hover fill (SURF-06).
                         className="text-muted-foreground hover:bg-secondary hover:text-foreground aria-expanded:bg-secondary"
                     >
-                        <DotsThreeVertical aria-hidden />
+                        <DotsThree aria-hidden />
                     </Button>
                 </DropdownMenuTrigger>
             </SimpleTooltip>
@@ -69,7 +69,7 @@ export function ConnectionRowMenu({
                 </DropdownMenuItem>
                 {onRevoke ? (
                     <DropdownMenuItem onSelect={onRevoke}>
-                        <XCircle />
+                        <LinkBreak />
                         {t("entityUi.integrationDrawer.revoke")}
                     </DropdownMenuItem>
                 ) : null}

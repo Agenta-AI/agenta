@@ -20,5 +20,6 @@
     "type": "Tipo",
     "searchDescription": "Busca las sesiones de este proyecto.",
     "searchHint": "Escribe para buscar las sesiones de este proyecto.",
-    "noSessionsMatch": "Ninguna sesión coincide. Prueba con otra palabra."
+    "noSessionsMatch": "Ninguna sesión coincide. Prueba con otra palabra.",
+    "showChildSessions": "Mostrar sesiones creadas por otras sesiones"
 }

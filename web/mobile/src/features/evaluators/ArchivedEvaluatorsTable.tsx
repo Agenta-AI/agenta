@@ -34,7 +34,6 @@ const NARROW_COLUMNS = [NAME, col("archivedAt", "Archived at", "96px"), ACTIONS]
 /** Tailwind's `sm`. Below it the table shows the name and the archive date only. */
 const WIDE_QUERY = "(min-width: 640px)"
 
-/** The archived evaluators in the shared list frame: a flat list, newest archive first. */
 export const ArchivedEvaluatorsTable = ({
     rows,
     category,

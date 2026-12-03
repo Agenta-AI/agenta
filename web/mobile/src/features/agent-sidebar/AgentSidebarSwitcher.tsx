@@ -4,18 +4,9 @@ import {useT} from "@agenta/i18n"
 import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {SidebarLayoutContext} from "@agenta/navigation-ui"
+import {IconTile, SimpleTooltip} from "@agenta/ui/composed"
 import {BottomSheet} from "@agenta/ui/phone"
-import {
-    cn,
-    IconTile,
-    Input,
-    MENU_ITEM,
-    Popover,
-    PopoverContent,
-    PopoverTrigger,
-    SimpleTooltip,
-    Spinner,
-} from "@agenta/ui/ui"
+import {cn, Input, MENU_ITEM, Popover, PopoverContent, PopoverTrigger, Spinner} from "@agenta/ui/ui"
 import {CaretDownIcon, CheckIcon, PlusIcon, RobotIcon, SparkleIcon} from "@phosphor-icons/react"
 
 import {SwitcherTile, type SwitcherTileSize} from "./SwitcherTile"
@@ -41,10 +32,10 @@ const BuilderTile = ({size}: {size: SwitcherTileSize}) => (
     </IconTile>
 )
 
-/** Written durations come from the theme (MOTION-01). */
+/** Written durations come from the theme. */
 const COLOR_MOTION = "transition-colors duration-[var(--duration-fast)] ease-[var(--ease-out)]"
 
-/** One row of the panel: a menu row (ROW-02), the current one selected and checked. */
+/** One row of the panel: a menu row, the current one selected and checked. */
 const PanelRow = ({
     current = false,
     item = false,
@@ -214,7 +205,7 @@ export const AgentSidebarSwitcher = ({
         </div>
     )
 
-    // One rail row (ALIGN-02): a 16px Mark on the icon line, one label line, a turning caret.
+    // One rail row: a 20px Mark centred on the icon column (14–34px), the label on the text line.
     const trigger = (
         <button
             type="button"
@@ -223,10 +214,12 @@ export const AgentSidebarSwitcher = ({
             className={cn(
                 "focus-ring flex h-row-dense cursor-pointer items-center rounded-md border-0 bg-transparent p-0 text-foreground [font-family:inherit] hover:bg-accent data-[state=open]:bg-accent",
                 COLOR_MOTION,
-                collapsed ? "w-row-dense justify-center" : "w-full min-w-0 gap-2 px-2 text-left",
+                collapsed
+                    ? "w-row-dense justify-center"
+                    : "w-full min-w-0 gap-1.5 pl-1.5 pr-2 text-left",
             )}
         >
-            {agentId ? <SwitcherTile agentId={agentId} size={16} /> : <BuilderTile size={16} />}
+            {agentId ? <SwitcherTile agentId={agentId} size={20} /> : <BuilderTile size={20} />}
             {collapsed ? null : (
                 <>
                     <span className="min-w-0 flex-1 truncate text-label">{name}</span>

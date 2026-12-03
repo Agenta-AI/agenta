@@ -9,13 +9,7 @@ import {mobileTurnRowClass} from "../turnRowClass"
 
 /**
  * The transcript's placeholder, drawn on the real turns' geometry so the conversation lands on
- * top of it without a shift: the same rail (880px, p-4, gap-3), the same row band (pb-6), a user
- * bubble at the right (34px, 85% cap), and an assistant turn as it actually reads — the
- * "Worked for" meta row, a run of tool steps, then paragraphs of 13/18px text. No avatar: the
- * transcript has none. Pinned to the bottom, where the newest turn is what the load reveals.
- *
- * Every bar is the shared `SkeletonBlock` (the antd-shaped shimmer), not a local pulse, so this
- * loads the way every other list in the app does.
+ * top of it without a shift. Pinned to the bottom, where the newest turn is what the load reveals.
  */
 
 /** A text-body line: a 12px bar in a 22px box, so N lines stack at the real line pitch. */
@@ -25,7 +19,6 @@ const Line = ({className}: {className: string}) => (
     </span>
 )
 
-/** A paragraph: lines at the text pitch, the last one short — as prose ends. */
 const Paragraph = ({widths}: {widths: string[]}) => (
     <div className="flex flex-col">
         {widths.map((width, i) => (
@@ -34,7 +27,6 @@ const Paragraph = ({widths}: {widths: string[]}) => (
     </div>
 )
 
-/** A user turn: one filled bubble at the right edge, sized like a short prompt. */
 const UserTurn = ({width}: {width: string}) => (
     <div className={cn(mobileTurnRowClass, "justify-end")}>
         {/* Width on the bubble itself: the real wrapper is content-sized, and a percentage
@@ -50,7 +42,6 @@ const WorkedRow = () => (
     </div>
 )
 
-/** One tool step: the 28px row, a 13px glyph and its command. */
 const ToolRow = ({width}: {width: string}) => (
     <div className="flex h-7 items-center gap-3.5 px-1.5">
         <SkeletonBlock active className="size-3.5 shrink-0 rounded-sm" />
@@ -58,7 +49,6 @@ const ToolRow = ({width}: {width: string}) => (
     </div>
 )
 
-/** An assistant turn: meta row, optional steps, then prose — in the column's 12px rhythm. */
 const AssistantTurn = ({steps = [], paragraphs}: {steps?: string[]; paragraphs: string[][]}) => (
     <div className={cn(mobileTurnRowClass, "justify-start")}>
         {/* Explicit width, not the real column's content-sizing: the line widths below are

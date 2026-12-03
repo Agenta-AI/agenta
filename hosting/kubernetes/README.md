@@ -18,7 +18,7 @@ and `run.sh` picks it up.
 
 ## What the chart deploys
 
-The api, the web app, the mobile web app, the services API, the agent runner, the
+The api, the web app (`web-mobile`, served at `/m`), the services API, the agent runner, the
 stream worker, the queue worker, the cron loop, SuperTokens, and a migration Job.
 It can also bundle PostgreSQL, two Redis instances, and SeaweedFS, or you can
 point it at your own.
@@ -158,15 +158,17 @@ api:
     annotations:
       cloud.google.com/neg: '{"ingress": true}'
       cloud.google.com/backend-config: '{"default": "agenta-api"}'
-web:
+webMobile:
   service:
     annotations:
       cloud.google.com/neg: '{"ingress": true}'
 ```
 
-`webMobile.service.annotations` and `services.service.annotations` work the same
-way. The BackendConfig objects themselves are yours to create; put them in
-`extraObjects` if you want the release to own them.
+`services.service.annotations` works the same way. The `web-mobile` Service
+backs both `/` and `/m`, so a `web.service` block from the retired desktop app
+does nothing; move its annotations to `webMobile.service`. The BackendConfig
+objects themselves are yours to create; put them in `extraObjects` if you want
+the release to own them.
 
 To route one more path on the same host, or a second hostname, use
 `ingress.extraPaths` and `ingress.extraHosts`. The Service must already exist in
@@ -224,7 +226,7 @@ Four things to get right:
 - `preStop: {sleep: ...}` needs Kubernetes 1.30 or later. Below that, use
   `preStop: {exec: {command: ["sh", "-c", "sleep 10"]}}`, and note that the image
   must have that shell. The chart's own default hook is an exec `sleep 10` on
-  `agentRunner`, `api`, `services`, `web` and `webMobile`; a custom image without
+  `agentRunner`, `api`, `services` and `webMobile`; a custom image without
   `sleep` must set its own `lifecycle`.
 - `strategy` is for Deployments. The durable Redis and SeaweedFS are
   StatefulSets and the migration is a Job; neither has a `spec.strategy`, so the
@@ -233,7 +235,7 @@ Four things to get right:
 - `maxUnavailable: 0` needs room for one more pod than you run today. On a full
   cluster the rollout waits for a node instead of starting.
 
-The keys work on every workload: `api`, `services`, `web`, `webMobile`, `cron`,
+The keys work on every workload: `api`, `services`, `webMobile`, `cron`,
 `workerStreams`, `workerQueues`, `agentRunner`, `supertokens`, `redisVolatile`,
 `redisDurable`, `store.seaweedfs` and `alembic`.
 
@@ -326,8 +328,8 @@ requests open, with no bytes sent, until the other agent finishes its turn, for 
 - the runner's `POST /api/tools/call` to the api, and
 - the api's `POST /services/<workflow>/invoke` to services.
 
-Both go through the ingress unless `agenta.apiInternalUrl` is set (the first hop) and the
-services URL is internal (the second hop). The usual response timeouts in front of them
+The first hop stays inside the cluster: the chart points the runner at the api's in-cluster
+address. The second hop goes through the ingress unless the services URL is internal. The usual response timeouts in front of them
 are 30 to 60 seconds, so the call fails after that time. Raise the response timeout to
 1820 seconds on those two routes. The api answers by 30 minutes, and the runner gives up
 at 30 minutes and 10 seconds.
@@ -344,6 +346,22 @@ controller or the load balancer:
 
 A rollout also cuts the call: a stopping api worker keeps its open requests for at most
 `api.gunicorn.gracefulTimeout` seconds (900 by default).
+
+### Long model calls through the gateway
+
+With the LLM gateway on (the default), an agent's model calls go to the api on the
+gateway relay paths:
+
+- `/api/gateways/llms/{builtin,standard,custom,organization}/...`
+- `/api/gateways/mcps/{builtin,standard,custom}/...`
+
+A model can send nothing for minutes while it thinks. The api waits up to 600 seconds
+between two parts of an answer. A run on the local sandbox calls the api inside the
+cluster (`AGENTA_API_INTERNAL_URL`, which defaults to `http://<fullname>-api:<port>`), so
+it does not pass the ingress. A Daytona run calls the public `agenta.apiUrl`, so it does.
+Raise the response timeout on the relay paths to 1820 seconds with the same ingress
+annotation or load balancer setting as above. ingress-nginx cuts a response after 60
+seconds by default. Traefik, the chart's default class, sets no response timeout.
 
 ### api pods and the cluster autoscaler
 
@@ -587,7 +605,7 @@ api:
         optional: true
 ```
 
-Both work on every workload: `api`, `services`, `web`, `webMobile`, `cron`,
+Both work on every workload: `api`, `services`, `webMobile`, `cron`,
 `workerStreams`, `workerQueues`, `agentRunner`, `alembic` and `supertokens`.
 
 Be careful on the runner. Its environment is narrow on purpose, because a local

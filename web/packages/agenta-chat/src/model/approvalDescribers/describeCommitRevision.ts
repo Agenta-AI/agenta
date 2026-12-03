@@ -207,6 +207,10 @@ export const describeOperationItems = (operations: unknown): ApprovalPreviewItem
 export const describeCommitRevision = (
     input: unknown,
     manifest: unknown,
+    _appName?: string,
+    _changePreview?: unknown,
+    _agentName?: string,
+    driveNames?: Readonly<Record<string, string>>,
 ): ApprovalPreview | null => {
     const commit =
         isRecord(input) && isRecord(input.workflow_revision) ? input.workflow_revision : null
@@ -234,7 +238,7 @@ export const describeCommitRevision = (
         (op) => isRecord(op) && OPERATIONS_WITH_VALUES.has(String(op.operation)),
     )
     if (!shown) return {sentence, items}
-    const described = describeConfigChanges(ops)
+    const described = describeConfigChanges(ops, undefined, {driveNames})
     const baseRevisionId = stringField(commit, "base_revision_id")
     return {
         sentence,

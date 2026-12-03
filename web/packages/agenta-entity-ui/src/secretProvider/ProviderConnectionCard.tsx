@@ -38,7 +38,6 @@ import {
     secretKindForProviderKind,
     SecretKind,
     storedCredentialFields,
-    storesAwsAccessKeys,
     type CredentialValues,
     type LlmEndpointProtocol,
     type OrganizationSecretProjects,
@@ -53,14 +52,14 @@ import providerKeyFormCatalog from "@agenta/i18n/catalogs/entityUi.providerKeyFo
 import {projectIdAtom} from "@agenta/shared/state"
 import type {OwnerKind} from "@agenta/shared/types"
 import {message} from "@agenta/ui/app-message"
+import {InputAffix, PasswordInput, Segmented} from "@agenta/ui/composed"
 import {cn} from "@agenta/ui/styles"
-import {Button, InputAffix, PasswordInput, Segmented, Spinner, Textarea} from "@agenta/ui/ui"
+import {Button, Spinner, Textarea} from "@agenta/ui/ui"
 import {WarningCircle} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {OwnerField} from "../accounts/OwnerField"
 import {harnessMetaFor, selectableHarnesses} from "../DrillInView/SchemaControls/harnessMeta"
-import {OwnerRadioGroup} from "../secret/OwnerRadioGroup"
 import {PASSWORD_MANAGER_OPT_OUT} from "../secret/passwordManagerOptOut"
 
 import ActiveModelsSection from "./ActiveModelsSection"
@@ -96,18 +95,6 @@ const FIELD_TYPE_SCALE = "[&_input]:!text-meta"
 
 /** How long the form waits after the last keystroke before it checks by itself. */
 const SETTLE_MS = 800
-
-/** The two ways to sign in to AWS Bedrock, and the fields of each. */
-type BedrockWay = "apiKey" | "accessKeys"
-const BEDROCK_WAY_FIELDS: Record<BedrockWay, string[]> = {
-    apiKey: ["bearerToken"],
-    accessKeys: ["accessKeyId", "accessKey"],
-}
-const BEDROCK_FIELDS = [...BEDROCK_WAY_FIELDS.apiKey, ...BEDROCK_WAY_FIELDS.accessKeys]
-
-/** A saved Bedrock connection opens on the way it was saved with; a new one on the API key. */
-const initialBedrockWay = (connection: ProviderConnection | null | undefined): BedrockWay =>
-    storesAwsAccessKeys(connection) ? "accessKeys" : "apiKey"
 
 /** A field whose value is a secret: the vault never returns it, and it is never shown. */
 const isSecretField = (field: ProviderFieldConfig): boolean =>
@@ -217,7 +204,6 @@ const ProviderConnectionCard = ({
     const sentenceTitle =
         kind === "custom" ? t("entityUi.providerKeyForm.theCustomEndpoint") : displayTitle
     const isStandard = secretKindForProviderKind(kind) === SecretKind.ProviderKey
-    const isBedrock = kind === "bedrock"
     const takesBaseUrl = fields.some((field) => field.key === "apiBaseUrl")
 
     const storedCredential = useMemo<CredentialValues>(
@@ -231,7 +217,6 @@ const ProviderConnectionCard = ({
     const [credential, setCredential] = useState<CredentialValues>(storedCredential)
     // `null` is "not typed": the field shows the default name, and a save stores it.
     const [name, setName] = useState<string | null>(connection?.name ?? null)
-    const [bedrockWay, setBedrockWay] = useState<BedrockWay>(() => initialBedrockWay(connection))
     const [saveError, setSaveError] = useState<string | null>(null)
     const [saving, setSaving] = useState(false)
     const [manualModels, setManualModels] = useState<string[]>([])
@@ -255,7 +240,6 @@ const ProviderConnectionCard = ({
     const snapshot = JSON.stringify({
         credential,
         name,
-        bedrockWay,
         manualModels,
         checkedModels,
         harnesses,
@@ -273,59 +257,24 @@ const ProviderConnectionCard = ({
     // The hosts key the card by the connection id, so another connection mounts a new card.
     const dirty = !readOnly && snapshot !== openedWith.current
 
-    // Bedrock shows, checks and saves only the fields of the chosen way to sign in.
-    const otherWayFields = useMemo(
-        () =>
-            isBedrock
-                ? BEDROCK_FIELDS.filter((key) => !BEDROCK_WAY_FIELDS[bedrockWay].includes(key))
-                : [],
-        [isBedrock, bedrockWay],
-    )
-    const forChosenWay = useCallback(
-        (values: CredentialValues): CredentialValues =>
-            otherWayFields.length
-                ? {
-                      ...values,
-                      ...Object.fromEntries(otherWayFields.map((key) => [key, ""])),
-                  }
-                : values,
-        [otherWayFields],
-    )
-    const chosenCredential = useMemo(() => forChosenWay(credential), [forChosenWay, credential])
-
     // A saved write-only record returns no values, so its secret fields arrive empty every time.
     // They still count as filled — otherwise editing only the model list would demand the key again.
-    // A Bedrock way other than the one the connection opened with has nothing stored yet.
-    const wayChanged = isBedrock && bedrockWay !== initialBedrockWay(connection)
-    const storedFields = useMemo(
-        () =>
-            storedCredentialFields(connection).filter(
-                (key) =>
-                    !otherWayFields.includes(key) && !(wayChanged && BEDROCK_FIELDS.includes(key)),
-            ),
-        [connection, otherWayFields, wayChanged],
-    )
-    const credentialFilled = hasRequiredCredential(kind, chosenCredential, storedFields)
+    const storedFields = useMemo(() => storedCredentialFields(connection), [connection])
+    const credentialFilled = hasRequiredCredential(kind, credential, storedFields)
     /** A saved connection whose credential fields hold what it opened with. */
     const unchangedFromStored = useCallback(
         (values: CredentialValues) =>
             !!connection &&
-            (!isBedrock || bedrockWay === initialBedrockWay(connection)) &&
             fields.every(
-                (field) =>
-                    otherWayFields.includes(field.key) ||
-                    (values[field.key] ?? "") === (storedCredential[field.key] ?? ""),
+                (field) => (values[field.key] ?? "") === (storedCredential[field.key] ?? ""),
             ),
-        [connection, isBedrock, bedrockWay, fields, storedCredential, otherWayFields],
+        [connection, fields, storedCredential],
     )
     const storedCredentialUnchanged = unchangedFromStored(credential)
 
-    // Bedrock needs its region as well as one way to sign in before a check can say anything.
     const readyToCheck = useCallback(
-        (values: CredentialValues) =>
-            hasRequiredCredential(kind, values, storedFields) &&
-            (!isBedrock || !!(values.region ?? "").trim()),
-        [kind, storedFields, isBedrock],
+        (values: CredentialValues) => hasRequiredCredential(kind, values, storedFields),
+        [kind, storedFields],
     )
 
     // A member checks the organization connection exactly as saved: any field sent would be an
@@ -369,11 +318,10 @@ const ProviderConnectionCard = ({
      */
     const autoCheck = (values: CredentialValues, pasted = false) => {
         if (readOnly || !keyCheck.ready) return
-        const chosen = forChosenWay(values)
-        if (!readyToCheck(chosen)) return
+        if (!readyToCheck(values)) return
         // A saved connection with nothing edited refreshes when it opens and on "Update" only.
-        if (unchangedFromStored(chosen)) return
-        runCheck(chosen, pasted)
+        if (unchangedFromStored(values)) return
+        runCheck(values, pasted)
     }
 
     // The refresh belongs to this mounted card. An unmount (React's StrictMode replay, a view that
@@ -477,13 +425,15 @@ const ProviderConnectionCard = ({
     )
 
     // Null when no harness declares this deployment: the card checks nothing, and the save leaves
-    // the policy out rather than storing "no harness may use this".
+    // the policy out rather than storing "no harness may use this". Bedrock has no default either:
+    // Claude Code is its main harness, and Pi reaches it only through the LLM gateway.
     const defaultHarness = useMemo(
         () =>
+            kind !== "bedrock" &&
             harnessChoices.find((choice) => choice.id === DEFAULT_HARNESS)?.supported
                 ? DEFAULT_HARNESS
                 : null,
-        [harnessChoices],
+        [harnessChoices, kind],
     )
 
     const effectiveHarnesses = useMemo(
@@ -545,13 +495,6 @@ const ProviderConnectionCard = ({
         else settleTimer.current = setTimeout(() => autoCheck(next), SETTLE_MS)
     }
 
-    const changeBedrockWay = (next: BedrockWay) => {
-        setBedrockWay(next)
-        // A delayed check of the other way would answer for the wrong keys.
-        clearTimeout(settleTimer.current ?? undefined)
-        keyCheck.drop()
-    }
-
     // A harness the new protocol cannot reach leaves the saved list rather than staying in it as
     // policy no run can honour. Only the chosen set is pruned; an untouched card has chosen none.
     const changeProtocol = (next: LlmEndpointProtocol) => {
@@ -577,7 +520,7 @@ const ProviderConnectionCard = ({
         const draft = {
             kind,
             name: nameValue.trim(),
-            credential: chosenCredential,
+            credential,
             // Omitted for a record that declares no protocol, which keeps it undeclared:
             // sending the control's displayed default would narrow a gateway nobody
             // described, and an Anthropic-compatible one would lose every Claude Code row.
@@ -642,7 +585,7 @@ const ProviderConnectionCard = ({
             console.warn("[provider key check]", probeFailureText(failedError, title))
     }, [failedError, title])
 
-    const checkAgain = () => runCheck(chosenCredential, true)
+    const checkAgain = () => runCheck(credential, true)
 
     // The line under the credential fields: the check that runs, or what it answered.
     // The status line explains a rejected key; the rejected fields point to it.
@@ -699,7 +642,7 @@ const ProviderConnectionCard = ({
                 checkAgain: false,
             }
         }
-        if (kind === "custom" && !(chosenCredential.apiKey ?? "").trim()) {
+        if (kind === "custom" && !(credential.apiKey ?? "").trim()) {
             return {
                 tone: "neutral",
                 text: t("entityUi.providerKeyForm.answeredWithoutKey"),
@@ -718,12 +661,11 @@ const ProviderConnectionCard = ({
 
     const keyRejected = statusLine?.tone === "error" && credentialStatus === "invalid"
     const protocolText = protocolField ? translateProtocolField(protocolField) : null
-    const shownFields = fields.filter((field) => !otherWayFields.includes(field.key))
-    const firstSecretField = shownFields.find(isSecretField)?.key
+    const firstSecretField = fields.find(isSecretField)?.key
     // The first required field takes the focus: the base URL where the key is optional.
     const focusField =
         kind === "custom"
-            ? (shownFields.find((field) => field.key === "apiBaseUrl")?.key ?? firstSecretField)
+            ? (fields.find((field) => field.key === "apiBaseUrl")?.key ?? firstSecretField)
             : firstSecretField
 
     const renderField = (declaredField: ProviderFieldConfig) => {
@@ -757,12 +699,12 @@ const ProviderConnectionCard = ({
                   ? t("entityUi.providerKeyForm.pasteKey", {provider: displayTitle})
                   : field.placeholder
         // Only the hints that say what to type (a base URL's shape); the secret notes are the
-        // "Encrypted at rest" tag, and the Bedrock either/or note is the "Sign in with" switch.
+        // "Encrypted at rest" tag.
         const note = replaceOnly
             ? isKey
                 ? t("entityUi.providerKeyForm.leaveBlank")
                 : t("entityUi.providerConnection.savedValueKeep")
-            : !isSecretField(field) && field.key !== "bearerToken"
+            : !isSecretField(field)
               ? field.note
               : undefined
         const common = {
@@ -833,8 +775,6 @@ const ProviderConnectionCard = ({
             </div>
         )
     }
-    const wayFields = shownFields.filter((field) => BEDROCK_FIELDS.includes(field.key))
-    const otherFields = shownFields.filter((field) => !BEDROCK_FIELDS.includes(field.key))
 
     const statusNode = statusLine ? (
         statusLine.tone === "progress" ? (
@@ -907,34 +847,7 @@ const ProviderConnectionCard = ({
             )}
 
             <section className="flex shrink-0 flex-col gap-3">
-                {otherFields.map(renderField)}
-
-                {isBedrock ? (
-                    <div className="flex flex-col gap-1.5">
-                        <span className="font-medium text-foreground">
-                            {t("entityUi.providerKeyForm.signInWith")}
-                        </span>
-                        <OwnerRadioGroup<BedrockWay>
-                            aria-label={t("entityUi.providerKeyForm.signInWith")}
-                            value={bedrockWay}
-                            onChange={changeBedrockWay}
-                            options={[
-                                {
-                                    value: "apiKey",
-                                    label: t("entityUi.providerKeyForm.bedrockApiKey"),
-                                    note: t("entityUi.providerKeyForm.bedrockApiKeyHint"),
-                                },
-                                {
-                                    value: "accessKeys",
-                                    label: t("entityUi.providerKeyForm.bedrockAccessKeys"),
-                                    note: t("entityUi.providerKeyForm.bedrockAccessKeysHint"),
-                                },
-                            ]}
-                        />
-                    </div>
-                ) : null}
-
-                {wayFields.map(renderField)}
+                {fields.map(renderField)}
 
                 {protocolText ? (
                     <div className="flex flex-col gap-1">
@@ -983,7 +896,7 @@ const ProviderConnectionCard = ({
                         setCheckedModels([...effectiveChecked.filter((model) => model !== id), id])
                     }}
                     fetchedAt={discovered ? (probe?.fetched_at ?? null) : null}
-                    onRefresh={() => runCheck(chosenCredential, true)}
+                    onRefresh={() => runCheck(credential, true)}
                     refreshing={checking && checkMode === "refresh"}
                     unreachableNote={unreachableNote}
                 />

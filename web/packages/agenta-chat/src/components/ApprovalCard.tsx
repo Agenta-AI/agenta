@@ -22,15 +22,17 @@ import chatChangeCardCatalog from "@agenta/i18n/catalogs/chat.changeCard"
 import chatChangeCardStatesCatalog from "@agenta/i18n/catalogs/chat.changeCardStates"
 import {canonicalClientToolName} from "@agenta/shared/clientTools"
 import {isOnScreen, isOverlayOpen, shortcutAria} from "@agenta/shared/utils"
-import {HeightCollapse} from "@agenta/ui/height-collapse"
+import {AutosizeTextarea, LoadingButton} from "@agenta/ui/composed"
+import {HeightCollapse} from "@agenta/ui/layout"
 import {useIsPhone} from "@agenta/ui/phone"
 import {ShortcutKeys} from "@agenta/ui/shortcuts"
-import {AutosizeTextarea, Button, Checkbox, LoadingButton} from "@agenta/ui/ui"
+import {Button, Checkbox} from "@agenta/ui/ui"
 import {CaretRight, ShieldCheck} from "@phosphor-icons/react"
 
 import {useAgentDisplayName, useAgentDisplayNames} from "../hooks/useAgentDisplayName"
 import {useAlwaysAllowTool} from "../hooks/useAlwaysAllowTool"
 import {useChangeVersions} from "../hooks/useChangeVersions"
+import {useDriveNames} from "../hooks/useDriveNames"
 import {useHardwareKeyboard} from "../hooks/useHardwareKeyboard"
 import {batchAgentRefs, describeApproval, describeBatchItems} from "../model/approvalPreview"
 import type {PendingApproval} from "../model/approvals"
@@ -180,12 +182,15 @@ export const ApprovalCard = ({
     const appName = sourceKey ? integration?.name : undefined
     // A call that names an agent by its slug or id: describe it again with the agent's name.
     const agentName = useAgentDisplayName(base?.agentRef)
+    // A change that names drives by slug: describe it again with their names. A batch looks up
+    // the drives of all its calls below.
+    const driveNames = useDriveNames(batched ? undefined : base?.driveRefs)
     const preview = useMemo(
         () =>
-            current && (appName || agentName)
-                ? describeApproval(current, appName, homeSlug, agentName)
+            current && (appName || agentName || driveNames)
+                ? describeApproval(current, appName, homeSlug, agentName, driveNames)
                 : base,
-        [current?.approvalId, appName, agentName, homeSlug, base],
+        [current?.approvalId, appName, agentName, driveNames, homeSlug, base],
     )
     // A batch answers as a whole, so the rows list the pending ACTIONS rather than one gate's
     // changes — this is what replaced the peek popover.
@@ -200,7 +205,7 @@ export const ApprovalCard = ({
     const batchKey = approvals
         .map((approval) => `${approval.approvalId}:${approval.changePreview !== undefined}`)
         .join("|")
-    const grouped = useMemo(() => {
+    const groupedBase = useMemo(() => {
         if (!batched) return null
         const previews = approvals.map((approval) =>
             describeApproval(approval, undefined, homeSlug),
@@ -208,6 +213,21 @@ export const ApprovalCard = ({
         return previews.every((one) => one.changes?.length) ? previews : null
         // Keyed on the ids and the preview arrivals: they are what change a batch's description.
     }, [batched, batchKey, homeSlug])
+    // The drives the calls name, described again with their names once the lookup answers.
+    const groupedDriveRefs = useMemo(
+        () => [...new Set(groupedBase?.flatMap((one) => one.driveRefs ?? []))],
+        [groupedBase],
+    )
+    const groupedDriveNames = useDriveNames(groupedDriveRefs)
+    const grouped = useMemo(
+        () =>
+            groupedBase && groupedDriveNames
+                ? approvals.map((approval) =>
+                      describeApproval(approval, undefined, homeSlug, undefined, groupedDriveNames),
+                  )
+                : groupedBase,
+        [groupedBase, groupedDriveNames],
+    )
     // Each batch row that names an agent names its own agent, not the first call's.
     const batchRefs = useMemo(
         () => (batched ? batchAgentRefs(approvals, homeSlug) : []),
@@ -438,7 +458,7 @@ export const ApprovalCard = ({
                             {items.map((item, index) => {
                                 const rowOpen = expandedRows.has(index)
                                 const rowClass =
-                                    "box-border flex min-h-row-double min-w-0 flex-col justify-center border-0 border-b border-solid border-border-muted px-3 py-1.5 text-left last:border-b-0"
+                                    "box-border flex min-h-row-double min-w-0 shrink-0 flex-col justify-center border-0 border-b border-solid border-border-muted px-3 py-1.5 text-left last:border-b-0"
                                 const title = (
                                     <span className="text-label text-foreground">{item.title}</span>
                                 )

@@ -5,8 +5,6 @@
     "channelDebugDescription": "Muestra espacios, hilos y eventos sin procesar de canales en los ajustes de Canales.",
     "channelProbe": "Sonda de canales de Agenta",
     "channelProbeDescription": "Muestra la sonda temporal de canales en el navegador.",
-    "classicApp": "Usar la aplicación clásica (se retirará)",
-    "classicAppDescription": "El modo de desarrollador abre la aplicación clásica en lugar de la sección Desarrollador.",
     "debugging": "Depuración",
     "debuggingDescription": "Herramientas para inspeccionar ejecuciones y canales.",
     "developerMode": "Modo de desarrollador",

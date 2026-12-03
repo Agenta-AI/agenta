@@ -5,7 +5,7 @@ import {useT} from "@agenta/i18n"
 import navigationCatalog from "@agenta/i18n/catalogs/navigation"
 import {useDebouncedAtomSearch} from "@agenta/shared/hooks"
 import {LoadError} from "@agenta/ui/components/presentational"
-import {PageToolbar} from "@agenta/ui/ui"
+import {PageToolbar} from "@agenta/ui/composed"
 import {useSetAtom} from "jotai"
 
 import {useBindWorkspaceMembers} from "@/features/members/useBindWorkspaceMembers"
@@ -26,8 +26,6 @@ import {useArchivedEvaluators} from "./useArchivedEvaluators"
 import {useEvaluatorCategory} from "./useEvaluatorCategory"
 import {useRestoreEvaluator} from "./useRestoreEvaluator"
 
-/** The page column, shared with the other list pages, so the pages line up. */
-/** The archived evaluators, with Restore. A row opens the evaluator in the read-only drawer. */
 export const ArchivedEvaluatorsScreen = ({
     workspaceId,
     projectId,

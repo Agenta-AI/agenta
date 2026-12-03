@@ -891,7 +891,6 @@
         "sessionsFailed": "b5cb54028168",
         "openItem": "5e55feb0d9cc",
         "closeTab": "07f8ffa2e068",
-        "moreTabs": "e3d6d4345ad8",
         "kindAgent": "11b39c93777e",
         "kindAutomation": "d909750b1bbb",
         "kindTool": "2e53bdcd0740",
@@ -2034,12 +2033,18 @@
         "working": "49bf5144e2f5"
     },
     "chat.turnFooter": {
+        "badAnswer": "c5795bcb1344",
         "copied": "8d525e5f158b",
         "copy": "e21f935f11d7",
         "editAndRerun": "2e8eba7ecafc",
+        "goodAnswer": "9a118677c238",
         "rerunTurn": "46a2747b93c7",
+        "saveFailed": "d55d46db1d91",
+        "send": "f6f4688ff23d",
+        "skip": "28d03596d24e",
         "tryAgain": "d8b8392e2c54",
-        "viewTrace": "bd38ee3d5263"
+        "viewTrace": "bd38ee3d5263",
+        "whyPrompt": "f6e9bf1e9720"
     },
     "chat.unhandledClientTool": {
         "notHandled": "a4d545c42752"
@@ -2917,14 +2922,13 @@
         "vertexCredentialsPlaceholder": "6925b91526dc",
         "bearerTokenLabel": "52f1fd4be250",
         "bearerTokenPlaceholder": "4a45aff90810",
-        "bearerTokenNote": "4144092645e4",
         "accessKeyIdLabel": "14eb0f962eda",
         "accessKeyIdPlaceholder": "dd7adcbdeabb",
         "accessKeyLabel": "d2aeacd6dbcf",
         "accessKeyPlaceholder": "345c88fd77c6",
         "sessionTokenLabel": "65fdc7ba028b",
         "sessionTokenPlaceholder": "de8d6aaa79d0",
-        "bedrockAuthRequired": "46390d102a30"
+        "bedrockAuthRequired": "2c6442055512"
     },
     "entityUi.deleteModal": {
         "title": "e2d0a54968ea",
@@ -3895,11 +3899,6 @@
         "update": "c1c1009d3f37",
         "updatingList": "f57444063784",
         "unreachable": "5d4693b28159",
-        "signInWith": "11aaa14268df",
-        "bedrockApiKey": "16f0ee47f993",
-        "bedrockApiKeyHint": "dd3e901ff8ac",
-        "bedrockAccessKeys": "81b42f5d8dd2",
-        "bedrockAccessKeysHint": "97450ac20218",
         "secretAccessKey": "3de6b754f572",
         "apiKeyOptional": "c52dc612ce3a",
         "theCustomEndpoint": "ae20e223c36d"
@@ -6727,8 +6726,6 @@
         "channelDebugDescription": "4c9f911f99d2",
         "channelProbe": "e36ab5ba91d5",
         "channelProbeDescription": "2819d26ee578",
-        "classicApp": "6b61670c2bec",
-        "classicAppDescription": "976288dfce28",
         "debugging": "47fc5bfb5680",
         "debuggingDescription": "e264f29eccde",
         "developerMode": "6f7c506d045e",
@@ -6780,7 +6777,7 @@
         "allProjects": "4b87271b6b81",
         "apiKey": "16f0ee47f993",
         "azureFields": "8711dee40834",
-        "bedrockFields": "2fc410aa02a6",
+        "bedrockFields": "6fd31821067f",
         "chatgptHint": "0d413c06222f",
         "claudeHint": "7c60738f68f4",
         "cloudPlatforms": "694cb26ea8cf",

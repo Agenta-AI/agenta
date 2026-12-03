@@ -1,11 +1,12 @@
-import {Button, IconTile, Input} from "@agenta/ui/ui"
+import {IconTile} from "@agenta/ui/composed"
+import {Button, Input} from "@agenta/ui/ui"
 import {
     ArrowClockwiseIcon,
     CopyIcon,
     FunnelIcon,
+    GridFourIcon,
     MagnifyingGlassIcon,
     PlusIcon,
-    SquaresFourIcon,
 } from "@phosphor-icons/react"
 
 import type {RuleExample} from "../types"
@@ -111,7 +112,7 @@ export const touchRules: RuleExample[] = [
                         <FunnelIcon />
                     </Button>
                     <Button variant="ghost" size="icon-sm" aria-label="Grid view">
-                        <SquaresFourIcon />
+                        <GridFourIcon />
                     </Button>
                     <Button size="icon-sm" aria-label="New agent">
                         <PlusIcon />
@@ -136,7 +137,7 @@ export const touchRules: RuleExample[] = [
                         aria-label="Grid view"
                         style={{width: 44, height: 44}}
                     >
-                        <SquaresFourIcon />
+                        <GridFourIcon />
                     </Button>
                     <Button aria-label="New agent" style={{height: 44}}>
                         <PlusIcon /> New

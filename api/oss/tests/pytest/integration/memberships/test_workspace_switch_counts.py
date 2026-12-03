@@ -13,15 +13,11 @@ import json
 import os
 import subprocess
 import sys
-from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 
-import oss.src.core.access.permissions.service as permissions_service
 import oss.src.services.db_manager as db_manager
-from oss.src.core.access.dtos import RequestCredentialKind
-from oss.src.core.access.permissions.types import Permission
 from oss.src.dbs.postgres.memberships.dao import MembershipsDAO
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 from oss.tests.pytest.integration.memberships import (
@@ -90,6 +86,7 @@ async def test_bearer_counts_per_branch_and_state(bearer_world):
 @pytest.mark.parametrize("bearer_world", POLICIES, indirect=True)
 async def test_apikey_counts(bearer_world):
     from oss.src.middlewares import auth
+    from oss.src.core.access.api_keys import hashed_key_of_token
     from oss.src.services import api_key_service
     from oss.src.utils import caching
 
@@ -109,7 +106,8 @@ async def test_apikey_counts(bearer_world):
     for state in ("cold", "warm"):
         if state == "cold":
             async for name in client.scan_iter(
-                match=f"cache:p:*:verify_apikey_token:*{raw_key}*"
+                # The key state is cached under the stored hash of the key.
+                match=f"cache:p:*:verify_api_key:*{hashed_key_of_token(raw_key)}*"
             ):
                 await client.delete(name)
         with (
@@ -361,30 +359,6 @@ async def test_project_route_counts(redis_required, kind, policy):
             _step1_measure(case),
             _STEP2[kind],
         )
-    finally:
-        await delete_seeded_organization(seeded)
-
-
-async def test_check_organization_write_counts(monkeypatch):
-    seeded = await seed_organization(members={"m": "editor"}, workspaces=2)
-
-    async def _allow(**kwargs):
-        return True
-
-    monkeypatch.setattr(
-        permissions_service,
-        "get_request_access",
-        lambda: SimpleNamespace(credential_kind=RequestCredentialKind.API_KEY),
-    )
-    monkeypatch.setattr(permissions_service, "check_action_access", _allow)
-    try:
-        with count_statements(get_transactions_engine()) as statements:
-            await permissions_service.check_organization_write(
-                user_uid="u",
-                organization_id=str(seeded.organization_id),
-                permission=Permission.EDIT_WORKSPACE,
-            )
-        assert len(statements) == 1  # step 1: 1 (the oldest default)
     finally:
         await delete_seeded_organization(seeded)
 

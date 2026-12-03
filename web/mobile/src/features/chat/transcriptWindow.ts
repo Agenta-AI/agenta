@@ -1,5 +1,5 @@
 /** Turns rendered when a session opens, and how many more each widening adds. */
-export const TAIL_TURNS = 12
+const TAIL_TURNS = 12
 
 /** How close to the top a reader scrolling up must be before older turns are added. */
 const NEAR_TOP_PX = 600

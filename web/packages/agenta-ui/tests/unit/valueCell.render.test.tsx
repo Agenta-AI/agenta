@@ -2,7 +2,7 @@
 import {cleanup, render} from "@testing-library/react"
 import {afterEach, describe, expect, it} from "vitest"
 
-import ValueCell from "../../src/CellRenderers/ValueCell"
+import ValueCell from "../../src/data/cell-renderers/ValueCell"
 
 afterEach(cleanup)
 

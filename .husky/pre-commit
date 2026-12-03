@@ -1,15 +1,9 @@
 #!/usr/bin/env sh
 
-# Delegate to pre-commit which runs configured hooks (e.g. gitleaks) from .pre-commit-config.yaml
-if command -v pre-commit >/dev/null 2>&1; then
-  pre-commit run --hook-stage pre-commit
-else
-  echo "pre-commit not found. Install with one of the following:"
-  echo "  pip install pre-commit   # cross-platform"
-  echo "  brew install pre-commit  # macOS/Linux with Homebrew"
-  echo ""
-  echo "gitleaks is also required. Install with:"
-  echo "  brew install gitleaks    # macOS/Linux with Homebrew"
-  echo "  or see https://github.com/gitleaks/gitleaks#installation for other options"
+# For clones with core.hooksPath=.husky, where `pre-commit install` does not apply.
+# Runs the same pre-commit hooks from .pre-commit-config.yaml as `pre-commit install` would.
+if ! command -v pre-commit >/dev/null 2>&1; then
+  echo "pre-commit not found. Run hooks/setup.sh, or install pre-commit and gitleaks." >&2
   exit 1
 fi
+exec pre-commit hook-impl --config=.pre-commit-config.yaml --hook-type=pre-commit --hook-dir "$(dirname "$0")" -- "$@"

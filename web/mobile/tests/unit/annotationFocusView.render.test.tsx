@@ -150,7 +150,8 @@ vi.mock("@agenta/ui/utils", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@agenta/ui/utils")>()),
     copyToClipboard: fixture.copy,
 }))
-vi.mock("@agenta/ui/hooks", () => ({
+vi.mock("@agenta/ui/hooks", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@agenta/ui/hooks")>()),
     useMediaQuery: (query: string) => (query.includes("1360") ? fixture.wide : !fixture.phone),
     COARSE_POINTER_QUERY: "(pointer: coarse)",
     useWindowMatch: (query: string) => query === "(pointer: coarse)" && fixture.touch,

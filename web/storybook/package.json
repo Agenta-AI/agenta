@@ -10,6 +10,7 @@
     },
     "dependencies": {
         "@agenta/chat": "workspace:*",
+        "@agenta/editor": "workspace:*",
         "@agenta/entities": "workspace:*",
         "@agenta/entity-ui": "workspace:*",
         "@agenta/navigation": "workspace:*",
@@ -33,6 +34,7 @@
         "@types/node": "^20.19.20",
         "@types/react": "^19.0.10",
         "@types/react-dom": "^19.0.4",
+        "ai": "6.0.0-beta.150",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
         "jotai": "^2.16.1",
