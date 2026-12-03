@@ -1,6 +1,7 @@
 import {useMemo} from "react"
 
 import {
+    ALWAYS_ALLOW_AGENTA_TOOLS,
     agentaToolsAccessAtom,
     readAgentaTools,
     workflowAgentTemplateOverlayAtomFamily,
@@ -55,11 +56,25 @@ const presets: PermissionPresetOption[] = [
 ]
 
 /** What each preset sets a tool to. Off leaves an empty map, never removes the entry. */
-function presetValue(preset: Preset, readOnly: boolean): "allow" | "ask" | undefined {
+function presetValue(preset: Preset, op: string, readOnly: boolean): "allow" | "ask" | undefined {
+    if (preset === "deny_all" || preset === "custom") return undefined
+    // The server never asks about these: on is "allow".
+    if (ALWAYS_ALLOW_AGENTA_TOOLS.has(op)) return "allow"
     if (preset === "allow_all") return "allow"
     if (preset === "always_ask") return "ask"
-    if (preset === "ask_writes") return readOnly ? "allow" : "ask"
-    return undefined
+    return readOnly ? "allow" : "ask"
+}
+
+/** A tool the server never asks about is only on or off. */
+const toolOptionsFor = (op: string) =>
+    ALWAYS_ALLOW_AGENTA_TOOLS.has(op)
+        ? buildKitToolOptions.filter((option) => option.value !== "ask")
+        : buildKitToolOptions
+
+/** What a row shows; an on/off tool stored as "ask" (YAML, the API) runs as "allow". */
+const shownValue = (tools: AgentaToolsMap, op: string) => {
+    const value = tools[op] ?? "deny"
+    return value === "ask" && ALWAYS_ALLOW_AGENTA_TOOLS.has(op) ? "allow" : value
 }
 
 /** The preset the tools' permissions match, or "custom". */
@@ -67,10 +82,11 @@ export function agentaToolsPreset(
     tools: AgentaToolsMap,
     access: Record<string, "read" | "write">,
 ): Preset {
-    const entries = Object.entries(access)
+    // An on/off tool says nothing about the agent-wide preset.
+    const entries = Object.entries(access).filter(([op]) => !ALWAYS_ALLOW_AGENTA_TOOLS.has(op))
     return (
         (["deny_all", "allow_all", "always_ask", "ask_writes"] as const).find((value) =>
-            entries.every(([op, kind]) => tools[op] === presetValue(value, kind === "read")),
+            entries.every(([op, kind]) => tools[op] === presetValue(value, op, kind === "read")),
         ) ?? "custom"
     )
 }
@@ -105,7 +121,7 @@ export function AgentaToolsSection({tools, onChange, access, readOnly}: AgentaTo
             emptyLabel={t("entityUi.buildKit.noAgentaTools")}
             permissions={{
                 default: "deny",
-                tools: Object.fromEntries(rows.map((row) => [row.key, tools[row.key] ?? "deny"])),
+                tools: Object.fromEntries(rows.map((row) => [row.key, shownValue(tools, row.key)])),
             }}
             onChangePermissions={() => undefined}
             onChangeToolPermission={(op, permission) => {
@@ -123,14 +139,14 @@ export function AgentaToolsSection({tools, onChange, access, readOnly}: AgentaTo
                     if (value === "custom" || value === "follow_agent") return
                     const next: AgentaToolsMap = {}
                     for (const row of rows) {
-                        const permission = presetValue(value as Preset, row.readOnly)
+                        const permission = presetValue(value as Preset, row.key, row.readOnly)
                         if (permission) next[row.key] = permission
                     }
                     onChange(next)
                 },
             }}
             valuesAsText={readOnly}
-            toolOptions={buildKitToolOptions}
+            toolOptions={toolOptionsFor}
             writeLabel={t("entityUi.buildKit.writeGroup")}
             readOnlyLabel={t("entityUi.buildKit.readOnlyGroup")}
         />

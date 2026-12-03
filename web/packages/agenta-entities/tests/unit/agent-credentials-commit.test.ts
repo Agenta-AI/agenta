@@ -1,6 +1,6 @@
+import {projectIdAtom} from "@agenta/shared/state"
 import {atom, createStore} from "jotai"
 import {beforeEach, describe, expect, it, vi} from "vitest"
-import {projectIdAtom} from "@agenta/shared/state"
 
 const api = vi.hoisted(() => ({commit: vi.fn(), retrieve: vi.fn(), adopt: vi.fn()}))
 vi.mock("@agenta/sdk/resources", () => ({
@@ -121,7 +121,11 @@ describe("secret attachment transaction", () => {
         expect(payload.workflow_revision.data.parameters.agent.tools).toEqual([
             {
                 type: "agenta_tools",
-                tools: {get_current_session: "allow", rename_session: "allow"},
+                tools: {
+                    get_current_session: "allow",
+                    rename_session: "allow",
+                    suggest_replies: "allow",
+                },
             },
         ])
     })
@@ -255,7 +259,11 @@ describe("secret attachment transaction", () => {
                         tools: [
                             {
                                 type: "agenta_tools",
-                                tools: {get_current_session: "allow", rename_session: "allow"},
+                                tools: {
+                                    get_current_session: "allow",
+                                    rename_session: "allow",
+                                    suggest_replies: "allow",
+                                },
                             },
                         ],
                     },
