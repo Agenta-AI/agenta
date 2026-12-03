@@ -15,7 +15,9 @@ import {
     parseDriveParam,
     readQueryParam,
     replaceQueryParam,
+    SESSION_QUERY_PARAM,
     shareUrlWithQueryParam,
+    withQueryParam,
 } from "@agenta/shared/utils"
 import {useSetAtom} from "jotai"
 import {useRouter} from "next/router"
@@ -91,19 +93,23 @@ export const useDriveUrlSync = ({
         [copy],
     )
 
-    // A drive that belongs to no session has its own page; a session folder opens this view.
+    // Every drive opens on its own page; a session's drive names its session there.
     const {workspace_id: workspaceId, project_id: projectId} = router.query
     const basePath = router.basePath
     const openInNewTab = useCallback(
         ({mount, mountPath, path, isFolder}: DriveTabItem) => {
-            const url =
-                !mount.session_id && mount.slug && typeof workspaceId === "string"
-                    ? `${window.location.origin}${basePath}${drivePageUrl(
-                          {workspaceId, projectId: String(projectId ?? "")},
-                          mount.slug,
-                          driveParam({path: mountPath, isFolder}),
-                      )}`
-                    : shareUrlWithQueryParam(DRIVE_QUERY_PARAM, driveParam({path, isFolder}))
+            let url = shareUrlWithQueryParam(DRIVE_QUERY_PARAM, driveParam({path, isFolder}))
+            if (mount.slug && typeof workspaceId === "string") {
+                const page = drivePageUrl(
+                    {workspaceId, projectId: String(projectId ?? "")},
+                    mount.slug,
+                    driveParam({path: mountPath, isFolder}),
+                )
+                const pageWithSession = mount.session_id
+                    ? withQueryParam(`http://x${page}`, SESSION_QUERY_PARAM, mount.session_id)
+                    : page
+                url = `${window.location.origin}${basePath}${pageWithSession}`
+            }
             window.open(url, "_blank", "noopener")
         },
         [workspaceId, projectId, basePath],

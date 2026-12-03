@@ -30,7 +30,8 @@ import {Sheet, SheetContent, SheetTitle} from "../../primitives/sheet"
 
 /** `panel-side` is the narrowest the pane goes. */
 const MIN_WIDTH = 320
-const MAX_WIDTH = 560
+/** The content keeps `CONTENT_MIN`, so that room is the real limit on a large screen. */
+const MAX_WIDTH = 2400
 /** The content beside a docked pane keeps at least `content-sm`. */
 const CONTENT_MIN = 560
 const KEY_STEP = 16

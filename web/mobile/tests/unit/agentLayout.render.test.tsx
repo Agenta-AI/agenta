@@ -338,6 +338,8 @@ describe("the session screen on the agent layout", () => {
         expect(panel.className).toContain("relative")
         await act(async () => screen.getByRole("button", {name: "Expand"}).click())
         expect(panel.getAttribute("data-mode")).toBe("full")
+        expect(panel.className).toContain("inset-0")
+        expect(screen.getByTestId("chat-column").closest("[inert]")).toBeTruthy()
         await act(async () => screen.getByRole("button", {name: "Expand"}).click())
         expect(panel.getAttribute("data-mode")).toBe("push")
         expect(panel.style.width).toBe("520px")

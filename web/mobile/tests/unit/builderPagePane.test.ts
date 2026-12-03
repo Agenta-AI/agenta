@@ -164,7 +164,7 @@ describe("builder layout storage", () => {
     it("keeps the width, the hidden state and full screen, and clamps the width", () => {
         writeBuilderPaneLayout({width: 5000, hidden: true, fullScreen: false, following: true})
         expect(readBuilderPaneLayout()).toEqual({
-            width: 1100,
+            width: 2400,
             hidden: true,
             fullScreen: false,
             following: true,
