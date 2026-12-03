@@ -84,6 +84,7 @@ _HANDLER_CALL_REFS = frozenset(
         f"{PLATFORM_OP_NAMESPACE}send_session_message",
         f"{PLATFORM_OP_NAMESPACE}wait_for_sessions",
         f"{PLATFORM_OP_NAMESPACE}cancel_session",
+        f"{PLATFORM_OP_NAMESPACE}suggest_replies",
     }
 )
 
@@ -216,6 +217,9 @@ class PlatformOp(BaseModel):
     # wins, and the runner's operator kill switch still comes first. ``deny`` is not offered: an
     # op nobody may run does not belong in the catalog.
     default_permission: Optional[Literal["allow", "ask"]] = None
+    # The op never asks: an approval card for it would block the run it must not block. An
+    # author's ``deny`` still turns it off.
+    always_allow: bool = False
     # Per-op execution budget for long-running server-side handlers. Emitted as `timeoutMs`.
     timeout_ms: Optional[int] = Field(default=None, gt=0)
     # Builder ops opt in to the ephemeral per-call ``description`` (R12). The model writes one
@@ -1563,6 +1567,30 @@ _TEST_RUN_INPUT_SCHEMA: Dict[str, Any] = {
         },
     },
     "required": ["target", "inputs"],
+}
+
+# The handler enforces the same limits, because strict tool modes drop `maxLength`.
+SUGGEST_REPLIES_MAX_REPLIES = 3
+SUGGEST_REPLIES_MAX_LENGTH = 60
+
+_SUGGEST_REPLIES_DESCRIPTION = f"""Offer the person one-tap replies, shown under your final message, at most {SUGGEST_REPLIES_MAX_REPLIES}. Call it whenever your final message will end with options to pick from, a question, or a clear next step the person may take; skip it only when the answer needs no reply. Offer only the real options: one or two is fine, never filler. Order matters: finish all other tools, call this once, and only then write your final message, once. That message is all the person reads: it holds the whole answer, the options themselves, and the question; the replies are only shortcuts to it. Do not write the answer before the call. This does not wait for an answer: when you cannot continue without one, use request_input instead, never both in one turn."""
+
+_SUGGEST_REPLIES_INPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "replies": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": SUGGEST_REPLIES_MAX_REPLIES,
+            "items": {"type": "string", "maxLength": SUGGEST_REPLIES_MAX_LENGTH},
+            "description": (
+                "Replies in the person's voice, best first. A tap sends one as their "
+                'message, so each must make sense alone: "Open the daily agent", not "Yes".'
+            ),
+        },
+    },
+    "required": ["replies"],
 }
 
 _RENAME_SESSION_DESCRIPTION = """Name and describe the session you are running in, so a person scanning a long list of sessions can tell what this one is. Name the session once, as soon as you understand what it is about, which is usually after the first exchange. After that, do not rename it. Rename it again only when the person asks you to.
@@ -3135,6 +3163,14 @@ PLATFORM_OPS: Dict[str, PlatformOp] = {
             input_schema=_RENAME_SESSION_INPUT_SCHEMA,
             context_bindings={"session_id": "$ctx.session.id"},
             read_only=False,
+        ),
+        PlatformOp(
+            op="suggest_replies",
+            description=_SUGGEST_REPLIES_DESCRIPTION,
+            handler=f"{PLATFORM_OP_NAMESPACE}suggest_replies",
+            input_schema=_SUGGEST_REPLIES_INPUT_SCHEMA,
+            read_only=True,
+            always_allow=True,
         ),
         PlatformOp(
             op="rename_agent",

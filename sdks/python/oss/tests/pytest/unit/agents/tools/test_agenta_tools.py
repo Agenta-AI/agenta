@@ -76,10 +76,11 @@ def _permissions(resolved) -> dict:
 # --------------------------------------------------------------------------- #
 # The entry
 # --------------------------------------------------------------------------- #
-def test_the_default_entry_turns_on_the_two_session_tools():
+def test_the_default_entry_turns_on_the_session_tools():
     assert DEFAULT_AGENTA_TOOLS == {
         "get_current_session": "allow",
         "rename_session": "allow",
+        "suggest_replies": "allow",
     }
     assert set(DEFAULT_AGENTA_TOOLS) < set(AGENTA_TOOLS)
     assert "search_skills" not in AGENTA_TOOLS

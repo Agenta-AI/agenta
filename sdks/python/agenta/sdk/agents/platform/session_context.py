@@ -31,12 +31,12 @@ from __future__ import annotations
 import asyncio
 import math
 import os
-from typing import Any, Optional, Tuple
+from typing import Any, NamedTuple, Optional, get_args
 from urllib.parse import quote
 
 import httpx
 
-from agenta.sdk.agents.dtos import SessionContext
+from agenta.sdk.agents.dtos import SessionContext, SessionOrigin
 from agenta.sdk.utils.logging import get_module_logger
 
 from .connection import PlatformConnection
@@ -254,15 +254,19 @@ async def _resolve(
             ),
         )
 
-    session_name, first_turn, runner_address, runner_replica_id = session_facts
-    if agent_name is None and session_name is None and first_turn is None:
+    if (
+        agent_name is None
+        and session_facts.session_name is None
+        and session_facts.first_turn is None
+    ):
         return None
     return SessionContext(
         agent_name=agent_name,
-        session_name=session_name,
-        first_turn=first_turn,
-        runner_address=runner_address,
-        runner_replica_id=runner_replica_id,
+        session_name=session_facts.session_name,
+        first_turn=session_facts.first_turn,
+        runner_address=session_facts.runner_address,
+        runner_replica_id=session_facts.runner_replica_id,
+        origin=session_facts.origin,
     )
 
 
@@ -311,13 +315,21 @@ async def _read_agent_name(
     return _display_name(workflow.get("name"))
 
 
+class _SessionFacts(NamedTuple):
+    session_name: Optional[str] = None
+    first_turn: Optional[bool] = None
+    runner_address: Optional[str] = None
+    runner_replica_id: Optional[str] = None
+    origin: Optional[SessionOrigin] = None
+
+
 async def _read_session_facts(
     client: httpx.AsyncClient,
     *,
     api_base: str,
     headers: dict,
     session_id: Optional[str],
-) -> Tuple[Optional[str], Optional[bool], Optional[str], Optional[str]]:
+) -> _SessionFacts:
     """The session's name, whether it has run a turn yet, and the pod that ran the last one
     (its address and its replica id).
 
@@ -347,13 +359,8 @@ async def _read_session_facts(
     turn goes to the Service URL.
     """
     if session_id is None:
-        return None, True, None, None
-    unknown: Tuple[Optional[str], Optional[bool], Optional[str], Optional[str]] = (
-        None,
-        None,
-        None,
-        None,
-    )
+        return _SessionFacts(first_turn=True)
+    unknown = _SessionFacts()
     try:
         stream_response, turns_response = await asyncio.gather(
             client.get(
@@ -395,12 +402,23 @@ async def _read_session_facts(
     if session_name is _MALFORMED or first_turn is _MALFORMED:
         log.warning("agent: session facts arrived in an unexpected shape")
         return unknown
-    return (
-        session_name,
-        first_turn,
-        _routing_field(stream_body, "runner_address"),
-        _routing_field(stream_body, "runner_replica_id"),
+    return _SessionFacts(
+        session_name=session_name,
+        first_turn=first_turn,
+        runner_address=_routing_field(stream_body, "runner_address"),
+        runner_replica_id=_routing_field(stream_body, "runner_replica_id"),
+        origin=_session_origin(stream_body),
     )
+
+
+def _session_origin(body: dict) -> Optional[SessionOrigin]:
+    """The stored origin; ``manual`` when the session has no row yet (this run creates it, and
+    the API reads an unrecorded origin as manual); ``None`` when unreadable."""
+    stream = body.get("stream")
+    if stream is None:
+        return "manual"
+    origin = stream.get("origin") if isinstance(stream, dict) else None
+    return origin if origin in get_args(SessionOrigin) else None
 
 
 def _runner_token_header() -> dict:

@@ -283,6 +283,17 @@ def test_channel_guidance_appears_only_when_the_run_can_list_channels():
     assert "search_channel_messages" not in section
 
 
+def test_suggest_replies_guidance_appears_only_when_the_run_has_the_tool():
+    # A person-free run (trigger, channel, child) has the tool dropped, so it gets no rule.
+    assert "## Suggested replies" not in compose_platform_instructions([], [], ["bash"])
+
+    text = compose_platform_instructions([], [], ["suggest_replies", "request_input"])
+    section = text[text.index("## Suggested replies") :]
+    assert "call `suggest_replies`" in section
+    # The non-blocking tool never stands in for the blocking one.
+    assert "use `request_input` instead, never both" in section
+
+
 def test_a_legacy_configuration_and_a_home_drive_keep_todays_text():
     today = compose_platform_instructions([], [], [])
     assert today.startswith(AGENTA_PLATFORM_BASE)
