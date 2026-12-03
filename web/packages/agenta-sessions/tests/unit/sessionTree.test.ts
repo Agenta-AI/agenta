@@ -116,7 +116,9 @@ describe("arrangeSessionTree", () => {
         expect(guides(rowOf(rows, "a"))).toEqual(["elbow"])
         // Focus on a row that is not under the collapsed one changes nothing.
         expect(
-            ids(arrangeSessionTree<Item>(items, {...opts, collapsed: new Set(["p"]), focusId: "q"})),
+            ids(
+                arrangeSessionTree<Item>(items, {...opts, collapsed: new Set(["p"]), focusId: "q"}),
+            ),
         ).toEqual(["p"])
     })
 
