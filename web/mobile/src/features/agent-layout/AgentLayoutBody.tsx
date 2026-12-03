@@ -318,10 +318,8 @@ export const AgentLayoutBody = ({
         }),
         [content, toggle, close, state.configTab, setState, wide, setWide, phone, available],
     )
-    // Only the builder fills the page; leaving it or the session gives the page back.
-    useEffect(() => {
-        if (content !== "builder") setFull(false)
-    }, [content, setFull])
+    // Files and the builder can fill the page; a swap of content or session gives the page back.
+    useEffect(() => setFull(false), [content, setFull])
     const closeBuilder = useCallback(() => void close(), [close])
     const toggleFull = useCallback(() => setFull((was) => !was), [setFull])
 
@@ -373,10 +371,10 @@ export const AgentLayoutBody = ({
                                 // An X like the other pane contents on desktop; the phone
                                 // header's back on a phone.
                                 closeControl={phone ? "none" : "panel"}
-                                // Expand is the panel's widen, as in a wide Configuration view.
-                                expanded={!phone && wide}
-                                // A phone has no wider pane.
-                                onToggleExpand={phone ? undefined : () => setWide(!wide)}
+                                // Expand fills the page with Files, as the builder's expand does.
+                                expanded={!phone && full}
+                                // A phone pane covers the page already.
+                                onToggleExpand={phone ? undefined : toggleFull}
                                 readOnly={phone}
                                 touch={phone}
                             />
