@@ -103,12 +103,17 @@ The system SHALL never show an approval request for this tool, whatever the agen
 
 ### Requirement: Keep the call out of final answers
 
-The system SHALL treat a call to this tool as housekeeping wherever it picks a turn's final answer: the app's activity fold, a channel reply, a child-session result, and a one-shot run result. Text written after the call SHALL be added to the answer, not replace it.
+The system SHALL treat a call to this tool as housekeeping wherever it picks a turn's final answer: the app's activity fold, a channel reply, a child-session result, and a one-shot run result. The call SHALL never be the answer, and text written after it SHALL be in the answer.
 
-#### Scenario: Line after the call does not replace the answer
+#### Scenario: Answer written after the call
 
-- **WHEN** the agent writes its answer, calls the tool, and then writes "Let me know"
-- **THEN** every final-answer reader returns the answer followed by "Let me know", and the app keeps the answer visible below the fold
+- **WHEN** the agent calls the tool and then writes its answer
+- **THEN** every final-answer reader returns that answer
+
+#### Scenario: Call ends the turn
+
+- **WHEN** the agent writes its answer and then calls the tool, with no text after the call
+- **THEN** every final-answer reader returns the answer written before the call, and the app keeps it visible below the fold
 
 ### Requirement: On by default for new agents
 
