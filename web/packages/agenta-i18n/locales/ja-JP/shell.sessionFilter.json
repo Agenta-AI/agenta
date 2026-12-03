@@ -20,5 +20,6 @@
     "type": "種類",
     "searchDescription": "このプロジェクトのセッションを検索します。",
     "searchHint": "入力して、このプロジェクトのセッションを検索します。",
-    "noSessionsMatch": "一致するセッションはありません。別の言葉で試してください。"
+    "noSessionsMatch": "一致するセッションはありません。別の言葉で試してください。",
+    "showChildSessions": "他のセッションが作成したセッションを表示"
 }

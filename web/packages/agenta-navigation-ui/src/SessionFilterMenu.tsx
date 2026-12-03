@@ -20,11 +20,12 @@ import {
     type SidebarSessionTypeFilter,
 } from "@agenta/navigation"
 import {SimpleTooltip} from "@agenta/ui/composed"
-import {FilterMenu, type FilterMenuSection} from "@agenta/ui/filter-menu"
+import {FilterMenu, type FilterMenuItem} from "@agenta/ui/filter-menu"
 import {
     ClockIcon,
     FunnelIcon,
     PulseIcon,
+    ArrowBendDownRightIcon,
     RobotIcon,
     RowsIcon,
     ShapesIcon,
@@ -80,7 +81,13 @@ const ACTIVITY_OPTIONS: {value: string; labelKey: FilterTextKey}[] = [
  * meaning lives here.
  */
 /** The rows the menu can show, in its order. */
-export type SessionFilterFacet = "groupBy" | "type" | "agentIds" | "status" | "activity"
+export type SessionFilterFacet =
+    | "groupBy"
+    | "type"
+    | "agentIds"
+    | "status"
+    | "activity"
+    | "childSessions"
 
 const ALL_FACETS: readonly SessionFilterFacet[] = [
     "groupBy",
@@ -88,6 +95,7 @@ const ALL_FACETS: readonly SessionFilterFacet[] = [
     "agentIds",
     "status",
     "activity",
+    "childSessions",
 ]
 
 export const SessionFilterMenu = ({
@@ -150,7 +158,7 @@ export const SessionFilterMenu = ({
         [filters.agentIds, setFilters],
     )
 
-    const sections = useMemo<FilterMenuSection[]>(
+    const sections = useMemo<FilterMenuItem[]>(
         () =>
             (
                 [
@@ -214,7 +222,17 @@ export const SessionFilterMenu = ({
                         onChange: (value) =>
                             setFilters({activity: value as SidebarSessionActivityFilter}),
                     },
-                ] satisfies FilterMenuSection[]
+                    {
+                        kind: "toggle",
+                        key: "childSessions",
+                        label: t("shell.sessionFilter.showChildSessions"),
+                        icon: <ArrowBendDownRightIcon size={ICON} />,
+                        checked: filters.childSessions,
+                        // On by default, so only off dots the trigger.
+                        defaultChecked: sidebarSessionFilterDefaults(scopeId).childSessions,
+                        onChange: (checked: boolean) => setFilters({childSessions: checked}),
+                    },
+                ] satisfies FilterMenuItem[]
             ).filter((section) => facets.includes(section.key as SessionFilterFacet)),
         [
             facets,
@@ -223,9 +241,11 @@ export const SessionFilterMenu = ({
             agentOptionsPending,
             filters.activity,
             filters.agentIds,
+            filters.childSessions,
             filters.groupBy,
             filters.status,
             filters.type,
+            scopeId,
             setFilters,
             t,
             toggleAgent,

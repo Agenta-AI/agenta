@@ -19,7 +19,7 @@ import {SessionInspectorSheet} from "../chat/SessionInspectorSheet"
 import {useStartBlankSession} from "../chat/useStartBlankSession"
 import {useSessionRowMenu} from "../sessions/useSessionRowMenu"
 
-import {sessionMenuListArgs} from "./useAgentSessionOrder"
+import {sessionMenuListArgs, useSessionMenuChildSessions} from "./useAgentSessionOrder"
 
 const MENU_ROW =
     "border-0 bg-transparent text-left font-[inherit] text-foreground hover:bg-accent focus-visible:bg-accent"
@@ -68,6 +68,7 @@ export const SessionMenu = ({
         if (vm.id !== sessionId) void router.push(`${base}/sessions/${vm.id}`)
     }
     const running = useAtomValue(sessionStatusAtomFamily(sessionId)) === "running"
+    const childSessions = useSessionMenuChildSessions()
     // Shown only while a run is live; an idle session has no mark.
     const runningMark = running ? (
         <span
@@ -81,8 +82,9 @@ export const SessionMenu = ({
     // One list for both widths: menu rows in the popover and the phone sheet; the row menu pins.
     const list = (
         <SessionCardList
-            {...sessionMenuListArgs(agentId)}
+            {...sessionMenuListArgs(agentId, childSessions)}
             density="compact"
+            tree={childSessions}
             activeRowId={sessionId}
             emptyText=""
             onOpenRow={openRow}

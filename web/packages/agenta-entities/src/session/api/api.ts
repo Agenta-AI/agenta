@@ -629,7 +629,7 @@ export interface QuerySessionsParams {
     sessionIds?: string[]
     excludeSessionIds?: string[]
     origin?: SessionOrigin
-    excludeOrigin?: SessionOrigin
+    excludeOrigins?: SessionOrigin[]
     /** Only the sessions these calling sessions created (a builder chat's test sessions). */
     callingSessionIds?: string[]
     appId?: string
@@ -741,7 +741,7 @@ export async function querySessionsFlatPage({
     sessionIds,
     excludeSessionIds,
     origin,
-    excludeOrigin,
+    excludeOrigins,
     callingSessionIds,
     appId,
     abortSignal,
@@ -768,10 +768,10 @@ export async function querySessionsFlatPage({
                 : undefined,
         sessionIds,
         exclude:
-            excludeSessionIds !== undefined || excludeOrigin !== undefined
+            excludeSessionIds !== undefined || excludeOrigins?.length
                 ? {
                       sessionIds: excludeSessionIds,
-                      origins: excludeOrigin ? [excludeOrigin] : undefined,
+                      origins: excludeOrigins?.length ? excludeOrigins : undefined,
                   }
                 : undefined,
         turnReferences: references,

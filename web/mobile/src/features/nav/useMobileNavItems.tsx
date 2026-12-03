@@ -24,7 +24,12 @@ import {
     sidebarSessionsNeedNextPageAtomFamily,
     SIDEBAR_UNBOUNDED,
     sidebarSessionsListAtomFamily,
+    sidebarSessionFiltersAtomFamily,
+    sidebarSessionRunningIdsAtomFamily,
+    setSidebarSessionAgentHeadingLimit,
     setSidebarSessionFilterDefaults,
+    toggleSidebarSessionTreeAtomFamily,
+    useSidebarSessionTreeState,
     withEntityGroups,
     type SessionSidebarRef,
     type SidebarConfig,
@@ -35,7 +40,9 @@ import {
 import {buildReleaseNavItems, SessionFilterMenu, UPDATE_SIZE_COLOR} from "@agenta/navigation-ui"
 import {sessionRoutePath} from "@agenta/sessions/link"
 import {
+    SESSION_TREE_GEOMETRY,
     SessionRowActions,
+    SessionTreeRowFrame,
     useSessionActions,
     useSessionRowChrome,
     type SessionActionTarget,
@@ -96,6 +103,9 @@ export const MOBILE_NAV_SCOPE_ID = "mobile-main"
 // By agent, not the shared flat default: the rail's "+" lives on agent headings, and a heading
 // that is a date or a status names no agent to start a session with. Reset comes back here.
 setSidebarSessionFilterDefaults(MOBILE_NAV_SCOPE_ID, {groupBy: "agent"})
+// With the tree on, the limit counts sessions before the tree is built (`groupMaxItems` then
+// never cuts): the open session keeps its place and its parents come with it.
+setSidebarSessionAgentHeadingLimit(MOBILE_NAV_SCOPE_ID, AGENT_SECTION_SESSION_LIMIT)
 
 /**
  * Mobile's registration over the SHARED machinery: same gated sessions source, same
@@ -233,6 +243,12 @@ export interface MobileNavItems {
     defaultHidden: ReadonlySet<string>
 }
 
+/** The session on screen: a session page's id, or a Builder chat's. */
+const openSessionId = (query: Record<string, string | string[] | undefined>): string | null => {
+    if (typeof query.session_id === "string") return query.session_id
+    return Array.isArray(query.chat) ? (query.chat[0] ?? null) : null
+}
+
 export const useMobileNavItems = (projectURL: string): MobileNavItems => {
     const t = useT(navigationCatalog)
     const tBuilder = useT(builderPageCatalog)
@@ -257,13 +273,30 @@ export const useMobileNavItems = (projectURL: string): MobileNavItems => {
     const developerViews = useEnabledDeveloperViews()
     const developerMode = useAtomValue(betaDeveloperModeActiveAtom)
     const wrapSession = useRailSessionRowWrapper(projectURL)
+    const treeOn = useAtomValue(sidebarSessionFiltersAtomFamily(MOBILE_NAV_SCOPE_ID)).childSessions
+    const router = useRouter()
+    useSidebarSessionTreeState(MOBILE_NAV_SCOPE_ID, {
+        runningIds: useAtomValue(sidebarSessionRunningIdsAtomFamily(MOBILE_NAV_SCOPE_ID)),
+        enabled: treeOn,
+        focusId: openSessionId(router.query),
+    })
+    const toggleTree = useSetAtom(toggleSidebarSessionTreeAtomFamily(MOBILE_NAV_SCOPE_ID))
     const wrapSessionRow = useCallback(
         (ref: SidebarEntityRef, node: ReactNode) => {
             const session = ref as SessionSidebarRef
             const status = sessionStatusMark(sessionMarkOf(session))
-            return wrapSession(session, node, status)
+            const inner = wrapSession(session, node, status)
+            if (!session.tree) return inner
+            return createElement(SessionTreeRowFrame, {
+                row: session.tree,
+                geometry: SESSION_TREE_GEOMETRY.rail,
+                onToggle: toggleTree,
+                // Clear of the status mark and the kebab that float over the row's right edge.
+                toggleClassName: "pointer-fine:mr-6",
+                children: inner,
+            })
         },
-        [wrapSession],
+        [toggleTree, wrapSession],
     )
 
     const developerSlots = useMemo(
