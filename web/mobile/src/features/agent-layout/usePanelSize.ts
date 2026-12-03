@@ -42,7 +42,8 @@ export const usePanelSize = ({
     return {
         pushWidth,
         mode,
-        width: wide ? PANEL_WIDE : (liveWidth ?? storedWidth),
+        // The widen never makes a panel narrower than the one the person dragged to.
+        width: wide ? Math.max(PANEL_WIDE, storedWidth) : (liveWidth ?? storedWidth),
         resize,
         wide,
         setWide,

@@ -13,9 +13,10 @@ interface AgentPanelState {
     configTab: ConfigTab
 }
 
-/** The right pane is the `panel-side` slot, 320 px; a drag may widen it. */
+/** The right pane is the `panel-side` slot, 320 px; a drag may widen it. The real limit is the
+ * room the page leaves (the session column keeps its minimum), so a large screen can use it. */
 export const PANEL_MIN = 320
-export const PANEL_MAX = 640
+export const PANEL_MAX = 2400
 const PANEL_DEFAULT = 320
 export const PANEL_WIDE = 760
 /** Below this window width the panel lies over the conversation instead of pushing it. */

@@ -34,7 +34,8 @@ import {useSubmitAnnotations} from "./useSubmitAnnotations"
 
 const PANEL_WIDTH = 380
 const PANEL_MIN = 320
-const PANEL_MAX = 560
+/** The list keeps `fillMin` beside the panel, so that room is the real limit. */
+const PANEL_MAX = 2400
 /** Below this width the item list starts folded. */
 const LIST_OPEN_QUERY = "(min-width: 1360px)"
 const COLUMNS_QUERY = "(min-width: 768px)"
