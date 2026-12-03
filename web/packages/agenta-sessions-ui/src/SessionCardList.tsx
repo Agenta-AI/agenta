@@ -63,6 +63,9 @@ export interface SessionCardListProps extends UseSessionCardListArgs {
     tree?: boolean
 }
 
+/** The session menu's tree, for the rows it keeps collapsed. */
+export const SESSION_MENU_TREE_LIST = "session-menu"
+
 interface TreeItem {
     vm: SessionRowVm
     group: string
@@ -347,7 +350,7 @@ export const SessionCardList = ({
         parentId: treeItemParent,
         running: treeItemRunning,
         title: treeItemTitle,
-        list: "session-menu",
+        list: SESSION_MENU_TREE_LIST,
         groupOf: treeItemGroup,
         enabled: treeOn && compact,
         focusId: activeRowId,
