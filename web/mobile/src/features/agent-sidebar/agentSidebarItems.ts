@@ -45,8 +45,40 @@ interface SidebarEntry {
 const newest = (a: string | null, b: string | null) =>
     !a ? b : !b ? a : Date.parse(b) > Date.parse(a) ? b : a
 
+/**
+ * The newest activity under each session, also of children a collapsed row hides: hiding them
+ * must not move the tree to another day.
+ */
+const newestBelow = (sessions: readonly AgentSidebarSession[]) => {
+    const kids = new Map<string, AgentSidebarSession[]>()
+    for (const session of sessions) {
+        if (!session.parentId) continue
+        const list = kids.get(session.parentId)
+        if (list) list.push(session)
+        else kids.set(session.parentId, [session])
+    }
+    return (id: string): string | null => {
+        let at: string | null = null
+        const seen = new Set([id])
+        const stack = [...(kids.get(id) ?? [])]
+        while (stack.length > 0) {
+            const kid = stack.pop()!
+            // Bad data can make a cycle.
+            if (seen.has(kid.sessionId)) continue
+            seen.add(kid.sessionId)
+            at = newest(at, kid.activityAt)
+            stack.push(...(kids.get(kid.sessionId) ?? []))
+        }
+        return at
+    }
+}
+
 /** Tree rows with the newest activity of their tree, for the day groups. */
-const treeEntries = (rows: readonly SessionTreeRow<AgentSidebarSession>[]): SidebarEntry[] => {
+const treeEntries = (
+    rows: readonly SessionTreeRow<AgentSidebarSession>[],
+    sessions: readonly AgentSidebarSession[],
+): SidebarEntry[] => {
+    const below = newestBelow(sessions)
     const entries: SidebarEntry[] = []
     let block: SidebarEntry[] = []
     const close = () => {
@@ -57,7 +89,10 @@ const treeEntries = (rows: readonly SessionTreeRow<AgentSidebarSession>[]): Side
     }
     for (const row of rows) {
         if (row.depth === 0 || row.detached) close()
-        block.push({session: row.item, row, anchor: row.item.activityAt})
+        const anchor = row.collapsed
+            ? newest(row.item.activityAt, below(row.id))
+            : row.item.activityAt
+        block.push({session: row.item, row, anchor})
     }
     close()
     return entries
@@ -171,7 +206,7 @@ export const agentSidebarItems = ({
     })
 
     const entries: SidebarEntry[] = tree
-        ? treeEntries(tree.rows)
+        ? treeEntries(tree.rows, sessions)
         : sessions.map((session) => ({session, row: null, anchor: session.activityAt}))
     const rows = dayGroupedRows(entries, {
         activityAt: (entry) => entry.anchor,
