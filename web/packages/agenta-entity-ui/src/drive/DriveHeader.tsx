@@ -18,8 +18,8 @@ import {
 } from "@agenta/ui/ui"
 import {PaneHeader} from "@agenta/ui/view-stack"
 import {
-    ArrowsIn,
-    ArrowsOut,
+    ArrowsInSimple,
+    ArrowsOutSimple,
     CaretDoubleRight,
     CaretLeft,
     CaretRight,
@@ -131,7 +131,7 @@ export const DriveHeader = ({
                 onClick={onToggleExpand}
                 className={ROW_ICON_BTN}
             >
-                {expanded ? <ArrowsIn size={14} /> : <ArrowsOut size={14} />}
+                {expanded ? <ArrowsInSimple size={14} /> : <ArrowsOutSimple size={14} />}
             </Button>
         </Tooltip>
     ) : null

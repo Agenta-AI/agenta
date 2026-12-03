@@ -5,7 +5,7 @@ import {mountFileContentQueryFamily, sessionMountsQueryFamily} from "@agenta/ent
 import {useT} from "@agenta/i18n"
 import drivePreviewCatalog from "@agenta/i18n/catalogs/entityUi.drivePreview"
 import {useInView} from "@agenta/shared/hooks"
-import {ArrowsOut, DownloadSimple, Image as ImageIcon} from "@phosphor-icons/react"
+import {ArrowsOutSimple, DownloadSimple, Image as ImageIcon} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {
@@ -157,7 +157,7 @@ function ChatInlineImageImpl({candidate}: {candidate: string}) {
                     onClick={expand}
                     className={CORNER_BUTTON}
                 >
-                    <ArrowsOut size={14} />
+                    <ArrowsOutSimple size={14} />
                 </button>
                 <button
                     type="button"

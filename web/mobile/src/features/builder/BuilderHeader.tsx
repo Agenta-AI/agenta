@@ -15,9 +15,9 @@ import {
 } from "@agenta/ui/ui"
 import {
     ArrowSquareOut,
-    ArrowsIn,
+    ArrowsInSimple,
     ArrowsLeftRight,
-    ArrowsOut,
+    ArrowsOutSimple,
     CaretDown,
     CaretLeft,
     Plus,
@@ -108,7 +108,7 @@ export const BuilderHeader = ({
                 onClick={expand.onToggle}
                 data-testid="builder-expand-full"
             >
-                {expand.full ? <ArrowsIn aria-hidden /> : <ArrowsOut aria-hidden />}
+                {expand.full ? <ArrowsInSimple aria-hidden /> : <ArrowsOutSimple aria-hidden />}
             </Button>
         </SimpleTooltip>
     ) : openInBuilderHref ? (
@@ -121,7 +121,7 @@ export const BuilderHeader = ({
                 aria-label={t("builder.panel.openInBuilder")}
             >
                 <Link href={openInBuilderHref} data-testid="builder-open-in-builder">
-                    <ArrowsOut aria-hidden />
+                    <ArrowsOutSimple aria-hidden />
                 </Link>
             </Button>
         </SimpleTooltip>

@@ -1175,10 +1175,10 @@
             "note": "Not arrow-up-right"
         },
         {
-            "term": "Expand to full view",
-            "icon": "arrows-out",
-            "component": "ArrowsOutIcon",
-            "note": "arrows-in to leave it. Not corners-out"
+            "term": "Expand, Minimize",
+            "icon": "arrows-out-simple",
+            "component": "ArrowsOutSimpleIcon",
+            "note": "arrows-in-simple to minimize. Not arrows-out or corners-out"
         },
         {
             "term": "More actions",

@@ -21,9 +21,9 @@ import {
 } from "@agenta/ui/ui"
 import {copyToClipboard} from "@agenta/ui/utils"
 import {
-    ArrowsIn,
+    ArrowsInSimple,
     ArrowsInLineVertical,
-    ArrowsOut,
+    ArrowsOutSimple,
     CaretDoubleRight,
     CaretDown,
     CaretUp,
@@ -292,9 +292,9 @@ function TestcaseDrawer<TData = unknown>({
                                         onClick={() => setIsDrawerExpanded((value) => !value)}
                                     >
                                         {isDrawerExpanded ? (
-                                            <ArrowsIn size={14} />
+                                            <ArrowsInSimple size={14} />
                                         ) : (
-                                            <ArrowsOut size={14} />
+                                            <ArrowsOutSimple size={14} />
                                         )}
                                     </Button>
                                 </TooltipTrigger>
