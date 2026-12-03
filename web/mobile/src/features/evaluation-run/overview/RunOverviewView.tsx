@@ -1,13 +1,15 @@
 import {useMemo} from "react"
 
-import type {RunHeader, RunQueryConfig, RunReferences} from "@agenta/entities/evaluationRun"
+import type {RunHeader, RunReferences} from "@agenta/entities/evaluationRun"
 
-import {MetricCardsSection} from "./MetricCardsSection"
-import {RunRadarCard} from "./RunRadarCard"
-import {buildRunSummaryRows} from "./runSummaryRows"
-import {RunSummaryTable} from "./RunSummaryTable"
-import type {OverviewMetric, OverviewNames} from "./useRunOverview"
-import type {RunReferenceLinks} from "./useRunReferenceLinks"
+import type {RunReview} from "../focus/useRunReviews"
+
+import {EvaluatorResultsSection} from "./EvaluatorResultsSection"
+import {RunAgreementTile} from "./RunAgreementTile"
+import {RunFailuresAlert} from "./RunFailuresAlert"
+import {RunMetaTiles} from "./RunMetaTiles"
+import {runOverviewModel} from "./runOverviewModel"
+import type {OverviewMetric, OverviewNames, ScenarioMetricsState} from "./useRunOverview"
 
 export interface RunOverviewViewProps {
     runId: string
@@ -17,13 +19,15 @@ export interface RunOverviewViewProps {
     metricsPending: boolean
     metricsError: Error | null
     names: OverviewNames
-    links?: RunReferenceLinks
-    /** A live run's query; undefined while it loads. */
-    query?: RunQueryConfig | null
+    scenarioMetrics: ScenarioMetricsState
     onRetryMetrics?: () => void
+    /** The saved reviews of the run's automatic evaluators ("Evaluator agreement"). */
+    reviews?: readonly RunReview[]
 }
 
-/** The Overview tab's layout: the run summary with its radar, then one card per evaluator metric. */
+const NO_REVIEWS: readonly RunReview[] = []
+
+/** The Overview tab: the meta tiles, then one table row per evaluator (and charts over time online). */
 export const RunOverviewView = ({
     runId,
     header,
@@ -32,47 +36,33 @@ export const RunOverviewView = ({
     metricsPending,
     metricsError,
     names,
-    links,
-    query,
+    scenarioMetrics,
     onRetryMetrics,
+    reviews = NO_REVIEWS,
 }: RunOverviewViewProps) => {
-    const rows = useMemo(
-        () =>
-            buildRunSummaryRows({header, references, metrics, metricsPending, names, links, query}),
-        [header, references, metrics, metricsPending, names, links, query],
-    )
+    const online = header.kind === "online"
 
-    const radarRuns = useMemo(
-        () => [{id: runId, name: header.name, metrics}],
-        [runId, header.name, metrics],
+    const {rows, failures, tiles} = useMemo(
+        () =>
+            runOverviewModel({header, references, metrics, metricsPending, names, scenarioMetrics}),
+        [header, references, metrics, metricsPending, names, scenarioMetrics],
     )
 
     return (
         <div className="flex flex-col gap-6">
-            <section
-                aria-labelledby="run-overview-title"
-                className="box-border flex flex-col gap-4 rounded-lg border border-solid border-border bg-card p-4"
-            >
-                <header>
-                    <h2
-                        id="run-overview-title"
-                        className="m-0 text-base font-semibold text-foreground"
-                    >
-                        Evaluator Scores Overview
-                    </h2>
-                    <p className="m-0 text-sm text-muted-foreground">
-                        Average evaluator score across evaluations
-                    </p>
-                </header>
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                    <RunSummaryTable rows={rows} />
-                    <RunRadarCard runs={radarRuns} pending={metricsPending} />
-                </div>
-            </section>
-            <MetricCardsSection
+            {failures && failures.evaluatorFailed > 0 ? (
+                <RunFailuresAlert failures={failures} />
+            ) : null}
+            <RunMetaTiles tiles={tiles} online={online}>
+                <RunAgreementTile reviews={reviews} />
+            </RunMetaTiles>
+            <EvaluatorResultsSection
                 runId={runId}
                 runName={header.name}
-                online={header.kind === "online"}
+                online={online}
+                human={header.kind === "human"}
+                rows={rows}
+                noResultByStep={failures?.byStep}
                 metrics={metrics}
                 hasEvaluators={(references?.evaluators.length ?? 0) > 0}
                 pending={metricsPending}

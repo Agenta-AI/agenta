@@ -344,24 +344,27 @@ const bodyOf = (error: unknown): unknown => {
  * transport failure and false of everything the API rejects on its own — a 404 means the stored
  * connection is gone, not that the provider is down. So a 4xx speaks with the server's own words
  * where it gave any, and only a 5xx or a dead connection falls back to the reach-the-provider line.
+ * The UI passes both lines in the active language.
  */
-// TODO(copy: owner)
-export const probeFailureMessage = (error: unknown, title: string): string => {
+export const probeFailureMessage = (
+    error: unknown,
+    text: {gone: string; unreachable: string},
+): string => {
     const status = httpStatusOf(error)
-    if (status === 404) return "This connection no longer exists. Reload and try again."
+    if (status === 404) return text.gone
     if (status && status >= 400 && status < 500) {
         const message = extractApiErrorMessage(bodyOf(error) ?? error)
         if (message && message !== String(error)) return message
     }
-    return `Agenta could not reach ${title} to test this credential.`
+    return text.unreachable
 }
 
 /**
  * Whether this kind has enough credential to be worth testing or saving.
  *
  * Two rules, because providers state their requirement two ways: every field marked required must
- * be filled, and a provider with alternative auth sets (Bedrock: a bearer token OR an access-key
- * pair) must satisfy one of them. A kind that declares neither still needs something typed —
+ * be filled, and a provider with alternative auth sets (Bedrock: a Bedrock API key and a region)
+ * must satisfy one of them. A kind that declares neither still needs something typed —
  * otherwise Done would happily store an empty connection.
  *
  * `stored` names the fields the vault already holds (see `storedCredentialFields`); they count as
@@ -393,9 +396,9 @@ export const hasRequiredCredential = (
  * ("API key — if the endpoint requires one") and in `REQUIRED_FIELDS_BY_KIND`. A self-hosted
  * gateway that authorizes by network position is a complete connection with nothing to store.
  *
- * Every other kind requires a secret, as a required field (`apiKey`, `vertexCredentials`) or as
- * one of its alternative auth sets (Bedrock), so this stays false for all of them and a
- * keyless row of those kinds remains unusable.
+ * Every other kind requires a secret, as a required field (`apiKey`, `vertexCredentials`) or in
+ * its auth set (Bedrock), so this stays false for all of them and a keyless row of those kinds
+ * remains unusable.
  */
 export const connectionRunsWithoutCredential = (connection: ProviderConnection): boolean => {
     const {kind} = connection
@@ -419,16 +422,19 @@ export const maskSecret = (value: string): string =>
 
 /**
  * The Credential column: the masked key when the connection has one, otherwise the field that
- * identifies it (endpoint host, AWS region, Vertex project).
+ * identifies it (endpoint host, AWS region, Vertex project). `keyConfigured` is the text for a
+ * stored key the API does not show, in the active language.
  */
-export const credentialSummary = (connection: ProviderConnection): string => {
+export const credentialSummary = (
+    connection: ProviderConnection,
+    keyConfigured: string,
+): string => {
     const {source} = connection
     // A write-only record masks its own key server-side; only a readable one is masked here.
     if (connection.keyPreview) return connection.keyPreview
     const key = source.key || source.apiKey || source.bearerToken || source.accessKeyId
     if (key) return maskSecret(key)
-    // TODO(copy: owner)
-    if (connection.hasStoredCredential) return "Key configured"
+    if (connection.hasStoredCredential) return keyConfigured
 
     if (source.apiBaseUrl) {
         try {
@@ -787,8 +793,12 @@ export type CredentialStatus = "valid" | "invalid" | "unknown"
 
 export interface DoneState {
     enabled: boolean
-    /** One line under the footer explaining the state; empty when there is nothing to say. */
-    note: string
+    /**
+     * Which line goes under the footer to explain the state; null when there is nothing to say.
+     * `savedUntested`: the provider offers no free check, so the key saves untested.
+     * `testFirst`: a new credential must be tested before it is saved.
+     */
+    note: "savedUntested" | "testFirst" | null
 }
 
 /**
@@ -816,20 +826,12 @@ export const doneState = ({
     storedCredentialUnchanged?: boolean
     transportFailed?: boolean
 }): DoneState => {
-    if (!credentialFilled) return {enabled: false, note: ""}
-    if (status === "invalid") return {enabled: false, note: ""}
-    if (status === "valid") return {enabled: true, note: ""}
-    if (status === "unknown") {
-        return {
-            enabled: true,
-            note: "This provider offers no free credential check, so the key is saved untested.",
-        }
-    }
-    if (storedCredentialUnchanged) return {enabled: true, note: ""}
-    return {
-        enabled: false,
-        note: transportFailed ? "" : "Test this credential before saving it.",
-    }
+    if (!credentialFilled) return {enabled: false, note: null}
+    if (status === "invalid") return {enabled: false, note: null}
+    if (status === "valid") return {enabled: true, note: null}
+    if (status === "unknown") return {enabled: true, note: "savedUntested"}
+    if (storedCredentialUnchanged) return {enabled: true, note: null}
+    return {enabled: false, note: transportFailed ? null : "testFirst"}
 }
 
 // ---------------------------------------------------------------------------

@@ -15,7 +15,15 @@ import {
     ContextMenuSeparator,
     ContextMenuTrigger,
 } from "@agenta/ui/ui"
-import {DownloadSimple, FilePlus, FolderPlus, LinkSimple, UploadSimple} from "@phosphor-icons/react"
+import {
+    Copy,
+    DownloadSimple,
+    FilePlus,
+    ArrowSquareOut,
+    FolderPlus,
+    LinkSimple,
+    UploadSimple,
+} from "@phosphor-icons/react"
 
 // The entries are built by a plain function that menus call while rendering.
 const tNow = createT(driveExplorerCatalog, driveBrowserCatalog)
@@ -35,8 +43,12 @@ export interface DriveFolderMenuProps {
     onCopyPath?: () => void
     /** Absent where the URL does not mirror the drive. */
     onCopyLink?: () => void
+    /** Absent where no drive page holds the folder. */
+    onOpenInNewTab?: () => void
     onDownloadAll?: () => void
     downloadingAll?: boolean
+    /** The explorer is read only (a phone): the write entries are left out, not disabled. */
+    readOnly?: boolean
 }
 
 export type DriveFolderMenuEntry =
@@ -47,18 +59,10 @@ export type DriveFolderMenuEntry =
           label: string
           disabled: boolean
           onSelect?: () => void
-          /** A muted hint at the row's end (the zip badge). */
-          shortcut?: string
       }
 
-/** The folder's menu, in order, with separators — the single source both menus render from. */
-export const driveFolderMenuEntries = ({
-    actions,
-    onCopyPath,
-    onCopyLink,
-    onDownloadAll,
-    downloadingAll,
-}: DriveFolderMenuProps): DriveFolderMenuEntry[] => [
+/** New folder, New file and Upload, then a separator; disabled on a read-only mount. */
+const driveFolderWriteEntries = (actions?: DriveFolderActions): DriveFolderMenuEntry[] => [
     {
         key: "new-folder",
         icon: <FolderPlus />,
@@ -83,13 +87,31 @@ export const driveFolderMenuEntries = ({
         onSelect: actions?.onUpload,
     },
     "separator",
-    {
-        key: "copy-path",
-        icon: <LinkSimple />,
-        label: tNow("entityUi.driveExplorer.copyPath"),
-        disabled: !onCopyPath,
-        onSelect: onCopyPath,
-    },
+]
+
+/** The folder's menu, in order, with separators — the single source both menus render from. */
+export const driveFolderMenuEntries = ({
+    actions,
+    onCopyPath,
+    onCopyLink,
+    onOpenInNewTab,
+    onDownloadAll,
+    downloadingAll,
+    readOnly,
+}: DriveFolderMenuProps): DriveFolderMenuEntry[] => [
+    ...(readOnly ? [] : driveFolderWriteEntries(actions)),
+    // The root has no path to copy: the entry is left out.
+    ...(onCopyPath
+        ? [
+              {
+                  key: "copy-path",
+                  icon: <Copy />,
+                  label: tNow("entityUi.driveExplorer.copyPath"),
+                  disabled: false,
+                  onSelect: onCopyPath,
+              },
+          ]
+        : []),
     ...(onCopyLink
         ? [
               {
@@ -101,6 +123,17 @@ export const driveFolderMenuEntries = ({
               },
           ]
         : []),
+    ...(onOpenInNewTab
+        ? [
+              {
+                  key: "open-in-new-tab",
+                  icon: <ArrowSquareOut />,
+                  label: tNow("entityUi.driveExplorer.openInNewTab"),
+                  disabled: false,
+                  onSelect: onOpenInNewTab,
+              },
+          ]
+        : []),
     {
         key: "download-all",
         icon: <DownloadSimple />,
@@ -109,7 +142,6 @@ export const driveFolderMenuEntries = ({
             : tNow("entityUi.driveBrowser.downloadAll"),
         disabled: !onDownloadAll || Boolean(downloadingAll),
         onSelect: onDownloadAll,
-        shortcut: ".zip",
     },
 ]
 
@@ -158,7 +190,7 @@ export const DriveFolderContextMenu = ({
                 <div {...wrapper}>{children}</div>
             </ContextMenuTrigger>
             <ContextMenuContent
-                className="min-w-[180px]"
+                className="min-w-45"
                 // New folder / New file open a name field; the menu must not pull focus back.
                 onCloseAutoFocus={(e) => e.preventDefault()}
             >
@@ -173,11 +205,6 @@ export const DriveFolderContextMenu = ({
                         >
                             {entry.icon}
                             {entry.label}
-                            {entry.shortcut ? (
-                                <span className="ml-auto pl-3 text-xs tracking-widest text-muted-foreground">
-                                    {entry.shortcut}
-                                </span>
-                            ) : null}
                         </ContextMenuItem>
                     ),
                 )}

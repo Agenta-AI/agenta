@@ -6,8 +6,8 @@
     "main": "./src/index.ts",
     "types": "./src/index.ts",
     "scripts": {
-        "build": "tsc --noEmit",
-        "types:check": "tsc --noEmit",
+        "build": "tsgo --noEmit",
+        "types:check": "tsgo --noEmit",
         "lint": "eslint --config ./eslint.config.mjs src/",
         "check": "pnpm run types:check && pnpm run lint",
         "test": "vitest run",
@@ -16,7 +16,9 @@
         "test:unit:coverage": "vitest run --coverage"
     },
     "exports": {
-        ".": "./src/index.ts"
+        ".": "./src/index.ts",
+        "./channel-icons": "./src/channels/icons.tsx",
+        "./code-block": "./src/channels/CodeBlock.tsx"
     },
     "dependencies": {
         "@agenta/entities": "workspace:../agenta-entities",

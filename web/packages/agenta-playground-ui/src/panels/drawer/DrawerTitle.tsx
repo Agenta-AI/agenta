@@ -33,15 +33,17 @@ export const DrawerTitle = ({
             : workflowMolecule.selectors.variantLabel(revisionId),
     )
     const version = ephemeral ? null : (revision?.version ?? null)
-    // An unsaved one made from a template is new, as /w titles it: "New App" or "New Evaluator".
+    // An unsaved one made from a template is new: a new prompt, agent or evaluator.
     const kindLabel = ephemeral
         ? kind === "evaluator"
             ? t("playground.panels.newEvaluator")
-            : t("playground.panels.newApp")
+            : revision?.flags?.is_agent
+              ? t("playground.panels.newAgent")
+              : t("playground.panels.newPrompt")
         : t(KIND_LABELS[kind])
 
     return (
-        <SheetTitle className="flex min-w-0 items-baseline gap-2 text-sm">
+        <SheetTitle className="flex min-w-0 items-baseline gap-2 text-body">
             <span className="shrink-0 text-muted-foreground">{kindLabel}</span>
             {name ? <span className="min-w-0 truncate font-medium">{name}</span> : null}
             {version !== null ? (

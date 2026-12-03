@@ -16,31 +16,26 @@ import {useT} from "@agenta/i18n"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
 import {FilterMenu, type FilterMenuSection} from "@agenta/ui/filter-menu"
 import {
-    ClockClockwise,
+    Asterisk,
+    CalendarBlank,
     Lightning,
     Minus,
+    Pulse,
     Robot,
     Rows,
-    SquaresFour,
-    Waveform,
+    Shapes,
 } from "@phosphor-icons/react"
 
 const ICON = 14
 
 /** The two status filters get the dot the Status column paints, so filter and column read alike. */
 const StatusDot = ({className}: {className: string}) => (
-    <span aria-hidden className={`size-1.5 rounded-full ${className}`} />
+    <span aria-hidden className={`size-1.5 rounded-round ${className}`} />
 )
 
 /**
- * The automations list's single view control: type, status and agent, then how the rows are cut.
- *
  * No sort row: the list is newest-first everywhere in this app, and a reader who wants a name
  * has the search field. Grouping is the only cut worth choosing.
- *
- * Everything the shared `FilterMenu` knows about this screen arrives here as props — the package
- * never learns what an automation is, and this file never re-implements a row, a flyout or a
- * check mark.
  */
 export const AutomationFilterMenu = ({
     view,
@@ -59,18 +54,19 @@ export const AutomationFilterMenu = ({
             {
                 key: "type",
                 label: t("automations.screens.filterType"),
-                icon: <Lightning size={ICON} />,
+                icon: <Shapes size={ICON} />,
                 value: view.type,
+                defaultValue: DEFAULT_AUTOMATION_LIST_VIEW.type,
                 options: [
                     {
                         value: "all",
                         label: t("automations.screens.filterAll"),
-                        icon: <SquaresFour size={ICON} />,
+                        icon: <Asterisk size={ICON} />,
                     },
                     {
                         value: "schedule",
                         label: automationTypeLabel("schedule"),
-                        icon: <ClockClockwise size={ICON} />,
+                        icon: <CalendarBlank size={ICON} />,
                     },
                     {
                         value: "event",
@@ -83,13 +79,14 @@ export const AutomationFilterMenu = ({
             {
                 key: "status",
                 label: t("automations.screens.filterStatus"),
-                icon: <Waveform size={ICON} />,
+                icon: <Pulse size={ICON} />,
                 value: view.status,
+                defaultValue: DEFAULT_AUTOMATION_LIST_VIEW.status,
                 options: [
                     {
                         value: "all",
                         label: t("automations.screens.filterAll"),
-                        icon: <SquaresFour size={ICON} />,
+                        icon: <Asterisk size={ICON} />,
                     },
                     {
                         value: "working",
@@ -109,6 +106,7 @@ export const AutomationFilterMenu = ({
                 label: t("automations.screens.filterAgent"),
                 icon: <Robot size={ICON} />,
                 value: view.agent,
+                defaultValue: DEFAULT_AUTOMATION_LIST_VIEW.agent,
                 options: [
                     {
                         value: "all",
@@ -118,7 +116,6 @@ export const AutomationFilterMenu = ({
                     ...agents.map((agent) => ({
                         value: agent.id,
                         label: agent.name,
-                        // The agent's own glyph, as in the table's Agent column.
                         icon: (
                             <AgentGlyph
                                 workflowId={agent.id}
@@ -147,12 +144,12 @@ export const AutomationFilterMenu = ({
                     {
                         value: "type",
                         label: t("automations.screens.filterType"),
-                        icon: <Lightning size={ICON} />,
+                        icon: <Shapes size={ICON} />,
                     },
                     {
                         value: "status",
                         label: t("automations.screens.filterStatus"),
-                        icon: <Waveform size={ICON} />,
+                        icon: <Pulse size={ICON} />,
                     },
                     {
                         value: "agent",
@@ -170,13 +167,7 @@ export const AutomationFilterMenu = ({
         <FilterMenu
             sections={sections}
             align="start"
-            // Icon alone: the table beside it is already the subject, and the word "Filter"
-            // added a second label to a toolbar that has one.
-            label={null}
             size="default"
-            // The square icon size is 28; the search field and New automation are both 32.
-            triggerClassName="size-8"
-            active={!isDefaultAutomationListView(view)}
             // The mode survives a reset: it is how the reader chose to read the list, not what
             // they narrowed it to.
             onReset={() => onChange({...DEFAULT_AUTOMATION_LIST_VIEW, mode: view.mode})}

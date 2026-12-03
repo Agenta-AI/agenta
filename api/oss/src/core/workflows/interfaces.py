@@ -7,7 +7,7 @@ the implementation) holds.
 """
 
 from abc import ABC, abstractmethod
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 from uuid import UUID
 
 from oss.src.core.git.dtos import (
@@ -57,6 +57,19 @@ class StaticWorkflowProvider(ABC):
         slug: Optional[str] = None,
     ) -> bool:
         """Whether a static workflow reference may be used inside an embed."""
+
+    @abstractmethod
+    def editable_paths(
+        self,
+        *,
+        id: Optional[UUID] = None,
+        slug: Optional[str] = None,
+    ) -> List[str]:
+        """The dotted ``data`` paths a project may commit for this static workflow.
+
+        Empty for an unknown reference and for an entry without an ``editable`` list, which
+        stays read-only.
+        """
 
     @abstractmethod
     def retrieve_revision(
@@ -125,6 +138,23 @@ class WorkflowsDAOInterface(GitDAOInterface):
         inserted."""
 
     @abstractmethod
+    async def ensure_static_workflow_rows(
+        self,
+        *,
+        project_id: UUID,
+        user_id: UUID,
+        #
+        artifact_id: UUID,
+        variant_id: UUID,
+        slug: str,
+        name: Optional[str] = None,
+    ) -> None:
+        """Create the artifact and variant rows of a static workflow in the project, with
+        its fixed ids and its reserved slug, unless they exist. Two calls at once both
+        succeed (`ON CONFLICT DO NOTHING`). No access row: a static workflow is
+        project-visible and has no owner."""
+
+    @abstractmethod
     async def fetch_agent_artifact_id(
         self,
         *,
@@ -158,6 +188,18 @@ class WorkflowsDAOInterface(GitDAOInterface):
         `drives: null` does not count), in one indexed read."""
 
     @abstractmethod
+    async def fetch_drives_used_by(
+        self,
+        *,
+        project_id: UUID,
+        slugs: List[str],
+        read_scope: AgentReadScope,
+    ) -> Dict[str, List[UUID]]:
+        """The ids of the agents in `read_scope` that use each drive (by slug): a latest
+        revision lists it, or it is their own drive and they state no `drives`. A slug no
+        visible agent uses is absent."""
+
+    @abstractmethod
     async def fetch_agents_using_drives(
         self,
         *,
@@ -169,6 +211,17 @@ class WorkflowsDAOInterface(GitDAOInterface):
         """The names of the other agents in `read_scope` that use one of the drives
         (by slug): a latest revision lists it, or it is their own drive and they state
         no `drives`."""
+
+    @abstractmethod
+    async def has_other_agents_using_drives(
+        self,
+        *,
+        project_id: UUID,
+        artifact_id: UUID,
+        slugs: List[str],
+    ) -> bool:
+        """True when any other agent of the project uses one of the drives, also a
+        private agent of another owner. The use rule of `fetch_agents_using_drives`."""
 
     @abstractmethod
     async def query_artifacts(  # type: ignore[override]

@@ -5,9 +5,9 @@
  */
 import {useT} from "@agenta/i18n"
 import catalogAppCardCatalog from "@agenta/i18n/catalogs/entityUi.catalogAppCard"
-import {EntityCard} from "@agenta/ui"
+import {EntityCard} from "@agenta/ui/components"
 import {Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
-import {Lightning, Plugs} from "@phosphor-icons/react"
+import {Plugs, Wrench} from "@phosphor-icons/react"
 import Image from "next/image"
 
 // Composio returns lowercase category slugs ("crm", "ai agents"); these must stay all-caps.
@@ -48,7 +48,7 @@ function formatCategoryLabel(raw: string): string {
 
 /** An app's logo (catalog `integration.logo`), with a neutral plug fallback. */
 export function AppLogo({logo, size = 20}: {logo?: string | null; size?: number}) {
-    if (!logo) return <Plugs size={size} className="shrink-0 text-[var(--ag-colorTextSecondary)]" />
+    if (!logo) return <Plugs size={size} className="shrink-0 text-muted-foreground" />
     return (
         <Image
             src={logo}
@@ -98,7 +98,7 @@ export function AppCard({
                     <TooltipProvider>
                         <Tooltip>
                             <TooltipTrigger asChild>
-                                <span className="size-1.5 shrink-0 rounded-full bg-[var(--ag-colorSuccess)]" />
+                                <span className="size-1.5 shrink-0 rounded-round bg-success" />
                             </TooltipTrigger>
                             <TooltipContent>
                                 {t("entityUi.catalogAppCard.connected")}
@@ -109,7 +109,7 @@ export function AppCard({
                     <TooltipProvider>
                         <Tooltip>
                             <TooltipTrigger asChild>
-                                <span className="size-1.5 shrink-0 rounded-full bg-[var(--ag-colorWarning)]" />
+                                <span className="size-1.5 shrink-0 rounded-round bg-warning" />
                             </TooltipTrigger>
                             <TooltipContent>
                                 {t("entityUi.catalogAppCard.connectionPending")}
@@ -122,8 +122,8 @@ export function AppCard({
             tags={shownCategories}
             meta={
                 typeof actionsCount === "number" && actionsCount > 0 ? (
-                    <span className="flex items-center gap-1 text-[12px] text-[var(--ag-colorTextTertiary)]">
-                        <Lightning size={11} weight="fill" />
+                    <span className="flex items-center gap-1 text-meta text-muted-foreground">
+                        <Wrench size={11} weight="fill" />
                         {actionsCount}
                     </span>
                 ) : undefined

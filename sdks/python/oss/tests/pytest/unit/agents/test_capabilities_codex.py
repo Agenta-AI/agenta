@@ -37,36 +37,24 @@ def test_codex_milestone_one_model_sets() -> None:
     assert not any(model_id.startswith("gpt-5.1-codex") for model_id in catalog_models)
 
 
-# The models the pinned Codex CLI 0.156.1 (codex-acp 1.13.1) lists: its bundled model list for an
-# API key, and the ChatGPT backend's list for a subscription login (the backend hides GPT-6 from
-# Codex clients older than 0.155.0). Both lists matched on 2026-09-27. Update on a Codex bump.
-CODEX_ACCEPTED_MODELS = {
-    "gpt-6-astra",
-    "gpt-6-sol",
-    "gpt-6-luna",
-    "gpt-5.6-sol",
-    "gpt-5.6-terra",
-    "gpt-5.6-luna",
-    "gpt-5.5",
-}
-
-
-def test_codex_publishes_only_models_the_pinned_codex_accepts() -> None:
+def test_codex_publishes_the_catalog_models() -> None:
     caps = HARNESS_CONNECTION_CAPABILITIES["codex"]
     catalog_ids = [entry["id"] for entry in model_catalog_entries("codex")]
 
-    assert catalog_ids == CODEX_MODELS
-    assert set(caps.models["openai"]) <= CODEX_ACCEPTED_MODELS
-    assert set(caps.default_models["openai"]) <= CODEX_ACCEPTED_MODELS
-    assert {"gpt-6-sol", "gpt-6-luna"} <= set(caps.models["openai"])
+    assert CODEX_MODELS == catalog_ids
+    assert caps.models["openai"] == catalog_ids
+    assert set(caps.default_models["openai"]) <= set(catalog_ids)
+    assert {"gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra"} <= set(
+        caps.models["openai"]
+    )
 
 
 def test_codex_model_catalog_carries_pricing() -> None:
     catalog_entries = model_catalog_entries("codex")
     luna = next(entry for entry in catalog_entries if entry["id"] == "gpt-5.6-luna")
 
-    assert luna["pricing"]["input_per_mtok"] == 1.0
-    assert luna["pricing"]["output_per_mtok"] == 6.0
+    assert luna["pricing"]["input_per_mtok"] == 0.2
+    assert luna["pricing"]["output_per_mtok"] == 1.2
     assert luna["context_window"] == 1050000
     assert all(entry["pricing"] is not None for entry in catalog_entries)
 

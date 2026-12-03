@@ -10,6 +10,10 @@ agenta:
   webUrl: "http://localhost"
   servicesUrl: "http://localhost/services"
   apiUrl: "http://localhost/api"
+  # The runner calls the LLM gateway at the in-cluster API address for a run
+  # on the local sandbox. Unset, the runner gets http://<fullname>-api:8000.
+  # A Daytona sandbox calls apiUrl instead, so a localhost apiUrl works only
+  # with the local sandbox: set a public https address to use Daytona.
   # apiInternalUrl:
 
   # --- Secrets (REPLACE in production!) ---
@@ -21,27 +25,25 @@ agenta:
 
 # ================================================================== #
 # Global (Bitnami subchart conventions, image pull secrets)
-# EE images live on a private registry (ghcr.io/agenta-ai). Create
-# a Secret named `ghcr-pull-secret` in this namespace before install:
+# Every default image is public, so no pull secret is needed. To pull a private
+# image, create a Secret named `ghcr-pull-secret` in this namespace and uncomment
+# the block below:
 #   kubectl create secret docker-registry ghcr-pull-secret \
 #     --docker-server=ghcr.io \
 #     --docker-username=<gh-user> --docker-password=<gh-token> \
 #     -n <namespace>
 # ================================================================== #
-global:
-  imagePullSecrets:
-    - name: ghcr-pull-secret
+# global:
+#   imagePullSecrets:
+#     - name: ghcr-pull-secret
 
 # ================================================================== #
 # === Images ===
-# Image repository is supplied by the chart's edition-aware helper.
+# Image repository is supplied by the chart. The images are the same for both
+# values of agenta.license.
 # Override tag/pullPolicy here if you need to pin a specific build.
 # ================================================================== #
 # api:
-#   image:
-#     tag: latest
-#     pullPolicy: IfNotPresent
-# web:
 #   image:
 #     tag: latest
 #     pullPolicy: IfNotPresent
@@ -67,6 +69,7 @@ global:
 #     defaultPlan:
 #     defaultPlanOverlay:
 #     emailDisabled: false
+#     personalAccountsEnabled: true
 #     plans:
 #     roles:
 #     rolesOverlay:
@@ -137,8 +140,6 @@ global:
 # ================================================================== #
 # alembic:
 #   autoMigrations: true
-#   cfgPathCore: /app/ee/databases/postgres/migrations/core/alembic.ini
-#   cfgPathTracing: /app/ee/databases/postgres/migrations/tracing/alembic.ini
 #   # --- k8s-only job knobs ---
 #   activeDeadlineSeconds: 600
 #   backoffLimit: 3
@@ -198,15 +199,12 @@ global:
 # Uncomment only what you want to change.
 #
 #   mcpGateway.enabled            -> AGENTA_MCP_GATEWAY_ENABLED (api, workers,
-#                                    cron, alembic, services; also web and
-#                                    web-mobile, which hide the MCP settings
-#                                    tab when it is off)
+#                                    cron, alembic, services; also web-mobile,
+#                                    which hides the MCP settings tab when it
+#                                    is off)
 #   mcpGateway.hostAllowlist      -> AGENTA_MCP_GATEWAY_HOST_ALLOWLIST
 #   llmGateway.enabled            -> AGENTA_LLM_GATEWAY_ENABLED
 #   gatewayEgress.insecureAllowed -> AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED
-#   gatewayEgress.insecureHttpAllowed
-#                                 -> AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED
-#                                    (services and runner only)
 #   gatewayCredentials.ttlSeconds -> AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS
 #                                    (unset -> the application default, 43200)
 #
@@ -219,11 +217,16 @@ global:
 #     - 10.0.0.5
 # llmGateway:
 #   enabled: false
-# gatewayEgress:
-#   insecureAllowed: true
-#   insecureHttpAllowed: true
 # gatewayCredentials:
 #   ttlSeconds: 43200
+
+# A single-team install: let a custom provider such as Ollama, or an MCP server,
+# on a private address or over plain http work. The chart default leaves this
+# unset (false). Set it to false, or remove it, when people you do not trust can
+# create custom providers or MCP connections: true lets them make the API call
+# addresses inside your network.
+gatewayEgress:
+  insecureAllowed: true
 
 # ================================================================== #
 # === identity — OIDC providers ===
@@ -329,6 +332,21 @@ posthog:
 #   uri: redis://redis:6379/0
 #   uriDurable: redis://redis-durable:6381/0
 #   uriVolatile: redis://redis-volatile:6379/0
+
+# ================================================================== #
+# === smtp ===
+# ================================================================== #
+# Email delivery for invitations and sign-in codes. SMTP is used when
+# host and fromEmail are set; otherwise SendGrid is used if configured.
+# smtp:
+#   host:
+#   port: 587
+#   username:
+#   password:
+#   fromEmail:
+#   useTls: true
+#   useSsl: false
+#   timeout: 10
 
 # ================================================================== #
 # === sendgrid ===
@@ -444,7 +462,7 @@ posthog:
 #       memory: 512Mi
 
 # ================================================================== #
-# === api / web / services / workers / cron — deployment knobs ===
+# === api / webMobile / services / workers / cron — deployment knobs ===
 # ================================================================== #
 # Every workload below also takes `extraEnv` (explicit Kubernetes env entries, so
 # valueFrom works) and `envFrom` (raw secretRef/configMapRef entries). Matching names
@@ -466,16 +484,6 @@ posthog:
 #       memory: 512Mi
 #     limits:
 #       memory: 1Gi
-# web:
-#   enabled: true
-#   replicas: 1
-#   port: 3000
-#   resources:
-#     requests:
-#       cpu: 100m
-#       memory: 256Mi
-#     limits:
-#       memory: 512Mi
 # webMobile:
 #   enabled: true
 #   replicas: 1
@@ -513,7 +521,8 @@ posthog:
 
 # ================================================================== #
 # === ingress ===
-# Path routing: / → web, /m → web-mobile, /api → api, /services → services.
+# Path routing: / and /m → web-mobile, /api → api, /services → services.
+# web-mobile redirects / to /m and sends old desktop URLs to their /m pages.
 #
 # Do NOT strip /api.  The API is mounted at /api (SCRIPT_NAME plus the FastAPI
 # root_path), so it needs the prefix and its redirects keep it.  This matches
@@ -538,8 +547,8 @@ posthog:
 #     services:
 #       path: /services
 #       pathType: Prefix
-#     web:
-#       path: /
+#     web:              # the root route; it goes to web-mobile. The name is kept
+#       path: /         # from the retired desktop app so existing values still work.
 #       pathType: Prefix
 
 # ================================================================== #

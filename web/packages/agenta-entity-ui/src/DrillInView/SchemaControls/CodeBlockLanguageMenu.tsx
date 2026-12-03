@@ -12,9 +12,9 @@
  */
 import {useCallback, useEffect, useMemo, useState} from "react"
 
+import {useLexicalComposerContext} from "@agenta/editor/editor"
 import {useT} from "@agenta/i18n"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
-import {useLexicalComposerContext} from "@agenta/ui"
 import {Combobox} from "@agenta/ui/ui"
 import {$isCodeNode, getCodeLanguageOptions, getLanguageFriendlyName} from "@lexical/code"
 import {$getNodeByKey, $getRoot} from "lexical"
@@ -107,7 +107,7 @@ export function CodeBlockLanguageMenu({editable = true}: {editable?: boolean}) {
             {menus.map((m) => (
                 <div
                     key={m.key}
-                    className="fixed z-[1100] rounded-md bg-[var(--ant-color-bg-elevated)]"
+                    className="fixed z-[1100] rounded-md bg-popover"
                     style={{
                         top: m.top + 7,
                         right: m.right + 8,
@@ -124,7 +124,7 @@ export function CodeBlockLanguageMenu({editable = true}: {editable?: boolean}) {
                         options={options}
                         onChange={(lang) => lang && setLanguage(m.key, lang)}
                         variant="ghost"
-                        className="h-6 min-w-[96px] text-xs"
+                        className="h-6 min-w-[96px] text-meta"
                         contentClassName="w-auto min-w-[160px]"
                     />
                 </div>

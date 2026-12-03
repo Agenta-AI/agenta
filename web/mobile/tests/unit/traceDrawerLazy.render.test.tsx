@@ -8,7 +8,12 @@ import {act} from "react"
 
 import {buildTurnViewModels, createExecutedToolIdentityCache} from "@agenta/chat/model"
 import {workspaceMembersAtom} from "@agenta/entities/organization"
-import {activeUserIdAtom, playgroundInspectorEnabledAtom, projectIdAtom} from "@agenta/shared/state"
+import {
+    activeUserIdAtom,
+    navSimplifiedOverrideAtom,
+    playgroundInspectorEnabledAtom,
+    projectIdAtom,
+} from "@agenta/shared/state"
 import type {UIMessage} from "ai"
 import {createStore, Provider} from "jotai"
 import {createRoot, type Root} from "react-dom/client"
@@ -21,6 +26,14 @@ import {TracesList} from "@/features/observability/TracesList"
 import {WithQueryClient} from "../support/queryClient"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true
+
+// The trace tabs measure their bar; jsdom has no ResizeObserver.
+const noop = () => undefined
+globalThis.ResizeObserver ??= class {
+    observe = noop
+    unobserve = noop
+    disconnect = noop
+} as unknown as typeof ResizeObserver
 
 const loaded = vi.hoisted(() => ({spanPanel: false}))
 
@@ -127,6 +140,8 @@ const render = async (node: React.ReactNode) => {
     const store = createStore()
     store.set(projectIdAtom, "proj-1")
     store.set(activeUserIdAtom, "qa-user")
+    // Developer Mode off: it alone would turn every developer view on.
+    store.set(navSimplifiedOverrideAtom, true)
     store.set(playgroundInspectorEnabledAtom, true)
     host = document.createElement("div")
     document.body.append(host)

@@ -2,7 +2,7 @@ import {useState} from "react"
 
 import {CodeBlock, type AppEndpointLang, type AppEndpointSnippets} from "@agenta/settings-ui"
 import {message} from "@agenta/ui/app-message"
-import {Segmented} from "@agenta/ui/ui"
+import {Segmented} from "@agenta/ui/composed"
 
 const LANGS: {value: AppEndpointLang; label: string}[] = [
     {value: "python", label: "Python"},
@@ -16,7 +16,6 @@ const FILE: Record<AppEndpointLang, string> = {
     typescript: "request.ts",
 }
 
-/** One snippet in the language the reader picks, with its copy button. */
 export const EndpointSnippetSection = ({
     snippets,
     testId,
@@ -36,7 +35,7 @@ export const EndpointSnippetSection = ({
             <CodeBlock
                 label={FILE[lang]}
                 code={snippets[lang]}
-                maxHeightClass="max-h-[420px]"
+                maxHeightClass="max-h-105"
                 onCopyError={() => message.error("Couldn't copy the snippet")}
                 data-testid={testId}
             />

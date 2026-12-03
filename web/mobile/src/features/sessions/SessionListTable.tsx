@@ -3,19 +3,26 @@ import {useCallback, useMemo, useState} from "react"
 import {createT, useT} from "@agenta/i18n"
 import sessionsMobileListCatalog from "@agenta/i18n/catalogs/sessions.mobileList"
 import type {SessionRowVm} from "@agenta/sessions/row"
-import {sessionSearchAtom, useSessionPins, useSessionsList} from "@agenta/sessions/state"
+import {useSessionFilterAtoms, useSessionPins, useSessionsList} from "@agenta/sessions/state"
 import {SessionListLoadMore, type SessionMenuEntry} from "@agenta/sessions-ui"
 import {LoadError} from "@agenta/ui/components/presentational"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {useMediaQuery} from "@agenta/ui/hooks"
-import {ListTable, type ListTableColumn, type ListTableGroup} from "@agenta/ui/list-table"
-import {Button, SimpleTooltip} from "@agenta/ui/ui"
+import {
+    LIST_COLUMN_WIDTH,
+    ListTable,
+    type ListTableColumn,
+    type ListTableGroup,
+} from "@agenta/ui/list-table"
+import {Button} from "@agenta/ui/ui"
+import {PlusIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
-import {Plus} from "lucide-react"
 
 import {deriveSessionGroups, type SessionGrouping} from "./sessionListView"
 import {SessionRowCells} from "./SessionRowCells"
 import {SessionsNoMatch} from "./states/SessionsNoMatch"
 import {useProjectHasSessions} from "./useProjectHasSessions"
+import {useSessionTableTree} from "./useSessionTableTree"
 
 const tNow = createT(sessionsMobileListCatalog)
 
@@ -35,7 +42,7 @@ const SESSION_COLUMN: ListTableColumn = {
     get label() {
         return tNow("sessions.mobileList.columnSession")
     },
-    width: "minmax(160px,2fr)",
+    width: LIST_COLUMN_WIDTH.primary,
 }
 /**
  * Right-aligned, so the timestamp sits against the kebab at the row's end rather than floating in
@@ -65,27 +72,33 @@ const ACTIONS_COLUMN: ListTableColumn = {
 const WIDE_COLUMNS: ListTableColumn[] = [
     SESSION_COLUMN,
     {
-        key: "status",
-        get label() {
-            return tNow("sessions.mobileList.status")
-        },
-        width: "minmax(110px,1fr)",
-    },
-    {
         key: "agent",
         get label() {
             return tNow("sessions.mobileList.agent")
         },
-        width: "minmax(120px,1fr)",
+        width: LIST_COLUMN_WIDTH.name,
     },
-    updatedColumn("96px"),
+    {
+        key: "status",
+        get label() {
+            return tNow("sessions.mobileList.status")
+        },
+        width: LIST_COLUMN_WIDTH.secondary,
+    },
+    updatedColumn(LIST_COLUMN_WIDTH.time),
     ACTIONS_COLUMN,
 ]
-const NARROW_COLUMNS: ListTableColumn[] = [SESSION_COLUMN, updatedColumn("64px"), ACTIONS_COLUMN]
+const NARROW_COLUMNS: ListTableColumn[] = [
+    SESSION_COLUMN,
+    updatedColumn(LIST_COLUMN_WIDTH.timeCompact),
+    ACTIONS_COLUMN,
+]
+/** The Sessions page of one agent: every row has that agent, so there is no Agent column. */
+const LOCKED_AGENT_WIDE_COLUMNS = WIDE_COLUMNS.filter((column) => column.key !== "agent")
 
 /** Tailwind's `sm`. Below it the Agent column goes; the minima then fit a 375px screen. */
 const WIDE_QUERY = "(min-width: 640px)"
-const WIDE_MIN_WIDTH = 560
+const WIDE_MIN_WIDTH = 650
 const NARROW_MIN_WIDTH = 272
 
 /** What the screen's `useSessionRowMenu` supplies — bound here, resolved there. */
@@ -113,6 +126,7 @@ export const SessionListTable = ({
     onNewSession,
     onClearSearch,
     onResetView,
+    lockedAgentId,
 }: {
     group: SessionGrouping
     /** ISO floor from the Last activity facet; undefined = no bound. */
@@ -133,14 +147,19 @@ export const SessionListTable = ({
     onClearSearch: () => void
     /** Undoes every facet, the grouping and the search. */
     onResetView: () => void
+    /** The Sessions page of one agent: the list shows only its sessions, and the table has no
+     *  Agent column. */
+    lockedAgentId?: string
 }) => {
     const t = useT(sessionsMobileListCatalog)
     const list = useSessionsList({
+        agentId: lockedAgentId,
         activityFloor,
         // Release contract: the human list hides automation runs; the Type filter's "Automation
         // runs" swaps in the automation policy. Same policies the desktop list passes.
         defaultPolicy: {origin: "exclude-trigger", expansions: []},
         automationPolicy: {origin: "trigger-only", expansions: ["trigger"]},
+        hideChildSessions: true,
     })
     const {toggle: togglePin} = useSessionPins()
     // Picks the COLUMN SET, not a `display` value: header and body read one array. Asked as
@@ -149,7 +168,10 @@ export const SessionListTable = ({
     const narrow = !useMediaQuery(WIDE_QUERY)
     // The APPLIED term, not the field's draft: the empty state quotes what the rows were actually
     // queried for, so it can never name a search that has not run yet.
-    const term = useAtomValue(sessionSearchAtom).trim()
+    const filterAtoms = useSessionFilterAtoms()
+    const term = useAtomValue(filterAtoms.search).trim()
+    // The filter's "Show sessions created by other sessions" brings them in, under their parent.
+    const showChildSessions = useAtomValue(filterAtoms.showChildSessions)
 
     const probe = useProjectHasSessions(list.isEmpty && !list.isPlaceholder && !list.isPending)
 
@@ -183,6 +205,7 @@ export const SessionListTable = ({
         }
         return out
     }, [agentNames, agentNamesReady, group, list.groups])
+    const tree = useSessionTableTree({groups, enabled: showChildSessions})
 
     // Under agent grouping every row in a group shares the agent, so the first row names it.
     // Pins and "No agent yet" are not agents, and "Unknown agent" is one the roster no longer
@@ -191,22 +214,21 @@ export const SessionListTable = ({
         (run: ListTableGroup<SessionRowVm>) => {
             if (group !== "agent" || !onNewSession || run.key === "pinned") return null
             const agentId = run.rows[0]?.agentId
-            if (!agentId || !agentNames.has(agentId)) return null
+            const agent = agentId ? agentNames.get(agentId) : undefined
+            if (!agentId || agent === undefined) return null
             return (
-                <SimpleTooltip
-                    title={t("sessions.mobileList.newSessionWith", {agent: run.label ?? ""})}
-                >
+                <SimpleTooltip title={t("sessions.mobileList.newSessionWith", {agent})}>
                     <Button
                         type="button"
                         variant="ghost"
                         size="icon-sm"
                         aria-label={t("sessions.mobileList.newSessionWith", {
-                            agent: run.label ?? "",
+                            agent,
                         })}
-                        className="size-6 text-muted-foreground hover:text-foreground"
+                        className={`size-6 text-muted-foreground hover:text-foreground`}
                         onClick={() => onNewSession(agentId)}
                     >
-                        <Plus className="size-3.5" />
+                        <PlusIcon className="size-3.5" />
                     </Button>
                 </SimpleTooltip>
             )
@@ -230,24 +252,37 @@ export const SessionListTable = ({
                 }
             >
                 <ListTable
-                    columns={narrow ? NARROW_COLUMNS : WIDE_COLUMNS}
+                    columns={
+                        narrow
+                            ? NARROW_COLUMNS
+                            : lockedAgentId
+                              ? LOCKED_AGENT_WIDE_COLUMNS
+                              : WIDE_COLUMNS
+                    }
                     minWidth={narrow ? NARROW_MIN_WIDTH : WIDE_MIN_WIDTH}
                     // Sessions is the long list in this app — hundreds of rows, four screens of
                     // scrolling — so the column names have to stay put. Affordable here because
                     // the minima fit every width this page is read at, so the frame's own
                     // horizontal scroller was never doing anything.
                     stickyHeader
+                    // The first rows sit right under the header line, as drawn (A02, A03).
+                    flushFirstRows
                     // Compact for the same reason it is sticky: this is the long list.
                     density="compact"
+                    // On a phone a row is a 44 px tap target (compact rows are 40 px).
+                    // The page of one agent draws the light chevron on its headings (A02).
+                    groupCaret={lockedAgentId ? "chevron" : "fill"}
                     loading={list.isPending}
-                    groups={groups}
+                    groups={tree.groups}
                     rowKey={(vm) => vm.id}
                     onOpenRow={verbs.open}
                     collapsedKeys={collapsed}
                     onToggleGroup={toggleGroup}
+                    className="pointer-coarse:[&_button[aria-expanded]:not([aria-haspopup])]:min-h-11"
                     groupActions={groupActions}
                     empty={
-                        // Nothing while unsettled; an empty project gets the onboarding.
+                        // Nothing while unsettled. An empty project gets the onboarding from the
+                        // screen; the Sessions page of one agent shows this state too.
                         list.isPlaceholder || probe.pending ? null : (
                             <SessionsNoMatch
                                 term={term || undefined}
@@ -259,10 +294,13 @@ export const SessionListTable = ({
                         <SessionRowCells
                             vm={vm}
                             narrow={narrow}
+                            hideAgent={Boolean(lockedAgentId)}
                             entries={verbs.menuFor(vm)}
                             onMenuSelect={verbs.onMenuSelect}
                             onRenameRow={verbs.onRenameRow}
                             onTogglePin={togglePin}
+                            treeRow={tree.rowOf.get(vm.id)}
+                            onToggleTree={tree.toggle}
                         />
                     )}
                 />

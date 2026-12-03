@@ -8,13 +8,6 @@ const tNow = createT(chatMobileApprovalCatalog)
 export type ApprovalTarget = {all: true} | {all?: false; approvalId: string}
 
 /**
- * Pick the interaction rows to respond to.
- *
- * The transcript's approval id is the row's `token` (both come from the runner's
- * `interaction_request` event id), but `/sessions/interactions/{id}/respond` keys on the
- * row's `id` — so a row without an `id` is unanswerable and is dropped.
- */
-/**
  * Has the resume we fired settled?
  *
  * Keyed on the ids we actually answered, never on how many gates are pending. Answering the
@@ -31,6 +24,11 @@ export const hasSettledResume = (
     return !submittedApprovalIds.some((id) => pending.has(id))
 }
 
+/**
+ * The transcript's approval id is the row's `token` (both come from the runner's
+ * `interaction_request` event id), but `/sessions/interactions/{id}/respond` keys on the
+ * row's `id` — so a row without an `id` is unanswerable and is dropped.
+ */
 export const selectApprovalTargets = (
     rows: SessionInteraction[] | null | undefined,
     target: ApprovalTarget,

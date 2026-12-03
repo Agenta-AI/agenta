@@ -39,10 +39,16 @@ from .models import (
     ReferenceToolConfig,
     ResolvedGatewayPolicy,
     ResolvedToolSet,
+    SESSION_WRITE_CALL_REFS,
+    CallbackToolSpec,
+    Permission,
     ToolCallback,
     ToolConfig,
     ToolSpec,
+    effective_permission,
+    stricter_permission,
 )
+from ..permission_rules import PermissionRule
 
 log = get_module_logger(__name__)
 
@@ -154,7 +160,8 @@ def _validate_declared_config_names(tool_configs: Sequence[ToolConfig]) -> None:
 # The playground build kit embeds these client tools for every agent. A revision saved before
 # a tool joined the kit may carry its own copy, embedded by hand, and the playground overlay
 # merges tools by embed slug or by name, so an inline copy or an id-based embed survives next to
-# the kit's entry. Two identical copies are one tool, not a name clash.
+# the kit's entry. An agent can also list its own form of one of them (the builder's
+# `request_secret` names the agent that gets the secret). Either way it is one tool.
 RESERVED_CLIENT_TOOL_NAMES = frozenset(
     {"request_connection", "request_input", "request_secret"}
 )
@@ -163,28 +170,26 @@ RESERVED_CLIENT_TOOL_NAMES = frozenset(
 def _drop_duplicate_reserved_client_tools(
     tool_configs: Sequence[ToolConfig],
 ) -> List[ToolConfig]:
-    """Keep the first of two identical reserved client tools; leave everything else alone.
+    """Keep the first copy of each reserved client tool; leave everything else alone.
 
-    Only an exact duplicate is dropped: same reserved name, same description, same input
-    schema. Two DIFFERENT tools that share a reserved name still reach the duplicate check and
-    are refused, because that is a real conflict the author must resolve.
+    The agent's own tools come before the overlays the playground appends (the build kit, the
+    secret setup), so the first copy is the agent's: its form of the tool wins over the kit's.
     """
     kept: List[ToolConfig] = []
-    seen: Dict[str, ClientToolConfig] = {}
+    seen: set[str] = set()
     for tool_config in tool_configs:
         if (
             isinstance(tool_config, ClientToolConfig)
             and tool_config.name in RESERVED_CLIENT_TOOL_NAMES
         ):
-            earlier = seen.get(tool_config.name)
-            if earlier is not None and earlier.model_dump() == tool_config.model_dump():
+            if tool_config.name in seen:
                 log.warning(
-                    "tool %r: a second identical copy of this platform tool was dropped "
-                    "(the build kit already provides it)",
+                    "tool %r: a second copy of this platform tool was dropped; the first "
+                    "copy is kept",
                     tool_config.name,
                 )
                 continue
-            seen.setdefault(tool_config.name, tool_config)
+            seen.add(tool_config.name)
         kept.append(tool_config)
     return kept
 
@@ -213,6 +218,87 @@ def _expand_agenta_tools(
             present.add(op)
             added.append(PlatformToolConfig(op=op, permission=permission))
     return added
+
+
+def _configured_permission(
+    spec: CallbackToolSpec,
+    *,
+    permission_default: PermissionMode,
+    permission_rules: Sequence[PermissionRule],
+) -> Permission:
+    """The permission the runner gives this tool when the gate does not change it, by the
+    runner's own order (``effectivePermission`` in ``services/runner/src/permission-plan.ts``):
+    the spec's permission, else the strictest authored rule that names the tool, else the
+    agent mode. A rule with an argument prefix (``name(prefix:*)``) only makes the result
+    stricter here, because the gate gives one permission to every call of the tool."""
+    if spec.permission is not None:
+        return spec.permission
+    named: Optional[Permission] = None
+    prefixed: List[Permission] = []
+    for rule in permission_rules:
+        pattern, permission = rule["pattern"], rule["permission"]
+        if pattern == spec.name:
+            named = (
+                permission if named is None else stricter_permission(named, permission)
+            )
+        elif pattern.endswith(":*)") and pattern.split("(", 1)[0] == spec.name:
+            prefixed.append(permission)
+    configured = (
+        named
+        if named is not None
+        else effective_permission(None, spec.read_only, permission_default)
+    )
+    for permission in prefixed:
+        configured = stricter_permission(configured, permission)
+    return configured
+
+
+def gate_session_writes(
+    tool_specs: Sequence[ToolSpec],
+    tool_configs: Sequence[ToolConfig],
+    *,
+    permission_default: PermissionMode,
+    permission_rules: Sequence[PermissionRule] = (),
+) -> List[ToolSpec]:
+    """Send the session writes to the runner as ``ask`` unless their own permission is
+    ``deny``, so that the runner's gate asks the server (``resolve_gate``, design D34).
+
+    Each of them carries ``configured_permission`` (the permission the runner would give
+    it without this change, authored rules included) and ``target_permissions`` (the
+    permission set on each Subagent entry, by the entry's slug; the stricter one when two
+    entries share a slug)."""
+    entry_permissions: Dict[str, Permission] = {}
+    for config in tool_configs:
+        if isinstance(config, ReferenceToolConfig) and config.permission is not None:
+            earlier = entry_permissions.get(config.slug)
+            entry_permissions[config.slug] = (
+                config.permission
+                if earlier is None
+                else stricter_permission(earlier, config.permission)
+            )
+    gated: List[ToolSpec] = []
+    for spec in tool_specs:
+        if (
+            not isinstance(spec, CallbackToolSpec)
+            or spec.call_ref not in SESSION_WRITE_CALL_REFS
+        ):
+            gated.append(spec)
+            continue
+        configured = _configured_permission(
+            spec,
+            permission_default=permission_default,
+            permission_rules=permission_rules,
+        )
+        gated.append(
+            spec.model_copy(
+                update={
+                    "permission": "deny" if configured == "deny" else "ask",
+                    "configured_permission": configured,
+                    "target_permissions": dict(entry_permissions),
+                }
+            )
+        )
+    return gated
 
 
 def _validate_unique_names(tool_specs: Sequence[ToolSpec]) -> None:
@@ -265,6 +351,9 @@ class ToolResolver:
         # this one only keeps a resolver usable without an agent template.
         permission_default: PermissionMode = "allow_reads",
         session_id: Optional[str] = None,
+        # The authored ``harness.permissions`` rules as the runner gets them
+        # (``wire_author_permission_rules``). Only the session writes read them.
+        permission_rules: Sequence[PermissionRule] = (),
     ) -> ResolvedToolSet:
         tool_configs = _drop_duplicate_reserved_client_tools(tool_configs)
         _validate_declared_config_names(tool_configs)
@@ -448,6 +537,12 @@ class ToolResolver:
             gateway_policy = connection_resolution.gateway_policy
             warnings.extend(connection_resolution.warnings)
 
+        tool_specs = gate_session_writes(
+            tool_specs,
+            tool_configs,
+            permission_default=permission_default,
+            permission_rules=permission_rules,
+        )
         _validate_unique_names(tool_specs)
         return ResolvedToolSet(
             tool_specs=tool_specs,

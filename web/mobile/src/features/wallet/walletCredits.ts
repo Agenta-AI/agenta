@@ -13,7 +13,7 @@ export const activeCredits = (wallet: WalletSummary, now = Date.now()): WalletCr
 export const monthlyCredit = (wallet: WalletSummary, now = Date.now()): WalletCredit | null =>
     activeCredits(wallet, now).find((credit) => credit.credit_kind === "plan_allowance") ?? null
 
-export type WalletHealth = "active" | "low" | "empty"
+type WalletHealth = "active" | "low" | "empty"
 
 /** Low means under a week left at the recent daily pace. */
 export const walletHealth = (spendableMusd: number, dailyMusd: number | null): WalletHealth =>

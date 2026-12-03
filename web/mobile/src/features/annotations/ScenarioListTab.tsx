@@ -1,17 +1,10 @@
 import {useMemo, useState} from "react"
 
 import {annotationSessionController, type SessionView} from "@agenta/annotation"
+import {LoadingButton, SearchInput} from "@agenta/ui/composed"
 import {useMediaQuery} from "@agenta/ui/hooks"
 import {ListTable, type ListTableColumn} from "@agenta/ui/list-table"
-import {
-    LoadingButton,
-    SearchInput,
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@agenta/ui/ui"
+import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from "@agenta/ui/ui"
 import {Plus} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
@@ -130,7 +123,7 @@ export const ScenarioListTab = ({
                     value={status ?? ALL_STATUSES}
                     onValueChange={(next) => setStatus(next === ALL_STATUSES ? null : next)}
                 >
-                    <SelectTrigger aria-label="Status" className="w-[140px]">
+                    <SelectTrigger aria-label="Status" className="w-35">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -150,7 +143,7 @@ export const ScenarioListTab = ({
                     onClick={addToTestset}
                 >
                     <Plus aria-hidden size={14} />
-                    Add to Testset
+                    Add to test set
                 </LoadingButton>
             </div>
             <ListTable
@@ -161,7 +154,7 @@ export const ScenarioListTab = ({
                 rowKey={(row) => row.scenarioId}
                 onOpenRow={(row) => setSheetScenarioId(row.scenarioId)}
                 empty={
-                    <p className="m-0 py-10 text-center text-sm text-muted-foreground">
+                    <p className="m-0 py-10 text-center text-body text-muted-foreground">
                         No items match your filters
                     </p>
                 }

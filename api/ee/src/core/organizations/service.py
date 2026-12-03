@@ -208,7 +208,7 @@ async def assert_invite_domain_allowed(organization_id: str, email: str) -> None
     """EE-only: enforce verified-domain restriction on invites when an org has
     `domains_only` enabled. Raises HTTPException(400) when the invite is blocked.
 
-    Called from the OSS invite orchestrator via the `is_ee()` seam.
+    Called from the OSS invite orchestrator.
     """
 
     organization = await db_manager.get_organization(organization_id)
@@ -725,22 +725,22 @@ class OrganizationProvidersService:
                 existing = await dao.get_by_slug(
                     slug=payload.slug, organization_id=organization_id
                 )
-                if existing and existing.id != provider_id:
+                if existing and existing.id != provider.id:
                     raise HTTPException(
                         status_code=400,
                         detail=f"Provider with slug '{payload.slug}' already exists",
                     )
-                provider.slug = payload.slug
-
-            if payload.name is not None:
-                provider.name = payload.name
-
-            if payload.description is not None:
-                provider.description = payload.description
 
             if settings_changed:
                 updated_secret = UpdateSecretDTO(
-                    header=Header(name=provider.slug, description=provider.description),
+                    header=Header(
+                        name=payload.slug or provider.slug,
+                        description=(
+                            payload.description
+                            if payload.description is not None
+                            else provider.description
+                        ),
+                    ),
                     secret=UpdateSecretPayloadDTO(
                         kind=SecretKind.SSO_PROVIDER,
                         data=SSOProviderDTO(
@@ -760,9 +760,14 @@ class OrganizationProvidersService:
                     update_secret_dto=updated_secret,
                 )
 
+            # The vault calls above close the shared session and detach `provider`, so a
+            # change has to go through the DAO to reach the database.
             provider = await dao.update(
                 updated_by_id=user_id,
                 provider_id=provider_id,
+                slug=payload.slug,
+                name=payload.name,
+                description=payload.description,
                 flags=flags,
             )
 
@@ -1131,7 +1136,7 @@ async def provision_signup_subscription(
     """Provision the signup subscription + seed the user gauge for a new org.
 
     Cloud (Stripe enabled) starts on the free plan, or on a reverse trial when the
-    pricing opts in; self-hosted gets the default plan. Called from the OSS signup flow via the `is_ee()` seam.
+    pricing opts in; self-hosted gets the default plan. Called from the OSS signup flow.
     """
 
     try:
@@ -1202,7 +1207,8 @@ async def provision_user_subscription(
 ) -> None:
     """Start the default plan + seed the user gauge for an explicitly-created org.
 
-    Entry point for `POST /organizations/`. Called from OSS via the `is_ee()` seam.
+    Entry point for `POST /organizations/`. Called from `create_organization_for_user`
+    in the OSS commoners service.
     """
 
     plan = get_default_plan()

@@ -2,7 +2,7 @@
  * Shared motion presets — the ONLY place transition values live in this app.
  * Components consume presets via useMotionPresets() (reduced-motion aware);
  * they never define their own durations, easings, or springs.
- * See the mobile-motion-patterns skill for usage rules.
+ * Rules: MOTION-01 and MOTION-02 in @agenta/ui/design/rules.json.
  */
 import {useMemo} from "react"
 
@@ -134,7 +134,6 @@ export const tiltSettle: Transition = {duration: 0.9, ease: settleEase}
 /** A light sweep crossing a card once, shortly after it lands. */
 export const shineSweep: Transition = {duration: 1.4, ease: "easeInOut", delay: 0.6}
 
-/** How long a number counts up to its value. */
 export const countUpMs = 1400
 
 /** Ease-out cubic for a counting number. */
@@ -166,7 +165,6 @@ export const breathe = {
     transition: {duration: 2.4, ease: "easeInOut", repeat: Infinity} satisfies Transition,
 }
 
-/** How long each rotating tip shows. */
 export const tipRotateMs = 3600
 
 /** Instant variants used when the user prefers reduced motion. */
@@ -176,7 +174,6 @@ const instant: Variants = {
     exit: {opacity: 0, transition: {duration: 0}},
 }
 
-/** Zero-duration transition returned for every raw transition when reduced. */
 const instantTransition: Transition = {duration: 0}
 
 export interface MotionPresets {

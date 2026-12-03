@@ -10,8 +10,9 @@ import {useEffect, useId, useMemo, useRef} from "react"
 import {createT, useT} from "@agenta/i18n"
 import chatElicitationCatalog from "@agenta/i18n/catalogs/chat.elicitation"
 import {dayjs, type ElicitationStep} from "@agenta/shared/utils"
-import {AutosizeTextarea, DatePicker, DateTimePicker, Input, SimpleTooltip} from "@agenta/ui/ui"
-import {Check, CircleNotch, Info} from "@phosphor-icons/react"
+import {AutosizeTextarea, DateTimePicker, SimpleTooltip} from "@agenta/ui/composed"
+import {DatePicker, Input, Spinner} from "@agenta/ui/ui"
+import {Check, Info} from "@phosphor-icons/react"
 
 import {ElicitationChips} from "./ElicitationChips"
 
@@ -80,6 +81,38 @@ export const selectedRowFor = (step: ElicitationStep | null, value: unknown): nu
     return typeof value === "string" && value.trim() !== "" ? rows.length - 1 : -1
 }
 
+const listedValues = (step: ElicitationStep): Set<string> =>
+    new Set((step.options ?? []).map((option) => option.value))
+
+/**
+ * The text typed into the "Other" field. A single choice holds it as the value itself, while the
+ * Other row is the active one; a multiple choice holds it as the one entry no option lists.
+ */
+export const otherTextFor = (
+    step: ElicitationStep,
+    value: unknown,
+    otherActive: boolean,
+): string => {
+    if (!isMultiSelect(step)) return otherActive ? String(value ?? "") : ""
+    const listed = listedValues(step)
+    const picked = Array.isArray(value) ? (value as string[]) : []
+    return picked.find((item) => !listed.has(item)) ?? ""
+}
+
+/**
+ * The answer after `text` is typed into the "Other" field. A multiple choice's Other is one MORE
+ * answer, never a replacement for the toggled ones: writing the scalar straight through dropped
+ * every picked option and put a string on a wire the schema declared as an array.
+ */
+export const withOtherText = (step: ElicitationStep, value: unknown, text: string): unknown => {
+    if (!isMultiSelect(step)) return text
+    const listed = listedValues(step)
+    const kept = (Array.isArray(value) ? (value as string[]) : []).filter((item) =>
+        listed.has(item),
+    )
+    return text.trim() ? [...kept, text] : kept
+}
+
 /** Marks the card's root, so a control can tell focus inside the card from focus elsewhere. */
 export const CARD_ATTR = "data-elicitation-card"
 
@@ -124,10 +157,15 @@ export interface ElicitationControlProps {
      * own use for the key, so only text and number hand it back to the form. */
     onSubmit: () => void
     /** Enter in a single-line field: commit this answer and move on. */
+    /** Focus the field when the step shows. Off where several questions share one screen. */
+    autoFocus?: boolean
+    /** Print the "⌘/Ctrl+Enter to continue" hint in the textarea. Off on one screen, where the
+     * Accept button's tooltip names the shortcut. */
+    shortcutHint?: boolean
 }
 
 const inputCls =
-    "h-8 w-full rounded-md border border-solid border-colorBorder bg-colorBgContainer px-2.5 text-[13px] text-colorText outline-none focus:border-colorPrimary"
+    "h-8 w-full rounded-md border border-solid border-border bg-background px-2.5 text-label text-foreground outline-none focus-ring-field"
 
 export const ElicitationControl = ({
     step,
@@ -140,6 +178,8 @@ export const ElicitationControl = ({
     onPick,
     onCursor,
     onSubmit,
+    autoFocus = true,
+    shortcutHint = true,
 }: ElicitationControlProps) => {
     const t = useT(chatElicitationCatalog)
     const rows = useMemo(() => optionRowsFor(step), [step])
@@ -190,7 +230,7 @@ export const ElicitationControl = ({
     // answer never needs a click first. `preventScroll` is non-negotiable: a bare .focus() inside
     // the transcript's scroller fights the same frame's scroll write, which was a named jitter cause.
     useEffect(() => {
-        if (rows.length) return
+        if (rows.length || !autoFocus) return
         const frame = requestAnimationFrame(() => {
             const card = (fieldRef.current ?? dateBoxRef.current)?.closest(`[${CARD_ATTR}]`)
             if (isEditingOutside(card)) return
@@ -212,26 +252,13 @@ export const ElicitationControl = ({
             }
         })
         return () => cancelAnimationFrame(frame)
-    }, [step.name, step.kind, rows.length])
+    }, [step.name, step.kind, rows.length, autoFocus])
 
     if (rows.length) {
-        // A multi-select's Other row is one MORE answer, never a replacement for the toggled ones:
-        // writing the scalar straight through dropped every picked option and put a string on a
-        // wire the schema declared as an array.
-        const listed = new Set((step.options ?? []).map((option) => option.value))
-        const picked = Array.isArray(value) ? (value as string[]) : []
         const otherActive =
             !multi && selected === rows.length - 1 && rows[rows.length - 1].value === null
-        const otherText = multi
-            ? (picked.find((item) => !listed.has(item)) ?? "")
-            : otherActive
-              ? String(value ?? "")
-              : ""
-        const nextOtherValue = (text: string): unknown => {
-            if (!multi) return text
-            const kept = picked.filter((item) => listed.has(item))
-            return text.trim() ? [...kept, text] : kept
-        }
+        const otherText = otherTextFor(step, value, otherActive)
+        const nextOtherValue = (text: string): unknown => withOtherText(step, value, text)
 
         return (
             <div
@@ -276,19 +303,19 @@ export const ElicitationControl = ({
                             // made merely pointing at a row look like having chosen it. Hover
                             // belongs to CSS so it leaves when the pointer does — driving it from
                             // state stranded the last hovered row lit.
-                            className={`flex h-[30px] shrink-0 items-center gap-2 rounded-md px-2 text-xs ${
+                            className={`flex h-8 shrink-0 items-center gap-2 rounded-sm px-2 text-label font-normal ${
                                 disabled ? "cursor-default" : "cursor-pointer"
                             } ${
                                 isSelected
-                                    ? "bg-colorFillSecondary font-medium"
+                                    ? "bg-selected font-medium"
                                     : isCursor
-                                      ? "bg-colorFillTertiary"
+                                      ? "bg-accent"
                                       : disabled
                                         ? ""
-                                        : "hover:bg-colorFillTertiary"
+                                        : "hover:bg-accent"
                             }`}
                         >
-                            <span className="shrink-0 text-[11px] tabular-nums text-colorText">
+                            <span className="shrink-0 text-caption tabular-nums text-foreground">
                                 {`${index + 1}.`}
                             </span>
                             {isOther ? (
@@ -304,7 +331,7 @@ export const ElicitationControl = ({
                                     onChange={(event) =>
                                         onChange(nextOtherValue(event.target.value))
                                     }
-                                    className="min-w-0 flex-1 border-none bg-transparent text-xs text-colorText outline-none placeholder:text-colorTextTertiary"
+                                    className="min-w-0 flex-1 border-none bg-transparent text-label font-normal text-foreground outline-none placeholder:text-muted-foreground"
                                 />
                             ) : (
                                 <>
@@ -322,9 +349,9 @@ export const ElicitationControl = ({
                                                 // aria-describedby carries the same words.
                                                 tabIndex={-1}
                                                 onClick={(event) => event.stopPropagation()}
-                                                className="flex shrink-0 items-center text-colorTextTertiary hover:text-colorText"
+                                                className="flex shrink-0 items-center text-muted-foreground hover:text-foreground"
                                             >
-                                                <Info size={11} weight="bold" />
+                                                <Info size={11} />
                                             </span>
                                         </SimpleTooltip>
                                     ) : null}
@@ -340,21 +367,19 @@ export const ElicitationControl = ({
                                 and multi alike — a chosen row is a chosen row. */}
                             {isSelected && !isOther ? (
                                 pending ? (
-                                    <CircleNotch
-                                        size={12}
+                                    <Spinner
                                         aria-label={t("chat.elicitation.sending")}
-                                        className="ml-auto shrink-0 animate-spin text-colorText"
+                                        className="ml-auto size-3 text-foreground"
                                     />
                                 ) : (
                                     <Check
                                         size={12}
-                                        weight="bold"
                                         aria-hidden
-                                        className="ml-auto shrink-0 text-colorText"
+                                        className="ml-auto shrink-0 text-foreground"
                                     />
                                 )
                             ) : isCursor && !touch && !disabled ? (
-                                <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[9px] text-colorTextQuaternary">
+                                <span className="ml-auto flex shrink-0 items-center gap-1.5 text-caption text-muted-foreground">
                                     <kbd className="font-sans">↑</kbd>
                                     <kbd className="font-sans">↓</kbd>
                                     <kbd className="font-sans">↵</kbd>
@@ -389,7 +414,7 @@ export const ElicitationControl = ({
                         onChange={emit}
                         aria-label={step.label}
                         placeholder={t("chat.elicitation.pickDate")}
-                        className="min-w-0 focus-visible:outline-none focus-visible:border-primary [&>span]:truncate"
+                        className="min-w-0 focus-ring-field [&>span]:truncate"
                     />
                 ) : (
                     <DateTimePicker
@@ -397,7 +422,7 @@ export const ElicitationControl = ({
                         onChange={emit}
                         aria-label={step.label}
                         placeholder={t("chat.elicitation.pickDateTime")}
-                        className="[&_button]:min-w-0 [&_button]:focus-visible:outline-none [&_button]:focus-visible:border-primary [&_span]:truncate"
+                        className="[&_button]:min-w-0 focus-ring [&_button]:focus-visible:border-ring [&_span]:truncate"
                     />
                 )}
             </div>
@@ -424,11 +449,13 @@ export const ElicitationControl = ({
                 value={String(value ?? "")}
                 // Enter is the newline here, as it is in any textarea. The key worth teaching is
                 // the one that leaves the step.
-                placeholder={touch ? undefined : t("chat.elicitation.continueShortcut")}
+                placeholder={
+                    touch || !shortcutHint ? undefined : t("chat.elicitation.continueShortcut")
+                }
                 // Capped: past this the card scrolls the textarea rather than growing the dock.
                 autoSize={{minRows: 3, maxRows: 8}}
                 onChange={(event) => onChange(event.target.value)}
-                className="text-[13px]"
+                className="text-label"
             />
         )
     }

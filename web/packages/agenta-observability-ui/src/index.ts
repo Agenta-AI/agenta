@@ -8,7 +8,6 @@ export {CostCell} from "./cells/CostCell"
 export {DurationCell} from "./cells/DurationCell"
 export {UsageCell} from "./cells/UsageCell"
 export {TimestampCell} from "./cells/TimestampCell"
-export {EvaluatorMetricsCell} from "./cells/EvaluatorMetricsCell"
 export {SpanIdChip} from "./cells/SpanIdChip"
 
 // ============================================================================
@@ -33,8 +32,6 @@ export {
 // ============================================================================
 // PRIMITIVES
 // ============================================================================
-export {Chip, type ChipTone} from "./primitives/Chip"
-export {SkeletonBlock} from "./primitives/SkeletonBlock"
 export {LabelValuePill} from "./primitives/LabelValuePill"
 
 // ============================================================================
@@ -141,6 +138,7 @@ export {
     collectEvaluatorSlugsFromTraces,
     orderEvaluatorSlugs,
     useEvaluatorSlugs,
+    useOwnEvaluatorColumns,
 } from "./columns/useEvaluatorSlugs"
 export {
     ObservabilitySessionsTable,
@@ -151,9 +149,17 @@ export {
     ObservabilityTracesTable,
     type ObservabilityTracesTableProps,
 } from "./table/ObservabilityTracesTable"
+export {TracesDisplayMenu, useTracesView} from "./table/TracesDisplayMenu"
+export {DEFAULT_TRACES_VIEW, TRACES_VIEW_KEY, type TracesView} from "./table/tracesView"
+export {
+    traceEvaluatorResults,
+    traceEvaluatorSummary,
+    type TraceEvaluatorResult,
+    type TraceEvaluatorSummary,
+} from "./table/traceEvaluatorSummary"
+export type {EvaluatorResultsCardProps} from "./cells/EvaluatorSummaryCell"
 export {ObservabilityList, type ObservabilityListProps} from "./list/ObservabilityList"
 export {
     getObservabilityColumns,
-    getDefaultHiddenObservabilityColumnKeys,
     type TraceRow as ObservabilityTraceRow,
 } from "./columns/getObservabilityColumns"

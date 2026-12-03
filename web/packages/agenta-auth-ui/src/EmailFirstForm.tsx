@@ -3,7 +3,8 @@ import {useEffect, useState, type FormEvent} from "react"
 import {isValidEmailAddress} from "@agenta/auth"
 import {useT} from "@agenta/i18n"
 import emailFirstCatalog from "@agenta/i18n/catalogs/auth.emailFirstForm"
-import {Input, LoadingButton, cn} from "@agenta/ui/ui"
+import {LoadingButton} from "@agenta/ui/composed"
+import {Input, cn} from "@agenta/ui/ui"
 
 import {ERROR_TEXT_CLASS, FIELD_CLASS, KEYCAP_CLASS, SURFACE_CLASS} from "./classes"
 import {LastUsedBadge} from "./LastUsedBadge"
@@ -68,7 +69,7 @@ export const EmailFirstForm = ({
     const invalid = message.type === "error" || validation !== null
 
     return (
-        <form className="flex w-full flex-col gap-[10px]" onSubmit={handleSubmit} noValidate>
+        <form className="flex w-full flex-col gap-2" onSubmit={handleSubmit} noValidate>
             <div className={cn("relative", shakeClass)}>
                 <Input
                     type="email"

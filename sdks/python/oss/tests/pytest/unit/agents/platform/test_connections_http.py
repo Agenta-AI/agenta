@@ -244,6 +244,44 @@ async def test_a_builtin_gemini_pick_routes_as_an_openai_compatible_custom_route
     assert not resolved.custom_connection
 
 
+async def test_a_claude_model_on_a_bedrock_connection_routes_as_anthropic_through_the_gateway(
+    fake_http, connection
+):
+    # The gateway relays Claude to Bedrock's Anthropic Messages route and holds the Bedrock
+    # API key, so Pi drives the route with its Anthropic client and no AWS key reaches it.
+    model = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+    fake_http(
+        connections,
+        payload={
+            "connection": {
+                "namespace": "custom",
+                "name": "my-bedrock",
+                "provider_key": "anthropic",
+                "deployment_kind": "bedrock",
+                "model": model,
+            }
+        },
+    )
+
+    resolved = await VaultConnectionResolver(connection).resolve(
+        model=ModelRef(
+            provider="anthropic",
+            model=f"my-bedrock/bedrock/{model}",
+            connection={"mode": "agenta", "slug": "my-bedrock"},
+        ),
+        context=_context(),
+    )
+
+    _assert_routed_through_gateway(resolved, namespace="custom", name="my-bedrock")
+    assert resolved.endpoint.base_url.endswith("/gateways/llms/custom/my-bedrock")
+    assert (resolved.provider, resolved.deployment, resolved.model) == (
+        "anthropic",
+        "bedrock",
+        model,
+    )
+    assert not any(name.startswith("AWS_") for name in resolved.environment)
+
+
 @pytest.mark.parametrize(
     "connection",
     [
@@ -554,13 +592,24 @@ async def test_bare_claude_alias_infers_anthropic_and_routes_through_the_gateway
     fake_http(
         connections, payload=[_provider_key("anthropic-prod", "anthropic", "sk-ant")]
     )
-    for alias in ("haiku", "sonnet", "opus[1m]"):
+    # `opus[1m]` is no longer listed, but agents saved with it still infer Anthropic.
+    for alias in ("haiku", "sonnet", "opus", "fable", "opus[1m]"):
         resolved = await VaultConnectionResolver(connection).resolve(
             model=ModelRef.coerce(alias),
             context=RuntimeAuthContext(harness="claude"),
         )
         assert resolved.provider == "anthropic", alias
         _assert_routed_through_gateway(resolved, namespace="standard", name="anthropic")
+
+
+def test_saved_context_hint_alias_infers_anthropic_without_the_gateway():
+    # Provider inference runs before any gateway routing, so an agent saved with `opus[1m]`
+    # must still infer Anthropic when the deployment turns the gateway off.
+    for alias in ("opus[1m]", "sonnet[1m]", "fable[1m]"):
+        assert connections.infer_provider_from(ModelRef.coerce(alias)) == "anthropic", (
+            alias
+        )
+    assert connections.infer_provider_from(ModelRef.coerce("nope[1m]")) is None
 
 
 async def test_bare_claude_dated_id_infers_anthropic_and_routes_through_the_gateway(
@@ -2092,3 +2141,43 @@ async def test_an_organization_claude_login_resolves_like_a_project_one(
     wire = resolved.to_wire()
     assert "organizationSubscription" not in wire
     assert "subscription" not in wire
+
+
+async def test_an_ambiguous_gateway_resolve_is_the_direct_routes_error(
+    fake_http, connection
+):
+    # The gateway applies the direct route's rule (`unnamed_connection_id`). When it cannot
+    # pick, the agent fails with the same error type and text as on the direct route.
+    direct = AmbiguousConnectionError(provider="openai", candidates=["b-1", "a-1"])
+    fake_http(
+        connections,
+        status=422,
+        payload={
+            "detail": {
+                "code": "ambiguous_connection",
+                "message": str(direct),
+                "retryable": False,
+                "details": {"provider": "openai", "candidates": ["a-1", "b-1"]},
+            }
+        },
+    )
+    with pytest.raises(AmbiguousConnectionError) as raised:
+        await VaultConnectionResolver(connection).resolve(
+            model=_model(slug=None), context=_context()
+        )
+    assert str(raised.value) == str(direct)
+    assert raised.value.status_code == 422
+    assert raised.value.candidates == ["a-1", "b-1"]
+
+
+def test_unnamed_connection_id_names_the_record_the_direct_route_uses():
+    first = _provider_key("a", "openai", "sk-a", slug="a-1")
+    second = _provider_key("b", "openai", "sk-b", slug="b-1", models=["gpt-5.5"])
+    first["id"], second["id"] = "id-a", "id-b"
+
+    assert (
+        connections.unnamed_connection_id(
+            secrets=[first, second], model=ModelRef(provider="openai", model="gpt-5.5")
+        )
+        == "id-b"
+    )

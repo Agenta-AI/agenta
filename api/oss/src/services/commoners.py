@@ -4,9 +4,9 @@ from uuid import UUID
 
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.locking import acquire_lock, release_lock
-from oss.src.utils.common import env, is_ee
+from oss.src.utils.env import env
 
-from oss.src.middlewares import analytics
+from oss.src.core.telemetry.service import schedule_install_ping
 from oss.src.services import db_manager
 from oss.src.services.user_service import create_new_user, delete_user
 from oss.src.models.db_models import (
@@ -155,15 +155,12 @@ async def create_organization_for_signup(
 ) -> OrganizationDB:
     """Create an organization for a newly signed-up user.
 
-    EE provisions the signup subscription + seeds the user gauge; OSS captures
-    a deployment-created analytics event for the first org.
+    EE provisions the signup subscription + seeds the user gauge.
     """
 
     user = await db_manager.get_user(str(user_id))
     if not user:
         raise ValueError(f"User {user_id} not found")
-
-    is_first_organization = not await db_manager.get_organizations()
 
     organization = await create_organization(
         user=user,
@@ -173,20 +170,16 @@ async def create_organization_for_signup(
 
     log.info("[scopes] Organization [%s] created", organization.id)
 
-    if is_ee():
-        from ee.src.core.organizations.service import (  # noqa: PLC0415
-            provision_signup_subscription,
-        )
+    from ee.src.core.organizations.service import (  # noqa: PLC0415
+        provision_signup_subscription,
+    )
 
-        await provision_signup_subscription(
-            organization,
-            organization_email=organization_email,
-        )
-    elif is_first_organization:
-        analytics.capture_oss_deployment_created(
-            user_email=organization_email,
-            organization_id=str(organization.id),
-        )
+    await provision_signup_subscription(
+        organization,
+        organization_email=organization_email,
+    )
+
+    schedule_install_ping()
 
     return organization
 
@@ -220,6 +213,12 @@ async def create_organization_for_user(
     ):
         raise OrganizationLimitReachedError(email=user.email, limit=max_owned)
 
+    from ee.src.core.access.entitlements.service import (  # noqa: PLC0415
+        check_instance_organization_limit,
+    )
+
+    await check_instance_organization_limit()
+
     organization = await create_organization(
         user=user,
         name=organization_name,
@@ -228,14 +227,36 @@ async def create_organization_for_user(
 
     log.info("[scopes] Organization [%s] created", organization.id)
 
-    if is_ee():
-        from ee.src.core.organizations.service import (  # noqa: PLC0415
-            provision_user_subscription,
-        )
+    from ee.src.core.organizations.service import (  # noqa: PLC0415
+        provision_user_subscription,
+    )
 
-        await provision_user_subscription(organization, organization_email=user.email)
+    await provision_user_subscription(organization, organization_email=user.email)
+
+    schedule_install_ping()
 
     return organization
+
+
+async def _instance_has_room_for_an_organization(user_id) -> bool:
+    """False when the instance is at its organization limit; sign-up then skips the
+    personal organization instead of failing (a raise below deletes the new user)."""
+    from ee.src.core.access.entitlements.service import (  # noqa: PLC0415
+        check_instance_organization_limit,
+    )
+    from ee.src.core.access.entitlements.types import (  # noqa: PLC0415
+        InstanceOrganizationLimitReachedError,
+    )
+
+    try:
+        await check_instance_organization_limit()
+    except InstanceOrganizationLimitReachedError:
+        log.info(
+            "[scopes] Instance at its organization limit, skipping org creation for user [%s]",
+            user_id,
+        )
+        return False
+    return True
 
 
 async def create_accounts(
@@ -244,8 +265,8 @@ async def create_accounts(
 ) -> UserDB:
     """Create a user account and, when allowed, a personal organization.
 
-    Subscription-backed org creation and the Loops marketing contact layer on
-    (EE) via `is_ee()` seams inside the org-creation flow / below.
+    Subscription-backed org creation and the Loops marketing contact come from
+    the `ee` code, called inside the org-creation flow and below.
     """
 
     user_dict = {
@@ -283,13 +304,14 @@ async def create_accounts(
             # If setup fails, delete the user to avoid orphaned records.
             try:
                 if can_create_organization(email):
-                    resolved_org_name = organization_name or user_dict["username"]
-                    await create_organization_for_signup(
-                        user_id=UUID(str(user.id)),
-                        organization_email=email,
-                        organization_name=resolved_org_name,
-                        organization_description="Default Organization",
-                    )
+                    if await _instance_has_room_for_an_organization(user.id):
+                        resolved_org_name = organization_name or user_dict["username"]
+                        await create_organization_for_signup(
+                            user_id=UUID(str(user.id)),
+                            organization_email=email,
+                            organization_name=resolved_org_name,
+                            organization_description="Default Organization",
+                        )
                 else:
                     log.info(
                         "[scopes] User [%s] not in org creation allowlist, skipping org creation",
@@ -331,15 +353,14 @@ async def create_accounts(
                 exc_info=True,
             )
 
-        if is_ee():
-            try:
-                # Adds the contact to Loops for marketing emails.
-                from oss.src.utils import emailing  # noqa: PLC0415
+        try:
+            # Adds the contact to Loops for marketing emails.
+            from oss.src.utils import emailing  # noqa: PLC0415
 
-                await emailing.add_contact(email)
-            except Exception:
-                # A Loops failure must never fail sign-up.
-                log.warn("error adding contact to loops", exc_info=True)
+            await emailing.add_contact(email)
+        except Exception:
+            # A Loops failure must never fail sign-up.
+            log.warn("error adding contact to loops", exc_info=True)
 
         return user
 

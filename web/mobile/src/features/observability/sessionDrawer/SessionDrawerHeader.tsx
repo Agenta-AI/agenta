@@ -3,7 +3,7 @@ import sessionCatalog from "@agenta/i18n/catalogs/observability.sessionDrawer"
 import {useSessions} from "@agenta/observability"
 import {CopyTooltip} from "@agenta/ui/copy-tooltip"
 import {Badge, Button} from "@agenta/ui/ui"
-import {ArrowsIn, ArrowsOut, CaretDown, CaretUp, X} from "@phosphor-icons/react"
+import {ArrowsInSimple, ArrowsOutSimple, CaretDown, CaretUp, X} from "@phosphor-icons/react"
 import {useAtom} from "jotai"
 
 import {observabilitySessionAnnotationsVisibleAtom} from "./sessionDrawerPreferences"
@@ -52,7 +52,7 @@ export const SessionDrawerHeader = ({
                             : t("observability.sessionDrawer.makeWider")
                     }
                 >
-                    {expanded ? <ArrowsIn size={14} /> : <ArrowsOut size={14} />}
+                    {expanded ? <ArrowsInSimple size={14} /> : <ArrowsOutSimple size={14} />}
                 </Button>
             ) : null}
             <Button
@@ -73,7 +73,7 @@ export const SessionDrawerHeader = ({
             >
                 <CaretDown size={14} />
             </Button>
-            <span className="text-sm font-medium text-foreground">
+            <span className="text-label text-foreground">
                 {t("observability.sessionDrawer.session")}
             </span>
             <CopyTooltip

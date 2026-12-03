@@ -13,10 +13,10 @@ import {memo, useCallback, useEffect, useId, useState} from "react"
 import type {SchemaProperty} from "@agenta/entities/shared"
 import {useT} from "@agenta/i18n"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
-import {cn, flexLayouts, gapClasses, textColors} from "@agenta/ui/styles"
+import {InputNumber} from "@agenta/ui/composed"
+import {cn} from "@agenta/ui/styles"
 import {
     Button,
-    InputNumber,
     Slider,
     Tooltip,
     TooltipContent,
@@ -99,6 +99,7 @@ export const NumberSliderControl = memo(function NumberSliderControl({
     disabled = false,
     disabledReason,
     allowClear = true,
+    // An unset value runs with the model's default: say so instead of an empty box.
     placeholder,
     className,
     min: overrideMin,
@@ -137,12 +138,12 @@ export const NumberSliderControl = memo(function NumberSliderControl({
     )
 
     const content = (
-        <div className={cn(flexLayouts.column, gapClasses.xs, className)}>
-            <div className={cn(flexLayouts.rowCenter, "justify-between")}>
-                <span id={labelId} className={cn("font-medium text-xs", textColors.primary)}>
+        <div className={cn("flex flex-col gap-1", className)}>
+            <div className="flex items-center justify-between">
+                <span id={labelId} className="font-medium text-label text-foreground">
                     {label}
                 </span>
-                <div className={cn(flexLayouts.rowCenter, gapClasses.xs)}>
+                <div className="flex items-center gap-1">
                     <InputNumber
                         min={min}
                         max={max}
@@ -152,7 +153,7 @@ export const NumberSliderControl = memo(function NumberSliderControl({
                         disabled={disabled}
                         aria-labelledby={labelId}
                         className="w-[70px]"
-                        placeholder={placeholder}
+                        placeholder={placeholder ?? t("entityUi.schemaControls.defaultValue")}
                     />
                     {allowClear && localValue !== null && (
                         <Button
@@ -176,7 +177,8 @@ export const NumberSliderControl = memo(function NumberSliderControl({
                 onValueChange={(next) => handleValueChange(next[0])}
                 disabled={disabled}
                 aria-labelledby={labelId}
-                className="my-0"
+                // Unset: the thumb rests at the start, dimmed, so it does not read as a set 0.
+                className={cn("my-0", localValue === null && "opacity-40")}
             />
         </div>
     )

@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import {act, createElement, type ReactNode} from "react"
 
-import {activeUserIdAtom, projectIdAtom, sessionAtom} from "@agenta/shared/state"
+import {
+    activeUserIdAtom,
+    navSimplifiedOverrideAtom,
+    projectIdAtom,
+    sessionAtom,
+} from "@agenta/shared/state"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {getDefaultStore, Provider} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
@@ -49,10 +54,6 @@ vi.mock("@/features/revisions/RevisionDrawerHost", () => ({
     RevisionDrawerHost: ({kind}: {kind: string}) =>
         createElement("div", {"data-testid": "drawer"}, kind),
 }))
-vi.mock("@/features/evaluation-run/configuration/ConfigJsonViewer", () => ({
-    ConfigJsonViewer: ({value}: {value: unknown}) =>
-        createElement("pre", {"data-testid": "json"}, JSON.stringify(value)),
-}))
 
 import {EvaluatorsConfigSection} from "@/features/evaluation-run/configuration/EvaluatorsConfigSection"
 import type {EvaluatorConfig} from "@/features/evaluation-run/configuration/useEvaluatorConfigs"
@@ -78,6 +79,8 @@ beforeEach(() => {
     document.body.appendChild(host)
     root = createRoot(host)
     store.set(activeUserIdAtom, "user-1")
+    // Developer Mode off: it alone would turn every developer view on.
+    store.set(navSimplifiedOverrideAtom, true)
     store.set(projectIdAtom, "pr")
     store.set(sessionAtom, true)
     Object.values(http).forEach((fn) => fn.mockReset())
@@ -95,8 +98,12 @@ const EVALUATOR: EvaluatorConfig = {
     key: "ev-step",
     evaluatorId: "ev-1",
     name: "Exact match",
-    evaluatorKey: null,
-    outputs: [],
+    typeLabel: null,
+    human: false,
+    outputs: [
+        {name: "success", type: "boolean", required: true},
+        {name: "score", type: "number", required: false},
+    ],
     description: "Compares the answer with the expected one",
     version: 4,
     latest: false,
@@ -107,40 +114,160 @@ const EVALUATOR: EvaluatorConfig = {
     failed: false,
 }
 
-async function renderSection(evaluators: EvaluatorConfig[]) {
+async function renderSection(
+    evaluators: EvaluatorConfig[],
+    props: Partial<Parameters<typeof EvaluatorsConfigSection>[0]> = {},
+) {
+    const client = new QueryClient({defaultOptions: {queries: {retry: false}}})
     await act(async () => {
-        root.render(createElement(EvaluatorsConfigSection, {evaluators}))
+        root.render(
+            createElement(
+                QueryClientProvider,
+                {client},
+                createElement(EvaluatorsConfigSection, {evaluators, ...props}),
+            ),
+        )
+    })
+    return client
+}
+
+const rows = () => [...host.querySelectorAll('[data-testid="evaluator-row"]')]
+const toggleOf = (row: Element) => row.querySelector("button[aria-expanded]") as HTMLButtonElement
+const buttonNamed = (text: string) =>
+    buttons().find((button) => button.textContent?.trim() === text) as HTMLButtonElement
+const typeSearch = async (value: string) => {
+    const input = host.querySelector("input") as HTMLInputElement
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    await act(async () => {
+        setValue?.call(input, value)
+        input.dispatchEvent(new Event("input", {bubbles: true}))
     })
 }
 
+const BENCH = (index: number): EvaluatorConfig => ({
+    ...EVALUATOR,
+    key: `bench-${index}`,
+    evaluatorId: `bench-${index}`,
+    name: `Bench check: rule-${index}`,
+    description: null,
+    version: 1,
+    settings: null,
+    outputs: [
+        {name: "score", type: "number", required: true},
+        {name: "passed", type: "boolean", required: true},
+        {name: "reason", type: "string", required: true},
+    ],
+})
+
 describe("evaluators section", () => {
-    it("Each evaluator shows its name, version and description, the first one open", async () => {
+    it("One evaluator is one closed row with its name, what it returns and its version", async () => {
         router.query = {}
-        await renderSection([
-            EVALUATOR,
-            {...EVALUATOR, key: "second", name: "Length check", description: "Checks length"},
+        await renderSection([EVALUATOR])
+        expect(rows()).toHaveLength(1)
+        const row = rows()[0]
+        expect(row.textContent).toContain("Exact match")
+        expect(row.textContent).toContain("success, score")
+        expect(row.textContent).toContain("v4")
+        expect(toggleOf(row).getAttribute("aria-expanded")).toBe("false")
+        // A closed row shows no detail.
+        expect(row.textContent).not.toContain("correct_answer_key")
+        expect(host.textContent).toContain("1 evaluator")
+    })
+
+    it("A click on the row opens its detail in place with the fields, and a second click closes it", async () => {
+        await renderSection([EVALUATOR])
+        await act(async () => toggleOf(rows()[0]).click())
+        const row = rows()[0]
+        expect(toggleOf(row).getAttribute("aria-expanded")).toBe("true")
+        expect(row.textContent).toContain("Compares the answer with the expected one")
+        expect(row.textContent).toContain("correct_answer_key")
+        const cells = [...row.querySelectorAll('[role="table"] [role="row"]')].map((line) =>
+            [...line.querySelectorAll('[role="cell"]')].map((cell) => cell.textContent),
+        )
+        expect(cells.slice(1)).toEqual([
+            ["success", "boolean", "Yes"],
+            ["score", "number", "No"],
         ])
-        const cards = [...host.querySelectorAll('[data-testid="evaluator-card"]')]
-        expect(cards).toHaveLength(2)
-        expect(cards[0].textContent).toContain("Exact match")
-        expect(cards[0].textContent).toContain("V4")
-        expect(cards[0].textContent).toContain("Compares the answer with the expected one")
-        // The open card lists its settings; the closed one keeps only its header.
-        expect(cards[0].textContent).toContain("correct_answer_key")
-        expect(cards[1].textContent).toContain("Length check")
-        expect(cards[1].textContent).not.toContain("correct_answer_key")
-        expect(cards[0].querySelector('[aria-expanded="true"]')).not.toBeNull()
-        expect(cards[1].querySelector('[aria-expanded="false"]')).not.toBeNull()
+        await act(async () => toggleOf(rows()[0]).click())
+        expect(rows()[0].textContent).not.toContain("correct_answer_key")
     })
 
-    it("A run without evaluators says so", async () => {
-        await renderSection([])
+    it("The JSON view shows the stored data with Copy", async () => {
+        await renderSection([EVALUATOR])
+        await act(async () => toggleOf(rows()[0]).click())
+        await act(async () => buttonNamed("JSON").click())
+        const json = host.querySelector('[data-testid="config-json"]')
+        expect(json?.textContent).toContain('"correct_answer_key": "capital"')
+        expect(buttonNamed("Copy")).toBeDefined()
+        expect(host.querySelector('[role="table"] [role="table"]')).toBeNull()
+    })
+
+    it("Many evaluators: the summary counts them, Expand all opens every row and Collapse all closes them", async () => {
+        const human = {
+            ...BENCH(3),
+            key: "human",
+            evaluatorId: "human",
+            name: "Reviewer verdict",
+            human: true,
+            typeLabel: "Custom feedback",
+        }
+        await renderSection([BENCH(1), BENCH(2), human])
+        expect(host.textContent).toContain("3 evaluators · 2 automatic and 1 human · all v1")
+        expect(rows()[2].textContent).toContain("Custom feedback")
+        await act(async () => buttonNamed("Expand all").click())
+        expect(rows().every((row) => toggleOf(row).getAttribute("aria-expanded") === "true")).toBe(
+            true,
+        )
+        await act(async () => buttonNamed("Collapse all").click())
+        expect(rows().every((row) => toggleOf(row).getAttribute("aria-expanded") === "false")).toBe(
+            true,
+        )
+    })
+
+    it("Search keeps the matching rows; a search with no match says so", async () => {
+        await renderSection([BENCH(1), BENCH(2), {...EVALUATOR, key: "exact"}])
+        await typeSearch("exact")
+        expect(rows().map((row) => row.textContent)).toEqual([
+            expect.stringContaining("Exact match"),
+        ])
+        expect(host.textContent).toContain("1 of 3 evaluators")
+        await typeSearch("tone")
+        expect(rows()).toHaveLength(0)
+        expect(host.textContent).toContain(
+            "No evaluator matches “tone”. Clear the search to see all 3.",
+        )
+    })
+
+    it("Compare mode marks the row that differs", async () => {
+        await renderSection([BENCH(1), BENCH(2)], {
+            diff: {evaluators: {"bench-2": true}, missing: false},
+        })
+        expect(rows().map((row) => row.getAttribute("data-differs"))).toEqual([null, "true"])
+        expect(rows()[1].textContent).toContain("Differs")
+        expect(rows()[0].textContent).not.toContain("Differs")
+    })
+
+    it("A run without evaluators says so and offers Add evaluator", async () => {
+        const onAdd = vi.fn()
+        await renderSection([], {onAdd})
         expect(host.textContent).toContain("No evaluator reference found for this run.")
+        await act(async () => buttonNamed("Add evaluator").click())
+        expect(onAdd).toHaveBeenCalled()
     })
 
-    it("A failed evaluator shows Failed to load evaluator details", async () => {
+    it("A loading evaluator is a row-shaped placeholder", async () => {
+        await renderSection([{...EVALUATOR, pending: true}])
+        expect(rows()).toHaveLength(0)
+        expect(host.querySelector('[role="row"][aria-hidden="true"]')).not.toBeNull()
+        expect(host.querySelector('[data-slot="skeleton"], .animate-pulse')).not.toBeNull()
+    })
+
+    it("A failed evaluator keeps its name, says so and offers Try again", async () => {
         await renderSection([{...EVALUATOR, failed: true}])
-        expect(host.textContent).toContain("Failed to load evaluator details")
+        const row = host.querySelector('[data-testid="evaluator-row-failed"]')
+        expect(row?.textContent).toContain("Exact match")
+        expect(row?.textContent).toContain("Could not load this evaluator.")
+        expect(buttonNamed("Try again")).toBeDefined()
     })
 })
 
@@ -243,23 +370,23 @@ async function mountPage() {
 }
 
 describe("evaluators on the Configuration tab", () => {
-    it("The open card lists the output metrics of the revision the run used", async () => {
+    it("The row says what the revision the run used returns, and its type", async () => {
         serveRunWithEvaluator({revisionReference: true})
         await mountPage()
-        const card = host.querySelector('[data-testid="evaluator-card"]')
-        expect(card?.textContent).toContain("Output metrics")
-        const metrics = [...(card?.querySelectorAll("li") ?? [])].map((item) => item.textContent)
-        expect(metrics).toEqual(["successbooleanRequired", "scorenumber"])
-        expect(card?.textContent).toContain("Evaluator type")
+        const row = host.querySelector('[data-testid="evaluator-row"]')
+        expect(row?.textContent).toContain("success, score")
+        expect(row?.textContent).toContain("v4")
+        // No template catalog in this test, so the type is the URI key.
+        expect(row?.textContent).toContain("auto_exact_match")
     })
 
     it("An evaluator without a revision reference shows Latest and sends no PATCH", async () => {
         serveRunWithEvaluator({revisionReference: false})
         await mountPage()
-        const card = host.querySelector('[data-testid="evaluator-card"]')
-        expect(card?.textContent).toContain("Exact match")
-        expect(card?.textContent).toContain("Latest")
-        expect(card?.textContent).not.toContain("V4")
+        const row = host.querySelector('[data-testid="evaluator-row"]')
+        expect(row?.textContent).toContain("Exact match")
+        expect(row?.textContent).toContain("Latest")
+        expect(row?.textContent).not.toContain("v4")
         expect(http.patch).not.toHaveBeenCalled()
         expect(http.put).not.toHaveBeenCalled()
         expect(http.delete).not.toHaveBeenCalled()
@@ -270,11 +397,11 @@ describe("evaluators on the Configuration tab", () => {
         ).toEqual([])
     })
 
-    it("Clicking an evaluator opens the evaluator revision drawer", async () => {
+    it("The Open evaluator button opens the evaluator revision drawer", async () => {
         serveRunWithEvaluator({revisionReference: true})
         await mountPage()
-        const name = buttons().find((button) => button.textContent === "Exact match")
-        await act(async () => name?.click())
+        const open = host.querySelector('button[aria-label="Open evaluator"]') as HTMLButtonElement
+        await act(async () => open.click())
         expect(router.replace).toHaveBeenCalledWith(
             expect.objectContaining({query: expect.objectContaining({revisionId: "ev-rev-4"})}),
             undefined,
@@ -299,20 +426,37 @@ describe("evaluators on the Configuration tab", () => {
         expect(host.querySelector('[data-testid="drawer"]')?.textContent).toBe("evaluator")
     })
 
-    it("An evaluator load error shows Failed to load evaluator details without the raw error", async () => {
+    it.each([
+        ["the revision the run names", true],
+        ["the latest revision", false],
+    ])("A failed read of %s: Try again reads it again", async (_, revisionReference) => {
+        const options = {revisionReference, workflowsFail: true}
+        serveRunWithEvaluator(options)
+        const logged = vi.spyOn(console, "error").mockImplementation(() => undefined)
+        await mountPage()
+        expect(host.textContent).toContain("Could not load this evaluator.")
+        options.workflowsFail = false
+        await act(async () => buttonNamed("Try again").click())
+        await flush()
+        expect(host.querySelector('[data-testid="evaluator-row-failed"]')).toBeNull()
+        expect(rows()[0]?.textContent).toContain("Exact match")
+        logged.mockRestore()
+    })
+
+    it("An evaluator load error says it could not load, without the raw error", async () => {
         serveRunWithEvaluator({revisionReference: true, workflowsFail: true})
         const logged = vi.spyOn(console, "error").mockImplementation(() => undefined)
         await mountPage()
-        expect(host.textContent).toContain("Failed to load evaluator details")
+        expect(host.textContent).toContain("Could not load this evaluator.")
         expect(host.textContent).not.toContain("internal-detail-secret")
         logged.mockRestore()
     })
 
-    it("A referenced revision that no longer exists shows Failed to load evaluator details", async () => {
+    it("A referenced revision that no longer exists says it could not load", async () => {
         serveRunWithEvaluator({revisionReference: true, revisionDeleted: true})
         const logged = vi.spyOn(console, "error").mockImplementation(() => undefined)
         await mountPage()
-        expect(host.textContent).toContain("Failed to load evaluator details")
+        expect(host.textContent).toContain("Could not load this evaluator.")
         logged.mockRestore()
     })
 })

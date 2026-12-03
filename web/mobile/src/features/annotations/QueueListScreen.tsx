@@ -3,9 +3,12 @@ import {
     createQueueDrawerOpenAtom,
     createQueueDrawerSelectionAtom,
 } from "@agenta/annotation"
+import {useT} from "@agenta/i18n"
+import queueScreensCatalog from "@agenta/i18n/catalogs/annotation.queueScreens"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import {Button} from "@agenta/ui/ui"
+import {PlusIcon} from "@phosphor-icons/react"
 import {useSetAtom} from "jotai"
-import {Plus} from "lucide-react"
 
 import {PageTitle} from "@/components/PageTitle"
 import {ScreenScaffold} from "@/components/ScreenScaffold"
@@ -30,6 +33,7 @@ export const QueueListScreen = ({
     workspaceId: string
     projectId: string
 }) => {
+    const t = useT(queueScreensCatalog, commonCatalog)
     const PAGE_FRAME = useDeveloperPageFrame()
     useBindWorkspaceMembers()
     useBindProjectContext(projectId)
@@ -49,7 +53,7 @@ export const QueueListScreen = ({
 
     return (
         <>
-            <PageTitle title="Annotation Queues" />
+            <PageTitle title={t("annotation.queueScreens.listTitle")} />
             <AppShell workspaceId={workspaceId} projectId={projectId}>
                 <ScreenScaffold
                     header={
@@ -58,16 +62,13 @@ export const QueueListScreen = ({
                         >
                             <div className="flex min-w-0 items-center gap-2">
                                 <NavDrawer workspaceId={workspaceId} projectId={projectId} />
-                                <h1 className="m-0 min-w-0 flex-1 truncate text-[16px] font-semibold leading-[1.5] text-foreground sm:text-[24px] sm:leading-[1.3333333333333333]">
+                                <h1 className="m-0 min-w-0 flex-1 truncate text-heading text-foreground">
                                     Queues
                                 </h1>
                                 {canEdit ? (
-                                    <Button
-                                        className="h-control-sm rounded-control-sm px-btn-sm text-btn-sm sm:h-control sm:rounded-control sm:px-btn sm:text-btn-md"
-                                        onClick={openCreate}
-                                    >
-                                        <Plus aria-hidden />
-                                        New Queue
+                                    <Button size="sm" onClick={openCreate}>
+                                        <PlusIcon aria-hidden />
+                                        New queue
                                     </Button>
                                 ) : null}
                             </div>
@@ -97,13 +98,7 @@ export const QueueListScreen = ({
                     </div>
                 </ScreenScaffold>
             </AppShell>
-            <QueueDeleteDialog
-                target={remove.target}
-                pending={remove.isDeleting}
-                error={remove.error}
-                onConfirm={() => void remove.confirm()}
-                onClose={remove.cancel}
-            />
+            <QueueDeleteDialog remove={remove} />
         </>
     )
 }

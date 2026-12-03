@@ -1,9 +1,10 @@
 import {useCallback, useEffect, useRef, useState, type RefObject} from "react"
 
+import type {ComposerSurface, RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {useT} from "@agenta/i18n"
 import chatVoiceInputButtonCatalog from "@agenta/i18n/catalogs/chat.voiceInputButton"
 import {pushToTalkLabel} from "@agenta/shared/utils"
-import type {RichChatInputHandle} from "@agenta/ui/rich-chat-input"
+import {SimpleTooltip} from "@agenta/ui/composed"
 import {
     Button,
     DropdownMenu,
@@ -11,7 +12,6 @@ import {
     DropdownMenuRadioGroup,
     DropdownMenuRadioItem,
     DropdownMenuTrigger,
-    SimpleTooltip,
 } from "@agenta/ui/ui"
 import {CaretDown, Microphone, Stop, Waveform} from "@phosphor-icons/react"
 import {useAtom} from "jotai"
@@ -47,9 +47,9 @@ const voiceModeAtom = atomWithStorage<VoiceMode | null>("agenta:agent-chat:voice
  * audio clip, and the microphone every phone keyboard uses for dictation. */
 const modeIcon = (mode: VoiceMode, filled = false) =>
     mode === "audio" ? (
-        <Waveform size={16} weight={filled ? "fill" : "regular"} />
+        <Waveform size={16} weight={filled ? "fill" : undefined} />
     ) : (
-        <Microphone size={16} weight={filled ? "fill" : "regular"} />
+        <Microphone size={16} weight={filled ? "fill" : undefined} />
     )
 
 const VoiceInputButton = ({
@@ -63,6 +63,7 @@ const VoiceInputButton = ({
     onDictatingChange,
     stopRef,
     disabled,
+    surface = "default",
 }: {
     inputRef: RefObject<RichChatInputHandle | null>
     onStartAudio: () => void
@@ -84,6 +85,8 @@ const VoiceInputButton = ({
      * mode leads and explains itself in the menu — it never blocks recording (D6). */
     audioPerceivable: boolean | null
     disabled?: boolean
+    /** The composer's look: `canvas` draws the mic like the paperclip, a 28 px kit button. */
+    surface?: ComposerSurface
 }) => {
     const t = useT(chatVoiceInputButtonCatalog)
     const modeLabel = (mode: VoiceMode) =>
@@ -195,7 +198,7 @@ const VoiceInputButton = ({
             m.key === "audio" && audioNotHeard ? (
                 <span className="flex flex-col">
                     <span>{modeLabel(m.key)}</span>
-                    <span className="text-xs text-colorTextTertiary">
+                    <span className="text-meta text-muted-foreground">
                         {t("chat.voiceInputButton.cannotListen")}
                     </span>
                 </span>
@@ -224,10 +227,15 @@ const VoiceInputButton = ({
     return (
         <div ref={rootRef} className="flex items-center">
             <SimpleTooltip title={title}>
-                {/* While dictating it stops: a danger Stop square, never mistaken for Send. */}
+                {/* While dictating it stops: a red Stop square, never mistaken for Send (ACT-03). */}
                 <Button
-                    variant={dictating ? "destructive" : "ghost"}
-                    size="icon"
+                    variant={dictating ? "destructive-ghost" : "ghost"}
+                    // The canvas: the kit's 28 px control, as Send and the model button, the
+                    // same on every window (SIZE-01, SIZE-02).
+                    size={surface === "canvas" ? "icon-sm" : "icon"}
+                    className={
+                        surface === "canvas" && !dictating ? "text-muted-foreground" : undefined
+                    }
                     onClick={toggle}
                     // A second press while the prompt is open would only queue another request.
                     disabled={disabled || (!dictating && (audioPending || audioBlocked))}

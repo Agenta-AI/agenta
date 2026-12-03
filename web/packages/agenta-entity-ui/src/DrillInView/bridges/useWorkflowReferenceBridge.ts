@@ -10,8 +10,16 @@
  * depends on nothing app-specific — only `@agenta/entities` state and the project id. The desktop
  * playground and the mobile Build pane both feed it into their own DrillInUIProvider.
  */
-import {useMemo} from "react"
+import {useCallback, useMemo} from "react"
 
+import type {
+    SubagentDetail,
+    WorkflowConfigPart,
+    WorkflowConfigPayload,
+    WorkflowReferenceBridge,
+    WorkflowReferenceCatalogEntry,
+    WorkflowReferenceType,
+} from "@agenta/editor/drill-in"
 import type {RunnablePort} from "@agenta/entities/shared"
 import {
     discardLocalServerDataAtom,
@@ -31,14 +39,6 @@ import {createT} from "@agenta/i18n"
 import workflowReferenceCatalog from "@agenta/i18n/catalogs/entityUi.workflowReference"
 import {projectIdAtom} from "@agenta/shared/state"
 import {KNOWN_ENVELOPE_SLOTS} from "@agenta/shared/utils"
-import type {
-    SubagentDetail,
-    WorkflowConfigPart,
-    WorkflowConfigPayload,
-    WorkflowReferenceBridge,
-    WorkflowReferenceCatalogEntry,
-    WorkflowReferenceType,
-} from "@agenta/ui/drill-in"
 import {atom, getDefaultStore, useAtomValue, useSetAtom, useStore} from "jotai"
 import {atomFamily} from "jotai-family"
 import {atomWithQuery} from "jotai-tanstack-query"
@@ -204,15 +204,29 @@ const subagentDetailQueryAtomFamily = atomFamily((slug: string) =>
                     projectId: projectId as string,
                     workflowRef: {slug},
                 })
-                return revision ? subagentDetailOf(revision) : null
+                // An unreadable revision is a failed read, so the panel offers "Try again".
+                if (!revision) throw new Error(`subagent revision not found: ${slug}`)
+                return subagentDetailOf(revision)
             },
         }
     }),
 )
 
-function useSubagentDetail(slug: string): {detail: SubagentDetail | null; loading: boolean} {
+function useSubagentDetail(slug: string): {
+    detail: SubagentDetail | null
+    loading: boolean
+    failed: boolean
+    retry: () => void
+} {
     const res = useAtomValue(subagentDetailQueryAtomFamily(slug))
-    return {detail: (res.data as SubagentDetail | null) ?? null, loading: Boolean(res.isLoading)}
+    const refetch = res.refetch
+    const retry = useCallback(() => void refetch(), [refetch])
+    return {
+        detail: (res.data as SubagentDetail | null) ?? null,
+        loading: Boolean(res.isLoading),
+        failed: Boolean(res.isError),
+        retry,
+    }
 }
 
 /** Words in a body of prose, for the instruction file's "Markdown, N words" line. */

@@ -14,7 +14,6 @@ from uuid import uuid4
 import pytest
 import requests
 
-from oss.src.utils.common import is_ee
 from oss.tests.pytest.utils.membership_accounts import (
     add_organization_member,
     add_project_member,
@@ -55,7 +54,7 @@ def _create(admin_api, *, email: str, password: str, plan: Optional[str]) -> dic
             }
         ],
     }
-    if is_ee() and plan:
+    if plan:
         account["subscription"] = {"plan": plan}
     response = admin_api(
         "POST", "/admin/simple/accounts/", json={"accounts": {"u": account}}
@@ -224,10 +223,31 @@ def gateway_on(org):
         )
 
 
+def mock_llm_disabled(org) -> bool:
+    """True when the deployment has no mock LLM in its gateway catalogue.
+
+    The mock LLM exists only where `AGENTA_GATEWAYS_MOCKS_ENABLED` is on (the compose dev
+    stacks and the API integration job). A Railway preview runs without it, and it also
+    refuses the plain http mock address as a custom provider URL.
+    """
+    response = org.call("GET", "/gateways/llms/endpoints/")
+    if response.status_code != 200:
+        return True
+    endpoints = (response.json() or {}).get("endpoints") or []
+    return not any(item.get("provider_key") == "mock" for item in endpoints)
+
+
+@pytest.fixture(scope="module")
+def mock_llm_on(org, gateway_on):
+    if mock_llm_disabled(org):
+        pytest.skip(
+            "the deployment runs without the mock LLM (AGENTA_GATEWAYS_MOCKS_ENABLED); "
+            "this test needs it"
+        )
+
+
 @pytest.fixture(scope="module")
 def hobby_org(admin_api, ag_env):
-    if not is_ee():
-        pytest.skip("EE plans only")
     world = OrgWorld(
         admin_api, ag_env["api_url"], plan=HOBBY_PLAN, members={"editor": "editor"}
     )

@@ -29,7 +29,6 @@ vi.mock("@agenta/ui/ui", () => {
         Input: ({value, onChange, ...props}: React.ComponentProps<"input">) => (
             <input value={value} onChange={onChange} data-testid={props["data-testid"]} />
         ),
-        PasswordInput: () => <input />,
         RadioGroup: Wrap,
         RadioGroupItem: () => <span />,
         Select: Wrap,
@@ -42,12 +41,15 @@ vi.mock("@agenta/ui/ui", () => {
         Switch: () => <span />,
     }
 })
+vi.mock("@agenta/ui/composed", () => {
+    return {
+        SimpleTooltip: ({children}: {children?: React.ReactNode}) => <>{children}</>,
+        PasswordInput: () => <input />,
+    }
+})
 vi.mock("../../src/channels/icons", () => ({AgentaMark: () => null, platformLogo: () => null}))
 vi.mock("../../src/channels/qr", () => ({QrCode: () => null}))
 vi.mock("../../src/channels/AgentMark", () => ({AgentMark: () => null}))
-vi.mock("../../src/channels/ViewTransition", () => ({
-    ViewTransition: ({children}: {children: React.ReactNode}) => <>{children}</>,
-}))
 vi.mock("../../src/channels/ChannelManagePanel", () => ({
     ChannelManagePanel: ({connection}: {connection: {connectionId?: string}}) => (
         <div data-testid={`manage-${connection.connectionId}`} />

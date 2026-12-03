@@ -17,7 +17,6 @@ from oss.src.core.sessions.commands.delivery import (
     deliver_continue_input,
     deliver_continue_interaction,
 )
-from oss.src.utils.common import is_ee
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.server_tracing import instrument_fastapi, setup_server_tracing
 from oss.src.utils.helpers import (
@@ -91,10 +90,10 @@ from oss.src.dbs.postgres.git.dao import GitDAO
 from oss.src.dbs.postgres.workflows.dao import WorkflowsDAO
 from oss.src.dbs.postgres.evaluations.dao import EvaluationsDAO
 from oss.src.dbs.postgres.folders.dao import FoldersDAO
+from oss.src.dbs.postgres.service_accounts.dao import ServiceAccountsDAO
 
 # Services
 from oss.src.core.secrets.services import VaultService
-from oss.src.core.secrets.limits import NoProjectLimits
 from oss.src.core.secrets.claude_token import ClaudeTokenClient
 from oss.src.core.secrets.subscription_login import SubscriptionLoginRunnerClient
 from oss.src.core.secrets.subscription_service import SubscriptionLoginService
@@ -110,6 +109,7 @@ from oss.src.core.queries.service import SimpleQueriesService
 from oss.src.core.applications.service import ApplicationsService
 from oss.src.core.applications.service import SimpleApplicationsService
 from oss.src.core.folders.service import FoldersService
+from oss.src.core.service_accounts.service import ServiceAccountsService
 from oss.src.core.workflows.service import WorkflowsService
 from oss.src.core.workflows.service import SimpleWorkflowsService
 from oss.src.core.workflows.static_catalog import StaticWorkflowCatalog
@@ -141,6 +141,7 @@ from oss.src.apis.fastapi.queries.router import SimpleQueriesRouter
 from oss.src.apis.fastapi.applications.router import ApplicationsRouter
 from oss.src.apis.fastapi.applications.router import SimpleApplicationsRouter
 from oss.src.apis.fastapi.folders.router import FoldersRouter
+from oss.src.apis.fastapi.service_accounts.router import ServiceAccountsRouter
 from oss.src.apis.fastapi.workflows.router import WorkflowsRouter
 from oss.src.apis.fastapi.agent_templates.router import AgentTemplatesRouter
 from oss.src.apis.fastapi.skills.router import SkillsRouter
@@ -158,8 +159,16 @@ from oss.src.apis.fastapi.evaluations.router import SimpleQueuesRouter
 from oss.src.apis.fastapi.traces.router import SimpleTracesRouter
 from oss.src.apis.fastapi.sessions.router import SessionsRouter
 from oss.src.apis.fastapi.sharing.router import SharingRouter
+from oss.src.apis.fastapi.releases.router import ReleasesRouter
+from oss.src.core.releases.service import ReleasesService
 from oss.src.apis.fastapi.annotations.router import AnnotationsRouter
 from oss.src.apis.fastapi.invocations.router import InvocationsRouter
+from oss.src.apis.fastapi.telemetry.router import TelemetryRouter
+from oss.src.core.telemetry.service import (
+    log_telemetry_status,
+    schedule_install_ping,
+    schedule_startup_event,
+)
 from oss.src.core.annotations.service import AnnotationsService
 from oss.src.core.annotations.general_fields import AnnotationGeneralFieldsService
 from oss.src.core.invocations.service import InvocationsService
@@ -169,6 +178,7 @@ from oss.src.apis.fastapi.ai_services.router import AIServicesRouter
 
 from oss.src.core.accounts.service import PlatformAdminAccountsService
 from oss.src.apis.fastapi.accounts.router import PlatformAdminAccountsRouter
+from oss.src.apis.fastapi.licenses.router import LicensesRouter
 from oss.src.dbs.postgres.gateway.connections.dao import ConnectionsDAO
 from oss.src.core.gateway.connections.providers.composio import (
     ComposioConnectionsAdapter,
@@ -181,8 +191,14 @@ from oss.src.core.gateway.catalog.service import CatalogService
 from oss.src.core.tools.providers.composio import ComposioToolsAdapter
 from oss.src.core.tools.registry import ToolsGatewayRegistry
 from oss.src.core.tools.service import ToolsService
+from oss.src.core.tools.gate import GateReader
+from oss.src.core.tools.session_writes import SessionWriteServices
 from oss.src.apis.fastapi.tools.router import ToolsRouter
 from oss.src.apis.fastapi.account_choices.router import AccountChoicesRouter
+from oss.src.apis.fastapi.approval_choices.router import ApprovalChoicesRouter
+from oss.src.core.approval_choices.service import ApprovalChoicesService
+from oss.src.dbs.postgres.approval_choices.dao import ApprovalChoicesDAO
+from oss.src.dbs.postgres.sharing.dao import SharingDAO
 from oss.src.core.account_choices.lifecycle import AccountsLifecycle
 from oss.src.core.account_choices.service import get_account_choices_service
 from oss.src.dbs.postgres.triggers.dao import TriggersDAO
@@ -353,14 +369,12 @@ _startup(f"[STARTUP] ag.init() completed (+{time.perf_counter() - _t_ag_init:.3f
 # Before the engines, brokers and HTTP sessions below exist, so they get traced too.
 setup_server_tracing("agenta-api")
 
-ee = None
 _t_before_ee = time.perf_counter()
-if is_ee():
-    _startup("[STARTUP] EE module import starting (Stripe init happens here)")
-    import ee.src.main as ee  # type: ignore
+_startup("[STARTUP] EE module import starting (Stripe init happens here)")
+import ee.src.main as ee  # type: ignore  # noqa: E402
 
-    _ee_elapsed = time.perf_counter() - _t_before_ee
-    _startup(f"[STARTUP] EE module import completed (+{_ee_elapsed:.3f}s)")
+_ee_elapsed = time.perf_counter() - _t_before_ee
+_startup(f"[STARTUP] EE module import completed (+{_ee_elapsed:.3f}s)")
 
 
 log = get_module_logger(__name__)
@@ -386,6 +400,13 @@ async def lifespan(*args, **kwargs):
     warn_deprecated_env_vars()
     validate_required_env_vars()
     validate_platform_runtime_key()
+    from ee.src.core.licenses.cloud import validate_cloud_license  # noqa: PLC0415
+
+    validate_cloud_license()
+
+    await log_telemetry_status()
+    schedule_install_ping()
+    schedule_startup_event()
 
     await _triggers_broker.startup()
     await _channels_inbox_broker.startup()
@@ -500,7 +521,11 @@ _OPENAPI_TAGS = [
     # --
     {
         "name": "Keys",
-        "description": "Create and revoke API keys used to authenticate programmatic requests.",
+        "description": "Create and revoke your personal API keys. A personal key acts as you.",
+    },
+    {
+        "name": "Service Accounts",
+        "description": "Service accounts of a project and their API keys. A service key acts as its service account, with the account's role.",
     },
     # --
     {
@@ -640,10 +665,9 @@ app = FastAPI(
 # placed above them would never see the handler's `support_ctx.set(...)`.
 app.add_middleware(SupportHeadersMiddleware)
 
-if is_ee():
-    from ee.src.middlewares.throttling import throttling_middleware
+from ee.src.middlewares.throttling import throttling_middleware  # noqa: E402
 
-    app.middleware("http")(throttling_middleware)
+app.middleware("http")(throttling_middleware)
 
 app.middleware("http")(auth_middleware)
 app.middleware("http")(analytics_middleware)
@@ -719,8 +743,7 @@ app.router.redirect_slashes = False
 _ROUTED_APP = app
 app.add_middleware(ApiPrefixStripMiddleware, routes=lambda: _ROUTED_APP.routes)
 
-if ee and is_ee():
-    app = ee.extend_main(app)
+app = ee.extend_main(app)
 
 instrument_fastapi(app)
 
@@ -802,14 +825,11 @@ _t_services = time.perf_counter()
 bootstrap_access()
 
 # The EE project limit of organization credentials reuses the RBAC entitlement (M5).
-if is_ee():
-    from ee.src.core.secrets.limits import EntitlementProjectLimits
+from ee.src.core.secrets.limits import EntitlementProjectLimits  # noqa: E402
 
-    _project_limits = EntitlementProjectLimits(
-        rbac_entitlement=get_access_service().rbac_entitlement
-    )
-else:
-    _project_limits = NoProjectLimits()
+_project_limits = EntitlementProjectLimits(
+    rbac_entitlement=get_access_service().rbac_entitlement
+)
 
 vault_service = VaultService(
     secrets_dao=secrets_dao,
@@ -1094,6 +1114,7 @@ triggers_service = TriggersService(
     triggers_dao=triggers_dao,
     connections_service=connections_service,
     workflows_service=workflows_service,
+    executions_dao=session_executions_dao,
 )
 
 
@@ -1252,6 +1273,13 @@ folders = FoldersRouter(
     folders_service=folders_service,
 )
 
+service_accounts = ServiceAccountsRouter(
+    service_accounts_service=ServiceAccountsService(
+        service_accounts_dao=ServiceAccountsDAO(engine=_transactions_engine),
+        access_service=get_access_service(),
+    ),
+)
+
 workflows = WorkflowsRouter(
     workflows_service=workflows_service,
     environments_service=environments_service,
@@ -1310,12 +1338,33 @@ simple_queues = SimpleQueuesRouter(
     simple_queues_service=simple_queues_service,
 )
 
+sessions_service = SessionsService(
+    streams_service=session_streams_service,
+    turns_service=session_turns_service,
+    interactions_service=interactions_service,
+    mounts_service=mounts_service,
+    # Read-only, for the list's message preview — records themselves stay the records router's.
+    records_service=records_service,
+)
+
+approval_choices_dao = ApprovalChoicesDAO(engine=_transactions_engine)
+
 tools = ToolsRouter(
     tools_service=tools_service,
     run_admission=run_admission,
     workflows_service=workflows_service,
     tracing_service=tracing_service,
     mounts_service=mounts_service,
+    sessions_service=sessions_service,
+    gate_reader=GateReader(
+        streams_dao=session_streams_dao,
+        executions_dao=session_executions_dao,
+        inputs_dao=session_inputs_dao,
+        turns_dao=session_turns_dao,
+        workflows_service=workflows_service,
+        sharing_dao=SharingDAO(engine=_transactions_engine),
+        approval_choices_dao=approval_choices_dao,
+    ),
 )
 
 triggers = TriggersRouter(
@@ -1409,6 +1458,8 @@ session_commands_service = SessionCommandsService(
     ),
     executions_dao=session_executions_dao,
     inputs_dao=session_inputs_dao,
+    streams_dao=session_streams_dao,
+    turns_dao=session_turns_dao,
 )
 
 _channels_inbox_dispatcher = InboxDispatcher(
@@ -1478,7 +1529,7 @@ mcp_secrets_resolver = SecretsResolver(
 # policy service keeps its null ports: every call admitted, no usage handed off.
 gateway_spend_admission = None
 gateway_usage_sink = None
-if ee and is_ee() and env.wallets.enabled:
+if env.wallets.enabled:
     from ee.src.core.access.entitlements.service import plan_for
     from ee.src.core.measurements.sink import MeasurementUsageSink
     from ee.src.core.wallets.admission import WalletSpendAdmission
@@ -1497,7 +1548,7 @@ if ee and is_ee() and env.wallets.enabled:
 # Managed tool actions spend Agenta's own provider accounts, so they exist only where the
 # wallet does. The only providers today are the mocks.
 managed_mcp_adapter = None
-if ee and is_ee() and env.wallets.enabled and env.mock_gateways.enabled:
+if env.wallets.enabled and env.mock_gateways.enabled:
     from oss.src.core.gateways.mcps.providers.managed.adapter import ManagedMCPAdapter
     from oss.src.core.managed_tools.limits import RedisManagedActionRateLimiter
     from oss.src.core.managed_tools.mock.actions import MOCK_ACTIONS
@@ -1652,6 +1703,7 @@ invocations = InvocationsRouter(
 
 mounts = MountsRouter(
     mounts_service=mounts_service,
+    workflows_service=workflows_service,
 )
 
 # AI SERVICES ------------------------------------------------------------------
@@ -1665,15 +1717,6 @@ ai_services = AIServicesRouter(
 # Session header rename (name/description) lives on the streams router
 # (PUT /sessions/streams/header) via streams_service.set_header.
 
-sessions_service = SessionsService(
-    streams_service=session_streams_service,
-    turns_service=session_turns_service,
-    interactions_service=interactions_service,
-    mounts_service=mounts_service,
-    # Read-only, for the list's message preview — records themselves stay the records router's.
-    records_service=records_service,
-)
-
 session_inputs_service = SessionInputsService(
     inputs_dao=session_inputs_dao,
     interactions_dao=interactions_dao,
@@ -1686,8 +1729,27 @@ session_starts_service = SessionStartsService(
     run_admission=run_admission,
     executions_dao=session_executions_dao,
     streams_dao=session_streams_dao,
+    inputs_dao=session_inputs_dao,
+    turns_dao=session_turns_dao,
+    cancelled_by_steer=session_commands_service.cancelled_by_steer,
     workflows_service=workflows_service,
     lock_engine=_lock_engine,
+)
+# A schedule's fire into an existing session puts its input on the session queue.
+_triggers_dispatcher.session_starts_service = session_starts_service
+# The session writes start child sessions and send them messages through the same
+# queue, and create the still-running schedules through the triggers service.
+tools.session_writes = SessionWriteServices(
+    streams_dao=session_streams_dao,
+    executions_dao=session_executions_dao,
+    inputs_dao=session_inputs_dao,
+    turns_dao=session_turns_dao,
+    interactions_service=interactions_service,
+    records_service=records_service,
+    starts_service=session_starts_service,
+    commands_service=session_commands_service,
+    triggers_service=triggers_service,
+    workflows_service=workflows_service,
 )
 agent_template_catalog_path = (
     Path(__file__).resolve().parents[1]
@@ -1753,6 +1815,7 @@ sessions = SessionsRouter(
     sessions_service=sessions_service,
     commands_service=session_commands_service,
     run_admission=run_admission,
+    simple_traces_service=simple_traces_service,
     inputs_service=session_inputs_service,
 )
 
@@ -1761,6 +1824,10 @@ sharing = SharingRouter(
     memberships_service=get_memberships_service(),
     workflows_service=workflows_service,
     streams_service=session_streams_service,
+)
+
+releases = ReleasesRouter(
+    releases_service=ReleasesService(),
 )
 
 # PLATFORM ADMIN ---------------------------------------------------------------
@@ -1986,6 +2053,12 @@ app.include_router(
 )
 
 app.include_router(
+    router=service_accounts.router,
+    prefix="/service-accounts",
+    tags=["Service Accounts"],
+)
+
+app.include_router(
     router=sessions.streams.router,
     tags=["Sessions"],
 )
@@ -2142,6 +2215,18 @@ app.include_router(
     tags=["Account Choices"],
 )
 
+approval_choices = ApprovalChoicesRouter(
+    approval_choices_service=ApprovalChoicesService(
+        approval_choices_dao=approval_choices_dao
+    ),
+)
+
+app.include_router(
+    router=approval_choices.router,
+    prefix="/approval-choices",
+    tags=["Approval Choices"],
+)
+
 app.include_router(
     router=tools.router,
     prefix="/preview/tools",
@@ -2256,6 +2341,21 @@ app.include_router(
     include_in_schema=False,
 )
 
+telemetry = TelemetryRouter()
+
+app.include_router(
+    router=telemetry.router,
+    prefix="/instance",
+    tags=["Instance"],
+)
+
+app.include_router(
+    router=telemetry.admin_router,
+    prefix="/admin/telemetry",
+    tags=["Instance", "Admin"],
+    include_in_schema=False,
+)
+
 app.include_router(
     router=evaluations.router,
     prefix="/evaluations",
@@ -2326,9 +2426,23 @@ app.include_router(
 )
 
 app.include_router(
+    router=sessions.feedback.router,
+    prefix="/sessions",
+    tags=["Sessions"],
+)
+
+app.include_router(
     router=platform_admin_accounts.router,
     prefix="/admin",
     tags=["Admin"],
+)
+
+licenses = LicensesRouter()
+
+app.include_router(
+    router=licenses.router,
+    prefix="/instance",
+    tags=["Instance"],
 )
 
 app.include_router(
@@ -2346,6 +2460,12 @@ app.include_router(
 app.include_router(
     router=sharing.router,
     tags=["Sharing"],
+)
+
+app.include_router(
+    router=releases.router,
+    prefix="/instance",
+    tags=["Releases"],
 )
 
 
@@ -2405,8 +2525,7 @@ _startup(f"[STARTUP] Router initialization completed (+{_t_routers_done:.3f}s)")
 _t_mount_routers_done = time.perf_counter() - _t_mount_routers
 _startup(f"[STARTUP] Router mounting completed (+{_t_mount_routers_done:.3f}s)")
 
-if ee and is_ee():
-    app = ee.extend_app_schema(app)
+app = ee.extend_app_schema(app)
 
 _total_startup = time.perf_counter() - _startup_t0
 _startup(f"[STARTUP] module initialization completed in {_total_startup:.3f}s")

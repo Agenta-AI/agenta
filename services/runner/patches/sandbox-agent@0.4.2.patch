@@ -1,5 +1,5 @@
 diff --git a/dist/chunk-TVCDKGSM.js b/dist/chunk-TVCDKGSM.js
-index 29a0a22210d39ae9d886c0ccd7059cd9af0e26f0..60becacde92447d50c0d29609953b93be245d40d 100644
+index 29a0a22210d39ae9d886c0ccd7059cd9af0e26f0..ff96e40e705c0789820a1f2c52a67423c0db2990 100644
 --- a/dist/chunk-TVCDKGSM.js
 +++ b/dist/chunk-TVCDKGSM.js
 @@ -559,11 +559,11 @@ var DEFAULT_REPLAY_MAX_CHARS = 12e3;
@@ -148,7 +148,35 @@ index 29a0a22210d39ae9d886c0ccd7059cd9af0e26f0..60becacde92447d50c0d29609953b93b
    async destroySession(id) {
      this.cancelPendingPermissionsForSession(id);
      try {
-@@ -2504,6 +2549,25 @@ function normalizeSessionInit(value, cwdShorthand, providerDefaultCwd) {
+@@ -1519,6 +1564,9 @@ var SandboxAgent = class _SandboxAgent {
+       return this.sendSessionMethodInternal(restored.id, method, params, options, allowManagedCancel);
+     }
+     const response = await live.sendSessionMethod(record.id, method, params, options);
++    if (method === "session/prompt") {
++      await this.awaitObservedEnvelopes(record.id);
++    }
+     await this.persistSessionStateFromMethod(record.id, method, params, response);
+     const refreshed = await this.requireSessionRecord(record.id);
+     return {
+@@ -2077,6 +2125,17 @@ var SandboxAgent = class _SandboxAgent {
+       listener(event);
+     }
+   }
++  // Inbound envelopes reach `onEvent` listeners through the per-session queue below, while a
++  // prompt's result resolves the prompt directly. The transport observes every notification
++  // before the result that follows it, so waiting for the queue's current tail lets the turn's
++  // last `session/update` events reach the listeners before the prompt returns.
++  async awaitObservedEnvelopes(localSessionId) {
++    const pending = this.pendingObservedEnvelopePersistenceBySession.get(localSessionId);
++    if (pending) {
++      await pending.catch(() => {
++      });
++    }
++  }
+   async enqueueObservedEnvelopePersistence(connection, envelope, direction, localSessionId) {
+     if (!localSessionId) {
+       return;
+@@ -2504,6 +2563,25 @@ function normalizeSessionInit(value, cwdShorthand, providerDefaultCwd) {
      mcpServers: value.mcpServers ?? []
    };
  }

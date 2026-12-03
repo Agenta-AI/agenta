@@ -24,6 +24,19 @@ class AgentConnectionError(Exception):
 class ConnectionResolutionError(AgentConnectionError):
     """Raised when a connection cannot be resolved into a credential plan."""
 
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        status_code: Optional[int] = None,
+        failure_code: Optional[str] = None,
+    ) -> None:
+        super().__init__(message)
+        if status_code is not None:
+            self.status_code = status_code
+        if failure_code:
+            self.failure_code = failure_code
+
 
 class EndpointResolutionError(ConnectionResolutionError):
     """Raised when a chosen custom connection cannot resolve to a usable base URL.
@@ -218,10 +231,10 @@ class GatewayInsecureEndpointError(ConnectionResolutionError):
     hits it. The refusal used to surface as a pydantic ``ValidationError`` escaping the
     connection model, which the running normalizer could only report as an unhandled 500 with
     a traceback, so a self-hosted deployment served over plain http at an IP saw a server
-    fault where it should have seen its own configuration and the one flag that changes it.
+    fault where it should have seen its own configuration.
 
-    ``next_step`` names that flag (``AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED``), and
-    ``error_detail`` carries the agent-actionable envelope
+    Plain http to the install's own API address is accepted (``is_effective_https_endpoint``),
+    so this fires only for another host. ``error_detail`` carries the agent-actionable envelope
     (``{code, message, retryable, next_step, details}``) the runner recovers for a gateway
     data-plane refusal, so a caller reads one shape whichever side refused.
     """
@@ -235,18 +248,14 @@ class GatewayInsecureEndpointError(ConnectionResolutionError):
         "base URL is plain http to a host that is not loopback, so a bearer credential would "
         "cross the network in clear text."
     )
-    NEXT_STEP = (
-        "Serve the deployment over HTTPS, or set "
-        "AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED=true if it is a trusted single-tenant "
-        "deployment on a network you control."
-    )
+    NEXT_STEP = "Serve the deployment over HTTPS."
 
     def __init__(self, *, base_url: Optional[str] = None) -> None:
         super().__init__(self.MESSAGE)
         self.base_url = base_url
         # Non-secret: this is the deployment's own gateway address, never a credential. It is
         # the one fact the operator needs to recognize which URL the refusal is about.
-        details = {"flag": "AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED"}
+        details = {}
         if base_url:
             details["base_url"] = base_url
         self.error_detail = {

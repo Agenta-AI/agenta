@@ -2,7 +2,6 @@
     "removeAsSubagent": "Remover {{name}} como subagente",
     "addAsSubagent": "Adicionar {{name}} como subagente",
     "noDescription": "Sem descrição",
-    "appsConnectedTo": "Apps conectados a {{name}}",
     "add": "Adicionar",
     "addSubagents": "Adicionar subagentes",
     "pickAgents": "· Escolha os agentes que este agente pode chamar.",
@@ -15,5 +14,7 @@
     "noAgentsMatch": "Nenhum agente corresponde à sua pesquisa",
     "noAgentsYet": "Ainda não há agentes",
     "tryDifferentName": "Tente outro nome.",
-    "createAgentFirst": "Crie um agente e depois volte para adicioná-lo aqui."
+    "createAgentFirst": "Crie um agente e depois volte para adicioná-lo aqui.",
+    "addedGroup": "Adicionados",
+    "allAgents": "Todos os agentes"
 }

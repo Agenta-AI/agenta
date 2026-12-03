@@ -1,6 +1,8 @@
-import {memo, useCallback, useEffect, useMemo, useRef} from "react"
+import {memo, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode} from "react"
 
 import {
+    type ChildUpdate,
+    getMessageChildUpdate,
     getMessageTraceId,
     getMessageUsage,
     isMessageRunErrorTransport,
@@ -12,12 +14,18 @@ import {
     ActivityTimeline,
     AttachmentStrip,
     type AttachmentStripFile,
+    ChildUpdateNotice,
     CollapsibleMessageBody,
     McpServerNoticeCard,
     TurnFooter,
 } from "@agenta/chat/components"
 import {useSessionTurnFooter} from "@agenta/chat/hooks"
-import {readableTraceError, splitTurnActivity, type TurnViewModel} from "@agenta/chat/model"
+import {
+    getAnswerTurnId,
+    readableTraceError,
+    splitTurnActivity,
+    type TurnViewModel,
+} from "@agenta/chat/model"
 import {messageBodyKey} from "@agenta/chat/state"
 import {canViewSpansAtom} from "@agenta/entities/access"
 import {traceDataSummaryAtomFamily} from "@agenta/entities/loadable"
@@ -39,19 +47,31 @@ import {useAtomValue, useSetAtom} from "jotai"
 
 import {cn} from "@/lib/utils"
 
+import {NextStepsBlock} from "../builder-page/NextStepsBlock"
+import {TurnTestSessionCards} from "../builder-page/TurnTestSessionCards"
+
 import {AnswerReveal} from "./AnswerReveal"
 import {AssistantMarkdown, UserMarkdown} from "./AssistantMarkdown"
+import {ChangeResults} from "./ChangeResults"
 import {isLiveTextItem} from "./markdownStream"
 import {quotedMessageParts} from "./quotedMessageParts"
 import {describeRunFailure, type RunFailureView} from "./RunErrorMessage"
 import {runRetryAction} from "./runRetry"
 import {refreshOnSetupFailure} from "./setupFailureRefresh"
+import {hasTestSessionCard, useTestSessionCards} from "./testSessionCards"
 import {turnFiles} from "./turnFileList"
 import {TurnFiles} from "./TurnFiles"
 import {mobileTurnRowClass} from "./turnRowClass"
 import {TurnRunFailure} from "./TurnRunFailure"
+import {UserMessageAccessoryContext, UserMessageStartedAtContext} from "./userMessageAccessory"
 import {UserQuoteBlock} from "./UserQuoteBlock"
 import {ARRIVED_ANSWER_ATTR, LAST_TURN_ATTR} from "./useTranscriptAutoScroll"
+
+/**
+ * An assistant turn clips its overflow. On a phone the clip starts 6px above the text, so the
+ * turn's first control ("Worked for") keeps its 44px tap area. Nothing moves.
+ */
+const ASSISTANT_CLIP_ROOM = "max-md:-mt-1.5 max-md:pt-1.5"
 
 /** The byte size the transcript replay records on an attachment part, when it has one. */
 const attachmentSize = (metadata: unknown): number | undefined => {
@@ -59,12 +79,12 @@ const attachmentSize = (metadata: unknown): number | undefined => {
     return typeof size === "number" ? size : undefined
 }
 
-/** One transcript turn: a user bubble, or an assistant fold, answer, meta line and any run error. */
 const ASSISTANT_META: ("tokens" | "cost")[] = ["tokens", "cost"]
 
 /** The fold's failure line reads the same whichever ways out the page can offer. */
 const NO_WAYS_OUT = {providers: false, buyCredits: false, plans: false}
 
+/** One transcript turn: a user bubble, or an assistant fold, answer, meta line and any run error. */
 const TurnRowInner = ({
     turn,
     onClientToolOutput,
@@ -75,6 +95,7 @@ const TurnRowInner = ({
     resuming = false,
     runId,
     runStartedAt,
+    renderChildSession,
 }: {
     turn: TurnViewModel
     /** Settles a browser-fulfilled tool (elicitation, connect) back into the run. Optional because
@@ -95,6 +116,8 @@ const TurnRowInner = ({
     runId?: string
     /** When the server saved the user message that started this run: the clock counts from it. */
     runStartedAt?: number
+    /** Names and links the child session of a child update row. */
+    renderChildSession?: (update: ChildUpdate) => ReactNode
 }) => {
     const t = useT(chatMobileTurnCatalog)
     const inspectorEnabled = useAtomValue(playgroundInspectorEnabledAtom)
@@ -163,6 +186,12 @@ const TurnRowInner = ({
         // The time is the fold's line ("Worked for 11s"); the meta keeps the rest.
         metrics: ASSISTANT_META,
     }
+    // Every agent chat rates its answers; null hides the thumbs until the turn id is known.
+    const sessionTurnId = getAnswerTurnId(turn)
+    const feedback = useMemo(
+        () => (sessionTurnId ? {sessionId, turnId: sessionTurnId} : null),
+        [sessionId, sessionTurnId],
+    )
     // Live while this client streams it, or while a poll says the run goes on elsewhere.
     const live = !turn.isUser && (turn.isStreamingTurn || (turn.isLast && remoteRunning))
     // A failure the records never carried lives on the trace: a model call that died with no
@@ -269,6 +298,7 @@ const TurnRowInner = ({
                     isUser={false}
                     copyText={footer.copyText || failed?.paragraphs.join("\n\n")}
                     onRetry={failed?.onRetry}
+                    feedback={feedback}
                 />
             </div>
         ) : null
@@ -308,6 +338,10 @@ const TurnRowInner = ({
                         : undefined
                 }
             />
+            {/* What each answered change call came to; outside the fold, which starts closed. */}
+            <ChangeResults parts={turn.message.parts} finished={!runOpen} latest={turn.isLast} />
+            {/* A builder chat's test sessions, each where its call's result shows (design D8). */}
+            <TurnTestSessionCards parts={turn.message.parts} />
             {answered ? (
                 <div {...quoteProps} className="flex min-w-0 flex-col gap-3">
                     {activity.messages.map((message, at) => (
@@ -329,16 +363,18 @@ const TurnRowInner = ({
                 <McpServerNoticeCard key={`mcp-${item.index}`} notice={item.notice} />
             ))}
             {!live ? <TurnFiles files={writtenFiles} /> : null}
+            {/* A builder chat's next steps, under the report once the turn ends (design D7). */}
+            {!live ? <NextStepsBlock parts={turn.message.parts} chatId={sessionId} /> : null}
             {runFailure ? (
                 <TurnRunFailure failure={runFailure} renderFooter={renderMetaLine} />
             ) : answerless && !traceSummary.isPending ? (
-                <span className="text-xs italic text-colorTextSecondary">
+                <span className="text-meta italic text-muted-foreground">
                     {t("chat.mobileTurn.noResponse")}
                 </span>
             ) : turn.status.stopped && !answered && !live ? (
                 // Keyed on the answer the row shows, not on `hasAnswer`: a stop interrupts the
                 // running call, the fold hides that failed call, and the turn would read empty.
-                <span className="text-xs italic text-colorTextSecondary">
+                <span className="text-meta italic text-muted-foreground">
                     {t("chat.mobileTurn.stopped")}
                 </span>
             ) : null}
@@ -362,9 +398,18 @@ const TurnRowInner = ({
             ),
         [turn.items],
     )
-    const header = files.length ? (
+    const readAccessory = useContext(UserMessageAccessoryContext)
+    const testSessionCards = useTestSessionCards()
+    const accessory =
+        turn.isUser && readAccessory ? (
+            <UserMessageStartedAtContext.Provider value={sessionTurn.startedAt ?? null}>
+                {readAccessory(turn.message.id)}
+            </UserMessageStartedAtContext.Provider>
+        ) : null
+    const attachmentStrip = files.length ? (
         <AttachmentStrip files={files} align={turn.isUser ? "end" : "start"} />
     ) : null
+    const header = attachmentStrip
     // Attachments with no words paint no bubble; an assistant turn always paints its fold line.
     const hasBubbleContent =
         !turn.isUser ||
@@ -386,11 +431,7 @@ const TurnRowInner = ({
     // A send the server refused after the composer had already cleared. The row keeps the text so
     // it is not lost; this says why it is sitting there with no answer coming.
     const failureNote = isPendingSendFailed(turn.message) ? (
-        <div
-            data-pending-send-failed="true"
-            role="status"
-            className="mt-1 text-[11px] leading-4 opacity-80"
-        >
+        <div data-pending-send-failed="true" role="status" className="mt-1 text-meta opacity-80">
             {PENDING_SEND_FAILED_NOTE}
         </div>
     ) : null
@@ -405,7 +446,20 @@ const TurnRowInner = ({
 
     if (turn.hidden) return null
 
-    return (
+    // A turn a child update started: a notice, not the person's message. Only the server part on
+    // the stored record makes it one; its text is for the model and never shows here.
+    const childUpdate = turn.isUser ? getMessageChildUpdate(turn.message) : null
+    // A builder chat's test session card says it in place: its notice row renders nothing.
+    if (childUpdate && hasTestSessionCard(testSessionCards, childUpdate.sessionId)) return null
+    if (childUpdate) {
+        return (
+            <div className={`${mobileTurnRowClass} justify-start`} {...rowMarkers}>
+                <ChildUpdateNotice update={childUpdate} renderChildSession={renderChildSession} />
+            </div>
+        )
+    }
+
+    const row = (
         <div
             className={`${mobileTurnRowClass} ${turn.isUser ? "justify-end" : "justify-start"}`}
             {...rowMarkers}
@@ -413,18 +467,20 @@ const TurnRowInner = ({
             <ChatBubble
                 placement={turn.isUser ? "end" : "start"}
                 variant={turn.isUser && hasBubbleContent ? "filled" : "borderless"}
-                // No avatar column; the 85% inset is what reads as a user bubble.
-                className={
-                    turn.isUser ? "min-w-0 max-w-[85%]" : "min-w-0 max-w-full sm:max-w-[85%]"
-                }
+                // No avatar column; the 85% inset is what reads as a user bubble. The agent's
+                // answers take the whole column, as wide as the composer.
+                className={turn.isUser ? "min-w-0 max-w-[85%]" : "min-w-0 max-w-full"}
                 classNames={{
                     content: turn.isUser
                         ? cn(
                               userBubbleContentClass,
-                              "rounded-xl rounded-br-sm bg-muted text-xs sm:px-3.5 sm:py-2.5",
+                              "rounded-lg rounded-br-xs bg-secondary px-3.5 py-2.5 text-body",
                           )
-                        : "min-w-0 max-w-full overflow-hidden text-xs",
-                    body: "min-w-0 max-w-full overflow-hidden",
+                        : cn("min-w-0 max-w-full overflow-hidden text-body", ASSISTANT_CLIP_ROOM),
+                    body: cn(
+                        "min-w-0 max-w-full overflow-hidden",
+                        !turn.isUser && ASSISTANT_CLIP_ROOM,
+                    ),
                 }}
                 // A refused file-only send has no words to paint, but its failure still has to be
                 // said, or the cards sit there looking like an upload that worked.
@@ -446,6 +502,15 @@ const TurnRowInner = ({
                 </div>
             ) : null}
         </div>
+    )
+    // The host's accessory (the builder's context divider) sits in the transcript column, above the turn.
+    return accessory ? (
+        <>
+            {accessory}
+            {row}
+        </>
+    ) : (
+        row
     )
 }
 

@@ -3,7 +3,7 @@ import {useMemo} from "react"
 import {useT} from "@agenta/i18n"
 import marketplaceCatalog from "@agenta/i18n/catalogs/marketplace.page"
 import {FilterMenu, type FilterMenuItem} from "@agenta/ui/filter-menu"
-import {ArrowsDownUpIcon, SquaresFourIcon, TagIcon} from "@phosphor-icons/react"
+import {ArrowsDownUpIcon, PlugsIcon, TagIcon} from "@phosphor-icons/react"
 
 import {AppTile} from "./AppTile"
 import {
@@ -49,7 +49,7 @@ export const TemplateFilterMenu = ({
             {
                 key: "category",
                 label: t("marketplace.page.category"),
-                icon: <SquaresFourIcon size={ICON} />,
+                icon: <TagIcon size={ICON} />,
                 value: filter.category,
                 valueLabel: categoryText(filter.category),
                 options: categories.map((item) => ({
@@ -61,7 +61,7 @@ export const TemplateFilterMenu = ({
             {
                 key: "apps",
                 label: t("marketplace.page.apps"),
-                icon: <TagIcon size={ICON} />,
+                icon: <PlugsIcon size={ICON} />,
                 multi: true,
                 value: filter.apps,
                 valueLabel: filter.apps.length
@@ -92,7 +92,6 @@ export const TemplateFilterMenu = ({
             label={null}
             triggerAriaLabel={t("marketplace.page.filterTemplates")}
             size="default"
-            triggerClassName="size-8"
             active={active}
             onReset={() => onChange({...DEFAULT_MARKETPLACE_FILTER, query: filter.query})}
             resetDisabled={!active}

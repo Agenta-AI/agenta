@@ -196,6 +196,18 @@ def _bedrock_models(payload: Any) -> List[str]:
     return _ids(payload["modelSummaries"], key="modelId")
 
 
+def _bedrock_claude_profiles(payload: Any) -> List[str]:
+    """The inference profile ids of Claude models, the ids `bedrock-runtime` accepts on
+    demand. Agents run only Claude on Bedrock."""
+    return [
+        profile_id
+        for profile_id in _ids(
+            payload["inferenceProfileSummaries"], key="inferenceProfileId"
+        )
+        if "anthropic.claude" in profile_id
+    ]
+
+
 def _gemini_models(payload: Any) -> List[str]:
     """Only models that can actually generate, with the `models/` resource prefix off."""
 
@@ -400,12 +412,14 @@ _AWS_REGION = r"[a-z0-9-]{1,32}"
 
 @dataclass(frozen=True)
 class BedrockAdapter:
-    """`ListFoundationModels` is free and read-only, but only the bearer token is reachable.
+    """`ListFoundationModels`, then `ListInferenceProfiles`, with the Bedrock API key: both
+    free and read-only.
 
-    Access-key credentials need SigV4, which needs boto3 or botocore; neither is an API
-    dependency and this slice does not add one.
-    TODO(provider-connections): sign ListFoundationModels with SigV4 once the API gains
-    botocore, so access-key-and-secret Bedrock connections can be tested too.
+    The foundation models are what a classic prompt calls through LiteLLM. The Claude
+    inference profiles are the ids `bedrock-runtime` accepts on demand, which agents run
+    through the LLM gateway. One page of 1000 holds every profile of a region; a page of
+    100 leaves Claude profiles out in `us-east-1`. A key that may list foundation models
+    but not profiles keeps the foundation list.
     """
 
     label: str = "AWS Bedrock"
@@ -423,17 +437,34 @@ class BedrockAdapter:
 
         if not token:
             return _unknown(
-                f"{self.label} can only be tested with a bearer token; access-key credentials are saved untested.",
+                f"{self.label} needs a Bedrock API key to test.",
                 DiscoveryStatus.UNSUPPORTED,
             )
 
-        return await _probe_catalog(
+        foundation = await _probe_catalog(
             client=client,
             label=self.label,
             url=f"https://bedrock.{region}.amazonaws.com/foundation-models",
             extract=_bedrock_models,
             headers=_bearer(token),
         )
+        if foundation.discovery.status != DiscoveryStatus.FETCHED:
+            return foundation
+        profiles = await _probe_catalog(
+            client=client,
+            label=self.label,
+            url=f"https://bedrock.{region}.amazonaws.com/inference-profiles",
+            extract=_bedrock_claude_profiles,
+            headers=_bearer(token),
+            params={"maxResults": "1000"},
+        )
+        if profiles.discovery.status != DiscoveryStatus.FETCHED:
+            return foundation
+        models = foundation.discovery.models
+        foundation.discovery.models = models + [
+            profile for profile in profiles.discovery.models if profile not in models
+        ]
+        return foundation
 
 
 @dataclass(frozen=True)

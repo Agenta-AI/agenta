@@ -26,5 +26,6 @@
     "error": "错误",
     "skipped": "已跳过",
     "true": "true",
-    "false": "false"
+    "false": "false",
+    "disconnectApp": "断开应用"
 }

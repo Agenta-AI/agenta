@@ -48,13 +48,15 @@ class SharingDAOInterface(ABC):
         user_id: UUID,
         #
         share_mount_ids: Sequence[UUID] = (),
+        private_mount_ids: Sequence[UUID] = (),
         check_agent_drive: bool = False,
         expected_agent_drive_policy: Optional[AccessPolicy] = None,
     ) -> AgentPolicyWriteResult:
         """Lock `workflow_artifacts (project_id, id)`, compare, upsert. A PRIVATE policy
         also sets the artifact's channel agents inactive in the same transaction.
         `share_mount_ids` are drives the same transaction makes `project` (their owner
-        kept). With `check_agent_drive`, the visibility row of the agent's own drive is
+        kept), and `private_mount_ids` shared drives it makes private to the policy's
+        owner. With `check_agent_drive`, the visibility row of the agent's own drive is
         read again under the lock and compared with `expected_agent_drive_policy` (None = no
         row), so a writer of that row (the release 2 migration) cannot slip between the
         decision and the write. Raises `SharedItemNotFound` (no artifact, or one that

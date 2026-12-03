@@ -1,9 +1,9 @@
 import {templateProviderSlugs, type AgentStarterTemplate} from "@agenta/entities/workflow"
-import {AGENT_ICON_COLORS, DEFAULT_AGENT_ICON} from "@agenta/ui/agent-icon"
+import {DEFAULT_AGENT_ICON} from "@agenta/ui/agent-icon"
 import {z} from "zod"
 
 import type {ConnectedApps} from "./onboardingApps"
-import {ICON_CHOICES, RECOMMENDED, templateGlyph, type GalleryCategory} from "./onboardingChoices"
+import {RECOMMENDED, templateGlyph, type GalleryCategory} from "./onboardingChoices"
 import {
     answerLabels,
     knownAnswers,
@@ -105,29 +105,21 @@ export interface FirstAgentInput {
     firstMessage: string
     /** The template whose package Create loads; `null` for a blank start. */
     templateKey: string | null
-    icon: OnboardingIconPick
+    /** The template's look; `null` leaves the agent on its default look. */
+    icon: OnboardingIconPick | null
     /** Integration keys whose connections join the agent as tools. */
     apps: string[]
 }
 
-/** A look for an agent nobody styled: one of the offered glyphs on one of the swatches. */
-export const randomAgentIcon = (random: () => number = Math.random): OnboardingIconPick => ({
-    icon: ICON_CHOICES[Math.floor(random() * ICON_CHOICES.length)],
-    color: AGENT_ICON_COLORS[Math.floor(random() * AGENT_ICON_COLORS.length)][0],
-})
-
 /**
  * A blank start, once it has a first message. It asks for no name or look: the name is left
  * empty, so the agent starts as the create core's default and renames itself from its first
- * task, as one started from Home does; the look is drawn at random.
+ * task, as one started from Home does; the look is the agent's default.
  */
-export const blankAgentInput = (
-    firstMessage: string,
-    pickIcon: () => OnboardingIconPick = randomAgentIcon,
-): FirstAgentInput | null => {
+export const blankAgentInput = (firstMessage: string): FirstAgentInput | null => {
     const message = firstMessage.trim()
     if (!message) return null
-    return {name: "", firstMessage: message, templateKey: null, icon: pickIcon(), apps: []}
+    return {name: "", firstMessage: message, templateKey: null, icon: null, apps: []}
 }
 
 /** A template's package, with its look and the apps it uses that are already connected. */

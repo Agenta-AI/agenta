@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest"
 
-import {inputVariants} from "../../src/components/ui/input"
+import {inputVariants} from "../../src/primitives/input"
 
 /**
  * A borderless field sits inside a frame that is its visual edge (the session search palette's
@@ -15,8 +15,8 @@ describe("the ghost Input", () => {
         expect(classes).toContain("border-transparent")
     })
 
-    it("leaves the ring on the bordered default", () => {
+    it("keeps the shared focus ring on the bordered default", () => {
         const classes = inputVariants({variant: "default"}).split(/\s+/)
-        expect(classes).toContain("focus-within:ring-[3px]")
+        expect(classes).toContain("focus-ring-field")
     })
 })

@@ -99,10 +99,19 @@ export {
 export {
     retrievedWorkflowRevisionQueryAtomFamily,
     retrievedWorkflowRevisionFamilyKey,
+    retrievedWorkflowRevisionQueryKey,
 } from "./state/retrievedRevision"
 export {
+    BUILDER_AGENT_SLUG,
+    builderAgentModelPendingAtomFamily,
+    builderAgentRevisionIdQueryAtom,
+    builderAgentWorkflowIdAtom,
+} from "./state/builderAgent"
+export {
     AGENT_NEEDS_SETUP_CODE,
+    AGENT_NEEDS_SETUP_MESSAGE,
     canFixRequirement,
+    requirementFixMessage,
     isPersonalRequirement,
     modelRequirement,
     requirementAtPath,
@@ -501,6 +510,8 @@ export {
     applyAgentCreationPrefs,
     ensureEnabledSandbox,
     type AgentCreationPrefs,
+    DEFAULT_AGENT_TOOLS,
+    isDefaultAgentTool,
 } from "./state"
 
 // ============================================================================

@@ -1,7 +1,7 @@
 {
     "label": "新建 Agent",
     "scratchTitle": "从零开始",
-    "scratchHint": "从空 Agent 开始，在对话中调整它",
+    "scratchHint": "构建器在对话中与你一起构建它",
     "uploadTitle": "上传",
     "uploadHint": "Agent 模板 .zip",
     "importTitle": "从仓库导入",

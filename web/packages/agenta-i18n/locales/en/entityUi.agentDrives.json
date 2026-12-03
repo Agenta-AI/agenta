@@ -1,0 +1,21 @@
+{
+    "drives": "Drives",
+    "attachTitle": "Attach a drive",
+    "noDrives": "No drives attached.",
+    "home": "Home",
+    "readOnly": "Read only",
+    "readOnlyNote": "The agent can open the files.",
+    "readWrite": "Read and write",
+    "readWriteNote": "The agent can also add, change and delete files.",
+    "notAvailable": "Not available",
+    "limitReached": "An agent can have up to 8 drives.",
+    "removeBody": "The drive stays in the project.",
+    "drive": "Drive",
+    "selectDrive": "Select a drive",
+    "newDrive": "New drive",
+    "createNewDrive": "Create new drive",
+    "access": "Access",
+    "attach": "Attach",
+    "attachLeaveDescription": "Save your changes to attach this drive to the agent, or discard them?",
+    "removedState": "This drive is no longer in the agent."
+}

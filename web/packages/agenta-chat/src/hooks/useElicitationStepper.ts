@@ -101,6 +101,9 @@ interface State {
     /** Explicitly skipped, which is not the same as "not answered yet" — it clears any default. */
     skipped: string[]
     error: string | null
+    /** Per-question problems from the last `acceptAll`, keyed by question name. The one-screen
+     * layout shows each under its question; a change to that question clears its entry. */
+    errors: Record<string, string>
     /** The "Picked Blue" line shown while the auto-advance timer runs. The sequence restarts the
      * timer when the same option is picked twice — the label alone would not change. */
     hold: {label: string; seq: number} | null
@@ -124,9 +127,17 @@ type Action =
       }
     | {type: "cancelHold"}
     | {type: "error"; error: string}
+    | {type: "errors"; errors: Record<string, string>}
     | {type: "toggle"; name: string; option: string}
     | {type: "skip"; name: string}
     | {type: "restore"; values: Record<string, unknown>; skipped: string[]; at: Place}
+
+const withoutError = (errors: Record<string, string>, name: string): Record<string, string> => {
+    if (!Object.hasOwn(errors, name)) return errors
+    const next = {...errors}
+    delete next[name]
+    return next
+}
 
 const reducer = (state: State, action: Action): State => {
     switch (action.type) {
@@ -138,6 +149,7 @@ const reducer = (state: State, action: Action): State => {
                 values: {...state.values, [action.name]: action.value},
                 skipped: state.skipped.filter((name) => name !== action.name),
                 error: null,
+                errors: withoutError(state.errors, action.name),
                 hold: null,
             }
         case "setCursor":
@@ -151,6 +163,7 @@ const reducer = (state: State, action: Action): State => {
                 skipped: state.skipped.filter((name) => name !== action.name),
                 cursor: action.cursor,
                 error: null,
+                errors: withoutError(state.errors, action.name),
             }
             if (action.immediate) return {...picked, at: action.next, hold: null, cursor: 0}
             return {...picked, hold: {label: action.label, seq: (state.hold?.seq ?? 0) + 1}}
@@ -169,6 +182,7 @@ const reducer = (state: State, action: Action): State => {
                 values: {...state.values, [action.name]: next},
                 skipped: state.skipped.filter((name) => name !== action.name),
                 error: null,
+                errors: withoutError(state.errors, action.name),
                 hold: null,
             }
         }
@@ -176,6 +190,8 @@ const reducer = (state: State, action: Action): State => {
             return state.hold === null ? state : {...state, hold: null}
         case "error":
             return {...state, error: action.error, hold: null}
+        case "errors":
+            return {...state, errors: action.errors, hold: null}
         case "skip": {
             const values = {...state.values}
             delete values[action.name]
@@ -186,6 +202,7 @@ const reducer = (state: State, action: Action): State => {
                     ? state.skipped
                     : [...state.skipped, action.name],
                 error: null,
+                errors: withoutError(state.errors, action.name),
                 hold: null,
             }
         }
@@ -228,6 +245,8 @@ export interface ElicitationStepperState {
     submitsOnPick: boolean
     values: Record<string, unknown>
     error: string | null
+    /** Per-question problems from the last `acceptAll`, keyed by question name. */
+    errors: Record<string, string>
     hold: string | null
     cursor: number
     canGoBack: boolean
@@ -258,6 +277,12 @@ export interface ElicitationStepperState {
     forward: () => void
     /** Validate and advance, or complete on the last screen. */
     primary: () => void
+    /**
+     * The one-screen layout's Accept: validate every question that is not skipped and send all
+     * answers, or record the problems in `errors`. Returns the first failing question's name, or
+     * null when the answers were sent.
+     */
+    acceptAll: () => string | null
     skip: () => void
     /** Drop the saved draft. `send` drops it itself; the dock calls this on every other settle. */
     discardDraft: () => void
@@ -312,6 +337,7 @@ export const useElicitationStepper = ({
         values: initialStepValues(initial),
         skipped: [],
         error: null,
+        errors: {},
         hold: null,
         cursor: 0,
     }))
@@ -450,6 +476,22 @@ export const useElicitationStepper = ({
         goTo(index + 1)
     }, [step, state.skipped, state.values, index, lastIndex, send, content, goTo])
 
+    const acceptAll = useCallback((): string | null => {
+        const errors: Record<string, string> = {}
+        for (const candidate of steps) {
+            if (state.skipped.includes(candidate.name)) continue
+            const blocked = validateStep(candidate, state.values[candidate.name])
+            if (blocked) errors[candidate.name] = blocked
+        }
+        const failing = steps.find((candidate) => Object.hasOwn(errors, candidate.name))
+        if (failing) {
+            dispatch({type: "errors", errors})
+            return failing.name
+        }
+        send(content)
+        return null
+    }, [steps, state.skipped, state.values, send, content])
+
     const skip = useCallback(() => {
         if (step) dispatch({type: "skip", name: step.name})
         goTo(index + 1)
@@ -469,6 +511,7 @@ export const useElicitationStepper = ({
         submitsOnPick,
         values: state.values,
         error: state.error,
+        errors: state.errors,
         hold: state.hold?.label ?? null,
         cursor: state.cursor,
         canGoBack: index > 0,
@@ -520,6 +563,7 @@ export const useElicitationStepper = ({
         back: useCallback(() => goTo(index - 1), [goTo, index]),
         forward: useCallback(() => goTo(index + 1), [goTo, index]),
         primary,
+        acceptAll,
         skip,
         discardDraft,
     }

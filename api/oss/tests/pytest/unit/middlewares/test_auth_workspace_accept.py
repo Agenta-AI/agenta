@@ -377,9 +377,16 @@ async def test_bearer_without_parameters_ignores_a_state_cached_by_old_code(worl
 
 
 async def test_bearer_without_parameters_and_no_membership_at_all_is_refused(world):
+    # Only the profile, the project list and the organization list are open to a
+    # person without an organization.
     world.state.oldest_organization = None
-    with pytest.raises(UnauthorizedException):
-        await _bearer(world)
+    with pytest.raises(HTTPException) as error:
+        await _bearer(world, path="/apps/")
+    assert error.value.status_code == 401
+    # Not cached, so the profile and the project list still answer afterwards.
+    assert not _denied(world)
+    state = await _bearer(world, path="/profile")
+    assert state.project_id is None
 
 
 # --- API key ----------------------------------------------------------------- #
@@ -395,6 +402,9 @@ async def test_apikey_project_without_workspace_answers_the_organization_id(
             id=key_id,
             project_id=world.no_workspace.project_id,
             created_by_id=world.user,
+            service_account_id=None,
+            is_personal=True,
+            expiration_date=None,
             user=SimpleNamespace(email="member@test.agenta.ai"),
         )
 
@@ -404,7 +414,7 @@ async def test_apikey_project_without_workspace_answers_the_organization_id(
     monkeypatch.setattr(auth.api_key_service, "use_api_key", _use_api_key)
     monkeypatch.setattr(auth, "get_cache", _no_cache)
     request = _request()
-    await auth.verify_apikey_token(request=request, apikey_token="key")
+    await auth.verify_apikey_token(request=request, apikey_token="k.key")
     assert request.state.workspace_id == str(world.organization_id)
     assert request.state.organization_id == str(world.organization_id)
 
@@ -496,3 +506,34 @@ async def test_bearer_without_parameters_reads_nothing_more_for_a_default_member
     assert state.project_id == str(world.project.project_id)
     assert world.dao.reads == ["fetch_membership_row"]
     assert picked == []
+
+
+# --- a person without an organization ------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/projects/",
+        "/api/projects/",
+        "/profile",
+        "/profile/",
+        "/organizations/",
+        "/api/organizations",
+        # The instance setting the app reads at start; a refusal looped the session
+        # refresh on the no-organization screen.
+        "/instance/telemetry",
+        "/api/instance/telemetry",
+    ],
+)
+async def test_bearer_without_organization_reads_the_profile_and_lists(world, path):
+    # Sign-up at the instance's organization limit leaves the person without one.
+    world.state.oldest_organization = None
+
+    state = await _bearer(world, path=path)
+
+    assert str(state.user_id) == str(world.user)
+    assert state.project_id is None
+    assert state.organization_id is None
+    assert world.reads == ["fetch_oldest_organization_id"]
+    assert not _denied(world)

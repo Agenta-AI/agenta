@@ -287,6 +287,31 @@ describe("useAgentConversation", () => {
         expect(outbound?.parts).toEqual([attachment])
     })
 
+    // The builder chat sends a context line the model reads; the person's words go out as
+    // `display_content`, which every layer keeps and the bubble shows.
+    it("sends a given execution text to the model and the words as display_content", async () => {
+        fetchMock.mockResolvedValue(streamResponse("ok"))
+        const store = createStore()
+        const sessionId = nextSessionId()
+        markSessionFresh(sessionId)
+        const {result} = mount(store, "rev-1", sessionId)
+
+        await act(async () => {
+            await result.current.send({
+                text: "Make replies shorter",
+                executionText: "[context]\n\nMake replies shorter",
+            })
+        })
+        await waitFor(() => expect(vi.mocked(buildAgentRequest)).toHaveBeenCalled())
+
+        const outbound = vi.mocked(buildAgentRequest).mock.calls.at(-1)?.[1].at(-1) as {
+            parts?: unknown
+            metadata?: unknown
+        }
+        expect(outbound?.parts).toEqual([{type: "text", text: "[context]\n\nMake replies shorter"}])
+        expect(outbound?.metadata).toEqual({display_content: "Make replies shorter"})
+    })
+
     it("runs a full turn: send → run → settle → persist + status publish", async () => {
         const store = createStore()
         const sessionId = nextSessionId()
@@ -365,7 +390,7 @@ describe("useAgentConversation", () => {
         expect(getSessionTurnId(sessionId)).toBeUndefined()
     })
 
-    it("reports an already-answered gate on the dock, not on the transcript", async () => {
+    it("reports a gate with no saved row as lost on the dock, not on the transcript", async () => {
         // The other path into the same refusal. `sendToolOutput` had no handler at all, so a
         // replayed client-tool answer threw into nothing; the dock's `settle` awaits through
         // `Promise.allSettled` and puts the reason on its own card, which is where a reader is
@@ -389,11 +414,11 @@ describe("useAgentConversation", () => {
 
         await waitFor(() =>
             expect(result.current.approvals.errorText).toBe(
-                "This approval is no longer pending. Refresh and retry.",
+                "This approval was lost. Send a new message to continue.",
             ),
         )
         expect(result.current.approvals.answered).toBe(false)
-        // Re-armed, so the reader can act again after refreshing.
+        // Re-armed: the card stays until a new message supersedes the turn.
         expect(result.current.approvals.responding).toBe(false)
         expect(result.current.error).toBeUndefined()
         expect(result.current.turns.at(-1)?.status.showError).not.toBe(true)

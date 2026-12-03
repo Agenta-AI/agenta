@@ -4,7 +4,8 @@ import type {Workflow} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import annotateCatalog from "@agenta/i18n/catalogs/observability.annotate"
 import {betaDeveloperModeActiveAtom} from "@agenta/shared/state"
-import {Alert, Button, Checkbox, SearchInput, SimpleTooltip} from "@agenta/ui/ui"
+import {SearchInput, SimpleTooltip} from "@agenta/ui/composed"
+import {Alert, Button, Checkbox} from "@agenta/ui/ui"
 import {PlusIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 import dynamic from "next/dynamic"
@@ -36,6 +37,7 @@ export const SelectEvaluatorsStep = ({
     lockedSlugs,
     onChange,
     evaluatorsHref,
+    noteBySlug,
 }: {
     evaluators: readonly Workflow[]
     isLoading: boolean
@@ -45,6 +47,8 @@ export const SelectEvaluatorsStep = ({
     lockedSlugs: readonly string[]
     onChange: (slugs: string[]) => void
     evaluatorsHref: string | null
+    /** A short note in place of "Metric" on an evaluator's row, by slug ("In this run"). */
+    noteBySlug?: Readonly<Record<string, string>>
 }) => {
     const t = useT(annotateCatalog)
     const [search, setSearch] = useState("")
@@ -110,7 +114,7 @@ export const SelectEvaluatorsStep = ({
                 ) : null}
             </div>
             {shown.length === 0 ? (
-                <p className="m-0 py-6 text-center text-sm text-muted-foreground">
+                <p className="m-0 py-6 text-center text-body text-muted-foreground">
                     {t("observability.annotate.noResults")}
                 </p>
             ) : (
@@ -122,18 +126,18 @@ export const SelectEvaluatorsStep = ({
                         return (
                             <li key={evaluator.id} data-testid="evaluator-row">
                                 <SimpleTooltip title={evaluator.description} side="left">
-                                    <label className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 hover:bg-muted has-[:disabled]:cursor-not-allowed">
+                                    <label className="flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 hover:bg-accent has-[:disabled]:cursor-not-allowed">
                                         <Checkbox
                                             aria-label={name}
                                             checked={locked || selected.includes(slug)}
                                             disabled={locked || !slug}
                                             onCheckedChange={(next) => toggle(slug, next === true)}
                                         />
-                                        <span className="min-w-0 flex-1 truncate text-sm">
+                                        <span className="min-w-0 flex-1 truncate text-label">
                                             {name}
                                         </span>
-                                        <span className="shrink-0 text-xs text-muted-foreground">
-                                            {metricLabel}
+                                        <span className="shrink-0 text-meta text-muted-foreground">
+                                            {noteBySlug?.[slug] ?? metricLabel}
                                         </span>
                                     </label>
                                 </SimpleTooltip>

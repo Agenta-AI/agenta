@@ -1,6 +1,10 @@
 import {useEffect, useRef, type RefObject} from "react"
 
-import {Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
+import {useT} from "@agenta/i18n"
+import navigationCatalog from "@agenta/i18n/catalogs/navigation"
+import {useSidebarActionSize} from "@agenta/navigation-ui"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {Button} from "@agenta/ui/ui"
 import {ChatCircleIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
@@ -34,6 +38,8 @@ const useAnchorWindow = (ref: RefObject<HTMLButtonElement | null>) => {
 
 /** The sidebar's live chat icon, beside Help and drawn like it (SidebarIconMenu's trigger). */
 export const LiveChatNavButton = () => {
+    const t = useT(navigationCatalog)
+    const actionSize = useSidebarActionSize()
     const unread = useAtomValue(liveChatUnreadAtom)
     const open = useAtomValue(liveChatOpenAtom)
     const ref = useRef<HTMLButtonElement>(null)
@@ -41,28 +47,26 @@ export const LiveChatNavButton = () => {
     useEffect(() => {
         void loadLiveChat().catch(() => undefined)
     }, [])
+    const label = t("navigation.chrome.liveChat")
 
     return (
-        <TooltipProvider delayDuration={600}>
-            <Tooltip>
-                <TooltipTrigger asChild>
-                    <button
-                        ref={ref}
-                        type="button"
-                        data-live-chat-trigger
-                        aria-label={unread ? `Live chat, ${unread} unread` : "Live chat"}
-                        aria-pressed={open}
-                        onClick={toggleLiveChat}
-                        className="text-colorTextSecondary hover:bg-colorFillTertiary hover:text-colorText aria-pressed:bg-colorFillTertiary aria-pressed:text-colorText relative flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent [font-family:inherit]"
-                    >
-                        <ChatCircleIcon size={16} />
-                        {unread ? (
-                            <span className="bg-error ring-background absolute top-1 right-1 size-1.5 rounded-full ring-2" />
-                        ) : null}
-                    </button>
-                </TooltipTrigger>
-                <TooltipContent side="top">Live chat</TooltipContent>
-            </Tooltip>
-        </TooltipProvider>
+        <SimpleTooltip title={label} side="top">
+            <Button
+                ref={ref}
+                type="button"
+                variant="ghost"
+                size={actionSize}
+                data-live-chat-trigger
+                aria-label={unread ? t("navigation.chrome.liveChatUnread", {count: unread}) : label}
+                aria-pressed={open}
+                onClick={toggleLiveChat}
+                className="relative shrink-0 text-muted-foreground hover:text-foreground aria-pressed:bg-secondary aria-pressed:text-foreground"
+            >
+                <ChatCircleIcon />
+                {unread ? (
+                    <span className="absolute right-0.5 top-0.5 size-1.5 rounded-round bg-destructive ring-2 ring-background" />
+                ) : null}
+            </Button>
+        </SimpleTooltip>
     )
 }

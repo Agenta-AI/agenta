@@ -3,11 +3,12 @@ import {useState, type FormEvent} from "react"
 import {ShowErrorMessage, FIELD_CLASS, KEYCAP_CLASS, useAuthFailureText} from "@agenta/auth-ui"
 import {useT} from "@agenta/i18n"
 import resetCatalog from "@agenta/i18n/catalogs/auth.resetPassword"
-import {Input, LoadingButton} from "@agenta/ui/ui"
+import {LoadingButton} from "@agenta/ui/composed"
+import {Input} from "@agenta/ui/ui"
 
 import {submitNewPasswordDetailed} from "@/lib/auth"
 
-export interface ResetPasswordFormProps {
+interface ResetPasswordFormProps {
     onDone: () => void
     onInvalidLink: () => void
 }
@@ -39,7 +40,7 @@ export const ResetPasswordForm = ({onDone, onInvalidLink}: ResetPasswordFormProp
     const invalid = error !== null ? true : undefined
 
     return (
-        <form className="flex w-full flex-col gap-[10px]" onSubmit={submit} noValidate>
+        <form className="flex w-full flex-col gap-2.5" onSubmit={submit} noValidate>
             <Input
                 type="password"
                 autoComplete="new-password"

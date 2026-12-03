@@ -10,78 +10,95 @@ from litellm.types.utils import (
     Usage,
 )
 
+from agenta.sdk.agents.model_catalog import (
+    ModelCatalogEntry,
+    ModelPricing,
+    claude_model_catalog,
+    codex_model_catalog,
+    pi_model_catalog,
+)
+
 from oss.src.utils.logging import get_module_logger
 
 log = get_module_logger(__name__)
 
 
-# Bare family names that harnesses send as the model id (e.g. Claude Code's "sonnet").
+# Bare family names that harnesses send as the model id (e.g. Claude Code's "sonnet"), mapped
+# to the model each one runs in the pinned Claude Code build.
 MODEL_ALIASES: Dict[str, str] = {
-    "sonnet": "claude-sonnet-5-5",
-    "opus": "claude-opus-5",
-    "haiku": "claude-haiku-4-5",
+    entry.id: entry.resolved_id
+    for entry in claude_model_catalog().models
+    if entry.resolved_id
 }
 
-# Models litellm's price map does not carry yet, as (base key, per-token
-# prices). Each entry copies its base's metadata and replaces the prices. Only a price
-# from the provider's published list goes here; drop an entry once litellm ships it.
-PRICE_MAP_ADDITIONS: Dict[str, Tuple[str, Dict[str, float]]] = {
-    # Anthropic list price: $4 input, $20 output, $0.20 cache read, $5 cache write
-    # (5-minute), $8 cache write (1-hour) per million tokens. Upstream litellm's price
-    # map has the same values.
-    "claude-opus-5-5": (
-        "claude-opus-5",
-        {
-            "input_cost_per_token": 4e-06,
-            "output_cost_per_token": 2e-05,
-            "cache_read_input_token_cost": 2e-07,
-            "cache_creation_input_token_cost": 5e-06,
-            "cache_creation_input_token_cost_above_1hr": 8e-06,
-        },
-    ),
-    # Anthropic list price: $2 input, $10 output, $0.20 cache read, $2.50 cache write
-    # (5-minute), $4 cache write (1-hour) per million tokens, the same as Sonnet 5.
-    # litellm 1.101.0 (the version this API pins) does not carry it yet.
-    "claude-sonnet-5-5": (
-        "claude-sonnet-5",
-        {
-            "input_cost_per_token": 2e-06,
-            "output_cost_per_token": 1e-05,
-            "cache_read_input_token_cost": 2e-07,
-            "cache_creation_input_token_cost": 2.5e-06,
-            "cache_creation_input_token_cost_above_1hr": 4e-06,
-        },
-    ),
-    # Anthropic list price for prompts up to 100,000 tokens: $0.10 input, $0.50 output,
-    # $0.01 cache read, $0.125 cache write (5-minute), $0.20 cache write (1-hour) per
-    # million tokens. Prompts over 100,000 tokens pay $0.50 / $2.50, which the price map
-    # cannot express, so those requests are under-priced here.
-    "claude-haiku-5-5": (
-        "claude-haiku-4-5",
-        {
-            "input_cost_per_token": 1e-07,
-            "output_cost_per_token": 5e-07,
-            "cache_read_input_token_cost": 1e-08,
-            "cache_creation_input_token_cost": 1.25e-07,
-            "cache_creation_input_token_cost_above_1hr": 2e-07,
-        },
-    ),
-}
+# Only a prefix litellm knows as a provider is stripped. `my-gateway/gpt-4o` is a custom
+# deployment with its own prices, so it must not fall through to the public `gpt-4o` price.
+PRICING_PROVIDER_PREFIXES = frozenset(
+    str(getattr(provider, "value", provider)).lower()
+    for provider in litellm.provider_list
+) | {"openrouter"}
+
+# litellm keys these providers' models by the bare model id, and every other provider's
+# models with the provider prefix.
+_BARE_KEY_PROVIDERS = frozenset({"openai", "anthropic"})
 
 
-def _register_price_map_additions() -> None:
+def _catalog_price_key(entry: ModelCatalogEntry) -> Optional[str]:
+    """The litellm price-map key for a catalog model, or None for a provider litellm lacks."""
+    if entry.provider not in PRICING_PROVIDER_PREFIXES:
+        return None
+
+    model = entry.resolved_id or entry.id
+    prefix, separator, rest = model.partition("/")
+    if separator and prefix == entry.provider and prefix in _BARE_KEY_PROVIDERS:
+        return rest
+
+    return model
+
+
+def _catalog_price_entry(provider: str, pricing: ModelPricing) -> dict:
+    per_token = 1_000_000
+    price = {
+        "litellm_provider": provider,
+        "mode": "chat",
+        "input_cost_per_token": pricing.input_per_mtok / per_token,
+        "output_cost_per_token": pricing.output_per_mtok / per_token,
+    }
+    if pricing.cache_read_per_mtok is not None:
+        price["cache_read_input_token_cost"] = pricing.cache_read_per_mtok / per_token
+    if pricing.cache_write_per_mtok is not None:
+        price["cache_creation_input_token_cost"] = (
+            pricing.cache_write_per_mtok / per_token
+        )
+    if provider == "anthropic":
+        # Anthropic bills a 1-hour cache write at twice the input price.
+        price["cache_creation_input_token_cost_above_1hr"] = (
+            2 * pricing.input_per_mtok / per_token
+        )
+
+    return price
+
+
+def _register_catalog_prices() -> None:
+    """Price the agent catalog's models that litellm's price map lacks, from the catalog."""
     additions = {}
-    for model, (base, prices) in PRICE_MAP_ADDITIONS.items():
-        base_entry = litellm.model_cost.get(base)
-        if model in litellm.model_cost or not isinstance(base_entry, dict):
-            continue
-        entry = {
-            key: value
-            for key, value in base_entry.items()
-            if key != "deprecation_date" and not key.endswith("_batches")
-        }
-        entry.update(prices)
-        additions[model] = entry
+    for catalog in (pi_model_catalog(), claude_model_catalog(), codex_model_catalog()):
+        for entry in catalog.models:
+            key = _catalog_price_key(entry)
+            # Router models (`openrouter/auto`) are listed at 0 because their price depends on
+            # the model they pick; a 0 price would show a wrong cost instead of none.
+            if (
+                entry.pricing is None
+                or (
+                    entry.pricing.input_per_mtok == 0
+                    and entry.pricing.output_per_mtok == 0
+                )
+                or key is None
+                or key in litellm.model_cost
+                or key in additions
+            ):
+                continue
+            additions[key] = _catalog_price_entry(entry.provider, entry.pricing)
 
     if not additions:
         return
@@ -95,14 +112,7 @@ def _register_price_map_additions() -> None:
         )
 
 
-_register_price_map_additions()
-
-# Only a prefix litellm knows as a provider is stripped. `my-gateway/gpt-4o` is a custom
-# deployment with its own prices, so it must not fall through to the public `gpt-4o` price.
-PRICING_PROVIDER_PREFIXES = frozenset(
-    str(getattr(provider, "value", provider)).lower()
-    for provider in litellm.provider_list
-) | {"openrouter"}
+_register_catalog_prices()
 
 _CONTEXT_HINT = re.compile(r"\[[^\]]*\]$")
 _DATE_SUFFIX = re.compile(r"-(?:\d{8}|\d{4}-\d{2}-\d{2})$")

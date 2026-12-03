@@ -8,8 +8,10 @@ from oss.src.core.shared.dtos import (
     Header,
     Identifier,
     Lifecycle,
+    Reference,
     Slug,
 )
+from oss.src.core.sharing.dtos import AccessPolicy
 
 
 class MountData(BaseModel):
@@ -35,6 +37,11 @@ class Mount(Identifier, Slug, Header, Lifecycle):
     flags: MountFlags = Field(default_factory=MountFlags)
     tags: Optional[Dict[str, Any]] = None
     meta: Optional[Dict[str, Any]] = None
+    #
+    # The drive's sharing policy. Only `POST /mounts/query` sets it.
+    access: Optional[AccessPolicy] = None
+    # The agents the caller can see that use the drive. Only `POST /mounts/query` sets it.
+    used_by: Optional[List[Reference]] = None
 
 
 class MountCreate(Slug, Header):
@@ -62,6 +69,7 @@ class MountScope(BaseModel):
 
 
 class MountQuery(BaseModel):
+    # Absent means only drives that belong to no session.
     session_id: Optional[str] = None
     agent_id: Optional[str] = None
     slugs: Optional[List[str]] = None
@@ -114,6 +122,8 @@ class MountFileContent(BaseModel):
     path: str
     content: str
     etag: Optional[str] = None
+    # False when the bytes are not valid UTF-8; `content` then holds U+FFFD for each bad byte.
+    is_utf8: bool = True
 
 
 class MountFileSeed(BaseModel):

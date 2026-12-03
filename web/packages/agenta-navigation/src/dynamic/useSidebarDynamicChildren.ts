@@ -41,7 +41,12 @@ const sameRef = (a: SidebarEntityRef, b: SidebarEntityRef): boolean => {
     if (aKeys.length !== Object.keys(b).length) return false
     const left = a as unknown as Record<string, unknown>
     const right = b as unknown as Record<string, unknown>
-    return aKeys.every((key) => left[key] === right[key])
+    // `tree` is rebuilt on every read; an equal one must not rebuild the row.
+    return aKeys.every(
+        (key) =>
+            left[key] === right[key] ||
+            (key === "tree" && JSON.stringify(left[key]) === JSON.stringify(right[key])),
+    )
 }
 
 /** Per ENTITY, not per parent key: two entities can share a key, and their rows differ. */
@@ -74,6 +79,14 @@ const cachedRow = (
     if (cache.rows.size >= ROW_CACHE_MAX) cache.rows.clear()
     cache.rows.set(key, {ref, inputs, row})
     return row
+}
+
+/** The first `max` rows that are not nested, each with the nested rows under it. */
+const capRoots = (refs: SidebarEntityRef[], max: number | undefined): SidebarEntityRef[] => {
+    if (max === undefined) return refs
+    let roots = 0
+    const end = refs.findIndex((ref) => !ref.nested && ++roots > max)
+    return end === -1 ? refs : refs.slice(0, end)
 }
 
 /**
@@ -112,6 +125,7 @@ const groupedChildren = (
             isDynamic: true,
             isCollapsed,
             groupAdd: entity.groupAddLink?.(group, projectURL),
+            groupEnter: entity.groupEnter?.(group, projectURL),
             dragItem:
                 groupZone && groupId ? {kind: "group", id: groupId, zone: groupZone} : undefined,
             onClick: entity.toggleGroupAtom
@@ -120,7 +134,10 @@ const groupedChildren = (
         })
         if (isCollapsed) continue
         const rowZone = source.reorder?.rowZone?.(group.key)
-        children.push(...groupRefs.map((ref) => toRow(ref, rowZone)))
+        const max = entity.groupMaxItems?.(group)
+        children.push(
+            ...capRoots(groupRefs, max).map((ref) => toRow(ref, ref.nested ? undefined : rowZone)),
+        )
     }
     return children
 }
@@ -230,7 +247,8 @@ export const resolveChildren = (
         link: entity.childLink(ref, projectURL),
         // A row can own more routes than it navigates to.
         matchLinks: entity.childMatchLinks?.(ref, projectURL),
-        icon: entity.getIcon?.(ref) ?? icon(),
+        // `getIcon` may answer null: a row with no leading glyph.
+        icon: entity.getIcon ? entity.getIcon(ref) : icon(),
         rowClassName: entity.getRowClassName?.(ref),
         isDynamic: true,
         onClick: entity.getOnClick?.(ref),
@@ -250,7 +268,7 @@ export const resolveChildren = (
         entity.getGroupKey && source?.groups?.length
             ? groupedChildren(entity, source, visibleRefs, toRow, projectURL)
             : // An ungrouped entity arranges its whole list in one zone.
-              visibleRefs.map((ref) => toRow(ref, entity.dragZone))
+              visibleRefs.map((ref) => toRow(ref, ref.nested ? undefined : entity.dragZone))
 
     if (entity.showAllLink && refs.length > visibleRefs.length) {
         children.push({

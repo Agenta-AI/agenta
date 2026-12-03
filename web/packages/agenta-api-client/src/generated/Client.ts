@@ -4,6 +4,7 @@ import { AccessClient } from "./api/resources/access/client/Client.js";
 import { AccountChoicesClient } from "./api/resources/accountChoices/client/Client.js";
 import { AnnotationsClient } from "./api/resources/annotations/client/Client.js";
 import { ApplicationsClient } from "./api/resources/applications/client/Client.js";
+import { ApprovalChoicesClient } from "./api/resources/approvalChoices/client/Client.js";
 import { BillingClient } from "./api/resources/billing/client/Client.js";
 import { ChannelsClient } from "./api/resources/channels/client/Client.js";
 import { EnvironmentsClient } from "./api/resources/environments/client/Client.js";
@@ -22,6 +23,7 @@ import { OrganizationsClient } from "./api/resources/organizations/client/Client
 import { ProjectsClient } from "./api/resources/projects/client/Client.js";
 import { QueriesClient } from "./api/resources/queries/client/Client.js";
 import { SecretsClient } from "./api/resources/secrets/client/Client.js";
+import { ServiceAccountsClient } from "./api/resources/serviceAccounts/client/Client.js";
 import { SessionsClient } from "./api/resources/sessions/client/Client.js";
 import { SharingClient } from "./api/resources/sharing/client/Client.js";
 import { SkillsClient } from "./api/resources/skills/client/Client.js";
@@ -61,6 +63,7 @@ export class AgentaApiClient {
     protected _testsets: TestsetsClient | undefined;
     protected _queries: QueriesClient | undefined;
     protected _folders: FoldersClient | undefined;
+    protected _serviceAccounts: ServiceAccountsClient | undefined;
     protected _sessions: SessionsClient | undefined;
     protected _applications: ApplicationsClient | undefined;
     protected _workflows: WorkflowsClient | undefined;
@@ -69,6 +72,7 @@ export class AgentaApiClient {
     protected _environments: EnvironmentsClient | undefined;
     protected _tools: ToolsClient | undefined;
     protected _accountChoices: AccountChoicesClient | undefined;
+    protected _approvalChoices: ApprovalChoicesClient | undefined;
     protected _triggers: TriggersClient | undefined;
     protected _channels: ChannelsClient | undefined;
     protected _gateway: GatewayClient | undefined;
@@ -143,6 +147,10 @@ export class AgentaApiClient {
         return (this._folders ??= new FoldersClient(this._options));
     }
 
+    public get serviceAccounts(): ServiceAccountsClient {
+        return (this._serviceAccounts ??= new ServiceAccountsClient(this._options));
+    }
+
     public get sessions(): SessionsClient {
         return (this._sessions ??= new SessionsClient(this._options));
     }
@@ -173,6 +181,10 @@ export class AgentaApiClient {
 
     public get accountChoices(): AccountChoicesClient {
         return (this._accountChoices ??= new AccountChoicesClient(this._options));
+    }
+
+    public get approvalChoices(): ApprovalChoicesClient {
+        return (this._approvalChoices ??= new ApprovalChoicesClient(this._options));
     }
 
     public get triggers(): TriggersClient {

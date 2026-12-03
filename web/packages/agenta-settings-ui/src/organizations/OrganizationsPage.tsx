@@ -8,7 +8,7 @@ import {getSettingsSidebarIcon} from "@agenta/settings"
 import {StatusIndicator} from "@agenta/ui/components/presentational"
 import {ListTable, type ListTableColumn} from "@agenta/ui/list-table"
 import {Button} from "@agenta/ui/ui"
-import {ArrowsLeftRight, Copy, PencilSimpleLine, Plus, SignOut, Trash} from "@phosphor-icons/react"
+import {ArrowsLeftRight, Copy, PencilSimple, Plus, SignOut, Trash} from "@phosphor-icons/react"
 
 import {SettingsPageActions} from "../SettingsPageShell"
 import {copyWithMessage} from "../shared/copyWithMessage"
@@ -135,7 +135,7 @@ export const OrganizationsPage = ({
                                     <StatusIndicator
                                         tone="success"
                                         label={t("settings.organizations.current")}
-                                        className="text-[13px]"
+                                        className="text-label"
                                     />
                                 ) : (
                                     <span className="text-muted-foreground">—</span>
@@ -161,7 +161,7 @@ export const OrganizationsPage = ({
                                     {
                                         key: "rename",
                                         label: t("common.rename"),
-                                        icon: <PencilSimpleLine size={14} />,
+                                        icon: <PencilSimple size={14} />,
                                         hidden: !isOwner(record) || !onRename,
                                         deferred: true,
                                         onClick: () => setRenamingId(record.id),

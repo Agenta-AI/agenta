@@ -1,7 +1,7 @@
 ---
 title: "Run agents in a cloud sandbox (Daytona)"
 sidebar_label: "Cloud sandbox (Daytona)"
-description: "Enable the Daytona sandbox provider on the runner: credentials, the sandbox snapshot, store reachability, and a smoke test."
+description: "Enable the Daytona sandbox provider on the runner: credentials, the sandbox snapshot, store and API reachability, and a smoke test."
 slug: /self-host/agent-execution/daytona
 sidebar_position: 2
 ---
@@ -11,7 +11,8 @@ sets it up on an existing deployment. For what the sandbox isolates, see
 [Sandbox isolation and security](/self-host/agent-execution/sandbox-isolation-and-security).
 
 Every variable on this page is set on the `runner` service. Defaults and validation rules are in
-the [runner reference](/self-host/configuration#agent-runner).
+the [runner reference](/self-host/configuration#agent-runner). `AGENTA_API_URL` (step 5) is the
+exception: set it in the env file that every container loads.
 
 ## Before you start
 
@@ -90,12 +91,18 @@ The recipe starts from the sandbox base image, which already contains Claude Cod
 OpenCode. It adds the Pi harness at the version the runner expects, the FUSE tooling that
 mounts durable working directories inside the sandbox, and the everyday shell tools agents reach
 for on their own: `python3` (also available as `python`), `unzip`, `zip`, `rg` (ripgrep), `fd`,
-`jq`, `ps`, `file`, and `tree`. It builds a snapshot named `agenta-agent-sandbox-v4` and sets each
+`jq`, `ps`, `file`, and `tree`. It builds a snapshot named `agenta-agent-sandbox-v8` and sets each
 sandbox to 2 vCPU, 4 GB of memory, and 5 GB of disk.
 
 The number at the end of the name is the recipe version. A release that changes the recipe
-raises it, and the runner then asks for the new name. After you upgrade, run the recipe again to
-build the snapshot under the new name before you deploy the new runner.
+raises it, and the runner then asks for the new name. The runner ships with the harness code that
+matches its own recipe version, so it must start sandboxes from a snapshot of that version.
+
+:::warning Build the snapshot before you deploy the runner
+After every upgrade, run the recipe from the new release to build the snapshot under the new name.
+Do this before you deploy the new runner. A runner that starts from an older snapshot runs new
+code against old harness adapters, and some agents fail or skip approval policies.
+:::
 
 To refresh a snapshot under the same name, for example after you edit the recipe yourself,
 rebuild it with `--force`. Daytona keeps the snapshot you built, so a snapshot built from an older recipe
@@ -104,10 +111,14 @@ temporary name, so a recipe that fails its checks leaves your working snapshot u
 sandboxes cannot start while the real snapshot is rebuilt, so run it in a quiet window. If that
 last step fails, the script prints the setting that points the runner at the trial copy.
 
-Point the runner at it:
+The runner uses this snapshot by default, so you do not need to set anything. We recommend that
+you leave `AGENTA_RUNNER_DAYTONA_SNAPSHOT` unset. The runner then always asks for the snapshot
+version it was built for.
+
+If you must pin the name, for example to point at a custom snapshot, set it:
 
 ```bash
-AGENTA_RUNNER_DAYTONA_SNAPSHOT=agenta-agent-sandbox-v4
+AGENTA_RUNNER_DAYTONA_SNAPSHOT=agenta-agent-sandbox-v8
 ```
 
 For Helm:
@@ -116,8 +127,11 @@ For Helm:
 agentRunner:
   providers:
     daytona:
-      snapshot: agenta-agent-sandbox-v4
+      snapshot: agenta-agent-sandbox-v8
 ```
+
+A pin overrides the runner's default. When you pin the name, you must update the pin on every
+upgrade that raises the recipe version.
 
 To give agents extra tools (a browser, the `gh` CLI, a language runtime) or different sandbox
 resources, add them to the recipe. See
@@ -125,7 +139,7 @@ resources, add them to the recipe. See
 
 :::info
 `AGENTA_RUNNER_DAYTONA_SNAPSHOT` and `AGENTA_RUNNER_DAYTONA_IMAGE` are mutually exclusive. Set one
-or the other. If you set neither, the runner starts sandboxes from `agenta-agent-sandbox-v4`.
+or the other. If you set neither, the runner starts sandboxes from `agenta-agent-sandbox-v8`.
 :::
 
 ## 4. Make the store reachable from the sandbox
@@ -160,7 +174,7 @@ serves the store on port 80 and your own proxy terminates TLS. The router matche
 and never rewrites the path, which the S3 request signature requires, so do not place the store
 behind a path prefix.
 
-To verify, run an agent on Daytona (step 5) and write a file. The runner logs
+To verify, run an agent on Daytona (step 6) and write a file. The runner logs
 `remote mounted ... (verified alive)` for the session instead of a `mount degraded` line, and the
 file is still there on the next turn.
 
@@ -193,14 +207,49 @@ Compose directly, pass `--profile with-tunnel`. Confirm the tunnel is up:
 docker compose logs ngrok | grep "started tunnel"
 ```
 
-## 5. Smoke test
+## 5. Make the Agenta API reachable from the sandbox
+
+With the LLM gateway on (the default), the agent in a Daytona sandbox calls its model through the
+Agenta API at `AGENTA_API_URL`. The sandbox runs in the cloud, so that address must be one the
+internet reaches.
+
+**This applies to you when** `AGENTA_API_URL` is `http://localhost/api`, a private IP, or a name
+that only your network resolves. A run on `localhost`, `127.0.0.1`, `::1` or
+`host.docker.internal` stops before the sandbox starts.
+
+Set the public address in your env file and recreate the containers:
+
+```bash
+AGENTA_API_URL=https://agenta.example.com/api
+```
+
+For Helm:
+
+```yaml
+agenta:
+  apiUrl: "https://agenta.example.com/api"
+```
+
+To verify, call the address from a machine outside your network:
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' https://agenta.example.com/api/health
+```
+
+The answer is `200`. When the runner starts a sandbox, it calls the gateway address from inside
+the sandbox. If no answer comes within 10 seconds, the run stops before the agent starts.
+
+A proxy in front of the API must not cut a long model call. See
+[Network requirements for agent runs](/self-host/infrastructure/networking#network-requirements-for-agent-runs).
+
+## 6. Smoke test
 
 Recreate the runner, then run an agent with the Daytona sandbox selected. The runner logs its
 resolved configuration on startup:
 
 ```text
 runner providers enabled=[local,daytona] default=daytona
-runner daytona target=eu artifact=snapshot:agenta-agent-sandbox-v4
+runner daytona target=eu artifact=snapshot:agenta-agent-sandbox-v8
 ```
 
 The first run creates a sandbox in your Daytona account. Later turns reuse a warm sandbox until it
@@ -255,6 +304,13 @@ with that permission. The runner never falls back to sending keys as plaintext. 
 not grant the permission, set `AGENTA_RUNNER_DAYTONA_OPAQUE_SECRETS=off` on the runner and recreate
 it; keys then reach the sandbox as plain environment variables, where the agent can read them. See
 [Hiding API keys from the sandbox](/self-host/configuration#hiding-api-keys-from-the-sandbox).
+
+### A run fails with `The sandbox cannot reach the Agenta API at <origin>`
+
+**Cause:** The sandbox got no answer from `AGENTA_API_URL` within 10 seconds, or the address is
+`localhost`, `127.0.0.1`, `::1` or `host.docker.internal`.
+
+**Solution:** Set `AGENTA_API_URL` to a public address (step 5) and recreate the containers.
 
 ### Working directories do not persist across turns
 

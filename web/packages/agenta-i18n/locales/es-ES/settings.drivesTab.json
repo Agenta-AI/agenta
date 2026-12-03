@@ -1,0 +1,6 @@
+{
+    "archiveTitle": "¿Archivar {{name}}?",
+    "archiveBody": "Los agentes que la usan ya no podrán abrir sus archivos.",
+    "archived": "Unidad archivada",
+    "archiveFailed": "No se pudo archivar la unidad"
+}

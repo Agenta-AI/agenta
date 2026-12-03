@@ -12,6 +12,7 @@ vi.mock("@agenta/entities/workflow", () => ({
         slack: {label: "Slack", logo: "slack.svg"},
     },
     composioLogo: (slug: string) => slug,
+    isDefaultAgentTool: () => false,
     templateBuilderMessage: () => "Build a PR reviewer that comments inline.",
     templateCategories: (templates: {category: string}[]) => [
         ...new Set(templates.map((item) => item.category)),
@@ -52,13 +53,16 @@ vi.mock("@agenta/entities/gatewayTool", async () => {
 vi.mock("@agenta/entity-ui/gatewayTool", () => ({
     useDirectToolConnect: () => ({connect: tools.connect, connectingKey: null}),
 }))
-vi.mock("@agenta/shared/api/env", () => ({isToolsEnabled: () => true}))
+vi.mock("@agenta/shared/api/env", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@agenta/shared/api/env")>()),
+    isToolsEnabled: () => true,
+}))
 vi.mock("@agenta/entity-ui/secretProvider", () => ({
     KEY_PROVIDERS: [],
     ProviderDrawer: () => null,
     providerIconFor: () => () => null,
-    SubscriptionConnectionCard: () => null,
-    SubscriptionSignInDialog: () => null,
+    subscriptionSignInView: {},
+    subscriptionTokenView: {},
 }))
 // The composer as a textarea: the real one is a lazy Lexical editor.
 vi.mock("@agenta/home-ui", async () => {
@@ -525,13 +529,12 @@ describe("first agent onboarding", () => {
         expect(message("Describe the agent")).toBe("Review my open pull requests")
         render(props)
         expect(message("Describe the agent")).toBe("Review my open pull requests")
-        vi.spyOn(Math, "random").mockReturnValue(0)
         await send()
         expect(props.onCreate).toHaveBeenCalledWith({
             name: "",
             firstMessage: "Review my open pull requests",
             templateKey: null,
-            icon: {icon: "robot", color: "#111111"},
+            icon: null,
             apps: [],
         })
     })
@@ -682,6 +685,35 @@ describe("first agent onboarding", () => {
         const [step, draft] = onStepCompleted.mock.lastCall!
         expect(step).toBe("goals")
         expect(personProperties(draft.answers)).toMatchObject({agent_goals_v1: ["Coding"]})
+    })
+
+    it("keeps the step dots closed while the registration offer shows", () => {
+        const props = baseProps()
+        render(props)
+        answer(/^Engineering/)
+        const openDots = () =>
+            [...host!.querySelectorAll<HTMLButtonElement>("nav button")].filter(
+                (dot) => !dot.disabled,
+            )
+        expect(openDots()).not.toHaveLength(0)
+
+        act(() => root!.render(<OnboardingFlow {...props} interstitial={<p>Offer</p>} />))
+        expect(openDots()).toHaveLength(0)
+    })
+
+    it("names the credits dot Register only while the registration offer takes that step", () => {
+        const creditsDot = () =>
+            [...host!.querySelectorAll<HTMLButtonElement>("nav button")][
+                onboardingSteps().indexOf("credits")
+            ].getAttribute("aria-label")
+
+        // Cloud, and a self-hosted instance with a key: the step sets up credits and models.
+        render(baseProps())
+        expect(creditsDot()).toBe("Credits")
+
+        // A self-hosted instance with no key: the registration offer shows there.
+        render(baseProps({registrationStep: true}))
+        expect(creditsDot()).toBe("Register")
     })
 
     it("offers Skip only on the first-agent step", () => {

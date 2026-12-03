@@ -53,10 +53,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- $v := (default dict .Values.api).enabled -}}
 {{- if kindIs "invalid" $v }}true{{- else }}{{- $v -}}{{- end }}
 {{- end }}
-{{- define "agenta.web.enabled" -}}
-{{- $v := (default dict .Values.web).enabled -}}
-{{- if kindIs "invalid" $v }}true{{- else }}{{- $v -}}{{- end }}
-{{- end }}
 {{- define "agenta.services.enabled" -}}
 {{- $v := (default dict .Values.services).enabled -}}
 {{- if kindIs "invalid" $v }}true{{- else }}{{- $v -}}{{- end }}
@@ -132,7 +128,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
    Replicas (default 1).
    ================================================================ */}}
 {{- define "agenta.api.replicas" -}}{{ default 1 (default dict .Values.api).replicas }}{{- end }}
-{{- define "agenta.web.replicas" -}}{{ default 1 (default dict .Values.web).replicas }}{{- end }}
 {{- define "agenta.webMobile.replicas" -}}{{ default 1 (default dict .Values.webMobile).replicas }}{{- end }}
 {{- define "agenta.services.replicas" -}}{{ default 1 (default dict .Values.services).replicas }}{{- end }}
 {{- define "agenta.agentRunner.replicas" -}}{{ default 1 (default dict .Values.agentRunner).replicas }}{{- end }}
@@ -154,7 +149,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
    Ports (defaults).
    ================================================================ */}}
 {{- define "agenta.api.port" -}}{{ default 8000 (default dict .Values.api).port }}{{- end }}
-{{- define "agenta.web.port" -}}{{ default 3000 (default dict .Values.web).port }}{{- end }}
 {{- define "agenta.webMobile.port" -}}{{ default 3000 (default dict .Values.webMobile).port }}{{- end }}
 {{- define "agenta.services.port" -}}{{ default 80 (default dict .Values.services).port }}{{- end }}
 {{- define "agenta.agentRunner.port" -}}{{ default 8765 (default dict .Values.agentRunner).port }}{{- end }}
@@ -210,7 +204,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
    Image pull policies (default IfNotPresent).
    ================================================================ */}}
 {{- define "agenta.api.pullPolicy" -}}{{ default "IfNotPresent" (default dict (default dict .Values.api).image).pullPolicy }}{{- end }}
-{{- define "agenta.web.pullPolicy" -}}{{ default "IfNotPresent" (default dict (default dict .Values.web).image).pullPolicy }}{{- end }}
 {{- define "agenta.webMobile.pullPolicy" -}}{{ default "IfNotPresent" (default dict (default dict .Values.webMobile).image).pullPolicy }}{{- end }}
 {{- define "agenta.services.pullPolicy" -}}{{ default "IfNotPresent" (default dict (default dict .Values.services).image).pullPolicy }}{{- end }}
 {{- define "agenta.agentRunner.pullPolicy" -}}{{ default "IfNotPresent" (default dict (default dict .Values.agentRunner).image).pullPolicy }}{{- end }}
@@ -313,34 +306,12 @@ app.kubernetes.io/instance: {{ .Release.Name }}
    ================================================================ */}}
 {{- define "agenta.apiImageRepository" -}}
 {{- $img := default dict (default dict .Values.api).image -}}
-{{- if $img.repository -}}
-{{- $img.repository -}}
-{{- else if eq (include "agenta.edition" .) "ee" -}}
-ghcr.io/agenta-ai/internal-ee-agenta-api
-{{- else -}}
-ghcr.io/agenta-ai/agenta-api
-{{- end -}}
+{{- default "ghcr.io/agenta-ai/agenta-api" $img.repository -}}
 {{- end }}
 
 {{- define "agenta.apiImage" -}}
 {{- $img := default dict (default dict .Values.api).image -}}
 {{ include "agenta.apiImageRepository" . }}:{{ $img.tag | default .Chart.AppVersion }}
-{{- end }}
-
-{{- define "agenta.webImageRepository" -}}
-{{- $img := default dict (default dict .Values.web).image -}}
-{{- if $img.repository -}}
-{{- $img.repository -}}
-{{- else if eq (include "agenta.edition" .) "ee" -}}
-ghcr.io/agenta-ai/internal-ee-agenta-web
-{{- else -}}
-ghcr.io/agenta-ai/agenta-web
-{{- end -}}
-{{- end }}
-
-{{- define "agenta.webImage" -}}
-{{- $img := default dict (default dict .Values.web).image -}}
-{{ include "agenta.webImageRepository" . }}:{{ $img.tag | default .Chart.AppVersion }}
 {{- end }}
 
 {{- define "agenta.webMobileImageRepository" -}}
@@ -355,13 +326,7 @@ ghcr.io/agenta-ai/agenta-web
 
 {{- define "agenta.servicesImageRepository" -}}
 {{- $img := default dict (default dict .Values.services).image -}}
-{{- if $img.repository -}}
-{{- $img.repository -}}
-{{- else if eq (include "agenta.edition" .) "ee" -}}
-ghcr.io/agenta-ai/internal-ee-agenta-services
-{{- else -}}
-ghcr.io/agenta-ai/agenta-services
-{{- end -}}
+{{- default "ghcr.io/agenta-ai/agenta-services" $img.repository -}}
 {{- end }}
 
 {{- define "agenta.servicesImage" -}}
@@ -478,7 +443,10 @@ http://{{ include "agenta.agentRunner.serviceName" . }}:{{ include "agenta.agent
        runs the migrations before the app pods start, which is what an external database
        wants. See alembic-job.yaml. */ -}}
 {{- define "agenta.alembic.hookPhase" -}}{{ default "post" (default dict .Values.alembic).hookPhase }}{{- end }}
-{{- define "agenta.alembic.activeDeadlineSeconds" -}}{{ default 600 (default dict .Values.alembic).activeDeadlineSeconds }}{{- end }}
+{{- /* One hour. A data migration on a large instance takes minutes: adopting 41,006
+       organizations took 569 s of a 601 s run. Kubernetes stops the Job at the deadline
+       and the upgrade fails, so the default leaves room. */ -}}
+{{- define "agenta.alembic.activeDeadlineSeconds" -}}{{ default 3600 (default dict .Values.alembic).activeDeadlineSeconds }}{{- end }}
 {{- define "agenta.alembic.backoffLimit" -}}{{ default 3 (default dict .Values.alembic).backoffLimit }}{{- end }}
 {{- define "agenta.alembic.ttlSecondsAfterFinished" -}}{{ default 300 (default dict .Values.alembic).ttlSecondsAfterFinished }}{{- end }}
 
@@ -574,41 +542,6 @@ http://{{ include "agenta.agentRunner.serviceName" . }}:{{ include "agenta.agent
 {{/* ================================================================
    Edition-specific paths and database names
    ================================================================ */}}
-{{- define "agenta.webServerPath" -}}
-{{- if eq (include "agenta.edition" .) "ee" -}}
-./ee/server.js
-{{- else -}}
-./oss/server.js
-{{- end -}}
-{{- end }}
-
-{{- define "agenta.alembicRunnerModule" -}}
-{{- if eq (include "agenta.edition" .) "ee" -}}
-ee.databases.postgres.migrations.runner
-{{- else -}}
-oss.databases.postgres.migrations.runner
-{{- end -}}
-{{- end }}
-
-{{- define "agenta.alembicCfgPathCore" -}}
-{{- $a := default dict .Values.alembic -}}
-{{- if $a.cfgPathCore -}}{{- $a.cfgPathCore -}}
-{{- else if eq (include "agenta.edition" .) "ee" -}}
-/app/ee/databases/postgres/migrations/core/alembic.ini
-{{- else -}}
-/app/oss/databases/postgres/migrations/core/alembic.ini
-{{- end -}}
-{{- end }}
-
-{{- define "agenta.alembicCfgPathTracing" -}}
-{{- $a := default dict .Values.alembic -}}
-{{- if $a.cfgPathTracing -}}{{- $a.cfgPathTracing -}}
-{{- else if eq (include "agenta.edition" .) "ee" -}}
-/app/ee/databases/postgres/migrations/tracing/alembic.ini
-{{- else -}}
-/app/oss/databases/postgres/migrations/tracing/alembic.ini
-{{- end -}}
-{{- end }}
 
 {{- define "agenta.postgresDbCore" -}}
 {{- $pg := default dict .Values.postgresql -}}
@@ -1017,6 +950,55 @@ failureThreshold: 3
 {{- end }}
 
 {{/* ================================================================
+   SMTP email delivery. Emitted only when smtp.host is set. The web pod
+   gets only agenta.smtpWebEnv: its entrypoint needs host, port and sender
+   to pick the sign-in form, never the login. The password comes from the
+   Secret (optional, so an existingSecret may omit it).
+   ================================================================ */}}
+{{- define "agenta.smtpWebEnv" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $smtp := default dict $values.smtp -}}
+{{- if $smtp.host }}
+- name: SMTP_HOST
+  value: {{ $smtp.host | quote }}
+- name: SMTP_PORT
+  value: {{ $smtp.port | default 587 | quote }}
+- name: SMTP_FROM_EMAIL
+  value: {{ $smtp.fromEmail | default "" | quote }}
+{{- end }}
+{{- end }}
+
+{{- define "agenta.smtpEnv" -}}
+{{- $values := include "agenta.values" . | fromYaml -}}
+{{- $smtp := default dict $values.smtp -}}
+{{- if $smtp.host }}
+{{- include "agenta.smtpWebEnv" . }}
+{{- if $smtp.username }}
+- name: SMTP_USERNAME
+  value: {{ $smtp.username | quote }}
+{{- end }}
+- name: SMTP_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "agenta.secretName" . }}
+      key: SMTP_PASSWORD
+      optional: true
+{{- if hasKey $smtp "useTls" }}
+- name: SMTP_USE_TLS
+  value: {{ $smtp.useTls | quote }}
+{{- end }}
+{{- if hasKey $smtp "useSsl" }}
+- name: SMTP_USE_SSL
+  value: {{ $smtp.useSsl | quote }}
+{{- end }}
+{{- if $smtp.timeout }}
+- name: SMTP_TIMEOUT
+  value: {{ $smtp.timeout | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/* ================================================================
    Shared web env vars (public-facing / derived flags)
    ================================================================ */}}
 {{- define "agenta.webOptionalEnv" -}}
@@ -1025,6 +1007,7 @@ failureThreshold: 3
 {{- $sendgrid := default dict $values.sendgrid -}}
 {{- $composio := default dict $values.composio -}}
 {{- $cf := default dict (default dict $values.cloudflare).turnstile -}}
+{{- $access := default dict (default dict $values.agenta).access -}}
 {{- $secrets := default dict .Values.secrets -}}
 {{- /* The web entrypoint turns AGENTA_RUNNER_ENABLED_SANDBOX_PROVIDERS into the browser's
        NEXT_PUBLIC_AGENTA_ENABLED_SANDBOX_PROVIDERS. Without it the web falls back to "local",
@@ -1035,6 +1018,10 @@ failureThreshold: 3
   value: {{ join "," (default (list "local") $runnerProviders.enabled) | quote }}
 - name: AGENTA_RUNNER_DEFAULT_SANDBOX_PROVIDER
   value: {{ default "local" $runnerProviders.default | quote }}
+{{- if hasKey $access "emailDisabled" }}
+- name: AGENTA_ACCESS_EMAIL_DISABLED
+  value: {{ $access.emailDisabled | quote }}
+{{- end }}
 - name: POSTHOG_API_KEY
   value: {{ $posthog.apiKey | default "" | quote }}
 {{- /* The web entrypoint turns CRISP_WEBSITE_ID into the browser's NEXT_PUBLIC_CRISP_WEBSITE_ID.
@@ -1064,6 +1051,7 @@ failureThreshold: 3
 {{- end }}
 - name: SENDGRID_FROM_ADDRESS
   value: {{ $sendgrid.fromEmail | default $sendgrid.fromAddress | default "" | quote }}
+{{- include "agenta.smtpWebEnv" . }}
 {{- if $composio.apiKey }}
 - name: COMPOSIO_API_KEY
   valueFrom:
@@ -1092,27 +1080,6 @@ failureThreshold: 3
 {{- if hasKey $mcpGateway "enabled" }}
 - name: AGENTA_MCP_GATEWAY_ENABLED
   value: {{ $mcpGateway.enabled | quote }}
-{{- end }}
-{{- end }}
-
-{{/* ================================================================
-   AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED — whether a gateway credential
-   may cross a plain-http hop to a routable host.
-
-   Read by the agenta SDK inside the services container
-   (sdks/python/agenta/sdk/agents/connections/models.py) and by the
-   runner (services/runner/src/engines/sandbox_agent/run-plan.ts), and
-   by nothing in the API image. Those two legs re-validate the same
-   rule, so a value set on one but not the other admits a run and then
-   strands it inside the sandbox. Kept out of commonEnv for that
-   reason: commonEnv would put it on the API, workers, cron and
-   alembic, none of which read it, and still miss the runner.
-   ================================================================ */}}
-{{- define "agenta.gatewayInsecureHttpEnv" -}}
-{{- $gatewayEgress := default dict .Values.gatewayEgress -}}
-{{- if hasKey $gatewayEgress "insecureHttpAllowed" }}
-- name: AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED
-  value: {{ $gatewayEgress.insecureHttpAllowed | quote }}
 {{- end }}
 {{- end }}
 
@@ -1285,8 +1252,21 @@ failureThreshold: 3
 - name: POSTHOG_API_URL
   value: {{ $posthog.apiUrl | quote }}
 {{- end }}
+{{- $telemetry := default dict .Values.telemetry }}
+{{- $releases := default dict .Values.releases }}
+- name: AGENTA_DEPLOYMENT_METHOD
+  value: "helm"
+- name: AGENTA_TELEMETRY_ENABLED
+  value: {{ ternary "true" "false" (ne $telemetry.enabled false) | quote }}
+{{- with $telemetry.instanceKind }}
+- name: AGENTA_TELEMETRY_INSTANCE_KIND
+  value: {{ . | quote }}
+{{- end }}
+- name: AGENTA_UPDATE_CHECK_ENABLED
+  value: {{ ternary "true" "false" (ne $releases.updateCheckEnabled false) | quote }}
 - name: SENDGRID_FROM_ADDRESS
   value: {{ $sendgrid.fromEmail | default $sendgrid.fromAddress | default "" | quote }}
+{{- include "agenta.smtpEnv" . }}
 - name: COMPOSIO_API_URL
   value: {{ $composio.apiUrl | default "" | quote }}
 - name: CLOUDFLARE_TURNSTILE_SITE_KEY
@@ -1298,6 +1278,10 @@ failureThreshold: 3
 {{- if hasKey $access "emailDisabled" }}
 - name: AGENTA_ACCESS_EMAIL_DISABLED
   value: {{ $access.emailDisabled | quote }}
+{{- end }}
+{{- if hasKey $access "personalAccountsEnabled" }}
+- name: AGENTA_ACCESS_PERSONAL_ACCOUNTS_ENABLED
+  value: {{ $access.personalAccountsEnabled | quote }}
 {{- end }}
 {{- if $supertokensCfg.application }}
 - name: SUPERTOKENS_APPLICATION
@@ -1452,8 +1436,7 @@ failureThreshold: 3
      commonEnv because that is this chart's equivalent of the one env file compose hands to
      api, workers and cron: the settings object is a module-level singleton in the API image,
      so a worker or the cron container that resolved a different value than the API would be
-     the bug. AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED is deliberately NOT here — no API code
-     reads it, and it has its own helper below.
+     the bug.
      Until this block existed the documented keys were accepted and ignored: the schema's root
      is additionalProperties:true, so `mcpGateway: {enabled: false}` installed cleanly and
      changed nothing. */}}
@@ -1745,17 +1728,11 @@ failureThreshold: 3
   key: api
   replicas: {{ include "agenta.api.replicas" . }}
   enabled: {{ include "agenta.api.enabled" . }}
-- component: web
-  key: web
-  replicas: {{ include "agenta.web.replicas" . }}
-  enabled: {{ include "agenta.web.enabled" . }}
 - component: web-mobile
   key: webMobile
   replicas: {{ include "agenta.webMobile.replicas" . }}
-  {{- /* Not web.enabled. web-mobile-deployment.yaml renders unconditionally, and
-         values.schema.json refuses webMobile.enabled: false, so the mobile app is
-         always deployed. Tying its budget to the desktop app left it with none
-         whenever someone turned the desktop app off. */}}
+  {{- /* web-mobile-deployment.yaml renders unconditionally, and values.schema.json
+         refuses webMobile.enabled: false, so the mobile app is always deployed. */}}
   enabled: true
 - component: services
   key: services

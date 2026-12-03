@@ -12,7 +12,7 @@
  * @packageDocumentation
  */
 
-import {getEnabledSandboxProviders} from "@agenta/shared/api"
+import {getEnabledSandboxProviders, isToolsEnabled} from "@agenta/shared/api"
 import {catalogPersister} from "@agenta/shared/api/persist"
 import {projectIdAtom, sessionAtom, userAtom} from "@agenta/shared/state"
 import type {QueryKey} from "@tanstack/react-query"
@@ -39,6 +39,7 @@ import {
     type AgentCreationFailureDetails,
 } from "./agentCreationTelemetry"
 import {loadAgentModelCandidates} from "./agentModelCandidates"
+import {ensureDefaultToolConnections, withDefaultAgentTools} from "./defaultAgentTools"
 import {buildServiceUrlFromUri} from "./helpers"
 import {workflowLocalServerDataAtomFamily} from "./store"
 
@@ -95,6 +96,8 @@ export interface CreateEphemeralAppFromTemplateParams {
      * inspect round-trip. @default false — await inspect, seed once, return null if the signal aborts.
      */
     deferInspect?: boolean
+    /** The folder the app is created in. The create sends it as `folder_id`. */
+    folderId?: string | null
 }
 
 const capitalize = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)
@@ -174,6 +177,7 @@ export async function createEphemeralAppFromTemplate({
     defaultName,
     signal,
     deferInspect = false,
+    folderId = null,
 }: CreateEphemeralAppFromTemplateParams): Promise<string | null> {
     const startedAt = Date.now()
     const store = getDefaultStore()
@@ -253,11 +257,15 @@ export async function createEphemeralAppFromTemplate({
             !Array.isArray(parameters.agent)
                 ? (parameters.agent as Record<string, unknown>)
                 : {}
-        const candidateState = await loadAgentModelCandidates({
-            projectId,
-            userId,
-            pairModelSelection: store.get(subscriptionPairModelsAtom),
-        })
+        const [candidateState, defaultConnections] = await Promise.all([
+            loadAgentModelCandidates({
+                projectId,
+                userId,
+                pairModelSelection: store.get(subscriptionPairModelsAtom),
+            }),
+            // Best effort: a failed or slow connect leaves the agent without these tools.
+            isToolsEnabled() ? ensureDefaultToolConnections(projectId) : [],
+        ])
         if (signal?.aborted) return fail({reason: "aborted", stage: "candidate_load"})
         if (candidateState.status !== "ready")
             return fail({
@@ -276,7 +284,10 @@ export async function createEphemeralAppFromTemplate({
         // commit an unrunnable `local` default and then show a phantom Advanced draft on open.
         parameters = {
             ...parameters,
-            agent: ensureEnabledSandbox(resolvedAgent, getEnabledSandboxProviders()),
+            agent: withDefaultAgentTools(
+                ensureEnabledSandbox(resolvedAgent, getEnabledSandboxProviders()),
+                defaultConnections,
+            ),
         }
     }
 
@@ -320,6 +331,7 @@ export async function createEphemeralAppFromTemplate({
                 __ephemeral: true,
                 templateKey: template.key,
                 defaultName: resolvedName,
+                ...(folderId ? {folderId} : {}),
             },
         }) as Workflow
 

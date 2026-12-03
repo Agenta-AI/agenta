@@ -71,6 +71,10 @@ beforeEach(() => {
         setItem: (key, value) => void store.set(key, String(value)),
     }
     Object.defineProperty(window, "localStorage", {value: stub, configurable: true})
+    // This file covers the one-at-a-time layout. A form of several questions opens all on one
+    // screen unless the person picked "One at a time"; elicitationQuestionnaire.test.tsx covers
+    // that layout.
+    stub.setItem("agenta:elicitation-layout", "one")
 })
 
 const setup = (input: unknown = TWO_QUESTIONS, state: Partial<ElicitationDockState> = {}) => {
@@ -178,7 +182,7 @@ describe("chrome", () => {
             (node) => node.textContent === "Request input",
         )
 
-        expect(eyebrow?.className).toContain("text-colorText")
+        expect(eyebrow?.className).toContain("text-foreground")
         expect(eyebrow?.className).not.toContain("uppercase")
     })
 
@@ -187,7 +191,7 @@ describe("chrome", () => {
         const {container} = setup()
         const filled = () =>
             [...container.querySelectorAll("[aria-hidden] > span")].map((node) =>
-                node.className.includes("bg-colorText") ? "filled" : "empty",
+                node.className.includes("bg-foreground") ? "filled" : "empty",
             )
 
         expect(filled()).toEqual(["filled", "empty"])

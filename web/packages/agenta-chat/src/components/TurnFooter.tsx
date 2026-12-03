@@ -5,11 +5,12 @@ import {useT} from "@agenta/i18n"
 import chatTurnFooterCatalog from "@agenta/i18n/catalogs/chat.turnFooter"
 import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
 import {ChatActionIconButton, MetaSeparator} from "@agenta/ui/components/presentational"
-import {ArrowClockwise, Check, Copy, TreeStructure} from "@phosphor-icons/react"
+import {ArrowClockwise, Check, Copy, PencilSimple, TreeStructure} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import type {MessageUsageMetrics} from "../assets"
 
+import {TurnFeedback} from "./TurnFeedback"
 import {TurnMetrics} from "./TurnMetrics"
 import {TurnTimestamp} from "./TurnTimestamp"
 
@@ -41,6 +42,7 @@ export const TurnFooter = ({
     onViewTrace,
     metrics,
     onRetry,
+    feedback,
 }: {
     messageId: string
     /** The turn's own trace, for the trace button only: the footer reads no trace. */
@@ -65,6 +67,8 @@ export const TurnFooter = ({
     metrics?: ("latency" | "tokens" | "cost")[]
     /** Send the failed turn again. Omitted hides the button. */
     onRetry?: () => void
+    /** The session turn an answer's thumbs rate. Omitted hides them, as does streaming. */
+    feedback?: {sessionId: string; turnId: string} | null
 }) => {
     const t = useT(chatTurnFooterCatalog)
     const inspectorEnabled = useAtomValue(playgroundInspectorEnabledAtom)
@@ -93,7 +97,8 @@ export const TurnFooter = ({
 
     const showTrace = !!traceId && !!onViewTrace && inspectorEnabled
     const showCopy = !!copyText && !isStreaming
-    const hasActions = showCopy || !!onRewind || showTrace || !!onRetry
+    const showFeedback = !!feedback && !isUser && !isStreaming
+    const hasActions = showCopy || !!onRewind || showTrace || !!onRetry || showFeedback
 
     return (
         <>
@@ -115,7 +120,7 @@ export const TurnFooter = ({
             {showCopy ? (
                 <ChatActionIconButton
                     label={copied ? t("chat.turnFooter.copied") : t("chat.turnFooter.copy")}
-                    icon={copied ? <Check size={12} /> : <Copy size={12} />}
+                    icon={copied ? <Check size={14} /> : <Copy size={14} />}
                     onClick={handleCopy}
                     // The check that replaces the icon is the feedback; a tooltip only repeats it.
                     tooltip={false}
@@ -124,7 +129,7 @@ export const TurnFooter = ({
             {onRetry ? (
                 <ChatActionIconButton
                     label={t("chat.turnFooter.tryAgain")}
-                    icon={<ArrowClockwise size={12} />}
+                    icon={<ArrowClockwise size={14} />}
                     onClick={onRetry}
                 />
             ) : null}
@@ -133,16 +138,19 @@ export const TurnFooter = ({
                     label={
                         isUser ? t("chat.turnFooter.editAndRerun") : t("chat.turnFooter.rerunTurn")
                     }
-                    icon={<ArrowClockwise size={12} />}
+                    icon={isUser ? <PencilSimple size={14} /> : <ArrowClockwise size={14} />}
                     onClick={onRewind}
                 />
             ) : null}
             {showTrace ? (
                 <ChatActionIconButton
                     label={t("chat.turnFooter.viewTrace")}
-                    icon={<TreeStructure size={12} />}
+                    icon={<TreeStructure size={14} />}
                     onClick={() => onViewTrace?.(traceId as string)}
                 />
+            ) : null}
+            {showFeedback && feedback ? (
+                <TurnFeedback sessionId={feedback.sessionId} turnId={feedback.turnId} />
             ) : null}
         </>
     )

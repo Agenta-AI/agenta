@@ -8,6 +8,8 @@ export const DEFAULT_SETTINGS_TAB = "workspace"
 
 export type SettingsTabKey =
     | "apiKeys"
+    | "drives"
+    | "serviceAccounts"
     | "secrets"
     | "llms"
     | "analytics"
@@ -20,6 +22,7 @@ export type SettingsTabKey =
     | "organizationGeneral"
     | "organization"
     | "auditLog"
+    | "license"
     | "billing"
     | "credits"
     | "account"
@@ -32,7 +35,8 @@ export interface SettingsAccess {
     /** Whether this deployment serves the MCP gateway the endpoints tab manages. */
     canShowMcpEndpoints: boolean
     canShowTools: boolean
-    canViewApiKeys: boolean
+    /** Whether the reader may list the project's service accounts (`view_service_accounts`). */
+    canViewServiceAccounts?: boolean
     canViewEvents: boolean
     isEE: boolean
     isOwner: boolean
@@ -47,6 +51,8 @@ export interface SettingsAccess {
     walletsEnabled?: boolean
     /** Whether credits stop this organization's work (its wallet is enforced). */
     walletEnforced?: boolean
+    /** Whether the reader manages this self-hosted instance's license. */
+    isInstanceAdmin?: boolean
 }
 
 /** A tertiary docs link rendered at the far right of a settings page header. */
@@ -115,6 +121,11 @@ export const SETTINGS_TABS: SettingsTabDefinition[] = [
         descriptionKey: "settingsTabs.channelsDescription",
     },
     {
+        key: "drives",
+        scope: "project",
+        descriptionKey: "settingsTabs.drivesDescription",
+    },
+    {
         key: "apiKeys",
         scope: "project",
         descriptionKey: "settingsTabs.apiKeysDescription",
@@ -122,6 +133,11 @@ export const SETTINGS_TABS: SettingsTabDefinition[] = [
             labelKey: "settingsTabs.apiKeysDocs",
             href: `${DOCS_BASE}/reference/api-guide/overview`,
         },
+    },
+    {
+        key: "serviceAccounts",
+        scope: "project",
+        descriptionKey: "settingsTabs.serviceAccountsDescription",
     },
     {
         key: "webhooks",
@@ -195,6 +211,11 @@ export const SETTINGS_TABS: SettingsTabDefinition[] = [
         descriptionKey: "settingsTabs.auditLogDescription",
     },
     {
+        key: "license",
+        scope: "organization",
+        descriptionKey: "settingsTabs.licenseDescription",
+    },
+    {
         key: "account",
         scope: "personal",
         descriptionKey: "settingsTabs.accountDescription",
@@ -222,6 +243,8 @@ const SETTINGS_LABELS: Record<
     CatalogKey<typeof navigationCatalog>
 > = {
     apiKeys: "navigation.settings.apiKeys",
+    drives: "navigation.settings.drives",
+    serviceAccounts: "navigation.settings.serviceAccounts",
     secrets: "navigation.settings.secrets",
     // The tab key stays `llms` so existing `?tab=llms` links keep working.
     llms: "navigation.settings.llms",
@@ -235,6 +258,7 @@ const SETTINGS_LABELS: Record<
     organizationGeneral: "navigation.settings.organizationGeneral",
     organization: "navigation.settings.organization",
     auditLog: "navigation.settings.auditLog",
+    license: "navigation.settings.license",
     credits: "navigation.settings.credits",
     account: "navigation.settings.account",
     preferences: "navigation.settings.preferences",
@@ -253,16 +277,20 @@ export const getSettingsTabLabel = (key: SettingsTabKey, access: SettingsAccess)
 // to, so membership is enough. Its destructive row actions gate on ownership per row.
 export const isSettingsTabVisible = (key: SettingsTabKey, access: SettingsAccess) => {
     switch (key) {
-        case "apiKeys":
-            return access.canViewApiKeys
+        case "serviceAccounts":
+            return Boolean(access.canViewServiceAccounts)
         case "tools":
             return access.canShowTools
         case "mcpEndpoints":
             return access.canShowMcpEndpoints
+        // Listed on OSS too: without the plan feature the tab shows its locked state.
         case "organization":
-            return access.isEE && access.isOwner
+            return access.isOwner
         case "auditLog":
-            return access.isEE && access.canViewEvents
+            return access.canViewEvents
+        // Self-hosted only: with billing on, plans come from Stripe.
+        case "license":
+            return !access.billingEnabled && Boolean(access.isInstanceAdmin)
         case "billing":
             return access.isEE && (access.canViewBilling ?? access.isOwner)
         case "analytics":
@@ -291,9 +319,5 @@ export const getSettingsSidebarTabs = (access: SettingsAccess) =>
         isHidden: !isSettingsTabVisible(tab.key, access),
     }))
 
-/** The one tab that wants the whole width: the Audit Log's timestamp + event type + full UUID. */
-const FULL_WIDTH_TABS = new Set<SettingsTabKey>(["auditLog"])
-
-/** A Settings tab's `SettingsPageShell` variant: the Audit Log runs full width, the rest centered. */
-export const getSettingsTabVariant = (key: SettingsTabKey): "full" | "table" =>
-    FULL_WIDTH_TABS.has(key) ? "full" : "table"
+/** A Settings tab's `SettingsPageShell` variant: every tab shares one centered width. */
+export const getSettingsTabVariant = (_key: SettingsTabKey): "full" | "table" => "table"

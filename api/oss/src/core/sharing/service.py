@@ -693,6 +693,33 @@ class SharingService(ResourcePolicyInterface):
         )
         return access
 
+    async def session_policy(
+        self,
+        *,
+        project_id: UUID,
+        session_id: str,
+    ) -> Optional[AccessPolicy]:
+        """The session's current policy, through the same cache as every access
+        decision. None when no row exists."""
+
+        access = await self._session_access(
+            project_id=project_id, session_id=session_id
+        )
+        return None if access is None else access.policy
+
+    async def session_grants(
+        self,
+        *,
+        project_id: UUID,
+        session_id: str,
+    ) -> List[SessionGrant]:
+        """The session's grants, through the same cache as `session_policy`."""
+
+        access = await self._session_access(
+            project_id=project_id, session_id=session_id
+        )
+        return [] if access is None else list(access.grants)
+
     async def _session_access_or_tombstone(
         self,
         *,
@@ -810,6 +837,7 @@ class SharingService(ResourcePolicyInterface):
         #
         drives: Sequence[MountVisibility] = (),
         home_drives: Sequence[MountVisibility] = (),
+        home_drive_used_by_others: bool = False,
     ) -> AgentSharingState:
         """Only the active human owner changes the visibility.
 
@@ -817,13 +845,19 @@ class SharingService(ResourcePolicyInterface):
         their home drives. To `project`, the owner's private drives among them become
         shared in the same transaction (a private drive of another owner refuses with
         `DriveNotOwned`). To `private`, every home drive must pass the home rule
-        (`HomeDriveNotAllowed`).
+        (`HomeDriveNotAllowed`), except the agent's own drive when it is shared: it
+        becomes private with the agent in the same transaction, unless
+        `home_drive_used_by_others` (another agent uses it). The caller reads that flag
+        before the write, and the write does not check it again: an agent that starts
+        to use the drive in between loses it at run time, until the agent is shared
+        again.
 
         Each decision reads the agent's own drive row again (uncached), and the write
         compares it under the agent's lock: a row written in between (the release 2
         migration) makes the write conflict and the decision run again on that row."""
 
         share_mount_ids: List[UUID] = []
+        private_mount_ids: List[UUID] = []
         agent_drive_policy: List[Optional[AccessPolicy]] = [None]
 
         async def _decide(current: Optional[AccessPolicy]) -> AccessPolicy:
@@ -832,6 +866,7 @@ class SharingService(ResourcePolicyInterface):
             )
             new = AccessPolicy(visibility=visibility, owner_user_id=owner)
             share_mount_ids.clear()
+            private_mount_ids.clear()
             agent_drive_policy[0] = await self._dao.fetch_agent_drive_policy(
                 project_id=project_id, artifact_id=artifact_id
             )
@@ -862,10 +897,16 @@ class SharingService(ResourcePolicyInterface):
                         if _follows_agent(drive, artifact_id)
                         else await self.mount_policy(project_id=project_id, mount=drive)
                     )
-                    if self.check_home_drive(new, policy) is not None:
-                        raise HomeDriveNotAllowed(
-                            slug=drive.slug or str(drive.mount_id)
-                        )
+                    if self.check_home_drive(new, policy) is None:
+                        continue
+                    if (
+                        drive.agent_id == str(artifact_id)
+                        and policy.visibility == Visibility.PROJECT
+                        and not home_drive_used_by_others
+                    ):
+                        private_mount_ids.append(drive.mount_id)
+                        continue
+                    raise HomeDriveNotAllowed(slug=drive.slug or str(drive.mount_id))
             return new
 
         return await self._write_agent(
@@ -875,6 +916,7 @@ class SharingService(ResourcePolicyInterface):
             artifact_id=artifact_id,
             decide=_decide,
             share_mount_ids=share_mount_ids,
+            private_mount_ids=private_mount_ids,
             agent_drive_policy=agent_drive_policy,
         )
 
@@ -1108,13 +1150,15 @@ class SharingService(ResourcePolicyInterface):
         artifact_id: UUID,
         decide,
         share_mount_ids: Sequence[UUID] = (),
+        private_mount_ids: Sequence[UUID] = (),
         agent_drive_policy: Optional[List[Optional[AccessPolicy]]] = None,
     ) -> AgentSharingState:
         """Read `expected`, decide, write; on a conflict decide once more on the
         committed policy and retry once. A decision equal to the current policy
-        writes nothing. `share_mount_ids` (filled by `decide`) become shared in the
-        same transaction. `agent_drive_policy` (filled by `decide`) is the own drive row the
-        decision saw; the write compares it under the lock."""
+        writes nothing. `share_mount_ids` (filled by `decide`) become shared, and
+        `private_mount_ids` private, in the same transaction. `agent_drive_policy`
+        (filled by `decide`) is the own drive row the decision saw; the write compares
+        it under the lock."""
 
         principal = access.principal
         current = await self._dao.fetch_agent_policy(
@@ -1135,6 +1179,7 @@ class SharingService(ResourcePolicyInterface):
                     policy=new,
                     user_id=principal.id,
                     share_mount_ids=list(share_mount_ids),
+                    private_mount_ids=list(private_mount_ids),
                     check_agent_drive=agent_drive_policy is not None,
                     expected_agent_drive_policy=agent_drive_policy[0]
                     if agent_drive_policy is not None
@@ -1149,7 +1194,7 @@ class SharingService(ResourcePolicyInterface):
         await invalidate_sharing_caches(
             project_id=project_id,
             artifact_ids=[artifact_id],
-            mount_ids=list(share_mount_ids),
+            mount_ids=[*share_mount_ids, *private_mount_ids],
         )
         await publish_sharing_event(
             organization_id=organization_id,
@@ -1552,12 +1597,14 @@ async def cache_created_session_access(
     session_id: str,
     stream_id: Optional[UUID],
     policy: AccessPolicy,
+    grants: Sequence[SessionGrant] = (),
     is_channel: Optional[bool] = None,
     channel_binding_id: Optional[UUID] = None,
 ) -> None:
     """After the commit of the insert that created a session row: write its entry with a
-    plain SET, over a cached "no row" (a new row has no grants). A failure is logged and
-    never fails the insert; the entry then expires on its TTL."""
+    plain SET, over a cached "no row". `grants` are the grants the insert gave the row
+    (none, except a child's copy of its calling session's grants). A failure is logged
+    and never fails the insert; the entry then expires on its TTL."""
 
     try:
         if stream_id is None:
@@ -1565,7 +1612,7 @@ async def cache_created_session_access(
         value = CachedSessionAccess(
             stream_id=stream_id,
             policy=policy,
-            grants=[],
+            grants=list(grants),
             # The insert path knows it (a channel session is created by its installation's
             # run, see `created_session_access`); an owned session that no channel run
             # created is never one. None: read once from the row.

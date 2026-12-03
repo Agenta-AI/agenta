@@ -89,7 +89,6 @@ def test_non_messages_protocol_leaves_vertex_body_untouched():
         LLMDeploymentKind.DIRECT,
         LLMDeploymentKind.CUSTOM,
         LLMDeploymentKind.AZURE,
-        LLMDeploymentKind.BEDROCK,
         LLMDeploymentKind.SAGEMAKER,
         LLMDeploymentKind.MOCK,
     ],
@@ -128,10 +127,28 @@ def test_non_object_body_is_returned_unchanged():
     assert result == body
 
 
-def test_table_has_exactly_vertex():
-    """OD19: Bedrock's entry came out — its Messages door moved to bedrock-mantle, which
-    needs no rewrite."""
-    assert set(STATIC_FIELD_REWRITES.keys()) == {LLMDeploymentKind.VERTEX}
+def test_table_has_exactly_vertex_and_bedrock():
+    assert set(STATIC_FIELD_REWRITES.keys()) == {
+        LLMDeploymentKind.VERTEX,
+        LLMDeploymentKind.BEDROCK,
+    }
+
+
+def test_bedrock_messages_drop_metadata_and_keep_the_rest():
+    """Bedrock refuses a `metadata.user_id` outside its own pattern with HTTP 400, and Claude
+    Code sends a JSON object there."""
+    payload = json.loads(_messages_body())
+    body = json.dumps(
+        {**payload, "metadata": {"user_id": '{"device_id":"abc","session_id":"x"}'}}
+    ).encode()
+
+    result = apply_static_fields(
+        deployment_kind=LLMDeploymentKind.BEDROCK,
+        protocol=LLMProtocol.MESSAGES,
+        body=body,
+    )
+
+    assert json.loads(result) == payload
 
 
 def test_rewrite_defaults_are_not_shared_between_instances():

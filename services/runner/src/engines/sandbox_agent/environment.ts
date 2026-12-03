@@ -56,6 +56,7 @@ import {
 import { advertisedToolSpecs } from "../../tools/public-spec.ts";
 import { createAcpFetch } from "./acp-fetch.ts";
 import { createSandboxGoneLatch } from "./sandbox-gone.ts";
+import { assertSandboxReachesGateway } from "./gateway-reachability.ts";
 import {
   assert,
   assertRequiredCapabilities,
@@ -94,7 +95,7 @@ import { errorEventWithDetail } from "../../gateway-error.ts";
 import { codexConfigPinnedModel } from "./codex-assets.ts";
 import { probeMcpServerHandshakes } from "./mcp-handshake.ts";
 import { buildSessionMcpServers, validateUserMcpServers } from "./mcp.ts";
-import { applyModel } from "./model.ts";
+import { applyModel, modelSubstituted } from "./model.ts";
 import {
   discoverTunnelEndpoint,
   harnessSessionMounts,
@@ -140,7 +141,10 @@ import {
   type ClaudeSystemPromptMeta,
 } from "./system-prompt-appendix.ts";
 import { platformGuidanceAppendix } from "./platform-guidance.ts";
-import { claudeSessionOptionsMeta } from "./claude-session-options.ts";
+import {
+  CLAUDE_INITIAL_CONFIG_OPTIONS,
+  claudeSessionOptionsMeta,
+} from "./claude-session-options.ts";
 import {
   describeCodexSubscriptionAuthFault,
   isSubscriptionCodexRun,
@@ -1093,6 +1097,23 @@ async function acquireEnvironmentOnce(
     // The preflight runs concurrently with the rest of acquire. Attach a rejection observer now
     // so an early Stop cannot become an unhandled rejection before the final await reaches it.
     void credentialPreflight?.catch(() => {});
+    // A fresh Daytona sandbox must reach the model gateway (`gateway-reachability.ts`). Started
+    // next to the preflight and awaited before the harness starts.
+    const gatewayRoute = request.modelConnection?.gatewayCredentials
+      ? request.modelConnection.endpoint?.baseUrl
+      : undefined;
+    const gatewayReachability =
+      plan.isDaytona && acquiredSandbox.mode === "create" && gatewayRoute
+        ? assertSandboxReachesGateway({
+            sandbox: environment.sandbox,
+            url: gatewayRoute,
+            signal: signal
+              ? AbortSignal.any([signal, preflightAbort.signal])
+              : preflightAbort.signal,
+            log: logger,
+          })
+        : undefined;
+    void gatewayReachability?.catch(() => {});
 
     // On Daytona, push the harness login, the extension, and AGENTS.md into the remote sandbox.
     // For a non-Pi harness with executable tools, also push the in-sandbox stdio MCP shim
@@ -1546,6 +1567,8 @@ async function acquireEnvironmentOnce(
       `sandbox provider '${plan.sandboxId}' returned no usable sandbox handle`,
     );
 
+    if (gatewayReachability) await gatewayReachability;
+
     // Probe what this harness supports and branch on capabilities, not on the harness name.
     // HarnessSessionLifecycle owns the stage and its timing mark.
     const probeCacheKey = capabilityProbeCacheKey(
@@ -1656,6 +1679,9 @@ async function acquireEnvironmentOnce(
     const sessionInit = {
       cwd: plan.workspace.cwd,
       mcpServers: sessionMcp.servers,
+      ...(plan.acpAgent === "claude"
+        ? { configOptions: CLAUDE_INITIAL_CONFIG_OPTIONS.map((option) => ({ ...option })) }
+        : {}),
       ...(claudeMeta ? { _meta: claudeMeta } : {}),
     };
 
@@ -1766,8 +1792,8 @@ async function acquireEnvironmentOnce(
     //
     // A model-registration plan reaches the same qualified id from the other direction: it was
     // DERIVED by splitting the wire model on its provider prefix, so re-joining reproduces
-    // `request.model` exactly. Going through the plan either way keeps one rule — ask for the id
-    // that was registered.
+    // `request.model` with the prefix in Pi's naming (`gemini/x` becomes `google/x`). Going
+    // through the plan either way keeps one rule — ask for the id that was registered.
     const wantedModel =
       piModelConfig && piModelConfig.models.length > 0
         ? `${piModelsJsonProviderId(piModelConfig)}/${piModelConfig.models[0].id}`
@@ -1792,6 +1818,10 @@ async function acquireEnvironmentOnce(
         wantedModel,
         logger,
         { strict: strictModel },
+      );
+      environment.modelSubstituted = modelSubstituted(
+        wantedModel,
+        environment.model,
       );
     }
     if (plan.acpAgent === "codex") {

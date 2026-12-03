@@ -15,12 +15,12 @@
 
 import {memo, useCallback, useEffect, useMemo, useRef, useState} from "react"
 
+import {ChatMessageList} from "@agenta/editor/chat-message"
+import {useDrillInUI} from "@agenta/editor/drill-in"
 import type {SchemaProperty} from "@agenta/entities/shared"
 import {richText, useT} from "@agenta/i18n"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
 import type {SimpleChatMessage} from "@agenta/shared/types"
-import {ChatMessageList} from "@agenta/ui/chat-message"
-import {useDrillInUI} from "@agenta/ui/drill-in"
 import {getProviderIcon} from "@agenta/ui/select-llm-provider"
 import {cn} from "@agenta/ui/styles"
 import {
@@ -501,9 +501,7 @@ export const PromptSchemaControl = memo(function PromptSchemaControl({
     )
 
     if (!hasMessagesField) {
-        return (
-            <div className={cn("min-h-[260px]", className)} data-testid="prompt-schema-control" />
-        )
+        return <div className={cn("min-h-65", className)} data-testid="prompt-schema-control" />
     }
 
     return (
@@ -672,14 +670,14 @@ export const PromptSchemaControl = memo(function PromptSchemaControl({
                         icon={<Info size={14} className="!size-3.5" />}
                         className="!py-1 !px-2 !rounded-md"
                         message={
-                            <span className="text-[12px]">
+                            <span className="text-meta">
                                 {richText(
                                     t("entityUi.schemaControls.switchingIsPermanent", {
                                         format: originalTemplateFormatRef.current,
                                     }),
                                     {
                                         code: (text) => (
-                                            <code className="font-mono text-xs bg-chip px-1 rounded">
+                                            <code className=" text-code-sm bg-chip px-1 rounded">
                                                 {text}
                                             </code>
                                         ),

@@ -5,7 +5,7 @@ Lock order (the same as `SharingDAO.set_agent_policy`): an agent access write lo
 `workflow_artifacts (project_id, id) FOR UPDATE` first.
 """
 
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional, Tuple
 from uuid import UUID
 
 from sqlalchemy import and_, exists, select, text
@@ -28,6 +28,7 @@ from oss.src.core.sharing.dtos import AccessPolicy, AgentReadScope, Visibility
 from oss.src.core.sharing.types import AgentCreationFailed
 from oss.src.core.workflows.dtos import WorkflowArtifact
 from oss.src.core.workflows.interfaces import WorkflowsDAOInterface
+from oss.src.core.workflows.types import STATIC_SLUG_PREFIX
 from oss.src.dbs.postgres.git.dao import GitDAO
 from oss.src.dbs.postgres.sharing.dbes import AgentAccessDBE
 from oss.src.dbs.postgres.git.mappings import map_dbe_to_dto
@@ -40,6 +41,23 @@ from oss.src.utils.logging import get_module_logger
 
 
 log = get_module_logger(__name__)
+
+
+# A static workflow's rows, created at its first commit in a project. The fixed ids and the
+# reserved slug are the same in every project, so a conflict on either is the row a concurrent
+# first commit wrote, and it is the row this call wanted.
+_ENSURE_STATIC_ARTIFACT_SQL = """
+INSERT INTO workflow_artifacts (project_id, id, slug, name, created_at, created_by_id)
+VALUES (:project_id, :artifact_id, :slug, :name, now(), :user_id)
+ON CONFLICT DO NOTHING
+"""
+
+_ENSURE_STATIC_VARIANT_SQL = """
+INSERT INTO workflow_variants
+    (project_id, id, artifact_id, slug, name, created_at, created_by_id)
+VALUES (:project_id, :variant_id, :artifact_id, :slug, :name, now(), :user_id)
+ON CONFLICT DO NOTHING
+"""
 
 
 # One statement. The CTE takes the artifact row lock before the insert, so the insert
@@ -111,12 +129,12 @@ SELECT EXISTS (
 """
 
 
-# The other agents that use one of the drives: the latest revision of one of their
-# variants lists it (by its slug, or by the reserved slug of its agent, which
+# The agents that use each drive, as (slug, agent id) pairs: the latest revision of one
+# of their variants lists it (by its slug, or by the reserved slug of its agent, which
 # `fetch_mount_by_slug` resolves by agent id), or it is their own drive and the latest
 # revision of one of their variants states no `drives` (the read fill lists it).
-# `query_artifacts` applies the read scope.
-_AGENTS_USING_DRIVES_SQL = """
+# `:excluded_agent_id` (nullable) leaves one agent out. `query_artifacts` applies the read scope.
+_DRIVES_USED_BY_SQL = """
 WITH latest AS (
     SELECT DISTINCT ON (r.variant_id)
         r.artifact_id,
@@ -125,7 +143,7 @@ WITH latest AS (
     JOIN workflow_variants v
       ON v.project_id = r.project_id AND v.id = r.variant_id
     WHERE r.project_id = :project_id
-      AND r.artifact_id <> :artifact_id
+      AND r.artifact_id IS DISTINCT FROM CAST(:excluded_agent_id AS uuid)
       AND r.deleted_at IS NULL
       AND v.deleted_at IS NULL
       AND r.flags @> '{"is_agent": true}'::jsonb
@@ -138,10 +156,11 @@ used AS (
       AND m.slug = ANY(CAST(:slugs AS text[]))
       AND m.deleted_at IS NULL
 )
-SELECT a.id
+SELECT u.slug, a.id
 FROM workflow_artifacts a
+CROSS JOIN used u
 WHERE a.project_id = :project_id
-  AND a.id <> :artifact_id
+  AND a.id IS DISTINCT FROM CAST(:excluded_agent_id AS uuid)
   AND a.deleted_at IS NULL
   AND (
     EXISTS (
@@ -150,8 +169,7 @@ WHERE a.project_id = :project_id
              json_array_elements(
                  CASE WHEN json_typeof(l.drives) = 'array' THEN l.drives
                       ELSE '[]'::json END
-             ) e,
-             used u
+             ) e
         WHERE l.artifact_id = a.id
           AND (
             e ->> 'slug' = u.slug
@@ -162,7 +180,7 @@ WHERE a.project_id = :project_id
           )
     )
     OR (
-        EXISTS (SELECT 1 FROM used u WHERE u.agent_id = a.id::text)
+        u.agent_id = a.id::text
         AND EXISTS (
             SELECT 1 FROM latest l
             WHERE l.artifact_id = a.id
@@ -170,6 +188,7 @@ WHERE a.project_id = :project_id
         )
     )
   )
+ORDER BY u.slug, a.created_at, a.id
 """
 
 
@@ -194,6 +213,19 @@ class WorkflowsDAO(GitDAO, WorkflowsDAOInterface):
             AgentAccessDBE.artifact_id == artifact_id_column,
             AgentAccessDBE.visibility == Visibility.PRIVATE.value,
             AgentAccessDBE.owner_user_id.is_distinct_from(read_scope.owner_user_id),
+        )
+
+    def _static_rows_filter(self, *, project_id: UUID, artifact_id_column):
+        """Leave out the rows of a static workflow. They hold a project's commits of its
+        editable fields; the workflow is served from code and is not listed. A query
+        that names refs keeps them, because it asked for those rows. Inside the query's
+        own statement, before windowing."""
+
+        artifact = aliased(self.ArtifactDBE)
+        return ~exists().where(
+            artifact.project_id == project_id,
+            artifact.id == artifact_id_column,
+            artifact.slug.startswith(STATIC_SLUG_PREFIX, autoescape=True),
         )
 
     @suppress_exceptions(default=[])
@@ -223,6 +255,15 @@ class WorkflowsDAO(GitDAO, WorkflowsDAOInterface):
                     project_id=project_id,
                     artifact_id_column=self.ArtifactDBE.id,
                     read_scope=read_scope,
+                ),
+                *(
+                    ()
+                    if artifact_refs
+                    else (
+                        ~self.ArtifactDBE.slug.startswith(
+                            STATIC_SLUG_PREFIX, autoescape=True
+                        ),
+                    )
                 ),
             ),
         )
@@ -282,6 +323,16 @@ class WorkflowsDAO(GitDAO, WorkflowsDAOInterface):
                     artifact_id_column=self.VariantDBE.artifact_id,
                     read_scope=read_scope,
                 ),
+                *(
+                    ()
+                    if artifact_refs or variant_refs
+                    else (
+                        self._static_rows_filter(
+                            project_id=project_id,
+                            artifact_id_column=self.VariantDBE.artifact_id,
+                        ),
+                    )
+                ),
             ),
         )
 
@@ -319,6 +370,16 @@ class WorkflowsDAO(GitDAO, WorkflowsDAOInterface):
                     artifact_id_column=self.RevisionDBE.artifact_id,
                     read_scope=read_scope,
                 ),
+                *(
+                    ()
+                    if artifact_refs or variant_refs or revision_refs
+                    else (
+                        self._static_rows_filter(
+                            project_id=project_id,
+                            artifact_id_column=self.RevisionDBE.artifact_id,
+                        ),
+                    )
+                ),
             ),
         )
 
@@ -348,6 +409,10 @@ class WorkflowsDAO(GitDAO, WorkflowsDAOInterface):
                     project_id=project_id,
                     artifact_id_column=self.RevisionDBE.artifact_id,
                     read_scope=read_scope,
+                ),
+                self._static_rows_filter(
+                    project_id=project_id,
+                    artifact_id_column=self.RevisionDBE.artifact_id,
                 ),
             ),
         )
@@ -429,6 +494,64 @@ class WorkflowsDAO(GitDAO, WorkflowsDAOInterface):
                 ).scalar()
             )
 
+    async def _drive_users(
+        self,
+        *,
+        project_id: UUID,
+        slugs: List[str],
+        excluded_agent_id: Optional[UUID],
+        read_scope: AgentReadScope,
+    ) -> Tuple[List[Tuple[str, UUID]], Dict[UUID, WorkflowArtifact]]:
+        """The (slug, agent id) pairs of `_DRIVES_USED_BY_SQL`, and the agents of those
+        pairs in `read_scope` by id."""
+
+        if not slugs:
+            return [], {}
+        async with self.engine.session() as session:
+            pairs = [
+                (slug, agent_id)
+                for slug, agent_id in (
+                    await session.execute(
+                        text(_DRIVES_USED_BY_SQL),
+                        {
+                            "project_id": project_id,
+                            "excluded_agent_id": excluded_agent_id,
+                            "slugs": list(slugs),
+                            "reserved_prefix": RESERVED_AGENT_SLUG_PREFIX,
+                        },
+                    )
+                ).all()
+            ]
+        if not pairs:
+            return [], {}
+        agent_ids = list(dict.fromkeys(agent_id for _, agent_id in pairs))
+        agents = await self.query_artifacts(
+            project_id=project_id,
+            artifact_query=ArtifactQuery(),
+            artifact_refs=[Reference(id=agent_id) for agent_id in agent_ids],
+            read_scope=read_scope,
+        )
+        return pairs, {agent.id: agent for agent in agents}
+
+    async def fetch_drives_used_by(
+        self,
+        *,
+        project_id: UUID,
+        slugs: List[str],
+        read_scope: AgentReadScope,
+    ) -> Dict[str, List[UUID]]:
+        pairs, visible = await self._drive_users(
+            project_id=project_id,
+            slugs=slugs,
+            excluded_agent_id=None,
+            read_scope=read_scope,
+        )
+        used_by: Dict[str, List[UUID]] = {}
+        for slug, agent_id in pairs:
+            if agent_id in visible:
+                used_by.setdefault(slug, []).append(agent_id)
+        return used_by
+
     async def fetch_agents_using_drives(
         self,
         *,
@@ -437,30 +560,35 @@ class WorkflowsDAO(GitDAO, WorkflowsDAOInterface):
         slugs: List[str],
         read_scope: AgentReadScope,
     ) -> List[str]:
+        _, visible = await self._drive_users(
+            project_id=project_id,
+            slugs=slugs,
+            excluded_agent_id=artifact_id,
+            read_scope=read_scope,
+        )
+        return sorted(agent.name or agent.slug for agent in visible.values())
+
+    async def has_other_agents_using_drives(
+        self,
+        *,
+        project_id: UUID,
+        artifact_id: UUID,
+        slugs: List[str],
+    ) -> bool:
         if not slugs:
-            return []
+            return False
         async with self.engine.session() as session:
-            ids = (
+            return (
                 await session.execute(
-                    text(_AGENTS_USING_DRIVES_SQL),
+                    text(_DRIVES_USED_BY_SQL),
                     {
                         "project_id": project_id,
-                        "artifact_id": artifact_id,
+                        "excluded_agent_id": artifact_id,
                         "slugs": list(slugs),
                         "reserved_prefix": RESERVED_AGENT_SLUG_PREFIX,
                     },
                 )
-            ).scalars()
-            refs = [Reference(id=agent_id) for agent_id in ids]
-        if not refs:
-            return []
-        agents = await self.query_artifacts(
-            project_id=project_id,
-            artifact_query=ArtifactQuery(),
-            artifact_refs=refs,
-            read_scope=read_scope,
-        )
-        return sorted(agent.name or agent.slug for agent in agents)
+            ).first() is not None
 
     # -- agent access writes ------------------------------------------------------------
 
@@ -508,6 +636,29 @@ class WorkflowsDAO(GitDAO, WorkflowsDAOInterface):
                 error_type=type(e).__name__,
             )
             raise AgentCreationFailed() from e
+
+    async def ensure_static_workflow_rows(
+        self,
+        *,
+        project_id: UUID,
+        user_id: UUID,
+        #
+        artifact_id: UUID,
+        variant_id: UUID,
+        slug: str,
+        name: Optional[str] = None,
+    ) -> None:
+        params = {
+            "project_id": project_id,
+            "artifact_id": artifact_id,
+            "variant_id": variant_id,
+            "slug": slug,
+            "name": name,
+            "user_id": user_id,
+        }
+        async with self.engine.transaction() as connection:
+            await connection.execute(text(_ENSURE_STATIC_ARTIFACT_SQL), params)
+            await connection.execute(text(_ENSURE_STATIC_VARIANT_SQL), params)
 
     async def ensure_first_agent_access(
         self,

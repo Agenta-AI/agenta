@@ -9,7 +9,11 @@
  */
 import {z} from "zod"
 
-import {sessionSharingStateSchema, visibilitySchema} from "../../sharing/core/schema"
+import {
+    accessPolicySchema,
+    sessionSharingStateSchema,
+    visibilitySchema,
+} from "../../sharing/core/schema"
 
 /**
  * One durable, append-only record event row. Validates the wire shape (backend renamed the
@@ -120,7 +124,14 @@ export const sessionReferenceSchema = z.object({
     key: z.string().nullish().catch(undefined),
 })
 
-export const sessionOriginSchema = z.enum(["manual", "trigger"])
+/** How the session was created. `calling_session`: an agent in another session created it. */
+export const sessionOriginSchema = z.enum([
+    "manual",
+    "trigger",
+    "channel",
+    "api",
+    "calling_session",
+])
 export const sessionTriggerKindSchema = z.enum(["schedule", "subscription"])
 export const sessionExpansionSchema = z.enum(["last_message", "trigger"])
 
@@ -191,6 +202,18 @@ export const sessionStreamSchema = z.object({
     origin: sessionOriginSchema.nullish().catch(undefined),
     trigger: sessionTriggerSchema.nullish().catch(undefined),
     delivery: sessionDeliverySchema.nullish().catch(undefined),
+    // The session whose agent created this one; set only when the origin is `calling_session`.
+    calling_session: z
+        .object({
+            id: z.string(),
+            turn_id: z.string().nullish(),
+            agent_id: z.string().nullish(),
+            revision_id: z.string().nullish(),
+            // The `start_session` call that created the session; absent on older sessions.
+            tool_call_id: z.string().nullish(),
+        })
+        .nullish()
+        .catch(undefined),
     // Sharing (M3): who may see the session. `owner_user_id` is null for an ownerless session
     // (channel, API key, trigger). An unknown visibility degrades to undefined, as above.
     visibility: visibilitySchema.nullish().catch(undefined),
@@ -262,6 +285,10 @@ export const pendingSessionInputSchema = z.object({
     position: z.number(),
     state: z.enum(["pending", "promoted", "removed"]),
     policy: z.enum(["queue", "steer"]),
+    // What the input is. `message` (or absent, on older servers) is a person's message; any
+    // other kind is a server input, which nobody can edit. An open string, so a kind this client
+    // does not know yet still reads as a server input instead of failing the snapshot.
+    kind: z.string().nullish().catch(undefined),
     created_at: z.string().nullish(),
     promoted_execution_id: z.string().nullish(),
     /** The admitting client's `Idempotency-Key`: the echo id of the send it came from. */
@@ -377,12 +404,21 @@ export const mountFileContentResponseSchema = z.object({
     content: z.string().nullish(),
 })
 
-/** A mount row (a drive): the durable prefix bound to a session (or, later, an agent). */
+/** A mount row (a drive): the durable prefix bound to a session, an agent, or the project. */
 export const mountSchema = z.object({
     id: z.string(),
     slug: z.string().nullish(),
     name: z.string().nullish(),
+    description: z.string().nullish(),
     session_id: z.string().nullish(),
+    /** Set on an agent's own drive. */
+    agent_id: z.string().nullish(),
+    created_at: z.string().nullish(),
+    created_by_id: z.string().nullish(),
+    /** Who may open the drive. Only `POST /mounts/query` sets it; read it through `driveVisibility`. */
+    access: accessPolicySchema.nullish(),
+    /** The agents the caller can see that list the drive. Only `POST /mounts/query` sets it. */
+    used_by: z.array(z.object({id: z.string().nullish()})).nullish(),
 })
 
 export const sessionMountsResponseSchema = z.object({

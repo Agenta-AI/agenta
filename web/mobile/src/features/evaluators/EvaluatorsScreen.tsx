@@ -3,7 +3,7 @@ import {useCallback, useMemo, useState} from "react"
 import {useDebouncedAtomSearch} from "@agenta/shared/hooks"
 import {betaDeveloperModeActiveAtom} from "@agenta/shared/state"
 import {LoadError} from "@agenta/ui/components/presentational"
-import {ListTableToolbar} from "@agenta/ui/list-table"
+import {PageToolbar} from "@agenta/ui/composed"
 import {Button} from "@agenta/ui/ui"
 import {PlusIcon, TrayIcon} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
@@ -48,13 +48,6 @@ const EvaluatorEditorDrawer = dynamic(
     {ssr: false},
 )
 
-/** The page column, shared with the other list pages, so the pages line up. */
-/**
- * Automatic and human evaluators, one row per evaluator with its older revisions under an
- * expand, with archive. On the Human tab, "Create new" opens the human evaluator form, and a
- * row opens its edit form for a reader who may edit evaluators. Other rows open the read-only
- * drawer.
- */
 export const EvaluatorsScreen = ({
     workspaceId,
     projectId,
@@ -215,7 +208,7 @@ export const EvaluatorsScreen = ({
                         >
                             <div className="flex min-w-0 items-center gap-2">
                                 <NavDrawer workspaceId={workspaceId} projectId={projectId} />
-                                <h1 className="m-0 min-w-0 flex-1 truncate text-[16px] font-semibold leading-[1.5] text-foreground sm:text-[24px] sm:leading-[1.3333333333333333]">
+                                <h1 className="m-0 min-w-0 flex-1 truncate text-heading text-foreground">
                                     Evaluators
                                 </h1>
                             </div>
@@ -226,7 +219,7 @@ export const EvaluatorsScreen = ({
                         <div className="mb-3 overflow-x-auto">
                             <EvaluatorCategoryTabs category={category} onChange={changeCategory} />
                         </div>
-                        <ListTableToolbar
+                        <PageToolbar
                             search={search.value}
                             onSearchChange={search.onChange}
                             actions={

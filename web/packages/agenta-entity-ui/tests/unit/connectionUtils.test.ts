@@ -24,7 +24,6 @@ import {
     modelIdFromConfig,
     modelDisplayName,
     modelLabel,
-    modelSelectionMode,
     providerForModel,
     vaultModelGroups,
     vaultPickedProviderFamily,
@@ -291,18 +290,12 @@ describe("connectionUtils: capability gating (inspect-fed)", () => {
         expect(harnessAllowsProvider(CAPABILITIES, "claude", "openai")).toBe(false)
     })
 
-    it("exposes the per-harness model selection mode", () => {
-        expect(modelSelectionMode(CAPABILITIES, "pi_core")).toBe("provider/id")
-        expect(modelSelectionMode(CAPABILITIES, "claude")).toBe("alias")
-    })
-
     it("is permissive when the map or harness is missing", () => {
         expect(allowedProviders(null, "pi_core")).toEqual(["*"])
         expect(allowedProviders(CAPABILITIES, "future-harness")).toEqual(["*"])
         expect(allowedProviders(CAPABILITIES, null)).toEqual(["*"])
         expect(allowedConnectionModes(undefined, "pi_core")).toEqual(["agenta", "self_managed"])
         expect(harnessAllowsProvider(CAPABILITIES, "future-harness", "whatever")).toBe(true)
-        expect(modelSelectionMode(null, "pi_core")).toBe("provider/id")
     })
 })
 
@@ -760,6 +753,29 @@ describe("connectionUtils: vaultModelGroups (custom_provider connections)", () =
                 "pi_core",
             ),
         ).toEqual([])
+    })
+
+    it("offers only the Claude entries of a Bedrock connection to an agent", () => {
+        // The list also holds the foundation models classic prompts call; the LLM gateway
+        // serves agents only Claude inference profiles on Bedrock.
+        const groups = vaultModelGroups(
+            [
+                {
+                    name: "my-bedrock",
+                    provider: "bedrock",
+                    models: [
+                        "meta.llama3-70b-instruct-v1:0",
+                        "anthropic.claude-3-haiku-20240307-v1:0",
+                        "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+                    ],
+                },
+            ],
+            CAPABILITIES,
+            "claude",
+        )
+        expect(groups[0]?.options.map((option) => option.value)).toEqual([
+            "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        ])
     })
 
     it("gates an OpenAI-compatible (custom) connection by BOTH consumable deployment and openai reach", () => {

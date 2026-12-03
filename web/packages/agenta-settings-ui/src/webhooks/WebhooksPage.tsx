@@ -14,9 +14,10 @@ import settingsWebhooksCatalog from "@agenta/i18n/catalogs/settings.webhooks"
 import {getSettingsSidebarIcon} from "@agenta/settings"
 import {message} from "@agenta/ui/app-message"
 import {StatusIndicator} from "@agenta/ui/components/presentational"
+import {IconTile} from "@agenta/ui/composed"
 import {ListTable, type ListTableColumn} from "@agenta/ui/list-table"
-import {Button, IconTile} from "@agenta/ui/ui"
-import {GithubLogo, PencilSimpleLine, Play, Plus, Trash, WebhooksLogo} from "@phosphor-icons/react"
+import {Button} from "@agenta/ui/ui"
+import {GithubLogo, PencilSimple, Play, Plus, Trash, WebhooksLogo} from "@phosphor-icons/react"
 import {useAtom, useSetAtom} from "jotai"
 
 import {SettingsPageActions} from "../SettingsPageShell"
@@ -208,7 +209,7 @@ export const WebhooksPage = ({
                         <>
                             <span className="flex min-w-0 items-center gap-2.5">
                                 <IconTile
-                                    size={28}
+                                    size={24}
                                     tone="muted"
                                     aria-hidden="true"
                                     className="border border-solid border-border bg-muted text-muted-foreground"
@@ -219,7 +220,7 @@ export const WebhooksPage = ({
                                     <span className="truncate font-medium">
                                         {record.name || "-"}
                                     </span>
-                                    <span className="truncate text-[12.5px] text-muted-foreground">
+                                    <span className="truncate text-label text-muted-foreground">
                                         {/* Product names: the glossaries keep "Webhook" in every language. */}
                                         {/* eslint-disable-next-line agenta-i18n/no-hardcoded-text */}
                                         {github ? "GitHub" : "Webhook"}
@@ -243,7 +244,7 @@ export const WebhooksPage = ({
                                         ? t("common.active")
                                         : t("settings.webhooks.pausedStatus")
                                 }
-                                className="min-w-0 text-[13px]"
+                                className="min-w-0 text-label"
                             />
                             <SettingsRowMenu
                                 label={t("settings.webhooks.webhookActions")}
@@ -266,7 +267,7 @@ export const WebhooksPage = ({
                                     {
                                         key: "edit",
                                         label: t("common.edit"),
-                                        icon: <PencilSimpleLine size={14} />,
+                                        icon: <PencilSimple size={14} />,
                                         // The form is the host's drawer; without one this opens nothing.
                                         hidden: !renderDrawer,
                                         onClick: () => handleEdit(record),

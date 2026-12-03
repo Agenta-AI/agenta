@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["daytona", "pytest"]
+# dependencies = ["daytona<2", "pytest"]
 # ///
 """Unit tests for the snapshot recipe's build decisions. No Daytona account is touched.
 
@@ -8,7 +8,9 @@ Run: uv run test_build_snapshot.py
 """
 
 import base64
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -204,12 +206,25 @@ def test_trial_over_the_size_budget_never_touches_the_live_snapshot(monkeypatch)
 
 
 def test_adapter_pins_never_reinstall_the_native_clis():
-    for agent, version in [("pi", "0.0.29"), ("codex", "1.13.1"), ("claude", "0.84.0")]:
+    for agent, version in [
+        ("pi", "0.0.29"),
+        ("codex", "2.8.0"),
+        ("claude", "0.109.0"),
+    ]:
         command = build_snapshot.pin_agent_process_command(agent, version)
         assert "--reinstall" not in command
         assert f"install-agent {agent} --agent-process-version {version}" in command
         # The npm cache is cleared in the same RUN, or it stays in the layer.
         assert command.endswith("rm -rf /home/sandbox/.npm/_cacache")
+
+
+def test_pruned_paths_are_removed_in_the_install_run():
+    command = build_snapshot.pin_agent_process_command(
+        "codex", "2.8.0", prune=(build_snapshot.CODEX_VOICE_DIR,)
+    )
+    assert command.endswith(
+        f"rm -rf /home/sandbox/.npm/_cacache {build_snapshot.CODEX_VOICE_DIR}"
+    )
 
 
 # --- pi-ai provider-cost patch (harness cost issue H1) -------------------------------------
@@ -373,6 +388,25 @@ def test_pi_acp_patch_fails_the_build_when_the_anchor_is_missing(tmp_path, monke
     assert result.returncode == 1
     assert "anchor missing" in result.stderr
     assert bundle.read_text() == source
+
+
+CLAUDE_CATALOG = (
+    Path(__file__).resolve().parents[5]
+    / "sdks/python/agenta/sdk/agents/data/claude_models.curated.json"
+)
+
+
+def test_the_claude_binary_check_looks_for_every_resolved_catalog_model():
+    grepped = re.findall(
+        r"grep -aq (claude-[\w-]+) ", Path(build_snapshot.__file__).read_text()
+    )
+    resolved = [
+        entry["resolved_id"]
+        for entry in json.loads(CLAUDE_CATALOG.read_text())["models"]
+        if entry.get("resolved_id")
+    ]
+
+    assert sorted(grepped) == sorted(resolved)
 
 
 if __name__ == "__main__":

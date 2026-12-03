@@ -12,7 +12,6 @@ import {
 
 import {summarizeNames} from "./evaluatorsView"
 
-/** One evaluator the dialog is about. */
 export interface ArchiveTarget {
     name: string | null
     version: number | null
@@ -31,10 +30,7 @@ const confirmText = (targets: readonly ArchiveTarget[]): string => {
         : "Are you sure you want to archive the selected evaluators?"
 }
 
-/**
- * Archive one or more evaluators, or say why not: when evaluation runs still use them the
- * dialog turns into a notice and nothing is archived.
- */
+/** When evaluation runs still use the evaluators, the dialog turns into a notice and archives nothing. */
 export const ArchiveEvaluatorsDialog = ({
     targets,
     inUseRunCount,
@@ -89,7 +85,7 @@ export const ArchiveEvaluatorsDialog = ({
                             </AlertDialogTitle>
                             <AlertDialogDescription>{confirmText(targets)}</AlertDialogDescription>
                         </AlertDialogHeader>
-                        <p className="m-0 text-sm text-muted-foreground">
+                        <p className="m-0 text-body text-muted-foreground">
                             Archived evaluators are hidden from your workspace and can be restored
                             later.
                         </p>

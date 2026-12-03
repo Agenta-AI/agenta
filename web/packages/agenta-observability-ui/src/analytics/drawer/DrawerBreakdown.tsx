@@ -15,7 +15,8 @@ import {
     type AnalyticsMetric,
     type AnalyticsWindow,
 } from "@agenta/observability/analytics"
-import {Segmented, cn} from "@agenta/ui/ui"
+import {Segmented} from "@agenta/ui/composed"
+import {cn} from "@agenta/ui/ui"
 import {CaretRight} from "@phosphor-icons/react"
 
 import {SERIES_COLORS, analyticsColor} from "../colors"
@@ -85,6 +86,8 @@ export interface DrawerBreakdownProps {
     unit: string
     onDim: (dim: AnalyticsDimension) => void
     onDrill: (focus: AnalyticsFocus, dim: AnalyticsDimension) => void
+    /** The breakdowns offered; all three by default. */
+    dims?: readonly AnalyticsDimension[]
 }
 
 export const DrawerBreakdown = (props: DrawerBreakdownProps) => {
@@ -93,14 +96,12 @@ export const DrawerBreakdown = (props: DrawerBreakdownProps) => {
         {value: "agent", label: t("observabilityUi.analytics.dimAgent")},
         {value: "model", label: t("observabilityUi.analytics.dimModel")},
         {value: "tool", label: t("observabilityUi.analytics.dimTool")},
-    ]
+    ].filter((option) => !props.dims || props.dims.includes(option.value as AnalyticsDimension))
     return (
         <section className="rounded-xl bg-muted px-4 py-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium">
-                        {t("observabilityUi.analytics.breakdown")}
-                    </span>
+                    <span className="text-label">{t("observabilityUi.analytics.breakdown")}</span>
                     <Segmented
                         size="sm"
                         options={dimOptions}
@@ -191,7 +192,7 @@ const RunTable = ({
 
     if (!rows.length) {
         return (
-            <div className="py-6 text-center text-sm text-muted-foreground">
+            <div className="py-6 text-center text-body text-muted-foreground">
                 {pending
                     ? t("observabilityUi.analytics.loading")
                     : t("observabilityUi.analytics.noRunsInWindow")}
@@ -203,7 +204,7 @@ const RunTable = ({
     return (
         <div className="-mx-1 overflow-x-auto">
             <div className="min-w-[480px] px-1">
-                <div className={cn(grid, "h-7 items-center text-[11px] text-muted-foreground")}>
+                <div className={cn(grid, "h-7 items-center text-caption text-muted-foreground")}>
                     <span>
                         {dim === "agent"
                             ? t("observabilityUi.analytics.colAgent")
@@ -239,13 +240,13 @@ const RunTable = ({
                             }
                             className={cn(
                                 grid,
-                                "h-10 w-full items-center border-0 border-t border-solid border-border bg-transparent px-0 text-left text-sm",
+                                "box-border h-row-single w-full items-center border-0 border-t border-solid border-border bg-transparent px-0 text-left text-label font-normal",
                                 drillable && "cursor-pointer hover:bg-accent",
                             )}
                         >
                             <span className="flex min-w-0 items-center gap-2">
                                 <span
-                                    className="size-2 shrink-0 rounded-full"
+                                    className="size-2 shrink-0 rounded-xs"
                                     style={{
                                         background:
                                             row.key === OTHER
@@ -287,7 +288,7 @@ const RunTable = ({
                 <button
                     type="button"
                     onClick={() => setShowAll(!showAll)}
-                    className="mt-2 cursor-pointer border-0 bg-transparent p-0 text-xs text-muted-foreground hover:text-foreground"
+                    className="mt-2 cursor-pointer border-0 bg-transparent p-0 text-meta text-muted-foreground hover:text-foreground"
                 >
                     {showAll
                         ? t("observabilityUi.analytics.showTop", {count: LIMIT})
@@ -312,7 +313,7 @@ const ToolTable = ({data, tools, focus, filters, unit}: DrawerBreakdownProps) =>
 
     if (!rows.length) {
         return (
-            <div className="py-6 text-center text-sm text-muted-foreground">
+            <div className="py-6 text-center text-body text-muted-foreground">
                 {tools.status.pending
                     ? t("observabilityUi.analytics.loading")
                     : t("observabilityUi.analytics.noToolCallsInWindow")}
@@ -323,11 +324,11 @@ const ToolTable = ({data, tools, focus, filters, unit}: DrawerBreakdownProps) =>
     return (
         <div className="flex flex-col">
             {narrowed ? (
-                <span className="mb-1 text-[11px] text-muted-foreground">
+                <span className="mb-1 text-caption text-muted-foreground">
                     {t("observabilityUi.analytics.toolsNotNarrowed")}
                 </span>
             ) : null}
-            <div className={cn(grid, "h-7 items-center text-[11px] text-muted-foreground")}>
+            <div className={cn(grid, "h-7 items-center text-caption text-muted-foreground")}>
                 <span>{t("observabilityUi.analytics.colTool")}</span>
                 <span className="text-right text-foreground">
                     {t("observabilityUi.analytics.colCallsSorted")}
@@ -347,12 +348,12 @@ const ToolTable = ({data, tools, focus, filters, unit}: DrawerBreakdownProps) =>
                     key={row.key}
                     className={cn(
                         grid,
-                        "h-10 items-center border-0 border-t border-solid border-border text-sm",
+                        "box-border h-row-single items-center border-0 border-t border-solid border-border text-label font-normal",
                     )}
                 >
                     <span className="flex min-w-0 items-center gap-2">
                         <span
-                            className="size-2 shrink-0 rounded-full"
+                            className="size-2 shrink-0 rounded-xs"
                             style={{
                                 background: analyticsColor(SERIES_COLORS[i % SERIES_COLORS.length]),
                             }}

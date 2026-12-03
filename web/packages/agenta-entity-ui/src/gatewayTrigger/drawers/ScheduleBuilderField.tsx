@@ -3,6 +3,7 @@ import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 
 import {
     builderToCron,
     cronToBuilder,
+    describeSchedule,
     formatNextRun,
     summarizeSchedule,
     timesFormCleanGrid,
@@ -14,7 +15,8 @@ import {
 import {createT, useT} from "@agenta/i18n"
 import scheduleCatalog from "@agenta/i18n/catalogs/entityUi.scheduleBuilder"
 import scheduleTextCatalog from "@agenta/i18n/catalogs/entityUi.scheduleText"
-import {message} from "@agenta/ui"
+import {message} from "@agenta/ui/app-message"
+import {TimePicker} from "@agenta/ui/composed"
 import {
     Button,
     cn,
@@ -24,10 +26,8 @@ import {
     PopoverContent,
     PopoverTrigger,
     selectTriggerVariants,
-    TimePicker,
 } from "@agenta/ui/ui"
-import {CalendarBlank, Clock, Plus, X} from "@phosphor-icons/react"
-import {ChevronDown} from "lucide-react"
+import {CalendarBlank, CaretDownIcon, Plus, X} from "@phosphor-icons/react"
 
 import {scheduleTextNow} from "../scheduleText"
 
@@ -166,7 +166,13 @@ export function useScheduleBuilder(
     const validation = useMemo(() => validateSchedule(value), [value])
     // `textT` changes when the language or its catalog does; it only re-words these two lines.
     const textT = useT(scheduleTextCatalog)
-    const summary = validation.valid ? summarizeSchedule(builder, scheduleTextNow()) : value
+    // A raw expression the builder cannot show ("*/15 * * * *") is described the way the
+    // automation rows describe it ("Every 15 minutes (UTC)"), so the field and the row agree.
+    const summary = !validation.valid
+        ? value
+        : builder.cadence === "custom"
+          ? describeSchedule(value, scheduleTextNow())
+          : summarizeSchedule(builder, scheduleTextNow())
     const nextLine = useMemo(
         () => (validation.valid ? formatNextRun(value, scheduleTextNow(), builder) : ""),
         [validation.valid, value, builder, textT],
@@ -232,7 +238,7 @@ export function ScheduleBuilderPanel({
                             return (
                                 <Button
                                     key={d}
-                                    variant={active ? "default" : "outline"}
+                                    variant="outline"
                                     aria-pressed={active}
                                     onClick={() =>
                                         emit({
@@ -240,7 +246,10 @@ export function ScheduleBuilderPanel({
                                             daysOfMonth: toggle(builder.daysOfMonth, d),
                                         })
                                     }
-                                    className="w-full px-0 text-xs"
+                                    className={cn(
+                                        "w-full px-0 tabular-nums",
+                                        active && "bg-selected hover:bg-selected",
+                                    )}
                                 >
                                     {d}
                                 </Button>
@@ -259,7 +268,7 @@ export function ScheduleBuilderPanel({
                                 active={n === builder.everyNHours}
                                 onClick={() => emit({...builder, everyNHours: n})}
                             >
-                                {n}h
+                                {t("entityUi.scheduleBuilder.hoursChip", {hours: n})}
                             </Chip>
                         ))}
                     </ChipRow>
@@ -281,14 +290,14 @@ export function ScheduleBuilderPanel({
                 <div className="flex flex-col gap-1.5">
                     <FieldLabel>{t("entityUi.scheduleBuilder.expression")}</FieldLabel>
                     <Input
-                        placeholder="minute hour day month weekday (UTC)"
+                        placeholder={t("entityUi.scheduleBuilder.cronPlaceholder")}
                         value={value}
                         onChange={(e) => setCronText(e.target.value)}
                         aria-invalid={validation.valid ? undefined : true}
                         aria-label={t("entityUi.scheduleBuilder.cronAria")}
                         className="font-mono"
                     />
-                    <span className="text-xs leading-snug text-[var(--ag-colorTextDescription)]">
+                    <span className="text-meta leading-snug text-muted-foreground">
                         {t("entityUi.scheduleBuilder.cronHelp")}
                     </span>
                 </div>
@@ -298,14 +307,7 @@ export function ScheduleBuilderPanel({
                 <TimesField times={builder.times} onChange={(times) => emit({...builder, times})} />
             )}
 
-            {nextLine ? (
-                <div className="flex items-center gap-2 border-0 border-t border-solid border-[var(--ag-colorBorderSecondary)] pt-3">
-                    <Clock size={14} className="shrink-0 text-[var(--ag-colorTextSecondary)]" />
-                    <span className="text-xs text-[var(--ag-colorTextDescription)]">
-                        {nextLine}
-                    </span>
-                </div>
-            ) : null}
+            {nextLine ? <span className="text-meta text-muted-foreground">{nextLine}</span> : null}
         </div>
     )
 }
@@ -336,12 +338,12 @@ export function ScheduleBuilderField({
                             <span className="flex min-w-0 items-center gap-2">
                                 <CalendarBlank
                                     size={14}
-                                    className="shrink-0 text-[var(--ag-colorTextSecondary)]"
+                                    className="shrink-0 text-muted-foreground"
                                 />
                                 <span className="min-w-0 truncate">{summary}</span>
                             </span>
                             {/* Same glyph SelectTrigger renders, so the two fields match. */}
-                            <ChevronDown className="size-3 shrink-0 text-placeholder" />
+                            <CaretDownIcon className="size-3 shrink-0 text-muted-foreground" />
                         </button>
                     </PopoverTrigger>
                     <PopoverContent
@@ -353,9 +355,7 @@ export function ScheduleBuilderField({
                 </Popover>
 
                 {nextLine ? (
-                    <span className="text-xs leading-snug text-[var(--ag-colorTextDescription)]">
-                        {nextLine}
-                    </span>
+                    <span className="text-meta leading-snug text-muted-foreground">{nextLine}</span>
                 ) : null}
             </div>
         </Field>
@@ -423,7 +423,9 @@ function TimesField({
                             aria-label={t("entityUi.scheduleBuilder.runTimeAria", {
                                 time: fmtTime(time),
                             })}
-                            className="w-[104px]"
+                            // The canvas time field: control-md, mono 13 px, radius 6, no clock glyph
+                            // (the label above already says "Time (UTC)"). 44 px on touch.
+                            className="h-control w-[61px] justify-center rounded-md px-2.5 font-mono text-label [&>svg]:hidden"
                         />
                         {sorted.length > 1 && (
                             <Button
@@ -439,8 +441,8 @@ function TimesField({
                         )}
                     </span>
                 ))}
-                <Button variant="dashed" onClick={addTime}>
-                    <Plus size={13} />
+                <Button variant="outline" size="compact" onClick={addTime} className="">
+                    <Plus className="size-3.5" />
                     {t("entityUi.scheduleBuilder.add")}
                 </Button>
             </div>
@@ -461,31 +463,34 @@ function Chip({
     onClick: () => void
     children: ReactNode
 }) {
-    // A chip is a Button widened to share the row — no bespoke geometry. Only the type size is
-    // pinned, to the 13px the rest of the popover uses.
+    // Selection is a tone, not an ink fill: one highlight per screen (LOUD-05).
     return (
-        <Button
-            variant={active ? "default" : "outline"}
+        <button
+            type="button"
             aria-pressed={active}
             onClick={onClick}
-            className="flex-1 px-2 text-xs"
+            className={cn(
+                "flex h-control-sm cursor-pointer items-center justify-center rounded-md border border-solid border-border-muted px-2.5 py-0 font-[inherit] text-label text-foreground outline-none transition-colors",
+                "focus-ring",
+                active ? "bg-selected" : "bg-background hover:bg-accent",
+            )}
         >
             {children}
-        </Button>
+        </button>
     )
 }
 
 function ChipRow({label, children}: {label: string; children: ReactNode}) {
     return (
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1">
             <FieldLabel>{label}</FieldLabel>
-            <div className="flex gap-1">{children}</div>
+            <div className="flex flex-wrap gap-1">{children}</div>
         </div>
     )
 }
 
 function FieldLabel({children}: {children: ReactNode}) {
-    return <span className="text-xs text-[var(--ag-colorTextDescription)]">{children}</span>
+    return <span className="text-label text-foreground">{children}</span>
 }
 
 // The chip set, widened to include a stored value the presets don't cover (e.g. a 5-hour step).

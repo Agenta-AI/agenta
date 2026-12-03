@@ -9,8 +9,10 @@ prices: the mock serves only behind `env.mock_gateways.enabled`. A real `builtin
 brings its own rows, with their source and date, as the `agenta` and sandbox rows do.
 """
 
+from datetime import date, datetime, timezone
+from decimal import ROUND_CEILING, Decimal
 from hashlib import sha256
-from typing import Dict, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from orjson import OPT_SORT_KEYS, dumps
 from pydantic import BaseModel, Field, model_validator
@@ -19,12 +21,19 @@ from ee.src.core.measurements.components import ACTION_CALLS, ACTION_RESULTS
 
 
 class TokenRates(BaseModel):
-    """Our price for one million tokens of each kind, in micro-dollars."""
+    """A price for one million tokens of each kind, in micro-dollars."""
 
     input_musd_per_million: int
     cache_read_musd_per_million: int
     cache_write_musd_per_million: int
     output_musd_per_million: int
+
+
+class DatedVendorRates(BaseModel):
+    """The vendor's list price for one model, from 00:00 UTC on `effective_from`."""
+
+    effective_from: date
+    vendor_rates: TokenRates
 
 
 class RequestRates(BaseModel):
@@ -65,42 +74,99 @@ _MOCK_RATES = TokenRates(
     output_musd_per_million=4_000_000,  # $4.00 / M
 )
 
-# Our models: Gemini on Agenta's Vertex AI account, at the CURRENT list price x 1.2.
-# Source: cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing, read
-# 2026-10-14, global endpoint. Vertex's implicit cache has no per-token write charge, so a
-# write is priced as fresh input. The gateway calls the `global` location; a non-global
-# location lists 10% higher and is not priced here.
-#
-# Both rows use Google's promotional price and must change when the promotion ends.
+# A row holds the vendor's list price; what we bill is that times VENDOR_MARKUP, derived by
+# `billed_rates()`. A known vendor change is a new row from the vendor's date: Google gives
+# no hour, so a row starts at 00:00 UTC and bills a new price up to one day early, never late.
+VENDOR_MARKUP = Decimal("1.05")
 
-# Gemini 3.7 Flash and 3.8 Flash, "through December 31, 2026": $0.75 input, $0.075 cached
-# input, $3.75 output (response and reasoning) per million tokens. UPDATE ON 2027-01-01:
-# Google lists $1.50 / $0.15 / $7.50 from then.
-_GEMINI_FLASH_RATES = TokenRates(
-    input_musd_per_million=900_000,  # 750_000 x 1.2
-    cache_read_musd_per_million=90_000,  # 75_000 x 1.2
-    cache_write_musd_per_million=900_000,  # priced as input
-    output_musd_per_million=4_500_000,  # 3_750_000 x 1.2
-)
+# Our models: Gemini on Agenta's Vertex AI account, global endpoint.
+# Source: cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing. Vertex's
+# implicit cache has no per-token write charge, so a write is priced as fresh input. The
+# gateway calls the `global` location; a non-global location lists 10% higher and is not
+# priced here.
 
-# Gemini 4 Argon, "through November 30, 2026": $2 input, $0.10 cached input, $10 output
-# (response and reasoning) per million tokens. Google gives this price as 50% credits back
-# on net spend. UPDATE ON 2026-12-01: Google lists $4 / $0.20 / $20 from then.
-_GEMINI_ARGON_RATES = TokenRates(
-    input_musd_per_million=2_400_000,  # 2_000_000 x 1.2
-    cache_read_musd_per_million=120_000,  # 100_000 x 1.2
-    cache_write_musd_per_million=2_400_000,  # priced as input
-    output_musd_per_million=12_000_000,  # 10_000_000 x 1.2
-)
+# Gemini 3.7 Flash and 3.8 Flash, per million tokens: $0.75 input, $0.075 cached input,
+# $3.75 output (response and reasoning) "through December 31, 2026" (read 2026-10-02), and
+# $1.50 / $0.15 / $7.50 "starting January 1, 2027" (read 2026-12-01).
+_GEMINI_FLASH_ROWS = [
+    DatedVendorRates(
+        effective_from=date(2026, 10, 2),
+        vendor_rates=TokenRates(
+            input_musd_per_million=750_000,
+            cache_read_musd_per_million=75_000,
+            cache_write_musd_per_million=750_000,  # priced as input
+            output_musd_per_million=3_750_000,
+        ),
+    ),
+    DatedVendorRates(
+        effective_from=date(2027, 1, 1),
+        vendor_rates=TokenRates(
+            input_musd_per_million=1_500_000,
+            cache_read_musd_per_million=150_000,
+            cache_write_musd_per_million=1_500_000,  # priced as input
+            output_musd_per_million=7_500_000,
+        ),
+    ),
+]
+
+# Gemini 4 Hydrogen, read 2026-11-19: $1.50 input, $0.075 cached input, $7.50 output
+# (response and reasoning) per million tokens.
+_GEMINI_HYDROGEN_ROWS = [
+    DatedVendorRates(
+        effective_from=date(2026, 11, 19),
+        vendor_rates=TokenRates(
+            input_musd_per_million=1_500_000,
+            cache_read_musd_per_million=75_000,
+            cache_write_musd_per_million=1_500_000,  # priced as input
+            output_musd_per_million=7_500_000,
+        ),
+    ),
+]
+
+# Gemini 4 Neon, read 2026-11-19: $3 input, $0.15 cached input, $15 output (response and
+# reasoning) per million tokens.
+_GEMINI_NEON_ROWS = [
+    DatedVendorRates(
+        effective_from=date(2026, 11, 19),
+        vendor_rates=TokenRates(
+            input_musd_per_million=3_000_000,
+            cache_read_musd_per_million=150_000,
+            cache_write_musd_per_million=3_000_000,  # priced as input
+            output_musd_per_million=15_000_000,
+        ),
+    ),
+]
+
+# Gemini 4 Argon and Gemini 4 Carbon, one price for both, "$4.00 starting December 1, 2026"
+# (aistudio.google.com/docs/pricing, read 2026-12-01): $4 input, $0.20 cached input, $20
+# output (response and reasoning) per million tokens.
+_GEMINI_ARGON_CARBON_ROWS = [
+    DatedVendorRates(
+        effective_from=date(2026, 12, 1),
+        vendor_rates=TokenRates(
+            input_musd_per_million=4_000_000,
+            cache_read_musd_per_million=200_000,
+            cache_write_musd_per_million=4_000_000,  # priced as input
+            output_musd_per_million=20_000_000,
+        ),
+    ),
+]
+
+_MOCK_ROWS = [
+    DatedVendorRates(effective_from=date(2026, 1, 1), vendor_rates=_MOCK_RATES)
+]
 
 # Keyed by the gateway's own vocabulary: (provider, model) as the producer writes them
-# into `resource_locator`.
-TOKEN_RATES: Dict[Tuple[str, str], TokenRates] = {
-    ("agenta", "google/gemini-3.7-flash"): _GEMINI_FLASH_RATES,
-    ("agenta", "google/gemini-3.8-flash"): _GEMINI_FLASH_RATES,
-    ("agenta", "google/gemini-4-argon"): _GEMINI_ARGON_RATES,
+# into `resource_locator`. Each list is sorted by `effective_from`.
+VENDOR_TOKEN_RATES: Dict[Tuple[str, str], List[DatedVendorRates]] = {
+    ("agenta", "google/gemini-3.7-flash"): _GEMINI_FLASH_ROWS,
+    ("agenta", "google/gemini-3.8-flash"): _GEMINI_FLASH_ROWS,
+    ("agenta", "google/gemini-4-hydrogen"): _GEMINI_HYDROGEN_ROWS,
+    ("agenta", "google/gemini-4-argon"): _GEMINI_ARGON_CARBON_ROWS,
+    ("agenta", "google/gemini-4-carbon"): _GEMINI_ARGON_CARBON_ROWS,
+    ("agenta", "google/gemini-4-neon"): _GEMINI_NEON_ROWS,
     **{
-        ("mock", model): _MOCK_RATES
+        ("mock", model): _MOCK_ROWS
         for model in ("mock/echo", "gpt-5.5", "claude-sonnet-5")
     },
 }
@@ -138,13 +204,31 @@ ACTION_RATES: Dict[str, ActionRates] = {
 }
 
 
+def billed_rates(vendor_rates: TokenRates) -> TokenRates:
+    """Each field times VENDOR_MARKUP, rounded up to a whole micro-dollar."""
+    return TokenRates(
+        **{
+            field: int(
+                (Decimal(value) * VENDOR_MARKUP).to_integral_value(ROUND_CEILING)
+            )
+            for field, value in vendor_rates.model_dump().items()
+        }
+    )
+
+
 def _version() -> str:
     """Derived from the table itself, so a rate cannot change without the version that
     every debit carries changing with it."""
     table = {
         "tokens": {
-            f"{provider}:{model}": rates.model_dump()
-            for (provider, model), rates in TOKEN_RATES.items()
+            f"{provider}:{model}": [
+                {
+                    "effective_from": row.effective_from.isoformat(),
+                    "rates": billed_rates(row.vendor_rates).model_dump(),
+                }
+                for row in rows
+            ]
+            for (provider, model), rows in VENDOR_TOKEN_RATES.items()
         },
         "requests": {
             server: rates.model_dump() for server, rates in REQUEST_RATES.items()
@@ -162,9 +246,17 @@ def _version() -> str:
 RATE_CARD_VERSION = _version()
 
 
-def token_rates_for(*, provider: str, model: str) -> Optional[TokenRates]:
-    """The rates for one model, or None when the card does not price it."""
-    return TOKEN_RATES.get((provider, model))
+def token_rates_for(*, provider: str, model: str, at: datetime) -> Optional[TokenRates]:
+    """The billed rates for one model at the time `at`: those of the latest row that
+    starts on or before `at`'s UTC day. The first row also covers every earlier day, so a
+    late or clock-skewed measurement of a known model is still charged. None when the card
+    does not price the model."""
+    rows = VENDOR_TOKEN_RATES.get((provider, model))
+    if not rows:
+        return None
+    day = at.astimezone(timezone.utc).date()
+    in_effect = [row for row in rows if row.effective_from <= day] or rows[:1]
+    return billed_rates(in_effect[-1].vendor_rates)
 
 
 def request_rates_for(*, server: str) -> Optional[RequestRates]:

@@ -1,11 +1,12 @@
 // The ChatGPT subscription card: a connection whose credential is a sign-in, so one verb per state
 // and no form. Design: docs/design/hosted-subscription-connections/implementation-contract.md §4.
-import {useCallback, useEffect, useRef, useState} from "react"
+import {useCallback, useEffect, useState} from "react"
 
 import {type ProviderConnection} from "@agenta/entities/secret"
 import {useT} from "@agenta/i18n"
 import subscriptionSignInCatalog from "@agenta/i18n/catalogs/entityUi.subscriptionSignIn"
 import {Button, Spinner} from "@agenta/ui/ui"
+import {copyToClipboard} from "@agenta/ui/utils"
 import {ArrowSquareOut, Check, Copy, WarningCircle} from "@phosphor-icons/react"
 
 import {countdownLabel, useSubscriptionSignIn} from "./useSubscriptionSignIn"
@@ -17,8 +18,6 @@ export interface SubscriptionConnectionCardProps {
     connection?: ProviderConnection | null
     /** Remove the connection. Absent hides the verb rather than letting it go dead. */
     onRemove?: (connection: ProviderConnection) => void
-    /** Start the sign-in on mount when there is none — for surfaces whose opener IS the verb. */
-    autoStart?: boolean
 }
 
 const CodeBlock = ({code}: {code: string}) => {
@@ -26,7 +25,8 @@ const CodeBlock = ({code}: {code: string}) => {
     const [copied, setCopied] = useState(false)
 
     const copy = useCallback(() => {
-        void navigator.clipboard?.writeText(code).then(() => setCopied(true))
+        // A refused clipboard falls back to a selection copy; "Copied" shows only on success.
+        void copyToClipboard(code).then(setCopied)
     }, [code])
 
     useEffect(() => {
@@ -37,7 +37,7 @@ const CodeBlock = ({code}: {code: string}) => {
 
     return (
         <div className="flex items-center gap-2">
-            <span className="select-all font-mono text-lg tracking-[0.2em] text-colorText">
+            <span className="select-all font-mono text-title tracking-[0.2em] text-foreground">
                 {code}
             </span>
             <Button
@@ -59,7 +59,6 @@ const SubscriptionConnectionCard = ({
     provider = "chatgpt",
     connection = null,
     onRemove,
-    autoStart = false,
 }: SubscriptionConnectionCardProps) => {
     const t = useT(subscriptionSignInCatalog)
     const {
@@ -76,30 +75,22 @@ const SubscriptionConnectionCard = ({
         cancel,
     } = useSubscriptionSignIn({provider, connection})
 
-    // One start per mount: re-running on state churn would cancel a login mid-flight.
-    const autoStarted = useRef(false)
-    useEffect(() => {
-        if (!autoStart || autoStarted.current || isReady || pending || starting) return
-        autoStarted.current = true
-        void connect()
-    }, [autoStart, connect, isReady, pending, starting])
-
     return (
-        <section className="flex flex-col gap-3 rounded-md border border-solid border-colorBorderSecondary p-4 text-xs">
+        <section className="flex flex-col gap-3 rounded-md border border-solid border-border-muted p-4 text-meta">
             <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="text-sm font-medium text-colorText">{name}</span>
+                    <span className="text-label font-medium text-foreground">{name}</span>
                     <span
                         className={
                             isReady && !pending
-                                ? "flex items-center gap-1.5 text-colorSuccess"
-                                : "flex items-center gap-1.5 text-colorTextSecondary"
+                                ? "flex items-center gap-1.5 text-success"
+                                : "flex items-center gap-1.5 text-muted-foreground"
                         }
                     >
                         {isReady && !pending ? (
                             <span
                                 aria-hidden
-                                className="size-1.5 shrink-0 rounded-full bg-colorSuccess"
+                                className="size-1.5 shrink-0 rounded-round bg-success"
                             />
                         ) : null}
                         {pending ? <Spinner className="size-3 shrink-0" /> : null}
@@ -126,8 +117,8 @@ const SubscriptionConnectionCard = ({
             </div>
 
             {pending ? (
-                <div className="flex flex-col gap-3 rounded-md bg-colorFillQuaternary p-3">
-                    <span className="text-colorTextSecondary">
+                <div className="flex flex-col gap-3 rounded-md bg-secondary p-3">
+                    <span className="text-muted-foreground">
                         {t("entityUi.subscriptionSignIn.openChatgptEnterCode")}
                     </span>
                     <CodeBlock code={pending.userCode} />
@@ -142,7 +133,7 @@ const SubscriptionConnectionCard = ({
                             <ArrowSquareOut size={12} />
                         </a>
                         {pending.expiresAt ? (
-                            <span className="text-colorTextTertiary">
+                            <span className="text-muted-foreground">
                                 {t("entityUi.subscriptionSignIn.expiresIn", {
                                     time: countdownLabel(pending.expiresAt, now),
                                 })}
@@ -156,14 +147,14 @@ const SubscriptionConnectionCard = ({
             ) : null}
 
             {lostPoll && !isReady ? (
-                <span className="flex items-center gap-1 text-colorWarning">
+                <span className="flex items-center gap-1 text-warning">
                     <WarningCircle size={14} />
                     {t("entityUi.subscriptionSignIn.lostTrack", {name: "ChatGPT"})}
                 </span>
             ) : null}
 
             {error ? (
-                <span className="flex items-center gap-1 text-colorError">
+                <span className="flex items-center gap-1 text-destructive">
                     <WarningCircle size={14} />
                     {error}
                 </span>

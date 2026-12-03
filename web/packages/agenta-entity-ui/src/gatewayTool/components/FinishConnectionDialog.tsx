@@ -2,6 +2,7 @@ import {useState, type ReactNode} from "react"
 
 import {richText, useT} from "@agenta/i18n"
 import toolConnectionsCatalog from "@agenta/i18n/catalogs/entityUi.toolConnections"
+import {LoadingButton} from "@agenta/ui/composed"
 import {
     Button,
     Dialog,
@@ -10,15 +11,15 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    LoadingButton,
 } from "@agenta/ui/ui"
 import {ArrowSquareOut} from "@phosphor-icons/react"
 
-/** A pending connection's sign-in was never completed; this finishes it or deletes it. */
+/** A pending connection was never completed; this finishes its sign-in or deletes it. */
 export const FinishConnectionDialog = ({
     open,
     name,
     logo,
+    apiKey = false,
     onAuthorize,
     onDelete,
     onClose,
@@ -28,6 +29,8 @@ export const FinishConnectionDialog = ({
     /** The app's display name. */
     name: ReactNode
     logo: ReactNode
+    /** An API-key connection: no sign-in to reopen, so it can only be deleted and reconnected. */
+    apiKey?: boolean
     /** Starts the provider's sign-in; resolves once its window is open. */
     onAuthorize: () => Promise<void>
     onDelete?: () => void
@@ -51,18 +54,20 @@ export const FinishConnectionDialog = ({
                 contained={!!container}
             >
                 <DialogHeader className="gap-3 text-left">
-                    <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-solid border-border bg-background shadow-xs [&_img]:size-[18px] [&_img]:object-contain">
+                    <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted [&_img]:size-5 [&_img]:object-contain">
                         {logo}
                     </span>
                     <div className="flex flex-col gap-1">
-                        <DialogTitle className="text-base font-medium leading-snug">
+                        <DialogTitle className="text-body font-medium leading-snug">
                             {/* The name is a node, so it fills the tag rather than a placeholder. */}
                             {richText(t("entityUi.toolConnections.finishConnecting"), {
                                 name: () => name,
                             })}
                         </DialogTitle>
-                        <DialogDescription className="text-sm text-colorTextDescription">
-                            {t("entityUi.toolConnections.signInNeverCompleted")}
+                        <DialogDescription className="text-body text-muted-foreground">
+                            {apiKey
+                                ? t("entityUi.toolConnections.apiKeyNeverVerified")
+                                : t("entityUi.toolConnections.signInNeverCompleted")}
                         </DialogDescription>
                     </div>
                 </DialogHeader>
@@ -84,21 +89,23 @@ export const FinishConnectionDialog = ({
                     <Button variant="outline" onClick={onClose}>
                         {t("entityUi.toolConnections.cancel")}
                     </Button>
-                    <LoadingButton
-                        loading={authorizing}
-                        onClick={async () => {
-                            setAuthorizing(true)
-                            try {
-                                await onAuthorize()
-                                onClose()
-                            } finally {
-                                setAuthorizing(false)
-                            }
-                        }}
-                    >
-                        {t("entityUi.toolConnections.authorize")}
-                        <ArrowSquareOut size={14} />
-                    </LoadingButton>
+                    {apiKey ? null : (
+                        <LoadingButton
+                            loading={authorizing}
+                            onClick={async () => {
+                                setAuthorizing(true)
+                                try {
+                                    await onAuthorize()
+                                    onClose()
+                                } finally {
+                                    setAuthorizing(false)
+                                }
+                            }}
+                        >
+                            {t("entityUi.toolConnections.authorize")}
+                            <ArrowSquareOut size={14} />
+                        </LoadingButton>
+                    )}
                 </DialogFooter>
             </DialogContent>
         </Dialog>

@@ -1,5 +1,6 @@
 {
     "alwaysAutoApprove": "Aprobar siempre automáticamente",
+    "anAgent": "un agente",
     "answerSavedRetry": "Respuesta guardada, hace falta reintentar",
     "answerSavedRetryHint": "La respuesta está guardada. Envía tu siguiente mensaje para reintentar la continuación.",
     "answerSavedWaiting": "La respuesta está guardada. Esperando la siguiente actualización del agente…",
@@ -7,14 +8,23 @@
     "approve": "Aprobar",
     "approveAll": "Aprobar todo",
     "cancel": "Cancelar",
+    "createAgentSchedule": "Crear una programación para el agente {{agent}}: {{when}}. La programación inicia una sesión de ese agente cada vez que se ejecuta.",
+    "createAgentSubscription": "Crear un disparador para el agente {{agent}}: {{name}}. El disparador inicia una sesión de ese agente cada vez que se activa.",
     "deny": "Denegar",
     "denyAll": "Denegar todo",
     "denyAndSend": "Denegar y enviar",
     "hideDetails": "Ocultar los detalles",
+    "itemContent": "Contenido",
+    "itemEvent": "Evento",
+    "itemName": "Nombre",
     "needsApproval": "Necesita tu aprobación",
     "redirect": "Redirigir",
     "seeWhatChanges": "Ver qué cambia ({{count}})",
     "seeWhatRuns": "Ver qué se ejecuta ({{count}})",
+    "startSession": "Iniciar una sesión de {{agent}}. La nueva sesión se ejecuta por su cuenta.",
+    "startSessionMessage": "Primer mensaje",
+    "startSessionName": "Nombre de la sesión",
     "steerHint": "Deniega este paso y dile al agente qué hacer en su lugar. Tu nota se ejecuta como el siguiente mensaje.",
-    "steerPlaceholder": "p. ej. escribe en staging, no en producción, o pídele algo totalmente distinto"
+    "steerPlaceholder": "p. ej. escribe en staging, no en producción, o pídele algo totalmente distinto",
+    "writeAgentFile": "Escribir el archivo {{path}} en la unidad del agente {{agent}}. Si el archivo existe, se reemplaza."
 }

@@ -7,7 +7,6 @@
     "noSkillsYet": "还没有 Skill",
     "newSkill": "新 Skill",
     "locked": "已锁定",
-    "remove": "移除",
     "wordCount_other": "{{count}} 个词",
     "empty": "空",
     "entriesOpenIntegration": "{{count}} 个条目，请打开该集成。",
@@ -49,5 +48,9 @@
     "countSubagent_other": "{{count}} 个子 Agent",
     "countServer_other": "{{count}} 个服务器",
     "countSkill_other": "{{count}} 个 Skill",
-    "countTool_other": "{{count}} 个工具"
+    "countTool_other": "{{count}} 个工具",
+    "removeName": "移除 {{name}}",
+    "groupSetup": "模型和指令",
+    "groupUses": "可使用的内容",
+    "groupMore": "更多设置"
 }

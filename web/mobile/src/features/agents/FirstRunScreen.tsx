@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from "react"
 
 import {stagedFilesToOutbound, useComposerAttachments} from "@agenta/chat/hooks"
 import {markSessionFresh} from "@agenta/chat/state"
+import type {RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {
     agentTemplateLookupAtomFamily,
     refetchAgentTemplatesAtom,
@@ -12,8 +13,7 @@ import {
 import {useT} from "@agenta/i18n"
 import agentsFirstRun from "@agenta/i18n/catalogs/agents.firstRun"
 import {classifyAgentIntent} from "@agenta/shared/analytics"
-import {HeightCollapse} from "@agenta/ui/height-collapse"
-import type {RichChatInputHandle} from "@agenta/ui/rich-chat-input"
+import {HeightCollapse} from "@agenta/ui/layout"
 import {useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
 
@@ -171,7 +171,8 @@ export const FirstRunScreen = ({
             templateKey: template?.key,
             sessionId,
             parts: staged.length > 0 ? outbound.parts : undefined,
-            // Commit the ephemeral the config pane has been editing, not a fresh one.
+            // A template loads over the ephemeral the config pane has been editing; a typed
+            // request goes to the builder and creates no agent.
             entityId: entityId ?? undefined,
         })
         // Cleared only once the destination is committed to. A create that failed leaves the files
@@ -198,7 +199,7 @@ export const FirstRunScreen = ({
                         <FirstRunHeroSkeleton />
                     ) : (
                         <>
-                            <h1 className="m-0 text-2xl font-semibold leading-tight lg:text-[32px]">
+                            <h1 className="m-0 text-display">
                                 {template
                                     ? t("agents.firstRun.templateTitle", {name: template.name})
                                     : t("agents.firstRun.title")}
@@ -207,7 +208,7 @@ export const FirstRunScreen = ({
                                 does not repeat the build prompt — that sits in the editor below.
                                 `description` is the card's one-liner; the clamp guards a template
                                 that overruns it. */}
-                            <p className="text-muted-foreground m-0 line-clamp-2 text-sm lg:text-base">
+                            <p className="text-muted-foreground m-0 line-clamp-2 text-body">
                                 {template ? template.description : t("agents.firstRun.subtitle")}
                             </p>
                         </>
@@ -239,36 +240,36 @@ export const FirstRunScreen = ({
                 {/* One error line for the whole surface. A failed mint reports here too, with the
                     retry that releases its guard — never a surface that silently spins. */}
                 {mintError ? (
-                    <p className="text-destructive m-0 text-xs">
+                    <p className="text-destructive m-0 text-meta">
                         {mintError}{" "}
                         <button
                             type="button"
                             onClick={retry}
-                            className="text-foreground cursor-pointer border-0 bg-transparent p-0 text-xs underline"
+                            className="text-foreground cursor-pointer border-0 bg-transparent p-0 text-meta underline"
                         >
                             {t("agents.firstRun.tryAgain")}
                         </button>
                     </p>
                 ) : null}
                 {!template && arrivalUnresolved && arrivalLookup.status === "error" ? (
-                    <p className="text-destructive m-0 text-xs">
+                    <p className="text-destructive m-0 text-meta">
                         {t("agents.firstRun.templateLoadError")}{" "}
                         <button
                             type="button"
                             onClick={() => refetchTemplates()}
-                            className="text-foreground cursor-pointer border-0 bg-transparent p-0 text-xs underline"
+                            className="text-foreground cursor-pointer border-0 bg-transparent p-0 text-meta underline"
                         >
                             {t("agents.firstRun.tryAgain")}
                         </button>
                     </p>
                 ) : null}
                 {templateKey && arrivalLookup.status === "missing" ? (
-                    <p className="text-muted-foreground m-0 text-xs">
+                    <p className="text-muted-foreground m-0 text-meta">
                         {UNAVAILABLE_TEMPLATE_MESSAGE}
                     </p>
                 ) : null}
                 {newAgent.error ? (
-                    <p className="text-destructive m-0 text-xs">{newAgent.error}</p>
+                    <p className="text-destructive m-0 text-meta">{newAgent.error}</p>
                 ) : null}
             </div>
         </div>
@@ -283,10 +284,6 @@ export const FirstRunScreen = ({
             chat={createSurface}
             // The mounting screen renders the shell around this body; a second one stacks rails.
             bare
-            // No session exists yet, so the tab strip has nothing to switch between.
-            hideSessionTabs
-            // Lead with the question, not the form — the configuration is one `»` away.
-            collapseConfigByDefault
         />
     )
 }

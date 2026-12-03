@@ -6,7 +6,8 @@ import {useT} from "@agenta/i18n"
 import panelsCatalog from "@agenta/i18n/catalogs/playground.panels"
 import {Tag} from "@agenta/ui/components"
 import {VersionBadge} from "@agenta/ui/components/presentational"
-import {Button, SimpleTooltip} from "@agenta/ui/ui"
+import {SimpleTooltip} from "@agenta/ui/composed"
+import {Button} from "@agenta/ui/ui"
 import {CaretLeft, CaretRight, X} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
@@ -63,7 +64,7 @@ export const VariantCard = memo(
         return (
             <div
                 data-testid={`variant-card-${revisionId}`}
-                className="flex flex-col gap-2 rounded-lg border border-solid border-border bg-card p-2 text-sm"
+                className="flex flex-col gap-2 rounded-lg border border-solid border-border bg-card p-2 text-body"
             >
                 <div className="flex items-center gap-1">
                     <button
@@ -111,15 +112,17 @@ export const VariantCard = memo(
                         <X aria-hidden />
                     </IconAction>
                 </div>
-                <dl className="m-0 grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 text-xs">
+                <dl className="m-0 grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 text-label font-normal">
                     <dt className="text-muted-foreground">
                         {t("playground.panels.averageLatency")}
                     </dt>
                     <dd className="m-0 text-right tabular-nums">{averages.latency}</dd>
+                    <dt className="text-muted-foreground">
+                        {t("playground.panels.averageTokens")}
+                    </dt>
+                    <dd className="m-0 text-right tabular-nums">{averages.tokens}</dd>
                     <dt className="text-muted-foreground">{t("playground.panels.averageCost")}</dt>
-                    <dd className="m-0 text-right tabular-nums">
-                        {averages.tokens} / {averages.cost}
-                    </dd>
+                    <dd className="m-0 text-right tabular-nums">{averages.cost}</dd>
                 </dl>
             </div>
         )

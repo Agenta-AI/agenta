@@ -2,7 +2,7 @@
 import {cleanup, render, screen} from "@testing-library/react"
 import {afterEach, describe, expect, it} from "vitest"
 
-import {Select, SelectTrigger, SelectValue} from "../../src/components/ui/select"
+import {Select, SelectTrigger, SelectValue} from "../../src/primitives/select"
 
 /**
  * Input is 16px below md so iOS Safari does not zoom the page on focus. The Select trigger kept
@@ -24,9 +24,12 @@ const trigger = (size?: "sm" | "default" | "lg") => {
 }
 
 describe("the Select trigger's text size", () => {
-    it.each(["sm", "default", "lg"] as const)("is 16px below md at size %s, like Input", (size) => {
-        expect(trigger(size).className.split(/\s+/)).toContain("max-md:text-base")
-    })
+    it.each(["sm", "default", "lg"] as const)(
+        "does not grow with screen width at size %s",
+        (size) => {
+            expect(trigger(size).className).not.toMatch(/(^|\s)max-md:text-/)
+        },
+    )
 
     it("keeps the desktop ramp above md", () => {
         const classes = trigger().className.split(/\s+/)

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "vitest";
+
+import { CLI_FIXTURE, PACKAGE_FIXTURE } from "../../scripts/cut-pi-cost-patch-fixtures.ts";
 
 import {
   applyPiProviderCostPatch,
@@ -13,49 +16,12 @@ import {
 } from "../../src/tools/pi-provider-cost-patch.ts";
 
 /**
- * Verbatim from the installed bundle (`@earendil-works/pi-ai` 0.87.1,
- * `dist/api/openai-completions.js`), from the function before `parseChunkUsage` to the header of
- * the one after it. Keep it byte-exact: the patch's only job is to rewrite this shape, so a fixture
- * that drifts from the real bundle proves nothing.
+ * Verbatim from the installed bundle (`@earendil-works/pi-ai`, `dist/api/openai-completions.js`),
+ * from the function before `parseChunkUsage` to the header of the one after it. Keep it
+ * byte-exact: the patch's only job is to rewrite this shape, so a fixture that drifts from the real
+ * bundle proves nothing. `scripts/cut-pi-cost-patch-fixtures.ts` writes it from the installed Pi.
  */
-const COMPLETIONS_SECTION = `            },
-        };
-    });
-}
-function parseChunkUsage(rawUsage, model) {
-    const promptTokens = rawUsage.prompt_tokens || 0;
-    const cacheReadTokens = rawUsage.prompt_tokens_details?.cached_tokens ?? rawUsage.prompt_cache_hit_tokens ?? rawUsage.cached_tokens ?? 0;
-    const cacheWriteTokens = rawUsage.prompt_tokens_details?.cache_write_tokens || 0;
-    // Follow documented OpenAI/OpenRouter semantics: cached_tokens is cache-read
-    // tokens (hits). Providers disagree on placement: OpenAI/OpenRouter use
-    // prompt_tokens_details.cached_tokens, DeepSeek uses prompt_cache_hit_tokens,
-    // and Kimi documents top-level usage.cached_tokens on the final usage chunk.
-    // OpenAI does not document or emit cache_write_tokens, but
-    // OpenRouter-compatible providers can include it as a separate write count.
-    // OpenRouter's own provider/tests affirm the separate mapping:
-    // https://github.com/OpenRouterTeam/ai-sdk-provider/pull/409
-    // Do not subtract writes from cached_tokens, otherwise spec-compliant
-    // providers are under-reported. DS4 mirrors this contract too:
-    // https://github.com/antirez/ds4/pull/29
-    const input = Math.max(0, promptTokens - cacheReadTokens - cacheWriteTokens);
-    // OpenAI completion_tokens already includes reasoning_tokens.
-    const outputTokens = rawUsage.completion_tokens || 0;
-    const usage = {
-        input,
-        output: outputTokens,
-        cacheRead: cacheReadTokens,
-        cacheWrite: cacheWriteTokens,
-        reasoning: rawUsage.completion_tokens_details?.reasoning_tokens || 0,
-        totalTokens: input + outputTokens + cacheReadTokens + cacheWriteTokens,
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-    };
-    calculateCost(model, usage);
-    return usage;
-}
-function mapStopReason(reason) {
-    if (reason === null)
-        return { stopReason: "stop" };
-`;
+const COMPLETIONS_SECTION = readFileSync(PACKAGE_FIXTURE, "utf8");
 
 /** The section from `parseChunkUsage` up to, not including, the next function. */
 function parseChunkUsageSource(source: string): string {
@@ -94,11 +60,20 @@ function loadParseChunkUsage(source: string): (rawUsage: unknown) => Usage {
     usage.cost.cacheWrite = 0;
     usage.cost.total = usage.cost.input + usage.cost.output;
   };
+  // Pi's own OpenRouter step is out of scope here: the stub model is not an OpenRouter one.
+  const isOpenRouterModel = () => false;
+  const applyOpenRouterReportedCost = () => {};
   const factory = new Function(
     "calculateCost",
+    "isOpenRouterModel",
+    "applyOpenRouterReportedCost",
     `${parseChunkUsageSource(source)}\nreturn (raw) => parseChunkUsage(raw, {});`,
-  ) as (cc: typeof calculateCost) => (rawUsage: unknown) => Usage;
-  return factory(calculateCost);
+  ) as (
+    cc: typeof calculateCost,
+    isOr: typeof isOpenRouterModel,
+    applyOr: typeof applyOpenRouterReportedCost,
+  ) => (rawUsage: unknown) => Usage;
+  return factory(calculateCost, isOpenRouterModel, applyOpenRouterReportedCost);
 }
 
 function patched(): string {
@@ -206,8 +181,8 @@ describe("applyPiProviderCostPatch", () => {
     assert.equal(
       applyPiProviderCostPatch(
         COMPLETIONS_SECTION.replace(
-          "    calculateCost(model, usage);\n    return usage;",
-          "    return withCost(model, usage);",
+          "    calculateCost(model, usage);\n",
+          "    withCost(model, usage);\n",
         ),
       ).kind,
       "anchor-missing",
@@ -227,8 +202,11 @@ describe("applyPiProviderCostPatch", () => {
     // The tail is generic enough to appear in another function. Only the one inside
     // parseChunkUsage may be rewritten.
     const moved = COMPLETIONS_SECTION.replace(
-      "    calculateCost(model, usage);\n    return usage;\n}\nfunction mapStopReason",
-      "    return usage;\n}\nfunction other(model, usage) {\n    calculateCost(model, usage);\n    return usage;\n}\nfunction mapStopReason",
+      "    calculateCost(model, usage);\n    if (isOpenRouterModel(model)) {",
+      "    if (isOpenRouterModel(model)) {",
+    ).replace(
+      "\nfunction mapStopReason",
+      "\nfunction other(model, usage) {\n    calculateCost(model, usage);\n    return usage;\n}\nfunction mapStopReason",
     );
     assert.equal(applyPiProviderCostPatch(moved).kind, "anchor-missing");
   });
@@ -242,12 +220,12 @@ describe("applyPiProviderCostPatch", () => {
 });
 
 /**
- * Verbatim from the pi CLI's bundle (`@earendil-works/pi-coding-agent` 0.87.1,
- * `dist/bundle/chunks/openai-completions-OBX42CLD.js`). The `pi` subprocess runs this minified copy
- * of pi-ai, not the pi-ai package, so patching only the package left every Pi run on Pi's estimate.
+ * Verbatim from the pi CLI's bundle (`@earendil-works/pi-coding-agent`, the chunk named by
+ * `cli.bundlePath`). The `pi` subprocess runs this minified copy of pi-ai, not the pi-ai package,
+ * so patching only the package left every Pi run on Pi's estimate. Written by
+ * `scripts/cut-pi-cost-patch-fixtures.ts`.
  */
-const CLI_COMPLETIONS_SECTION =
-  ",...compat.supportsStrictMode!==!1&&{strict:strict??!1}}}})}function parseChunkUsage(rawUsage,model){let promptTokens=rawUsage.prompt_tokens||0,cacheReadTokens=rawUsage.prompt_tokens_details?.cached_tokens??rawUsage.prompt_cache_hit_tokens??rawUsage.cached_tokens??0,cacheWriteTokens=rawUsage.prompt_tokens_details?.cache_write_tokens||0,input=Math.max(0,promptTokens-cacheReadTokens-cacheWriteTokens),outputTokens=rawUsage.completion_tokens||0,usage={input,output:outputTokens,cacheRead:cacheReadTokens,cacheWrite:cacheWriteTokens,reasoning:rawUsage.completion_tokens_details?.reasoning_tokens||0,totalTokens:input+outputTokens+cacheReadTokens+cacheWriteTokens,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}};return calculateCost(model,usage),usage}function mapStopReason(reason){";
+const CLI_COMPLETIONS_SECTION = readFileSync(CLI_FIXTURE, "utf8");
 
 describe("applyPiProviderCostPatch on the pi CLI's bundled copy", () => {
   function patchedCli(): string {

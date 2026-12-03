@@ -7,7 +7,6 @@
     "noSkillsYet": "スキルはまだありません",
     "newSkill": "新しいスキル",
     "locked": "ロック済み",
-    "remove": "削除",
     "wordCount_other": "{{count}} 語",
     "empty": "空",
     "entriesOpenIntegration": "{{count}} 件のエントリ。インテグレーションを開いてください。",
@@ -49,5 +48,9 @@
     "countSubagent_other": "{{count}} 件のサブエージェント",
     "countServer_other": "{{count}} 件のサーバー",
     "countSkill_other": "{{count}} 件のスキル",
-    "countTool_other": "{{count}} 件のツール"
+    "countTool_other": "{{count}} 件のツール",
+    "removeName": "{{name}} を削除",
+    "groupSetup": "モデルと指示",
+    "groupUses": "使えるもの",
+    "groupMore": "その他の設定"
 }

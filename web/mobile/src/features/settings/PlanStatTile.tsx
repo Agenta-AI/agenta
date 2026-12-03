@@ -4,7 +4,6 @@ import {AnalyticsCard} from "@agenta/observability-ui/analytics"
 
 import {AnimatedNumber} from "@/components/AnimatedNumber"
 
-/** One plan limit: what it is, its value, and the line that qualifies it. */
 export const PlanStatTile = ({
     label,
     value,
@@ -17,7 +16,7 @@ export const PlanStatTile = ({
     action?: ReactNode
 }) => (
     <AnalyticsCard
-        className="min-h-[108px]"
+        className="min-h-27"
         title={label}
         value={<AnimatedNumber value={value} />}
         note={

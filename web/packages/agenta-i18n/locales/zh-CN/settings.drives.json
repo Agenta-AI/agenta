@@ -1,0 +1,15 @@
+{
+    "createDrive": "创建云盘",
+    "searchDrives": "搜索云盘",
+    "visibility": "可见性",
+    "all": "全部",
+    "private": "私有",
+    "shared": "共享",
+    "usedBy": "使用者",
+    "createdBy": "创建者",
+    "moreAgents": "+{{count}}",
+    "driveActions": "云盘操作",
+    "emptyTitle": "还没有云盘",
+    "emptyBody": "创建一个云盘，存放多个 Agent 共用的文件。",
+    "loadFailed": "无法加载云盘"
+}

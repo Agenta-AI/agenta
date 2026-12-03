@@ -66,6 +66,9 @@ vi.mock("@agenta/ui/ui", async () => {
         },
     }
 })
+vi.mock("@agenta/ui/composed", () => ({
+    SimpleTooltip: ({children}: {children?: React.ReactNode}) => <>{children}</>,
+}))
 import {ChannelAdvancedSection} from "../../src/channels/ChannelAdvancedSection"
 import {NOOP_ACTIONS} from "../../src/channels/helpers"
 import type {ChannelPlatform, ChannelsActions} from "../../src/channels/types"

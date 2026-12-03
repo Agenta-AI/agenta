@@ -138,7 +138,7 @@ describe("Testsets list in beta developer mode", () => {
         })
     }
     const openRowMenu = async (index: number) => {
-        const triggers = document.querySelectorAll('[aria-label="Testset actions"]')
+        const triggers = document.querySelectorAll('[aria-label="Test set actions"]')
         await act(async () => {
             triggers[index]?.dispatchEvent(
                 new MouseEvent("pointerdown", {bubbles: true, cancelable: true, button: 0}),
@@ -147,11 +147,9 @@ describe("Testsets list in beta developer mode", () => {
     }
 
     const mount = async (developerMode: boolean) => {
-        vi.stubGlobal("__env", {NEXT_PUBLIC_AGENTA_BETA_DEVELOPER_MODE: "true"})
-        localStorage.setItem("agenta:settings:u1:beta-developer-mode", JSON.stringify(true))
         const store = createStore()
         store.set(activeUserIdAtom, "u1")
-        // Developer Mode is on with beta, or off: beta developer mode needs both.
+        // Developer Mode on opens the Developer section here; off, it is the simple app.
         store.set(navSimplifiedOverrideAtom, !developerMode)
         const client = new QueryClient({defaultOptions: {queries: {retry: false}}})
         await act(async () =>
@@ -244,7 +242,7 @@ describe("Testsets list in beta developer mode", () => {
             (cell) => cell.textContent,
         )
         const text = host.textContent ?? ""
-        expect(text.indexOf("Created by")).toBeLessThan(text.indexOf("Date Created"))
+        expect(text.indexOf("Created by")).toBeLessThan(text.indexOf("Date created"))
         expect(headers.join("|")).not.toContain("Select all")
         expect(text).not.toContain("7:32")
 
@@ -258,7 +256,7 @@ describe("Testsets list in beta developer mode", () => {
         await mount(true)
 
         const text = host.textContent ?? ""
-        expect(text.indexOf("Date Created")).toBeLessThan(text.indexOf("Created by"))
+        expect(text.indexOf("Date created")).toBeLessThan(text.indexOf("Created by"))
         expect(text).toMatch(/Nov 5, 2026, \d{1,2}:32/)
         expect(checkbox("Select Capitals")).not.toBeNull()
         expect(text).toContain("No filters applied")
@@ -368,9 +366,10 @@ describe("Testsets list in beta developer mode", () => {
         })
 
         await act(async () => button("Filters")!.click())
+        // The sheet's title also reads "Date created" when it is the only filter: press the row.
         await press(
             Array.from(document.querySelectorAll("[role=dialog] *")).find(
-                (item) => item.textContent === "Date Created",
+                (item) => item.textContent === "Date created" && !item.closest("h2"),
             ),
         )
         await press(
@@ -390,7 +389,7 @@ describe("Testsets list in beta developer mode", () => {
                 include_archived: false,
             }),
         )
-        expect(host.textContent).toContain("Date Created: Last 7 days")
+        expect(host.textContent).toContain("Date created: Last 7 days")
 
         await press(button("Clear the date filter"))
         await until(() =>

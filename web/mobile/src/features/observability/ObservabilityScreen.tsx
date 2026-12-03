@@ -7,14 +7,16 @@ import {useObservability} from "@agenta/observability"
 import {
     ObservabilityRangePicker,
     ObservabilityToolbar,
+    TracesDisplayMenu,
     useAutoRefresh,
+    useTracesView,
 } from "@agenta/observability-ui"
-import {AddActionsDropdown, DeleteTraceModal, deleteTraceModalAtom} from "@agenta/observability-ui"
-import {PageLayout} from "@agenta/ui"
+import {AddActionsDropdown, deleteTraceModalAtom} from "@agenta/observability-ui"
 import {useIsNarrowScreen} from "@agenta/ui/hooks"
+import {PageLayout} from "@agenta/ui/layout"
+import {ChatsIcon, NetworkIcon} from "@phosphor-icons/react"
 import {useQueryClient} from "@tanstack/react-query"
 import {useSetAtom} from "jotai"
-import {MessagesSquare, Network} from "lucide-react"
 import dynamic from "next/dynamic"
 import {useRouter} from "next/router"
 
@@ -66,7 +68,7 @@ const TabLabel = ({tab}: {tab: ObservabilityTab}) => {
     const t = useT(screenCatalog)
     return (
         <span className="flex items-center gap-2">
-            {tab === "traces" ? <Network size={16} /> : <MessagesSquare size={16} />}
+            {tab === "traces" ? <NetworkIcon size={16} /> : <ChatsIcon size={16} />}
             <span>
                 {tab === "traces"
                     ? t("observability.screen.tracesTab")
@@ -120,6 +122,7 @@ const ObservabilityContent = ({
     // selection is only meaningful when the table is what is on screen.
 
     const showsTable = !isNarrow
+    const [tracesView, updateTracesView] = useTracesView()
     const bodyRef = useRef<HTMLDivElement | null>(null)
 
     // The selection lives in the shared atom: the toolbar's Delete button reads it to enable.
@@ -222,6 +225,14 @@ const ObservabilityContent = ({
                                     tracesFilters
                                 )
                             }
+                            displaySlot={
+                                tab === "traces" && showsTable ? (
+                                    <TracesDisplayMenu
+                                        view={tracesView}
+                                        onViewChange={updateTracesView}
+                                    />
+                                ) : undefined
+                            }
                             onExport={tab === "traces" && canExportData ? onExport : undefined}
                             isExporting={isExporting}
                             onDelete={tab === "traces" && showsTable ? onDelete : undefined}
@@ -250,7 +261,9 @@ const ObservabilityContent = ({
                         />
                         <div
                             ref={bodyRef}
-                            className="flex min-h-0 w-full flex-1 flex-col overflow-hidden"
+                            // The phone cards hang into the page gutter by their 16px padding, so
+                            // their icons sit on the title's line (ALIGN-01).
+                            className={`flex min-h-0 flex-1 flex-col overflow-hidden ${showsTable ? "w-full" : "-mx-4"}`}
                         >
                             {/* Cards on a phone, the real table on anything wider. The tables size
                             themselves from this flex parent, so there is no height to thread
@@ -272,10 +285,11 @@ const ObservabilityContent = ({
                                 <TracesTable
                                     selectedRowKeys={selectedRowKeys}
                                     onSelectionChange={setSelectedRowKeys}
+                                    view={tracesView}
+                                    onViewChange={updateTracesView}
                                 />
                             )}
                         </div>
-                        <DeleteTraceModal />
                         {sessionDrawerRequested ? (
                             <ObservabilitySessionDrawer
                                 sessionId={session.sessionId}

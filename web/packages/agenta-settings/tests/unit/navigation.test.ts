@@ -19,11 +19,24 @@ const baseAccess: SettingsAccess = {
     billingEnabled: true,
     canShowMcpEndpoints: true,
     canShowTools: true,
-    canViewApiKeys: true,
     canViewEvents: true,
     isEE: true,
     isOwner: true,
 }
+
+describe("service accounts tab", () => {
+    it("is labelled Service accounts, next to Personal API keys", () => {
+        expect(getSettingsTabLabel("apiKeys", baseAccess)).toBe("Personal API keys")
+        expect(getSettingsTabLabel("serviceAccounts", baseAccess)).toBe("Service accounts")
+    })
+
+    it("shows only to a reader with view_service_accounts", () => {
+        expect(isSettingsTabVisible("serviceAccounts", baseAccess)).toBe(false)
+        expect(
+            isSettingsTabVisible("serviceAccounts", {...baseAccess, canViewServiceAccounts: true}),
+        ).toBe(true)
+    })
+})
 
 describe("resolveSettingsTab", () => {
     it("falls back to workspace for unknown tabs", () => {
@@ -31,7 +44,7 @@ describe("resolveSettingsTab", () => {
     })
 
     it("falls back to workspace when a tab is hidden", () => {
-        expect(resolveSettingsTab("apiKeys", {...baseAccess, canViewApiKeys: false})).toBe(
+        expect(resolveSettingsTab("organization", {...baseAccess, isOwner: false})).toBe(
             "workspace",
         )
     })
@@ -40,6 +53,12 @@ describe("resolveSettingsTab", () => {
         expect(resolveSettingsTab("organization", {...baseAccess, isOwner: false})).toBe(
             "workspace",
         )
+    })
+
+    it("lists Access & Security and Audit Log on OSS, where they show a locked state", () => {
+        const oss = {...baseAccess, isEE: false}
+        expect(resolveSettingsTab("organization", oss)).toBe("organization")
+        expect(resolveSettingsTab("auditLog", oss)).toBe("auditLog")
     })
 
     it("keeps the projects tab reachable", () => {
@@ -138,7 +157,13 @@ describe("settings sidebar scopes", () => {
             "mcpEndpoints",
             "channels",
         ])
-        expect(keysForScope("project")).toEqual(["apiKeys", "webhooks", "analytics"])
+        expect(keysForScope("project")).toEqual([
+            "drives",
+            "apiKeys",
+            "serviceAccounts",
+            "webhooks",
+            "analytics",
+        ])
         expect(keysForScope("organization")).toEqual([
             "credits",
             "billing",
@@ -147,6 +172,7 @@ describe("settings sidebar scopes", () => {
             "projects",
             "organization",
             "auditLog",
+            "license",
         ])
         expect(keysForScope("personal")).toEqual(["account", "preferences"])
     })
@@ -195,5 +221,16 @@ describe("tabs a role cannot read", () => {
 
     it("falls back to the owner check for a host that says nothing about billing", () => {
         expect(isSettingsTabVisible("billing", {...baseAccess, isOwner: false})).toBe(false)
+    })
+})
+
+describe("license tab", () => {
+    it("shows only to an instance admin of a deployment without billing", () => {
+        const selfHosted = {...baseAccess, billingEnabled: false}
+        expect(isSettingsTabVisible("license", {...selfHosted, isInstanceAdmin: true})).toBe(true)
+        expect(isSettingsTabVisible("license", {...selfHosted, isInstanceAdmin: false})).toBe(false)
+        expect(isSettingsTabVisible("license", selfHosted)).toBe(false)
+        expect(isSettingsTabVisible("license", {...baseAccess, isInstanceAdmin: true})).toBe(false)
+        expect(getSettingsTabLabel("license", baseAccess)).toBe("License")
     })
 })

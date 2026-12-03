@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * A brand-new chat gets its Share button without a reload (QA D1). The button reads the reader's
+ * A brand-new chat gets its Share button without a reload. The button reads the reader's
  * sharing state from the session row; the row does not exist before the first message, and the
  * row read runs again when the session changes (the first turn invalidates it), so the button
  * appears then. Before the fix it waited on a sharing read that answered 404 and was not retried.
@@ -20,11 +20,6 @@ vi.mock("@agenta/entities/session", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@agenta/entities/session")>()),
     querySessionStreams: (...args: unknown[]) => rows.querySessionStreams(...args),
 }))
-vi.mock("@agenta/sessions-ui/sharing", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@agenta/sessions-ui/sharing")>()),
-    SessionShareButton: () => createElement("button", {"data-testid": "share"}, "Share"),
-}))
-
 import {SessionSharingControl} from "@/features/chat/SessionSharingControl"
 
 let host: HTMLDivElement
@@ -82,7 +77,7 @@ describe("a brand-new chat", () => {
             ),
         )
         await act(async () => undefined)
-        expect(host.querySelector('[data-testid="share"]')).toBeNull()
+        expect(host.querySelector('[aria-label="Share the conversation"]')).toBeNull()
 
         // The first turn lands: the session change invalidates the row read.
         rows.querySessionStreams.mockResolvedValue(ownerRow)
@@ -95,7 +90,7 @@ describe("a brand-new chat", () => {
         await vi.waitFor(
             async () => {
                 await act(async () => undefined)
-                expect(host.querySelector('[data-testid="share"]')).not.toBeNull()
+                expect(host.querySelector('[aria-label="Share the conversation"]')).not.toBeNull()
             },
             {timeout: 5000},
         )

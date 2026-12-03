@@ -22,14 +22,11 @@
  * the user knows the message is waiting and what to do about it. A hold on an unresolved vault is
  * invisible — no strip, a usable composer, and a message that silently never goes. The vault query
  * has no retry cap, so an outage would park a first message forever. After
- * `MODEL_KEY_WAIT_LIMIT_MS` the task is released and the failure is stated instead. Same shape as
- * the desktop's bounded waits (`buildRequestWithinDeadline`, and the build-kit wait in
- * `useFirstRunSeed`): wait for the thing you need, but never without end.
+ * `MODEL_KEY_WAIT_LIMIT_MS` the task is released and the failure is stated instead.
  */
-export type PendingTaskDecision =
+type PendingTaskDecision =
     /** Keep the task parked; a later render decides again. */
     | "hold"
-    /** Send it now. */
     | "send"
     /** Stop waiting: drop the task and tell the user it was not sent. */
     | "abandon"
@@ -55,6 +52,12 @@ export interface PendingTaskGate {
     modelKeyWaitedMs: number
     /** The connect-model gate or the needs-setup gate is up (`useAgentModelSetup().blocked`). */
     modelBlocked: boolean
+    /**
+     * The task was already abandoned on the bound once (`PendingTask.waitedOut`). It shows as not
+     * sent with a retry, and it goes out by itself when the checks answer late: a slow first load
+     * is not an outage. It is never abandoned a second time.
+     */
+    waitedOut?: boolean
 }
 
 export const pendingTaskDecision = ({
@@ -64,11 +67,12 @@ export const pendingTaskDecision = ({
     modelKeyLoading,
     modelKeyWaitedMs,
     modelBlocked,
+    waitedOut = false,
 }: PendingTaskGate): PendingTaskDecision => {
     if (sentFor === sessionId) return "hold"
     if (hydrating) return "hold"
     if (modelKeyLoading) {
-        return modelKeyWaitedMs >= MODEL_KEY_WAIT_LIMIT_MS ? "abandon" : "hold"
+        return !waitedOut && modelKeyWaitedMs >= MODEL_KEY_WAIT_LIMIT_MS ? "abandon" : "hold"
     }
     // Unbounded on purpose: the strip is up and the composer is disabled, so this hold is visible
     // and the user holds the release (saving a key).

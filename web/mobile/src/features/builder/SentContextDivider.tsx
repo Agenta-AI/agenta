@@ -1,0 +1,101 @@
+import {useContext, type ReactNode} from "react"
+
+import {getMessageChildUpdate} from "@agenta/chat/assets"
+import {parseTraceTime} from "@agenta/chat/model"
+import {messageCreatedAtAtomFamily} from "@agenta/chat/state"
+import {workflowMolecule} from "@agenta/entities/workflow"
+import {useT} from "@agenta/i18n"
+import builderContextCatalog from "@agenta/i18n/catalogs/builder.context"
+import type {UIMessage} from "ai"
+import {useAtomValue} from "jotai"
+
+import {UserMessageStartedAtContext} from "../chat/userMessageAccessory"
+
+import {BuilderChatNameContext} from "./builderChatName"
+import {useContextText} from "./chipText"
+import {ContextDivider} from "./ContextDivider"
+import {
+    sentContextOf,
+    subjectKey,
+    subjectOf,
+    type BuilderSubject,
+    type PagePart,
+} from "./pageContext"
+import {sentAtLabel} from "./sentAtLabel"
+
+interface SentContext {
+    subject: BuilderSubject
+    /** Null when the message named only its subject (the builder page's agent chip). */
+    page: PagePart | null
+}
+
+/** The context a message was sent with; null when it was sent with the chip removed. */
+const sentContextOfMessage = (message: UIMessage): SentContext | null => {
+    const context = sentContextOf(message)
+    const subject = context ? subjectOf(context) : null
+    return subject ? {subject, page: context?.page ?? null} : null
+}
+
+/** A message the person sent: it opens or continues a group. */
+const isSent = (message: UIMessage) =>
+    message.role === "user" &&
+    !getMessageChildUpdate(message) &&
+    message.parts.some((part) => part.type === "text" && part.text)
+
+/** A group is one subject, by id; its page part only names it (several sessions, one agent). */
+const groupKey = (context: SentContext | null) => (context ? subjectKey(context.subject) : null)
+
+/**
+ * When the person sent the message: the stored time, else the start of the turn it opened, else
+ * when this browser first saw it (a message just sent). The last alone moves on each reload.
+ */
+const useSentAt = (message: UIMessage): number | undefined => {
+    const seen = useAtomValue(messageCreatedAtAtomFamily(message.id))
+    const turnStart = parseTraceTime(useContext(UserMessageStartedAtContext))
+    const stored = (message.metadata as {createdAt?: unknown} | undefined)?.createdAt
+    return typeof stored === "number" ? stored : (turnStart ?? seen)
+}
+
+/**
+ * The divider text: an agent by its name alone, any other subject as the chip showed it; with no
+ * subject, the builder chat's own name. Then, after a dot, when the group started.
+ */
+export const SentContextDivider = ({
+    context,
+    message,
+}: {
+    context: SentContext | null
+    message: UIMessage
+}) => {
+    const text = useContextText()
+    const t = useT(builderContextCatalog)
+    const chatName = useContext(BuilderChatNameContext)
+    const sentAt = useSentAt(message)
+    const agentId = context?.subject.kind === "agent" ? context.subject.id : ""
+    // A message sent before the agent had a name: its workflow names it now.
+    const agentName = useAtomValue(workflowMolecule.selectors.artifactName(agentId))
+    const agentSlug = useAtomValue(workflowMolecule.selectors.artifactSlug(agentId))
+    const name = !context
+        ? chatName || t("builder.context.noAgent")
+        : context.subject.kind === "agent"
+          ? context.subject.name || agentName || agentSlug || ""
+          : text(context.subject, context.page)
+    const label = sentAt ? `${name} · ${sentAtLabel(sentAt)}` : name
+    return <ContextDivider text={label} empty={!context} />
+}
+
+/**
+ * The `userMessageAccessory` of a builder chat: a divider where the subject changes from the
+ * last earlier sent message, including to none (the chip removed), so the sticky divider never
+ * names a subject the messages under it were not sent with. The first message gets one when it
+ * has a subject.
+ */
+export const sentContextDivider = (message: UIMessage, earlier: UIMessage[]): ReactNode => {
+    if (!isSent(message)) return null
+    const context = sentContextOfMessage(message)
+    const before = earlier.findLast(isSent)
+    if (!before) return context ? <SentContextDivider context={context} message={message} /> : null
+    return groupKey(sentContextOfMessage(before)) === groupKey(context) ? null : (
+        <SentContextDivider context={context} message={message} />
+    )
+}

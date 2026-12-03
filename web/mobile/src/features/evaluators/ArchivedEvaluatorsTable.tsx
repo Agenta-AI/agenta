@@ -11,7 +11,7 @@ const col = (key: string, label: string, width: string): ListTableColumn => ({ke
 
 const NAME = col("name", "Name", "minmax(180px,2fr)")
 const ARCHIVED_BY = col("archivedBy", "Archived by", "minmax(120px,1fr)")
-const ACTIONS: ListTableColumn = {key: "actions", label: "Actions", srOnly: true, width: "24px"}
+const ACTIONS: ListTableColumn = {key: "actions", label: "Actions", srOnly: true, width: "32px"}
 
 const AUTOMATIC_COLUMNS = [
     NAME,
@@ -34,7 +34,6 @@ const NARROW_COLUMNS = [NAME, col("archivedAt", "Archived at", "96px"), ACTIONS]
 /** Tailwind's `sm`. Below it the table shows the name and the archive date only. */
 const WIDE_QUERY = "(min-width: 640px)"
 
-/** The archived evaluators in the shared list frame: a flat list, newest archive first. */
 export const ArchivedEvaluatorsTable = ({
     rows,
     category,

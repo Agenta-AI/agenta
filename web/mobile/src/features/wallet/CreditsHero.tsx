@@ -48,11 +48,11 @@ export const CreditsHero = ({
                 balanceMusd={balance}
                 status={t(status.label)}
                 statusTone={status.tone}
-                interactive
                 size="compact"
             />
             {credits.length ? (
-                <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-[repeat(auto-fit,minmax(150px,1fr))]">
+                // auto-fit, so a lone tile takes the full row instead of half of it.
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(130px,1fr))] gap-2.5 lg:grid-cols-[repeat(auto-fit,minmax(150px,1fr))]">
                     {RECURRING.flatMap((kind) =>
                         credits
                             .filter((credit) => credit.credit_kind === kind)
@@ -76,7 +76,7 @@ export const CreditsHero = ({
                     )}
                 </div>
             ) : (
-                <div className="bg-muted text-muted-foreground flex h-[140px] items-center justify-center rounded-xl p-4 text-center text-[13px]">
+                <div className="bg-muted text-muted-foreground flex h-35 items-center justify-center rounded-xl p-4 text-center text-label">
                     {t("wallet.credits.noCredits")}
                 </div>
             )}

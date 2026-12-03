@@ -12,6 +12,7 @@ import {
     sessionListRequestFilters,
     shouldLoadMoreForHiddenRows,
     startedSessions,
+    childSessionsFilter,
 } from "../../src/state/sessionListPolicy"
 
 const streamRow = (row: Partial<SessionStream>): SessionStream =>
@@ -127,15 +128,6 @@ describe("isOpenableSession", () => {
         expect(isOpenableSession(streamRow({references: [{id: WORKFLOW_ID}]}))).toBe(true)
     })
 
-    // The two shapes behind "clicking a session does nothing": no references at all, and the
-    // headless `test_run` shape that carries the variant alone.
-    it("is not open with no references, or with a keyed family that has no workflow", () => {
-        expect(isOpenableSession(streamRow({name: "Refund policy"}))).toBe(false)
-        expect(
-            isOpenableSession(streamRow({references: [{id: VARIANT_ID, key: "workflow_variant"}]})),
-        ).toBe(false)
-    })
-
     it("drops rows that would render inert, keeping order", () => {
         const rows = [
             streamRow({session_id: "a", references: [{id: WORKFLOW_ID, key: "workflow"}]}),
@@ -144,16 +136,6 @@ describe("isOpenableSession", () => {
             streamRow({session_id: "d", references: [{id: WORKFLOW_ID}]}),
         ]
         expect(openableSessions(rows).map((row) => row.session_id)).toEqual(["a", "d"])
-    })
-
-    // The backend stores reference keys permissively, so a key this code does not act on still
-    // proves the family was labelled — falling back to the first id there reopens the dead route.
-    it("is not open for a key it does not recognise", () => {
-        expect(
-            isOpenableSession(
-                streamRow({references: [{id: VARIANT_ID, key: "application_variant"}]}),
-            ),
-        ).toBe(false)
     })
 
     // An automation row IS its schedule: it has a name and its own menu before its first turn,
@@ -269,5 +251,48 @@ describe("awaitingHiddenRows", () => {
     it("is not waiting once a row shows, or at the last page", () => {
         expect(awaitingHiddenRows({visibleRows: 1, hasNextPage: true})).toBe(false)
         expect(awaitingHiddenRows({visibleRows: 0, hasNextPage: false})).toBe(false)
+    })
+})
+
+describe("child sessions in the session list", () => {
+    const human = {origin: "exclude-trigger", expansions: []} as const
+    const automation = {origin: "trigger-only", expansions: ["trigger"]} as const
+    const filter = (overrides: Partial<Parameters<typeof childSessionsFilter>[0]>) =>
+        childSessionsFilter({
+            policy: human,
+            hideChildSessions: true,
+            showChildSessions: false,
+            automationMode: false,
+            ...overrides,
+        })
+
+    it("hides sessions that another session created when the switch is off, as a filter", () => {
+        const {policy, active} = filter({})
+        expect(sessionListRequestFilters(policy).excludeOrigins).toEqual([
+            "trigger",
+            "calling_session",
+        ])
+        expect(active).toBe(true)
+    })
+
+    it("shows them, still without automation runs, when the switch is on", () => {
+        const {policy, active} = filter({showChildSessions: true})
+        expect(sessionListRequestFilters(policy).excludeOrigins).toEqual(["trigger"])
+        expect(active).toBe(false)
+    })
+
+    it("leaves a list that does not opt in unchanged, even with the switch on", () => {
+        expect(filter({hideChildSessions: false})).toEqual({policy: human, active: false})
+        expect(filter({hideChildSessions: false, showChildSessions: true})).toEqual({
+            policy: human,
+            active: false,
+        })
+    })
+
+    it("leaves the automations list alone, and the switch does not count there", () => {
+        expect(filter({policy: automation, automationMode: true, showChildSessions: true})).toEqual(
+            {policy: automation, active: false},
+        )
+        expect(filter({policy: automation, automationMode: true}).policy).toBe(automation)
     })
 })

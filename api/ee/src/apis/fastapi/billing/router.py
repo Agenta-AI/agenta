@@ -31,7 +31,14 @@ from oss.src.core.access.permissions.service import (
     check_organization_write,
 )
 from oss.src.core.access.permissions.types import Permission
-from ee.src.core.access.entitlements.types import Tracker, Quota, Period, Scope
+from ee.src.core.access.entitlements.types import (
+    Gauge,
+    Tracker,
+    Quota,
+    Period,
+    Scope,
+)
+from ee.src.core.licenses.cloud import is_cloud
 from ee.src.core.access.controls import get_plan_entitlements, get_plans
 from ee.src.core.subscriptions.settings import (
     get_catalog,
@@ -1489,6 +1496,12 @@ class BillingRouter:
                     )
                 value = (rows[0].value if rows else 0) or 0
 
+                if key == Gauge.USERS and not is_cloud():
+                    # Self-hosted has no per-seat billing, and its gauge can miss
+                    # members (organizations adopted from OSS, or made through the
+                    # admin endpoint): show the organization's members, owner included.
+                    value = await db_manager.count_organization_members(organization_id)
+
                 usage[key] = {
                     "value": value,
                     "limit": quota.limit,
@@ -1649,12 +1662,8 @@ class BillingRouter:
             permission=Permission.EDIT_BILLING,
         ):
             return FORBIDDEN_RESPONSE
-        # Billing is organization-level: a key of another project is refused.
-        if not await check_organization_write(
-            user_uid=request.state.user_id,
-            organization_id=request.state.organization_id,
-            permission=Permission.EDIT_BILLING,
-        ):
+        # Billing is organization-level: only a person, in the app or with a personal key.
+        if not await check_organization_write():
             return FORBIDDEN_RESPONSE
 
         return await self.create_portal(
@@ -1683,12 +1692,8 @@ class BillingRouter:
             permission=Permission.EDIT_BILLING,
         ):
             return FORBIDDEN_RESPONSE
-        # Billing is organization-level: a key of another project is refused.
-        if not await check_organization_write(
-            user_uid=request.state.user_id,
-            organization_id=request.state.organization_id,
-            permission=Permission.EDIT_BILLING,
-        ):
+        # Billing is organization-level: only a person, in the app or with a personal key.
+        if not await check_organization_write():
             return FORBIDDEN_RESPONSE
 
         return await self.create_checkout(
@@ -1724,12 +1729,8 @@ class BillingRouter:
             permission=Permission.EDIT_BILLING,
         ):
             return FORBIDDEN_RESPONSE
-        # Billing is organization-level: a key of another project is refused.
-        if not await check_organization_write(
-            user_uid=request.state.user_id,
-            organization_id=request.state.organization_id,
-            permission=Permission.EDIT_BILLING,
-        ):
+        # Billing is organization-level: only a person, in the app or with a personal key.
+        if not await check_organization_write():
             return FORBIDDEN_RESPONSE
 
         return await self.create_top_up_checkout(
@@ -1801,12 +1802,8 @@ class BillingRouter:
             permission=Permission.EDIT_BILLING,
         ):
             return FORBIDDEN_RESPONSE
-        # Billing is organization-level: a key of another project is refused.
-        if not await check_organization_write(
-            user_uid=request.state.user_id,
-            organization_id=request.state.organization_id,
-            permission=Permission.EDIT_BILLING,
-        ):
+        # Billing is organization-level: only a person, in the app or with a personal key.
+        if not await check_organization_write():
             return FORBIDDEN_RESPONSE
 
         return await self.switch_plans(
@@ -1852,12 +1849,8 @@ class BillingRouter:
             permission=Permission.EDIT_BILLING,
         ):
             return FORBIDDEN_RESPONSE
-        # Billing is organization-level: a key of another project is refused.
-        if not await check_organization_write(
-            user_uid=request.state.user_id,
-            organization_id=request.state.organization_id,
-            permission=Permission.EDIT_BILLING,
-        ):
+        # Billing is organization-level: only a person, in the app or with a personal key.
+        if not await check_organization_write():
             return FORBIDDEN_RESPONSE
 
         return await self.cancel_subscription(

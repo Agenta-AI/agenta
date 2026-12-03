@@ -50,7 +50,21 @@
 # Agenta — License (https://agenta.ai/pricing)
 # ================================================================== #
 agenta:
+  # Picks the default database names (agenta_<license>_*). The api, services,
+  # runner and web-mobile images are the same public images for both values.
+  # With ee, the services ignore provider keys from the environment (llm.*) unless
+  # AGENTA_SERVICES_ENV_PROVIDER_KEYS_ENABLED is true.
+  # Changing it on an existing install points it at other, empty databases.
   license: oss
+
+  # People may store their own accounts (custom secrets, Composio connections,
+  # MCP sign-ins), and an agent's `user` items use them. On by default
+  # (AGENTA_ACCESS_PERSONAL_ACCOUNTS_ENABLED). Set false to turn it off. During
+  # an upgrade, keep it false until every API, services and runner pod runs a
+  # release that supports personal accounts. Rendered into the API, workers,
+  # cron, services and alembic containers.
+  access:
+    personalAccountsEnabled: true
 
   # ================================================================ #
   # Agenta — Core endpoints
@@ -82,8 +96,6 @@ agenta:
 #   mcpGateway.enabled            -> AGENTA_MCP_GATEWAY_ENABLED
 #   mcpGateway.hostAllowlist      -> AGENTA_MCP_GATEWAY_HOST_ALLOWLIST
 #   gatewayEgress.insecureAllowed -> AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED
-#   gatewayEgress.insecureHttpAllowed
-#                                 -> AGENTA_GATEWAYS_INSECURE_HTTP_ALLOWED
 #   gatewayCredentials.ttlSeconds -> AGENTA_GATEWAYS_CREDENTIALS_TTL_SECONDS
 #
 # Docs: https://docs.agenta.ai/self-host/reference/configuration#agenta-gateways
@@ -109,35 +121,28 @@ mcpGateway:
   #   - 10.0.0.5
 
 # The LLM gateway does the same for model calls, keeping your provider key
-# out of the sandbox. OFF by default: turning it on changes how every model
-# call in the project is routed, and an upgrade should not make that change
-# for you. While it is off, a model call resolves the project's stored
-# provider key and injects it into the run, as before.
+# out of the sandbox. On by default. Off, a model call resolves the
+# project's stored provider key and injects it into the run.
 llmGateway:
-  enabled: false
+  enabled: true
 
-# Two guards on the gateway's outbound boundary. Both are left unset on
-# purpose, so the application's own defaults apply and a chart upgrade does
-# not change either one. Those defaults require https and refuse a private
-# or loopback address.
-#
-# Set insecureAllowed: true if an MCP server or a custom workflow URL in one
-# of your projects sits on a private network or answers over plain http.
-# Workflow URLs under AGENTA_SERVICES_URL are your own services and are not
-# affected. It lifts the https
-# requirement and the address check for every gateway target, at save time
-# and at call time. On a deployment where people you do not trust can create
-# MCP connections, leave it unset and name the one server you want reachable
-# in mcpGateway.hostAllowlist instead.
-#
-# Set insecureHttpAllowed: true if your own Agenta deployment is reached over
-# plain http at an address that is not loopback, such as an IP or a LAN name.
-# It lets a run's gateway credential travel there, which otherwise fails with
-# `gateway_insecure_endpoint`. This is the hop into Agenta, not the hop out
-# to an MCP server. Read by the services and runner containers only.
+# The guard on the gateway's outbound boundary, the hop out of Agenta to an
+# MCP server, a custom model provider or a custom workflow URL. Left unset on
+# purpose, so the application's own default (false) applies: the gateway
+# refuses plain http and private, loopback and link-local addresses. True
+# lifts the https requirement and the address check for every gateway target
+# at call time, and for an MCP server URL at save time. That lets any user who
+# can create a custom provider or an MCP connection make the API call an
+# address inside your network and read the answer. Set it to true only when
+# everyone who can create those connections is trusted, for example to use a
+# custom provider such as Ollama on a private address. To admit one server
+# only, name it in mcpGateway.hostAllowlist instead. The example values files
+# in hosting/kubernetes/oss and hosting/kubernetes/ee set it to true for a
+# single-team install. The connection test of a custom provider in Settings
+# follows agenta.insecureEgressAllowed instead. Workflow URLs under
+# AGENTA_SERVICES_URL are your own services and are not affected.
 # gatewayEgress:
 #   insecureAllowed: true
-#   insecureHttpAllowed: true
 
 # How long the sandbox-scoped gateway credential a run carries stays valid,
 # in seconds. Left unset on purpose so the application's own default (43200,
@@ -171,6 +176,22 @@ posthog:
   apiKey: "phc_hmVSxIjTW1REBHXgj2aw4HW9X6CXb6FzerBgP9XenC7"
 
 # ================================================================== #
+# telemetry: what this instance sends to Agenta.
+# See https://docs.agenta.ai/self-host/telemetry
+# ================================================================== #
+telemetry:
+  enabled: true
+  # production, development, ci or test. Empty lets the API detect it.
+  # Set test on an instance that only runs tests, so its events can be left out.
+  instanceKind: ""
+
+# ================================================================== #
+# releases: the update check that reads Agenta's public release list.
+# ================================================================== #
+releases:
+  updateCheckEnabled: true
+
+# ================================================================== #
 # postgresql (Bitnami subchart) — bundled deployment.
 #  - enabled: required for the subchart's Chart.yaml condition to fire
 #  - auth.username: lines up with what the chart-managed pgauth Secret
@@ -184,9 +205,21 @@ posthog:
 #  - global.postgresql.auth.{existingSecret,secretKeys}: tell Bitnami to
 #    read POSTGRES_PASSWORD from the chart-managed `<release>-pgauth`
 #    Secret instead of generating its own
+#  - image: pinned by digest. The subchart default is `bitnami/postgresql:latest`,
+#    and docker.io/bitnami keeps no versioned tags, so `latest` can move to a
+#    new Postgres major version on any pod restart. A new major version cannot
+#    start on the old data directory. This digest is the multi-arch `latest`
+#    of 2026-11-26, PostgreSQL 18.7.0, the major version that installs already
+#    run. Do not change the major version without a dump and restore.
+#    The digest has priority over `image.tag`. To use another tag or a mirror,
+#    set `image.digest` to your own digest or to "".
 # ================================================================== #
 postgresql:
   enabled: true
+  image:
+    registry: registry-1.docker.io
+    repository: bitnami/postgresql
+    digest: "sha256:17db3b66b9701262c495a5463605e75e8de1909c9c7e6c2b3cfe6b4c6958542a"
   auth:
     username: "agenta"
   primary:
@@ -383,13 +416,13 @@ redisDurable:
 # Chart defaults when a key is unset:
 #   strategy: Recreate on cron and redisVolatile, and on agentRunner when its
 #     providers include local; RollingUpdate with maxUnavailable 0, maxSurge 1
-#     on services, web, webMobile, workerStreams, workerQueues, supertokens,
+#     on services, webMobile, workerStreams, workerQueues, supertokens,
 #     api, and agentRunner with remote providers only.
 #   terminationGracePeriodSeconds: 300 on agentRunner, 120 on the two
-#     workers, 60 on services, web and webMobile. On api it is
+#     workers, 60 on services and webMobile. On api it is
 #     api.gunicorn.gracefulTimeout plus 30 (930 by default), so a long LLM
 #     gateway stream can finish; see "api.gunicorn" below.
-#   lifecycle: a preStop exec `sleep 10` on agentRunner, api, services, web and
+#   lifecycle: a preStop exec `sleep 10` on agentRunner, api, services and
 #     webMobile. Setting a key replaces its default.
 # Liveness probes on cron, workerStreams and workerQueues come from the heartbeat file.
 # See the `heartbeat` section near the top of this file for what each one proves. Setting
@@ -401,7 +434,7 @@ redisDurable:
 #         path: /healthz
 #         port: 8080
 #
-# The keys work on api, services, web, webMobile, cron, workerStreams,
+# The keys work on api, services, webMobile, cron, workerStreams,
 # workerQueues, agentRunner, supertokens, redisVolatile, redisDurable,
 # store.seaweedfs and alembic. `strategy` is for Deployments only.
 # ================================================================== #
@@ -435,6 +468,11 @@ redisDurable:
 # services:
 #   gunicorn:
 #     keepAlive: 620           # same meaning and default as api.gunicorn.keepAlive
+# alembic:
+#   activeDeadlineSeconds: 3600  # seconds the migration Job may run before Kubernetes
+#                                # stops it and the upgrade fails. A data migration on a
+#                                # database with tens of thousands of organizations can
+#                                # take ten minutes or more.
 
 # ================================================================== #
 # networkPolicy — lock the bundled data stores down to this release.
@@ -515,7 +553,7 @@ redisDurable:
 #     The class must already exist; create it yourself or with `extraObjects`.
 #     Give it to the workloads that run one pod and hold state, e.g. the
 #     bundled Redis instances, SuperTokens and SeaweedFS, so the scheduler
-#     evicts other pods before them. The key works on api, web, webMobile,
+#     evicts other pods before them. The key works on api, webMobile,
 #     services, agentRunner, supertokens, cron, workerStreams, workerQueues,
 #     redisVolatile, redisDurable, store.seaweedfs and alembic.
 #   * `spareCapacity` runs placeholder pods at priority -10 that only hold room.

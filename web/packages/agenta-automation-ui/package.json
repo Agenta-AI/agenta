@@ -6,14 +6,13 @@
     "main": "./src/index.ts",
     "types": "./src/index.ts",
     "scripts": {
-        "build": "tsc --noEmit",
-        "types:check": "tsc --noEmit",
+        "build": "tsgo --noEmit",
+        "types:check": "tsgo --noEmit",
         "lint": "eslint --config ./eslint.config.mjs src/",
         "check": "pnpm run types:check && pnpm run lint"
     },
     "exports": {
-        ".": "./src/index.ts",
-        "./run-history-drawer-atom": "./src/runHistoryDrawerAtom.ts"
+        ".": "./src/index.ts"
     },
     "dependencies": {
         "@agenta/entities": "workspace:../agenta-entities",
@@ -22,12 +21,12 @@
         "@agenta/sessions-ui": "workspace:../agenta-sessions-ui",
         "@agenta/shared": "workspace:../agenta-shared",
         "@agenta/ui": "workspace:../agenta-ui",
-        "@phosphor-icons/react": "^2.1.10",
-        "lucide-react": "^0.475.0"
+        "@phosphor-icons/react": "^2.1.10"
     },
     "peerDependencies": {
         "@tanstack/react-query": ">=5.0.0",
         "jotai": ">=2.9.0",
+        "next": ">=14.0.0",
         "react": ">=18.0.0"
     },
     "devDependencies": {
@@ -36,6 +35,7 @@
         "@types/react": "^19.0.10",
         "@types/react-dom": "^19.0.4",
         "jotai": "^2.15.0",
+        "next": "15.5.29",
         "react": "^19.0.0",
         "react-dom": "^19.0.0",
         "typescript": "^5.9.3"

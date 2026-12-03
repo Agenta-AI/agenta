@@ -1,5 +1,7 @@
 import {safeParseWithLogging} from "@agenta/entities/shared"
-import {getProjectsClient} from "@agenta/sdk/resources"
+import {getOrganizationsClient, getProjectsClient} from "@agenta/sdk/resources"
+import {isBillingEnabled} from "@agenta/shared/api"
+import {DRIVE_QUERY_PARAM, withQueryParam} from "@agenta/shared/utils"
 import {z} from "zod"
 
 import {refreshSessionOutcome} from "./auth"
@@ -33,13 +35,12 @@ const PROJECT_LIST_SECTIONS = new Set([
     "templates",
 ])
 
+export const isProjectPath = (asPath: string): boolean => PROJECT_PATH.test(asPath)
+
 /**
  * Where a project switch lands from `asPath`: the same section in the next project. Settings
  * keeps its tab; an entity of the old project falls back to its section's list.
  */
-/** True for a route inside a project (`/w/<org>/p/<project>...`). */
-export const isProjectPath = (asPath: string): boolean => PROJECT_PATH.test(asPath)
-
 export const projectSwitchUrl = (asPath: string, next: LastContext): string => {
     const match = PROJECT_PATH.exec(asPath)
     if (!match) return projectHomeUrl(next)
@@ -47,6 +48,8 @@ export const projectSwitchUrl = (asPath: string, next: LastContext): string => {
     const url = new URL(match[3], "http://x")
     const section = url.pathname.split("/")[1] ?? ""
     const base = `/w/${encodeURIComponent(next.workspaceId)}/p/${encodeURIComponent(next.projectId)}`
+    // A drive is the old project's: the next project's drive list.
+    if (section === "drives") return `${base}/settings?tab=drives`
     if (section === "settings") {
         const tab = url.searchParams.get("tab")
         return tab ? `${base}/settings?tab=${encodeURIComponent(tab)}` : `${base}/settings`
@@ -115,8 +118,72 @@ export function forgetTemplateKey(): void {
 export const llmProvidersUrl = ({workspaceId, projectId}: LastContext): string =>
     `/w/${encodeURIComponent(workspaceId)}/p/${encodeURIComponent(projectId)}/settings?tab=llms`
 
+/** Settings -> Drives: the project's drive list. */
+export const drivesUrl = ({workspaceId, projectId}: LastContext): string =>
+    `/w/${encodeURIComponent(workspaceId)}/p/${encodeURIComponent(projectId)}/settings?tab=drives`
+
+/** One drive's page; `drive` is the `?drive=` selection (a trailing slash marks a folder). */
+export const drivePageUrl = (
+    {workspaceId, projectId}: LastContext,
+    slug: string,
+    drive?: string,
+): string => {
+    const page = `/w/${encodeURIComponent(workspaceId)}/p/${encodeURIComponent(projectId)}/drives/${encodeURIComponent(slug)}`
+    return drive == null ? page : withQueryParam(`http://x${page}`, DRIVE_QUERY_PARAM, drive)
+}
+
 export const billingUrl = ({workspaceId, projectId}: LastContext): string =>
     `/w/${encodeURIComponent(workspaceId)}/p/${encodeURIComponent(projectId)}/settings?tab=billing`
+
+export const licenseUrl = ({workspaceId, projectId}: LastContext): string =>
+    `/w/${encodeURIComponent(workspaceId)}/p/${encodeURIComponent(projectId)}/settings?tab=license`
+
+const PENDING_LICENSE_KEY = "agenta:mobile:pending-license-key"
+
+/**
+ * Keep the key of a license activation link out of the address bar, where analytics events
+ * would carry it, and across sign-in, which drops the URL. Session storage: the key stays in
+ * this tab only.
+ */
+export function rememberLicenseKey(key: string): void {
+    try {
+        sessionStorage.setItem(PENDING_LICENSE_KEY, key)
+    } catch {
+        // storage unavailable — the link must be opened again after sign-in
+    }
+}
+
+/**
+ * Move the `#key=` of an activation link into session storage and out of the address bar. The
+ * `/m/settings` page calls this during its first render: before analytics loads and sends the
+ * page address, and before a sign-in redirect drops it. With billing on there is no instance
+ * license, so the key is only removed.
+ */
+export function takeLicenseLinkKey(): void {
+    if (typeof window === "undefined") return
+    const key = new URLSearchParams(window.location.hash.replace(/^#/, "")).get("key")?.trim()
+    if (!key) return
+    if (!isBillingEnabled()) rememberLicenseKey(key)
+    const {pathname, search} = window.location
+    window.history.replaceState(window.history.state, "", `${pathname}${search}`)
+}
+
+export function peekLicenseKey(): string {
+    try {
+        return sessionStorage.getItem(PENDING_LICENSE_KEY)?.trim() ?? ""
+    } catch {
+        return ""
+    }
+}
+
+/** Forget the activation link key; the License page calls this once it holds the key. */
+export function forgetLicenseKey(): void {
+    try {
+        sessionStorage.removeItem(PENDING_LICENSE_KEY)
+    } catch {
+        // storage unavailable — nothing was kept
+    }
+}
 
 /**
  * The `/w/<segment>` a project routes under: its organization id. Workspace removal step 2
@@ -211,9 +278,8 @@ const projectRowSchema = z.object({
     project_name: z.string(),
     workspace_id: z.string().nullish(),
     workspace_name: z.string().nullish(),
-    // The switcher names the ORGANIZATION, as the desktop rail does. Every project in this
-    // account sits in one workspace called "Default", so labelling by workspace showed
-    // "Default" where the desktop showed the org.
+    // The switcher names the organization, as the desktop rail does: every project sits in
+    // one workspace called "Default".
     organization_id: z.string().nullish(),
     organization_name: z.string().nullish(),
     // Only the settings list reads these two; every other consumer ignores them. They stay
@@ -238,8 +304,21 @@ async function fetchProjectsOnce(): Promise<ProjectsResult> {
     } catch (error) {
         const status = (error as {statusCode?: number} | null)?.statusCode
         if (status === 401 || status === 403) return {kind: "unauthenticated"}
+        // The API answers 404 for a person with no project, for example one who signed up
+        // when the instance was at its organization limit.
+        if (status === 404) return {kind: "ok", projects: []}
         return {kind: "error"}
     }
+}
+
+/**
+ * Whether the signed-in person belongs to any organization. Read when the project list is
+ * empty: a person without one (sign-up at the instance's organization limit, or refused as an
+ * owner) needs an invitation, while a member may only lack a project.
+ */
+export async function fetchHasOrganization(): Promise<boolean> {
+    const organizations = await getOrganizationsClient().listOrganizations()
+    return Array.isArray(organizations) && organizations.length > 0
 }
 
 export async function fetchProjects(): Promise<ProjectsResult> {
@@ -248,10 +327,9 @@ export async function fetchProjects(): Promise<ProjectsResult> {
     // An expired access token is not signed-out: try one cookie refresh, then retry once before
     // letting the unauthenticated verdict stand.
     const outcome = await refreshSessionOutcome()
-    // A refresh we could not even REACH is not a verdict about the user. A backend that is up but
-    // not yet serving answers 401, and the refresh that follows fails for the same reason — read
-    // together that used to look exactly like a sign-out, which bounced a valid session to the
-    // sign-in page. Report it as the transient error it is; the query layer retries.
+    // An unreachable refresh is not a sign-out: a backend that is up but not yet serving answers
+    // 401 to both calls. Report a transient error: AuthGate reads it as "unknown", does not
+    // redirect, and checks again on window focus.
     if (outcome === "unreachable") return {kind: "error"}
     if (outcome === "signed-out") return first
     return fetchProjectsOnce()

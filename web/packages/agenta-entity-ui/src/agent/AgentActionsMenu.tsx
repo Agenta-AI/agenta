@@ -1,6 +1,7 @@
 import {useT} from "@agenta/i18n"
 import agentActionsCatalog from "@agenta/i18n/catalogs/entityUi.agentActions"
 import {
+    cn,
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
@@ -11,11 +12,11 @@ import {
     Archive,
     Broadcast,
     Copy,
-    DotsThreeVertical,
+    DotsThree,
     ArrowCounterClockwise,
-    Note,
     PencilSimple,
     Rocket,
+    SlidersHorizontal,
     TextAlignLeft,
 } from "@phosphor-icons/react"
 
@@ -87,10 +88,14 @@ export const AgentActionsMenu = ({
                 <button
                     type="button"
                     aria-label={t("entityUi.agentActions.agentActions")}
-                    // ::after hit extender: 28px is under the touch guideline.
-                    className={`relative flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-colorTextSecondary after:absolute after:-inset-1.5 after:content-[''] hover:bg-colorFillTertiary hover:text-colorText ${className ?? ""}`}
+                    // ::after hit extender: 28px is under the touch guideline. 40px on a desktop,
+                    // 44px on a phone.
+                    className={cn(
+                        "relative flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground after:absolute after:content-[''] hover:bg-accent hover:text-foreground md:after:-inset-1.5",
+                        className,
+                    )}
                 >
-                    <DotsThreeVertical size={16} weight="bold" />
+                    <DotsThree size={16} />
                 </button>
             </DropdownMenuTrigger>
             {/* Sized to its longest verb rather than to a number: at a fixed 180 "Open
@@ -102,7 +107,7 @@ export const AgentActionsMenu = ({
             >
                 {onOpen ? (
                     <DropdownMenuItem onSelect={onOpen}>
-                        <Note size={16} />
+                        <SlidersHorizontal size={16} />
                         {t("entityUi.agentActions.openConfiguration")}
                     </DropdownMenuItem>
                 ) : null}
@@ -163,7 +168,7 @@ export const AgentActionsMenu = ({
                         {/* Archive, not Delete: the verb behind it has always been
                             `archiveWorkflow`, and the modal it opens is already titled "Archive". */}
                         <DropdownMenuItem
-                            className="!text-colorError"
+                            className="!text-destructive"
                             onSelect={onDelete ?? (() => actions.remove(agent))}
                         >
                             <Archive size={16} />

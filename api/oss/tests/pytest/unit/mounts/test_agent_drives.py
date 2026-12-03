@@ -128,12 +128,16 @@ class InMemoryMountsDAO:
                 results = [m for m in results if m.deleted_at is None]
             if mount_query.session_id is not None:
                 results = [m for m in results if m.session_id == mount_query.session_id]
+            else:
+                results = [m for m in results if m.session_id is None]
             if mount_query.agent_id is not None:
                 results = [m for m in results if m.agent_id == mount_query.agent_id]
             if mount_query.slugs is not None:
                 results = [m for m in results if m.slug in mount_query.slugs]
         else:
-            results = [m for m in results if m.deleted_at is None]
+            results = [
+                m for m in results if m.deleted_at is None and m.session_id is None
+            ]
         return results
 
     @staticmethod

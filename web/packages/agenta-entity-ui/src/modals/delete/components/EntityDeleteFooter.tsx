@@ -7,9 +7,11 @@
 import {useCallback} from "react"
 
 import {createT, useT} from "@agenta/i18n"
+import commonCatalog from "@agenta/i18n/catalogs/common"
 import deleteModalCatalog from "@agenta/i18n/catalogs/entityUi.deleteModal"
 import {message} from "@agenta/ui/app-message"
-import {ModalFooter} from "@agenta/ui/components/modal"
+import {LoadingButton} from "@agenta/ui/composed"
+import {Button} from "@agenta/ui/ui"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {deleteModalLoadingAtom, deleteModalCanProceedAtom, executeDeleteAtom} from "../state"
@@ -33,6 +35,7 @@ interface EntityDeleteFooterProps {
  */
 export function EntityDeleteFooter({onClose, onSuccess}: EntityDeleteFooterProps) {
     const t = useT(deleteModalCatalog)
+    const tCommon = useT(commonCatalog)
     const isLoading = useAtomValue(deleteModalLoadingAtom)
     const canProceed = useAtomValue(deleteModalCanProceedAtom)
     const executeDelete = useSetAtom(executeDeleteAtom)
@@ -46,13 +49,18 @@ export function EntityDeleteFooter({onClose, onSuccess}: EntityDeleteFooterProps
     }, [executeDelete, onSuccess])
 
     return (
-        <ModalFooter
-            onCancel={onClose}
-            onConfirm={handleDelete}
-            confirmLabel={t("entityUi.deleteModal.delete")}
-            isLoading={isLoading}
-            canConfirm={canProceed}
-            danger
-        />
+        <div className="flex w-full items-center justify-end gap-2">
+            <Button variant="outline" onClick={onClose} disabled={isLoading}>
+                {tCommon("common.cancel")}
+            </Button>
+            <LoadingButton
+                variant="destructive"
+                loading={isLoading}
+                disabled={!canProceed}
+                onClick={handleDelete}
+            >
+                {t("entityUi.deleteModal.delete")}
+            </LoadingButton>
+        </div>
     )
 }

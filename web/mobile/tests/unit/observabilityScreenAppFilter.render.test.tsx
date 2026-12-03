@@ -39,6 +39,8 @@ vi.mock("@agenta/observability", async (importOriginal) => ({
     useSessions: () => ({refetchSessions: vi.fn()}),
 }))
 vi.mock("@agenta/observability-ui", () => ({
+    useTracesView: () => [{}, () => undefined],
+    TracesDisplayMenu: () => null,
     useAutoRefresh: (refresh: () => Promise<void>) => ({refresh, refreshTrigger: 0}),
     ObservabilityRangePicker: () => null,
     AddActionsDropdown: () => null,
@@ -60,7 +62,7 @@ vi.mock("@agenta/observability-ui", () => ({
         </div>
     ),
 }))
-vi.mock("@agenta/ui", () => ({
+vi.mock("@agenta/ui/layout", () => ({
     PageLayout: ({
         children,
         headerTabsProps,

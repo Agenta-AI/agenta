@@ -195,6 +195,7 @@ class InMemorySharingDAO(SharingDAOInterface):
         policy: AccessPolicy,
         user_id: UUID,
         share_mount_ids=(),
+        private_mount_ids=(),
         check_agent_drive: bool = False,
         expected_agent_drive_policy: Optional[AccessPolicy] = None,
     ) -> AgentPolicyWriteResult:
@@ -249,6 +250,19 @@ class InMemorySharingDAO(SharingDAOInterface):
                     }
                 )
                 shared.append(access.slug)
+        for mount_id in private_mount_ids:
+            # `_MAKE_MOUNTS_PRIVATE_SQL`: a project row turns private to the owner.
+            access = self.mounts.get((project_id, mount_id))
+            if access is not None and access.policy is not None:
+                if access.policy.visibility == Visibility.PROJECT:
+                    self.mounts[(project_id, mount_id)] = access.model_copy(
+                        update={
+                            "policy": AccessPolicy(
+                                visibility=Visibility.PRIVATE,
+                                owner_user_id=policy.owner_user_id,
+                            )
+                        }
+                    )
         return AgentPolicyWriteResult(policy=policy, drives_made_shared=sorted(shared))
 
     # -- sessions -----------------------------------------------------------------------

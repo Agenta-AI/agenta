@@ -1,11 +1,12 @@
 import type {FormEvent} from "react"
 
-import {Button, Field, Input, LoadingButton, Textarea} from "@agenta/ui/ui"
+import {LoadingButton} from "@agenta/ui/composed"
+import {Button, Field, Input, Textarea} from "@agenta/ui/ui"
 
 import {useQueueDetailsForm} from "./useQueueDetailsForm"
 
 /**
- * The editable Name and Description of the Configuration tab, as in /w. Reset and Save show
+ * The editable Name and Description of the Configuration tab. Reset and Save show
  * once a value differs from the saved one.
  */
 export const QueueDetailsForm = ({
@@ -50,7 +51,7 @@ export const QueueDetailsForm = ({
                 />
             </Field>
             {form.error ? (
-                <p role="alert" className="m-0 text-sm text-error">
+                <p role="alert" className="m-0 text-body text-destructive">
                     {form.error}
                 </p>
             ) : null}

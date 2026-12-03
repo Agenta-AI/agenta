@@ -14,6 +14,10 @@ oss/tests/pytest/acceptance/accounts/test_member_role.py.
 
 from uuid import uuid4
 
+from oss.tests.pytest.utils.sessions import session_headers
+
+from utils.plans import skip_if_plan_offers, skip_unless_plan_offers
+
 
 def _create_account(admin_api, *, email, plan=None):
     """Create a seeded account, optionally pinned to a subscription plan.
@@ -111,6 +115,7 @@ def _create_api_key_for_project(admin_api, *, project_id, user_id):
 
 class TestRbacEnforcementEe:
     def test_owner_allowed_viewer_denied(self, admin_api):
+        skip_unless_plan_offers(admin_api, plan="cloud_v0_business", flags=("rbac",))
         uid = uuid4().hex[:12]
         owner_email = f"rbac-ee-owner-{uid}@test.agenta.ai"
         viewer_email = f"rbac-ee-viewer-{uid}@test.agenta.ai"
@@ -145,7 +150,9 @@ class TestRbacEnforcementEe:
                 "POST",
                 f"/organizations/{organization_id}/workspaces/{workspace_id}/invite",
                 params={"project_id": project_id},
-                headers=owner_headers,
+                headers=session_headers(
+                    admin_api, user_id=owner["user"]["id"], email=owner_email
+                ),
                 json=[{"email": target_email, "roles": ["viewer"]}],
             )
             assert invite_resp.status_code == 200, invite_resp.text
@@ -158,7 +165,6 @@ class TestRbacEnforcementEe:
                 headers=viewer_headers,
             )
             assert viewer_remove.status_code == 403, viewer_remove.text
-
             owner_remove = admin_api(
                 "DELETE",
                 f"/workspaces/{workspace_id}/users",
@@ -173,6 +179,7 @@ class TestRbacEnforcementEe:
 
 class TestRbacWithoutEntitlementEe:
     def test_pro_viewer_denied_and_short_role_list(self, admin_api):
+        skip_if_plan_offers(admin_api, plan="cloud_v0_pro", flag="rbac")
         uid = uuid4().hex[:12]
         owner_email = f"rbac-pro-owner-{uid}@test.agenta.ai"
         viewer_email = f"rbac-pro-viewer-{uid}@test.agenta.ai"
@@ -239,6 +246,7 @@ class TestRbacWithoutEntitlementEe:
             _delete_account_by_email(admin_api, email=viewer_email)
 
     def test_business_offers_every_role_but_owner(self, admin_api):
+        skip_unless_plan_offers(admin_api, plan="cloud_v0_business", flags=("rbac",))
         uid = uuid4().hex[:12]
         owner_email = f"rbac-biz-owner-{uid}@test.agenta.ai"
         owner = _create_account(admin_api, email=owner_email, plan="cloud_v0_business")

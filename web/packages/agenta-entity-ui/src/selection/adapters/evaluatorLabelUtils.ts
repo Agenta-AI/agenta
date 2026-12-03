@@ -75,13 +75,14 @@ export function renderEvaluatorTypeTag(
     }
 
     if (!tagLabel) return undefined
+    if (tagLabel.trim().toLowerCase() === (w.name ?? "").trim().toLowerCase()) return undefined
 
     const color = colorSource ? getWorkflowTypeColor(colorSource) : null
 
     return React.createElement(
         "span",
         {
-            className: "text-[12px] px-1.5 py-0.5 rounded",
+            className: "text-meta px-1.5 py-0.5 rounded",
             style: color
                 ? {
                       backgroundColor: color.bg,

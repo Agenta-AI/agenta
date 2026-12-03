@@ -56,12 +56,24 @@ else
   export AGENTA_TOOLS_ENABLED="false"
 fi
 
-# Infer AGENTA_BILLING_ENABLED from STRIPE_API_KEY
-if [ -n "$STRIPE_API_KEY" ]; then
-  export AGENTA_BILLING_ENABLED="true"
-else
-  export AGENTA_BILLING_ENABLED="false"
+# Cloud (billing on) when AGENTA_LICENSE_KEY is a cloud license key, the same key the API
+# reads and checks. The web reads only the key's plan and does not check the signature:
+# the API checks it and refuses to start when the key and STRIPE_API_KEY disagree, so a
+# web that shows billing screens next to an API that is not cloud does not run. The web's
+# own STRIPE_API_KEY does not decide this any more.
+AGENTA_BILLING_ENABLED="false"
+if [ -n "$AGENTA_LICENSE_KEY" ]; then
+  AGENTA_BILLING_ENABLED="$(node -e '
+    try {
+      const payload = (process.argv[1] || "").trim().split(".")[1] || ""
+      const plan = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")).plan
+      process.stdout.write(plan === "cloud" ? "true" : "false")
+    } catch {
+      process.stdout.write("false")
+    }
+  ' "$AGENTA_LICENSE_KEY" 2>/dev/null || echo "false")"
 fi
+export AGENTA_BILLING_ENABLED
 
 # Mirror AGENTA_MCP_GATEWAY_ENABLED, the API's own switch for the MCP gateway plane, so the
 # settings navigation hides the MCP endpoints tab on a deployment whose API refuses every MCP
@@ -101,7 +113,8 @@ case ",${AGENTA_ENABLED_SANDBOX_PROVIDERS}," in
 esac
 export AGENTA_ENABLED_SANDBOX_PROVIDERS
 
-mkdir -p "${ENTRYPOINT_DIR}/${AGENTA_LICENSE}/public"
+# The app is built with basePath /m, so this file is served at /m/__env.js.
+mkdir -p "${ENTRYPOINT_DIR}/mobile/public"
 
 # Derive frontend auth feature flags
 # First, check if OIDC providers are configured
@@ -187,10 +200,16 @@ if [ -n "${BOXY_SAML_OAUTH_CLIENT_ID}" ] && [ -n "${BOXY_SAML_OAUTH_CLIENT_SECRE
   AUTH_OIDC_ENABLED="true"
 fi
 
-# Derive email auth method from SUPERTOKENS_EMAIL_DISABLED and email delivery status
-SUPERTOKENS_EMAIL_DISABLED_VALUE="${SUPERTOKENS_EMAIL_DISABLED:-false}"
+# Derive email auth method from the email kill switch and email delivery status.
+# Same names, precedence, and truthy spellings as env.agenta.access.email_disabled in the API.
+EMAIL_DISABLED_VALUE="$(printf '%s' "${AGENTA_ACCESS_EMAIL_DISABLED:-${SUPERTOKENS_EMAIL_DISABLED:-false}}" | tr '[:upper:]' '[:lower:]')"
+EMAIL_DISABLED="false"
+case "${EMAIL_DISABLED_VALUE}" in
+  true|1|t|y|yes|on|enable|enabled) EMAIL_DISABLED="true" ;;
+esac
+
 EFFECTIVE_AUTHN_EMAIL=""
-if [ "${SUPERTOKENS_EMAIL_DISABLED_VALUE}" = "true" ]; then
+if [ "${EMAIL_DISABLED}" = "true" ]; then
   EFFECTIVE_AUTHN_EMAIL=""
 elif [ "${AGENTA_EMAIL_DELIVERY_ENABLED}" = "true" ]; then
   EFFECTIVE_AUTHN_EMAIL="otp"
@@ -204,11 +223,11 @@ if [ "${EFFECTIVE_AUTHN_EMAIL}" = "password" ] || [ "${EFFECTIVE_AUTHN_EMAIL}" =
 fi
 
 EFFECTIVE_TURNSTILE_SITE_KEY=""
-if [ "${AGENTA_LICENSE}" = "ee" ] && [ -n "${CLOUDFLARE_TURNSTILE_SITE_KEY}" ] && [ -n "${CLOUDFLARE_TURNSTILE_SECRET_KEY}" ]; then
+if [ -n "${CLOUDFLARE_TURNSTILE_SITE_KEY}" ] && [ -n "${CLOUDFLARE_TURNSTILE_SECRET_KEY}" ]; then
   EFFECTIVE_TURNSTILE_SITE_KEY="${CLOUDFLARE_TURNSTILE_SITE_KEY}"
 fi
 
-cat > "${ENTRYPOINT_DIR}/${AGENTA_LICENSE}/public/__env.js" <<EOF
+cat > "${ENTRYPOINT_DIR}/mobile/public/__env.js" <<EOF
 window.__env = {
   NEXT_PUBLIC_AGENTA_LICENSE: "${AGENTA_LICENSE:-oss}",
   NEXT_PUBLIC_AGENTA_WEB_URL: "${AGENTA_WEB_URL:-http://localhost}",
@@ -246,19 +265,9 @@ window.__env = {
   NEXT_PUBLIC_AGENTA_ENABLED_SANDBOX_PROVIDERS: "${AGENTA_ENABLED_SANDBOX_PROVIDERS}",
   NEXT_PUBLIC_AGENTA_DISPLAY_FONT_URL: "${AGENTA_DISPLAY_FONT_URL}",
   NEXT_PUBLIC_AGENTA_DEVELOPER_VIEWS: "${AGENTA_DEVELOPER_VIEWS}",
-  NEXT_PUBLIC_AGENTA_BETA_DEVELOPER_MODE: "${AGENTA_BETA_DEVELOPER_MODE}",
 };
 EOF
 
-cat "${ENTRYPOINT_DIR}/${AGENTA_LICENSE}/public/__env.js" >&2
-
-# Mirror the runtime config into the mobile app's public dir (served at
-# /m/__env.js — the mobile app is built with basePath /m). The mobile app is
-# edition-agnostic: one file, same content for oss and ee. Guarded so images
-# without the mobile app (current gh images) are unaffected.
-if [ -d "${ENTRYPOINT_DIR}/mobile" ]; then
-  mkdir -p "${ENTRYPOINT_DIR}/mobile/public"
-  cp "${ENTRYPOINT_DIR}/${AGENTA_LICENSE}/public/__env.js" "${ENTRYPOINT_DIR}/mobile/public/__env.js"
-fi
+cat "${ENTRYPOINT_DIR}/mobile/public/__env.js" >&2
 
 exec "$@"

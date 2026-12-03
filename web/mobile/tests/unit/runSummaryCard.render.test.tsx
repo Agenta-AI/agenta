@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {act, createElement, type ReactNode} from "react"
 
-import {activeUserIdAtom, projectIdAtom} from "@agenta/shared/state"
+import {activeUserIdAtom, navSimplifiedOverrideAtom, projectIdAtom} from "@agenta/shared/state"
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query"
 import {getDefaultStore, Provider} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
@@ -50,7 +50,10 @@ vi.mock("@/components/PageTitle", () => ({
 }))
 vi.mock("@agenta/auth-ui", () => ({NotFoundScreen: () => null}))
 
-import {DEVELOPER_VIEWS} from "@/features/developer/developerViews"
+// The Configuration tab chunk imports these two package entries. Loading them with the file keeps
+// their cold import out of the wait for the tab below.
+import "@agenta/chat/value-view"
+import "@agenta/observability-ui/traceDrawer"
 import EvaluationRunPage from "@/pages/w/[workspace_id]/p/[project_id]/evaluations/results/[evaluation_id]"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true
@@ -99,7 +102,7 @@ function serveRun(overrides: Record<string, unknown> = {}) {
         status: "evaluation_finished",
         version: "2025.07.14",
         flags: {is_live: false, is_active: false, is_closed: false, has_testsets: true},
-        tags: ["geography"],
+        tags: {topic: "geography"},
         meta: {owner: "team"},
         data: storedData,
         created_at: "2026-10-01T09:30:00Z",
@@ -159,6 +162,8 @@ beforeEach(() => {
     document.body.appendChild(host)
     root = createRoot(host)
     store.set(activeUserIdAtom, "user-1")
+    // Developer Mode off: it alone would turn every developer view on.
+    store.set(navSimplifiedOverrideAtom, true)
     store.set(projectIdAtom, "pr")
     Object.values(http).forEach((fn) => fn.mockReset())
     router.replace.mockReset()
@@ -178,9 +183,21 @@ describe("run summary card", () => {
         expect(host.textContent).toContain("Evaluation Finished")
         expect(host.textContent).toContain("Capitals check")
         expect(host.textContent).toContain("Checks capitals")
-        expect(host.textContent).toContain("geography")
+        expect(host.textContent).toContain("topic: geography")
         expect(host.textContent).toContain(id)
         expect(host.querySelector('[aria-label="Copy run ID"]')).not.toBeNull()
+    })
+
+    it("The run id copy control is the short id and an icon button with a tooltip, no Copy text", async () => {
+        const id = serveRun()
+        await mount()
+        const copy = host.querySelector<HTMLButtonElement>('button[aria-label="Copy run ID"]')
+        expect(copy?.getAttribute("title")).toBe("Copy run ID")
+        expect(copy?.textContent).toBe("")
+        expect(copy?.querySelector("svg")).not.toBeNull()
+        const shown = copy?.parentElement?.querySelector("code")
+        expect(shown?.getAttribute("title")).toBe(id)
+        expect(copy?.parentElement?.textContent).toBe(shown?.textContent)
     })
 
     it("The card has Edit for a reader who may edit runs, and none for one who may not", async () => {
@@ -210,9 +227,5 @@ describe("run summary card", () => {
                 .map((call) => String(call[0]))
                 .filter((url) => !url.endsWith("/query")),
         ).toEqual([])
-    })
-
-    it("The evaluations view is still hidden by default", () => {
-        expect(DEVELOPER_VIEWS.find((view) => view.id === "evaluations")?.stage).toBe("hidden")
     })
 })

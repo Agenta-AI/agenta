@@ -3,7 +3,7 @@ from enum import Enum
 from typing import Optional, Tuple, Union
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.account_choices.dtos import RunAccount
@@ -59,15 +59,19 @@ _FROZEN = ConfigDict(frozen=True, extra="forbid")
 
 class PrincipalKind(str, Enum):
     HUMAN = "human"
+    # Read-only: references stored before service accounts. New requests and new work
+    # store the key's user (`human`) or its service account. To know that a request
+    # used a key, read `RequestCredentialKind.API_KEY`, never this kind.
     API_KEY = "api_key"
     INSTALLATION = "installation"
+    SERVICE_ACCOUNT = "service_account"
 
 
 class PrincipalRef(BaseModel):
     model_config = _FROZEN
 
     kind: PrincipalKind
-    id: UUID  # users.id | api_keys.id | channel_agents.id
+    id: UUID  # users.id | api_keys.id | channel_agents.id | service_accounts.id
 
 
 class AgentRef(BaseModel):
@@ -112,6 +116,7 @@ class RunOrigin(str, Enum):
     SUBSCRIPTION = "subscription"
     EVALUATION = "evaluation"
     CHILD = "child"
+    CALLING_SESSION = "calling_session"
 
 
 class RunContext(BaseModel):
@@ -121,7 +126,8 @@ class RunContext(BaseModel):
     parent_run_id: Optional[str] = None
     origin: RunOrigin
     # api: key id; installation: binding id; schedule/subscription: trigger id;
-    # evaluation: evaluation run id; web, child: None
+    # evaluation: evaluation run id; calling_session: the calling session id;
+    # web, child (a blocking workflow call): None
     origin_id: Optional[str] = None
 
 
@@ -144,6 +150,12 @@ class RunApproval(BaseModel):
     principal: PrincipalRef  # the approving principal
     user_id: Optional[UUID] = None  # acting user of the approver
     external_key: Optional[str] = None  # channel answer only
+    # True when the answer came with a run credential, or with no known person or channel
+    # credential: such an answer may not approve anything. Set only by
+    # `approval_from_request`. Serialized only when true, and a missing key
+    # reads as false: an older pod refuses unknown keys, and no stored envelope carries
+    # true, because every path refuses it before it stores anything.
+    is_run_credential: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
 class RunEnvelope(BaseModel):
@@ -181,10 +193,28 @@ class PrincipalRecord(BaseModel):
 
     principal: PrincipalRef
     project_id: Optional[UUID] = None  # None for a human
-    # human: itself; api_key: created_by_id; installation: channel_agents.created_by_id
+    # human: itself; api_key: created_by_id, or its service account; installation:
+    # channel_agents.created_by_id; service_account: itself
     acting_user_id: Optional[UUID] = None
     is_active: bool
     expires_at: Optional[datetime] = None  # api_key: expiration_date
+    # Service accounts (also an `api_key` reference to a service key, and an
+    # installation whose binding a live service account created): the stored role and
+    # the project's organization. With a role, the decision reads no membership.
+    role: Optional[str] = None
+    organization_id: Optional[UUID] = None
+
+    @property
+    def has_stored_role(self) -> bool:
+        """A service account, a stored key reference to one, or an installation whose
+        binding a live service account created: a member of its own project with the
+        stored role, never through a membership read."""
+
+        return (
+            self.role is not None
+            and self.organization_id is not None
+            and self.project_id is not None
+        )
 
 
 class RequestAccess(BaseModel):
@@ -202,6 +232,8 @@ class RequestAccess(BaseModel):
     run_accounts: Tuple[RunAccount, ...] = ()
     # run_credential only: the agent the run executes (the `run_agent_id` claim).
     run_agent_id: Optional[UUID] = None
+    # run_credential only: the session the run belongs to (the `run_session_id` claim).
+    run_session_id: Optional[str] = None
 
 
 class UserPrincipals(BaseModel):
@@ -219,11 +251,12 @@ class UserPrincipals(BaseModel):
 
 class ScopePrincipals(BaseModel):
     """What deleting organizations or projects must invalidate, read
-    before the delete: the projects that go, and the API keys and channel bindings in
-    them (removed by the cascade)."""
+    before the delete: the projects that go, and the API keys, channel bindings and
+    service accounts in them (removed by the cascade)."""
 
     model_config = _FROZEN
 
     project_ids: list[UUID] = []
     api_key_ids: list[UUID] = []
     binding_ids: list[UUID] = []
+    service_account_ids: list[UUID] = []

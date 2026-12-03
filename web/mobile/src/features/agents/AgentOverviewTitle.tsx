@@ -12,17 +12,14 @@ import agentsOverview from "@agenta/i18n/catalogs/agents.overview"
 import {InlineRenameInput, useDeferredMenuSelect, useInlineRename} from "@agenta/sessions-ui"
 import {useMediaQuery} from "@agenta/ui/hooks"
 import {Button, SkeletonBlock} from "@agenta/ui/ui"
-import {ChatCircleDots} from "@phosphor-icons/react"
+import {ChatCircle} from "@phosphor-icons/react"
 
 import {FOCUS_RING} from "@/lib/interactive"
 import {cn} from "@/lib/utils"
 
 /**
- * Who the agent is, as the overview's header row: the roster's tile (icon picker behind it), the
- * name renaming in place the way a roster row does, the description under it, then Open chat
- * and the shared kebab. The kebab's Rename starts the editor here rather than a modal, and below
- * `lg` it also carries Open configuration — the only tap to the config on a phone, where the rail
- * that holds the Configuration card is hidden.
+ * The overview's header row. Below `lg` the kebab also carries Open configuration: the rail that
+ * holds the Configuration card is hidden there.
  */
 export const AgentOverviewTitle = ({
     agentId,
@@ -85,7 +82,14 @@ export const AgentOverviewTitle = ({
             <AgentIconPopover workflowId={agentId}>
                 {/* The playground bar's 24px below `lg`, the roster's 32 beside the rail. `mt-1` puts
                     its top on the title's cap height, not on the line box above it. */}
-                <AgentChip workflowId={agentId} box="mt-1 size-6 lg:size-8" glyph={16} />
+                <span className="mt-1 flex">
+                    <span className="flex lg:hidden">
+                        <AgentChip workflowId={agentId} size={24} />
+                    </span>
+                    <span className="hidden lg:flex">
+                        <AgentChip workflowId={agentId} size={32} />
+                    </span>
+                </span>
             </AgentIconPopover>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-1 lg:pt-0">
                 {pending ? (
@@ -94,11 +98,11 @@ export const AgentOverviewTitle = ({
                     <InlineRenameInput
                         rename={rename}
                         ariaLabel={t("agents.overview.agentName")}
-                        className="h-7 w-full min-w-0 rounded-md border border-solid border-input bg-background px-2 text-[16px] font-semibold leading-none text-foreground shadow-xs outline-none transition-[color,box-shadow] [font-family:inherit] selection:bg-primary selection:text-primary-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/50 dark:bg-input/30"
+                        className="h-7 w-full min-w-0 rounded-md border border-solid border-border bg-background px-2 text-title text-foreground outline-none transition-colors [font-family:inherit] selection:bg-primary selection:text-primary-foreground focus-ring-field"
                     />
                 ) : (
                     <h1
-                        className="m-0 min-w-0 truncate text-[16px] font-semibold leading-[1.5] text-foreground sm:text-[18px] sm:leading-[1.3]"
+                        className="m-0 min-w-0 truncate text-title text-foreground"
                         title={name}
                         onDoubleClick={rename.start}
                     >
@@ -112,7 +116,7 @@ export const AgentOverviewTitle = ({
                     <InlineRenameInput
                         rename={describe}
                         ariaLabel={t("agents.overview.agentDescription")}
-                        className="h-6 w-full min-w-0 rounded-md border border-solid border-input bg-background px-2 text-[13px] leading-none text-foreground shadow-xs outline-none transition-[color,box-shadow] [font-family:inherit] selection:bg-primary selection:text-primary-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/50 dark:bg-input/30 lg:max-w-[calc(66.667%-40px)]"
+                        className="h-6 w-full min-w-0 rounded-md border border-solid border-border bg-background px-2 text-label leading-none text-foreground outline-none transition-colors [font-family:inherit] selection:bg-primary selection:text-primary-foreground focus-ring-field lg:max-w-[calc(66.667%-40px)]"
                     />
                 ) : (
                     // A button either way: the text is its own edit affordance, and an agent
@@ -123,9 +127,9 @@ export const AgentOverviewTitle = ({
                         onClick={describe.start}
                         title={description ?? t("agents.overview.addDescription")}
                         className={cn(
-                            "m-0 min-w-0 cursor-text truncate border-0 bg-transparent p-0 text-left font-[inherit] text-[13px] leading-snug outline-none sm:text-[14px] lg:max-w-[calc(66.667%-40px)]",
+                            "m-0 min-w-0 cursor-text truncate border-0 bg-transparent p-0 text-left font-[inherit] text-label leading-snug outline-none lg:max-w-[calc(66.667%-40px)]",
                             FOCUS_RING,
-                            description ? "text-muted-foreground" : "text-placeholder",
+                            "text-muted-foreground",
                         )}
                     >
                         {description ?? t("agents.overview.addDescription")}
@@ -141,7 +145,7 @@ export const AgentOverviewTitle = ({
                 onClick={onOpenChat}
                 className="hidden shrink-0 lg:inline-flex"
             >
-                <ChatCircleDots aria-hidden />
+                <ChatCircle aria-hidden />
                 {t("agents.overview.openChat")}
             </Button>
             {/* Held back until the record lands: until then the destructive verbs would act on
@@ -151,11 +155,7 @@ export const AgentOverviewTitle = ({
                 <AgentActionsMenu
                     agent={{id: agentId, name}}
                     align="end"
-                    // Only below `lg`. Beside the rail the Configuration card's Edit is the same
-                    // trip and is already on screen, so offering it twice is noise; below `lg`
-                    // the rail is hidden and this kebab is the only tap that reaches the config —
-                    // and with it the MCP servers section, which lives in the agent's
-                    // configuration rather than in settings.
+                    // Only below `lg`: beside the rail the Configuration card's Edit is already on screen.
                     onOpen={wide ? undefined : onEditConfig}
                     onPublish={wide ? undefined : onPublish}
                     onRename={() => handleSelect("rename")}

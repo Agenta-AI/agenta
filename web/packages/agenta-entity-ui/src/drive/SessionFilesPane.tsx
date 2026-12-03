@@ -8,14 +8,14 @@
  * the agent overview) sets the same per-session atoms; `useSessionFilesPane` folds them into the
  * split's open flag.
  */
-import {useCallback, useEffect, useMemo, useRef} from "react"
+import {createContext, useCallback, useContext, useEffect, useMemo, useRef} from "react"
 
+import {clearQuoteReveal, getQuotes, useQuoteReveal} from "@agenta/editor/quote-selection"
 import {type DriveId} from "@agenta/entities/drive"
 import {useSessionDriveSummary} from "@agenta/entities/drive"
 import {createT} from "@agenta/i18n"
 import filesPaneCatalog from "@agenta/i18n/catalogs/entityUi.filesPane"
 import {playgroundInspectorEnabledAtom} from "@agenta/shared/state"
-import {clearQuoteReveal, getQuotes, useQuoteReveal} from "@agenta/ui/quote-selection"
 import {atom, useAtom, useAtomValue} from "jotai"
 import {atomFamily} from "jotai-family"
 import dynamic from "next/dynamic"
@@ -28,10 +28,26 @@ import {useDriveGeneration} from "./index"
 import {driveQuickLookAtomFamily} from "./index"
 import {filesDrawerStagedAtomFamily, resolveQuickLookPath} from "./index"
 
+// The host's chrome, so the skeleton shown while the body loads draws the same rows.
+const FallbackChromeContext = createContext({phone: false, actions: 4})
+
+const ExplorerFallback = () => {
+    const {phone, actions} = useContext(FallbackChromeContext)
+    return (
+        <DriveExplorerSkeleton
+            withChrome
+            mirrored
+            showTree={false}
+            phone={phone}
+            actions={actions}
+        />
+    )
+}
+
 // Heavy body — loaded lazily on first open (the split unmounts the pane while collapsed).
 const DriveExplorer = dynamic(() => import("./DriveExplorer").then((m) => m.DriveExplorer), {
     ssr: false,
-    loading: () => <DriveExplorerSkeleton withChrome mirrored showTree={false} />,
+    loading: () => <ExplorerFallback />,
 })
 
 // The pane's open flag belongs to the chat PANEL (keyed by the app scope), not to one session:
@@ -87,17 +103,23 @@ export function SessionFilesPane({
     expanded = false,
     onToggleExpand,
     onSelectionChange,
+    readOnly = false,
+    touch = false,
 }: {
     scope: string
     sessionId: string
     /** Every selection, for a host that mirrors it in the URL. */
     onSelectionChange?: (item: DriveLinkItem) => void
-    /** Who closes the pane: row 1's "»" (the desktop), the host's own session-bar toggle
-     * (`"none"` — `/m`, where the panel icon shows the open state and flips it), or a leading
-     * "»" (`"back"` — a phone, where the pane has the screen and that bar is off it). */
-    closeControl?: "collapse" | "back" | "none"
+    /** Who closes the pane: row 1's "»" (the desktop), or the host (`"none"` — `/m`, where the
+     * panel icon shows the open state and flips it, and a phone header has the back arrow). */
+    /** `panel`: an X that closes the right pane, like its other contents. */
+    closeControl?: "collapse" | "none" | "panel"
     expanded?: boolean
     onToggleExpand?: () => void
+    /** Open and download only (a phone): the explorer offers no write. */
+    readOnly?: boolean
+    /** A touch screen (a phone): the header and the toolbar share one row. */
+    touch?: boolean
 }) {
     const {open, close} = useSessionFilesPane(scope, sessionId)
     const [quickLook] = useAtom(driveQuickLookAtomFamily(sessionId))
@@ -161,31 +183,44 @@ export function SessionFilesPane({
 
     const driveGeneration = useDriveGeneration(drive.mount?.id)
 
+    // Row 1's trailing buttons as the loaded header draws them: Widen, View options, the tree, Close.
+    const canExpand = Boolean(onToggleExpand)
+    const fallbackChrome = useMemo(
+        () => ({
+            phone: touch && closeControl === "none",
+            actions: (canExpand ? 1 : 0) + 2 + (closeControl === "none" ? 0 : 1),
+        }),
+        [touch, closeControl, canExpand],
+    )
     return (
         <div className="flex h-full min-h-0 w-full flex-col">
-            <DriveExplorer
-                key={driveGeneration}
-                drive={drive}
-                scope="session"
-                initialPath={initialPath}
-                initialPathSeq={initialPathSeq}
-                folderHint={quickLook?.folder ? initialPath : null}
-                onSelectionChange={onSelectionChange}
-                chrome
-                onClose={closeControl === "none" && !expanded ? undefined : close}
-                expanded={expanded}
-                onToggleExpand={onToggleExpand}
-                expandPlacement="before-options"
-                closeVariant={closeControl === "back" ? "back" : "collapse"}
-                mirrored
-                // The rail starts closed: the grid + breadcrumb browse on their own, and the row-1
-                // toggle (or a search, which needs the rows) brings it in; the choice then sticks.
-                initialShowTree={false}
-                treePersistKey="session"
-                driveIds={driveIds}
-                stagedFiles={staged}
-                onStagedChange={setStaged}
-            />
+            <FallbackChromeContext.Provider value={fallbackChrome}>
+                <DriveExplorer
+                    key={driveGeneration}
+                    drive={drive}
+                    scope="session"
+                    initialPath={initialPath}
+                    initialPathSeq={initialPathSeq}
+                    folderHint={quickLook?.folder ? initialPath : null}
+                    onSelectionChange={onSelectionChange}
+                    chrome
+                    onClose={closeControl === "none" && !expanded ? undefined : close}
+                    expanded={expanded}
+                    onToggleExpand={onToggleExpand}
+                    expandPlacement="before-options"
+                    closeVariant={closeControl === "panel" ? "panel" : "collapse"}
+                    mirrored
+                    // The rail starts closed: the grid + breadcrumb browse on their own, and the row-1
+                    // toggle (or a search, which needs the rows) brings it in; the choice then sticks.
+                    initialShowTree={false}
+                    treePersistKey="session"
+                    driveIds={driveIds}
+                    stagedFiles={staged}
+                    onStagedChange={setStaged}
+                    readOnly={readOnly}
+                    touch={touch}
+                />
+            </FallbackChromeContext.Provider>
         </div>
     )
 }

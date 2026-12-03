@@ -10,8 +10,11 @@
     },
     "dependencies": {
         "@agenta/chat": "workspace:*",
+        "@agenta/editor": "workspace:*",
         "@agenta/entities": "workspace:*",
         "@agenta/entity-ui": "workspace:*",
+        "@agenta/navigation": "workspace:*",
+        "@agenta/navigation-ui": "workspace:*",
         "@agenta/playground": "workspace:*",
         "@agenta/playground-ui": "workspace:*",
         "@agenta/sessions-ui": "workspace:*",
@@ -21,8 +24,7 @@
         "@agenta/skills-ui": "workspace:*",
         "@agenta/ui": "workspace:*",
         "@phosphor-icons/react": "^2.1.10",
-        "lucide-react": "^0.479.0",
-        "next": "15.5.28"
+        "next": "15.5.29"
     },
     "devDependencies": {
         "@storybook/addon-docs": "9.1.20",
@@ -32,11 +34,12 @@
         "@types/node": "^20.19.20",
         "@types/react": "^19.0.10",
         "@types/react-dom": "^19.0.4",
+        "ai": "6.0.0-beta.150",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
         "jotai": "^2.16.1",
         "jotai-tanstack-query": "^0.11.0",
-        "next": "15.5.28",
+        "next": "15.5.29",
         "postcss": "^8.5.23",
         "react": "^19.0.0",
         "react-dom": "^19.0.0",

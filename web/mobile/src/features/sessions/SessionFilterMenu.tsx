@@ -7,18 +7,20 @@ import {useSessionFilters, type SessionStatusFilter} from "@agenta/sessions/stat
 import {FilterMenu, type FilterMenuItem} from "@agenta/ui/filter-menu"
 import {
     Archive,
-    CalendarBlank,
+    ArrowBendDownRight,
+    Asterisk,
     ChatCircle,
     Clock,
     Lightning,
     Minus,
+    Pulse,
     Robot,
     Rows,
-    SquaresFour,
-    Waveform,
+    Shapes,
 } from "@phosphor-icons/react"
 
 import {
+    DEFAULT_SESSION_LIST_VIEW,
     isDefaultSessionListView,
     type SessionActivityWindow,
     type SessionGrouping,
@@ -31,7 +33,7 @@ const ALL_AGENTS = "all"
 
 /** The status filters get the dot a row paints, so the filter and the row read alike. */
 const StatusDot = ({className}: {className: string}) => (
-    <span aria-hidden className={`size-1.5 rounded-full ${className}`} />
+    <span aria-hidden className={`size-1.5 rounded-round ${className}`} />
 )
 
 /**
@@ -52,6 +54,8 @@ export const SessionFilterMenu = ({
     agents,
     waitingCount,
     onReset,
+    lockedAgent,
+    defaultView = DEFAULT_SESSION_LIST_VIEW,
 }: {
     view: SessionListView
     onChange: (view: SessionListView) => void
@@ -65,20 +69,37 @@ export const SessionFilterMenu = ({
      * showing a term that no longer applies.
      */
     onReset: () => void
+    /**
+     * The page's one agent, on the Sessions page of an agent. The Agent row shows it with a lock
+     * and cannot change, and Group by has no Agent choice.
+     */
+    lockedAgent?: {id: string; name: string}
+    /** What Reset returns to and what counts as untouched. */
+    defaultView?: SessionListView
 }) => {
     const t = useT(sessionsMobileListCatalog)
-    const {agentId, status, mode, archivedOnly, setAgentId, setStatus, setMode, setArchivedOnly} =
-        useSessionFilters()
+    const {
+        agentId,
+        status,
+        mode,
+        archivedOnly,
+        showChildSessions,
+        setAgentId,
+        setStatus,
+        setMode,
+        setArchivedOnly,
+        setShowChildSessions,
+    } = useSessionFilters()
 
     const sections = useMemo<FilterMenuItem[]>(() => {
         return [
             {
                 key: "type",
                 label: t("sessions.mobileList.type"),
-                // A bolt, not the robot: the robot means AGENT throughout this app, and an
-                // automation is a trigger that ran one.
-                icon: <Lightning size={ICON} />,
+                // Shapes, the Type facet icon (ICON-05); the options carry the chat and bolt.
+                icon: <Shapes size={ICON} />,
                 value: mode ? "automation" : "chat",
+                defaultValue: "chat",
                 options: [
                     {
                         value: "chat",
@@ -98,8 +119,9 @@ export const SessionFilterMenu = ({
             {
                 key: "status",
                 label: t("sessions.mobileList.status"),
-                icon: <Waveform size={ICON} />,
+                icon: <Pulse size={ICON} />,
                 value: status,
+                defaultValue: "all",
                 // Ordered by what it costs to miss, and each dot is the one a row of that status
                 // paints. `live` is not offered: "the sandbox is up" is a fact about the
                 // infrastructure, and Running answers the question a reader is actually asking.
@@ -107,66 +129,79 @@ export const SessionFilterMenu = ({
                     {
                         value: "all",
                         label: t("sessions.mobileList.all"),
-                        icon: <SquaresFour size={ICON} />,
+                        icon: <Asterisk size={ICON} />,
                     },
                     {
                         value: "waiting",
                         label: waitingCount
                             ? t("sessions.mobileList.waitingCount", {count: waitingCount})
                             : t("sessions.mobileList.waiting"),
-                        icon: <StatusDot className="bg-[var(--ag-run-status-warning)]" />,
+                        icon: <StatusDot className="bg-warning" />,
                     },
                     {
                         value: "running",
                         label: t("sessions.mobileList.running"),
-                        icon: <StatusDot className="bg-[var(--ag-run-status-success)]" />,
+                        icon: <StatusDot className="bg-success" />,
                     },
                     {
                         value: "idle",
                         label: t("sessions.mobileList.idle"),
-                        icon: <StatusDot className="bg-[var(--ag-run-status-default)]" />,
+                        icon: <StatusDot className="bg-muted-foreground" />,
                     },
                 ],
                 onChange: (value) => setStatus(value as SessionStatusFilter),
             },
-            {
-                key: "agent",
-                label: t("sessions.mobileList.agent"),
-                icon: <Robot size={ICON} />,
-                value: agentId ?? ALL_AGENTS,
-                options: [
-                    {
-                        value: ALL_AGENTS,
-                        label: t("sessions.mobileList.allAgents"),
-                        icon: <Robot size={ICON} />,
-                    },
-                    ...agents.map((agent) => ({
-                        value: agent.id,
-                        label: agent.name,
-                        // The agent's own glyph, as in the table's Agent column.
-                        icon: (
-                            <AgentGlyph
-                                workflowId={agent.id}
-                                size={ICON}
-                                fallback={<Robot size={ICON} aria-hidden />}
-                            />
-                        ),
-                    })),
-                ],
-                emptyText: t("sessions.mobileList.noAgentsYet"),
-                wide: true,
-                onChange: (value) => setAgentId(value === ALL_AGENTS ? null : value),
-            },
+            lockedAgent
+                ? {
+                      key: "agent",
+                      label: t("sessions.mobileList.agent"),
+                      icon: <Robot size={ICON} />,
+                      value: lockedAgent.id,
+                      valueLabel: lockedAgent.name,
+                      options: [{value: lockedAgent.id, label: lockedAgent.name}],
+                      locked: true,
+                      onChange: () => undefined,
+                  }
+                : {
+                      key: "agent",
+                      label: t("sessions.mobileList.agent"),
+                      icon: <Robot size={ICON} />,
+                      value: agentId ?? ALL_AGENTS,
+                      defaultValue: ALL_AGENTS,
+                      options: [
+                          {
+                              value: ALL_AGENTS,
+                              label: t("sessions.mobileList.allAgents"),
+                              icon: <Robot size={ICON} />,
+                          },
+                          ...agents.map((agent) => ({
+                              value: agent.id,
+                              label: agent.name,
+                              // The agent's own glyph, as in the table's Agent column.
+                              icon: (
+                                  <AgentGlyph
+                                      workflowId={agent.id}
+                                      size={ICON}
+                                      fallback={<Robot size={ICON} aria-hidden />}
+                                  />
+                              ),
+                          })),
+                      ],
+                      emptyText: t("sessions.mobileList.noAgentsYet"),
+                      wide: true,
+                      onChange: (value) => setAgentId(value === ALL_AGENTS ? null : value),
+                  },
             {
                 key: "activity",
                 label: t("sessions.mobileList.lastActivity"),
                 icon: <Clock size={ICON} />,
                 value: view.activity,
+                defaultValue: defaultView.activity,
                 options: [
                     {
                         value: "all",
                         label: t("sessions.mobileList.all"),
-                        icon: <SquaresFour size={ICON} />,
+                        icon: <Asterisk size={ICON} />,
                     },
                     {
                         value: "24h",
@@ -194,6 +229,21 @@ export const SessionFilterMenu = ({
                 checked: archivedOnly,
                 onChange: setArchivedOnly,
             },
+            // Sessions that an agent in another session created, on by default: off dots the menu.
+            // The automations list is a different set, so it has no switch.
+            ...(mode
+                ? []
+                : [
+                      {
+                          kind: "toggle" as const,
+                          key: "childSessions",
+                          label: t("sessions.mobileList.showChildSessions"),
+                          icon: <ArrowBendDownRight size={ICON} />,
+                          checked: showChildSessions,
+                          defaultChecked: true,
+                          onChange: setShowChildSessions,
+                      },
+                  ]),
             {
                 key: "group",
                 label: t("sessions.mobileList.groupBy"),
@@ -201,20 +251,25 @@ export const SessionFilterMenu = ({
                 block: "sort",
                 value: view.group,
                 options: [
-                    {
-                        value: "agent",
-                        label: t("sessions.mobileList.agent"),
-                        icon: <Robot size={ICON} />,
-                    },
+                    // One agent has nothing to group by.
+                    ...(lockedAgent
+                        ? []
+                        : [
+                              {
+                                  value: "agent",
+                                  label: t("sessions.mobileList.agent"),
+                                  icon: <Robot size={ICON} />,
+                              },
+                          ]),
                     {
                         value: "date",
                         label: t("sessions.mobileList.date"),
-                        icon: <CalendarBlank size={ICON} />,
+                        icon: <Clock size={ICON} />,
                     },
                     {
                         value: "status",
                         label: t("sessions.mobileList.status"),
-                        icon: <Waveform size={ICON} />,
+                        icon: <Pulse size={ICON} />,
                     },
                     {
                         value: "none",
@@ -228,13 +283,17 @@ export const SessionFilterMenu = ({
     }, [
         agentId,
         agents,
+        defaultView.activity,
         archivedOnly,
+        lockedAgent,
         mode,
         onChange,
         setAgentId,
         setArchivedOnly,
         setMode,
+        setShowChildSessions,
         setStatus,
+        showChildSessions,
         status,
         view,
         waitingCount,
@@ -243,27 +302,25 @@ export const SessionFilterMenu = ({
 
     // Search is its own field in the toolbar, so it does not dot this button — a control that
     // looks touched because someone typed next to it says nothing about what the menu holds.
-    const active =
+    const changed =
         Boolean(agentId) ||
         status !== "all" ||
-        mode ||
+        Boolean(mode) ||
         archivedOnly ||
-        !isDefaultSessionListView(view)
+        // On is the default: hiding them is what narrows the list.
+        (!showChildSessions && !mode) ||
+        !isDefaultSessionListView(view, defaultView)
 
     return (
         <FilterMenu
             sections={sections}
             align="start"
-            // Icon alone: the table beside it is already the subject, and the word "Filter" added
-            // a second label to a toolbar that has one.
-            label={null}
-            triggerAriaLabel={t("sessions.mobileList.filterAndGroup")}
             size="default"
-            // The square icon size is 28; the search field is 32.
-            triggerClassName="size-8"
-            active={active}
+            // A page locked to one agent is narrowed to it, so the dot shows there too (A02).
+            // The locked agent narrows the list with no choice in the menu.
+            active={Boolean(lockedAgent)}
             onReset={onReset}
-            resetDisabled={!active}
+            resetDisabled={!changed}
         />
     )
 }

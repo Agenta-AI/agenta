@@ -3,7 +3,7 @@ import {createElement} from "react"
 import {promptWorkflowsListQueryStateAtom} from "@agenta/entities/workflow"
 import {playgroundSessionPath} from "@agenta/sessions/link"
 import {addPendingSessionOpenAtom} from "@agenta/sessions/state"
-import {ChatsCircleIcon, CircleIcon, CircleNotchIcon, LightningIcon} from "@phosphor-icons/react"
+import {ChatsIcon, CircleIcon, CircleNotchIcon, LightningIcon} from "@phosphor-icons/react"
 import {atom, getDefaultStore} from "jotai"
 
 import {MAIN_SIDEBAR_SCOPE_ID, SESSIONS_SIDEBAR_KEY} from "../constants"
@@ -78,6 +78,8 @@ export const defineSidebarEntity = <TRef extends SidebarEntityRef>(
     groupsAtom: config.groupsAtom,
     toggleGroupAtom: config.toggleGroupAtom,
     groupAddLink: config.groupAdd,
+    groupEnter: config.groupEnter,
+    groupMaxItems: config.groupMaxItems,
 })
 
 // ── Add a new dynamic entity by appending one entry here. Nothing else. ──────
@@ -96,7 +98,7 @@ const ENTITIES: SidebarEntity[] = [
     }),
     defineSidebarEntity<SessionSidebarRef>(MAIN_SIDEBAR_SCOPE_ID, SESSIONS_SIDEBAR_KEY, {
         kind: "app",
-        icon: createElement(ChatsCircleIcon, {size: 14}),
+        icon: createElement(ChatsIcon, {size: 14}),
         listAtom: sidebarSessionsListAtomFamily(MAIN_SIDEBAR_SCOPE_ID),
         getLabel: (session) => session.name || "Untitled session",
         // The session's own deep link, so copy/open-in-new-tab lands here (#5974).
@@ -132,12 +134,12 @@ const ENTITIES: SidebarEntity[] = [
                 return createElement(LightningIcon, {
                     size: 12,
                     // Fill means LIVE on both glyphs; the bolt shape alone says automation.
-                    weight: session.waiting || session.alive ? "fill" : "regular",
+                    weight: session.waiting || session.alive ? "fill" : undefined,
                     className: amber,
                 })
             return createElement(CircleIcon, {
                 size: 10,
-                weight: session.waiting || session.alive ? "fill" : "regular",
+                weight: session.waiting || session.alive ? "fill" : undefined,
                 className: amber,
             })
         },

@@ -12,6 +12,9 @@ The envelope has one JSON shape, used for the token claims and for the stored
       "approved_by":  {"principal": {...}, "user_id": "<uuid>", "external_key": null}
     }
 
+`approved_by` carries `"is_run_credential": true` only when it is true; no stored
+envelope carries it (`approval_from_request`).
+
 `sender` and `approved_by` are absent when `None`. The envelope holds identity only,
 never a secret value.
 """
@@ -22,9 +25,11 @@ from uuid import UUID
 from pydantic import ValidationError
 
 from oss.src.core.access.dtos import (
+    RequestAccess,
     Decision,
     PrincipalKind,
     PrincipalRef,
+    RequestCredentialKind,
     RunApproval,
     RunAuthority,
     RunContext,
@@ -151,6 +156,68 @@ def child_envelope(*, parent: RunEnvelope) -> RunEnvelope:
             origin=RunOrigin.CHILD,
         ),
         sender=parent.sender,
+    )
+
+
+def is_person_principal(principal: Optional[PrincipalRef]) -> bool:
+    """Whether a principal is a person: a human (a browser session, a personal key, or
+    a run a person started). A service account, a legacy key (`api_key`) and an
+    installation are not. The one test of "acts as a person" for the routes that
+    manage identity, organizations and channel setup."""
+
+    return principal is not None and principal.kind == PrincipalKind.HUMAN
+
+
+def is_person_request(access: Optional[RequestAccess]) -> bool:
+    """Whether the request is a person acting as themselves: a browser session of a
+    human, or a personal key (it acts fully as its user; owner decision, 2026-12-02).
+    A service key, a legacy key and every run credential, also one exchanged from a
+    personal key, are not. The one rule of organization actions: organization writes,
+    organization credentials and licenses."""
+
+    return (
+        access is not None
+        and access.credential_kind
+        in (RequestCredentialKind.BEARER_SESSION, RequestCredentialKind.API_KEY)
+        and access.envelope is None
+        and is_person_principal(access.principal)
+        and access.principal.id == access.acting_user_id
+    )
+
+
+# The request credentials whose answer may approve: a browser session and every API key
+# (personal or service). A service key is not a person, hence the name.
+_ANSWERING_CREDENTIAL_KINDS = (
+    RequestCredentialKind.BEARER_SESSION,
+    RequestCredentialKind.API_KEY,
+)
+
+
+def approval_from_request(
+    *,
+    principal: PrincipalRef,
+    credential_kind: Optional[RequestCredentialKind],
+    user_id: Optional[UUID] = None,
+    external_key: Optional[str] = None,
+) -> RunApproval:
+    """The only builder of `RunApproval`: who answered an interaction, and whether the
+    answer came with a run credential.
+
+    `credential_kind` is the credential of the answering request. A channel answer has
+    no request: the channel inbox passes `None` with the installation as `principal`.
+    Every other answer counts as a run credential unless it came with a browser session
+    or an API key, so an answer whose credential is unknown is refused."""
+
+    is_channel_answer = (
+        credential_kind is None and principal.kind == PrincipalKind.INSTALLATION
+    )
+    return RunApproval(
+        principal=principal,
+        user_id=user_id,
+        external_key=external_key,
+        is_run_credential=(
+            not is_channel_answer and credential_kind not in _ANSWERING_CREDENTIAL_KINDS
+        ),
     )
 
 

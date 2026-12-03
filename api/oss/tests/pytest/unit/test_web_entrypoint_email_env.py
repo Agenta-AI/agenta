@@ -26,7 +26,7 @@ def _run_entrypoint(tmp_path, repo_root, env):
         capture_output=True,
         text=True,
     )
-    env_js = tmp_path / "oss" / "public" / "__env.js"
+    env_js = tmp_path / "mobile" / "public" / "__env.js"
     assert env_js.exists(), result.stderr
     return env_js.read_text()
 
@@ -91,3 +91,44 @@ def test_entrypoint_does_not_enable_otp_for_incomplete_smtp(tmp_path):
 
     assert 'NEXT_PUBLIC_AGENTA_AUTHN_EMAIL: "password"' in env_js
     assert 'NEXT_PUBLIC_AGENTA_AUTH_EMAIL_ENABLED: "true"' in env_js
+
+
+def test_entrypoint_reads_agenta_access_email_disabled(tmp_path):
+    env_js = _run_entrypoint(
+        tmp_path,
+        REPO_ROOT,
+        {
+            "AGENTA_ACCESS_EMAIL_DISABLED": "true",
+            "GOOGLE_OAUTH_CLIENT_ID": "google-id",
+            "GOOGLE_OAUTH_CLIENT_SECRET": "google-secret",
+        },
+    )
+
+    assert 'NEXT_PUBLIC_AGENTA_AUTHN_EMAIL: ""' in env_js
+    assert 'NEXT_PUBLIC_AGENTA_AUTH_EMAIL_ENABLED: "false"' in env_js
+
+
+def test_entrypoint_email_disabled_accepts_api_truthy_spellings(tmp_path):
+    for index, value in enumerate(["1", "YES", "On", "enabled"]):
+        run_dir = tmp_path / str(index)
+        run_dir.mkdir()
+        env_js = _run_entrypoint(
+            run_dir,
+            REPO_ROOT,
+            {"SUPERTOKENS_EMAIL_DISABLED": value},
+        )
+
+        assert 'NEXT_PUBLIC_AGENTA_AUTHN_EMAIL: ""' in env_js, value
+
+
+def test_entrypoint_canonical_email_switch_wins_over_legacy(tmp_path):
+    env_js = _run_entrypoint(
+        tmp_path,
+        REPO_ROOT,
+        {
+            "AGENTA_ACCESS_EMAIL_DISABLED": "false",
+            "SUPERTOKENS_EMAIL_DISABLED": "true",
+        },
+    )
+
+    assert 'NEXT_PUBLIC_AGENTA_AUTHN_EMAIL: "password"' in env_js

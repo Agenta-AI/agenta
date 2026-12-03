@@ -16,6 +16,7 @@ import pytest
 
 from oss.src.core.workflows.change_set import (
     AGENT_COMMIT_SCOPE,
+    OTHER_AGENT_COMMIT_SCOPE,
     ChangeSetError,
     PARAMETERS_ONLY,
     Reason,
@@ -585,6 +586,8 @@ class TestEditText:
             )
         )
         assert error.reason == Reason.TARGET_TYPE_MISMATCH
+        # The refusal names the operations that do change an object.
+        assert "'set'" in str(error) and "'merge'" in str(error)
 
     def test_the_reason_carries_the_match_count(self):
         error = failure(
@@ -1585,6 +1588,14 @@ class TestChangeSetResult:
         codes = warning_codes({"set": {"parameters": {"agent": {"skills": []}}}})
         assert WarningCode.WHOLESALE_LIST_REPLACE in codes
 
+    def test_no_wholesale_warning_when_an_entry_has_no_key(self):
+        # Bench S5: the warning advised add/replace/remove for an entry those cannot reach.
+        embed = {"@ag.embed": {"@ag.references": {"workflow": {"slug": "lookup"}}}}
+        codes = warning_codes(
+            ops({"operation": "set", "target": AGENT + ["tools"], "value": [embed]})
+        )
+        assert WarningCode.WHOLESALE_LIST_REPLACE not in codes
+
     def test_an_ordinary_field_set_does_not_warn_about_lists(self):
         codes = warning_codes(
             ops({"operation": "set", "target": AGENT + ["llm", "model"], "value": "z"})
@@ -2286,6 +2297,154 @@ class TestAgentCommitScope:
         )
         assert error.reason == Reason.OUT_OF_SCOPE
         assert error.retryable is False
+
+
+class TestTheSelfCommitScopeRefusesDriveSelectors:
+    """`drives` is keyed, so an entry is reached through a selector. The self-commit scope
+    refuses `drives`, and a selector in its place is the same list."""
+
+    @pytest.mark.parametrize(
+        "operation",
+        [
+            {
+                "operation": "remove_item",
+                "target": AGENT + [{"list": "drives", "key": "playbooks"}],
+            },
+            {
+                "operation": "set",
+                "target": AGENT + [{"list": "drives", "key": "playbooks"}, "access"],
+                "value": "read-write",
+            },
+            {
+                "operation": "add_item",
+                "target": AGENT + ["drives"],
+                "value": {"slug": "other"},
+            },
+        ],
+    )
+    def test_a_drive_selector_is_refused(self, operation):
+        base = {
+            "parameters": {
+                "agent": {
+                    "drives": [
+                        {"slug": "own"},
+                        {"slug": "playbooks", "access": "read"},
+                    ],
+                    "home_drive": "own",
+                }
+            }
+        }
+        error = failure(ops(operation), base, scope_policy=AGENT_COMMIT_SCOPE)
+        assert error.reason == Reason.OUT_OF_SCOPE
+
+
+class TestOtherAgentCommitScope:
+    """The builder's edit of another agent may write `drives`; nothing else widens."""
+
+    def test_the_builder_may_attach_detach_and_change_drives(self):
+        drives = [
+            {"slug": "agent-files", "access": "read-write"},
+            {"slug": "playbooks", "access": "read"},
+        ]
+        result = apply(
+            ops({"operation": "set", "target": AGENT + ["drives"], "value": drives}),
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert result["parameters"]["agent"]["drives"] == drives
+
+        result = apply(
+            ops(
+                {"operation": "set", "target": AGENT + ["drives"], "value": drives[:1]}
+            ),
+            {"parameters": {"agent": {"drives": drives}}},
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert result["parameters"]["agent"]["drives"] == drives[:1]
+
+    def test_drives_are_a_list_keyed_by_slug(self):
+        base = {"parameters": {"agent": {"drives": [{"slug": "agent-files"}]}}}
+        entry = AGENT + [{"list": "drives", "key": "playbooks"}]
+
+        added = apply(
+            ops(
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["drives"],
+                    "value": {"slug": "playbooks", "access": "read"},
+                }
+            ),
+            base,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert added["parameters"]["agent"]["drives"][1] == {
+            "slug": "playbooks",
+            "access": "read",
+        }
+
+        changed = apply(
+            ops(
+                {
+                    "operation": "set",
+                    "target": entry + ["access"],
+                    "value": "read-write",
+                }
+            ),
+            added,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert changed["parameters"]["agent"]["drives"][1]["access"] == "read-write"
+
+        removed = apply(
+            ops({"operation": "remove_item", "target": entry}),
+            changed,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert removed["parameters"]["agent"]["drives"] == [{"slug": "agent-files"}]
+
+        duplicate = failure(
+            ops(
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["drives"],
+                    "value": {"slug": "agent-files"},
+                }
+            ),
+            base,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert duplicate.reason == Reason.ITEM_ALREADY_EXISTS
+
+    @pytest.mark.parametrize(
+        "target",
+        [
+            ["uri"],
+            ["parameters", "agent", "harness", "kind"],
+            ["parameters", "agent", "sandbox", "credentials"],
+            ["parameters", "agent", "home_drive"],
+            ["parameters", "agent", "has_session_drive"],
+        ],
+    )
+    def test_the_other_platform_owned_targets_stay_refused(self, target):
+        error = failure(
+            ops({"operation": "set", "target": target, "value": "x"}),
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert error.reason == Reason.OUT_OF_SCOPE
+
+    def test_a_whole_agent_object_cannot_change_the_home_drive(self):
+        base = {"parameters": {"agent": {"drives": [], "home_drive": "a-files"}}}
+        error = failure(
+            ops(
+                {
+                    "operation": "set",
+                    "target": AGENT,
+                    "value": {"drives": [], "home_drive": "other"},
+                }
+            ),
+            base,
+            scope_policy=OTHER_AGENT_COMMIT_SCOPE,
+        )
+        assert error.reason == Reason.OUT_OF_SCOPE
 
 
 class TestMalformedEntriesAndBounds:
@@ -3605,3 +3764,106 @@ class TestNextStepsNameAnActionTheModelCanTake:
 
         assert "nearest_lines" in guidance
         assert "character for character" not in guidance
+
+
+# --------------------------------------------------------------------------------------
+# The agenta_tools entry is keyed by its type (bench S5)
+# --------------------------------------------------------------------------------------
+
+
+AGENTA_TOOLS_ENTRY = {"list": "tools", "key": "agenta_tools"}
+
+
+def with_agenta_tools():
+    base = base_config()
+    base["parameters"]["agent"]["tools"].append(
+        {"type": "agenta_tools", "tools": {"rename_session": "allow"}}
+    )
+    return base
+
+
+class TestTheAgentaToolsEntryIsAddressable:
+    def test_its_key_is_its_type(self):
+        assert item_key("tools", {"type": "agenta_tools", "tools": {}}) == (
+            "agenta_tools"
+        )
+
+    def test_set_turns_on_one_agenta_tool_and_keeps_the_rest_of_the_list(self):
+        base = with_agenta_tools()
+        result = run(
+            ops(
+                {
+                    "operation": "set",
+                    "target": AGENT + [AGENTA_TOOLS_ENTRY, "tools", "create_schedule"],
+                    "value": "allow",
+                }
+            ),
+            base,
+            scope_policy=AGENT_COMMIT_SCOPE,
+        )
+        tools = result.data["parameters"]["agent"]["tools"]
+        assert tools[:3] == base["parameters"]["agent"]["tools"][:3]
+        assert tools[3]["tools"] == {
+            "rename_session": "allow",
+            "create_schedule": "allow",
+        }
+        assert not result.warnings
+
+    def test_merge_and_replace_item_reach_it_too(self):
+        merged = apply(
+            ops(
+                {
+                    "operation": "merge",
+                    "target": AGENT + [AGENTA_TOOLS_ENTRY, "tools"],
+                    "value": {"list_agents": "ask"},
+                }
+            ),
+            with_agenta_tools(),
+        )
+        assert merged["parameters"]["agent"]["tools"][3]["tools"]["list_agents"] == (
+            "ask"
+        )
+        replaced = apply(
+            ops(
+                {
+                    "operation": "replace_item",
+                    "target": AGENT + [AGENTA_TOOLS_ENTRY],
+                    "value": {"type": "agenta_tools", "tools": {}},
+                }
+            ),
+            with_agenta_tools(),
+        )
+        assert replaced["parameters"]["agent"]["tools"][3]["tools"] == {}
+
+    def test_a_tool_type_that_is_not_text_has_no_key(self):
+        error = failure(
+            ops(
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["tools"],
+                    "value": {"type": []},
+                }
+            ),
+            with_agenta_tools(),
+        )
+        assert error.reason == Reason.ITEM_KEY_UNDEFINED
+
+    def test_a_second_entry_is_a_duplicate_key(self):
+        error = failure(
+            ops(
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["tools"],
+                    "value": {"type": "agenta_tools", "tools": {}},
+                }
+            ),
+            with_agenta_tools(),
+        )
+        assert error.reason == Reason.ITEM_ALREADY_EXISTS
+
+
+class TestSharedNextStepsNameNoTool:
+    def test_no_next_step_sends_the_model_to_read_config(self):
+        # They are shared by `commit_revision`, `edit_agent_config` and `create_agent`, so a
+        # tool name here would send two of them to the wrong agent.
+        assert not [step for step in NEXT_STEPS.values() if "read_config" in step]

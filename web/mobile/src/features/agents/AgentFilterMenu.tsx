@@ -3,16 +3,7 @@ import {useMemo} from "react"
 import {useT} from "@agenta/i18n"
 import agentsList from "@agenta/i18n/catalogs/agents.list"
 import {FilterMenu, type FilterMenuItem} from "@agenta/ui/filter-menu"
-import {
-    Archive,
-    Clock,
-    Minus,
-    Rows,
-    SquaresFour,
-    User,
-    Users,
-    Waveform,
-} from "@phosphor-icons/react"
+import {Archive, Asterisk, Clock, Minus, Pulse, Rows, User} from "@phosphor-icons/react"
 
 import {
     ALL_OWNERS,
@@ -29,7 +20,7 @@ const ICON = 14
 
 /** The Status options get the dot a row paints, so the filter and the badge read alike. */
 const StatusDot = ({className}: {className: string}) => (
-    <span aria-hidden className={`size-1.5 rounded-full ${className}`} />
+    <span aria-hidden className={`size-1.5 rounded-round ${className}`} />
 )
 
 /**
@@ -67,11 +58,12 @@ export const AgentFilterMenu = ({
                 label: t("agents.list.columnOwner"),
                 icon: <User size={ICON} />,
                 value: view.owner,
+                defaultValue: DEFAULT_AGENT_LIST_VIEW.owner,
                 options: [
                     {
                         value: ALL_OWNERS,
                         label: t("agents.list.filterAnyone"),
-                        icon: <Users size={ICON} />,
+                        icon: <Asterisk size={ICON} />,
                     },
                     ...owners.map((owner) => ({
                         value: owner.id,
@@ -85,18 +77,19 @@ export const AgentFilterMenu = ({
             {
                 key: "status",
                 label: t("agents.list.filterStatus"),
-                icon: <Waveform size={ICON} />,
+                icon: <Pulse size={ICON} />,
                 value: view.status,
+                defaultValue: DEFAULT_AGENT_LIST_VIEW.status,
                 options: [
                     {
                         value: "all",
                         label: t("agents.list.filterAll"),
-                        icon: <SquaresFour size={ICON} />,
+                        icon: <Asterisk size={ICON} />,
                     },
                     {
                         value: "waiting",
                         label: t("agents.list.filterWaiting"),
-                        icon: <StatusDot className="bg-colorWarning" />,
+                        icon: <StatusDot className="bg-warning" />,
                     },
                     {
                         value: "idle",
@@ -135,7 +128,7 @@ export const AgentFilterMenu = ({
                     {
                         value: "status",
                         label: t("agents.list.filterStatus"),
-                        icon: <Waveform size={ICON} />,
+                        icon: <Pulse size={ICON} />,
                     },
                     {
                         value: "activity",
@@ -153,14 +146,7 @@ export const AgentFilterMenu = ({
         <FilterMenu
             sections={sections}
             align="start"
-            // Icon alone: the roster beside it is already the subject, and the word "Filter"
-            // added a second label to a toolbar that has one.
-            label={null}
-            triggerAriaLabel={t("agents.list.filterTriggerLabel")}
             size="default"
-            // The view toggle beside it is 32; a 28px funnel between them read as a mistake.
-            triggerClassName="size-8"
-            active={!isDefaultAgentListView(view)}
             // The mode survives a reset: it is how the reader chose to read the list, not what
             // they narrowed it to.
             onReset={() => onChange({...DEFAULT_AGENT_LIST_VIEW, mode: view.mode})}

@@ -4,7 +4,7 @@ import {atom} from "jotai"
 
 /** Set by `useAuthSuccess`, cleared by `PostAuthLoader` once the first screen has its data. */
 /** `pending`: an OIDC code is still being exchanged, so the account kind is not known yet. */
-export type AccountKind = "new" | "returning" | "pending"
+type AccountKind = "new" | "returning" | "pending"
 
 export interface PostAuthBoot {
     account: AccountKind
@@ -18,13 +18,13 @@ export const postAuthBootAtom = atom<PostAuthBoot | null>(null)
 export type ProjectsAnswer = "pending" | "ok" | "empty" | "failed"
 
 /** 0: resolving the workspace, 1: loading the project's agents, 2: everything has answered. */
-export type BootStage = 0 | 1 | 2
+type BootStage = 0 | 1 | 2
 
 /** Only a project with agents to load has a stage 1; any other answer is final. */
 export const bootStage = (projects: ProjectsAnswer, agentsSettled: boolean): BootStage =>
     projects === "pending" ? 0 : projects === "ok" && !agentsSettled ? 1 : 2
 
-export type BootTextKey = CatalogKey<typeof bootLoaderCatalog>
+type BootTextKey = CatalogKey<typeof bootLoaderCatalog>
 
 export const BOOT_STATUSES: Record<AccountKind, readonly [BootTextKey, BootTextKey, BootTextKey]> =
     {

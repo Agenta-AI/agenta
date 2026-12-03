@@ -35,7 +35,6 @@ vi.mock("@/features/context/useProjectPermission", () => ({
 }))
 vi.mock("@/components/PageTitle", () => ({PageTitle: () => null}))
 
-import {DEVELOPER_VIEWS} from "@/features/developer/developerViews"
 import ArchivedTestsetsPage from "@/pages/w/[workspace_id]/p/[project_id]/testsets/archived"
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true
@@ -69,6 +68,8 @@ beforeEach(() => {
     root = createRoot(host)
     store = createStore()
     store.set(activeUserIdAtom, "user-1")
+    // Developer Mode off: it alone would turn every developer view on.
+    store.set(navSimplifiedOverrideAtom, true)
     api.page.mockReset()
     api.canEdit = true
     window.matchMedia = ((query: string) => ({
@@ -88,10 +89,9 @@ afterEach(() => {
 })
 
 describe("archived test sets route", () => {
-    it("Archived testsets route shows not found while the view is hidden", async () => {
-        expect(DEVELOPER_VIEWS.find((view) => view.id === "testsets")?.stage).toBe("hidden")
+    it("Archived testsets route shows the Developer Mode screen while it is off", async () => {
         await mount()
-        expect(document.querySelector('[data-testid="not-found"]')).not.toBeNull()
+        expect(document.querySelector('[data-testid="developer-mode-required"]')).not.toBeNull()
         expect(host.textContent).not.toContain("Archived test sets")
         expect(api.page).not.toHaveBeenCalled()
     })
@@ -104,7 +104,9 @@ describe("archived test sets route", () => {
         expect(host.textContent).toContain(
             "Archived test sets are hidden from your workspace but can be restored at any time.",
         )
-        const back = host.querySelector('a[aria-label="Back to test sets"]')
+        const back = [...host.querySelectorAll<HTMLAnchorElement>("a[aria-label]")].find(
+            (a) => a.getAttribute("aria-label")?.toLowerCase() === "back to test sets",
+        )
         expect(back?.getAttribute("href")).toBe("/w/ws/p/pr/testsets")
         expect(host.textContent).toContain("No archived test sets")
     })
@@ -162,7 +164,7 @@ describe("archived test sets route", () => {
             return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
         }
 
-        // The deployment shows the view, but the reader is not in beta developer mode.
+        // The deployment shows the view, but the reader is not in Developer Mode.
         await mount()
         expect((await menuItems()).map((item) => item.textContent)).toEqual([
             "View details",
@@ -174,9 +176,7 @@ describe("archived test sets route", () => {
         document.body.appendChild(host)
         root = createRoot(host)
 
-        vi.stubGlobal("__env", {NEXT_PUBLIC_AGENTA_BETA_DEVELOPER_MODE: "true"})
-        localStorage.setItem("agenta:settings:user-1:beta-developer-mode", JSON.stringify(true))
-        // A fresh store reads the stored switch, as a page load does.
+        // A fresh store reads the stored Developer Mode, as a page load does.
         store = createStore()
         store.set(activeUserIdAtom, "user-1")
         store.set(navSimplifiedOverrideAtom, false)
