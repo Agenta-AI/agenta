@@ -22,7 +22,7 @@ export const TurnSuggestedReplies = ({
     // The call the person tapped or dismissed: a new call shows its card again.
     const [closedCallId, setClosedCallId] = useState<string | null>(null)
     // Read at tap time: the fading card keeps the props it had when it was closed.
-    const sentCallId = useRef<string | null>(null)
+    const handledCallId = useRef<string | null>(null)
     const offer = useMemo(() => findSuggestedReplies(items), [items])
 
     const open =
@@ -42,13 +42,16 @@ export const TurnSuggestedReplies = ({
                     key={offer.toolCallId}
                     replies={offer.replies}
                     onReply={(reply) => {
-                        // A second tap during the exit fade sends nothing.
-                        if (sentCallId.current === offer.toolCallId) return
-                        sentCallId.current = offer.toolCallId
+                        // A tap on the fading card, after a send or a dismiss, sends nothing.
+                        if (handledCallId.current === offer.toolCallId) return
+                        handledCallId.current = offer.toolCallId
                         setClosedCallId(offer.toolCallId)
                         send(reply)
                     }}
-                    onDismiss={() => setClosedCallId(offer.toolCallId)}
+                    onDismiss={() => {
+                        handledCallId.current = offer.toolCallId
+                        setClosedCallId(offer.toolCallId)
+                    }}
                 />
             ) : null}
         </AnimatePresence>
