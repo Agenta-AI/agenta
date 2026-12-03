@@ -13,5 +13,6 @@
     "emptyBody": "Erstelle ein Laufwerk für Dateien, die mehrere Agenten verwenden.",
     "loadFailed": "Laufwerke konnten nicht geladen werden",
     "sharedDrives": "Geteilte Laufwerke",
-    "agentDrives": "Agenten-Laufwerke"
+    "agentDrives": "Agenten-Laufwerke",
+    "agentFiles": "Agentendateien"
 }

@@ -13,5 +13,6 @@
     "emptyBody": "Crea una unidad para guardar archivos que usan varios agentes.",
     "loadFailed": "No se pudieron cargar las unidades",
     "sharedDrives": "Unidades compartidas",
-    "agentDrives": "Unidades de agentes"
+    "agentDrives": "Unidades de agentes",
+    "agentFiles": "Archivos del agente"
 }

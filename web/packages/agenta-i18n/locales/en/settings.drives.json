@@ -13,5 +13,6 @@
     "emptyBody": "Create a drive to keep files that several agents use.",
     "loadFailed": "Could not load drives",
     "sharedDrives": "Shared drives",
-    "agentDrives": "Agent drives"
+    "agentDrives": "Agent drives",
+    "agentFiles": "Agent files"
 }

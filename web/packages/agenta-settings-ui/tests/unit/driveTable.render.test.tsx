@@ -113,10 +113,14 @@ describe("DriveTable", () => {
     it("shows each drive with its chip, users and creator, and no slug", () => {
         show()
         expect(screen.getByText("Price lists")).toBeTruthy()
-        // Each word shows in the Visibility filter and on the drive's chip.
-        expect(screen.getAllByText("Shared")).toHaveLength(2)
+        // Shared shows only in the Visibility filter; Private also marks the private drive.
+        expect(screen.getAllByText("Shared")).toHaveLength(1)
         expect(screen.getAllByText("Private")).toHaveLength(2)
-        expect(screen.getAllByTestId("agent").map((el) => el.textContent)).toEqual(["a1", "a2"])
+        // The first user by Mark and name, the rest as a count.
+        expect(screen.getAllByTestId("agent").map((el) => el.textContent)).toEqual(["a1"])
+        expect(screen.getByText("+1")).toBeTruthy()
+        // An agent's own drive says so under its name.
+        expect(screen.getByText("Agent files")).toBeTruthy()
         expect(screen.getByText("None")).toBeTruthy()
         expect(screen.getByText("You")).toBeTruthy()
         expect(screen.queryByText("price-lists")).toBeNull()

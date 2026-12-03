@@ -13,5 +13,6 @@
     "emptyBody": "複数のエージェントが使うファイルを保管するには、ドライブを作成します。",
     "loadFailed": "ドライブを読み込めませんでした",
     "sharedDrives": "共有ドライブ",
-    "agentDrives": "エージェントのドライブ"
+    "agentDrives": "エージェントのドライブ",
+    "agentFiles": "エージェントのファイル"
 }
