@@ -5,7 +5,7 @@ import {useT} from "@agenta/i18n"
 import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
 import {SimpleTooltip} from "@agenta/ui/composed"
-import {DotsVerticalIcon} from "@agenta/ui/icons"
+import {DotsIcon} from "@agenta/ui/icons"
 import {Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger} from "@agenta/ui/ui"
 
 export function TriggerActionsMenu({
@@ -38,7 +38,7 @@ export function TriggerActionsMenu({
                         onClick={(e) => e.stopPropagation()}
                         className="text-muted-foreground hover:text-foreground"
                     >
-                        <DotsVerticalIcon aria-hidden />
+                        <DotsIcon aria-hidden />
                     </Button>
                 </DropdownMenuTrigger>
             </SimpleTooltip>

@@ -3,7 +3,7 @@ import {Fragment, useRef, useState, type ReactNode} from "react"
 import {useT} from "@agenta/i18n"
 import settingsSharedCatalog from "@agenta/i18n/catalogs/settings.shared"
 import {SimpleTooltip} from "@agenta/ui/composed"
-import {DotsVerticalIcon} from "@agenta/ui/icons"
+import {DotsIcon} from "@agenta/ui/icons"
 import {BottomSheetMenu, useIsPhone} from "@agenta/ui/phone"
 import {
     Button,
@@ -82,7 +82,7 @@ export const SettingsRowMenu = ({items, label}: {items: SettingsRowMenuItem[]; l
                             aria-label={menuLabel}
                             className="hover:bg-accent"
                         >
-                            <DotsVerticalIcon aria-hidden />
+                            <DotsIcon aria-hidden />
                         </Button>
                     }
                     items={shown.flatMap((item) =>
@@ -133,7 +133,7 @@ export const SettingsRowMenu = ({items, label}: {items: SettingsRowMenuItem[]; l
                             // Accent is translucent, so on the row's accent hover it still shows.
                             className={`hover:bg-accent`}
                         >
-                            <DotsVerticalIcon aria-hidden />
+                            <DotsIcon aria-hidden />
                         </Button>
                     </DropdownMenuTrigger>
                 </SimpleTooltip>

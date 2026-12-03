@@ -14,8 +14,8 @@ import {
 import {
     ArrowSquareOut,
     CaretDown,
+    Broadcast,
     CaretRight,
-    ChatsCircle,
     Check,
     Play,
     Plugs,
@@ -40,7 +40,7 @@ const STEP_TITLES = {
 } as const satisfies Record<NextStepKind, string>
 
 const STEP_ICONS: Record<NextStepKind, ReactNode> = {
-    connect_channel: <ChatsCircle />,
+    connect_channel: <Broadcast />,
     share_access: <UsersThree />,
     connect_app: <Plugs />,
 }

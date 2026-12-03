@@ -1625,9 +1625,9 @@
       "source": "pi_generated",
       "name": "Gemini 4 Argon",
       "pricing": {
-        "input_per_mtok": 2,
-        "output_per_mtok": 10,
-        "cache_read_per_mtok": 0.1,
+        "input_per_mtok": 4,
+        "output_per_mtok": 20,
+        "cache_read_per_mtok": 0.2,
         "cache_write_per_mtok": 0,
         "currency": "USD"
       },
@@ -1647,9 +1647,9 @@
       "source": "pi_generated",
       "name": "Gemini 4 Carbon",
       "pricing": {
-        "input_per_mtok": 2,
-        "output_per_mtok": 10,
-        "cache_read_per_mtok": 0.1,
+        "input_per_mtok": 4,
+        "output_per_mtok": 20,
+        "cache_read_per_mtok": 0.2,
         "cache_write_per_mtok": 0,
         "currency": "USD"
       },

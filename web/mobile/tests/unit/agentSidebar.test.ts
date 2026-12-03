@@ -245,6 +245,8 @@ describe("the agent sidebar's session rows", () => {
             title: "One",
             activityAt: new Date().toISOString(),
             status: "idle" as const,
+            parentId: null,
+            running: false,
         }
         const narrowed = sessionsGroup(
             agentSidebarItems({...base, sessions: [session], total: 30, filtered: true}),
@@ -261,6 +263,8 @@ describe("the agent sidebar's session rows", () => {
             title: "One",
             activityAt: new Date().toISOString(),
             status: "idle" as const,
+            parentId: null,
+            running: false,
         }
         const group = sessionsGroup(agentSidebarItems({...base, sessions: [session], total: 42}))
         expect(group.suffix).toBeUndefined()
@@ -349,6 +353,7 @@ describe("the agent sidebar's filters as server predicates", () => {
         status: "all",
         type: "all",
         activity: "all",
+        childSessions: true,
     }
     afterEach(() => vi.useRealTimers())
 
@@ -375,6 +380,14 @@ describe("the agent sidebar's filters as server predicates", () => {
         expect(agentSessionsNarrowing({...all, type: "chat"}, null)?.excludeOrigins).toEqual([
             "trigger",
         ])
+        // Child sessions stay out unless the filter shows them.
+        expect(
+            agentSessionsNarrowing({...all, childSessions: false}, null)?.excludeOrigins,
+        ).toEqual(["calling_session"])
+        expect(
+            agentSessionsNarrowing({...all, type: "chat", childSessions: false}, null)
+                ?.excludeOrigins,
+        ).toEqual(["trigger", "calling_session"])
         expect(agentSessionsNarrowing({...all, type: "automation"}, null)?.origins).toEqual([
             "trigger",
         ])

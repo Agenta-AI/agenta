@@ -1,7 +1,7 @@
 import {UserAuthorLabel} from "@agenta/entities/shared/user"
 import {workflowAppTypeAtomFamily} from "@agenta/entities/workflow"
 import {WorkflowTypeTag} from "@agenta/entity-ui/workflow"
-import {DotsVerticalIcon} from "@agenta/ui/icons"
+import {DotsIcon} from "@agenta/ui/icons"
 import {formatListDateTime} from "@agenta/ui/list-table"
 import {
     DropdownMenu,
@@ -91,7 +91,7 @@ export const ArchivedAppRowCells = ({
                                 aria-label="App actions"
                                 className="relative flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-muted-foreground after:absolute after:-inset-1.5 after:content-[''] hover:bg-accent hover:text-foreground"
                             >
-                                <DotsVerticalIcon />
+                                <DotsIcon />
                             </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-max min-w-40">

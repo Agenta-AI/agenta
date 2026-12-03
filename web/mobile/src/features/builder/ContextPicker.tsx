@@ -15,7 +15,7 @@ import {
     PopoverContent,
     PopoverTrigger,
 } from "@agenta/ui/ui"
-import {ListBullets} from "@phosphor-icons/react"
+import {Asterisk} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import type {BuilderItemKind, BuilderListKind} from "./pageContext"
@@ -90,7 +90,7 @@ export const ContextPicker = ({
                                 <CommandSeparator />
                                 <CommandGroup>
                                     <CommandItem onSelect={() => choose(null)}>
-                                        <ListBullets aria-hidden />
+                                        <Asterisk aria-hidden />
                                         {t("builder.ask.askAboutAll")}
                                     </CommandItem>
                                 </CommandGroup>

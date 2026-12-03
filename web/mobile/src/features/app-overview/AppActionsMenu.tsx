@@ -2,7 +2,7 @@ import {useState} from "react"
 
 import type {Workflow} from "@agenta/entities/workflow"
 import {message} from "@agenta/ui/app-message"
-import {DotsVerticalIcon} from "@agenta/ui/icons"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -72,7 +72,7 @@ export const AppActionsMenu = ({
                         variant="ghost"
                         aria-label={evaluator ? "Evaluator actions" : "Prompt actions"}
                     >
-                        <DotsVerticalIcon aria-hidden />
+                        <DotsIcon aria-hidden />
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-60">

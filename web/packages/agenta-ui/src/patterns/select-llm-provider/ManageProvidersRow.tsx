@@ -1,7 +1,7 @@
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import uiLlmProviderCatalog from "@agenta/i18n/catalogs/ui.llmProvider"
-import {FadersHorizontal} from "@phosphor-icons/react"
+import {Cpu} from "@phosphor-icons/react"
 import clsx from "clsx"
 
 import {MENU_ITEM} from "../../primitives/menu-item"
@@ -31,7 +31,7 @@ const ManageProvidersRow = ({onClick, disabled}: ManageProvidersRowProps) => {
                     "border-0 bg-transparent text-left font-[inherit] text-foreground hover:bg-accent focus-visible:bg-accent disabled:cursor-not-allowed disabled:opacity-60",
                 )}
             >
-                <FadersHorizontal aria-hidden className="text-muted-foreground" />
+                <Cpu aria-hidden className="text-muted-foreground" />
                 {t("ui.llmProvider.manageProviders")}
             </button>
         </div>

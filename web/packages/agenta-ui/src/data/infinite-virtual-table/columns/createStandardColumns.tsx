@@ -8,7 +8,7 @@ import {Copy, DownloadSimple} from "@phosphor-icons/react"
 import {CopyTooltip} from "../../../composed/feedback/copy-tooltip"
 import {SimpleTooltip} from "../../../composed/feedback/simple-tooltip"
 import {copyToClipboard} from "../../../foundation/utils/copyToClipboard"
-import {DotsVerticalIcon} from "../../../icons/dots-icons"
+import {DotsIcon} from "../../../icons/dots-icons"
 import {getAvatarColorStyle, getInitials} from "../../../patterns/presentational/avatar"
 import {StatusIndicator, type StatusTone} from "../../../patterns/presentational/status"
 import {Tag, type TagProps} from "../../../patterns/presentational/tag"
@@ -610,7 +610,7 @@ function createActionsColumn<T extends InfiniteTableRowBase>(
                                         size="sm"
                                         aria-label={tNow("common.actions")}
                                     >
-                                        <DotsVerticalIcon />
+                                        <DotsIcon />
                                     </Button>
                                 </DropdownMenuTrigger>
                             </span>

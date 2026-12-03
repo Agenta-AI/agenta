@@ -14,7 +14,7 @@ import {skillsResolveDataAtom, skillsResolveQueryAtom} from "@agenta/skills/stat
 import {SkillMark} from "@agenta/ui/agent-icon"
 import {SearchInput, SimpleTooltip} from "@agenta/ui/composed"
 import {useScrollFadeEdges} from "@agenta/ui/hooks"
-import {DotsVerticalIcon} from "@agenta/ui/icons"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Alert,
     Button,
@@ -74,7 +74,7 @@ function AddedRow({option, onRemove}: {option: SkillListItem; onRemove: () => vo
                                     aria-label={t("ui.controls.moreActions")}
                                     className={`${ROW_ACTION} aria-expanded:bg-secondary`}
                                 >
-                                    <DotsVerticalIcon aria-hidden />
+                                    <DotsIcon aria-hidden />
                                 </Button>
                             </DropdownMenuTrigger>
                         </SimpleTooltip>

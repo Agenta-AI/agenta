@@ -20,6 +20,8 @@ export interface SidebarEntityRef {
     id: string
     name?: string | null
     slug?: string | null
+    /** Drawn under another row of its heading: it never drags, and the heading's cap skips it. */
+    nested?: boolean
 }
 
 /**

@@ -18,7 +18,7 @@ import {
     RedditLogo,
     RocketLaunch,
     Student,
-    Users,
+    UsersThree,
     XLogo,
     YoutubeLogo,
 } from "@phosphor-icons/react"
@@ -111,7 +111,7 @@ export const ONBOARDING_QUESTIONS = [
             {label: "YouTube", icon: YoutubeLogo},
             {label: "Newsletter or blog", icon: Newspaper},
             {label: "Conference or event", icon: Microphone},
-            {label: "Friend or colleague", icon: Users},
+            {label: "Friend or colleague", icon: UsersThree},
             {label: "Other", icon: DotsIcon, text: true},
         ],
     },

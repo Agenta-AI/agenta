@@ -21,7 +21,7 @@ import {
     PopoverTrigger,
     cn,
 } from "@agenta/ui/ui"
-import {ArrowCounterClockwise, PushPin} from "@phosphor-icons/react"
+import {ArrowCounterClockwise, PushPin, SlidersHorizontal} from "@phosphor-icons/react"
 import {
     AnimatePresence,
     Reorder,
@@ -180,12 +180,14 @@ const MoreMenu = ({
     onPick,
     onPin,
     onReset,
+    onEdit,
 }: {
     hidden: SidebarConfig[]
     onPull?: (item: SidebarConfig, event: PointerEvent) => void
     onPick: () => void
     onPin: (key: string) => void
     onReset: () => void
+    onEdit?: () => void
 }) => {
     const t = useT(navigationCatalog)
     const go = (item: SidebarConfig) => (event: ReactMouseEvent) => {
@@ -269,6 +271,12 @@ const MoreMenu = ({
                 </p>
             )}
             <div className="my-1 h-px bg-border-muted" />
+            {onEdit ? (
+                <button type="button" className={MENU_ROW} onClick={onEdit}>
+                    <SlidersHorizontal className="shrink-0" />
+                    <span>{t("navigation.arrange.editSidebar")}</span>
+                </button>
+            ) : null}
             <button type="button" className={MENU_ROW} onClick={onReset}>
                 <ArrowCounterClockwise className="shrink-0" />
                 <span>{t("navigation.arrange.reset")}</span>
@@ -425,6 +433,13 @@ export const ArrangeablePages = ({
         arrange.onReset()
     }
 
+    const edit = arrange.onEdit
+        ? () => {
+              setMoreOpen(false)
+              arrange.onEdit?.()
+          }
+        : undefined
+
     if (collapsed) {
         return (
             <>
@@ -443,7 +458,7 @@ export const ArrangeablePages = ({
                                         moreOpen && ROW_SELECTED,
                                     )}
                                 >
-                                    <span data-row-icon className="flex">
+                                    <span data-row-icon className="flex text-muted-foreground">
                                         <DotsIcon />
                                     </span>
                                 </button>
@@ -462,6 +477,7 @@ export const ArrangeablePages = ({
                             onPick={() => setMoreOpen(false)}
                             onPin={pin}
                             onReset={reset}
+                            onEdit={edit}
                         />
                     </PopoverContent>
                 </Popover>
@@ -552,6 +568,7 @@ export const ArrangeablePages = ({
                         onPick={() => setMoreOpen(false)}
                         onPin={pin}
                         onReset={reset}
+                        onEdit={edit}
                     />
                 </PopoverContent>
             </Popover>

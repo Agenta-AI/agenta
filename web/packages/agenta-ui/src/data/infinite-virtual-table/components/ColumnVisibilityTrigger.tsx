@@ -4,7 +4,7 @@ import {useMemo, useState} from "react"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import uiTableCatalog from "@agenta/i18n/catalogs/ui.table"
-import {GearSix} from "@phosphor-icons/react"
+import {Gear} from "@phosphor-icons/react"
 
 import {SimpleTooltip} from "../../../composed/feedback/simple-tooltip"
 import {Button} from "../../../primitives/button"
@@ -106,11 +106,11 @@ const ColumnVisibilityTrigger = <Row extends object>({
                 aria-label={label}
                 onClick={stopPropagation}
             >
-                <GearSix size={16} />
+                <Gear size={16} />
             </Button>
         ) : (
             <Button variant="outline" onClick={stopPropagation}>
-                <GearSix size={14} />
+                <Gear size={14} />
                 {label} ({visibleLeafCount})
             </Button>
         )

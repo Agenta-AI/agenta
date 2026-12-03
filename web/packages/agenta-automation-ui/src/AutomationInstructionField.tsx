@@ -28,7 +28,7 @@ import automationsEditorCatalog from "@agenta/i18n/catalogs/automations.editor"
 import triggerScheduleCatalog from "@agenta/i18n/catalogs/entityUi.triggerSchedule"
 import triggerSharedCatalog from "@agenta/i18n/catalogs/entityUi.triggerShared"
 import {Checkbox} from "@agenta/ui/ui"
-import {CaretRight, ChatCircle} from "@phosphor-icons/react"
+import {CaretRight, FileText} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {AutomationField} from "./AutomationField"
@@ -274,7 +274,7 @@ function EventInstruction({
                             onClick={() => setShowPreview((open) => !open)}
                             className="flex h-10 w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-1 text-left"
                         >
-                            <ChatCircle
+                            <FileText
                                 aria-hidden
                                 size={14}
                                 className="shrink-0 text-muted-foreground"

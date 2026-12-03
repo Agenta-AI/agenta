@@ -878,7 +878,7 @@
             "term": "Automation",
             "icon": "lightning",
             "component": "LightningIcon",
-            "note": "Not for runs"
+            "note": "Also an event trigger. Not for runs, a type facet or a custom field"
         },
         {
             "term": "Schedule trigger",
@@ -890,19 +890,19 @@
             "term": "Session",
             "icon": "chats",
             "component": "ChatsIcon",
-            "note": ""
+            "note": "A list of sessions, the Sessions nav item"
         },
         {
             "term": "Connection (app integration)",
             "icon": "plugs",
             "component": "PlugsIcon",
-            "note": ""
+            "note": "Also integrations and the tool gateway. Not plug or plugs-connected"
         },
         {
             "term": "Channel",
             "icon": "broadcast",
             "component": "BroadcastIcon",
-            "note": "Not for MCP"
+            "note": "Also Publish, which opens the channels. Not for MCP or a status"
         },
         {
             "term": "Webhook",
@@ -932,7 +932,7 @@
             "term": "Project",
             "icon": "folder-simple",
             "component": "FolderSimpleIcon",
-            "note": "Only projects"
+            "note": "Only projects. A folder of files is folder"
         },
         {
             "term": "File",
@@ -941,16 +941,28 @@
             "note": "A single file"
         },
         {
+            "term": "Folder, the files of a chat or agent",
+            "icon": "folder",
+            "component": "FolderIcon",
+            "note": "Not folder-simple, which means Project"
+        },
+        {
+            "term": "Drive",
+            "icon": "hard-drive",
+            "component": "HardDriveIcon",
+            "note": "One drive. hard-drives means MCP server"
+        },
+        {
             "term": "Model",
             "icon": "cpu",
             "component": "CpuIcon",
-            "note": ""
+            "note": "Also model providers, model spans and the model facet. Not sparkle or sliders-horizontal"
         },
         {
             "term": "Run (action and item)",
             "icon": "play",
             "component": "PlayIcon",
-            "note": ""
+            "note": "Also a test run. Not flask, play-circle or chart-line"
         },
         {
             "term": "Send",
@@ -962,13 +974,13 @@
             "term": "Retry",
             "icon": "arrow-clockwise",
             "component": "ArrowClockwiseIcon",
-            "note": ""
+            "note": "Also refresh and sync. Not arrows-clockwise"
         },
         {
             "term": "Loading",
             "icon": "circle-notch",
             "component": "CircleNotchIcon",
-            "note": "Spinning"
+            "note": "Spinning. Not spinner"
         },
         {
             "term": "History",
@@ -998,7 +1010,7 @@
             "term": "Secret",
             "icon": "vault",
             "component": "VaultIcon",
-            "note": ""
+            "note": "Not key, which means API key"
         },
         {
             "term": "Organization",
@@ -1016,7 +1028,7 @@
             "term": "Members",
             "icon": "users-three",
             "component": "UsersThreeIcon",
-            "note": ""
+            "note": "Also sharing with people. Not users"
         },
         {
             "term": "Invite",
@@ -1028,7 +1040,7 @@
             "term": "Settings",
             "icon": "gear",
             "component": "GearIcon",
-            "note": ""
+            "note": "Also table settings. Not gear-six or gear-fine"
         },
         {
             "term": "Home",
@@ -1047,6 +1059,330 @@
             "icon": "globe",
             "component": "GlobeIcon",
             "note": ""
+        },
+        {
+            "term": "New session, new chat",
+            "icon": "plus",
+            "component": "PlusIcon",
+            "note": "The add action. Not note-pencil"
+        },
+        {
+            "term": "Chat (a session a person started)",
+            "icon": "chat-circle",
+            "component": "ChatCircleIcon",
+            "note": "Next to an automation session, which is lightning"
+        },
+        {
+            "term": "Filter",
+            "icon": "funnel",
+            "component": "FunnelIcon",
+            "note": "The filter button. Not funnel-simple or sliders-horizontal"
+        },
+        {
+            "term": "Group by",
+            "icon": "rows",
+            "component": "RowsIcon",
+            "note": "Not list-bullets"
+        },
+        {
+            "term": "Sort",
+            "icon": "arrows-down-up",
+            "component": "ArrowsDownUpIcon",
+            "note": ""
+        },
+        {
+            "term": "Type (a filter facet)",
+            "icon": "shapes",
+            "component": "ShapesIcon",
+            "note": "Not the icon of one of the types"
+        },
+        {
+            "term": "Status (a filter facet)",
+            "icon": "pulse",
+            "component": "PulseIcon",
+            "note": "Waveform means voice; broadcast means Channel"
+        },
+        {
+            "term": "Last activity, a date range",
+            "icon": "clock",
+            "component": "ClockIcon",
+            "note": "Not hourglass. clock-counter-clockwise means History"
+        },
+        {
+            "term": "All (a filter option)",
+            "icon": "asterisk",
+            "component": "AsteriskIcon",
+            "note": "squares-four means Template"
+        },
+        {
+            "term": "Owner, one person",
+            "icon": "user",
+            "component": "UserIcon",
+            "note": ""
+        },
+        {
+            "term": "Archived, Archive",
+            "icon": "archive",
+            "component": "ArchiveIcon",
+            "note": "Not folder"
+        },
+        {
+            "term": "Restore, Undo",
+            "icon": "arrow-counter-clockwise",
+            "component": "ArrowCounterClockwiseIcon",
+            "note": "Not arrow-u-up-left"
+        },
+        {
+            "term": "Edit, Rename",
+            "icon": "pencil-simple",
+            "component": "PencilSimpleIcon",
+            "note": "Not pencil-simple-line, pencil or note-pencil"
+        },
+        {
+            "term": "Copy, Duplicate",
+            "icon": "copy",
+            "component": "CopyIcon",
+            "note": "Not copy-simple"
+        },
+        {
+            "term": "Delete",
+            "icon": "trash",
+            "component": "TrashIcon",
+            "note": ""
+        },
+        {
+            "term": "Download, Export data",
+            "icon": "download-simple",
+            "component": "DownloadSimpleIcon",
+            "note": "Not download"
+        },
+        {
+            "term": "Upload, Import",
+            "icon": "upload-simple",
+            "component": "UploadSimpleIcon",
+            "note": ""
+        },
+        {
+            "term": "Share",
+            "icon": "export",
+            "component": "ExportIcon",
+            "note": "Only sharing"
+        },
+        {
+            "term": "Open in a new tab",
+            "icon": "arrow-square-out",
+            "component": "ArrowSquareOutIcon",
+            "note": "Not arrow-up-right"
+        },
+        {
+            "term": "Expand, Minimize",
+            "icon": "arrows-out-simple",
+            "component": "ArrowsOutSimpleIcon",
+            "note": "arrows-in-simple to minimize. Not arrows-out or corners-out"
+        },
+        {
+            "term": "More actions",
+            "icon": "dots-three",
+            "component": "DotsThreeIcon",
+            "note": "Not dots-three-vertical"
+        },
+        {
+            "term": "Close",
+            "icon": "x",
+            "component": "XIcon",
+            "note": ""
+        },
+        {
+            "term": "Search",
+            "icon": "magnifying-glass",
+            "component": "MagnifyingGlassIcon",
+            "note": ""
+        },
+        {
+            "term": "Private, Locked",
+            "icon": "lock-simple",
+            "component": "LockSimpleIcon",
+            "note": "Not lock"
+        },
+        {
+            "term": "Link",
+            "icon": "link-simple",
+            "component": "LinkSimpleIcon",
+            "note": "Not link"
+        },
+        {
+            "term": "Show or hide the sidebar",
+            "icon": "sidebar-simple",
+            "component": "SidebarSimpleIcon",
+            "note": "Not sidebar"
+        },
+        {
+            "term": "Grid view",
+            "icon": "grid-four",
+            "component": "GridFourIcon",
+            "note": "squares-four means Template"
+        },
+        {
+            "term": "List view",
+            "icon": "list-bullets",
+            "component": "ListBulletsIcon",
+            "note": ""
+        },
+        {
+            "term": "Parameters, Config",
+            "icon": "sliders-horizontal",
+            "component": "SlidersHorizontalIcon",
+            "note": "Also open configuration and Advanced sections. Not faders-horizontal, note or gear"
+        },
+        {
+            "term": "Error, Failed",
+            "icon": "warning-circle",
+            "component": "WarningCircleIcon",
+            "note": "Not warning-octagon"
+        },
+        {
+            "term": "Warning",
+            "icon": "warning",
+            "component": "WarningIcon",
+            "note": ""
+        },
+        {
+            "term": "Success, Done",
+            "icon": "check-circle",
+            "component": "CheckCircleIcon",
+            "note": ""
+        },
+        {
+            "term": "Info",
+            "icon": "info",
+            "component": "InfoIcon",
+            "note": ""
+        },
+        {
+            "term": "Trace",
+            "icon": "tree-structure",
+            "component": "TreeStructureIcon",
+            "note": ""
+        },
+        {
+            "term": "Span",
+            "icon": "tree-view",
+            "component": "TreeViewIcon",
+            "note": ""
+        },
+        {
+            "term": "Annotation",
+            "icon": "note",
+            "component": "NoteIcon",
+            "note": "Not pencil"
+        },
+        {
+            "term": "Duration",
+            "icon": "timer",
+            "component": "TimerIcon",
+            "note": ""
+        },
+        {
+            "term": "Instructions",
+            "icon": "file-text",
+            "component": "FileTextIcon",
+            "note": "Same icon as File"
+        },
+        {
+            "term": "Voice input",
+            "icon": "waveform",
+            "component": "WaveformIcon",
+            "note": "Only voice"
+        },
+        {
+            "term": "Prompt",
+            "icon": "textbox",
+            "component": "TextboxIcon",
+            "note": "Not note, folder-simple or chat-circle-text"
+        },
+        {
+            "term": "API endpoint",
+            "icon": "code",
+            "component": "CodeIcon",
+            "note": "Not plugs, which means Connection"
+        },
+        {
+            "term": "Category (a filter facet)",
+            "icon": "tag",
+            "component": "TagIcon",
+            "note": "squares-four means Template"
+        },
+        {
+            "term": "Revoke, Disconnect",
+            "icon": "link-break",
+            "component": "LinkBreakIcon",
+            "note": "Not x-circle"
+        },
+        {
+            "term": "Waiting, Queued",
+            "icon": "hourglass",
+            "component": "HourglassIcon",
+            "note": "Not clock-countdown, dots-three or stack"
+        },
+        {
+            "term": "Permissions",
+            "icon": "shield-check",
+            "component": "ShieldCheckIcon",
+            "note": "Not shield"
+        },
+        {
+            "term": "Subagent",
+            "icon": "robot",
+            "component": "RobotIcon",
+            "note": "The Agent icon. Not tree-structure, which means Trace"
+        },
+        {
+            "term": "Your own app (a channel or account)",
+            "icon": "app-window",
+            "component": "AppWindowIcon",
+            "note": "Not wrench, which means Tool"
+        },
+        {
+            "term": "Playground",
+            "icon": "rocket",
+            "component": "RocketIcon",
+            "note": "Not for Deploy"
+        },
+        {
+            "term": "Deploy",
+            "icon": "cloud-arrow-up",
+            "component": "CloudArrowUpIcon",
+            "note": "Not rocket"
+        },
+        {
+            "term": "Evaluation",
+            "icon": "flask",
+            "component": "FlaskIcon",
+            "note": "Not chart-bar"
+        },
+        {
+            "term": "Evaluator",
+            "icon": "gavel",
+            "component": "GavelIcon",
+            "note": "Not chart-donut"
+        },
+        {
+            "term": "Test set",
+            "icon": "database",
+            "component": "DatabaseIcon",
+            "note": "Not table"
+        },
+        {
+            "term": "Annotation queue",
+            "icon": "list-checks",
+            "component": "ListChecksIcon",
+            "note": "Not tray"
+        },
+        {
+            "term": "Registry, Variants",
+            "icon": "git-branch",
+            "component": "GitBranchIcon",
+            "note": "Not stack"
         }
     ]
 }

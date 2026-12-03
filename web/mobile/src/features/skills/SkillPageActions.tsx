@@ -18,10 +18,9 @@ import {
 } from "@agenta/ui/ui"
 import {
     Archive,
+    ArrowClockwise,
     ArrowCounterClockwise,
-    ArrowsClockwise,
     ArrowSquareOut,
-    ArrowUUpLeft,
     DownloadSimple,
 } from "@phosphor-icons/react"
 
@@ -115,7 +114,7 @@ export const SkillPageActions = ({
                     ) : null}
                     {origin?.repository ? (
                         <DropdownMenuItem onSelect={onCheck}>
-                            <ArrowsClockwise />
+                            <ArrowClockwise />
                             {t("skills.page.checkForUpdates")}
                         </DropdownMenuItem>
                     ) : null}
@@ -138,7 +137,7 @@ export const SkillPageActions = ({
                             <DropdownMenuSeparator />
                             {archived ? (
                                 <DropdownMenuItem onSelect={onRestore}>
-                                    <ArrowUUpLeft />
+                                    <ArrowCounterClockwise />
                                     {t("skills.page.restore")}
                                 </DropdownMenuItem>
                             ) : (

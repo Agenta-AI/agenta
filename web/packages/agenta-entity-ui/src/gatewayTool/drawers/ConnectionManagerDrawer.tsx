@@ -15,7 +15,7 @@ import {dayjs} from "@agenta/shared/utils"
 import {modal} from "@agenta/ui/app-message"
 import {Divider, LoadingButton} from "@agenta/ui/composed"
 import {Sheet, SheetContent, SheetHeader, SheetTitle, Spinner} from "@agenta/ui/ui"
-import {ArrowClockwise, Trash, XCircle} from "@phosphor-icons/react"
+import {ArrowClockwise, LinkBreak, Trash} from "@phosphor-icons/react"
 import {useAtom} from "jotai"
 
 import {consentPopupFeatures} from "../../shared/consentPopupFeatures"
@@ -281,7 +281,7 @@ export default function ConnectionManagerDrawer() {
                                         onClick={onRevoke}
                                         disabled={!isValid}
                                     >
-                                        <XCircle size={14} />
+                                        <LinkBreak size={14} />
                                         {t("entityUi.toolConnections.revokeConnection")}
                                     </LoadingButton>
                                     <LoadingButton

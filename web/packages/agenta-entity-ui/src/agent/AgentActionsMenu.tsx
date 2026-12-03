@@ -14,9 +14,9 @@ import {
     Broadcast,
     Copy,
     ArrowCounterClockwise,
-    Note,
     PencilSimple,
     Rocket,
+    SlidersHorizontal,
     TextAlignLeft,
 } from "@phosphor-icons/react"
 
@@ -107,7 +107,7 @@ export const AgentActionsMenu = ({
             >
                 {onOpen ? (
                     <DropdownMenuItem onSelect={onOpen}>
-                        <Note size={16} />
+                        <SlidersHorizontal size={16} />
                         {t("entityUi.agentActions.openConfiguration")}
                     </DropdownMenuItem>
                 ) : null}

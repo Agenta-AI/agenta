@@ -8,14 +8,16 @@ import type {
     SidebarSlotContext,
 } from "@agenta/navigation"
 import {SidebarToggleButton} from "@agenta/navigation-ui"
+import {useAtomValue} from "jotai"
 import {useRouter} from "next/router"
 
 import {useDeveloperViewEnabled} from "../developer/developerViewAccess"
 import {CreditsRemainingWidget} from "../wallet/CreditsRemainingWidget"
 
 import {DrawerProjectSwitcher} from "./DrawerProjectSwitcher"
+import {hiddenSidebarSectionsAtom} from "./sidebarSections"
 import {MOBILE_NAV_SCOPE_ID, useMobileBottomNavItems, useMobileNavItems} from "./useMobileNavItems"
-import {usePageArrangement} from "./usePageArrangement"
+import {usePageArrangement, type SectionPage} from "./usePageArrangement"
 
 /**
  * Mobile's scope for the SHARED `SidebarShell` — the same header/sections/footer contract the
@@ -28,6 +30,9 @@ import {usePageArrangement} from "./usePageArrangement"
  */
 /** The Prompts developer row's key, as `developerNavItems` builds it (`developer-view-<id>`). */
 const PROMPTS_ROW_KEY = "developer-view-prompts"
+
+/** The Sessions page's link in "More", shown while the Sessions list is hidden. */
+const SESSIONS_PAGE_KEY = "mobile-sessions-page"
 
 /**
  * The row an app page belongs to. An app's overview and playground sit under `/apps/<id>`, which
@@ -73,13 +78,34 @@ const createMobileNavScope = (workspaceId: string, projectId: string): SidebarSc
 
     const useSections = (): SidebarSection[] => {
         const {pages, sessions, defaultHidden} = useMobileNavItems(projectURL)
-        const {visible, arrange} = usePageArrangement(pages, defaultHidden)
+        // The Sessions page stays reachable from "More" while its list is hidden.
+        const sessionsLink = sessions.link
+        const sessionsTitle = sessions.title
+        const sessionsIcon = sessions.icon
+        const sectionPages = useMemo<SectionPage[]>(
+            () => [
+                {
+                    section: "sessions",
+                    page: {
+                        key: SESSIONS_PAGE_KEY,
+                        title: sessionsTitle,
+                        icon: sessionsIcon,
+                        link: sessionsLink,
+                    },
+                },
+            ],
+            [sessionsIcon, sessionsLink, sessionsTitle],
+        )
+        const {visible, arrange} = usePageArrangement(pages, defaultHidden, sectionPages)
         const bottomItems = useMobileBottomNavItems(projectURL)
+        const sessionsShown = !useAtomValue(hiddenSidebarSectionsAtom).includes("sessions")
 
         return useMemo(
             () => [
                 {key: "pages", items: visible, arrange},
-                {key: "sessions", items: [sessions], dividerBefore: true},
+                ...(sessionsShown
+                    ? [{key: "sessions", items: [sessions], dividerBefore: true}]
+                    : []),
                 // `vertical`: Help & Docs opens as a flyout, not inline.
                 {
                     key: "bottom",
@@ -88,7 +114,7 @@ const createMobileNavScope = (workspaceId: string, projectId: string): SidebarSc
                     mode: "vertical",
                 },
             ],
-            [visible, arrange, sessions, bottomItems],
+            [visible, arrange, sessions, sessionsShown, bottomItems],
         )
     }
 

@@ -10,7 +10,7 @@ import subagentViewsCatalog from "@agenta/i18n/catalogs/entityUi.subagentViews"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
 import {agentIconChrome, type AgentIconSelection} from "@agenta/ui/agent-icon"
 import {EmptyState, SearchInput, SimpleTooltip} from "@agenta/ui/composed"
-import {DotsVerticalIcon} from "@agenta/ui/icons"
+import {DotsIcon} from "@agenta/ui/icons"
 import {cn} from "@agenta/ui/styles"
 import {
     Button,
@@ -125,7 +125,7 @@ function AddedRow({
                                     aria-label={t("ui.controls.moreActions")}
                                     className={`${ROW_ACTION} aria-expanded:bg-secondary`}
                                 >
-                                    <DotsVerticalIcon aria-hidden />
+                                    <DotsIcon aria-hidden />
                                 </Button>
                             </DropdownMenuTrigger>
                         </SimpleTooltip>

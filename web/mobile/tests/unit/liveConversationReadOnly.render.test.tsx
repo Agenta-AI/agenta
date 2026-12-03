@@ -160,9 +160,11 @@ vi.mock("@agenta/entities/session", async () => {
 vi.mock("@agenta/entities/workflow", async () => {
     const {atom} = await import("jotai")
     const ready = atom(true)
+    const notPending = atom(false)
     const name = atom("Support triage")
     return {
         invalidateAgentCommittedRevisionCache: vi.fn(),
+        builderAgentModelPendingAtomFamily: () => notPending,
         workflowBuildKitOverlayReadyAtomFamily: () => ready,
         workflowMolecule: {selectors: {artifactName: () => name}},
     }

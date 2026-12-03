@@ -4,7 +4,7 @@ import {useCallback, useEffect, useMemo, useState} from "react"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import uiTableCatalog from "@agenta/i18n/catalogs/ui.table"
-import {Export, Trash} from "@phosphor-icons/react"
+import {DownloadSimple, Trash} from "@phosphor-icons/react"
 
 import {LoadingButton} from "../../../composed/controls/loading-button"
 import {Pagination} from "../../../composed/controls/pagination"
@@ -567,7 +567,7 @@ function InfiniteVirtualTableFeatureShellBase<Row extends InfiniteTableRowBase>(
                 loading={isExporting}
                 variant="ghost"
             >
-                <Export size={14} />
+                <DownloadSimple size={14} />
                 {label}
             </LoadingButton>
         )

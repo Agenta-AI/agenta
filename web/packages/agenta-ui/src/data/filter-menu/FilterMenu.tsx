@@ -2,7 +2,7 @@ import {useState} from "react"
 
 import {useT} from "@agenta/i18n"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
-import {SlidersHorizontalIcon} from "@phosphor-icons/react"
+import {FunnelIcon} from "@phosphor-icons/react"
 
 import {useMediaQuery} from "../../foundation/hooks/useMediaQuery"
 import {Popover, PopoverContent} from "../../primitives/popover"
@@ -89,7 +89,7 @@ export const FilterMenu = ({
     const trigger = (
         <FilterMenuTrigger
             label={label}
-            icon={icon ?? <SlidersHorizontalIcon size={14} aria-hidden />}
+            icon={icon ?? <FunnelIcon size={14} aria-hidden />}
             size={size}
             variant={variant}
             triggerClassName={triggerClassName}
