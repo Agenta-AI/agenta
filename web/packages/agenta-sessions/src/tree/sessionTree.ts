@@ -186,8 +186,11 @@ export const arrangeSessionTree = <T>(
         focusPath.add(node.id)
         node = node.parentId ? byId.get(node.parentId) : undefined
     }
-    const shownKids = (node: Node<T>) =>
-        collapsed?.has(node.id) ? node.kids.filter((kid) => focusPath.has(kid.id)) : node.kids
+    // `pathOnly`: below a collapsed row, so only the branch down to the open session shows.
+    const shownKids = (node: Node<T>, pathOnly: boolean) =>
+        pathOnly || collapsed?.has(node.id)
+            ? node.kids.filter((kid) => focusPath.has(kid.id))
+            : node.kids
 
     // `apart`: deeper than `maxDepth`, so drawn at that depth with no bend, its parent named.
     interface Flat {
@@ -196,6 +199,7 @@ export const arrangeSessionTree = <T>(
         lasts: boolean[]
         detached: boolean
         apart: boolean
+        kids: Node<T>[]
     }
     const flat: Flat[] = []
     const walk = (
@@ -204,23 +208,32 @@ export const arrangeSessionTree = <T>(
         lasts: boolean[],
         detached: boolean,
         apart: boolean,
+        pathOnly: boolean,
     ) => {
-        flat.push({node, depth, lasts, detached, apart})
-        const kids = shownKids(node)
+        const kids = shownKids(node, pathOnly)
+        const kidsPathOnly = pathOnly || Boolean(collapsed?.has(node.id))
+        flat.push({node, depth, lasts, detached, apart, kids})
         kids.forEach((kid, index) =>
             depth >= maxDepth
-                ? walk(kid, depth, lasts, false, true)
-                : walk(kid, depth + 1, [...lasts, index === kids.length - 1], false, false),
+                ? walk(kid, depth, lasts, false, true, kidsPathOnly)
+                : walk(
+                      kid,
+                      depth + 1,
+                      [...lasts, index === kids.length - 1],
+                      false,
+                      false,
+                      kidsPathOnly,
+                  ),
         )
     }
     for (const root of roots) {
         const detached = Boolean(root.namedParentId)
         // Flush, like any root: an indent would read as a child of the row above.
-        walk(root, 0, [], detached, false)
+        walk(root, 0, [], detached, false, false)
     }
 
     const apartIds = new Set(flat.filter((entry) => entry.apart).map((entry) => entry.node.id))
-    const rows: SessionTreeRow<T>[] = flat.map(({node, depth, lasts, detached, apart}) => ({
+    const rows: SessionTreeRow<T>[] = flat.map(({node, depth, lasts, detached, apart, kids}) => ({
         item: node.item,
         id: node.id,
         depth,
@@ -235,7 +248,7 @@ export const arrangeSessionTree = <T>(
         descendantCount: countOf(node),
         collapsed: Boolean(collapsed?.has(node.id)) && node.kids.length > 0,
         columns: lasts.map((last, column) => columnFor(!apart && column === depth - 1, last)),
-        drop: shownKids(node).length > 0 && depth < maxDepth ? piece() : null,
+        drop: kids.length > 0 && depth < maxDepth ? piece() : null,
     }))
 
     const indexOf = new Map(rows.map((row, index) => [row.id, index]))

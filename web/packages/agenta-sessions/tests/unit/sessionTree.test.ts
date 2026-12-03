@@ -102,6 +102,7 @@ describe("arrangeSessionTree", () => {
             {id: "p"},
             {id: "a", parent: "p"},
             {id: "a1", parent: "a"},
+            {id: "a2", parent: "a"},
             {id: "b", parent: "p"},
         ]
         const rows = arrangeSessionTree<Item>(items, {
@@ -109,9 +110,10 @@ describe("arrangeSessionTree", () => {
             collapsed: new Set(["p"]),
             focusId: "a1",
         })
+        // `a` is not collapsed, but it sits under `p`, so its other child stays hidden too.
         expect(ids(rows)).toEqual(["p", "a", "a1"])
         // The row stays collapsed: its toggle still says so and counts every child.
-        expect(rows[0]).toMatchObject({collapsed: true, descendantCount: 3})
+        expect(rows[0]).toMatchObject({collapsed: true, descendantCount: 4})
         expect(rows[0].drop).not.toBeNull()
         expect(guides(rowOf(rows, "a"))).toEqual(["elbow"])
         // Focus on a row that is not under the collapsed one changes nothing.
