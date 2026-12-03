@@ -20,6 +20,12 @@ import {StackGuards} from "./StackGuards"
 // The channel read loads on its own: its code is not part of the Configuration chunk.
 const AgentChannelPresence = dynamic(() => import("./AgentChannelPresence"), {ssr: false})
 
+/** The parts of the editor a container may limit. */
+export type AgentEditorLimits = Pick<
+    AgentEditor,
+    "sections" | "isSkillShown" | "allowedPermissions"
+>
+
 /** On a phone, the section shown as its own screen and the way back to the rows. */
 interface PhoneSectionScreen {
     shown: PhoneSection | null
@@ -41,6 +47,7 @@ export const AgentConfigHost = ({
     page = false,
     onWorkflowRevisionCommitted,
     guardRef,
+    limits,
     children,
 }: {
     agentId: string
@@ -65,6 +72,8 @@ export const AgentConfigHost = ({
     onWorkflowRevisionCommitted: (revisionId: string) => void
     /** The page's hold on the stack, so it can close the views before it changes the pane. */
     guardRef?: MutableRefObject<PageViewStackGuardApi | null>
+    /** What the pane may show and set (the Builder's Settings tab); absent, everything. Keep stable. */
+    limits?: AgentEditorLimits
     children: (section: PhoneSectionScreen) => ReactNode
 }) => {
     // Editing stays open while the check is in flight, so editors do not see it lock and unlock.
@@ -73,8 +82,8 @@ export const AgentConfigHost = ({
     // A channel run has no person: integrations that use each person's own account warn.
     const [hasChannel, setHasChannel] = useState<boolean | undefined>(undefined)
     const editor = useMemo<AgentEditor | null>(
-        () => (revisionId ? {revisionId, readOnly, hasChannel} : null),
-        [revisionId, readOnly, hasChannel],
+        () => (revisionId ? {...limits, revisionId, readOnly, hasChannel} : null),
+        [revisionId, readOnly, hasChannel, limits],
     )
     // On a phone the Agent tab is a list of rows, and a row opens its section as a screen.
     const ownSectionScreen = usePhoneSectionScreen(phone && !pageSectionScreen)

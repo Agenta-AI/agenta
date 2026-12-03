@@ -5,7 +5,11 @@ import {createRoot} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 import {PermissionDrawerBody} from "../../src/DrillInView/SchemaControls/agentTemplate/IntegrationPermissionList"
-import type {GatewayConnectionPermissions} from "../../src/DrillInView/SchemaControls/toolUtils"
+import {AgentEditorContext} from "../../src/DrillInView/SchemaControls/agentTemplate/useAgentConfigWriter"
+import type {
+    GatewayConnectionPermissions,
+    GatewayPermission,
+} from "../../src/DrillInView/SchemaControls/toolUtils"
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -13,7 +17,7 @@ let root: ReturnType<typeof createRoot>
 beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
     Element.prototype.scrollIntoView = vi.fn()
-    localStorage.clear()
+    globalThis.localStorage?.clear()
     host = document.createElement("div")
     document.body.appendChild(host)
     root = createRoot(host)
@@ -32,19 +36,41 @@ const writeTools = (count: number) =>
         readOnly: false,
     }))
 
-const render = async (permissions: GatewayConnectionPermissions, toolCount = 3) => {
+const render = async (
+    permissions: GatewayConnectionPermissions,
+    toolCount = 3,
+    allowedPermissions?: GatewayPermission[],
+) => {
+    const body = createElement(PermissionDrawerBody, {
+        catalog: {status: "ready", complete: true, tools: writeTools(toolCount)},
+        catalogKey: "zendesk",
+        emptyLabel: "No tools listed.",
+        permissions,
+        onChangePermissions: () => undefined,
+        onChangeToolPermission: () => undefined,
+    })
     await act(async () => {
         root.render(
-            createElement(PermissionDrawerBody, {
-                catalog: {status: "ready", complete: true, tools: writeTools(toolCount)},
-                catalogKey: "zendesk",
-                emptyLabel: "No tools listed.",
-                permissions,
-                onChangePermissions: () => undefined,
-                onChangeToolPermission: () => undefined,
-            }),
+            allowedPermissions
+                ? createElement(
+                      AgentEditorContext.Provider,
+                      {value: {revisionId: "rev-1", readOnly: false, allowedPermissions}},
+                      body,
+                  )
+                : body,
         )
     })
+}
+
+/** Open a Radix select the way the keyboard does; the names of its options that can be picked. */
+const pickable = async (trigger: Element | null) => {
+    expect(trigger).toBeTruthy()
+    await act(async () =>
+        trigger!.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true})),
+    )
+    return [...document.querySelectorAll('[role="option"]')]
+        .filter((node) => node.getAttribute("aria-disabled") !== "true")
+        .map((node) => node.textContent ?? "")
 }
 
 const rows = () => host.querySelectorAll('[aria-label^="Permission for"]').length
@@ -65,5 +91,25 @@ describe("integration permission list", () => {
         expect(more).toBeDefined()
         await act(async () => more!.click())
         expect(rows()).toBe(40)
+    })
+
+    it("offers only the allowed presets when the container limits permissions", async () => {
+        await render({default: "ask", tools: {}}, 3, ["ask", "deny"])
+        const menu = await pickable(host.querySelector('[aria-label="Default permission"]'))
+        expect(menu).toHaveLength(2)
+        expect(menu.some((label) => label.startsWith("Always ask"))).toBe(true)
+        expect(menu.some((label) => label.startsWith("Deny all"))).toBe(true)
+    })
+
+    it("offers only the allowed values on a tool row, and every value without a limit", async () => {
+        await render({default: "ask", tools: {}}, 3, ["ask", "deny"])
+        const limited = await pickable(host.querySelector('[aria-label^="Permission for"]'))
+        expect(limited).toHaveLength(2)
+
+        await act(async () => root.unmount())
+        root = createRoot(host)
+        await render({default: "ask", tools: {}}, 3)
+        const open = await pickable(host.querySelector('[aria-label^="Permission for"]'))
+        expect(open.length).toBeGreaterThan(2)
     })
 })

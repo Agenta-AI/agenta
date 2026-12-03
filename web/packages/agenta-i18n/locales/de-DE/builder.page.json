@@ -95,6 +95,7 @@
     "kindApp": "App",
     "kindFiles": "Dateien",
     "kindSettings": "Einstellungen",
+    "settingsSharedNote": "Änderungen hier gelten für den Builder aller Personen in diesem Projekt. Hier hinzugefügte Tools müssen zuerst fragen oder bleiben gesperrt.",
     "slashNewDescription": "Einen neuen Builder-Chat starten",
     "changeAgent": "Einen anderen Agent wählen",
     "itemNotShown": "Dieses Element kann hier noch nicht angezeigt werden.",

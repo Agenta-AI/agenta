@@ -15,6 +15,7 @@ import {
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
+import {isEmbedRefSkill} from "../../src/DrillInView/SchemaControls/agentTemplate/itemDescriptors"
 import {skillsSection} from "../../src/DrillInView/SchemaControls/agentTemplate/sections/SkillsSection"
 import {skillAddView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/skillAddView"
 
@@ -249,6 +250,31 @@ describe("Skills section remove", () => {
         expect(removeItem).not.toHaveBeenCalled()
         await click(byText("Remove", "button"))
         expect(removeItem).toHaveBeenCalledWith("skill", 0)
+    })
+
+    it("a hidden skill keeps its place: removing the shown one removes its own index", async () => {
+        // The builder hides its own (inline) skills; edit and remove address rows by index.
+        const removeItem = vi.fn()
+        const section = skillsSection({
+            t: ((key: string) => key) as never,
+            hasSkills: true,
+            fieldTitle: (_f, fallback) => fallback,
+            sectionIndicator: () => undefined,
+            skills: [INLINE, TRIAGE],
+            handleAddSkill: () => undefined,
+            openSkillItem: () => undefined,
+            removeItem: removeItem as never,
+            closeEditor: () => undefined,
+            skillStatusFor: () => undefined,
+            isSkillShown: isEmbedRefSkill,
+        })
+        if (!section) throw new Error("no section")
+        expect(section.summary).toBe("1 skill")
+        await render(<>{section.content}</>)
+        expect(bins()).toHaveLength(1)
+        await click(bins()[0])
+        await click(byText("Remove", "button"))
+        expect(removeItem).toHaveBeenCalledWith("skill", 1)
     })
 
     it("Cancel changes nothing; an agent-only skill says it is deleted", async () => {

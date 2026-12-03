@@ -95,6 +95,7 @@
     "kindApp": "App",
     "kindFiles": "Fichiers",
     "kindSettings": "Paramètres",
+    "settingsSharedNote": "Les modifications ici s'appliquent au Builder pour tout le monde dans ce projet. Les outils ajoutés ici doivent demander d'abord ou rester refusés.",
     "slashNewDescription": "Démarrer un nouveau chat du Builder",
     "changeAgent": "Choisir un autre agent",
     "itemNotShown": "Cet élément ne peut pas encore s’afficher ici.",

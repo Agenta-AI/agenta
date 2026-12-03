@@ -201,10 +201,13 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     const openView = views.open
     // The host's editor says whether the agent answers in a channel; a view in this drawer reads
     // it the same way as a view in the host's own stack.
-    const hasChannel = useContext(AgentEditorContext)?.hasChannel
+    const hostEditor = useContext(AgentEditorContext)
+    const shownSections = hostEditor?.sections
+    const isSkillShown = hostEditor?.isSkillShown
+    // The host's limits and channel carry over; the revision and edit right are this control's.
     const editor = useMemo<AgentEditor | null>(
-        () => (revisionId ? {revisionId, readOnly: Boolean(disabled), hasChannel} : null),
-        [revisionId, disabled, hasChannel],
+        () => (revisionId ? {...hostEditor, revisionId, readOnly: Boolean(disabled)} : null),
+        [revisionId, disabled, hostEditor],
     )
     const viewTarget = useMemo<ViewTarget | null>(
         () => (revisionId ? {kind: "agent_draft", revisionId} : null),
@@ -941,6 +944,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             removeItem,
             closeEditor,
             skillStatusFor,
+            isSkillShown,
         }),
         hasDrives &&
             drivesSection({
@@ -968,7 +972,13 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             advancedChangeBody,
             openAdvanced,
         }),
-    ].filter(Boolean) as AgentTemplateSectionDescriptor[]
+    ]
+        .filter(Boolean)
+        .filter(
+            (section) =>
+                !shownSections ||
+                shownSections.includes((section as AgentTemplateSectionDescriptor).key),
+        ) as AgentTemplateSectionDescriptor[]
     // A container's marks on sections (the builder page's "Changed by the builder").
     const marked = useSectionMarks(sections)
 

@@ -15,6 +15,7 @@ import {workflowMolecule} from "@agenta/entities/workflow"
 import {useAtomValue, useStore} from "jotai"
 
 import {moleculeSchemaAtPath} from "../../components/PlaygroundConfigSection/atoms"
+import type {GatewayPermission} from "../toolUtils"
 
 type Config = Record<string, unknown>
 
@@ -31,6 +32,12 @@ export interface AgentEditor {
     readOnly: boolean
     /** The agent answers in a channel (a run without a person); absent when unknown. */
     hasChannel?: boolean
+    /** The section keys to show (`"tools"`, `"mcp"`, `"skills"`, ...); absent shows them all. */
+    sections?: readonly string[]
+    /** Whether a skill entry shows as a row; absent shows every entry. */
+    isSkillShown?: (skill: unknown) => boolean
+    /** The permissions an item may take; absent allows every permission. */
+    allowedPermissions?: readonly GatewayPermission[]
 }
 
 /**
