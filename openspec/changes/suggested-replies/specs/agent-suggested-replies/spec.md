@@ -115,6 +115,11 @@ The system SHALL treat a call to this tool as housekeeping wherever it picks a t
 - **WHEN** the agent writes its answer and then calls the tool, with no text after the call
 - **THEN** every final-answer reader returns the answer written before the call, and the app keeps it visible below the fold
 
+#### Scenario: Text on both sides of the call
+
+- **WHEN** the agent writes text, calls the tool, and then writes more text
+- **THEN** each reader reads the turn as if the call were not there and keeps its own rule for text in a row: a channel reply joins both texts, and a one-shot run result returns the last message
+
 ### Requirement: On by default for new agents
 
 New agents SHALL have the tool enabled by default.

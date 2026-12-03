@@ -124,7 +124,7 @@ def _texts(messages: List[dict]) -> List[str]:
     "turn, expected",
     [
         ([ANSWER, CALL, RESULT], ["answer"]),
-        # The asked-for order: the call first, then the answer; a line before it stays out.
+        # The call is not there for the fold: it returns the last message, as on main.
         ([NOTE, CALL, RESULT, ANSWER], ["answer"]),
         ([ANSWER, CALL, RESULT, LATER], ["Let me know"]),
         ([NOTE, WORK, WORK_RESULT, ANSWER, CALL, RESULT], ["answer"]),
