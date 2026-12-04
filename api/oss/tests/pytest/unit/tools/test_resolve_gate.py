@@ -3,7 +3,7 @@
 
 import json
 from types import SimpleNamespace
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 
@@ -39,8 +39,7 @@ CALLER_SESSION = "chief-of-staff-session"
 CALLER_AGENT_ID = uuid4()
 EMAIL_WRITER_ID = uuid4()
 BLOG_WRITER_ID = uuid4()
-# Fixed: it appears in a parametrize id, which every xdist worker must collect alike.
-ECHO_BOT_ID = UUID("a6d227b6-0000-4000-8000-000000000001")
+ECHO_BOT_ID = uuid4()
 SLUGS = {
     EMAIL_WRITER_ID: "email-writer",
     BLOG_WRITER_ID: "blog-writer",
@@ -323,22 +322,6 @@ async def test_a_turn_no_person_sent_gets_the_configured_answer(world, origin, k
 )
 async def test_a_start_target_that_is_not_found_gets_ask(world, arguments):
     assert await world.answer(START, arguments) == ASK
-
-
-@pytest.mark.parametrize(
-    "agent",
-    ["echo-bot-a6d227b6", str(ECHO_BOT_ID), "echo-bot", "Echo bot", "unknown-agent"],
-)
-def test_the_gate_reads_the_agent_argument_as_the_start_handler_does(agent):
-    """The gate and `start_session` resolve `agent` the same way: an id, else an exact
-    slug, never a display name. So the card decision is about the agent that would
-    really start, and a name the handler refuses gets `ask`."""
-    gate_reference = gate_module._agent_reference(agent)
-    try:
-        _raw, handler_reference = platform_handlers._agent_reference({"agent": agent})
-    except platform_handlers._Refusal:
-        handler_reference = None
-    assert gate_reference == handler_reference
 
 
 async def test_a_start_by_display_name_gets_ask_and_by_slug_or_id_gets_allow(world):

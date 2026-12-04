@@ -37,6 +37,7 @@ from oss.src.core.sharing.admission import CHILD_RUN_BOUNDARY
 from oss.src.core.sharing.dtos import AccessPolicy, SessionRole, Visibility
 from oss.src.core.sharing.types import AdmissionDenied
 from oss.src.core.tools import session_writes as writes
+from oss.src.core.tools.gate import GateReader, resolve_gate
 from oss.src.core.tools.platform_handlers import (
     CANCEL_SESSION_CALL_REF,
     PLATFORM_TOOL_HANDLERS,
@@ -2602,3 +2603,70 @@ async def test_a_failed_disconnect_check_reads_as_a_caller_that_is_there(world):
     )
     assert _lines(result.content)["status"] == "completed"
     assert world.store.inputs["s-calling"][0].state == PendingInputState.removed
+
+
+# -- the gate and the handler pick the same agent ----------------------------------------
+
+
+@pytest.mark.parametrize("names_shared", [False, True])
+async def test_the_gate_answers_for_the_agent_that_start_session_starts(
+    world, names_shared
+):
+    """`resolve_gate` and `start_session` resolve `agent` in the same world. The gate's
+    answer is the permission of the agent that the handler really starts, and a target
+    the handler refuses (a display name, one agent's or two agents') gets `ask`."""
+    echo = world.workflows.add("echo-bot-a6d227b6")
+    other = world.workflows.add("echo-bot-0f1e2d3c")
+    echo.name = "echo-bot"
+    if names_shared:
+        other.name = "echo-bot"
+    chief = world.workflows.add(
+        "chief-of-staff",
+        tools=[
+            {"type": "reference", "slug": echo.slug},
+            {"type": "reference", "slug": other.slug, "permission": "ask"},
+        ],
+    )
+    caller, execution_id = world.calling(agent=chief)
+    reader = GateReader(streams_dao=world.store, workflows_service=world.workflows)
+    # The runner's spec: `start_session: allow`, with the entries' permissions by slug.
+    targets = {other.slug: "ask"}
+    expected = {echo.id: "allow", other.id: "ask"}
+
+    for index, agent in enumerate(
+        [echo.slug, str(echo.id), other.slug, str(other.id), "echo-bot", "Echo bot"]
+    ):
+        result = await _call(
+            world,
+            "start_session",
+            caller,
+            agent=agent,
+            text="Go",
+            wait_ms=0,
+            tool_call_id=f"t{index}",
+        )
+        gate = await resolve_gate(
+            caller=caller,
+            project_id=world.project_id,
+            arguments={
+                "call_ref": START_SESSION_CALL_REF,
+                "arguments": {"agent": agent, "text": "Go"},
+                "execution_id": execution_id,
+                "configured_permission": "allow",
+                "target_permissions": targets,
+            },
+            reader=reader,
+        )
+        if result.ok:
+            started = world.starts.starts[-1]["workflow_id"]
+            assert gate.permission == expected[started], agent
+        else:
+            assert _error(result)["code"] == "agent_not_found", agent
+            assert gate.permission == "ask", agent
+    # The slugs and the ids started; the display names did not.
+    assert [start["workflow_id"] for start in world.starts.starts] == [
+        echo.id,
+        echo.id,
+        other.id,
+        other.id,
+    ]
