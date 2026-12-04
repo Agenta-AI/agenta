@@ -130,9 +130,7 @@ NEXT_STEPS: Dict[str, str] = {
     ),
     Reason.ITEM_ALREADY_EXISTS: (
         "Use replace_item to overwrite that entry. A different key only helps for a genuinely "
-        "different entry. To add a second account of an integration whose gateway_connection "
-        "entry has no account, remove_item that entry, then add_item both entries, each with "
-        "its own account."
+        "different entry."
     ),
     Reason.ITEM_NOT_FOUND: (
         "Read that list again with a {list, key} selector: its refusal lists every key "
@@ -1359,34 +1357,6 @@ def _require_selector_tail(segments: Sequence[Segment], verb: str) -> None:
         )
 
 
-def _unnamed_account_clash(
-    list_name: str, value: Any, collection: List[Any]
-) -> Optional[str]:
-    """The key of a same-integration entry when it or the new entry has no account."""
-    if list_name != "tools" or not _is_gateway_connection(value):
-        return None
-    integration = _connection_identity(value)
-    for entry in collection:
-        if not _is_gateway_connection(entry):
-            continue
-        if _connection_identity(entry) != integration:
-            continue
-        if not entry.get("account") or not value.get("account"):
-            return item_key(list_name, entry)
-    return None
-
-
-def _is_gateway_connection(entry: Any) -> bool:
-    return isinstance(entry, dict) and entry.get("type") == "gateway_connection"
-
-
-def _connection_identity(entry: Dict[str, Any]) -> Tuple[Any, Any]:
-    connection = entry.get("connection")
-    if not isinstance(connection, dict):
-        return (None, None)
-    return (connection.get("provider"), connection.get("integration"))
-
-
 def _derived_key(list_name: str, value: Any, verb: str) -> str:
     key = item_key(list_name, value, allow_legacy_fallback=False)
     if key is None:
@@ -1571,13 +1541,6 @@ def _apply_operation(
             raise _Fail(
                 Reason.ITEM_ALREADY_EXISTS,
                 f"'{list_name}' already holds an entry with key {key!r}.",
-            )
-        unnamed = _unnamed_account_clash(list_name, value, collection)
-        if unnamed is not None:
-            raise _Fail(
-                Reason.ITEM_ALREADY_EXISTS,
-                f"'{list_name}' already holds an entry with key {unnamed!r} for the same "
-                "integration, and several entries of one integration each need an account.",
             )
         collection.append(deepcopy(value))
         touched.item(segments)

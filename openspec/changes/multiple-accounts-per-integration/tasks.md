@@ -25,7 +25,7 @@
 
 ## 4. API (parallel with 2 and 3)
 
-- [x] 4.1 `core/workflows/change_set.py`: key with `:<account>` when present; update the `ITEM_ALREADY_EXISTS` hint (remove the existing entry, then add both entries with `account`) and the `ITEM_NOT_FOUND` hint.
+- [x] 4.1 `core/workflows/change_set.py`: key with `:<account>` when present; update the `ITEM_NOT_FOUND` hint; the commit gate in `core/workflows/service.py` runs the SDK list rules on `gateway_connection` entries.
 - [x] 4.2 Unit test for both key forms.
 
 ## 5. Playground (after 3; canvas design first)

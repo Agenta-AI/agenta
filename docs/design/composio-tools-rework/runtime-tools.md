@@ -322,7 +322,7 @@ the call:
 The three texts, for an agent with Gmail accounts `personal` and `work` and one Slack entry:
 
 ```text
-gmail has several accounts on this agent: personal, work. Pass `account`.
+gmail on this agent needs an account: personal, work. Pass `account`.
 The account 'sales' is not configured for gmail on this agent. Configured accounts: personal, work. Pass one of them as `account`.
 The account 'work' is not configured for slack on this agent. slack has no named accounts: call `run_tool` without `account`.
 ```

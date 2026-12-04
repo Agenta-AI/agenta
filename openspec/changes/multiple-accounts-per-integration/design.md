@@ -10,6 +10,8 @@
   connection by slug and holds a permission policy.
 - **Account**: in this change, the name an agent uses for one of its entries, for example
   `work`. The model sees it. The connection slug stays hidden from the model.
+- **Account entry**: an entry with `account`. The other state is "an entry without
+  `account`"; it is not an account.
 
 The word "account" already has other meanings near this field. Each layer keeps one word:
 
@@ -130,7 +132,7 @@ entry, not the project connection, so it does not go inside `connection`.
 
 | Option | How it works | Trade-off |
 | --- | --- | --- |
-| **A. Refuse and list the accounts** | The runner answers "gmail has several accounts on this agent: personal, work. Pass `account`." | The model retries once with an account. It never acts on the wrong mailbox. |
+| **A. Refuse and list the accounts** | The runner answers "gmail on this agent needs an account: personal, work. Pass `account`." | The model retries once with an account. It never acts on the wrong mailbox. |
 | B. Use a default account | The author marks one entry as the default. | Fewer retries. A send from the wrong mailbox is silent, and the author needs one more setting. |
 
 **Choice: A.** A wrong-account send is hard to undo, and the retry costs one tool call. The
@@ -202,12 +204,16 @@ can point an account at a different connection with `replace_item`.
 
 Adding `account` to an existing entry changes its key, and `replace_item` refuses a key change
 (`ITEM_RENAME_NOT_ALLOWED`). To add a second account, the builder removes the existing entry
-and adds both entries with `account`. The `ITEM_ALREADY_EXISTS` hint says this.
+and adds both entries with `account`, in one change set.
 
 A new entry with `account` beside an existing entry without `account` has a different key, so
-the key check alone would accept it and the run would then fail at parse time. `add_item`
-therefore also refuses, with `ITEM_ALREADY_EXISTS`, a `gateway_connection` entry whose
-integration already has an entry when either of the two has no `account`.
+the key check alone would accept it and the run would then fail at parse time. The commit
+gate (`_validate_persisted_shape` in `core/workflows/service.py`) therefore runs the SDK's list
+rules (`coerce_tool_configs`) on the finished `gateway_connection` entries. It refuses with
+`FINAL_VALIDATION_FAILED` an entry without `account` beside another entry of its integration,
+a duplicate account, a duplicate connection, a second `user` entry, and an `account` that does
+not match the pattern. The SDK message tells the builder to remove the entry and add it again
+with `account`. The rules stay in one place, the SDK.
 
 The frontend commit-diff identity (`commitDiff/identity.ts`) uses the change-set key string,
 so the two layers name an entry the same way.

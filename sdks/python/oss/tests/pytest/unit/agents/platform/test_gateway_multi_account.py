@@ -186,3 +186,30 @@ async def test_the_resolve_request_carries_the_account(fake_http, connection):
         [_entry("gmail", "gmail-main-7mx", account="work")], mode="allow_reads"
     )
     assert capture["json"]["tools"][0]["account"] == "work"
+
+
+async def test_accounts_whose_slices_disagree_on_the_toolkit_version_fail_the_run(
+    fake_http, connection
+):
+    """The accounts share one catalog; two versions would compile one against the other."""
+    import pytest
+
+    from agenta.sdk.agents.platform.gateway import GatewayToolResolutionError
+
+    fake_http(
+        gateway,
+        payload={
+            "gateway_connections": [
+                _slice("gmail", "20250901_00", _GMAIL),
+                _slice("gmail", "20251001_00", _GMAIL),
+            ]
+        },
+    )
+    with pytest.raises(GatewayToolResolutionError, match="different toolkit versions"):
+        await AgentaGatewayToolResolver(connection=connection).resolve_connections(
+            [
+                _entry("gmail", "gmail-main-7mx", account="work"),
+                _entry("gmail", "gmail-secondary-xyz", account="personal"),
+            ],
+            mode="allow_reads",
+        )

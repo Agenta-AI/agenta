@@ -814,7 +814,7 @@ export interface GatewayIntegrationPolicy {
    * absent otherwise, and then the key is the integration. Never split the key.
    */
   integration?: string | null;
-  /** The author's name for this entry, present when its integration has several accounts. */
+  /** The author's name for this entry, present only when the entry has `account`. */
   account?: string | null;
   provider: string;
   /** Absent (null on the wire) for a "user" integration. */

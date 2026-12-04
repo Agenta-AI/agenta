@@ -557,7 +557,7 @@ def test_gateway_guidance_names_accounts_only_for_an_agent_with_accounts():
     assert "some of the integrations you have: gmail, slack." in plain
     assert "account" not in plain
     assert "some of the integrations you have: gmail (personal, work), slack." in named
-    assert "Pass `account`" in named
+    assert "needs `account` on every `run_tool`" in named
     assert "Every other refusal is final." in named
     assert named.startswith(
         plain.replace("gmail, slack", "gmail (personal, work), slack")
@@ -592,7 +592,7 @@ def test_gateway_policy_stays_out_of_every_harness_config(make_env, harness_cls,
     result = harness._to_harness_config(config)
 
     assert config.gateway_policy is _GATEWAY_POLICY
-    assert config.gateway_integrations == {"github": [], "slack": []}
+    assert config.gateway_accounts_by_integration == {"github": [], "slack": []}
     assert not hasattr(result, "gateway_policy")
 
 
@@ -601,7 +601,7 @@ def test_no_gateway_policy_gives_harness_no_policy_or_integration_names(make_env
     config = _session_config()
     result = harness._to_harness_config(config)
 
-    assert config.gateway_integrations == {}
+    assert config.gateway_accounts_by_integration == {}
     assert not hasattr(result, "gateway_policy")
 
 

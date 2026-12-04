@@ -3752,19 +3752,34 @@ class TestGatewayConnectionItemIdentity:
         }
         assert slugs == {"work": "gmail-other-1ab", "personal": "gmail-secondary-xyz"}
 
-    def test_an_account_beside_an_unnamed_entry_is_refused_with_the_remove_hint(self):
+    def valid(self, value):
+        """The class fixture's policy is not one the SDK accepts; the commit gate parses it."""
+        return {**value, "policy": {"permissions": {"default": "allow", "tools": {}}}}
+
+    def test_an_account_beside_an_entry_without_one_fails_the_commit_gate(self):
+        """The engine adds it; the commit gate runs the SDK's list rules and refuses it."""
+        from oss.src.core.workflows.service import _validate_persisted_shape
+
         base = apply(
             ops(
                 {
                     "operation": "add_item",
                     "target": AGENT + ["tools"],
-                    "value": self.entry(integration="gmail", slug="gmail-main-7mx"),
+                    "value": self.valid(
+                        self.entry(integration="gmail", slug="gmail-main-7mx")
+                    ),
                 }
             )
         )
-        for value in (
-            self.account("personal", "gmail-secondary-xyz"),
-            self.entry(integration="gmail", slug="gmail-secondary-xyz"),
+        for value, message in (
+            (
+                self.valid(self.account("personal", "gmail-secondary-xyz")),
+                "needs an `account`",
+            ),
+            (
+                self.valid(self.account("Work", "gmail-secondary-xyz")),
+                "string_pattern_mismatch",
+            ),
         ):
             error = failure(
                 ops(
@@ -3775,10 +3790,31 @@ class TestGatewayConnectionItemIdentity:
                     }
                 ),
                 base=base,
+                validate=_validate_persisted_shape,
             )
-            assert error.reason == Reason.ITEM_ALREADY_EXISTS
-            assert "gateway_connection:composio:gmail" in error.message
-            assert "remove_item that entry" in error.next_step
+            assert error.reason == Reason.FINAL_VALIDATION_FAILED
+            assert message in error.message
+
+    def test_two_accounts_on_one_connection_fail_the_commit_gate(self):
+        from oss.src.core.workflows.service import _validate_persisted_shape
+
+        error = failure(
+            ops(
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["tools"],
+                    "value": self.valid(self.account("work", "gmail-main-7mx")),
+                },
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["tools"],
+                    "value": self.valid(self.account("personal", "gmail-main-7mx")),
+                },
+            ),
+            validate=_validate_persisted_shape,
+        )
+        assert error.reason == Reason.FINAL_VALIDATION_FAILED
+        assert "Duplicate connection 'gmail-main-7mx'" in error.message
 
     def test_an_entry_with_no_connection_identity_is_still_refused(self):
         """Fail closed: without provider AND integration there is no key to address."""

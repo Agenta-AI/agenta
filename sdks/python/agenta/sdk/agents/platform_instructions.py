@@ -448,23 +448,25 @@ The following credential variables are available for this run: {rendered}.
 Use these names directly. Do not inspect or enumerate the environment to discover credentials."""
 
 
-def gateway_guidance(integrations: Mapping[str, Sequence[str]]) -> Optional[str]:
+def gateway_guidance(
+    accounts_by_integration: Mapping[str, Sequence[str]],
+) -> Optional[str]:
     """Build the instruction section for the two derived gateway tools.
 
-    ``integrations`` maps each integration to its account names, empty when its entry has no
+    ``accounts_by_integration`` maps each integration to its account names, empty when its entry has no
     ``account``. An agent without account names gets the section it had before accounts.
     """
-    if not integrations:
+    if not accounts_by_integration:
         return None
     labels = ", ".join(
         f"{name} ({', '.join(sorted(accounts))})" if accounts else name
-        for name, accounts in sorted(integrations.items())
+        for name, accounts in sorted(accounts_by_integration.items())
     )
     account_rules = ""
-    if any(integrations.values()):
+    if any(accounts_by_integration.values()):
         account_rules = """
-- An integration listed with account names in brackets has several accounts. Pass `account`
-  with one of those names on every `run_tool` call for it. A search result lists in
+- An integration listed with account names in brackets needs `account` on every `run_tool`
+  call for it: pass one of those names. A search result lists in
   `accounts` the accounts that may run that tool.
 - A refusal that says `account` is missing or not configured is the one refusal you correct:
   call `run_tool` again with one of the listed account names. Every other refusal is final."""
@@ -650,7 +652,7 @@ def session_context_guidance(
 
 
 def compose_platform_instructions(
-    gateway_integrations: Mapping[str, Sequence[str]],
+    gateway_accounts_by_integration: Mapping[str, Sequence[str]],
     credential_environment_names: Sequence[str] = (),
     tool_names: Sequence[str] = (),
     drives: Optional[Sequence[AgentDrive]] = None,
@@ -658,7 +660,7 @@ def compose_platform_instructions(
 ) -> str:
     """Compose stable platform guidance; current session facts travel with each turn.
 
-    ``gateway_integrations`` maps each connected integration to its account names.
+    ``gateway_accounts_by_integration`` maps each connected integration to its account names.
     ``drives`` is the configuration's drive list and ``home_drive`` its home pointer;
     ``drives`` ``None`` is the legacy configuration, whose agent drive is its home.
     """
@@ -671,7 +673,7 @@ def compose_platform_instructions(
         DRIVES_GUIDANCE if has_other_drive else None,
         AGENTA_CONFIG_SECTIONS if CONFIG_COMMIT_TOOL in tool_names else None,
         credential_guidance(credential_environment_names),
-        gateway_guidance(gateway_integrations),
+        gateway_guidance(gateway_accounts_by_integration),
         channel_guidance(tool_names),
         session_tools_guidance(tool_names),
     ]

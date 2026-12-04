@@ -167,7 +167,7 @@ def coerce_tool_config(value: Any) -> ToolConfig:
 SINGLE_ENTRY_TOOL_TYPES = frozenset({"agenta_tools"})
 
 
-def _check_single_entries(
+def _check_list_rules(
     tool_config: ToolConfig,
     seen_singles: set[str],
     seen_connections: dict[tuple[str, str], list[GatewayConnectionToolConfig]],
@@ -202,7 +202,9 @@ def _check_gateway_connection_entry(
         if tool_config.account is None or any(e.account is None for e in earlier):
             raise ToolConfigurationError(
                 f"Several gateway connection entries for {where}: every entry of an "
-                "integration with several entries needs an `account`"
+                "integration with several entries needs an `account`. To add an account "
+                "beside an entry without one, remove that entry and add it again with "
+                "its own `account`"
             )
         if any(e.account == tool_config.account for e in earlier):
             raise ToolConfigurationError(
@@ -234,7 +236,7 @@ def coerce_tool_configs(
     """Convert legacy values, either raising or returning structured diagnostics.
 
     It is also the one entry point that sees a whole revision's list, so a rule that spans
-    entries is enforced here: see :func:`_check_single_entries`.
+    entries is enforced here: see :func:`_check_list_rules`.
     """
     if on_error not in {"raise", "collect"}:
         raise ValueError("on_error must be 'raise' or 'collect'")
@@ -253,7 +255,7 @@ def coerce_tool_configs(
         else:
             try:
                 tool_config = coerce_tool_config(value)
-                _check_single_entries(tool_config, seen_singles, seen_connections)
+                _check_list_rules(tool_config, seen_singles, seen_connections)
                 tool_configs.append(tool_config)
                 continue
             except ToolConfigurationError as exc:

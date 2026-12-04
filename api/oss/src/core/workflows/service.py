@@ -71,6 +71,7 @@ from agenta.sdk.agents import (
 )
 from agenta.sdk.agents.config_errors import ConfigEntryError
 from agenta.sdk.agents.dtos import BARE_TEMPLATE_KEYS
+from agenta.sdk.agents.tools import coerce_tool_configs
 
 from oss.src.core.sessions.watch.interfaces import SessionsWatchPublisherInterface
 from oss.src.core.shared.dtos import Reference, Windowing
@@ -461,14 +462,28 @@ def _with_agent_config(data: Any, agent: dict) -> Any:
     return {**data, "parameters": {**(data.get("parameters") or {}), "agent": agent}}
 
 
-def _validate_persisted_shape(data: dict) -> None:
+def _validate_persisted_shape(data: dict) -> list[str]:
     """The engine's final gate: the finished tree must be storable as it stands.
 
-    The revision DTO is the only closed shape the server owns here, so this asserts that
-    and nothing more. Without it the same failure surfaces later as an uncaught pydantic
-    error rather than a 422 naming the field (contract commit-transaction.md 3, step 5).
+    It asserts the revision DTO, so the failure is a 422 naming the field rather than a
+    later uncaught pydantic error (contract commit-transaction.md 3, step 5). It also runs
+    the SDK's rules for ``gateway_connection`` entries, which span the list (an `account`
+    on each entry of an integration with several, distinct accounts and connections), so
+    an entry the next run would refuse is refused at commit. Only those entries: other
+    tool types keep the shapes they were stored with.
     """
     WorkflowRevisionData(**data)
+    agent = (data.get("parameters") or {}).get("agent")
+    tools = agent.get("tools") if isinstance(agent, dict) else None
+    if not isinstance(tools, list):
+        return []
+    connections = [
+        entry
+        for entry in tools
+        if isinstance(entry, dict) and entry.get("type") == "gateway_connection"
+    ]
+    result = coerce_tool_configs(connections, on_error="collect")
+    return [diagnostic.message for diagnostic in result.diagnostics]
 
 
 def _effective_port(parsed) -> Optional[int]:

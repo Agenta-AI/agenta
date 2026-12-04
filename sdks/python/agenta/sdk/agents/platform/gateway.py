@@ -119,7 +119,7 @@ def _derived_tool_specs(*, with_account: bool) -> List[CallbackToolSpec]:
     meaningless approval card named ``run_tool`` before the runner saw the tool key at all.
 
     ``with_account`` adds the optional ``account`` argument to ``run_tool``, for an agent with
-    at least one named entry. Every other agent keeps the schema, and so its session
+    at least one account entry. Every other agent keeps the schema, and so its session
     fingerprint, it had before accounts existed.
     """
     run_properties: Dict[str, Any] = {
@@ -171,10 +171,13 @@ def _derived_tool_specs(*, with_account: bool) -> List[CallbackToolSpec]:
     ]
 
 
-def _stale_key_warning(integration: str, key: str) -> str:
-    """Message for a configured tool key the integration's catalog no longer carries."""
+def _stale_key_warning(entry_label: str, key: str) -> str:
+    """Message for a configured tool key the integration's catalog no longer carries.
+
+    ``entry_label`` is the integration, or ``<integration> (<account>)`` for an account.
+    """
     return (
-        f"gateway connection '{integration}': configured tool '{key}' is not in the "
+        f"gateway connection '{entry_label}': configured tool '{key}' is not in the "
         "catalog and was ignored; remove it or pick a current tool"
     )
 
@@ -469,7 +472,7 @@ class AgentaGatewayToolResolver:
 
         One request carries every connection entry, and the API answers each with the whole
         catalog slice for that integration (contracts section 3). The compiler then runs once
-        per integration, locally, with the agent-wide ``mode``: the API never sees the policy
+        per entry, locally, with the agent-wide ``mode``: the API never sees the policy
         and never decides a permission.
 
         The two derived tool specifications are the same pair whatever the agent configures,
@@ -502,11 +505,22 @@ class AgentaGatewayToolResolver:
         # A malformed slice simply does not land here, which the per-entry check below then
         # reports by name. That message is the actionable one, so this loop stays silent
         # rather than raising a second, vaguer error for the same condition.
-        slices: Dict[str, Dict[str, Any]] = {
-            str(raw_slice["integration"]): raw_slice
-            for raw_slice in raw_slices
-            if isinstance(raw_slice, dict) and raw_slice.get("integration")
-        }
+        slices: Dict[str, Dict[str, Any]] = {}
+        for raw_slice in raw_slices:
+            if not isinstance(raw_slice, dict) or not raw_slice.get("integration"):
+                continue
+            integration = str(raw_slice["integration"])
+            earlier = slices.setdefault(integration, raw_slice)
+            # The API answers each account of an integration with its own slice. The
+            # accounts share one catalog, so two answers that disagree on the toolkit
+            # version fail the run rather than compile one account against the other's.
+            if earlier.get("toolkit_version") != raw_slice.get("toolkit_version"):
+                error = GatewayToolResolutionError(
+                    "Gateway connection resolution returned different toolkit versions "
+                    f"for the accounts of integration: {integration}"
+                )
+                log.warning("agent: %s", error)
+                raise error
         catalogs: Dict[str, List[CatalogToolInfo]] = {
             integration: self._catalog_entries(
                 integration,
@@ -577,7 +591,9 @@ class AgentaGatewayToolResolver:
                 tools=compiled.tools,
             )
             for key in compiled.stale_keys:
-                warning = _stale_key_warning(policy_key, key)
+                warning = _stale_key_warning(
+                    f"{integration} ({account})" if account else integration, key
+                )
                 log.warning("agent: %s", warning)
                 warnings.append(warning)
 

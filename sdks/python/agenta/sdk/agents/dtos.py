@@ -1735,7 +1735,7 @@ class SessionConfig(BaseModel):
         return [tool_spec.to_wire() for tool_spec in self.tool_specs]
 
     @property
-    def gateway_integrations(self) -> Dict[str, List[str]]:
+    def gateway_accounts_by_integration(self) -> Dict[str, List[str]]:
         """Configured integrations and their account names for model guidance, without
         exposing runner policy."""
         if self.gateway_policy is None:

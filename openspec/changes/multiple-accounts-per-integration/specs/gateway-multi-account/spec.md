@@ -52,7 +52,7 @@ For an integration whose entries carry `account`, `run_tool` SHALL require `acco
 - **WHEN** the agent has Gmail accounts `personal` and `work`, the `work` connection is unavailable at run start, and the model calls `run_tool` for `gmail` with no `account`
 - **THEN** the runner SHALL refuse the call and list `personal`, and SHALL NOT run it on `personal`.
 
-#### Scenario: Account on an unnamed integration
+#### Scenario: Account on an integration whose entry has no account
 - **WHEN** the model passes `account: "work"` for `slack`, and the Slack entry has no `account`
 - **THEN** the runner SHALL refuse the call as an unknown account and SHALL NOT run it.
 
@@ -102,7 +102,7 @@ The change-set key of a `gateway_connection` entry with `account` SHALL be `gate
 
 #### Scenario: Builder adds an account to a single entry
 - **WHEN** the agent has one Gmail entry without `account` and the builder adds a second Gmail entry
-- **THEN** `add_item` SHALL fail with `ITEM_ALREADY_EXISTS` and a hint to remove the existing entry and add both entries with `account`.
+- **THEN** the commit SHALL fail with `FINAL_VALIDATION_FAILED` and a message to remove the existing entry and add it again with `account`.
 
 #### Scenario: Builder adds a second account
 - **WHEN** the builder agent adds a Gmail entry with `account: "personal"` to an agent that has a Gmail entry with `account: "work"`

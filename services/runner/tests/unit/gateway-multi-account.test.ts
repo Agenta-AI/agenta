@@ -104,7 +104,7 @@ describe("run_tool routing", () => {
   it("refuses a call with no account and lists the account names", () => {
     assert.equal(
       refusal(run({ integration: "gmail", tool: "FETCH_EMAILS" })),
-      "gmail has several accounts on this agent: personal, work. Pass `account`.",
+      "gmail on this agent needs an account: personal, work. Pass `account`.",
     );
   });
 
@@ -117,7 +117,7 @@ describe("run_tool routing", () => {
     );
     assert.equal(
       refusal(plan),
-      "gmail has several accounts on this agent: personal. Pass `account`.",
+      "gmail on this agent needs an account: personal. Pass `account`.",
     );
   });
 

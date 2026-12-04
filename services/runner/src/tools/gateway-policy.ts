@@ -79,7 +79,7 @@ export interface NormalizedGatewayTool {
 export interface NormalizedGatewayIntegration {
   /** The entry's integration: its `integration` field, else its policy key. */
   integration: string;
-  /** The author's name for this entry when its integration has several accounts. */
+  /** The author's name for this entry, present only when the entry has `account`. */
   account?: string;
   provider: string;
   /** The project connection's slug; absent for a "user" integration. */
@@ -364,7 +364,7 @@ export function missingAccountText(
   accounts: readonly string[],
 ): string {
   return (
-    `${integration} has several accounts on this agent: ${accounts.join(", ")}. ` +
+    `${integration} on this agent needs an account: ${accounts.join(", ")}. ` +
     "Pass `account`."
   );
 }
@@ -465,7 +465,7 @@ export function planGatewayRun(
   if (entries.length === 0) {
     return { ok: false, reason: gatewayToolUnavailableText() };
   }
-  // Named entries require `account` whatever their count: a resolve that dropped one account
+  // Account entries require `account` whatever their count: a resolve that dropped one account
   // must not turn the other into a silent default.
   const accounts = accountNames(entries);
   let selected: [string, NormalizedGatewayIntegration] | undefined;
@@ -484,11 +484,11 @@ export function planGatewayRun(
   }
   const [policyKey, entry] = selected;
   const tool = configuredToolKey(entry, integration, requestedTool);
-  const toolPolicy = ownEntry(entry?.tools, tool);
+  const toolPolicy = ownEntry(entry.tools, tool);
   // The permission is re-checked even though intake guarantees it: this is the value that
   // becomes the gate's `specPermission`, and an `undefined` there falls through to the run's
   // DEFAULT permission rather than denying. That is the shape the prototype bug exploited.
-  if (!entry || !toolPolicy || !isToolPermission(toolPolicy.permission)) {
+  if (!toolPolicy || !isToolPermission(toolPolicy.permission)) {
     return { ok: false, reason: gatewayToolUnavailableText() };
   }
 
