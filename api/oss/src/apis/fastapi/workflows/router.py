@@ -23,7 +23,7 @@ from oss.src.core.embeds.exceptions import (
 )
 from oss.src.apis.fastapi.git.exceptions import handle_git_exceptions
 from oss.src.apis.fastapi.workflows.exceptions import handle_workflow_exceptions
-from oss.src.core.workflows.change_set import ChangeSetError
+from oss.src.core.workflows.change_set import ChangeSetError, segment_name
 from oss.src.core.workflows.service import (
     RevisionConflictError,
     WorkflowsService,
@@ -148,16 +148,15 @@ def _overlaps_sandbox_credentials(path: tuple[str, ...]) -> bool:
 
 
 def _target_names(target: list) -> tuple[str, ...]:
-    """A delta target as names. A selector ``{"list": L, "key": K}`` stands for the list L,
-    so an item operation on one credential counts as a change of the credentials. The
-    names stop at a segment that is neither."""
+    """A delta target as names, by the change-set engine's own rule, so an item operation
+    on one credential counts as a change of the credentials. The names stop at a segment
+    that names nothing."""
     names = []
     for segment in target:
-        if isinstance(segment, dict):
-            segment = segment.get("list")
-        if not isinstance(segment, str):
+        name = segment_name(segment)
+        if not isinstance(name, str):
             break
-        names.append(segment)
+        names.append(name)
     return tuple(names)
 
 

@@ -620,8 +620,9 @@ class TestEveryRouterThatReachesTheRuleMapsIt:
 
 
 class TestOnlyTheBuilderListsBuilderOnlyTools:
-    """`BUILDER_AGENT_ONLY_TOOLS` act on other agents and on the project's drives. Any
-    other agent's `agenta_tools` entry that names one is refused."""
+    """Most of `ADDITIONAL_BUILDER_AGENT_TOOLS` act on other agents and on the project's
+    drives. Any other agent's `agenta_tools` entry that names one of those is refused; the
+    ops of the playground build kit are not."""
 
     TOOLS = [
         {

@@ -34,7 +34,7 @@ from .interfaces import (
 )
 from .models import (
     AGENTA_TOOLS,
-    BUILDER_AGENT_ONLY_TOOLS,
+    ADDITIONAL_BUILDER_AGENT_TOOLS,
     AgentaToolsConfig,
     BuiltinToolConfig,
     CallbackToolSpec,
@@ -90,7 +90,7 @@ __all__ = [
     "PlatformToolConfig",
     "AgentaToolsConfig",
     "AGENTA_TOOLS",
-    "BUILDER_AGENT_ONLY_TOOLS",
+    "ADDITIONAL_BUILDER_AGENT_TOOLS",
     "DEFAULT_AGENTA_TOOLS",
     "ToolSpec",
     "CallbackToolSpec",

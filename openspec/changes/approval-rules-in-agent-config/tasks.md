@@ -1,6 +1,6 @@
 ## 1. Builder configuration the project can change (PR 1: API and SDK)
 
-- [x] 1.1 Add `BUILDER_AGENT_ONLY_TOOLS` to `sdks/python/agenta/sdk/agents/tools/models.py`; make `_expand_agenta_tools` accept a key in `AGENTA_TOOLS` or `BUILDER_AGENT_ONLY_TOOLS`; update its unknown-key warning
+- [x] 1.1 Add `ADDITIONAL_BUILDER_AGENT_TOOLS` to `sdks/python/agenta/sdk/agents/tools/models.py`; make `_expand_agenta_tools` accept a key in `AGENTA_TOOLS` or `ADDITIONAL_BUILDER_AGENT_TOOLS`; update its unknown-key warning
 - [x] 1.2 Refuse a commit of a normal agent whose `agenta_tools` entry names a builder-only op, with `agenta_tool_not_allowed`
 - [x] 1.3 Change `_builder_agent_parameters` to one `agenta_tools` entry built from `BUILDER_AGENT_TOOLS`; keep the client tools; test that the resolved tools and permissions match today's
 - [x] 1.4 Change `editable` to a map from path to merge mode (`replace`, `override`, `extend`) in `static_catalog.py`; `_validate_editable` allows an `override` path inside an `extend` item; `details.editable` keeps sending the paths

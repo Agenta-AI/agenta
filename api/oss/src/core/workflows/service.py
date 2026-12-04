@@ -72,7 +72,7 @@ from agenta.sdk.agents import (
 from agenta.sdk.agents.config_errors import ConfigEntryError
 from agenta.sdk.agents.dtos import BARE_TEMPLATE_KEYS
 from agenta.sdk.agents.tools import (
-    BUILDER_AGENT_ONLY_TOOLS,
+    ADDITIONAL_BUILDER_AGENT_TOOLS,
     AgentaToolsConfig,
     coerce_tool_configs,
 )
@@ -567,7 +567,9 @@ def _holds_embed(value: Any) -> bool:
 
 # The builder's own ops that another agent may not list. The build-kit ops are left out:
 # every playground agent already runs them.
-_BUILDER_ONLY_REFUSED = frozenset(BUILDER_AGENT_ONLY_TOOLS) - set(DEFAULT_BUILD_KIT_OPS)
+_BUILDER_ONLY_REFUSED = frozenset(ADDITIONAL_BUILDER_AGENT_TOOLS) - set(
+    DEFAULT_BUILD_KIT_OPS
+)
 
 
 def _reject_builder_only_tools(template: AgentTemplate) -> None:

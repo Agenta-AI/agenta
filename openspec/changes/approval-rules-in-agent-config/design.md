@@ -62,7 +62,7 @@ Terms used below:
 
 - **Approval rule:** a tool's permission (`allow` or `ask`) in the agent configuration. The code calls the stored value a `permission`.
 - **Harness rule:** a pattern in `harness.permissions`. It is one of the places an approval rule can live, used only for harness tools.
-- **Agenta tool:** a key that an `agenta_tools` entry may hold. For every agent that is an op in `AGENTA_TOOLS`. For the builder it is also an op in `BUILDER_AGENT_ONLY_TOOLS`.
+- **Agenta tool:** a key that an `agenta_tools` entry may hold. For every agent that is an op in `AGENTA_TOOLS`. For the builder it is also an op in `ADDITIONAL_BUILDER_AGENT_TOOLS`.
 - **Code-owned item:** an item of the builder's configuration that comes from its code version, for example its two skills and its `agenta_tools` entry. A project cannot change or remove it. The error codes for it start with `static_`, the word the catalog already uses for workflows defined in code.
 - **Merge mode:** how a project's stored value for one editable path combines with the builder's code version when the server reads the builder (decision 3).
 
@@ -80,9 +80,9 @@ The approval choices feature is removed (decision 6).
 | Option | Trade-off |
 | --- | --- |
 | Keep 33 `type: platform` entries and make each `permission` editable | A second shape for the same rule; the card and the pane need special code for the builder |
-| **One `agenta_tools` entry, as normal agents use** | Same card code and same pane part; the SDK must accept the 20 builder-only ops |
+| **One `agenta_tools` entry, as normal agents use** | Same card code and same pane part; the SDK must accept the 20 additional builder ops |
 
-The SDK adds `BUILDER_AGENT_ONLY_TOOLS` next to `AGENTA_TOOLS` in `sdks/python/agenta/sdk/agents/tools/models.py`: the 20 builder ops that are not in `AGENTA_TOOLS`. It is a different set from `BUILDER_AGENT_TOOLS` (`builder_agent.py:26-63`), which stays the builder's default map of all 33 ops. `_expand_agenta_tools` accepts a key in either set, and its warning for an unknown key names both sets. A commit of a normal agent whose `agenta_tools` entry names a builder-only op is refused with `agenta_tool_not_allowed`, so only the builder can list them. The two build-kit ops in the set, `discover_tools` and `search_skills`, are not refused: every playground agent already runs them (`DEFAULT_BUILD_KIT_OPS`). The check reads the template the way the runtime parses it, so a single-object `tools` value and a bare template are checked too. The run-time checks (`_require_builder`, `platform_handlers.py:2315-2323`) stay; they cover the drive ops only.
+The SDK adds `ADDITIONAL_BUILDER_AGENT_TOOLS` next to `AGENTA_TOOLS` in `sdks/python/agenta/sdk/agents/tools/models.py`: the 20 builder ops that are not in `AGENTA_TOOLS`. It is a different set from `BUILDER_AGENT_TOOLS` (`builder_agent.py:26-63`), which stays the builder's default map of all 33 ops. `_expand_agenta_tools` accepts a key in either set, and its warning for an unknown key names both sets. A commit of a normal agent whose `agenta_tools` entry names a builder-only op is refused with `agenta_tool_not_allowed`, so only the builder can list them. The two build-kit ops in the set, `discover_tools` and `search_skills`, are not refused: every playground agent already runs them (`DEFAULT_BUILD_KIT_OPS`). The check reads the template the way the runtime parses it, so a single-object `tools` value and a bare template are checked too. The run-time checks (`_require_builder`, `platform_handlers.py:2315-2323`) stay; they cover the drive ops only.
 
 ### 3. A project saves only its changes (decided by Mahmoud)
 

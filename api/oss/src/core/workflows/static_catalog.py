@@ -22,7 +22,7 @@ user cannot author or shadow it, and the code version never comes from Postgres.
 values of an entry's editable fields are read from the project's tables.
 """
 
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
 from uuid import UUID, uuid5, NAMESPACE_DNS
 
 from agenta.sdk.agents.adapters.agenta_builtins import (
@@ -552,6 +552,7 @@ class StaticWorkflowCatalog(StaticWorkflowProvider):
         catalog: Optional[Dict[str, Dict[str, Any]]] = None,
     ) -> None:
         self._catalog = catalog if catalog is not None else _STATIC_WORKFLOWS
+        self._checked_versions: Set[Tuple[str, str]] = set()
         self._validate_catalog()
         self._index_by_id = self._build_id_index()
 
@@ -587,7 +588,7 @@ class StaticWorkflowCatalog(StaticWorkflowProvider):
                     f"Static workflow {slug!r} latest version {latest!r} is not in versions "
                     f"{sorted(versions)}."
                 )
-            self._validate_editable(slug=slug, entry=entry)
+            self._validate_editable(slug=slug, editable=entry.get("editable"))
             for version, revision in versions.items():
                 if callable(revision):
                     continue
@@ -602,12 +603,11 @@ class StaticWorkflowCatalog(StaticWorkflowProvider):
                     )
 
     @staticmethod
-    def _validate_editable(*, slug: str, entry: Dict[str, Any]) -> None:
+    def _validate_editable(*, slug: str, editable: Any) -> None:
         """An ``editable`` map holds distinct dotted paths under ``parameters``, each with a
         merge mode. No path sits inside another (a commit could then write one through the
-        other), except an ``override`` path inside an item of an ``extend`` list. Every
-        code version passes the ownership check of its ``extend`` lists."""
-        editable = entry.get("editable")
+        other), except an ``override`` path inside an item of an ``extend`` list. The code
+        items of the ``extend`` lists are checked when a version is first built."""
         if editable is None:
             return
         if not isinstance(editable, dict) or not editable:
@@ -651,10 +651,6 @@ class StaticWorkflowCatalog(StaticWorkflowProvider):
                     f"Static workflow {slug!r} editable path {'.'.join(path)!r} "
                     f"sits inside {'.'.join(inside[0])!r}."
                 )
-        for revision in (entry.get("versions") or {}).values():
-            declared = revision() if callable(revision) else revision
-            data = declared.data.model_dump(mode="json", exclude_none=True)
-            check_code_items(slug=slug, data=data, editable=editable)
 
     def editable_paths(
         self,
@@ -773,6 +769,15 @@ class StaticWorkflowCatalog(StaticWorkflowProvider):
         # A snippet (skill) keeps only uri + parameters; for runnable static workflows this is a
         # no-op. Flags are inferred: is_skill from the uri, is_static from the (reserved) slug.
         data = normalize_snippet_data(declared.data)
+        editable = self._catalog[slug].get("editable")
+        if editable and (slug, version) not in self._checked_versions:
+            # Here and not at construction, so a lazy version stays lazy.
+            check_code_items(
+                slug=slug,
+                data=data.model_dump(mode="json", exclude_none=True),
+                editable=editable,
+            )
+            self._checked_versions.add((slug, version))
         flags = infer_flags_from_data(data=data, slug=slug)
 
         # Take the declared content (name / description / data) and stamp the structural fields

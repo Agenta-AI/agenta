@@ -11,7 +11,7 @@ from agenta.sdk.agents.handler import AgentComposition, make_agent_handler
 from agenta.sdk.agents.platform import AgentaPlatformToolResolver, PlatformConnection
 from agenta.sdk.agents.tools import (
     AGENTA_TOOLS,
-    BUILDER_AGENT_ONLY_TOOLS,
+    ADDITIONAL_BUILDER_AGENT_TOOLS,
     DEFAULT_AGENTA_TOOLS,
     AgentaToolsConfig,
     CallbackToolSpec,
@@ -148,7 +148,7 @@ async def test_an_unknown_name_is_ignored_with_a_warning(caplog):
         resolved = await _resolve([_entry(run_agent="allow", rename_session="ask")])
     assert _permissions(resolved) == {"rename_session": "ask"}
     assert "run_agent" in caplog.text
-    assert "BUILDER_AGENT_ONLY_TOOLS" in caplog.text
+    assert "ADDITIONAL_BUILDER_AGENT_TOOLS" in caplog.text
 
 
 async def test_a_builder_only_tool_expands_like_an_agenta_tool():
@@ -161,8 +161,8 @@ async def test_a_builder_only_tool_expands_like_an_agenta_tool():
 def test_the_builder_only_tools_are_platform_ops_apart_from_the_agenta_tools():
     from agenta.sdk.agents.platform.op_catalog import PLATFORM_OPS
 
-    assert set(BUILDER_AGENT_ONLY_TOOLS) <= set(PLATFORM_OPS)
-    assert not set(BUILDER_AGENT_ONLY_TOOLS) & set(AGENTA_TOOLS)
+    assert set(ADDITIONAL_BUILDER_AGENT_TOOLS) <= set(PLATFORM_OPS)
+    assert not set(ADDITIONAL_BUILDER_AGENT_TOOLS) & set(AGENTA_TOOLS)
 
 
 async def test_the_entry_turns_on_the_session_tools_an_author_lists():

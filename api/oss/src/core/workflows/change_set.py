@@ -33,6 +33,7 @@ __all__ = [
     "deep_merge",
     "item_key",
     "resolve_target",
+    "segment_name",
     "allow_all",
     "subtree_scope",
     "PARAMETERS_ONLY",
@@ -603,16 +604,18 @@ def editable_scope(paths: Sequence[Sequence[str]]) -> ScopePolicy:
     return policy
 
 
+def segment_name(segment: Segment) -> Any:
+    """The name a target segment stands for. A selector segment (``{"list": L, "key": K}``)
+    stands in place of L's name."""
+    return segment.get("list") if isinstance(segment, dict) else segment
+
+
 def _plain_prefix(prefix: Sequence[str], segments: Sequence[Segment]) -> bool:
-    """Whether ``segments`` sit at or under ``prefix``. A selector segment
-    (``{"list": L, "key": K}``) stands in place of L's name, so it matches L."""
+    """Whether ``segments`` sit at or under ``prefix``, with each selector read as its
+    list's name (see `segment_name`)."""
     if len(segments) < len(prefix):
         return False
-    return all(
-        (segments[i].get("list") if isinstance(segments[i], dict) else segments[i])
-        == part
-        for i, part in enumerate(prefix)
-    )
+    return all(segment_name(segments[i]) == part for i, part in enumerate(prefix))
 
 
 PARAMETERS_ONLY: ScopePolicy = subtree_scope(["parameters"])

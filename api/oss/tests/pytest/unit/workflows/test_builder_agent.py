@@ -19,7 +19,7 @@ from agenta.sdk.agents.platform.op_catalog import PLATFORM_OPS
 from agenta.sdk.agents.tools import ToolResolver
 from agenta.sdk.agents.tools.models import (
     AGENTA_TOOLS,
-    BUILDER_AGENT_ONLY_TOOLS,
+    ADDITIONAL_BUILDER_AGENT_TOOLS,
     AgentaToolsConfig,
     ClientToolConfig,
 )
@@ -154,7 +154,9 @@ def test_the_builder_holds_its_tools_in_one_agenta_tools_entry():
     ]
     assert _agenta_tools() == BUILDER_AGENT_TOOLS
     # The SDK's builder-only set is exactly the builder's ops that are not Agenta tools.
-    assert set(BUILDER_AGENT_TOOLS) - set(AGENTA_TOOLS) == set(BUILDER_AGENT_ONLY_TOOLS)
+    assert set(BUILDER_AGENT_TOOLS) - set(AGENTA_TOOLS) == set(
+        ADDITIONAL_BUILDER_AGENT_TOOLS
+    )
 
 
 def test_tool_approvals():

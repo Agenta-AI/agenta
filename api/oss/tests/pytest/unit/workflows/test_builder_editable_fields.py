@@ -294,16 +294,42 @@ def _code_with(**agent) -> object:
         {"sandbox": {"kind": "local", "credentials": [CREDENTIAL]}},
     ],
 )
-def test_a_code_item_a_project_could_add_fails_at_catalogue_load(agent):
+def test_a_code_item_a_project_could_add_fails_when_the_version_is_built(agent):
+    built = []
+
+    def version():
+        built.append(True)
+        return _code_with(**agent)
+
     entry = {
         "kind": "agent",
         "latest": "v1",
-        "versions": {"v1": _code_with(**agent)},
+        "versions": {"v1": version},
         "editable": EDITABLE,
     }
 
+    # A lazy version stays lazy: the catalogue loads without building it.
+    catalog = StaticWorkflowCatalog(catalog={"__ag__test": entry})
+    assert built == []
+
     with pytest.raises(ValueError):
+        catalog.retrieve_revision(slug="__ag__test")
+
+
+def test_a_malformed_version_of_an_editable_entry_fails_at_load_with_a_clear_error():
+    entry = {
+        "kind": "agent",
+        "latest": "v1",
+        "versions": {"v1": {"not": "a revision"}},
+        "editable": EDITABLE,
+    }
+
+    with pytest.raises(ValueError, match="must be a WorkflowRevision"):
         StaticWorkflowCatalog(catalog={"__ag__test": entry})
+
+
+def test_the_builder_code_version_passes_the_ownership_check():
+    assert StaticWorkflowCatalog().retrieve_revision(slug=BUILDER_AGENT_SLUG)
 
 
 def test_without_a_commit_the_builder_has_no_model():
