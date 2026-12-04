@@ -22,7 +22,7 @@ import commonCatalog from "@agenta/i18n/catalogs/common"
 import agentDrivesCatalog from "@agenta/i18n/catalogs/entityUi.agentDrives"
 import modelHarnessCatalog from "@agenta/i18n/catalogs/entityUi.modelHarness"
 import {SimpleTooltip} from "@agenta/ui/composed"
-import {HardDrive, HardDrives, House, LockSimple, PencilSimple, Plus} from "@phosphor-icons/react"
+import {HardDrive, House, LockSimple, PencilSimple, Plus} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {ItemRow, ItemRowSkeleton} from "../ItemRow"
@@ -110,7 +110,7 @@ export const drivesSection = ({
     const attachLabel = tNow("entityUi.agentDrives.attachTitle")
     return {
         key: "drives",
-        icon: <HardDrives size={14} />,
+        icon: <HardDrive size={14} />,
         title: tNow("entityUi.agentDrives.drives"),
         summary: count ? tNow("entityUi.modelHarness.attachedCount", {count}) : tNow("common.none"),
         empty: count === 0 && !drives.loading,
