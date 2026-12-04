@@ -59,6 +59,7 @@ import {secretAttachView} from "../../secret/views/secretAttachView"
 import {useOptionalDrillIn} from "../components/MoleculeDrillInContext"
 
 import {useAutoExpandOnPopulate} from "./agentSectionAutoExpand"
+import {isReadOnlySkill} from "./agentTemplate/agentConfigLimits"
 import {
     AgentTemplateSectionList,
     type AgentTemplateSectionDescriptor,
@@ -941,7 +942,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             fieldTitle,
             sectionIndicator,
             disabled,
-            ownedSkill: limits?.ownedSkill,
+            readOnlySkill: (skill: unknown) => isReadOnlySkill(skill, limits),
             skills,
             handleAddSkill,
             openSkillItem,
@@ -1008,8 +1009,9 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                       const desc = def.describe(draft)
                       const readOnly =
                           disabled ||
-                          def.isReadOnly(draft) ||
-                          (shownEditing.kind === "skill" && Boolean(limits?.ownedSkill(draft)))
+                          (shownEditing.kind === "skill"
+                              ? isReadOnlySkill(draft, limits)
+                              : def.isReadOnly(draft))
                       const Form = def.FormView
                       const itemKey = `${shownEditing.kind}-${shownEditing.mode}-${shownEditing.index}`
                       // Skills state their identity in their own form, and an MCP server's title

@@ -123,7 +123,6 @@ export function AgentaToolsSection({
             onChangePermissions={() => undefined}
             onChangeToolPermission={(op, permission) => {
                 if (permission === "inherit" || permission === "allow_reads") return
-                if (fixed && permission === "deny") return
                 const next = {...tools}
                 delete next[op]
                 if (permission !== "deny") next[op] = permission

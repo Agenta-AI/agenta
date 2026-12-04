@@ -26,8 +26,8 @@ export interface SkillsSectionParams {
     fieldTitle: (field: string, fallback: string) => string
     sectionIndicator: SectionIndicatorFor
     disabled?: boolean
-    /** A skill that belongs to the agent's code (the builder's own): read-only, no remove. */
-    ownedSkill?: (skill: unknown) => boolean
+    /** A skill that shows read-only and has no remove (see `isReadOnlySkill`). */
+    readOnlySkill: (skill: unknown) => boolean
     skills: unknown[]
     /** "+": "Add skills", the list that adds, removes and creates ("New skill") skills. */
     handleAddSkill: () => void
@@ -44,7 +44,7 @@ export const skillsSection = ({
     fieldTitle,
     sectionIndicator,
     disabled,
-    ownedSkill,
+    readOnlySkill,
     skills,
     handleAddSkill,
     openSkillItem,
@@ -88,7 +88,7 @@ export const skillsSection = ({
                 removeItem={removeItem}
                 closeEditor={closeEditor}
                 disabled={disabled}
-                ownedSkill={ownedSkill}
+                readOnlySkill={readOnlySkill}
                 skillStatusFor={skillStatusFor}
             />
         ),
@@ -101,7 +101,7 @@ const SkillsList = ({
     removeItem,
     closeEditor,
     disabled,
-    ownedSkill,
+    readOnlySkill,
     skillStatusFor,
 }: Pick<
     SkillsSectionParams,
@@ -110,7 +110,7 @@ const SkillsList = ({
     | "removeItem"
     | "closeEditor"
     | "disabled"
-    | "ownedSkill"
+    | "readOnlySkill"
     | "skillStatusFor"
 >) => {
     const t = useT(skillNewCatalog)
@@ -124,8 +124,7 @@ const SkillsList = ({
         <>
             <div className="flex flex-col gap-2">
                 {skills.map((skill, index) => {
-                    const locked =
-                        disabled || kind.isReadOnly(skill) || Boolean(ownedSkill?.(skill))
+                    const locked = disabled || readOnlySkill(skill)
                     return (
                         <ItemRow
                             key={`skill-${index}`}

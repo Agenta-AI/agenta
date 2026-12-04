@@ -17,6 +17,25 @@ export interface PendingApproval {
     manifest?: unknown
     /** The server's dry run of an agent change (`data-approval-preview`), when the gate has one. */
     changePreview?: unknown
+    /**
+     * A gateway `run_tool` gate's integration and the configured tool key the runner resolved
+     * (`data-approval-gateway-tool`). The "Always auto-approve" grant saves under this key; the
+     * model's own `input` may name the integration-prefixed action id instead.
+     */
+    gatewayTool?: GatewayToolRef
+}
+
+/** The integration tool a gateway `run_tool` gate runs, as the runner resolved it. */
+export interface GatewayToolRef {
+    integration: string
+    tool: string
+}
+
+const asGatewayToolRef = (value: unknown): GatewayToolRef | undefined => {
+    const ref = value as Partial<GatewayToolRef> | null | undefined
+    return typeof ref?.integration === "string" && typeof ref?.tool === "string"
+        ? {integration: ref.integration, tool: ref.tool}
+        : undefined
 }
 
 interface ApprovalRef {
@@ -27,7 +46,7 @@ interface ApprovalRef {
 const dataPartsByToolCallId = (
     parts: UIMessage["parts"] = [],
     type: string,
-    field: "manifest" | "preview",
+    field: "manifest" | "preview" | "gatewayTool",
 ): Map<string, unknown> => {
     const found = new Map<string, unknown>()
     for (const part of parts) {
@@ -76,6 +95,11 @@ export const getPendingApprovals = (messages: UIMessage[]): PendingApproval[] =>
         // The server preview rides the live stream only: after a reload the gate has none, and
         // the card shows the proposed values.
         const previews = dataPartsByToolCallId(message.parts, "data-approval-preview", "preview")
+        const gatewayTools = dataPartsByToolCallId(
+            message.parts,
+            "data-approval-gateway-tool",
+            "gatewayTool",
+        )
         for (const part of message.parts ?? []) {
             const p = part as ToolUIPart
             const approval = (p as {approval?: ApprovalRef}).approval
@@ -91,6 +115,7 @@ export const getPendingApprovals = (messages: UIMessage[]): PendingApproval[] =>
                     input: p.input,
                     manifest: manifests.get(p.toolCallId),
                     changePreview: previews.get(p.toolCallId),
+                    gatewayTool: asGatewayToolRef(gatewayTools.get(p.toolCallId)),
                 })
             }
         }

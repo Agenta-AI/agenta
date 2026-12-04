@@ -105,6 +105,29 @@ describe("transcriptToMessages", () => {
         expect(gate.changePreview).toEqual(preview)
     })
 
+    it("replays a gateway gate's resolved tool key apart from the model's input", () => {
+        const input = {integration: "github", tool: "GITHUB_GET_ISSUE", arguments: {}}
+        const messages = transcriptToMessages([
+            record("record-call", {type: "tool_call", id: "tool-1", name: "run_tool", input}),
+            record("record-request", {
+                type: "interaction_request",
+                id: "approval-1",
+                kind: "user_approval",
+                payload: {
+                    toolCallId: "tool-1",
+                    display: "github.GET_ISSUE",
+                    integration: "github",
+                    tool: "GET_ISSUE",
+                    readOnly: true,
+                    toolCall: {id: "tool-1", name: "run_tool", resolvedName: "run_tool", input},
+                },
+            }),
+        ])
+        const [gate] = getPendingApprovals(messages ?? [])
+        expect(gate.input).toEqual(input)
+        expect(gate.gatewayTool).toEqual({integration: "github", tool: "GET_ISSUE"})
+    })
+
     it("returns null for an empty transcript", () => {
         expect(transcriptToMessages([])).toBeNull()
     })

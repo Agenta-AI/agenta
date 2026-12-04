@@ -8,20 +8,27 @@
  * (`canonicalClientToolName`), so Pi, Claude and Codex resolve one tool to one field. In order:
  *
  *  1. an Agenta tool: a key of the agent's own `agenta_tools` entry → that key's value;
- *  2. a gateway tool: a `run_tool` call → the tool's value in its `gateway_connection` policy, or
- *     a legacy gateway entry → its `permission`;
+ *  2. a gateway tool: a `run_tool` call → the tool's value in its `gateway_connection` policy,
+ *     under the key the runner resolved (`gatewayTool` on the approval), or a legacy gateway
+ *     entry → its `permission`;
  *  3. a custom function tool or a `type: "platform"` entry → its `permission`;
  *  4. a harness tool (`bash`, `Write`, ...) → an allow rule in `harness.permissions`.
  *
  * Client tools ask for input, not for approval, and never match. MCP tools never match yet: the
- * approval does not carry the server and the server's own tool name.
+ * approval does not carry the server and the server's own tool name. A tool we ship that has no
+ * field above, and a gateway slug no entry matches, never get a harness rule: the runner reads
+ * their own permission first, so the rule would never apply.
  *
  * The matcher mirrors the runtime wire name: a gateway gate arrives as the slug
  * `tools__{provider}__{integration}__{action}__{connection}` (see `parseGatewayToolName`), and a
  * custom function tool arrives as its bare `function.name`.
  */
 import {readAgentaTools, writeAgentaTools} from "@agenta/entities/workflow/agentaTools"
-import {canonicalClientToolName, CLIENT_TOOL_NAMES} from "@agenta/shared/clientTools"
+import {
+    canonicalClientToolName,
+    CLIENT_TOOL_NAMES,
+    PLATFORM_TOOL_NAMES,
+} from "@agenta/shared/clientTools"
 import {parseGatewayToolSlug} from "@agenta/shared/utils"
 
 import {mergeToolPermission, savedToolPermission} from "./integrationPolicy"
@@ -98,7 +105,7 @@ function matchToolIndex(tools: unknown[], gateName: string): number {
     return -1
 }
 
-export interface GrantableTool {
+interface GrantableTool {
     /** The current per-tool permission on the matched entry, if one is set. */
     permission?: ToolPermission
 }
@@ -137,7 +144,7 @@ const PI_BUILTIN_CANONICAL_NAMES = new Map<string, string>(
  *    such a rule would silently never take effect, and Codex's `mcp.` names fare no better. MCP
  *    tools get their own path later (the server's `policy.tool_permissions`).
  */
-export function gateRulePattern(toolName: string): string | null {
+function gateRulePattern(toolName: string): string | null {
     if (!toolName) return null
     const canonical = canonicalClientToolName(toolName)
     if (CLIENT_TOOL_NAMES.has(canonical) || canonical !== toolName) return null
@@ -202,7 +209,7 @@ export function readHarnessAllowList(parameters: unknown): string[] {
     return readStringList(readHarnessPermissions(parameters), "allow")
 }
 
-export interface GrantableHarnessTool {
+interface GrantableHarnessTool {
     /** The runner rule pattern — the gate name, verbatim. */
     pattern: string
     /** Already present in `harness.permissions.allow`. */
@@ -214,7 +221,7 @@ export interface GrantableHarnessTool {
  * `null` when it must stay gated. Callers must check `findGrantableTool` FIRST: a gateway/custom
  * tool has a `tools[]` entry whose per-tool `permission` outranks any rule.
  */
-export function findGrantableHarnessTool(
+function findGrantableHarnessTool(
     parameters: unknown,
     toolName: string,
 ): GrantableHarnessTool | null {
@@ -227,7 +234,7 @@ export function findGrantableHarnessTool(
 /** Return a new `parameters` where `pattern` does (or does not, when `allowed` is false) run
  *  without asking. Granting also clears the pattern from `ask`/`deny`, which outrank `allow` at
  *  the runner. Preserves the rest of the harness/permissions object. */
-export function withHarnessToolAllow(
+function withHarnessToolAllow(
     parameters: unknown,
     pattern: string,
     allowed: boolean,
@@ -257,7 +264,7 @@ export function withHarnessToolAllow(
  * Find the grantable `tools[]` entry for a gate, or `null` when the gate is not a per-tool-config
  * tool (an Agenta tool, a builtin, MCP, a reference, or an unknown name).
  */
-export function findGrantableTool(parameters: unknown, toolName: string): GrantableTool | null {
+function findGrantableTool(parameters: unknown, toolName: string): GrantableTool | null {
     if (!isRecord(parameters) || !toolName) return null
     const {template} = locateTemplate(parameters)
     const tools = Array.isArray(template.tools) ? (template.tools as unknown[]) : []
@@ -271,7 +278,7 @@ export function findGrantableTool(parameters: unknown, toolName: string): Granta
  * removed when `undefined` = inherit). Returns `null` when the gate is not grantable, so the caller
  * leaves the config untouched.
  */
-export function withToolPermission(
+function withToolPermission(
     parameters: unknown,
     toolName: string,
     permission: ToolPermission | undefined,
@@ -358,10 +365,10 @@ export function withConnectionToolPermission(
 // ---------------------------------------------------------------------------
 
 /** The value an Agenta tool holds in the agent's `agenta_tools` entry. */
-export type AgentaToolPermission = "allow" | "ask"
+type AgentaToolPermission = "allow" | "ask"
 
 /** The gate's op and its value, when the op is a key of the agent's own `agenta_tools` entry. */
-export function findGrantableAgentaTool(
+function findGrantableAgentaTool(
     parameters: unknown,
     toolName: string,
 ): {op: string; permission: AgentaToolPermission} | null {
@@ -373,7 +380,7 @@ export function findGrantableAgentaTool(
 
 /** Return a new `parameters` with `op` set to `permission` in the `agenta_tools` entry, or null
  *  when the op is not a key of the entry, so a tool the agent does not have is never turned on. */
-export function withAgentaToolPermission(
+function withAgentaToolPermission(
     parameters: unknown,
     op: string,
     permission: AgentaToolPermission,
@@ -391,9 +398,11 @@ export function withAgentaToolPermission(
 // ---------------------------------------------------------------------------
 //
 // A connection entry gives the agent two derived tools, `search_tools` and `run_tool`, whatever it
-// configures. The gate is `run_tool`, and its input names the integration, the tool key and, for an
-// integration with several accounts, the account (runner `planGatewayRun`). The entry is chosen the
-// way the runner chooses it.
+// configures. The gate is `run_tool`. The runner resolves the call to an integration and to the
+// configured tool key, and the approval carries both (`gatewayTool`); the model's own input may
+// name the integration-prefixed action id, so the key is never read from it. The account, when the
+// integration has several, is the one the call names. The entry is chosen the way the runner
+// chooses it (`planGatewayRun`).
 
 /** The derived tool a `gateway_connection` entry runs its tools through. */
 const GATEWAY_RUN_TOOL = "run_tool"
@@ -421,42 +430,29 @@ function connectionEntryIndex(tools: unknown[], integration: string, account?: s
     return matches[0] ?? -1
 }
 
-/**
- * The configured key a `run_tool` call names. The model may pass the catalog key
- * (`GET_MAX_ITEM_ID`) or the action id that prefixes the integration
- * (`HACKERNEWS_GET_MAX_ITEM_ID`); the runner reads both as the same key. Without the catalog, the
- * prefixed form is taken as the key only when the entry does not already hold the stripped one.
- */
-function connectionToolKey(saved: Record<string, unknown>, integration: string, tool: string) {
-    if (Object.hasOwn(saved, tool)) return tool
-    const prefix = `${integration.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}_`
-    if (!tool.toUpperCase().startsWith(prefix)) return tool
-    const key = tool.slice(prefix.length)
-    return Object.hasOwn(saved, key) ? key : tool
+/** The saved policy of the entry `ref` runs under, or null when there is no such entry. */
+function connectionEntryPermissions(
+    parameters: unknown,
+    ref: Pick<ConnectionToolRef, "integration" | "account">,
+): GatewayConnectionPermissions | null {
+    const tools = readTools(parameters)
+    const index = connectionEntryIndex(tools, ref.integration, ref.account)
+    return index < 0 ? null : (parseGatewayConnection(tools[index])?.permissions ?? null)
 }
 
-function findConnectionTool(
-    parameters: unknown,
-    toolName: string,
-    input: unknown,
-): (ConnectionToolRef & {permissions: GatewayConnectionPermissions}) | null {
-    if (canonicalClientToolName(toolName) !== GATEWAY_RUN_TOOL || !isRecord(input)) return null
-    const integration = nonEmpty(input.integration)
-    const tool = nonEmpty(input.tool)
-    if (!integration || !tool) return null
+/** The connection tool a `run_tool` gate runs, when the approval names it and its entry exists. */
+function findConnectionTool(parameters: unknown, gate: ApprovalGateRef): ConnectionToolRef | null {
+    const resolved = gate.gatewayTool
+    if (canonicalClientToolName(gate.toolName) !== GATEWAY_RUN_TOOL || !resolved) return null
+    const input = isRecord(gate.input) ? gate.input : {}
     const account = input.account == null ? undefined : nonEmpty(input.account)
     if (input.account != null && !account) return null
-    const tools = readTools(parameters)
-    const index = connectionEntryIndex(tools, integration, account)
-    if (index < 0) return null
-    const permissions = parseGatewayConnection(tools[index])?.permissions
-    if (!permissions) return null
-    return {
-        integration,
+    const ref: ConnectionToolRef = {
+        integration: resolved.integration,
         ...(account ? {account} : {}),
-        toolKey: connectionToolKey(permissions.tools, integration, tool),
-        permissions,
+        toolKey: resolved.tool,
     }
+    return connectionEntryPermissions(parameters, ref) ? ref : null
 }
 
 /** Return a new `parameters` with one tool of a connection entry set to `permission`. */
@@ -487,8 +483,10 @@ function withConnectionEntryToolPermission(
 /** One gate as the approval card holds it. */
 export interface ApprovalGateRef {
     toolName: string
-    /** The call's arguments; a `run_tool` gate names its integration tool here. */
+    /** The call's arguments, as the model wrote them. */
     input?: unknown
+    /** A `run_tool` gate: the integration and the configured tool key the runner resolved. */
+    gatewayTool?: {integration: string; tool: string}
 }
 
 /** The configuration field a gate's own permission lives in. */
@@ -516,24 +514,24 @@ export function grantTargetKey(target: GrantTarget): string {
 
 /**
  * The field that holds `gate`'s own permission, in the order the module header gives, or null when
- * no field can let the gate run unasked (a client tool, an MCP tool, an Agenta tool the agent's
- * entry does not hold).
+ * no field can let the gate run unasked.
+ *
+ * A harness rule is the last resort, and only for a harness tool. A tool we ship (an Agenta tool
+ * the agent's entry does not hold, `search_tools`, a `run_tool` with no connection tool, a client
+ * tool) and a gateway slug no entry matches carry their own permission at the runner, which
+ * outranks any rule, so a rule for them would never apply.
  */
 export function findGrantTarget(parameters: unknown, gate: ApprovalGateRef): GrantTarget | null {
     const {toolName} = gate
     if (!isRecord(parameters) || !toolName) return null
-    if (CLIENT_TOOL_NAMES.has(canonicalClientToolName(toolName))) return null
+    const canonical = canonicalClientToolName(toolName)
+    if (CLIENT_TOOL_NAMES.has(canonical)) return null
     const agenta = findGrantableAgentaTool(parameters, toolName)
     if (agenta) return {kind: "agenta", op: agenta.op}
-    const connection = findConnectionTool(parameters, toolName, gate.input)
-    if (connection) {
-        const {permissions: _permissions, ...ref} = connection
-        return {kind: "connection", ...ref}
-    }
-    // `run_tool` itself carries `allow`; only its integration tool's policy decides. With no
-    // entry for that tool, no field can let it run unasked.
-    if (canonicalClientToolName(toolName) === GATEWAY_RUN_TOOL) return null
+    const connection = findConnectionTool(parameters, gate)
+    if (connection) return {kind: "connection", ...connection}
     if (findGrantableTool(parameters, toolName)) return {kind: "tool", toolName}
+    if (PLATFORM_TOOL_NAMES.has(canonical) || parseGatewayToolSlug(canonical)) return null
     const pattern = gateRulePattern(toolName)
     return pattern ? {kind: "harness", pattern} : null
 }
@@ -544,9 +542,7 @@ export function grantTargetAllowed(parameters: unknown, target: GrantTarget): bo
         case "agenta":
             return findGrantableAgentaTool(parameters, target.op)?.permission === "allow"
         case "connection": {
-            const tools = readTools(parameters)
-            const index = connectionEntryIndex(tools, target.integration, target.account)
-            const permissions = index < 0 ? null : parseGatewayConnection(tools[index])?.permissions
+            const permissions = connectionEntryPermissions(parameters, target)
             return permissions
                 ? savedToolPermission(permissions, target.toolKey) === "allow"
                 : false

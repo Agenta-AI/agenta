@@ -76,24 +76,13 @@ export type {ToolSelectorPopoverProps} from "./ToolSelectorPopover"
 export {TOOL_PROVIDERS_META, TOOL_SPECS} from "./toolUtils"
 export type {ToolObj, ToolFunction} from "./toolUtils"
 export {
-    findGrantableTool,
-    withToolPermission,
-    gateRulePattern,
     readHarnessAllowList,
-    findGrantableHarnessTool,
-    withHarnessToolAllow,
     findGrantTarget,
     grantTargetAllowed,
     grantTargetKey,
     withGrantTarget,
 } from "./toolPermission"
-export type {
-    ApprovalGateRef,
-    GrantableTool,
-    GrantTarget,
-    ToolPermission,
-    GrantableHarnessTool,
-} from "./toolPermission"
+export type {ApprovalGateRef, GrantTarget, ToolPermission} from "./toolPermission"
 
 // Model / harness / permission write-through from outside the drawer (the chat composer's `/`).
 export {

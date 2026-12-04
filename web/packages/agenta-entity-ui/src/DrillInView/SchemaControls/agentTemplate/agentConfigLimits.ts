@@ -9,6 +9,7 @@
  */
 import {useContext} from "react"
 
+import {isStaticSkill} from "./itemDescriptors"
 import {AgentEditorContext} from "./useAgentConfigWriter"
 
 /** The parts of Advanced (see `advancedParts.ts`). */
@@ -47,6 +48,13 @@ export const BUILDER_CONFIG_LIMITS: AgentConfigLimits = {
     agentaToolsFixed: true,
     ownedSkill: (skill) => skillName(skill).startsWith(BUILDER_OWNED_PREFIX),
 }
+
+/**
+ * Whether a skill shows read-only: a static (Agenta-owned) skill, or one the agent's code owns
+ * (the builder's own). The one place this is decided for the row, the item drawer and the view.
+ */
+export const isReadOnlySkill = (skill: unknown, limits: AgentConfigLimits | null | undefined) =>
+    isStaticSkill(skill) || Boolean(limits?.ownedSkill(skill))
 
 /** The limits of the agent on screen, or null when the container sets none. */
 export const useAgentConfigLimits = (): AgentConfigLimits | null =>

@@ -17,7 +17,7 @@ import {parseGatewayToolName} from "@agenta/entities/workflow/commitDiff"
 import {createT, getActiveLanguage} from "@agenta/i18n"
 import chatActivityCatalog from "@agenta/i18n/catalogs/chat.activity"
 import toolActivityCatalog from "@agenta/i18n/catalogs/chat.toolActivity"
-import {canonicalClientToolName} from "@agenta/shared/clientTools"
+import {canonicalClientToolName, PLATFORM_TOOL_NAMES} from "@agenta/shared/clientTools"
 
 import {agentCallTarget, summarizeAgentCall} from "../model/approvalDescribers/describeAgentChanges"
 import {toolOutputRecord} from "../model/changeCallState"
@@ -166,64 +166,6 @@ const matchedTool = (output: unknown): {slug?: string; action?: string} => {
         action: tool && stringAt(tool.action),
     }
 }
-
-/** Ops we ship, mirroring the SDK's `platform/op_catalog.py` plus the two client tools. A bare name
- * is ours only if listed: a reference tool carries the user's own workflow name, and the glossary
- * would rename THEIR nouns. A missing op still conjugates, so it costs plain wording, not wrong. */
-const PLATFORM_OPS = new Set([
-    "annotate_trace",
-    "cancel_session",
-    "list_sessions",
-    "read_session",
-    "read_session_spans",
-    "send_session_message",
-    "start_session",
-    "wait_for_sessions",
-    "list_channel_destinations",
-    "read_channel_messages",
-    "search_channel_messages",
-    "send_channel_message",
-    "commit_revision",
-    "create_agent",
-    "create_agent_schedule",
-    "create_agent_subscription",
-    "create_schedule",
-    "create_subscription",
-    "discover_tools",
-    "discover_triggers",
-    "edit_agent_config",
-    "list_agents",
-    "list_connections",
-    "run_tool",
-    "search_tools",
-    "list_deliveries",
-    "list_schedules",
-    "list_subscriptions",
-    "pause_schedule",
-    "pause_subscription",
-    "query_spans",
-    "query_workflows",
-    "read_agent_config",
-    "read_skill",
-    "search_skills",
-    "suggest_next_steps",
-    "read_config",
-    "remove_schedule",
-    "remove_subscription",
-    "rename_agent",
-    "rename_session",
-    "request_connection",
-    "request_input",
-    "request_secret",
-    "resume_schedule",
-    "resume_subscription",
-    "test_run",
-    "test_subscription",
-    "update_schedule",
-    "update_skill",
-    "update_subscription",
-    "write_agent_file",
-])
 
 /** The platform tool name behind a harness wrapper. Re-exported from @agenta/shared so
  * @agenta/playground can key on the same rule without importing this package (that direction closes
@@ -1071,7 +1013,7 @@ export const resolveToolDisplay = (
     // identically under all three harnesses.
     const wrapped = canonical !== raw
     // Wrapped names are ours by construction; a bare name only if we ship it under that name.
-    const ours = wrapped || PLATFORM_OPS.has(canonical.toLowerCase())
+    const ours = wrapped || PLATFORM_TOOL_NAMES.has(canonical.toLowerCase())
     // Until the catalog answers, the slug title-cased reads as a gateway name does ("Googlecalendar").
     const bare = !ours && isTokenName(raw) && !raw.includes("__") && !/^mcp(__|\.)/.test(raw)
     const hinted = bare ? hintedApp(canonical) : undefined

@@ -843,6 +843,22 @@ def _interaction_parts(
                     "preview": preview,
                 },
             }
+        # A gateway `run_tool` gate names the integration and the configured tool key the runner
+        # resolved (the model may have passed the integration-prefixed action id instead). The
+        # card's "Always auto-approve" saves its override under that key. Its own part for the
+        # manifest's reasons: runner-derived, and not the model's input.
+        integration = payload.get("integration")
+        gateway_tool = payload.get("tool")
+        if isinstance(integration, str) and isinstance(gateway_tool, str):
+            yield {
+                "type": "data-approval-gateway-tool",
+                "id": tool_call_id,
+                "data": {
+                    "toolCallId": tool_call_id,
+                    "approvalId": data.get("id"),
+                    "gatewayTool": {"integration": integration, "tool": gateway_tool},
+                },
+            }
         yield {
             "type": TOOL_APPROVAL_REQUEST,
             "approvalId": data.get("id"),

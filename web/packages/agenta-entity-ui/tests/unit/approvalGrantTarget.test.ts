@@ -104,16 +104,20 @@ describe("a gateway tool", () => {
         policy: {permissions: {default: "ask", tools: {GET_ISSUE: "allow"}}},
         ...extra,
     })
+    // The runner's resolved integration and configured key, as the approval carries them.
+    const resolved = (tool: string) => ({integration: "github", tool})
+    const runTool = (input: Params, gatewayTool = resolved(String(input.tool))) => ({
+        toolName: "run_tool",
+        input,
+        gatewayTool,
+    })
 
     it("run_tool: sets the tool's permission in its connection policy, and keeps the others", () => {
         const config = agentWith([connection()])
-        const input = {integration: "github", tool: "CREATE_ISSUE", arguments: {}}
-        expect(findGrantTarget(config, {toolName: "run_tool", input})).toEqual({
-            kind: "connection",
-            integration: "github",
-            toolKey: "CREATE_ISSUE",
-        })
-        const next = grant(config, "run_tool", input)
+        const gate = runTool({integration: "github", tool: "CREATE_ISSUE", arguments: {}})
+        const found = findGrantTarget(config, gate)
+        expect(found).toEqual({kind: "connection", integration: "github", toolKey: "CREATE_ISSUE"})
+        const next = withGrantTarget(config, found!, true)
         expect((toolsOf(next)[0].policy as Params).permissions).toEqual({
             default: "ask",
             tools: {GET_ISSUE: "allow", CREATE_ISSUE: "allow"},
@@ -122,20 +126,43 @@ describe("a gateway tool", () => {
 
     it("run_tool under Claude's wrapper resolves the same way", () => {
         const config = agentWith([connection()])
-        const input = {integration: "github", tool: "CREATE_ISSUE", arguments: {}}
-        expect(findGrantTarget(config, {toolName: "mcp__agenta-tools__run_tool", input})).toEqual({
+        const gate = {
+            ...runTool({integration: "github", tool: "CREATE_ISSUE", arguments: {}}),
+            toolName: "mcp__agenta-tools__run_tool",
+        }
+        expect(findGrantTarget(config, gate)).toEqual({
             kind: "connection",
             integration: "github",
             toolKey: "CREATE_ISSUE",
         })
     })
 
-    it("run_tool with the integration-prefixed action id writes the configured key", () => {
+    it("an empty override map and a prefixed action id: saves under the runner's key", () => {
+        // The model passed GITHUB_GET_ISSUE; the runner resolved it to GET_ISSUE, the key the SDK
+        // compiler reads. Saving the model's id would leave the tool asking.
+        const config = agentWith([connection({policy: {permissions: {default: "ask", tools: {}}}})])
+        const gate = runTool(
+            {integration: "github", tool: "GITHUB_GET_ISSUE", arguments: {}},
+            resolved("GET_ISSUE"),
+        )
+        const found = findGrantTarget(config, gate)
+        expect(found).toEqual({kind: "connection", integration: "github", toolKey: "GET_ISSUE"})
+        expect(grantTargetAllowed(config, found!)).toBe(false)
+        const next = withGrantTarget(config, found!, true)
+        expect((toolsOf(next)[0].policy as Params).permissions).toEqual({
+            default: "ask",
+            tools: {GET_ISSUE: "allow"},
+        })
+        expect(grantTargetAllowed(next, found!)).toBe(true)
+    })
+
+    it("run_tool without the runner's key gets no box: the key is never guessed", () => {
         const config = agentWith([connection()])
-        const input = {integration: "github", tool: "GITHUB_GET_ISSUE", arguments: {}}
-        const target = findGrantTarget(config, {toolName: "run_tool", input})
-        expect(target).toEqual({kind: "connection", integration: "github", toolKey: "GET_ISSUE"})
-        expect(grantTargetAllowed(config, target!)).toBe(true)
+        const gate = {
+            toolName: "run_tool",
+            input: {integration: "github", tool: "CREATE_ISSUE", arguments: {}},
+        }
+        expect(findGrantTarget(config, gate)).toBeNull()
     })
 
     it("run_tool picks the account entry the call names, and none when it names none", () => {
@@ -146,8 +173,13 @@ describe("a gateway tool", () => {
                 connection: {provider: "composio", integration: "github", slug: "gh-home"},
             }),
         ])
-        const named = {integration: "github", account: "home", tool: "CREATE_ISSUE", arguments: {}}
-        const next = grant(config, "run_tool", named)
+        const named = runTool({
+            integration: "github",
+            account: "home",
+            tool: "CREATE_ISSUE",
+            arguments: {},
+        })
+        const next = withGrantTarget(config, findGrantTarget(config, named)!, true)
         expect((toolsOf(next)[0].policy as Params).permissions).toEqual({
             default: "ask",
             tools: {GET_ISSUE: "allow"},
@@ -156,8 +188,8 @@ describe("a gateway tool", () => {
             default: "ask",
             tools: {GET_ISSUE: "allow", CREATE_ISSUE: "allow"},
         })
-        const unnamed = {integration: "github", tool: "CREATE_ISSUE", arguments: {}}
-        expect(findGrantTarget(config, {toolName: "run_tool", input: unnamed})).toBeNull()
+        const unnamed = runTool({integration: "github", tool: "CREATE_ISSUE", arguments: {}})
+        expect(findGrantTarget(config, unnamed)).toBeNull()
     })
 
     it("a legacy gateway entry: sets its permission", () => {
@@ -165,6 +197,14 @@ describe("a gateway tool", () => {
         const config = agentWith([{type: "function", function: {name: slug}, permission: "ask"}])
         expect(findGrantTarget(config, {toolName: slug})).toEqual({kind: "tool", toolName: slug})
         expect(toolsOf(grant(config, slug))[0].permission).toBe("allow")
+    })
+
+    it("a gateway slug no entry matches, and search_tools, get no box", () => {
+        const config = agentWith([connection()])
+        expect(
+            findGrantTarget(config, {toolName: "tools__composio__gmail__GMAIL_SEND_EMAIL__conn1"}),
+        ).toBeNull()
+        expect(findGrantTarget(config, {toolName: "search_tools"})).toBeNull()
     })
 })
 
@@ -210,7 +250,8 @@ describe("no checkbox", () => {
         expect(findGrantTarget(config, {toolName: "mcp.linear.create_issue"})).toBeNull()
     })
 
-    it("an Agenta tool the agent's entry does not hold, under a wrapper", () => {
+    it("an Agenta tool the agent's entry does not hold, bare (Pi) or under a wrapper", () => {
+        expect(findGrantTarget(config, {toolName: "commit_revision"})).toBeNull()
         expect(findGrantTarget(config, {toolName: "mcp.agenta-tools.commit_revision"})).toBeNull()
     })
 })

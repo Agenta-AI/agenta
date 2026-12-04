@@ -13,8 +13,8 @@ import {SkillFormView} from "../../SkillFormView"
 import {skillDraftError} from "../../skillName"
 import {useSkillViewForm} from "../../SkillUploadStep"
 import {SkillViewHeader, useSkillDownloadAction, type SkillAction} from "../../SkillViewHeader"
-import {useAgentConfigLimits} from "../agentConfigLimits"
-import {isEmbedRefSkill, isStaticSkill, staticEmbedSlug} from "../itemDescriptors"
+import {isReadOnlySkill, useAgentConfigLimits} from "../agentConfigLimits"
+import {isEmbedRefSkill, staticEmbedSlug} from "../itemDescriptors"
 import {useAgentConfigWriter, type AgentConfigWriter} from "../useAgentConfigWriter"
 
 import {RemovedItemState} from "./RemovedItemState"
@@ -64,9 +64,8 @@ const AgentOnlySkillBody = ({
     const [publishError, setPublishError] = useState<string | null>(null)
     // Values as text: the host or the editor gives no edit right.
     const asText = viewReadOnly || writer.readOnly
-    // A skill of the agent's code (the builder's own) is read-only, like a static one.
-    const owned = useAgentConfigLimits()?.ownedSkill(entry) ?? false
-    const readOnly = asText || isStaticSkill(entry) || owned
+    const limits = useAgentConfigLimits()
+    const readOnly = asText || isReadOnlySkill(entry, limits)
     const dirty = JSON.stringify(draft) !== JSON.stringify(original)
     const invalid =
         skillDraftError(draft) !== undefined || firstBadFile(skillFilesOf(draft)) !== undefined
