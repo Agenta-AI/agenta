@@ -2,29 +2,29 @@
 slug: /guides/share-files-between-agents
 title: "Share files between agents"
 sidebar_label: "Share files between agents"
-description: "Create a drive in Settings and attach it to several agents, so they all use the same documents."
+description: "Create a volume in Settings and attach it to several agents, so they all use the same documents."
 ---
 
-A drive is a folder of files that several agents can use. Put the documents they all need in one drive, and attach it to each agent. For how drives work, see [Files and knowledge](/concepts/files-and-knowledge).
+A volume is a folder of files that several agents can use. Put the documents they all need in one volume, and attach it to each agent. For how volumes work, see [Files and knowledge](/concepts/files-and-knowledge).
 
-## Create a drive
+## Create a volume
 
-1. Open **Settings > Drives**.
-2. Click **Create drive** and give it a name. A new drive is shared, so every project member whose role allows it can open its files.
-3. Click the drive's row to open it, then add folders and upload files.
+1. Open **Settings > Volumes**.
+2. Click **Create volume** and give it a name. A new volume is shared, so every project member whose role allows it can open its files.
+3. Click the volume's row to open it, then add folders and upload files.
 
-## Attach the drive to an agent
+## Attach the volume to an agent
 
-1. Open the agent. In its configuration, find **Drives**.
-2. Click **Attach a drive** and pick the drive under **Drive**.
+1. Open the agent. In its configuration, find **Volumes**.
+2. Click **Attach a volume** and pick the volume under **Volume**.
 3. Under **Access**, pick **Read only** or **Read and write**.
 4. Click **Attach**, then save the agent.
 
-The agent finds the files at `drives/<slug>/`. An agent can have up to 8 drives. Repeat the steps for each agent that needs the files.
+The agent finds the files at `drives/<slug>/`. An agent can have up to 8 volumes. Repeat the steps for each agent that needs the files.
 
-You can also ask the builder to create and attach a drive. It asks you to approve each change.
+You can also ask the builder to create and attach a volume. It asks you to approve each change.
 
 ## Next
 
-- [Files and knowledge](/concepts/files-and-knowledge) explains the home drive and who can see a drive.
-- [Share a drive between agents](/reference/agents/files-and-attachments#share-a-drive-between-agents) does the same through the API.
+- [Files and knowledge](/concepts/files-and-knowledge) explains the home volume and who can see a volume.
+- [Share a volume between agents](/reference/agents/files-and-attachments#share-a-drive-between-agents) does the same through the API.

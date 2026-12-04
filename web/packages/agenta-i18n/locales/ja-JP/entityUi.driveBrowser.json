@@ -1,7 +1,7 @@
 {
     "couldNotReachStore": "ファイルストアに接続できませんでした",
     "noStoreConfigured": "このデプロイではファイルストアが設定されていない可能性があります。",
-    "driveEmpty": "このドライブは空です",
+    "driveEmpty": "このボリュームは空です",
     "createdOnFirstRun": "会話の初回実行時に作成されます。",
     "agentFilesLandHere": "エージェントが会話をまたいで保持するファイルがここに入ります。",
     "searching": "検索中…",

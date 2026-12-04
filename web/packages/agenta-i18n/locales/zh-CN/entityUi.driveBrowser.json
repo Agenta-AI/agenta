@@ -1,7 +1,7 @@
 {
     "couldNotReachStore": "无法连接文件存储",
     "noStoreConfigured": "此部署可能未配置文件存储。",
-    "driveEmpty": "此云盘为空",
+    "driveEmpty": "此存储卷为空",
     "createdOnFirstRun": "在对话首次运行时创建。",
     "agentFilesLandHere": "Agent 在各个对话之间保留的文件会出现在这里。",
     "searching": "搜索中…",

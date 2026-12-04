@@ -15,7 +15,7 @@
     "configLoadError": "Die Konfiguration dieses Agents konnte nicht geladen werden.",
     "configTitle": "Konfiguration",
     "descriptionUpdateFailed": "Die Beschreibung dieses Agents konnte nicht aktualisiert werden",
-    "driveEmpty": "Dieser Agent hat noch kein Laufwerk.",
+    "driveEmpty": "Dieser Agent hat noch kein Volume.",
     "edit": "Bearbeiten",
     "filesLoadError": "Dateien konnten nicht geladen werden.",
     "filesTitle": "Dateien",

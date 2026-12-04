@@ -1,16 +1,18 @@
 ---
 title: "Files and knowledge"
 sidebar_label: "Files and knowledge"
-description: "Learn how AI agents use session files and drives to work with documents, build knowledge, and share files with other agents."
+description: "Learn how AI agents use session files and volumes to work with documents, build knowledge, and share files with other agents."
 ---
 
 ```mdx-code-block
 import Image from "@theme/IdealImage";
 ```
 
-An agent in Agenta works with two kinds of folder. Session files belong to one session. Drives persist after the session ends: an agent keeps its own knowledge in its home drive, and several agents can share a drive.
+An agent in Agenta works with two kinds of folder. Session files belong to one session. Volumes persist after the session ends: an agent keeps its own knowledge in its home volume, and several agents can share a volume.
 
-A drive is a folder of files that Agenta keeps in storage. Every drive belongs to the project and has a name, its slug. The agent's configuration lists the drives it attaches, in [`drives` and `home_drive`](/reference/agents/agent-configuration#drives). A new agent gets one drive of its own, named after the agent and set as its home drive.
+A volume is a folder of files that Agenta keeps in storage. Every volume belongs to the project and has a name, its slug. The agent's configuration lists the volumes it attaches, in [`drives` and `home_drive`](/reference/agents/agent-configuration#drives). A new agent gets one volume of its own, named after the agent and set as its home volume.
+
+Volumes were called drives before. The configuration fields (`drives`, `home_drive`), the API and the folder agents see (`drives/<slug>/`) still use that name.
 
 ## Session files support the work happening now
 
@@ -25,52 +27,52 @@ Session files are useful for:
 - Downloads and intermediate results from a longer task.
 - Finished files you want to take away, but do not need the agent to keep using.
 
-## The home drive carries useful context forward
+## The home volume carries useful context forward
 
 Suppose the launch agent writes an email your team approves with one small edit. You want the next launch to benefit from that example.
 
-Save the email in the agent's home drive, alongside the brand voice guide and approved product notes. The agent sees its home drive at `agent-files/`, and the files are available across its sessions. The home drive also holds the tools and apps the agent saves for later sessions.
+Save the email in the agent's home volume, alongside the brand voice guide and approved product notes. The agent sees its home volume at `agent-files/`, and the files are available across its sessions. The home volume also holds the tools and apps the agent saves for later sessions.
 
-The home drive is useful for:
+The home volume is useful for:
 
 - Brand, product, and policy reference material.
 - Examples of work your team approved.
 - Finished reports worth consulting later.
 - Notes and indexes that help the agent find its way around the collection.
 
-## Drives share files between agents
+## Volumes share files between agents
 
-Suppose the launch agent and the support agent both need the current price list. Copying it into each agent's home drive means two copies that drift apart.
+Suppose the launch agent and the support agent both need the current price list. Copying it into each agent's home volume means two copies that drift apart.
 
-Put the price list in its own drive instead, and list that drive in the configuration of both agents. Each agent sees it at `drives/price-lists/`. When someone updates the file, both agents see the new version on their next turn. Every attached drive appears under `drives/`, the home drive too, and `drives/README.md` lists them with their access.
+Put the price list in its own volume instead, and list that volume in the configuration of both agents. Each agent sees it at `drives/price-lists/`. When someone updates the file, both agents see the new version on their next turn. Every attached volume appears under `drives/`, the home volume too, and `drives/README.md` lists them with their access.
 
-Each agent that lists a drive gets one of two kinds of access:
+Each agent that lists a volume gets one of two kinds of access:
 
 - **Read only**: the agent can open the files but cannot change them. Use this for reference material that people maintain, such as the price list.
 - **Read and write**: the agent can also add, change, and delete files. Use this for a folder that a team of agents builds together, such as shared research notes.
 
-An agent that does not list a drive cannot see it. An agent also cannot change its own drives; a person decides which drives each agent gets. The Builder can also create a drive, and attach it to another agent or detach it, after the person approves each change.
+An agent that does not list a volume cannot see it. An agent also cannot change its own volumes; a person decides which volumes each agent gets. The Builder can also create a volume, and attach it to another agent or detach it, after the person approves each change.
 
-A drive is shared or private, like an agent. A shared drive is open to every project member whose role allows it. A private drive is open only to its owner. A shared agent can attach only shared drives. A private agent can also attach its owner's private drives, and its home drive must be one of them. When a private agent becomes shared, its owner's private drives that it lists become shared too.
+A volume is shared or private, like an agent. A shared volume is open to every project member whose role allows it. A private volume is open only to its owner. A shared agent can attach only shared volumes. A private agent can also attach its owner's private volumes, and its home volume must be one of them. When a private agent becomes shared, its owner's private volumes that it lists become shared too.
 
-When several agents write the same drive, a write replaces the whole file, and the last write wins. Agents that add new files, instead of editing the same shared file, do not overwrite each other's work.
+When several agents write the same volume, a write replaces the whole file, and the last write wins. Agents that add new files, instead of editing the same shared file, do not overwrite each other's work.
 
 | File scope | Best for | Launch agent example |
 | --- | --- | --- |
 | **Session** | The task in front of you | This month's campaign spreadsheet |
-| **Home drive** | Work and knowledge worth reusing | The brand guide and approved launch email |
-| **Other drive** | Files several agents use | The price list the launch and support agents both read |
+| **Home volume** | Work and knowledge worth reusing | The brand guide and approved launch email |
+| **Other volume** | Files several agents use | The price list the launch and support agents both read |
 
-## Manage drives in Settings
+## Manage volumes in Settings
 
-Open **Settings > Drives** to see the project's drives. Each row shows whether the drive is private or shared, the agents that use it, who created it, and when.
+Open **Settings > Volumes** to see the project's volumes. Each row shows whether the volume is private or shared, the agents that use it, who created it, and when.
 
-- **Create drive** makes a shared drive. Give it a name, and the slug follows the name. Agents open the drive at `drives/<slug>/`.
-- **Open** shows the drive's files in the file viewer. There you can add folders and files, and upload files.
+- **Create volume** makes a shared volume. Give it a name, and the slug follows the name. Agents open the volume at `drives/<slug>/`.
+- **Open** shows the volume's files in the file viewer. There you can add folders and files, and upload files.
 - **Edit** changes the name and the description. The slug does not change.
-- **Archive** takes the drive out of the list. Agents that use it can no longer open its files. An agent's own drive has no Archive.
+- **Archive** takes the volume out of the list. Agents that use it can no longer open its files. An agent's own volume has no Archive.
 
-In a session's Files pane, **Open in new tab** opens the page of the drive that holds the current folder. At the root of the Files pane, it opens the same session in a new tab.
+In a session's Files pane, **Open in new tab** opens the page of the volume that holds the current folder. At the root of the Files pane, it opens the same session in a new tab.
 
 ## Patterns for using files
 
@@ -80,13 +82,13 @@ You can build a wiki for your agent with Markdown files. Over time, it can colle
 
 ### Write knowledge into files, then point at them from the instructions
 
-To make the home drive useful, write what the agent learns into files, then point to them from the [instructions](/concepts/instructions).
+To make the home volume useful, write what the agent learns into files, then point to them from the [instructions](/concepts/instructions).
 
 For example, after the marketing agent writes a few good launch emails, save them in `agent-files/examples/launch-emails/`. Then add one line to the instructions: "Before writing a launch email, read the files in `agent-files/examples/launch-emails/` and follow their structure."
 
 ### A subfolder can carry its own AGENTS.md
 
-You can put an `AGENTS.md` file inside a subfolder of a drive. When the agent works in that folder, the harness reads the file automatically along with the agent's main instructions.
+You can put an `AGENTS.md` file inside a subfolder of a volume. When the agent works in that folder, the harness reads the file automatically along with the agent's main instructions.
 
 A `twitter-ads` folder can carry its own rules for campaign names, spending limits, and report formats. An agent working elsewhere never loads those rules, which keeps the main instructions short.
 
@@ -99,4 +101,4 @@ A file adds nothing to the context until the agent opens it. This lets the agent
 
 - [Instructions](/concepts/instructions) covers how to point the agent at these files.
 - [Skills](/concepts/skills) covers the other on-demand way to give an agent know-how.
-- [Share files between agents](/guides/share-files-between-agents) shows how to create a drive and attach it.
+- [Share files between agents](/guides/share-files-between-agents) shows how to create a volume and attach it.

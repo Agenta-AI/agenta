@@ -1,6 +1,6 @@
 {
-    "createDrive": "创建云盘",
-    "searchDrives": "搜索云盘",
+    "createDrive": "创建存储卷",
+    "searchDrives": "搜索存储卷",
     "visibility": "可见性",
     "all": "全部",
     "private": "私有",
@@ -8,8 +8,8 @@
     "usedBy": "使用者",
     "createdBy": "创建者",
     "moreAgents": "+{{count}}",
-    "driveActions": "云盘操作",
-    "emptyTitle": "还没有云盘",
-    "emptyBody": "创建一个云盘，存放多个 Agent 共用的文件。",
-    "loadFailed": "无法加载云盘"
+    "driveActions": "存储卷操作",
+    "emptyTitle": "还没有存储卷",
+    "emptyBody": "创建一个存储卷，存放多个 Agent 共用的文件。",
+    "loadFailed": "无法加载存储卷"
 }

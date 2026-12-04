@@ -1,6 +1,6 @@
 {
     "archiveTitle": "Arquivar {{name}}?",
     "archiveBody": "Os agentes que o usam não poderão mais abrir os arquivos dele.",
-    "archived": "Drive arquivado",
-    "archiveFailed": "Não foi possível arquivar o drive"
+    "archived": "Volume arquivado",
+    "archiveFailed": "Não foi possível arquivar o volume"
 }

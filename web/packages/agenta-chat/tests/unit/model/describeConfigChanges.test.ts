@@ -714,8 +714,8 @@ describe("drives", () => {
         const bySlug = describeConfigChanges(ops, preview)
         expect(bySlug.driveRefs).toEqual(["support-playbooks"])
         expect(bySlug.changes[0]).toMatchObject({
-            title: "Attach a drive",
-            path: ["Drives"],
+            title: "Attach a volume",
+            path: ["Volumes"],
             section: "drives",
             detail: {kind: "item", change: "added", name: "support-playbooks"},
         })
@@ -750,8 +750,8 @@ describe("drives", () => {
             {driveNames: NAMES},
         )
         expect(changes[0]).toEqual({
-            title: "Change a drive",
-            path: ["Drives", "Support playbooks"],
+            title: "Change a volume",
+            path: ["Volumes", "Support playbooks"],
             section: "drives",
             detail: {
                 kind: "value_change",
@@ -778,8 +778,8 @@ describe("drives", () => {
             {driveNames: NAMES},
         )
         expect(changes[0]).toMatchObject({
-            title: "Remove a drive",
-            path: ["Drives"],
+            title: "Remove a volume",
+            path: ["Volumes"],
             detail: {kind: "item", change: "removed", name: "Support playbooks"},
         })
         expect(removesOnly(changes)).toBe(true)
@@ -806,9 +806,9 @@ describe("drives", () => {
             {driveNames: NAMES},
         )
         expect(changes.map((change) => [change.title, change.path])).toEqual([
-            ["Change a drive", ["Drives", "Support playbooks"]],
-            ["Remove a drive", ["Drives"]],
-            ["Attach a drive", ["Drives"]],
+            ["Change a volume", ["Volumes", "Support playbooks"]],
+            ["Remove a volume", ["Volumes"]],
+            ["Attach a volume", ["Volumes"]],
         ])
         expect(changes[0].detail).toMatchObject({label: "Access", new: "Read and write"})
     })
@@ -822,7 +822,7 @@ describe("drives", () => {
         )
         const proposed = describeConfigChanges(ops)
         for (const {changes} of [previewed, proposed]) {
-            expect(changes[0].title).toBe("Change a drive")
+            expect(changes[0].title).toBe("Change a volume")
             expect(changes[0].detail).toMatchObject({
                 kind: "value_change",
                 label: "Access",
@@ -883,7 +883,7 @@ describe("drives", () => {
         expect(bySlug.driveRefs).toEqual(["support-playbooks"])
         const named = describeCreateAgent(input, undefined, undefined, undefined, undefined, NAMES)!
         expect(named.changes?.[0]).toMatchObject({
-            title: "Attach a drive",
+            title: "Attach a volume",
             detail: {kind: "item", name: "Support playbooks", description: "Read only"},
         })
     })
