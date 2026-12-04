@@ -101,8 +101,12 @@ The resolved gateway policy SHALL key an account entry by `<integration>:<accoun
 The change-set key of a `gateway_connection` entry with `account` SHALL be `gateway_connection:<provider>:<integration>:<account>`. The key of an entry without `account` SHALL stay `gateway_connection:<provider>:<integration>`.
 
 #### Scenario: Builder adds an account to a single entry
-- **WHEN** the agent has one Gmail entry without `account` and the builder adds a second Gmail entry
+- **WHEN** the agent has one Gmail entry without `account` and the builder adds a second Gmail entry with `account: "personal"`
 - **THEN** the commit SHALL fail with `FINAL_VALIDATION_FAILED` and a message to remove the existing entry and add it again with `account`.
+
+#### Scenario: Builder adds a second entry without account
+- **WHEN** the agent has one Gmail entry without `account` and the builder adds a second Gmail entry without `account`
+- **THEN** `add_item` SHALL fail with `ITEM_ALREADY_EXISTS` and a hint to remove the existing entry and add one entry per account.
 
 #### Scenario: Builder adds a second account
 - **WHEN** the builder agent adds a Gmail entry with `account: "personal"` to an agent that has a Gmail entry with `account: "work"`

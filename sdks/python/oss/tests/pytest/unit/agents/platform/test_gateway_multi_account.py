@@ -180,6 +180,44 @@ async def test_an_unavailable_account_is_left_out_and_the_other_keeps_its_name(
     assert "account" in run_tool.input_schema["properties"]
 
 
+async def test_run_tool_keeps_account_while_every_account_needs_setup(
+    fake_http, connection
+):
+    """The schema follows the configuration, so availability changes keep warm sessions."""
+    fake_http(
+        gateway,
+        payload={
+            "gateway_connections": [_slice("slack", "20250827_00", _SLACK)],
+            "unavailable_connections": [
+                {
+                    "provider": "composio",
+                    "integration": "gmail",
+                    "connection": "gmail-main-7mx",
+                },
+                {
+                    "provider": "composio",
+                    "integration": "gmail",
+                    "connection": "gmail-secondary-xyz",
+                },
+            ],
+        },
+    )
+    resolution = await AgentaGatewayToolResolver(
+        connection=connection
+    ).resolve_connections(
+        [
+            _entry("gmail", "gmail-main-7mx", account="work"),
+            _entry("gmail", "gmail-secondary-xyz", account="personal"),
+            _entry("slack", "slack-main"),
+        ],
+        mode="allow_reads",
+    )
+
+    assert list(resolution.gateway_policy.integrations) == ["slack"]
+    run_tool = next(s for s in resolution.tool_specs if s.name == "run_tool")
+    assert "account" in run_tool.input_schema["properties"]
+
+
 async def test_the_resolve_request_carries_the_account(fake_http, connection):
     capture = fake_http(
         gateway,

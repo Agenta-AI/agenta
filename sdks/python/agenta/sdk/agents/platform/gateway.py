@@ -598,8 +598,10 @@ class AgentaGatewayToolResolver:
                 warnings.append(warning)
 
         return GatewayConnectionResolution(
+            # From the configured entries, not the resolved ones: an account that needs
+            # setup must not change the `run_tool` schema, which would restart a warm session.
             tool_specs=_derived_tool_specs(
-                with_account=any(entry.account for entry in integrations.values())
+                with_account=any(tool_config.account for tool_config in tools)
             ),
             tool_callback=ToolCallback(
                 endpoint=f"{api_base}/tools/call",
