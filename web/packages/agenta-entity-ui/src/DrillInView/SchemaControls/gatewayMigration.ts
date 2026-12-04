@@ -20,6 +20,7 @@ import {
     buildGatewayConnectionEntry,
     buildIntegrationRows,
     findIntegrationRow,
+    integrationRowsOf,
     isGatewayPermission,
     parseGatewayTool,
     type GatewayConnectionTarget,
@@ -50,8 +51,12 @@ export function migrateIntegration(
     tools: unknown[],
     target: GatewayConnectionTarget,
 ): unknown[] | null {
-    const row = findIntegrationRow(buildIntegrationRows(tools), target)
+    const rows = buildIntegrationRows(tools)
+    const row = findIntegrationRow(rows, target)
     if (!canMigrateIntegration(row)) return null
+    // With named accounts the legacy entries sit in a row of their own; an entry in another row of
+    // the integration counts as well, or the fold would add an unnamed entry beside the accounts.
+    if (integrationRowsOf(rows, row).some((other) => other.entry)) return null
 
     const toolPermissions: Record<string, GatewayPermission> = {}
     for (const index of row.legacyIndices) {

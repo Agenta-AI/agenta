@@ -50,17 +50,24 @@ export const describeRunTool: ApprovalDescriber = (
     const tool = typeof input.tool === "string" ? input.tool.trim() : ""
     if (!integration || !tool) return null
 
+    // The entry's name when the integration has several accounts ("work").
+    const account = typeof input.account === "string" ? input.account.trim() : ""
+
     // Until the catalog answers, the humanized slug already reads as the real name.
     const app = appName || humanizeActionKey(integration)
     const action = humanizeActionKey(tool, integration)
-    const source = namesApp(action, app) ? "" : ` on ${app}`
+    // With an account the app always shows, so the reader sees which account the call uses.
+    const source = account ? ` on ${app} (${account})` : namesApp(action, app) ? "" : ` on ${app}`
 
     const rows = readableFieldRows(input.arguments)
     return {
         sentence: asSentence(`The agent wants your approval to run ${action}${source}`),
         // The identity stays on every row list even when the call takes no readable argument, so
         // the toggle never reads "(0)" for a gate that is really about one named action.
-        items: [{title: "Action", detail: `${integration} · ${tool}`}, ...rows],
+        items: [
+            {title: "Action", detail: `${integration}${account ? ` (${account})` : ""} · ${tool}`},
+            ...rows,
+        ],
         sourceKey: integration,
     }
 }

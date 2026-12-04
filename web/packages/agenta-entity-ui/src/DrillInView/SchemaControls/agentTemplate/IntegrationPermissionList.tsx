@@ -46,7 +46,7 @@ import {
     type PermissionPresetValue,
 } from "../integrationPolicy"
 import {ProviderLogo} from "../sectionGroups"
-import {findTargetConnection} from "../toolUtils"
+import {findTargetConnection, integrationRowLabel} from "../toolUtils"
 import type {
     GatewayConnectionPermissions,
     GatewayConnectionTarget,
@@ -835,8 +835,9 @@ export function IntegrationTitle({
                     <ProviderLogo logo={integration?.logo ?? null} size={14} />
                 </IconTile>
             }
-            // The name alone: the key and the connection slug are internal ids.
-            title={displayName}
+            // The name, and the account an integration with several entries names ("Gmail ·
+            // work"): the key and the connection slug are internal ids.
+            title={integrationRowLabel(displayName, target.account)}
             status={
                 notConnected || missing ? (
                     // The kit's neutral tone, no restyle (KIT-01).

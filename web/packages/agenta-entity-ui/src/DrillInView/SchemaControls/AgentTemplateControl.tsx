@@ -38,7 +38,11 @@ import {
     requirementAtPath,
     requirementForItem,
 } from "@agenta/entities/workflow"
-import {agentItemIdentity, stableStringify} from "@agenta/entities/workflow/commitDiff"
+import {
+    agentItemIdentity,
+    hasUnnamedGatewayAccount,
+    stableStringify,
+} from "@agenta/entities/workflow/commitDiff"
 import {createT, getActiveLanguage, useT, type CatalogKey} from "@agenta/i18n"
 import agentTemplateCatalog from "@agenta/i18n/catalogs/entityUi.agentTemplate"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
@@ -117,7 +121,9 @@ import {SkillFormSkeleton} from "./DrawerSkeletons"
 import {JsonObjectEditor} from "./JsonObjectEditor"
 import {useSectionMarks} from "./sectionMarks"
 import {
+    distinctIntegrationRows,
     integrationRowIndices,
+    integrationRowLabel,
     parseGatewayEntry,
     type GatewayEntry,
     type IntegrationRow,
@@ -407,7 +413,11 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
      */
     const openIntegrationPermissions = useCallback(
         (row: IntegrationRow) => {
-            migrateIntegrationEntries({provider: row.provider, integration: row.integration})
+            migrateIntegrationEntries({
+                provider: row.provider,
+                integration: row.integration,
+                account: row.account,
+            })
             if (viewTarget)
                 void openView(integrationView, {item: integrationItemRef(row)}, viewTarget)
         },
@@ -420,7 +430,8 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
         [tools, integrationRows],
     )
     // Each section counts only the kind it renders; what renders nowhere is counted nowhere.
-    const integrationCount = integrationRows.length
+    // Apps, not accounts: two Gmail accounts are one integration in the count.
+    const integrationCount = distinctIntegrationRows(integrationRows).length
     const subagentCount = subagentTools.length
 
     // External HTTP MCP servers from the saved agent template.
@@ -786,7 +797,9 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                     (tool, i) =>
                         owned.has(i) &&
                         ITEM_KINDS.tool.draftInvalid(tool as Record<string, unknown>),
-                )
+                ) ||
+                // An account with no name beside another account of its app: auto-save waits.
+                hasUnnamedGatewayAccount(tools)
             )
                 return t("entityUi.agentTemplate.integrationMissingName")
             if (toolResolutionSummary.unresolved > 0)
@@ -1064,7 +1077,10 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             <AgentEditorContext.Provider value={editor}>{views.drawer}</AgentEditorContext.Provider>
             <RemoveFromAgentDialog
                 open={removingIntegration !== null}
-                name={removingDetail?.name || removingIntegration?.integration || ""}
+                name={integrationRowLabel(
+                    removingDetail?.name || removingIntegration?.integration || "",
+                    removingIntegration?.account,
+                )}
                 // A per-person entry names no project connection.
                 body={
                     removingIntegration?.entry?.accountSource === "user"

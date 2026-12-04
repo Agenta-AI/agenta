@@ -5,7 +5,6 @@
     "alreadyAddedOldFormat": "旧形式で追加済み",
     "cancel": "キャンセル",
     "addName": "{{name}} を追加",
-    "useName": "{{name}} を使用",
     "added": "追加済み",
     "connectName": "{{name}} に接続",
     "connect": "接続",
@@ -42,5 +41,9 @@
     "whatAgentsCanDo": "エージェントができること",
     "appsUnavailable": "アプリ一覧を読み込めませんでした",
     "appsUnavailableDetail": "サーバーが応答しなかったため、すべてのアプリは空です。接続済みのアプリは引き続き使えます。",
-    "onThisAgent": "このエージェントで使用中"
+    "onThisAgent": "このエージェントで使用中",
+    "addAccount": "アカウントを追加",
+    "addAsAnotherAccount": "別のアカウントとして追加",
+    "addAsAnotherAccountNamed": "{{name}} を別のアカウントとして追加",
+    "addedAs": "{{account}} として"
 }

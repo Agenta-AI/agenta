@@ -91,7 +91,12 @@ const render = async (element: ReturnType<typeof createElement>, store = createS
 
 const catalogElement = () =>
     createElement(IntegrationCatalog, {
-        adding: {integrationRows: [], onAddIntegration, onAddPersonalIntegration},
+        adding: {
+            integrationRows: [],
+            onAddIntegration,
+            onAddAccount: vi.fn(),
+            onAddPersonalIntegration,
+        },
         onConnect,
     })
 
@@ -218,10 +223,11 @@ describe("Add integration: Connect, then attach", () => {
         await act(async () => created({slug: "mine", owner: "user"}))
         personal.connections = [{slug: "mine", integration_key: "gmail", flags: valid}]
         await render(catalogElement())
-        expect(onAddPersonalIntegration).toHaveBeenCalledWith({
-            provider: "composio",
-            integration: "gmail",
-        })
+        // No existing entry to name: the second argument is empty.
+        expect(onAddPersonalIntegration).toHaveBeenCalledWith(
+            {provider: "composio", integration: "gmail"},
+            undefined,
+        )
         expect(onAddIntegration).not.toHaveBeenCalled()
     })
 })

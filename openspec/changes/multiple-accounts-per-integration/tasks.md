@@ -31,10 +31,10 @@
 ## 5. Playground (after 3; canvas design first)
 
 - [ ] 5.1 Draw the tool list rows and the add drawer with two accounts on the canvas, from the captured `/m` DOM, and get approval before building. Show the new account-name field and the "add another" action next to the "Shared account" picker, with labels that differ from it.
-- [ ] 5.2 `toolUtils.ts`: identity and upsert by integration plus account; one row per entry. Rename `GatewayConnectionAccount` and `setGatewayConnectionAccount` to `GatewayConnectionSource` and `setGatewayConnectionSource`, rename their `account` parameter to `source`, fix the comment at `toolUtils.ts:276`, and update the callers (`useAgentTools.ts`, `IntegrationAccountBlock.tsx`, `accountSourceWrites.test.ts`).
-- [ ] 5.3 `AgentIntegrationDrawer.tsx`: "Add another account" for an added integration; prefill `account` from the connection name for both entries; let the author rename it.
-- [ ] 5.4 `agenta-entities/.../commitDiff/identity.ts`: use the change-set key string as the identity, so `:<account>` is added by the same rule.
-- [ ] 5.5 Update `gatewayConnection.test.ts` case F16 (replace vs append) and add multi-account cases.
+- [x] 5.2 `toolUtils.ts`: identity and upsert by integration plus account; one row per entry. Rename `GatewayConnectionAccount` and `setGatewayConnectionAccount` to `GatewayConnectionSource` and `setGatewayConnectionSource`, rename their `account` parameter to `source`, fix the comment at `toolUtils.ts:276`, and update the callers (`useAgentTools.ts`, `IntegrationAccountBlock.tsx`, `accountSourceWrites.test.ts`).
+- [x] 5.3 `AgentIntegrationDrawer.tsx` (now `IntegrationCatalog.tsx`, in the add view): "Add another account" for an added integration; prefill `account` from the connection name for both entries; let the author rename it.
+- [x] 5.4 `agenta-entities/.../commitDiff/identity.ts`: use the change-set key string as the identity, so `:<account>` is added by the same rule.
+- [x] 5.5 Update `gatewayConnection.test.ts` case F16 (replace vs append) and add multi-account cases.
 
 ## 6. Verify
 
