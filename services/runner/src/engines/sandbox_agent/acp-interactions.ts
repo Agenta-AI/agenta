@@ -20,7 +20,6 @@ import {
   type PiGateEnvelope,
 } from "./pi-gate-envelope.ts";
 import type { AgentChangePreviewFetcher } from "../../tools/agent-change-preview.ts";
-import { autoApprovedEvent } from "../../tools/gate-answer.ts";
 import { redactContextBoundArgs } from "../../tools/relay.ts";
 import { bareToolName } from "./client-tools.ts";
 import {
@@ -446,8 +445,7 @@ export function attachPermissionResponder({
    * A server `allow` at the gate (`resolve_gate`) takes the step a card takes before the call
    * runs: the call's `@ag.file` markers are resolved and their records minted, or the commit
    * check refuses the call with `authorization_missing`. A resolution failure refuses the call,
-   * as it does for a card. A call the person's approval choice allowed is marked, so the chat
-   * shows it as approved automatically. Returns whether the call may go on.
+   * as it does for a card. Returns whether the call may go on.
    */
   const takeServerAllow = async (
     verdict: Verdict,
@@ -471,9 +469,6 @@ export function attachPermissionResponder({
         await replyPermission(id, "deny", availableReplies, toolCallId);
         return false;
       }
-    }
-    if (verdict.autoApproved && toolCallId) {
-      run.emitEvent(autoApprovedEvent(toolCallId, gate.toolName));
     }
     return true;
   };

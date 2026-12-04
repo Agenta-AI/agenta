@@ -10,7 +10,6 @@ import {
 } from "../../tools/denial-text.ts";
 import type { ApprovedExecutionGrants, Responder } from "../../responder.ts";
 import type { AgentChangePreviewFetcher } from "../../tools/agent-change-preview.ts";
-import { autoApprovedEvent } from "../../tools/gate-answer.ts";
 import type { AttachPermissionResponderInput } from "./acp-interactions.ts";
 import type {
   ExecutableToolGate,
@@ -112,8 +111,7 @@ export function buildExecutableToolGate({
       if (verdict.kind === "allow") {
         if (!verdict.byGateAnswer) return { kind: "allow" };
         // The server allowed it here, with no harness gate before: take the step a card takes,
-        // under the id the chat's card attaches to, and mark a call the person's approval
-        // choice allowed, as the harness gate does.
+        // under the id the chat's card attaches to, as the harness gate does.
         const toolCallId =
           toolCallIndex?.lookup(request.spec.name, request.input) ??
           request.toolCallId;
@@ -130,9 +128,6 @@ export function buildExecutableToolGate({
             );
             return { kind: "deny", reason: outcome.reason };
           }
-        }
-        if (verdict.autoApproved) {
-          run.emitEvent(autoApprovedEvent(toolCallId, request.spec.name));
         }
         return { kind: "allow" };
       }

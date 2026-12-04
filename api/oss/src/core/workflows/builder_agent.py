@@ -40,8 +40,7 @@ BUILDER_AGENT_TOOLS: dict[str, str] = {
     "list_deliveries": "allow",
     "get_current_session": "allow",
     "rename_session": "allow",
-    # Test sessions (design D18). A start always shows the person a card. The server's
-    # gate also asks before a start, a send or a cancel in a turn that no person sent.
+    # Test sessions (design D18). A start always shows the person a card.
     "start_session": "ask",
     "send_session_message": "allow",
     "read_session": "allow",

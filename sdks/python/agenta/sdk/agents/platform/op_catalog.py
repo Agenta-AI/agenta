@@ -2812,11 +2812,12 @@ _START_SESSION_DESCRIPTION = f"""Start a new child session: another session, of 
 `text` as its first message. It runs on its own, with its own sandbox, and the person can
 open it and reply in it.
 
-`agent` is the slug or id of the agent. An agent may start its own agent and the agents
-that its configuration names as Subagents. The Builder may start any agent that the
-person can run, but not itself. `name` names the new session. A child session can start
-sessions of its own, down to a limit of levels below the session that a person started.
-Past that limit the call is refused: then do the work yourself.
+`agent` is the slug or id of the agent, not its display name. An agent may start its
+own agent and the agents that its configuration names as Subagents. The Builder may
+start any agent that the person can run, but not itself. `name` names the new session.
+A child session can start sessions of its own, down to a limit of levels below the
+session that a person started. Past that limit the call is refused: then do the work
+yourself.
 
 {_CHILD_TIMING_NOTE}
 
@@ -2891,7 +2892,7 @@ _START_SESSION_INPUT_SCHEMA: Dict[str, Any] = {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "The agent to start: its `slug` or `id`.",
+            "description": "The agent to start: its `slug` or `id`, not its display name.",
         },
         "text": _CHILD_TEXT_SCHEMA,
         "name": {
