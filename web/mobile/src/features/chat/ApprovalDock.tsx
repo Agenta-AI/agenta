@@ -5,7 +5,6 @@ import type {PendingApproval} from "@agenta/chat/model"
 
 import {ContentRail} from "@/components/ContentRail"
 
-import {useIsBuilderChat} from "./builderChat"
 import {ownsShortcutAt} from "./conversationFocus"
 import {isSteerEnabled} from "./steer"
 import type {ApprovalActions} from "./useApprovalActions"
@@ -33,7 +32,8 @@ export const ApprovalDock = ({
     /** Pending gates for the paused turn (index 0 is acted on first). */
     approvals: PendingApproval[]
     actions: ApprovalActions
-    /** The agent revision — enables "always allow" (a draft-config grant); absent on replay. */
+    /** The agent revision — enables "always allow" (a write to its configuration; in a builder
+     *  chat, the builder's own); absent on replay. */
     entityId?: string
     /** False when the composer renders below — only the bottom-most element pads the safe area. */
     bottomMost?: boolean
@@ -50,7 +50,6 @@ export const ApprovalDock = ({
     shortcuts?: boolean
 }) => {
     const locked = readOnly || Boolean(readOnlyNote)
-    const builderChat = useIsBuilderChat()
     const busy = actions.phase === "resuming"
     const answered = actions.phase === "answered" || actions.phase === "recoverable"
 
@@ -78,7 +77,6 @@ export const ApprovalDock = ({
                     touch
                     readOnly={locked}
                     readOnlyNote={readOnlyNote}
-                    alwaysAllowOffered={!builderChat}
                     // Two conversations can each show a card: a key answers the focused one only.
                     // Another session's card (shortcuts off) never takes the keys.
                     ownsShortcut={shortcuts ? ownsShortcutAt : () => false}

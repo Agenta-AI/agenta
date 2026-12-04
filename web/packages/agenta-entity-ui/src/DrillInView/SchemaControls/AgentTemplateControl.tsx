@@ -63,6 +63,7 @@ import {secretAttachView} from "../../secret/views/secretAttachView"
 import {useOptionalDrillIn} from "../components/MoleculeDrillInContext"
 
 import {useAutoExpandOnPopulate} from "./agentSectionAutoExpand"
+import {isReadOnlyOpenedSkill, isReadOnlySkill} from "./agentTemplate/agentConfigScope"
 import {
     AgentTemplateSectionList,
     type AgentTemplateSectionDescriptor,
@@ -207,10 +208,16 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
     const openView = views.open
     // The host's editor says whether the agent answers in a channel; a view in this drawer reads
     // it the same way as a view in the host's own stack.
-    const hasChannel = useContext(AgentEditorContext)?.hasChannel
+    const outerEditor = useContext(AgentEditorContext)
+    const hasChannel = outerEditor?.hasChannel
+    // What the container lets this pane show and change (the builder's scope), for every view.
+    const scope = outerEditor?.scope
     const editor = useMemo<AgentEditor | null>(
-        () => (revisionId ? {revisionId, readOnly: Boolean(disabled), hasChannel} : null),
-        [revisionId, disabled, hasChannel],
+        () =>
+            revisionId
+                ? {revisionId, readOnly: Boolean(disabled), hasChannel, ...(scope ? {scope} : {})}
+                : null,
+        [revisionId, disabled, hasChannel, scope],
     )
     const viewTarget = useMemo<ViewTarget | null>(
         () => (revisionId ? {kind: "agent_draft", revisionId} : null),
@@ -948,6 +955,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             fieldTitle,
             sectionIndicator,
             disabled,
+            readOnlySkill: (skill: unknown) => isReadOnlySkill(skill, scope),
             skills,
             handleAddSkill,
             openSkillItem,
@@ -981,7 +989,12 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             advancedChangeBody,
             openAdvanced,
         }),
-    ].filter(Boolean) as AgentTemplateSectionDescriptor[]
+    ]
+        .filter(Boolean)
+        // A container with a scope (the builder) shows only the sections it lists.
+        .filter(
+            (section) => !scope || scope.sections.has((section as {key: string}).key),
+        ) as AgentTemplateSectionDescriptor[]
     // A container's marks on sections (the builder page's "Changed by the builder").
     const marked = useSectionMarks(sections)
 
@@ -1007,7 +1020,11 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                       // come from the ITEM_KINDS registry (replaces three near-identical blocks).
                       const def = ITEM_KINDS[shownEditing.kind]
                       const desc = def.describe(draft)
-                      const readOnly = disabled || def.isReadOnly(draft)
+                      const readOnly =
+                          disabled ||
+                          (shownEditing.kind === "skill"
+                              ? isReadOnlyOpenedSkill(shownEditing, config[def.field], scope)
+                              : def.isReadOnly(draft))
                       const Form = def.FormView
                       const itemKey = `${shownEditing.kind}-${shownEditing.mode}-${shownEditing.index}`
                       // Skills state their identity in their own form, and an MCP server's title

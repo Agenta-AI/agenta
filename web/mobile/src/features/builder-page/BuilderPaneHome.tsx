@@ -2,6 +2,7 @@ import type {ReactNode} from "react"
 
 import {agentWorkflowsListQueryStateAtom} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
+import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {IconTile} from "@agenta/ui/composed"
 import {Button} from "@agenta/ui/ui"
@@ -12,6 +13,7 @@ import {
     Lightning,
     MagnifyingGlass,
     Robot,
+    SlidersHorizontal,
     Wrench,
 } from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
@@ -30,6 +32,7 @@ const KIND_ICONS: Record<BuilderTab["kind"], ReactNode> = {
     app: <AppWindow />,
     files: <Folder />,
     settings: <Gear />,
+    configuration: <SlidersHorizontal />,
 }
 
 // ROW-02: the home lists are menus, so their rows are menu rows with a 32 px mark.
@@ -67,7 +70,8 @@ const Section = ({title, children}: {title: string; children: ReactNode}) => (
 
 /**
  * The pane with no tab shown (design D14): what is open in this chat, the most recently updated
- * agents with a search of all of them, and the chat's Files and Settings.
+ * agents with a search of all of them, and the chat's Files and Settings, and the builder's own
+ * Configuration.
  */
 export const BuilderPaneHome = ({
     tabs,
@@ -76,6 +80,7 @@ export const BuilderPaneHome = ({
     onOpenAgent,
     onOpenFiles,
     onOpenSettings,
+    onOpenConfiguration,
 }: {
     /** The chat's tabs. */
     tabs: readonly BuilderTab[]
@@ -84,8 +89,10 @@ export const BuilderPaneHome = ({
     onOpenAgent: (agent: AgentRef) => void
     onOpenFiles: () => void
     onOpenSettings: () => void
+    /** The builder's own configuration. */
+    onOpenConfiguration: () => void
 }) => {
-    const t = useT(builderPageCatalog)
+    const t = useT(builderPageCatalog, agentLayoutHeaderCatalog)
     const agents = useAtomValue(agentWorkflowsListQueryStateAtom).data ?? []
     const recent = [...agents]
         .sort((a, b) =>
@@ -157,6 +164,11 @@ export const BuilderPaneHome = ({
                         title={t("builder.page.kindSettings")}
                         line={t("builder.page.homeSettingsLine")}
                         onClick={onOpenSettings}
+                    />
+                    <HomeRow
+                        icon={<SlidersHorizontal />}
+                        title={t("agentLayout.header.configuration")}
+                        onClick={onOpenConfiguration}
                     />
                 </Section>
             </div>

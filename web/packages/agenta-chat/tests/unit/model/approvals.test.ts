@@ -32,6 +32,39 @@ describe("getPendingApprovals", () => {
         expect(getPendingApprovals([])).toEqual([])
     })
 
+    // A gateway `run_tool` gate: the runner's configured tool key rides a sibling data part, apart
+    // from the model's input, which may name the integration-prefixed action id.
+    it("carries the runner's gateway tool key next to the model's input", () => {
+        const input = {integration: "github", tool: "GITHUB_GET_ISSUE", arguments: {}}
+        const messages = [
+            {
+                id: "a1",
+                role: "assistant",
+                parts: [
+                    {
+                        type: "tool-run_tool",
+                        toolCallId: "call-1",
+                        state: "approval-requested",
+                        input,
+                        approval: {id: "appr_1"},
+                    },
+                    {
+                        type: "data-approval-gateway-tool",
+                        id: "call-1",
+                        data: {
+                            toolCallId: "call-1",
+                            approvalId: "appr_1",
+                            gatewayTool: {integration: "github", toolKey: "GET_ISSUE"},
+                        },
+                    },
+                ],
+            } as unknown as UIMessage,
+        ]
+        const [approval] = getPendingApprovals(messages)
+        expect(approval.input).toEqual(input)
+        expect(approval.gatewayTool).toEqual({integration: "github", toolKey: "GET_ISSUE"})
+    })
+
     it.each(["done", "error"])("retires a stale approval after its continuation is %s", (state) => {
         const [, message] = approvalTurnFixture as UIMessage[]
         const stale = {

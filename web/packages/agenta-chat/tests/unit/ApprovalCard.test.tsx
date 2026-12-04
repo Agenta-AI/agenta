@@ -1,9 +1,9 @@
 /**
  * The card's auto-approve row, which exists only when the grant would actually do something.
  *
- * Worth its own test because the rule is invisible from the outside: a `commit_revision` gate never
- * shows the row (platform ops are never grantable), so a card missing it looks like a bug until you
- * know the tool class decides. The mock targets the RELATIVE module the card imports — mocking the
+ * Worth its own test because the rule is invisible from the outside: a client tool or a viewer
+ * without edit rights never gets the row, so a card missing it looks like a bug until you know the
+ * grant hook decides (see `useAlwaysAllowTool`). The mock targets the RELATIVE module the card imports — mocking the
  * `@agenta/chat/hooks` barrel resolves to a different file and silently does nothing.
  */
 import {renderToStaticMarkup} from "react-dom/server"
@@ -18,7 +18,8 @@ const granted = vi.hoisted(() => ({calls: [] as string[][]}))
 vi.mock("../../src/hooks/useAlwaysAllowTool", () => ({
     useAlwaysAllowTool: () => ({
         infoFor: () => grantState,
-        grantMany: (toolNames: string[]) => {
+        grantMany: (gates: {toolName: string}[]) => {
+            const toolNames = gates.map((gate) => gate.toolName)
             granted.calls.push(toolNames)
             return toolNames
         },
@@ -45,12 +46,11 @@ beforeEach(() => {
     granted.calls = []
 })
 
-const render = ({alwaysAllowOffered}: {alwaysAllowOffered?: boolean} = {}) =>
+const render = () =>
     renderToStaticMarkup(
         <ApprovalCard
             approvals={[{approvalId: "a1", toolName: "bash", input: {command: "ls"}}]}
             entityId="rev-1"
-            alwaysAllowOffered={alwaysAllowOffered}
             onRespond={() => undefined}
             onApproveAll={() => undefined}
         />,
@@ -62,14 +62,36 @@ describe("the auto-approve row", () => {
         expect(render()).toContain("Always auto-approve")
     })
 
-    it("stays hidden for an ineligible gate (platform ops like commit_revision)", () => {
-        expect(render()).not.toContain("Always auto-approve")
+    // The builder's agent write tools describe their call (`describeCreateAgentSchedule`); the
+    // row still follows the grant hook.
+    it("appears on a create_agent_schedule card", () => {
+        grantState.eligible = true
+        const html = renderToStaticMarkup(
+            <ApprovalCard
+                approvals={[
+                    {
+                        approvalId: "a1",
+                        toolName: "mcp__agenta-tools__create_agent_schedule",
+                        input: {
+                            agent: "echo-bot",
+                            name: "Daily hello",
+                            data: {
+                                schedule: "0 9 * * *",
+                                inputs_fields: {messages: [{role: "user", content: "hello"}]},
+                            },
+                        },
+                    },
+                ]}
+                entityId="rev-1"
+                onRespond={() => undefined}
+                onApproveAll={() => undefined}
+            />,
+        )
+        expect(html).toContain("Always auto-approve")
     })
 
-    // A builder chat: the grant would go to the builder itself, not to the agent it edits.
-    it("stays hidden when the host does not offer it", () => {
-        grantState.eligible = true
-        expect(render({alwaysAllowOffered: false})).not.toContain("Always auto-approve")
+    it("stays hidden for an ineligible gate (a client tool, or a viewer without edit rights)", () => {
+        expect(render()).not.toContain("Always auto-approve")
     })
 
     it("stays hidden once the tool is already allowed — the row would be a no-op", () => {
@@ -209,7 +231,8 @@ describe("granting a batch", () => {
             approveAll.dispatchEvent(new MouseEvent("click", {bubbles: true}))
         })
 
-        expect(granted.calls).toEqual([["bash", "Write"]])
+        // Every approved gate goes to the grant; two gates of one tool write its field once there.
+        expect(granted.calls).toEqual([["bash", "Write", "bash"]])
         cleanup()
     })
 

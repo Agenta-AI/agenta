@@ -843,6 +843,30 @@ def _interaction_parts(
                     "preview": preview,
                 },
             }
+        # A gateway `run_tool` gate names the integration, the configured tool key the runner
+        # resolved (the model may have passed the integration-prefixed action id instead), and,
+        # for an integration with several accounts, the account. The card's "Always auto-approve"
+        # writes that entry's policy under that key. Its own part for the manifest's reasons:
+        # runner-derived, and not the model's input.
+        integration = payload.get("integration")
+        tool_key = payload.get("tool")
+        if isinstance(integration, str) and isinstance(tool_key, str):
+            gateway_tool: Dict[str, Any] = {
+                "integration": integration,
+                "toolKey": tool_key,
+            }
+            account = payload.get("account")
+            if isinstance(account, str):
+                gateway_tool["account"] = account
+            yield {
+                "type": "data-approval-gateway-tool",
+                "id": tool_call_id,
+                "data": {
+                    "toolCallId": tool_call_id,
+                    "approvalId": data.get("id"),
+                    "gatewayTool": gateway_tool,
+                },
+            }
         yield {
             "type": TOOL_APPROVAL_REQUEST,
             "approvalId": data.get("id"),

@@ -654,6 +654,26 @@ function applyEvent(
                     data: {toolCallId, approvalId: str(payload.id), preview: reqPayload.preview},
                 })
             }
+            // A gateway `run_tool` gate's integration, configured tool key and account, as the
+            // live egress sends them (stream.py `data-approval-gateway-tool`): the card's grant
+            // writes that entry's policy under that key. The runner names the key `tool`.
+            if (typeof reqPayload.integration === "string" && typeof reqPayload.tool === "string") {
+                draft.parts.push({
+                    type: "data-approval-gateway-tool",
+                    id: `${toolCallId}:gateway-tool`,
+                    data: {
+                        toolCallId,
+                        approvalId: str(payload.id),
+                        gatewayTool: {
+                            integration: reqPayload.integration,
+                            toolKey: reqPayload.tool,
+                            ...(typeof reqPayload.account === "string"
+                                ? {account: reqPayload.account}
+                                : {}),
+                        },
+                    },
+                })
+            }
             return
         }
         case "interaction_response": {
