@@ -1,7 +1,7 @@
 import {useEffect} from "react"
 
 export const PWA_SW_URL = "/m/sw.js"
-export const PWA_SW_SCOPE = "/m/"
+export const PWA_SW_SCOPE = "/"
 
 const syncThemeColor = () => {
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')

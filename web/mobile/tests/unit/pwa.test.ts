@@ -37,16 +37,16 @@ function readPngDimensions(filePath: string): {width: number; height: number} {
 }
 
 describe("PWA assets and manifest", () => {
-    it("ships a valid standalone manifest scoped to /m/", () => {
+    it("ships a valid standalone manifest covering /m without a trailing-slash redirect", () => {
         const manifestPath = resolve(PUBLIC_DIR, "manifest.webmanifest")
         expect(existsSync(manifestPath)).toBe(true)
 
         const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as WebManifest
-        expect(manifest.id).toBe("/m/")
+        expect(manifest.id).toBe("/m")
         expect(manifest.name).toBe("Agenta")
         expect(manifest.short_name).toBe("Agenta")
-        expect(manifest.start_url).toBe("/m/")
-        expect(manifest.scope).toBe("/m/")
+        expect(manifest.start_url).toBe("/m")
+        expect(manifest.scope).toBe("/")
         expect(manifest.display).toBe("standalone")
         expect(manifest.icons.length).toBeGreaterThanOrEqual(4)
 
@@ -77,6 +77,8 @@ describe("PWA assets and manifest", () => {
         const codeOnly = sw.replace(/\/\/.*$/gm, "")
         expect(codeOnly).toContain('request.mode !== "navigate"')
         expect(codeOnly).toContain('"/m/offline.html"')
+        expect(codeOnly).toContain('url.pathname === "/m"')
+        expect(codeOnly).toContain('"/m/embed/"')
         expect(codeOnly).not.toContain("__env.js")
         expect(codeOnly).not.toContain("/api/")
     })

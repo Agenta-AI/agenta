@@ -39,7 +39,8 @@ self.addEventListener("fetch", (event) => {
 
     const url = new URL(request.url)
     if (url.origin !== self.location.origin) return
-    if (!url.pathname.startsWith("/m")) return
+    const isAppPath = url.pathname === "/m" || url.pathname.startsWith("/m/")
+    if (!isAppPath || url.pathname.startsWith("/m/embed/")) return
 
     event.respondWith(
         fetch(request).catch(async () => {

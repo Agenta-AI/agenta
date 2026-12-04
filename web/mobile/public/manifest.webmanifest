@@ -1,10 +1,10 @@
 {
-    "id": "/m/",
+    "id": "/m",
     "name": "Agenta",
     "short_name": "Agenta",
     "description": "The open-source AI agent workspace.",
-    "start_url": "/m/",
-    "scope": "/m/",
+    "start_url": "/m",
+    "scope": "/",
     "display": "standalone",
     "background_color": "#0f0e0d",
     "theme_color": "#0f0e0d",
