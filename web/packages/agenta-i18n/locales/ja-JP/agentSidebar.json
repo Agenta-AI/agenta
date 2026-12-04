@@ -14,6 +14,7 @@
     "newAgent": "新しいエージェント",
     "newSession": "新しいセッション",
     "noSessionsMatch": "このフィルターに一致するセッションはありません",
+    "pinned": "ピン留め済み",
     "retry": "再試行",
     "searchAgents": "エージェントを検索",
     "seeAllSessions": "すべてのセッションを表示",
