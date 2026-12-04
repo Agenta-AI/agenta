@@ -846,12 +846,20 @@
 }
 .pm .pm-blocks .pm-skills-c > .apb {
   flex: 1 1 auto;
-  justify-content: center;
 }
-.pm .pm-tree-c {
-  padding: 14px 14px 16px;
-  border-top: 1px solid var(--lp-line-soft);
-  background: var(--lp-surface-2);
+.pm .pm-blocks .pm-skills-c .pm-skills {
+  flex: 1 1 auto;
+}
+.pm .pm-blocks .pm-skills-c .pm-skills > span {
+  flex: 1 1 32px;
+  height: auto;
+  min-height: 32px;
+}
+.pm .pm-skills .pm-agentsmd > i {
+  font-style: normal;
+}
+.pm .pm-skills .pm-agentsmd > i:first-of-type {
+  margin-left: auto;
 }
 .pm .pm-def {
   display: grid;

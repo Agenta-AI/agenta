@@ -132,12 +132,12 @@ const revisions = [
 
     <div class="nc">
       <div class="ntx">
-        <b>GitHub skills and subagents</b>
+        <b>Versioned skills and AGENTS.md</b>
         <p>
           Import <code>SKILL.md</code> folders from GitHub and share one skill across many agents.
-          Let lead agents call or spawn subagents in their own sessions with human approval gates.
+          Your <code>AGENTS.md</code> instructions and skills are versioned on every save, and you
+          can roll back any change.
         </p>
-        <a class="pm-more" href="/product/orchestration">See Agent Orchestration <Fragment set:html={arrow} /></a>
       </div>
       <div class="pp-vis">
         <div class="ncard pm-skills-c">
@@ -147,6 +147,13 @@ const revisions = [
           </div>
           <div class="apb">
             <div class="pm-skills">
+              <span class="pm-agentsmd">
+                <span set:html={icon("instructions", 13)} />
+                AGENTS.md
+                <i class="pp-tag y">v14 active</i>
+                <i class="pp-tag">v13</i>
+                <i class="pp-tag">v12</i>
+              </span>
               {
                 skills.map((s) => (
                   <span>
@@ -156,14 +163,9 @@ const revisions = [
                 ))
               }
             </div>
-            <span class="pp-tag pm-exec">executable_files: off</span>
           </div>
-          <div class="pm-tree pm-tree-c">
-            <div class="pp-node hl"><b>Lead triage</b></div>
-            <div class="pm-tree-subs">
-              <div class="pp-node"><b>Document verifier</b></div>
-              <div class="pp-node"><b>Payout checker</b></div>
-            </div>
+          <div class="pm-attach">
+            <span class="pp-tag pm-exec">executable_files: off</span>
           </div>
         </div>
       </div>
