@@ -991,7 +991,10 @@ export function IntegrationCatalog({
         // An integration the agent has already: the new connection is another account of it,
         // named from its connection name, which the author can change in its view.
         const existing = rowsOf(provider, integrationKey)
-        if (owner === "user") {
+        if (existing.length > 0 && !existing.some((row) => row.entry)) {
+            // Only legacy per-action entries: a new entry would give the integration two
+            // model-facing surfaces and block their migration. The connection stays in the project.
+        } else if (owner === "user") {
             const {existingAccount} = secondAccountNames(existing, connectionNameOf, null)
             adding.onAddPersonalIntegration(
                 {provider, integration: integrationKey},
