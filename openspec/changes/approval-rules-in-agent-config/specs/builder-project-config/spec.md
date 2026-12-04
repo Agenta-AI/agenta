@@ -69,6 +69,10 @@ The server SHALL store only the project's changed tool permissions and its own a
 - **WHEN** a member adds a skill named `builder-notes` to the builder
 - **THEN** the commit is refused with `static_item_name_reserved`, so a later builder item can never share a name with a project item
 
+#### Scenario: A skill embed resolves to the reserved prefix
+- **WHEN** a member adds a registry skill to the builder as an `@ag.embed` reference, and the referenced skill's name is `builder-notes`
+- **THEN** the commit is refused with `static_item_name_reserved`: the key of an embed is the name of the skill it resolves to, because the run uses that name. An embed that does not resolve is stored as sent
+
 #### Scenario: A model change keeps the project's items
 - **WHEN** a project added a skill, and a member later changes only the builder's model
 - **THEN** the project's skill is still stored and used

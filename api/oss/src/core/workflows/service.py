@@ -175,6 +175,7 @@ from oss.src.core.workflows.change_set import (
     Reason,
     apply_change_set,
     editable_scope,
+    item_key,
 )
 from oss.src.core.workflows.new_agent import (
     new_agent_revision_data,
@@ -221,7 +222,9 @@ from oss.src.core.workflows.static_catalog import (
 )
 from oss.src.core.workflows.static_editable import (
     MergeMode,
+    check_project_item_key,
     merge_stored,
+    project_embeds,
     stored_changes,
 )
 from oss.src.core.workflows.dtos import WorkflowServiceDetachedResponse
@@ -269,6 +272,7 @@ from oss.src.core.embeds.utils import (
     find_object_embeds,
     find_snippet_embeds,
     find_string_embeds,
+    resolve_embeds,
 )
 
 from oss.src.middlewares.auth import SECRET_RESOLVE_GRANT, sign_secret_token
@@ -3399,6 +3403,39 @@ class WorkflowsService:
                 checks.append(check(refs))
         await asyncio.gather(*checks)
 
+    async def _reject_reserved_embed_names(
+        self,
+        *,
+        project_id: UUID,
+        stored: Dict[str, Any],
+        editable: Dict[str, MergeMode],
+    ) -> None:
+        """Refuse a project embed whose resolved name has the reserved prefix: the run
+        uses that name, not the reference. An embed that does not resolve runs under no
+        name, so it is not this check's concern."""
+        embeds = project_embeds(stored=stored, editable=editable)
+        if not embeds:
+            return
+        resolve = create_universal_resolver(
+            project_id=project_id,
+            include_archived=True,
+            workflows_service=self,
+        )
+        resolved = await asyncio.gather(
+            *(
+                resolve_embeds(
+                    configuration={"item": item},
+                    resolver_callback=resolve,
+                    error_policy=ErrorPolicy.KEEP,
+                )
+                for _, item in embeds
+            )
+        )
+        for (path, _), (configuration, _) in zip(embeds, resolved):
+            check_project_item_key(
+                path=path, key=item_key(path.split(".")[-1], configuration["item"])
+            )
+
     def _ref_has_static_id(self, ref: Optional[Reference]) -> bool:
         return (
             ref is not None
@@ -4271,6 +4308,9 @@ class WorkflowsService:
             ),
             editable=editable,
             full_data=workflow_revision_commit.delta is None,
+        )
+        await self._reject_reserved_embed_names(
+            project_id=project_id, stored=stored_data, editable=editable
         )
         merged = self._merge_static_revision(
             code_revision.model_copy(

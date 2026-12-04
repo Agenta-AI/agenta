@@ -13,7 +13,8 @@ the current code version. Pins:
   code-owned item with `static_item_not_editable`;
 - a full-data commit keeps only the project-owned parts and ignores the code-owned parts,
   so a client that read an older code version still saves;
-- a project item with the reserved prefix is refused with `static_item_name_reserved`;
+- a project item with the reserved prefix is refused with `static_item_name_reserved`,
+  and so is a skill embed whose skill resolves to such a name;
 - a tool permission change stores only that key, and survives a release that adds or
   removes a builder tool;
 - the read merges by slug, by fixed artifact id and by stored revision id;
@@ -1092,6 +1093,131 @@ async def test_a_project_item_with_the_reserved_prefix_is_refused(
         "reserved_prefix": prefix,
     }
     assert project_id not in store.revisions
+
+
+# The skill workflows the registry holds, by slug: what a project's skill embed resolves to.
+REGISTRY_SKILLS = {
+    "a1b2c3d4e5f6": {**SKILL, "name": "builder-notes"},
+    "0f9e8d7c6b5a": SKILL,
+    "5a6b7c8d9e0f": {"name": "triage", "description": "Sort issues.", "body": "Sort."},
+}
+
+
+def _skill_embed(slug: str, name: str) -> dict:
+    """The entry the web app writes for a registry skill (`buildSkillEmbedEntry`): the
+    reference to the skill workflow, plus its name next to it for display."""
+    return {
+        "@ag.embed": {
+            "@ag.references": {"workflow": {"slug": slug, "id": str(uuid4())}},
+            "@ag.selector": {"path": "parameters.skill"},
+        },
+        "name": name,
+    }
+
+
+@pytest.fixture
+def registry(monkeypatch):
+    from oss.src.core.embeds.exceptions import EmbedNotFoundError
+
+    def create_resolver(**_):
+        async def resolve(references):
+            skill = REGISTRY_SKILLS.get(next(iter(references.values())).slug)
+            if skill is None:
+                raise EmbedNotFoundError("Workflow revision not found.")
+            return {"data": {"parameters": {"skill": skill}}}
+
+        return resolve
+
+    monkeypatch.setattr(
+        "oss.src.core.workflows.service.create_universal_resolver", create_resolver
+    )
+
+
+def _skills_commit(mode: str, skills: list, base_revision_id) -> WorkflowRevisionCommit:
+    if mode == "full":
+        return _full_commit(
+            {"skills": [*CODE.data.parameters["agent"]["skills"], *skills]},
+            base_revision_id,
+        )
+    return _delta(
+        [
+            {
+                "operation": "set",
+                "target": SKILLS,
+                "value": [*CODE.data.parameters["agent"]["skills"], *skills],
+            }
+        ],
+        base_revision_id,
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["delta", "full"])
+@pytest.mark.parametrize("display_name", ["builder-notes", "notes"])
+async def test_a_skill_embed_that_resolves_to_the_reserved_prefix_is_refused(
+    service, store, registry, mode, display_name
+):
+    """The run uses the name the embed resolves to, whatever name rides next to it."""
+    project_id = uuid4()
+
+    with pytest.raises(StaticItemNameReservedError) as caught:
+        await _commit(
+            service,
+            project_id,
+            _skills_commit(mode, [_skill_embed("a1b2c3d4e5f6", display_name)], CODE.id),
+        )
+
+    assert caught.value.to_detail()["details"] == {
+        "field": "parameters.agent.skills",
+        "item_key": "builder-notes",
+        "reserved_prefix": "builder-",
+    }
+    assert project_id not in store.revisions
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["delta", "full"])
+async def test_a_project_stores_reads_and_removes_its_skill_embeds(
+    service, store, registry, mode
+):
+    project_id = uuid4()
+    notes = _skill_embed("0f9e8d7c6b5a", "release-notes")
+    triage = _skill_embed("5a6b7c8d9e0f", "triage")
+    # A skill the registry no longer holds runs under no name, so it is stored as sent.
+    gone = _skill_embed("ffffffffffff", "gone")
+
+    added = await _commit(
+        service, project_id, _skills_commit(mode, [notes, triage, gone], CODE.id)
+    )
+
+    assert store.revisions[project_id][-1].data["parameters"]["agent"]["skills"] == [
+        notes,
+        triage,
+        gone,
+    ]
+    read = await _read(
+        service, project_id, workflow_ref=Reference(slug=BUILDER_AGENT_SLUG)
+    )
+    for revision in (added.revision, read):
+        assert revision.data.parameters["agent"]["skills"] == [
+            *CODE.data.parameters["agent"]["skills"],
+            notes,
+            triage,
+            gone,
+        ]
+
+    removed = await _commit(
+        service, project_id, _skills_commit(mode, [triage], added.revision.id)
+    )
+
+    assert removed.status == "committed"
+    assert store.revisions[project_id][-1].data["parameters"]["agent"]["skills"] == [
+        triage
+    ]
+    assert removed.revision.data.parameters["agent"]["skills"] == [
+        *CODE.data.parameters["agent"]["skills"],
+        triage,
+    ]
 
 
 @pytest.mark.asyncio

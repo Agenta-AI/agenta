@@ -15,6 +15,7 @@ a merge mode:
 Code items and project items never share a key. In ``tools`` the entry type decides the
 owner: a project adds only ``gateway_connection`` entries, and code has none. In the other
 lists every code item's key starts with a reserved prefix, and a project item's key may not.
+A project item that is an ``@ag.embed`` has the key of the item it resolves to.
 
 A delta commit that touches a code-owned part is refused. A full-data commit ignores the
 code-owned parts it sends, and every tool entry that is not the project's type, because a
@@ -24,7 +25,12 @@ client that read the builder before a release sends the older code content back.
 import copy
 from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
 
-from oss.src.core.workflows.change_set import _MISSING, _value_at, item_key
+from oss.src.core.workflows.change_set import (
+    _EMBED_KEY,
+    _MISSING,
+    _value_at,
+    item_key,
+)
 from oss.src.core.workflows.types import (
     InvalidAgentConfigurationError,
     StaticItemNameReservedError,
@@ -315,9 +321,31 @@ def _is_project_item(
                 field=path, item_key=key or str(kind), entry_type=str(kind)
             )
         return False
-    prefix = BUILDER_ITEM_PREFIXES.get(list_name)
+    check_project_item_key(path=path, key=key)
+    return True
+
+
+def check_project_item_key(*, path: str, key: Optional[str]) -> None:
+    """Refuse a project item of the ``extend`` list at ``path`` whose key has the
+    reserved prefix."""
+    prefix = BUILDER_ITEM_PREFIXES.get(_segments(path)[-1])
     if prefix is not None and key is not None and key.startswith(prefix):
         raise StaticItemNameReservedError(
             field=path, item_key=key, reserved_prefix=prefix
         )
-    return True
+
+
+def project_embeds(
+    *, stored: Dict[str, Any], editable: Dict[str, MergeMode]
+) -> List[Tuple[str, Dict[str, Any]]]:
+    """The ``@ag.embed`` items the project stores in the ``extend`` lists that reserve a
+    prefix, with each list's path. An embed has no key until it is resolved, and its
+    resolved name is the one the run uses, so the caller resolves it and checks that name
+    with `check_project_item_key`."""
+    return [
+        (path, item)
+        for path, mode in editable.items()
+        if mode == "extend" and _segments(path)[-1] in BUILDER_ITEM_PREFIXES
+        for item in _list_at(stored, path)
+        if isinstance(item, dict) and _EMBED_KEY in item
+    ]
