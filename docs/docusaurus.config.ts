@@ -178,7 +178,7 @@ const config: Config = {
         {
           // Plain link: the REST reference is not versioned, it only exists in
           // the current version.
-          to: "/reference/api-guide/overview",
+          to: "/reference/agents/overview",
           activeBasePath: "/reference",
           position: "left",
           label: "Reference",
