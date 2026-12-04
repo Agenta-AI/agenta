@@ -13,7 +13,7 @@
  * This module is pure. It decides and it filters; the seam that owns the pause and the
  * callback lives in `relay.ts` and `engines/sandbox_agent/gateway-gate.ts`.
  *
- * Three rules shape the messages below.
+ * Four rules shape the messages below.
  *
  *  - A refusal never enumerates. A model that is told "GET_ISSUE, LIST_ISSUES and CREATE_ISSUE
  *    are available" has been handed the policy table one probe at a time, and a refusal that
@@ -21,6 +21,9 @@
  *    integration, an unknown tool key and a compiled `deny` all answer with the SAME sentence.
  *  - Search is the one exception, and only for CONFIGURED integrations: naming the agent's own
  *    connected apps is what makes a mistyped `integration` argument correctable.
+ *  - Account selection is the other exception. An integration with named accounts refuses a
+ *    `run_tool` call with no `account`, or with an account it does not have, and that refusal
+ *    lists the agent's own account names, because the model corrects it by passing one.
  *  - The model never supplies routing. The provider and the connection are read here, from the
  *    resolved policy, and travel as private callback context.
  */
@@ -43,8 +46,8 @@ export const MAX_RUN_SUGGESTIONS = 5;
  *
  * It names the connected apps because an empty answer is exactly where the model has lost
  * the thread: without them it guesses at an integration the agent may not even have. Only
- * integration NAMES, never a connection slug — those are the agent's own apps, which the
- * prompt guidance already lists, so naming them here tells the model nothing new.
+ * integration and account NAMES, never a connection slug — those are the agent's own apps,
+ * which the prompt guidance already lists, so naming them here tells the model nothing new.
  */
 export function emptySearchMessage(connected: readonly string[]): string {
   if (connected.length === 0) {
@@ -74,6 +77,10 @@ export interface NormalizedGatewayTool {
 }
 
 export interface NormalizedGatewayIntegration {
+  /** The entry's integration: its `integration` field, else its policy key. */
+  integration: string;
+  /** The author's name for this entry when its integration has several accounts. */
+  account?: string;
   provider: string;
   /** The project connection's slug; absent for a "user" integration. */
   connection?: string;
@@ -101,6 +108,7 @@ declare const NORMALIZED_GATEWAY_POLICY: unique symbol;
  */
 export interface NormalizedGatewayPolicy {
   readonly [NORMALIZED_GATEWAY_POLICY]: true;
+  /** Keyed by an opaque policy key: the integration, or `<integration>:<account>`. Never split. */
   integrations: Record<string, NormalizedGatewayIntegration>;
 }
 
@@ -170,6 +178,8 @@ export function normalizeGatewayPolicy(raw: unknown): NormalizedGatewayPolicy {
   for (const [rawKey, rawEntry] of Object.entries(rawIntegrations)) {
     const key = nonEmptyString(rawKey);
     if (!key || !isRecord(rawEntry)) continue;
+    const integration = policyEntryIntegration(key, rawEntry);
+    const account = nonEmptyString(rawEntry.account);
     const provider = nonEmptyString(rawEntry.provider);
     const connection = nonEmptyString(rawEntry.connection);
     // A "user" integration names no connection: the API reads the run person's own from
@@ -192,6 +202,8 @@ export function normalizeGatewayPolicy(raw: unknown): NormalizedGatewayPolicy {
     }
     if (Object.keys(tools).length === 0) continue;
     integrations[key] = {
+      integration,
+      ...(account ? { account } : {}),
       provider,
       ...(connection ? { connection } : {}),
       ...(accountSource ? { accountSource } : {}),
@@ -200,6 +212,55 @@ export function normalizeGatewayPolicy(raw: unknown): NormalizedGatewayPolicy {
     };
   }
   return branded;
+}
+
+/**
+ * The one rule for an entry's integration: its `integration` field when present, else its key.
+ * An account entry is keyed `<integration>:<account>`, and the key is never split to find it.
+ */
+export function policyEntryIntegration(
+  key: string,
+  rawEntry: Record<string, unknown>,
+): string {
+  return nonEmptyString(rawEntry.integration) ?? key;
+}
+
+/** The policy entries of one integration, with their keys, in policy order. */
+function integrationEntries(
+  policy: NormalizedGatewayPolicy,
+  integration: string,
+): [string, NormalizedGatewayIntegration][] {
+  return Object.entries(policy.integrations).filter(
+    ([, entry]) => entry.integration === integration,
+  );
+}
+
+/** Each configured integration once, in policy order. */
+function configuredIntegrations(policy: NormalizedGatewayPolicy): string[] {
+  return [
+    ...new Set(
+      Object.values(policy.integrations).map((entry) => entry.integration),
+    ),
+  ];
+}
+
+/** The account names of one integration's entries, sorted; empty when none is named. */
+function accountNames(
+  entries: readonly [string, NormalizedGatewayIntegration][],
+): string[] {
+  return entries
+    .map(([, entry]) => entry.account)
+    .filter((account): account is string => account !== undefined)
+    .sort();
+}
+
+/** `gmail (personal, work)` for an integration with named accounts, else `gmail`. */
+function integrationLabel(
+  policy: NormalizedGatewayPolicy,
+  integration: string,
+): string {
+  const names = accountNames(integrationEntries(policy, integration));
+  return names.length > 0 ? `${integration} (${names.join(", ")})` : integration;
 }
 
 /** Sentinel for a `readOnly` that is neither `true`, `false`, `null`, nor absent. */
@@ -244,6 +305,10 @@ export interface GatewayCallContext {
 /** What `run_tool` was asked to do, once the shape has been checked. */
 export interface GatewayRunTarget {
   integration: string;
+  /** The selected account, present only for an integration whose entries carry `account`. */
+  account?: string;
+  /** The policy key of the selected entry. */
+  policyKey: string;
   tool: string;
   arguments: Record<string, unknown>;
 }
@@ -256,7 +321,10 @@ export type GatewayRunPlan =
       readOnly: boolean | null;
       target: GatewayRunTarget;
       context: GatewayCallContext;
-      /** `integration.TOOL_KEY` — what a person approves, and what the logs name. */
+      /**
+       * `integration.TOOL_KEY`, or `integration (account).TOOL_KEY` for an account entry — what a
+       * person approves, and what the logs name. Display only: never a lookup key.
+       */
       display: string;
     }
   | { ok: false; reason: string };
@@ -284,6 +352,41 @@ export function gatewayToolUnavailableText(): string {
     "continues, and no argument makes it available. Do not send this call again. Call " +
     "`search_tools` to find a tool this agent can run, or tell the user the action is " +
     "unavailable and ask what they would like to do instead."
+  );
+}
+
+/**
+ * `run_tool` named no account for an integration whose entries carry `account`. Unlike a policy
+ * refusal, the model can correct this one by passing `account`.
+ */
+export function missingAccountText(
+  integration: string,
+  accounts: readonly string[],
+): string {
+  return (
+    `${integration} has several accounts on this agent: ${accounts.join(", ")}. ` +
+    "Pass `account`."
+  );
+}
+
+/**
+ * `run_tool` named an account the integration does not have. Lists the configured names, which
+ * are the agent's own configuration, like the connected integrations search names.
+ */
+export function unknownAccountText(
+  integration: string,
+  account: string,
+  accounts: readonly string[],
+): string {
+  if (accounts.length === 0) {
+    return (
+      `The account '${account}' is not configured for ${integration} on this agent. ` +
+      `${integration} has no named accounts: call \`run_tool\` without \`account\`.`
+    );
+  }
+  return (
+    `The account '${account}' is not configured for ${integration} on this agent. ` +
+    `Configured accounts: ${accounts.join(", ")}. Pass one of them as \`account\`.`
   );
 }
 
@@ -344,9 +447,42 @@ export function planGatewayRun(
     };
   }
 
+  const rawAccount = args.account;
+  const account =
+    rawAccount === undefined || rawAccount === null
+      ? undefined
+      : nonEmptyString(rawAccount);
+  if (rawAccount !== undefined && rawAccount !== null && !account) {
+    return {
+      ok: false,
+      reason: malformedRunCallText("`account` was not a non-empty string."),
+    };
+  }
+
   // A missing integration and a missing tool key are both `deny`, and so is an entry that did
   // not survive normalization. Fail closed: the absence of a rule is never permission.
-  const entry = ownEntry(policy.integrations, integration);
+  const entries = integrationEntries(policy, integration);
+  if (entries.length === 0) {
+    return { ok: false, reason: gatewayToolUnavailableText() };
+  }
+  // Named entries require `account` whatever their count: a resolve that dropped one account
+  // must not turn the other into a silent default.
+  const accounts = accountNames(entries);
+  let selected: [string, NormalizedGatewayIntegration] | undefined;
+  if (account !== undefined) {
+    selected = entries.find(([, candidate]) => candidate.account === account);
+    if (!selected) {
+      return {
+        ok: false,
+        reason: unknownAccountText(integration, account, accounts),
+      };
+    }
+  } else if (accounts.length > 0) {
+    return { ok: false, reason: missingAccountText(integration, accounts) };
+  } else {
+    selected = entries[0];
+  }
+  const [policyKey, entry] = selected;
   const tool = configuredToolKey(entry, integration, requestedTool);
   const toolPolicy = ownEntry(entry?.tools, tool);
   // The permission is re-checked even though intake guarantees it: this is the value that
@@ -360,7 +496,13 @@ export function planGatewayRun(
     ok: true,
     permission: toolPolicy.permission,
     readOnly: toolPolicy.readOnly,
-    target: { integration, tool, arguments: args.arguments },
+    target: {
+      integration,
+      ...(account ? { account } : {}),
+      policyKey,
+      tool,
+      arguments: args.arguments,
+    },
     // Routing the model can never supply: read from the resolved policy, sent as context.
     context: {
       provider: entry.provider,
@@ -370,7 +512,9 @@ export function planGatewayRun(
       tool,
       toolkit_version: entry.toolkitVersion,
     },
-    display: `${integration}.${tool}`,
+    display: account
+      ? `${integration} (${account}).${tool}`
+      : `${integration}.${tool}`,
   };
 }
 
@@ -400,7 +544,7 @@ export function planGatewaySearch(
   args: unknown,
   policy: NormalizedGatewayPolicy,
 ): GatewaySearchPlan {
-  const configured = Object.keys(policy.integrations);
+  const configured = configuredIntegrations(policy);
   if (configured.length === 0) {
     return { ok: false, reason: gatewayToolUnavailableText() };
   }
@@ -418,15 +562,17 @@ export function planGatewaySearch(
   const rawIntegration = record.integration;
   if (rawIntegration !== undefined && rawIntegration !== null) {
     const integration = nonEmptyString(rawIntegration);
+    // Every account of one integration shares its provider and pinned toolkit version.
     const named = integration
-      ? ownEntry(policy.integrations, integration)
+      ? integrationEntries(policy, integration)[0]?.[1]
       : undefined;
     if (!integration || !named) {
+      const labels = configured.map((name) => integrationLabel(policy, name));
       return {
         ok: false,
         reason:
           `This agent is not connected to '${String(rawIntegration)}'. Connected ` +
-          `integrations: ${configured.join(", ")}. Search again without \`integration\`, ` +
+          `integrations: ${labels.join(", ")}. Search again without \`integration\`, ` +
           "or name one of those.",
       };
     }
@@ -442,13 +588,15 @@ export function planGatewaySearch(
   }
 
   // Unscoped search. V1 configures one provider, so the first entry's provider routes the call.
-  const first = ownEntry(policy.integrations, configured[0]);
+  const first = integrationEntries(policy, configured[0])[0]?.[1];
   if (!first) return { ok: false, reason: gatewayToolUnavailableText() };
-  // An unscoped search can rank into any configured integration, so every pin travels.
+  // An unscoped search can rank into any configured integration, so every pin travels, keyed by
+  // integration: one pin per integration, whatever its number of accounts.
   const toolkitVersions = emptyMap<string>();
-  for (const key of configured) {
-    const entry = ownEntry(policy.integrations, key);
-    if (entry) toolkitVersions[key] = entry.toolkitVersion;
+  for (const entry of Object.values(policy.integrations)) {
+    if (!Object.hasOwn(toolkitVersions, entry.integration)) {
+      toolkitVersions[entry.integration] = entry.toolkitVersion;
+    }
   }
   return {
     ok: true,
@@ -553,23 +701,29 @@ export function filterGatewaySearchResult(
     }
     const integration = nonEmptyString(entry.integration);
     const tool = nonEmptyString(entry.tool);
-    const configured = integration
-      ? ownEntry(policy.integrations, integration)
-      : undefined;
-    if (!integration || !configured) {
+    const configured = integration ? integrationEntries(policy, integration) : [];
+    if (!integration || configured.length === 0) {
       drops.unconfigured += 1;
       continue;
     }
-    const toolPolicy = tool ? ownEntry(configured.tools, tool) : undefined;
-    if (!tool || !toolPolicy) {
+    const decided = tool
+      ? configured.filter(([, candidate]) => ownEntry(candidate.tools, tool))
+      : [];
+    if (!tool || decided.length === 0) {
       drops.unknownTool += 1;
       continue;
     }
-    // An allowlist, not "anything except deny". See `isReachablePermission`.
-    if (!isReachablePermission(toolPolicy.permission)) {
+    // An allowlist, not "anything except deny". See `isReachablePermission`. A hit survives when
+    // at least one account of its integration may reach the tool.
+    const reachable = decided.filter(([, candidate]) => {
+      const toolPolicy = ownEntry(candidate.tools, tool);
+      return toolPolicy !== undefined && isReachablePermission(toolPolicy.permission);
+    });
+    if (reachable.length === 0) {
       drops.denied += 1;
       continue;
     }
+    const accounts = accountNames(reachable);
     if (!isUsableObjectSchema(entry.input_schema)) {
       drops.schema += 1;
       continue;
@@ -581,6 +735,8 @@ export function filterGatewaySearchResult(
     kept.push({
       integration,
       tool,
+      // Names only, never a permission value: the accounts that may run this tool.
+      ...(accounts.length > 0 ? { accounts } : {}),
       name: typeof entry.name === "string" ? entry.name : tool,
       ...(typeof entry.description === "string"
         ? { description: entry.description }
@@ -613,15 +769,17 @@ export function filterGatewaySearchResult(
 
   // Always, and on both branches: the model needs to know what it is connected to most
   // when search came back empty, but a partial answer is the other place it drifts toward
-  // an app the agent does not have. Names only, from the policy keys, so no slug and no
-  // permission value can ride along.
-  const connected = Object.keys(policy.integrations).sort();
+  // an app the agent does not have. Plain integration names, each a value the model can pass
+  // as `integration`, so no slug, account or permission value can ride along.
+  const connected = configuredIntegrations(policy).sort();
   const body =
     kept.length > 0
       ? { results: kept, connected_integrations: connected }
       : {
           results: [],
-          message: emptySearchMessage(connected),
+          message: emptySearchMessage(
+            connected.map((name) => integrationLabel(policy, name)),
+          ),
           connected_integrations: connected,
         };
   return {
@@ -645,7 +803,7 @@ export function filterGatewaySearchResult(
  */
 export function sanitizeGatewayRunError(
   content: string,
-  integration: string,
+  policyKey: string,
   policy: NormalizedGatewayPolicy,
 ): string {
   let parsed: unknown;
@@ -658,7 +816,7 @@ export function sanitizeGatewayRunError(
   const details = parsed.details;
   if (!isRecord(details) || !Array.isArray(details.suggestions)) return content;
 
-  const tools = ownEntry(policy.integrations, integration)?.tools;
+  const tools = ownEntry(policy.integrations, policyKey)?.tools;
   const allowed = details.suggestions
     .filter((key): key is string => typeof key === "string")
     // An allowlist: a key survives only when the policy holds a decision OF ITS OWN for it, and
