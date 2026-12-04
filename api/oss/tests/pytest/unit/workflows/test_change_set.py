@@ -3982,3 +3982,36 @@ class TestSharedNextStepsNameNoTool:
         # They are shared by `commit_revision`, `edit_agent_config` and `create_agent`, so a
         # tool name here would send two of them to the wrong agent.
         assert not [step for step in NEXT_STEPS.values() if "read_config" in step]
+
+
+# --------------------------------------------------------------------------------------
+# Credentials are keyed by the variable they set
+# --------------------------------------------------------------------------------------
+
+
+def _credential(name):
+    return {"secret": {"slug": "token"}, "binding": {"type": "env", "name": name}}
+
+
+def test_a_credential_is_keyed_by_its_binding_name():
+    assert item_key("credentials", _credential("GITHUB_TOKEN")) == "GITHUB_TOKEN"
+    assert item_key("credentials", {"secret": {"slug": "token"}}) is None
+
+
+def test_a_credential_is_addressed_by_its_binding_name():
+    base = base_config()
+    base["parameters"]["agent"]["sandbox"] = {
+        "credentials": [_credential("A_TOKEN"), _credential("B_TOKEN")]
+    }
+    target = [
+        "parameters",
+        "agent",
+        "sandbox",
+        {"list": "credentials", "key": "A_TOKEN"},
+    ]
+
+    result = apply(ops({"operation": "remove_item", "target": target}), base)
+
+    assert result["parameters"]["agent"]["sandbox"]["credentials"] == [
+        _credential("B_TOKEN")
+    ]

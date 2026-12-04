@@ -17,7 +17,12 @@ from agenta.sdk.agents.dtos import AgentTemplate
 from agenta.sdk.agents.platform import AgentaPlatformToolResolver, PlatformConnection
 from agenta.sdk.agents.platform.op_catalog import PLATFORM_OPS
 from agenta.sdk.agents.tools import ToolResolver
-from agenta.sdk.agents.tools.models import ClientToolConfig
+from agenta.sdk.agents.tools.models import (
+    AGENTA_TOOLS,
+    ADDITIONAL_BUILDER_AGENT_TOOLS,
+    AgentaToolsConfig,
+    ClientToolConfig,
+)
 
 from oss.src.core.embeds.service import EmbedsService
 from oss.src.core.sharing.dtos import AgentReadScope
@@ -132,25 +137,42 @@ async def test_entry_resolves_in_any_project_from_code(ref):
     _assert_reads_only_the_builder_variant(workflows_dao)
 
 
-def _platform_tools():
-    return [tool for tool in _agent()["tools"] if tool["type"] == "platform"]
+def _agenta_tools() -> dict:
+    """The builder's one `agenta_tools` entry: op -> permission."""
+    (entry,) = [tool for tool in _agent()["tools"] if tool["type"] == "agenta_tools"]
+    return entry["tools"]
+
+
+def test_the_builder_holds_its_tools_in_one_agenta_tools_entry():
+    tools = _agent()["tools"]
+
+    assert [tool["type"] for tool in tools] == [
+        "agenta_tools",
+        "client",
+        "client",
+        "client",
+    ]
+    assert _agenta_tools() == BUILDER_AGENT_TOOLS
+    # The SDK's additional builder tools are exactly the builder's ops that are not Agenta tools.
+    assert set(BUILDER_AGENT_TOOLS) - set(AGENTA_TOOLS) == set(
+        ADDITIONAL_BUILDER_AGENT_TOOLS
+    )
 
 
 def test_tool_approvals():
-    tools = {tool["op"]: tool for tool in _platform_tools()}
+    tools = _agenta_tools()
 
-    assert tools["create_agent"]["permission"] == "ask"
-    assert tools["edit_agent_config"]["permission"] == "ask"
-    assert tools["list_agents"]["permission"] == "allow"
-    assert tools["read_agent_config"]["permission"] == "allow"
+    assert tools["create_agent"] == "ask"
+    assert tools["edit_agent_config"] == "ask"
+    assert tools["list_agents"] == "allow"
+    assert tools["read_agent_config"] == "allow"
     # Ask Builder on the skill and automation pages: reads run, changes ask first.
-    assert tools["search_skills"]["permission"] == "allow"
-    assert tools["read_skill"]["permission"] == "allow"
+    assert tools["search_skills"] == "allow"
+    assert tools["read_skill"] == "allow"
     for op in _ITEM_WRITES:
-        assert tools[op]["permission"] == "ask", op
+        assert tools[op] == "ask", op
 
-    for op, tool in tools.items():
-        assert tool["type"] == "platform"
+    for op in tools:
         assert op in PLATFORM_OPS
         # Every other tool only reads, apart from naming this conversation and the
         # session writes.
@@ -178,7 +200,7 @@ _AGENT_WRITES = (
 
 
 def test_the_builder_holds_its_writes_on_other_agents_and_the_next_steps():
-    tools = {tool["op"]: tool["permission"] for tool in _platform_tools()}
+    tools = _agenta_tools()
 
     assert {
         op: tools[op]
@@ -203,7 +225,7 @@ _SESSION_WRITES = (
 def test_the_builder_holds_the_session_and_drive_tools_with_the_decided_permissions():
     """Design D18 (open question 6): a test session start asks first; the follow-ups,
     the waits, the cancel and the reads do not. No auto-approve exists for any of them."""
-    tools = {tool["op"]: tool["permission"] for tool in _platform_tools()}
+    tools = _agenta_tools()
 
     assert {
         op: tools[op]
@@ -246,7 +268,7 @@ def test_entry_lists_its_own_learning_drive_and_no_home_drive():
 def test_learning_skill_names_the_drive_path():
     skills = {skill["name"]: skill for skill in _agent()["skills"]}
 
-    assert set(skills) == {"manage-project-agents", "builder-learning"}
+    assert set(skills) == {"builder-manage-project-agents", "builder-learning"}
     assert (
         f"drives/{BUILDER_LEARNING_DRIVE_SLUG}/" in skills["builder-learning"]["body"]
     )
@@ -315,9 +337,8 @@ def test_text_names_no_tool_the_builder_does_not_have():
 
     for name in _LATER_TOOLS:
         assert name not in text, name
-        assert not any(
-            name in (tool.get("name"), tool.get("op")) for tool in _agent()["tools"]
-        ), name
+        assert name not in _agenta_tools(), name
+        assert not any(tool.get("name") == name for tool in _agent()["tools"]), name
 
 
 def test_text_names_only_platform_tools_the_builder_has():
@@ -355,13 +376,13 @@ def test_what_the_builder_cannot_do_is_still_true():
     """The skill still lists what the builder cannot do, and the builder has no tool
     for any of it."""
     skills = {skill["name"]: skill for skill in _agent()["skills"]}
-    body = skills["manage-project-agents"]["body"]
+    body = skills["builder-manage-project-agents"]["body"]
 
     assert (
         "You cannot remove an agent's schedules or triggers, archive an agent, or "
         "change yourself." in body
     )
-    names = {tool.get("op") or tool.get("name") for tool in _agent()["tools"]}
+    names = set(_agenta_tools()) | {tool.get("name") for tool in _agent()["tools"]}
     assert not names & {
         "remove_schedule",
         "remove_subscription",
@@ -466,7 +487,7 @@ def test_the_builder_adds_session_tools_where_the_runtime_reads_them():
     """QA D7: the builder must write the session tools into the `agenta_tools` entry, the
     entry the runtime expands; a `type: platform` entry is refused at save."""
     skills = {skill["name"]: skill for skill in _agent()["skills"]}
-    body = skills["manage-project-agents"]["body"]
+    body = skills["builder-manage-project-agents"]["body"]
 
     assert "set the session tools in its `agenta_tools` entry" in body
     assert "Never add a `type: platform` entry" in body
@@ -478,7 +499,7 @@ def test_the_builder_adds_session_tools_where_the_runtime_reads_them():
 def test_the_builder_reads_a_change_back_before_it_calls_it_done():
     """QA D7: the builder said "verified" for a change it had not read back."""
     skills = {skill["name"]: skill for skill in _agent()["skills"]}
-    body = skills["manage-project-agents"]["body"]
+    body = skills["builder-manage-project-agents"]["body"]
 
     assert (
         "2. Read its configuration back (`read_agent_config`) and confirm that each "
@@ -521,12 +542,14 @@ async def test_runtime_parses_the_entry():
 
     assert template.instructions
     assert [skill.name for skill in template.skills] == [
-        "manage-project-agents",
+        "builder-manage-project-agents",
         "builder-learning",
     ]
-    assert [
-        tool.op for tool in template.tools if not isinstance(tool, ClientToolConfig)
-    ] == list(BUILDER_AGENT_TOOLS)
+    (entry,) = [
+        tool for tool in template.tools if not isinstance(tool, ClientToolConfig)
+    ]
+    assert isinstance(entry, AgentaToolsConfig)
+    assert entry.tools == BUILDER_AGENT_TOOLS
     assert [
         tool.name for tool in template.tools if isinstance(tool, ClientToolConfig)
     ] == _CLIENT_TOOLS
@@ -552,7 +575,10 @@ def test_text_has_no_secret_host_or_script():
 
 def test_manage_skill_bundles_the_config_field_reference():
     skills = {skill["name"]: skill for skill in _agent()["skills"]}
-    files = {f["path"]: f["content"] for f in skills["manage-project-agents"]["files"]}
+    files = {
+        f["path"]: f["content"]
+        for f in skills["builder-manage-project-agents"]["files"]
+    }
 
     assert files["references/config-fields.md"].endswith(AGENT_CONFIG_FIELDS_REFERENCE)
     assert files["references/playbooks.md"].startswith("# Playbooks")
@@ -686,6 +712,55 @@ async def test_the_four_agent_tools_resolve_for_a_run(mode):
         assert specs[op].permission == "allow", op
 
 
+def _resolver() -> ToolResolver:
+    return ToolResolver(
+        platform_resolver=AgentaPlatformToolResolver(
+            connection=PlatformConnection(
+                base_url="https://api.example/api", authorization="Access tok"
+            )
+        )
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["allow", "allow_reads", "ask"])
+async def test_the_agenta_tools_entry_resolves_like_the_platform_entries_it_replaced(
+    mode,
+):
+    """The builder held one `type: platform` entry per op before it held one
+    `agenta_tools` entry. A run must get the same tools with the same permissions."""
+    template = await _resolved_template()
+    before = AgentTemplate.from_params(
+        {
+            "agent": {
+                **_agent(),
+                "tools": [
+                    *(
+                        {"type": "platform", "op": op, "permission": permission}
+                        for op, permission in BUILDER_AGENT_TOOLS.items()
+                    ),
+                    request_input_tool(),
+                    request_connection_tool(),
+                    request_secret_tool(with_agent=True),
+                ],
+            }
+        }
+    )
+
+    def specs(resolved) -> dict:
+        return {spec.name: spec.model_dump(mode="json") for spec in resolved.tool_specs}
+
+    old = await _resolver().resolve(
+        before.tools, permission_default=mode, session_id="s-1"
+    )
+    new = await _resolver().resolve(
+        template.tools, permission_default=mode, session_id="s-1"
+    )
+
+    assert specs(new) == specs(old)
+    assert set(specs(new)) == set(BUILDER_AGENT_TOOLS) | set(_CLIENT_TOOLS)
+
+
 @pytest.mark.asyncio
 async def test_a_builder_turn_with_the_build_kit_has_one_tool_per_name():
     """The playground appends the build kit's client tools after the builder's own. The
@@ -743,7 +818,7 @@ def test_manage_skill_names_every_field_the_save_refuses():
     """The builder must not set a field that the scope of its edits refuses, so the
     text names every refused path. A path added to the scope fails this test."""
     skills = {skill["name"]: skill for skill in _agent()["skills"]}
-    body = skills["manage-project-agents"]["body"]
+    body = skills["builder-manage-project-agents"]["body"]
     refused = [".".join(path[2:]) for path in OTHER_AGENT_COMMIT_SCOPE._refused]
 
     assert refused
@@ -810,7 +885,7 @@ def test_manage_skill_tells_how_to_use_drives():
     """The builder changes another agent's `drives` with `edit_agent_config`, and the text
     names the rules the save checks."""
     skills = {skill["name"]: skill for skill in _agent()["skills"]}
-    body = " ".join(skills["manage-project-agents"]["body"].split())
+    body = " ".join(skills["builder-manage-project-agents"]["body"].split())
 
     assert "`drives`" not in body.split("Never set")[1].split("the platform owns")[0]
     assert "The agent sees each one as the folder `drives/<slug>/`." in body

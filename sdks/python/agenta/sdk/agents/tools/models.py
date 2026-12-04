@@ -344,6 +344,33 @@ AGENTA_TOOLS: tuple = (
     "read_session",
     "read_session_spans",
 )
+# The builder's Agenta tools beyond ``AGENTA_TOOLS``. The resolver expands them for any
+# agent. The API refuses a commit of another agent whose ``agenta_tools`` entry names one,
+# except the ops that are also in the playground build kit (the API's
+# ``DEFAULT_BUILD_KIT_OPS``), which every playground agent already runs. Only the drive
+# handlers refuse another agent at run time.
+ADDITIONAL_BUILDER_AGENT_TOOLS: tuple = (
+    "list_agents",
+    "read_agent_config",
+    "create_agent",
+    "edit_agent_config",
+    "list_connections",
+    "discover_tools",
+    "update_schedule",
+    "update_subscription",
+    "search_skills",
+    "read_skill",
+    "update_skill",
+    "list_agent_drives",
+    "read_drive",
+    "list_drives",
+    "create_drive",
+    "write_drive",
+    "write_agent_file",
+    "create_agent_schedule",
+    "create_agent_subscription",
+    "suggest_next_steps",
+)
 # What a new agent's entry holds. The defaults live in the saved entry, never in the resolver.
 DEFAULT_AGENTA_TOOLS: Dict[str, Literal["allow", "ask"]] = {
     "get_current_session": "allow",

@@ -24,6 +24,7 @@ from oss.src.core.workflows.types import (
     InvalidAgentConnectionError,
     InvalidAgentHarnessError,
     InvalidAgentInstructionsError,
+    AgentaToolNotAllowedError,
 )
 
 
@@ -75,6 +76,7 @@ def template_load_error_response(
             InvalidAgentConnectionError,
             InvalidAgentHarnessError,
             InvalidAgentInstructionsError,
+            AgentaToolNotAllowedError,
         ),
     ):
         # The agent the template builds cannot run. Same envelope as the workflow routes.
