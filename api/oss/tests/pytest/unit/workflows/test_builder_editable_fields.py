@@ -1222,6 +1222,50 @@ async def test_a_project_stores_reads_and_removes_its_skill_embeds(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["delta", "full"])
+async def test_a_stored_embed_whose_skill_is_renamed_to_the_prefix_keeps_saving(
+    service, store, registry, monkeypatch, mode
+):
+    """Only a new embed is checked: a registry rename after the fact must not block
+    every later save of the project."""
+    project_id = uuid4()
+    monkeypatch.setitem(REGISTRY_SKILLS, "1c2d3e4f5a6b", {**SKILL, "name": "notes"})
+    notes = _skill_embed("1c2d3e4f5a6b", "notes")
+    added = await _commit(service, project_id, _skills_commit(mode, [notes], CODE.id))
+    monkeypatch.setitem(
+        REGISTRY_SKILLS, "1c2d3e4f5a6b", {**SKILL, "name": "builder-notes"}
+    )
+
+    if mode == "delta":
+        commit = _delta(
+            [
+                {
+                    "operation": "set",
+                    "target": ["parameters", "agent", "llm"],
+                    "value": LLM,
+                }
+            ],
+            added.revision.id,
+        )
+    else:
+        data = added.revision.data.model_dump(mode="json", exclude_none=True)
+        data["parameters"]["agent"]["llm"] = LLM
+        commit = WorkflowRevisionCommit(
+            workflow_id=CODE.workflow_id,
+            workflow_variant_id=CODE.workflow_variant_id,
+            base_revision_id=added.revision.id,
+            data=data,
+        )
+    outcome = await _commit(service, project_id, commit)
+
+    assert outcome.status == "committed"
+    stored = store.revisions[project_id][-1].data["parameters"]["agent"]
+    assert stored["llm"] == LLM
+    assert stored["skills"] == [notes]
+    assert outcome.revision.data.parameters["agent"]["skills"][-1] == notes
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["delta", "full"])
 async def test_a_model_change_keeps_the_projects_items(service, store, mode):
     project_id = uuid4()
     first = await _commit(

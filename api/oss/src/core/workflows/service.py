@@ -224,7 +224,7 @@ from oss.src.core.workflows.static_editable import (
     MergeMode,
     check_project_item_key,
     merge_stored,
-    project_embeds,
+    new_project_embeds,
     stored_changes,
 )
 from oss.src.core.workflows.dtos import WorkflowServiceDetachedResponse
@@ -3408,12 +3408,13 @@ class WorkflowsService:
         *,
         project_id: UUID,
         stored: Dict[str, Any],
+        previous: Dict[str, Any],
         editable: Dict[str, MergeMode],
     ) -> None:
-        """Refuse a project embed whose resolved name has the reserved prefix: the run
+        """Refuse a new project embed whose resolved name has the reserved prefix: the run
         uses that name, not the reference. An embed that does not resolve runs under no
         name, so it is not this check's concern."""
-        embeds = project_embeds(stored=stored, editable=editable)
+        embeds = new_project_embeds(stored=stored, previous=previous, editable=editable)
         if not embeds:
             return
         resolve = create_universal_resolver(
@@ -4298,19 +4299,23 @@ class WorkflowsService:
             if has_stored_head
             else None
         )
+        previous_data = (
+            (previous.model_dump(mode="json", exclude_none=True).get("data") or {})
+            if previous is not None
+            else {}
+        )
         stored_data = stored_changes(
             code=code_data,
             result=data,
-            previous=(
-                (previous.model_dump(mode="json", exclude_none=True).get("data") or {})
-                if previous is not None
-                else {}
-            ),
+            previous=previous_data,
             editable=editable,
             full_data=workflow_revision_commit.delta is None,
         )
         await self._reject_reserved_embed_names(
-            project_id=project_id, stored=stored_data, editable=editable
+            project_id=project_id,
+            stored=stored_data,
+            previous=previous_data,
+            editable=editable,
         )
         merged = self._merge_static_revision(
             code_revision.model_copy(

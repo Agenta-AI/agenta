@@ -335,17 +335,45 @@ def check_project_item_key(*, path: str, key: Optional[str]) -> None:
         )
 
 
-def project_embeds(
-    *, stored: Dict[str, Any], editable: Dict[str, MergeMode]
+def new_project_embeds(
+    *,
+    stored: Dict[str, Any],
+    previous: Dict[str, Any],
+    editable: Dict[str, MergeMode],
 ) -> List[Tuple[str, Dict[str, Any]]]:
     """The ``@ag.embed`` items the project stores in the ``extend`` lists that reserve a
-    prefix, with each list's path. An embed has no key until it is resolved, and its
-    resolved name is the one the run uses, so the caller resolves it and checks that name
-    with `check_project_item_key`."""
-    return [
-        (path, item)
-        for path, mode in editable.items()
-        if mode == "extend" and _segments(path)[-1] in BUILDER_ITEM_PREFIXES
-        for item in _list_at(stored, path)
-        if isinstance(item, dict) and _EMBED_KEY in item
-    ]
+    prefix, with each list's path, leaving out those ``previous`` already stored. An embed
+    has no key until it is resolved, and its resolved name is the one the run uses, so the
+    caller resolves it and checks that name with `check_project_item_key`. An embed already
+    stored passes whatever its skill is called now: a later rename in the registry must not
+    block every save of the project."""
+    found: List[Tuple[str, Dict[str, Any]]] = []
+    for path, mode in editable.items():
+        if mode != "extend" or _segments(path)[-1] not in BUILDER_ITEM_PREFIXES:
+            continue
+        known = {
+            identifier
+            for item in _list_at(previous, path)
+            for identifier in _embed_identifiers(item)
+        }
+        found.extend(
+            (path, item)
+            for item in _list_at(stored, path)
+            if (identifiers := _embed_identifiers(item)) and not identifiers & known
+        )
+    return found
+
+
+def _embed_identifiers(item: Any) -> set:
+    """The ids and slugs an ``@ag.embed`` item references; empty for any other item."""
+    embed = item.get(_EMBED_KEY) if isinstance(item, dict) else None
+    references = embed.get("@ag.references") if isinstance(embed, dict) else None
+    if not isinstance(references, dict):
+        return set()
+    return {
+        (field, value)
+        for reference in references.values()
+        if isinstance(reference, dict)
+        for field in ("id", "slug")
+        if isinstance(value := reference.get(field), str) and value
+    }
