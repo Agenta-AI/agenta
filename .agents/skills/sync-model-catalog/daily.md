@@ -65,7 +65,7 @@ Nothing in this section is in the repository.
 | --- | --- |
 | `~/.agenta-model-check.env` (mode 600) | The variables below. Load it with `set -a; . ~/.agenta-model-check.env; set +a`. Never print it. |
 | `$AGENTA_MODEL_SYNC_HOME` (default `~/agenta-model-sync/`) | `state.json`, `runs/<date>/`, `cache/`, `stack-before` |
-| `$AGENTA_MODEL_SYNC_WORKTREE` (default `$AGENTA_MODEL_SYNC_HOME/worktree`) | The git worktree of the catalog branch. The job owns it. |
+| `$AGENTA_MODEL_SYNC_WORKTREE` (default `$AGENTA_MODEL_SYNC_HOME/worktree`) | The git worktree of the catalog branch. The job owns it. The env file can set it to another folder: always write the variable, never the default path. |
 | `$AGENTA_MODEL_SYNC_WORKTREE-rate-card` | The git worktree of the rate card branch. The job owns it. |
 
 Variables of the env file. None of them may be a name that a docker-compose file reads:
@@ -84,6 +84,15 @@ stack's containers through `run.sh`.
 The env file wins over a value exported before it is loaded. A trial run that must not touch
 the real state exports both `AGENTA_MODEL_SYNC_HOME` and `AGENTA_MODEL_SYNC_WORKTREE` after the
 env line, in every command.
+
+Tools that must be on the box before the job runs:
+
+- `uv`, `gh` (logged in), `git` and `docker`.
+- `gitleaks`: the pre-commit hook runs it for the secret scan. Without it, `git commit` fails
+  with "Executable `gitleaks` not found".
+- Node.js 22.13 or newer as `node` on `PATH` for `git push`: the pre-push hook runs `pnpm`,
+  which refuses an older Node.js. When the default `node` is older, put the Node.js 22 `bin`
+  folder first on `PATH` in the commands of step 8.
 
 The test stack is a shared dev stack with the LLM gateway on, the vault keys of the providers it
 tests, and the subscription logins it has. Other sessions use it, and containers outside its
@@ -201,7 +210,10 @@ folder once. The reset drops what an earlier run left behind. Then:
   locally: `git -c core.hooksPath=/dev/null checkout -B <branch> origin/<branch> && git merge --no-ff --no-edit origin/<release_branch>`.
   When the pull request's base is an older release branch, change the base:
   `gh api -X PATCH repos/Agenta-AI/agenta/pulls/<number> -f base=<release_branch>`.
-- Otherwise: `git -c core.hooksPath=/dev/null checkout -B chore/model-catalog-<date> origin/<release_branch>`.
+- Otherwise: `git -c core.hooksPath=/dev/null checkout -B chore/model-catalog-<date> origin/<release_branch> && git branch --unset-upstream`.
+  The checkout sets the release branch as the upstream of the new branch, so a plain
+  `git push` would push to the release branch. `git branch --unset-upstream` removes it; the
+  `git push -u` of step 8 sets the right upstream.
 - A merge conflict: `git merge --abort`, stop with outcome `error`, owner item `merge_conflict`.
 - `$SKILL/daily.md` is missing in the worktree: the release branch does not carry the job yet.
   Stop with outcome `error`. (Step 1 already stops on this; the check stays for a release
@@ -391,12 +403,24 @@ Write `count` as `real_run.cases` in the draft report of step 9, also when the s
 run. Skip the rest of this step when `count` is 0.
 
 Commit the catalog branch first. The stack's worktree is a worktree of the same clone, so it sees
-the local branch. Before the deploy, check each condition; one that fails means every case is
-`not_run`, the step ends, and the draft report gets `real_run.not_run_reason` with that reason:
+the local branch. Then print how the deploy treats the runner:
 
-- Free disk, `df -BG --output=avail / | tail -1`: at least 3 GB when the deploy only recreates
-  containers, at least 12 GB when it needs `--rebuild runner` (else "disk: <n> GB free, <m> GB
-  needed"). Measured on the dev box on 2026-12-02: a recreate writes almost nothing to disk.
+```bash
+uv run $SKILL/daily_state.py deploy-mode --release-branch <release_branch>
+```
+
+Output: `runner` (`rebuild` when the branch changes a file under `services/runner/`, else
+`recreate`), `runsh_runner` (the `run.sh` flag for the runner: `--rebuild runner` or
+`--recreate runner`), `disk_gb_needed` and `runner_files`. The runner reads
+`config/pi-models.generated.json` and its other files from its image, not from the worktree,
+so a recreate after such a change runs the release branch's catalog, not the branch's.
+
+Before the deploy, check each condition; one that fails means every case is `not_run`, the
+step ends, and the draft report gets `real_run.not_run_reason` with that reason:
+
+- Free disk, `df -BG --output=avail / | tail -1`: at least `disk_gb_needed` GB, which is 3 GB
+  when the deploy only recreates containers and 12 GB when it rebuilds the runner (else
+  "disk: <n> GB free, <m> GB needed"). Measured on the dev box on 2026-12-02: a recreate writes almost nothing to disk.
   The runner image is about 7 GB; a rebuild after a `package.json` change writes about 2 GB of
   new layers (the pnpm install and the final layer), and a change of the harness install layer
   about 3 GB more, plus build cache. `model-sync-runner:before` keeps the old image until the
@@ -416,16 +440,17 @@ variables out of the containers:
 cd "$AGENTA_MODEL_CHECK_STACK_DIR"
 test -z "$(git status --porcelain --untracked-files=no)"   # not clean: every case not_run, owner item stack_not_clean
 STACK_BEFORE=$(git rev-parse HEAD)
-docker tag "$AGENTA_MODEL_CHECK_RUNNER_IMAGE" model-sync-runner:before   # only when the branch changes services/runner
+docker tag "$AGENTA_MODEL_CHECK_RUNNER_IMAGE" model-sync-runner:before   # only when deploy-mode prints runner rebuild
 echo "$STACK_BEFORE" > "$AGENTA_MODEL_SYNC_HOME/stack-before"   # before the merge, so a crash right after it is restored
 git merge --no-ff --no-edit <branch> || { git merge --abort; rm -f "$AGENTA_MODEL_SYNC_HOME/stack-before"; }   # conflict: every case not_run, owner item stack_merge_conflict
 env $(uv run "$AGENTA_MODEL_SYNC_WORKTREE/$SKILL/daily_state.py" compose-unset) \
-  bash ./hosting/docker-compose/run.sh $AGENTA_MODEL_CHECK_RUNSH_ARGS --recreate api --recreate services --recreate runner
+  bash ./hosting/docker-compose/run.sh $AGENTA_MODEL_CHECK_RUNSH_ARGS --recreate api --recreate services <runsh_runner>
 curl -fsS --retry 12 --retry-delay 10 --retry-all-errors "$AGENTA_MODEL_CHECK_BASE/api/health"
 ```
 
-A branch that changes `services/runner/package.json` needs `--rebuild runner` in place of
-`--recreate runner` in the deploy.
+Write `<runsh_runner>` as the value that `deploy-mode` printed. `compose-unset` keeps `HOME`,
+`PATH` and the other variables of the shell: the compose files mount `${HOME}/.pi/agent` (the
+Pi logins) into the runner.
 
 Run the cases from `$AGENTA_MODEL_SYNC_WORKTREE`, in the background with a 30 minute limit (a
 foreground command stops at 10 minutes):
