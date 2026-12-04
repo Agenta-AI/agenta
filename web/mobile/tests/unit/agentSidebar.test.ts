@@ -365,6 +365,16 @@ describe("the agent sidebar's session rows", () => {
             group.submenu!.some((item) => item.key === "agent-sidebar-sessions-none-match"),
         ).toBe(false)
     })
+
+    it("does not say no session matches while the pinned read loads or after it fails", () => {
+        const noneMatch = (extra: {pinsLoading?: boolean; pinnedFailed?: boolean}) =>
+            sessionsGroup(
+                agentSidebarItems({...base, total: 0, filtered: true, ...extra}),
+            ).submenu!.some((item) => item.key === "agent-sidebar-sessions-none-match")
+        expect(noneMatch({pinsLoading: true})).toBe(false)
+        expect(noneMatch({pinnedFailed: true})).toBe(false)
+        expect(noneMatch({})).toBe(true)
+    })
 })
 
 describe("the agent sidebar's session tree", () => {

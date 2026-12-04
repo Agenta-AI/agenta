@@ -271,16 +271,16 @@ export const createAgentSidebarScope = (
     const useSelection = (): SidebarSelection => {
         const router = useRouter()
         // A filtered or loading list cannot say a session is new.
-        const {sessions, pinned, pinsLoading, status, filtered} = useAgentSessions(
+        const {sessions, pinned, pinsLoading, pinnedFailed, status, filtered} = useAgentSessions(
             projectId,
             agentId,
         )
         const listed = useMemo(
             () =>
-                status === "ready" && !filtered && !pinsLoading
+                status === "ready" && !filtered && !pinsLoading && !pinnedFailed
                     ? new Set([...pinned, ...sessions].map((row) => row.sessionId))
                     : null,
-            [filtered, pinned, pinsLoading, sessions, status],
+            [filtered, pinned, pinsLoading, pinnedFailed, sessions, status],
         )
         const selectedKeyOverride = agentSidebarSelectedKey(router.query, agentId, listed)
         return useMemo(
@@ -300,6 +300,7 @@ export const createAgentSidebarScope = (
             sessions,
             pinned,
             pinnedFailed,
+            pinsLoading,
             retryPinned,
             total,
             loadMore,
@@ -341,6 +342,7 @@ export const createAgentSidebarScope = (
                 sessions,
                 pinned,
                 pinnedFailed,
+                pinsLoading,
                 onRetryPinned: retryPinned,
                 total,
                 onLoadMore: loadMore,
@@ -370,6 +372,7 @@ export const createAgentSidebarScope = (
             phone,
             pinned,
             pinnedFailed,
+            pinsLoading,
             retry,
             retryPinned,
             sessions,

@@ -163,6 +163,7 @@ export const agentSidebarItems = ({
     sessions,
     pinned = [],
     pinnedFailed = false,
+    pinsLoading = false,
     onRetryPinned,
     total,
     onLoadMore,
@@ -185,6 +186,8 @@ export const agentSidebarItems = ({
     pinned?: AgentSidebarSession[]
     /** The pinned read failed: the Pinned group says so, with Retry. */
     pinnedFailed?: boolean
+    /** The pinned read has not answered yet: the list cannot say no session matches. */
+    pinsLoading?: boolean
     onRetryPinned?: () => void
     total: number | null
     /** Loads the next page; set while more pages load, which fill the rail and follow the scroll. */
@@ -300,7 +303,14 @@ export const agentSidebarItems = ({
                 onClick: () => onRetry?.(),
             },
         )
-    if (sessions.length === 0 && pinned.length === 0 && status === "ready" && filtered)
+    if (
+        sessions.length === 0 &&
+        pinned.length === 0 &&
+        !pinsLoading &&
+        !pinnedFailed &&
+        status === "ready" &&
+        filtered
+    )
         rows.push({
             key: "agent-sidebar-sessions-none-match",
             title: t("agentSidebar.noSessionsMatch"),
