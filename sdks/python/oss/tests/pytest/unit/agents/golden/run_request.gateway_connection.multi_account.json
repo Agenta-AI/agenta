@@ -46,7 +46,7 @@
     },
     {
       "name": "run_tool",
-      "description": "Run one integration tool returned by search_tools. Pass the integration and tool key exactly as they were returned — the bare tool key, NOT a prefixed provider action id such as GMAIL_FETCH_EMAILS — and arguments matching the returned input schema. A refused call will not succeed on a retry or with reshaped arguments; report the refusal to the user instead.",
+      "description": "Run one integration tool returned by search_tools. Pass the integration and tool key exactly as they were returned — the bare tool key, NOT a prefixed provider action id such as GMAIL_FETCH_EMAILS — and arguments matching the returned input schema. A refused call will not succeed on a retry or with reshaped arguments; report the refusal to the user instead. One exception: a refusal that says `account` is missing or not configured lists the account names; call again with one of them as `account`.",
       "inputSchema": {
         "type": "object",
         "properties": {

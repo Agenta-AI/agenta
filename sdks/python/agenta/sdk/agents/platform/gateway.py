@@ -128,6 +128,18 @@ def _derived_tool_specs(*, with_account: bool) -> List[CallbackToolSpec]:
         "tool": {"type": "string"},
         "arguments": {"type": "object"},
     }
+    run_description = (
+        "Run one integration tool returned by search_tools. Pass the integration and "
+        "tool key exactly as they were returned — the bare tool key, NOT a prefixed "
+        "provider action id such as GMAIL_FETCH_EMAILS — and arguments matching the "
+        "returned input schema. A refused call will not succeed on a retry or with "
+        "reshaped arguments; report the refusal to the user instead."
+    )
+    if with_account:
+        run_description += (
+            " One exception: a refusal that says `account` is missing or not configured "
+            "lists the account names; call again with one of them as `account`."
+        )
     return [
         CallbackToolSpec(
             name="search_tools",
@@ -153,13 +165,7 @@ def _derived_tool_specs(*, with_account: bool) -> List[CallbackToolSpec]:
         ),
         CallbackToolSpec(
             name="run_tool",
-            description=(
-                "Run one integration tool returned by search_tools. Pass the integration and "
-                "tool key exactly as they were returned — the bare tool key, NOT a prefixed "
-                "provider action id such as GMAIL_FETCH_EMAILS — and arguments matching the "
-                "returned input schema. A refused call will not succeed on a retry or with "
-                "reshaped arguments; report the refusal to the user instead."
-            ),
+            description=run_description,
             input_schema={
                 "type": "object",
                 "properties": run_properties,
