@@ -4,7 +4,10 @@ import {arrangeSessionTree} from "@agenta/sessions/tree"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {orderAgentsLikeMainSidebar} from "../../src/features/agent-sidebar/agentOrder"
-import {agentSessionsNarrowing} from "../../src/features/agent-sidebar/agentSessionsQuery"
+import {
+    agentSessionsNarrowing,
+    agentSessionsPinSplit,
+} from "../../src/features/agent-sidebar/agentSessionsQuery"
 import {
     agentSidebarItems,
     agentSidebarSelectedKey,
@@ -298,6 +301,56 @@ describe("the agent sidebar's session rows", () => {
         expect(group.fillHeight).toBe(true)
         expect(group.submenu!.some((row) => row.key === "agent-sidebar-older")).toBe(false)
     })
+
+    it("shows the agent's pinned sessions under their own heading, above the day groups", () => {
+        const at = new Date().toISOString()
+        const row = (sessionId: string, title: string) => ({
+            sessionId,
+            appId: "a1",
+            name: title,
+            archived: false,
+            title,
+            activityAt: at,
+            status: "idle" as const,
+            parentId: null,
+            running: false,
+        })
+        const group = sessionsGroup(
+            agentSidebarItems({
+                ...base,
+                sessions: [row("s2", "Recent")],
+                pinned: [row("s1", "Pinned one")],
+                total: 1,
+            }),
+        )
+        expect(group.submenu!.map((item) => item.key)).toEqual([
+            "agent-sidebar-pinned",
+            "agent-sidebar-session-s1",
+            "agent-sidebar-day-today",
+            "agent-sidebar-session-s2",
+        ])
+        expect(group.submenu![0]).toMatchObject({title: "agentSidebar.pinned", isGroupLabel: true})
+    })
+
+    it("does not say no session matches while a pinned session does", () => {
+        const pinned = [
+            {
+                sessionId: "s1",
+                appId: "a1",
+                name: "P",
+                archived: false,
+                title: "P",
+                activityAt: null,
+                status: "idle" as const,
+                parentId: null,
+                running: false,
+            },
+        ]
+        const group = sessionsGroup(agentSidebarItems({...base, pinned, total: 0, filtered: true}))
+        expect(
+            group.submenu!.some((item) => item.key === "agent-sidebar-sessions-none-match"),
+        ).toBe(false)
+    })
 })
 
 describe("the agent sidebar's session tree", () => {
@@ -480,5 +533,29 @@ describe("the agent sidebar's filters as server predicates", () => {
         expect(
             agentSessionsNarrowing({...all, status: "waiting"}, ["s1", "s2"])?.sessionIds,
         ).toEqual(["s1", "s2"])
+    })
+})
+
+describe("the agent sidebar's pinned sessions as server predicates", () => {
+    it("reads the pins by id and leaves them out of the list", () => {
+        expect(agentSessionsPinSplit({}, ["p2", "p1"])).toEqual({
+            pinned: {sessionIds: ["p1", "p2"]},
+            rest: {excludeSessionIds: ["p1", "p2"]},
+        })
+    })
+
+    it("changes nothing without pins", () => {
+        const narrowing = {flags: {is_running: true}}
+        expect(agentSessionsPinSplit(narrowing, [])).toEqual({pinned: null, rest: narrowing})
+    })
+
+    it("keeps only the pins the Waiting filter allows, and keeps Idle's exclusions", () => {
+        expect(agentSessionsPinSplit({sessionIds: ["w1", "p1"]}, ["p1", "p2"]).pinned).toEqual({
+            sessionIds: ["p1"],
+        })
+        expect(agentSessionsPinSplit({sessionIds: ["w1"]}, ["p1"]).pinned).toBeNull()
+        expect(agentSessionsPinSplit({excludeSessionIds: ["w1"]}, ["p1"]).rest).toEqual({
+            excludeSessionIds: ["w1", "p1"],
+        })
     })
 })

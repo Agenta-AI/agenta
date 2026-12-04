@@ -39,6 +39,25 @@ export const agentSessionsNarrowing = (
     }
 }
 
+/**
+ * The narrowing split for pinned sessions: `pinned` reads the pins by id under the same filters
+ * (null when no pin can match), and `rest` leaves them out, so a pin shows once, in its own group.
+ */
+export const agentSessionsPinSplit = (
+    narrowing: AgentSessionsNarrowing,
+    pinnedIds: readonly string[],
+): {pinned: AgentSessionsNarrowing | null; rest: AgentSessionsNarrowing} => {
+    if (pinnedIds.length === 0) return {pinned: null, rest: narrowing}
+    const pins = [...pinnedIds].sort().slice(0, MAX_SESSION_IDS_PER_QUERY)
+    const allowed = narrowing.sessionIds ? new Set(narrowing.sessionIds) : null
+    const pinnedIdsShown = allowed ? pins.filter((id) => allowed.has(id)) : pins
+    const excluded = [...new Set([...(narrowing.excludeSessionIds ?? []), ...pins])]
+    return {
+        pinned: pinnedIdsShown.length ? {...narrowing, sessionIds: pinnedIdsShown} : null,
+        rest: {...narrowing, excludeSessionIds: excluded.slice(0, MAX_SESSION_IDS_PER_QUERY)},
+    }
+}
+
 /** The first page of one agent's session list, with the total. Under the list's own key prefix,
  * so renames, archives and new turns refresh it too. The agent sidebar lists it (narrowed by its
  * filters); the switcher reads it at limit 1 for the latest session. */
