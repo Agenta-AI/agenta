@@ -1,0 +1,216 @@
+/**
+ * The approval card's "Always auto-approve" writes the field the runner reads (spec
+ * `agent-approval-rules`, requirement "The checkbox writes the field the runner reads").
+ *
+ * Each case is one scenario of the spec that the web owns: the gate as the card receives it, the
+ * field `findGrantTarget` picks, and what `withGrantTarget` writes there. The runner ranks a tool's
+ * own permission above any harness rule, so a write to the wrong field leaves the tool asking.
+ */
+import {describe, expect, it} from "vitest"
+
+import {
+    findGrantTarget,
+    grantTargetAllowed,
+    readHarnessAllowList,
+    withGrantTarget,
+} from "../../src/DrillInView/SchemaControls/toolPermission"
+
+type Params = Record<string, unknown>
+
+const agentWith = (tools: unknown[], harness: Params = {permissions: {allow: []}}): Params => ({
+    agent: {tools, harness},
+})
+
+const agentaEntry = (tools: Record<string, "allow" | "ask">) => ({type: "agenta_tools", tools})
+
+const toolsOf = (parameters: Params | null) =>
+    ((parameters?.agent as Params).tools ?? []) as Record<string, unknown>[]
+
+const agentaMapOf = (parameters: Params | null) =>
+    toolsOf(parameters).find((tool) => tool.type === "agenta_tools")?.tools
+
+const grant = (parameters: Params, toolName: string, input?: unknown) => {
+    const target = findGrantTarget(parameters, {toolName, input})
+    expect(target).not.toBeNull()
+    return withGrantTarget(parameters, target!, true)
+}
+
+describe("an Agenta tool on any harness", () => {
+    const config = agentWith([agentaEntry({start_session: "ask", get_current_session: "allow"})])
+
+    // Pi sends the bare name, Claude `mcp__agenta-tools__<op>`, Codex `mcp.agenta-tools.<op>`.
+    for (const toolName of [
+        "start_session",
+        "mcp__agenta-tools__start_session",
+        "mcp.agenta-tools.start_session",
+    ]) {
+        it(`${toolName}: writes start_session: allow into agenta_tools, and no harness rule`, () => {
+            expect(findGrantTarget(config, {toolName})).toEqual({
+                kind: "agenta",
+                op: "start_session",
+            })
+            const next = grant(config, toolName)
+            expect(agentaMapOf(next)).toEqual({
+                start_session: "allow",
+                get_current_session: "allow",
+            })
+            expect(readHarnessAllowList(next)).toEqual([])
+        })
+    }
+
+    it("reports a tool already allowed, so the card hides the box", () => {
+        const target = findGrantTarget(config, {toolName: "get_current_session"})!
+        expect(grantTargetAllowed(config, target)).toBe(true)
+        expect(
+            grantTargetAllowed(config, findGrantTarget(config, {toolName: "start_session"})!),
+        ).toBe(false)
+    })
+
+    it("revokes with the exact inverse: the tool asks again", () => {
+        const target = findGrantTarget(config, {toolName: "start_session"})!
+        const granted = withGrantTarget(config, target, true)
+        const revoked = withGrantTarget(granted, target, false)
+        expect(agentaMapOf(revoked)).toEqual({start_session: "ask", get_current_session: "allow"})
+    })
+
+    it("never turns on an Agenta tool the entry does not hold", () => {
+        const next = withGrantTarget(config, {kind: "agenta", op: "commit_revision"}, true)
+        expect(next).toBeNull()
+    })
+
+    it("covers a builder-only op of the builder's entry the same way", () => {
+        const builder = agentWith([agentaEntry({create_agent: "ask", start_session: "ask"})])
+        expect(agentaMapOf(grant(builder, "__ag__create_agent"))).toEqual({
+            create_agent: "allow",
+            start_session: "ask",
+        })
+    })
+})
+
+describe("a tool that always asked before", () => {
+    it("commit_revision gets a field: the agenta_tools entry", () => {
+        const config = agentWith([agentaEntry({commit_revision: "ask"})])
+        expect(findGrantTarget(config, {toolName: "commit_revision"})).toEqual({
+            kind: "agenta",
+            op: "commit_revision",
+        })
+    })
+})
+
+describe("a gateway tool", () => {
+    const connection = (extra: Params = {}) => ({
+        type: "gateway_connection",
+        connection: {provider: "composio", integration: "github", slug: "gh-main"},
+        policy: {permissions: {default: "ask", tools: {GET_ISSUE: "allow"}}},
+        ...extra,
+    })
+
+    it("run_tool: sets the tool's permission in its connection policy, and keeps the others", () => {
+        const config = agentWith([connection()])
+        const input = {integration: "github", tool: "CREATE_ISSUE", arguments: {}}
+        expect(findGrantTarget(config, {toolName: "run_tool", input})).toEqual({
+            kind: "connection",
+            integration: "github",
+            toolKey: "CREATE_ISSUE",
+        })
+        const next = grant(config, "run_tool", input)
+        expect((toolsOf(next)[0].policy as Params).permissions).toEqual({
+            default: "ask",
+            tools: {GET_ISSUE: "allow", CREATE_ISSUE: "allow"},
+        })
+    })
+
+    it("run_tool under Claude's wrapper resolves the same way", () => {
+        const config = agentWith([connection()])
+        const input = {integration: "github", tool: "CREATE_ISSUE", arguments: {}}
+        expect(findGrantTarget(config, {toolName: "mcp__agenta-tools__run_tool", input})).toEqual({
+            kind: "connection",
+            integration: "github",
+            toolKey: "CREATE_ISSUE",
+        })
+    })
+
+    it("run_tool with the integration-prefixed action id writes the configured key", () => {
+        const config = agentWith([connection()])
+        const input = {integration: "github", tool: "GITHUB_GET_ISSUE", arguments: {}}
+        const target = findGrantTarget(config, {toolName: "run_tool", input})
+        expect(target).toEqual({kind: "connection", integration: "github", toolKey: "GET_ISSUE"})
+        expect(grantTargetAllowed(config, target!)).toBe(true)
+    })
+
+    it("run_tool picks the account entry the call names, and none when it names none", () => {
+        const config = agentWith([
+            connection({account: "work"}),
+            connection({
+                account: "home",
+                connection: {provider: "composio", integration: "github", slug: "gh-home"},
+            }),
+        ])
+        const named = {integration: "github", account: "home", tool: "CREATE_ISSUE", arguments: {}}
+        const next = grant(config, "run_tool", named)
+        expect((toolsOf(next)[0].policy as Params).permissions).toEqual({
+            default: "ask",
+            tools: {GET_ISSUE: "allow"},
+        })
+        expect((toolsOf(next)[1].policy as Params).permissions).toEqual({
+            default: "ask",
+            tools: {GET_ISSUE: "allow", CREATE_ISSUE: "allow"},
+        })
+        const unnamed = {integration: "github", tool: "CREATE_ISSUE", arguments: {}}
+        expect(findGrantTarget(config, {toolName: "run_tool", input: unnamed})).toBeNull()
+    })
+
+    it("a legacy gateway entry: sets its permission", () => {
+        const slug = "tools__composio__gmail__GMAIL_SEND_EMAIL__conn1"
+        const config = agentWith([{type: "function", function: {name: slug}, permission: "ask"}])
+        expect(findGrantTarget(config, {toolName: slug})).toEqual({kind: "tool", toolName: slug})
+        expect(toolsOf(grant(config, slug))[0].permission).toBe("allow")
+    })
+})
+
+describe("a custom function tool", () => {
+    it("sets the permission on its entry", () => {
+        const config = agentWith([{type: "function", function: {name: "get_weather"}}])
+        expect(findGrantTarget(config, {toolName: "get_weather"})).toEqual({
+            kind: "tool",
+            toolName: "get_weather",
+        })
+        expect(toolsOf(grant(config, "get_weather"))[0].permission).toBe("allow")
+    })
+})
+
+describe("a harness tool", () => {
+    it("bash: harness.permissions.allow holds Bash, as before", () => {
+        const config = agentWith([agentaEntry({start_session: "ask"})])
+        expect(findGrantTarget(config, {toolName: "bash"})).toEqual({
+            kind: "harness",
+            pattern: "Bash",
+        })
+        expect(readHarnessAllowList(grant(config, "bash"))).toEqual(["Bash"])
+    })
+})
+
+describe("no checkbox", () => {
+    const config = agentWith([agentaEntry({start_session: "ask"})])
+
+    it("a client tool asks for input, not for approval, on every harness", () => {
+        for (const toolName of [
+            "request_input",
+            "request_secret",
+            "request_connection",
+            "mcp__agenta-tools__request_input",
+            "mcp.agenta-tools.request_input",
+        ]) {
+            expect(findGrantTarget(config, {toolName}), toolName).toBeNull()
+        }
+    })
+
+    it("an MCP tool stays without a box until the approval names its server and tool", () => {
+        expect(findGrantTarget(config, {toolName: "mcp__linear__create_issue"})).toBeNull()
+        expect(findGrantTarget(config, {toolName: "mcp.linear.create_issue"})).toBeNull()
+    })
+
+    it("an Agenta tool the agent's entry does not hold, under a wrapper", () => {
+        expect(findGrantTarget(config, {toolName: "mcp.agenta-tools.commit_revision"})).toBeNull()
+    })
+})

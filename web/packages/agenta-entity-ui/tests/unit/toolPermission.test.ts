@@ -2,10 +2,11 @@
  * Unit tests for the approval-card "always allow this tool" config write-through.
  *
  * `findGrantableTool` / `withToolPermission` map a runtime gate's wire `toolName` back to its entry
- * in the agent template's `tools[]` and set a per-tool `permission`. Only gateway (canonical or
- * legacy slug) and custom function tools are grantable; platform ops, builtins, MCP, and references
- * must be left ungrantable so `commit_revision` and destructive ops stay gated. Runs under
- * @agenta/entity-ui's own vitest runner.
+ * in the agent template's `tools[]` and set a per-tool `permission`: gateway (canonical or legacy
+ * slug), custom function and `type: "platform"` entries. Builtins, MCP and references have no such
+ * field. `findGrantTarget` adds the Agenta tools of the `agenta_tools` entry, the tools of a
+ * `gateway_connection` entry and the harness rules on top. Runs under @agenta/entity-ui's own
+ * vitest runner.
  */
 import {describe, expect, it} from "vitest"
 
@@ -66,13 +67,19 @@ describe("findGrantableTool", () => {
         expect(findGrantableTool(params, GATEWAY_SLUG)).toEqual({permission: "allow"})
     })
 
-    it("does not match a platform op, builtin, reference, or unknown gate", () => {
+    it("matches a platform entry by its op, under any harness wrapper", () => {
+        const params = wrap([{type: "platform", op: "commit_revision", permission: "ask"}])
+        expect(findGrantableTool(params, "commit_revision")).toEqual({permission: "ask"})
+        expect(findGrantableTool(params, "mcp.agenta-tools.commit_revision")).toEqual({
+            permission: "ask",
+        })
+    })
+
+    it("does not match a builtin, reference, MCP or unknown gate", () => {
         const params = wrap([
-            {type: "platform", op: "commit_revision"},
             {type: "builtin", name: "read"},
             {type: "reference", name: "some_workflow"},
         ])
-        expect(findGrantableTool(params, "commit_revision")).toBeNull()
         expect(findGrantableTool(params, "read")).toBeNull()
         expect(findGrantableTool(params, "mcp__linear__create_issue")).toBeNull()
     })
@@ -103,8 +110,8 @@ describe("withToolPermission", () => {
     })
 
     it("returns null (no write) for an ungrantable gate", () => {
-        const params = wrap([{type: "platform", op: "commit_revision"}])
-        expect(withToolPermission(params, "commit_revision", "allow")).toBeNull()
+        const params = wrap([{type: "builtin", name: "read"}])
+        expect(withToolPermission(params, "read", "allow")).toBeNull()
     })
 
     it("does not mutate the input parameters", () => {
@@ -149,28 +156,18 @@ describe("gateRulePattern", () => {
         expect(gateRulePattern("LS")).toBe("Ls")
     })
 
-    it("refuses platform ops so commit/destructive ops always gate", () => {
-        expect(gateRulePattern("commit_revision")).toBeNull()
-        expect(gateRulePattern("create_schedule")).toBeNull()
-        expect(gateRulePattern("remove_subscription")).toBeNull()
-        expect(gateRulePattern("test_run")).toBeNull()
-    })
-
-    it("treats the channel tools as platform ops, never auto-allowable from the card", () => {
-        for (const op of [
-            "list_channel_destinations",
-            "send_channel_message",
-            "read_channel_messages",
-            "search_channel_messages",
-        ]) {
-            expect(gateRulePattern(op)).toBeNull()
-        }
+    it("refuses a name our MCP server wraps: a rule on it would match no gate", () => {
+        expect(gateRulePattern("mcp.agenta-tools.commit_revision")).toBeNull()
+        expect(gateRulePattern("mcp__agenta-tools__start_session")).toBeNull()
+        expect(gateRulePattern("__ag__start_session")).toBeNull()
     })
 
     it("refuses client tools and MCP tools (mcp__ rules are dropped from the runner plan)", () => {
         expect(gateRulePattern("request_connection")).toBeNull()
         expect(gateRulePattern("request_input")).toBeNull()
+        expect(gateRulePattern("mcp__agenta-tools__request_input")).toBeNull()
         expect(gateRulePattern("mcp__linear__create_issue")).toBeNull()
+        expect(gateRulePattern("mcp.linear.create_issue")).toBeNull()
         expect(gateRulePattern("")).toBeNull()
     })
 })
@@ -196,8 +193,10 @@ describe("findGrantableHarnessTool", () => {
         expect(readHarnessAllowList(params)).toEqual(["Terminal"])
     })
 
-    it("returns null for a platform op", () => {
-        expect(findGrantableHarnessTool(wrapHarness(), "commit_revision")).toBeNull()
+    it("returns null for an Agenta tool under a harness wrapper (its field is agenta_tools)", () => {
+        expect(
+            findGrantableHarnessTool(wrapHarness(), "mcp.agenta-tools.commit_revision"),
+        ).toBeNull()
     })
 
     it("routes a Pi built-in gate into the allow list under its canonical name", () => {

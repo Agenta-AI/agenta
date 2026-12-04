@@ -68,6 +68,7 @@
         "./trace/etl": "./src/trace/etl/index.ts",
         "./webhook": "./src/webhook/index.ts",
         "./workflow": "./src/workflow/index.ts",
+        "./workflow/agentaTools": "./src/workflow/agentaTools.ts",
         "./workflow/agentCreationTelemetry": "./src/workflow/state/agentCreationTelemetry.ts",
         "./workflow/commitDiff": "./src/workflow/commitDiff/index.ts"
     },

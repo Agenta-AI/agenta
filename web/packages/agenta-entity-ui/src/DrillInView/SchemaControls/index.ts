@@ -82,9 +82,18 @@ export {
     readHarnessAllowList,
     findGrantableHarnessTool,
     withHarnessToolAllow,
-    PLATFORM_OPS,
+    findGrantTarget,
+    grantTargetAllowed,
+    grantTargetKey,
+    withGrantTarget,
 } from "./toolPermission"
-export type {GrantableTool, ToolPermission, GrantableHarnessTool} from "./toolPermission"
+export type {
+    ApprovalGateRef,
+    GrantableTool,
+    GrantTarget,
+    ToolPermission,
+    GrantableHarnessTool,
+} from "./toolPermission"
 
 // Model / harness / permission write-through from outside the drawer (the chat composer's `/`).
 export {

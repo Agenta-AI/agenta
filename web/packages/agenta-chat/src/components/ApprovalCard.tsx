@@ -50,7 +50,10 @@ export interface ApprovalCardProps {
     answered?: boolean
     /** The durable continuation could not be delivered and will retry on the next Send. */
     recoverable?: boolean
-    /** The agent revision — enables the always-allow row (a draft-config grant). */
+    /**
+     * The agent revision — enables the always-allow row, a write to that revision's configuration
+     * (in a builder chat, the builder's own). The row also needs the viewer's edit right.
+     */
     entityId?: string
     /** Show the Redirect (deny + note) entry point — hosts gate it by their own flag. */
     steerEnabled?: boolean
@@ -67,9 +70,6 @@ export interface ApprovalCardProps {
     /** Card surface + density; hosts pass their own token surface. A change card draws its own
      *  chrome (C01: parts from edge to edge, the footer band), so it does not use this. */
     className?: string
-    /** Offer "Always auto-approve". Off in a builder chat: the grant would go to the builder
-     *  itself, not to the agent it edits (OPEN-QUESTIONS 2.67). */
-    alwaysAllowOffered?: boolean
     /**
      * The viewer cannot answer (they can view the chat but not send to it): the card keeps the
      * eyebrow, the ask and the details, and drops every answer control and shortcut.
@@ -99,7 +99,6 @@ export const ApprovalCard = ({
     readOnly = false,
     readOnlyNote,
     ownsShortcut,
-    alwaysAllowOffered = true,
     className = "gap-2 border border-solid border-border-muted bg-background p-3",
 }: ApprovalCardProps) => {
     const current = approvals[0]
@@ -243,16 +242,12 @@ export const ApprovalCard = ({
     const removes = changes ? removesOnly(changes) : false
 
     // A batch answers as a whole, so the grant covers every tool it would approve, not just the
-    // first gate's. Ineligible members (a commit op mixed in) simply stay gated.
-    const grantableTools = [
-        ...new Set(
-            (batched ? approvals : current ? [current] : []).map((approval) => approval.toolName),
-        ),
-    ].filter((toolName) => {
-        const info = infoFor(toolName)
+    // first gate's. Ineligible members (a client tool mixed in) simply stay gated.
+    const grantableGates = (batched ? approvals : current ? [current] : []).filter((approval) => {
+        const info = infoFor(approval)
         return info.eligible && !info.alreadyAllowed
     })
-    const canAlwaysAllow = alwaysAllowOffered && grantableTools.length > 0
+    const canAlwaysAllow = grantableGates.length > 0
     const phone = useIsPhone()
     // A change card: the C01 chrome, with its parts from edge to edge and a footer band.
     const changeCard = Boolean(changes || grouped)
@@ -271,7 +266,7 @@ export const ApprovalCard = ({
     const approve = () => {
         if (!current || responding || readOnly || answered) return
         setFiredAction("approve")
-        if (alwaysAllowArmed && canAlwaysAllow) grantMany(grantableTools)
+        if (alwaysAllowArmed && canAlwaysAllow) grantMany(grantableGates)
         if (batched) return onApproveAll(approvals.map((a) => a.approvalId))
         onRespond({approvalId: current.approvalId, approved: true})
     }

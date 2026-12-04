@@ -20,12 +20,15 @@
  *
  * The break this pins: replay used to name a gate from the durable `tool_call` row, which under an
  * MCP-routing harness is `mcp.agenta-tools.commit_revision`. That is a different string at every
- * link — a different label, a grant key the runner can never match, and (worse) a name that walks
- * straight past the platform-op guard that exists to keep `commit_revision` always gated.
+ * link — a different label, and a harness rule the runner can never match.
+ *
+ * An Agenta tool (`commit_revision`, `test_run`, `create_schedule`) has no harness rule at all: its
+ * own permission lives in the agent's `agenta_tools` entry, which outranks any rule at the runner.
  */
 import type {SessionRecord} from "@agenta/entities/session"
 import {
     findGrantableHarnessTool,
+    findGrantTarget,
     gateRulePattern,
     readHarnessAllowList,
     withHarnessToolAllow,
@@ -113,25 +116,38 @@ describe("the card's tool name is the runner's gate name", () => {
             }
         })
 
-        it(`${golden.name}: no replayed gate can write a permission key at all`, () => {
-            // Every gate in these goldens is a platform op (commit_revision, test_run,
-            // create_schedule), and those must stay gated forever — `gateRulePattern` returns null,
-            // so the dock hides "always allow" and no key is written on either path.
-            for (const [toolCallId, part] of replayedGates(golden.records)) {
-                expect(gateRulePattern(partToolName(part as never)), toolCallId).toBeNull()
+        it(`${golden.name}: every replayed gate writes the agenta_tools entry, never a rule`, () => {
+            // Every gate in these goldens is an Agenta tool (commit_revision, test_run,
+            // create_schedule). With the op in the agent's entry, the grant writes that entry.
+            const gates = [...replayedGates(golden.records)].map(([toolCallId, part]) => ({
+                toolCallId,
+                toolName: partToolName(part as never),
+            }))
+            const config = {
+                agent: {
+                    harness: {permissions: {allow: []}},
+                    tools: [
+                        {
+                            type: "agenta_tools",
+                            tools: Object.fromEntries(gates.map((gate) => [gate.toolName, "ask"])),
+                        },
+                    ],
+                },
+            }
+            for (const {toolCallId, toolName} of gates) {
+                expect(findGrantTarget(config, {toolName}), toolCallId).toEqual({
+                    kind: "agenta",
+                    op: toolName,
+                })
             }
         })
     }
 
-    it("the pre-fix name would have escaped the platform-op guard", () => {
-        // Why the name above is load-bearing rather than cosmetic. The guard matches the bare
-        // platform-op name, and Codex's wrapper is `mcp.` — only Claude's `mcp__` form is rejected
-        // by shape — so the harness-wrapped name produced a rule for a tool that must never be
-        // auto-allowed, and one no gate can match (the runner keys `commit_revision`).
-        expect(gateRulePattern("commit_revision")).toBeNull()
-        const escaped = gateRulePattern("mcp.agenta-tools.commit_revision")
-        expect(escaped).toBe("mcp.agenta-tools.commit_revision")
-        expect(runnerRuleMatches(escaped!, "commit_revision")).toBe(false)
+    it("the wrapped name never becomes a rule that matches no gate", () => {
+        // Why the name above is load-bearing rather than cosmetic. A rule keyed on Codex's
+        // `mcp.agenta-tools.commit_revision` matches nothing: the runner keys `commit_revision`.
+        expect(runnerRuleMatches("mcp.agenta-tools.commit_revision", "commit_revision")).toBe(false)
+        expect(gateRulePattern("mcp.agenta-tools.commit_revision")).toBeNull()
     })
 })
 

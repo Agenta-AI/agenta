@@ -16,7 +16,6 @@ import {
     permissionPolicyOptionsForSchema,
     permissionPolicySchema,
     DEFAULT_PERMISSION_POLICY,
-    PLATFORM_OPS,
     providerForModel,
     vaultPickedProviderFamily,
     readAgentItems,
@@ -43,6 +42,39 @@ import {skillDisplayName} from "@agenta/shared/utils"
 // Same icons the config panel gives these sections (AgentTemplateControl / itemKinds).
 import {Compass, Cpu, HardDrives, Plus, ShieldCheck, Wrench} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
+
+/**
+ * Platform ops the agent drives itself (`commit_revision`, `list_connections`, schedules,
+ * channels). A person never names one in a `/` hint, so the palette leaves them out of its tool
+ * list. This set decides nothing else: whether a tool asks first is the agent configuration's
+ * call.
+ */
+const SLASH_HIDDEN_PLATFORM_OPS: ReadonlySet<string> = new Set([
+    "discover_tools",
+    "query_workflows",
+    "query_spans",
+    "test_run",
+    "commit_revision",
+    "annotate_trace",
+    "discover_triggers",
+    "create_schedule",
+    "create_subscription",
+    "list_schedules",
+    "list_subscriptions",
+    "list_deliveries",
+    "list_connections",
+    "test_subscription",
+    "remove_schedule",
+    "remove_subscription",
+    "pause_schedule",
+    "resume_schedule",
+    "pause_subscription",
+    "resume_subscription",
+    "list_channel_destinations",
+    "send_channel_message",
+    "read_channel_messages",
+    "search_channel_messages",
+])
 
 /** Which picker the palette drilled into, or null when the palette is just a list. */
 export type SlashPicker = "model" | "permissions" | null
@@ -384,12 +416,12 @@ export function useChatSlashCommands({
         /**
          * Platform ops (`commit_revision`, `list_connections`, schedules) and browser-fulfilled
          * client tools are runtime plumbing the agent drives itself — never something a user hints
-         * at. Same sets that keep them off the approval card's auto-allow.
+         * at.
          */
         const isPlumbing = (tool: unknown, token: string | undefined) => {
             const type = (tool as Record<string, unknown> | null)?.type
             if (type === "platform") return true
-            return !!token && (PLATFORM_OPS.has(token) || CLIENT_TOOL_NAMES.has(token))
+            return !!token && (SLASH_HIDDEN_PLATFORM_OPS.has(token) || CLIENT_TOOL_NAMES.has(token))
         }
 
         const toolItems = compact([
