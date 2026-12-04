@@ -59,7 +59,7 @@ import {secretAttachView} from "../../secret/views/secretAttachView"
 import {useOptionalDrillIn} from "../components/MoleculeDrillInContext"
 
 import {useAutoExpandOnPopulate} from "./agentSectionAutoExpand"
-import {isReadOnlySkill} from "./agentTemplate/agentConfigScope"
+import {isReadOnlyOpenedSkill, isReadOnlySkill} from "./agentTemplate/agentConfigScope"
 import {
     AgentTemplateSectionList,
     type AgentTemplateSectionDescriptor,
@@ -1010,7 +1010,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                       const readOnly =
                           disabled ||
                           (shownEditing.kind === "skill"
-                              ? isReadOnlySkill(draft, scope)
+                              ? isReadOnlyOpenedSkill(shownEditing, config[def.field], scope)
                               : def.isReadOnly(draft))
                       const Form = def.FormView
                       const itemKey = `${shownEditing.kind}-${shownEditing.mode}-${shownEditing.index}`

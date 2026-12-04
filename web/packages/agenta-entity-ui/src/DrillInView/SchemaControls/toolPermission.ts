@@ -251,7 +251,9 @@ function withHarnessToolAllow(
                 next[list] = lists[list].filter((rule) => !ruleCoversPattern(rule, pattern))
         }
     } else {
+        // The exact inverse: the grant may have removed an ask rule, so the tool asks again.
         next.allow = lists.allow.filter((rule) => !ruleCoversPattern(rule, pattern))
+        if (!listCovers(lists.ask, pattern)) next.ask = [...lists.ask, pattern]
     }
     return wrap({...template, harness: {...harness, permissions: next}})
 }

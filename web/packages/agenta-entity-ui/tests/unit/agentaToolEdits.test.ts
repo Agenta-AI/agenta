@@ -9,7 +9,10 @@ import {
     agentaToolEditsBetween,
     applyAgentaToolEdits,
 } from "../../src/DrillInView/SchemaControls/agentTemplate/agentaToolEdits"
-import {BUILDER_CONFIG_SCOPE} from "../../src/DrillInView/SchemaControls/agentTemplate/agentConfigScope"
+import {
+    BUILDER_CONFIG_SCOPE,
+    isReadOnlyOpenedSkill,
+} from "../../src/DrillInView/SchemaControls/agentTemplate/agentConfigScope"
 
 describe("the Agenta tools form edits", () => {
     it("records only the tools whose value changed, with null for off", () => {
@@ -31,6 +34,24 @@ describe("the Agenta tools form edits", () => {
             start_session: "allow",
             commit_revision: "ask",
             rename_session: "allow",
+        })
+    })
+
+    it("a tool turned back to its saved value keeps no edit, so a later grant survives", () => {
+        // The form records each change against the configuration it shows over.
+        const saved = {start_session: "ask"} as const
+        const changed = agentaToolEditsBetween(saved, {start_session: "allow"})
+        const reverted = agentaToolEditsBetween(
+            saved,
+            applyAgentaToolEdits(saved, {
+                ...changed,
+                start_session: "ask",
+            }),
+        )
+        expect(reverted).toEqual({})
+        // The card's checkbox then allows start_session; Save keeps it.
+        expect(applyAgentaToolEdits({start_session: "allow"}, reverted)).toEqual({
+            start_session: "allow",
         })
     })
 
@@ -57,8 +78,18 @@ describe("the builder config scope", () => {
 
     it("locks the builder's own skills, and only those", () => {
         expect(BUILDER_CONFIG_SCOPE.isOwnedSkill({name: "builder-learning"})).toBe(true)
-        expect(BUILDER_CONFIG_SCOPE.isOwnedSkill({name: "builder-manage-project-agents"})).toBe(true)
+        expect(BUILDER_CONFIG_SCOPE.isOwnedSkill({name: "builder-manage-project-agents"})).toBe(
+            true,
+        )
         expect(BUILDER_CONFIG_SCOPE.isOwnedSkill({name: "team-style-guide"})).toBe(false)
         expect(BUILDER_CONFIG_SCOPE.isOwnedSkill(null)).toBe(false)
+    })
+
+    it("the item drawer locks the saved builder skill, never a new one typed with the prefix", () => {
+        const skills = [{name: "builder-learning"}, {name: "team-style-guide"}]
+        const scope = BUILDER_CONFIG_SCOPE
+        expect(isReadOnlyOpenedSkill({mode: "edit", index: 0}, skills, scope)).toBe(true)
+        expect(isReadOnlyOpenedSkill({mode: "edit", index: 1}, skills, scope)).toBe(false)
+        expect(isReadOnlyOpenedSkill({mode: "create", index: -1}, skills, scope)).toBe(false)
     })
 })

@@ -432,7 +432,9 @@ export const BuilderPage = ({
                         {title}
                     </span>
                 )}
-                {builderRevisionId ? <BuilderSaveFailed revisionId={builderRevisionId} /> : null}
+                {builderRevisionId && !paneFull ? (
+                    <BuilderSaveFailed revisionId={builderRevisionId} />
+                ) : null}
                 {paneOpen ? null : (
                     <SimpleTooltip title={t("builder.page.openItems")}>
                         <Button
@@ -494,6 +496,10 @@ export const BuilderPage = ({
                         )
                     }
                 />
+                {/* The chat column, which holds this notice, is hidden while the pane is full. */}
+                {builderRevisionId && paneFull ? (
+                    <BuilderSaveFailed revisionId={builderRevisionId} />
+                ) : null}
                 {phone || showHome ? null : (
                     <>
                         {/* Only when the tabs overflow: it keeps the scrolled tabs off the buttons. */}

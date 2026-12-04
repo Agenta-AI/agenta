@@ -82,10 +82,9 @@ const AgentaToolsViewBody = ({target}: ViewProps<AdvancedViewParams>) => {
             ) : (
                 <AgentaToolsSection
                     tools={shown}
-                    // A preset changes many tools at once; each one that changes is an edit.
-                    onChange={(next) =>
-                        setEdits((held) => ({...held, ...agentaToolEditsBetween(shown, next)}))
-                    }
+                    // The edits are what differs from the configuration now, so a tool turned
+                    // back to its value holds no edit and a later grant to it shows here.
+                    onChange={(next) => setEdits(agentaToolEditsBetween(data.tools, next))}
                     access={data.access}
                     readOnly={writer.readOnly}
                     fixed={data.fixed}

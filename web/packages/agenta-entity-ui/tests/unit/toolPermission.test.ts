@@ -178,16 +178,28 @@ describe("a harness rule", () => {
 
     it("is idempotent, and adds no case-variant duplicate beside a hand-typed rule", () => {
         const params = wrapHarness({allow: ["bash"]})
-        expect(allowList(withGrantTargetAllowed(params, harnessTarget(params, "Bash")!, true))).toEqual([
-            "bash",
-        ])
+        expect(
+            allowList(withGrantTargetAllowed(params, harnessTarget(params, "Bash")!, true)),
+        ).toEqual(["bash"])
     })
 
     it("removes the pattern when revoked, preserving other entries", () => {
         const params = wrapHarness({allow: ["bash", "Terminal"]})
-        expect(allowList(withGrantTargetAllowed(params, harnessTarget(params, "bash")!, false))).toEqual([
-            "Terminal",
-        ])
+        expect(
+            allowList(withGrantTargetAllowed(params, harnessTarget(params, "bash")!, false)),
+        ).toEqual(["Terminal"])
+    })
+
+    it("revoke restores the ask rule a grant removed", () => {
+        const params = wrapHarness({allow: [], ask: ["Bash", "Write"]})
+        const target = harnessTarget(params, "Bash")!
+        const granted = withGrantTargetAllowed(params, target, true)
+        const revoked = withGrantTargetAllowed(granted, target, false) as {
+            agent: {harness: {permissions: {allow: string[]; ask: string[]}}}
+        }
+        expect(revoked.agent.harness.permissions.allow).toEqual([])
+        expect(revoked.agent.harness.permissions.ask).toEqual(["Write", "Bash"])
+        expect(grantTargetAllowed(revoked, target)).toBe(false)
     })
 
     it("preserves other permission keys (e.g. default_mode)", () => {

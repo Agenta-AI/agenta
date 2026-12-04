@@ -49,6 +49,19 @@ export const BUILDER_CONFIG_SCOPE: AgentConfigScope = {
 export const isReadOnlySkill = (skill: unknown, scope: AgentConfigScope | null | undefined) =>
     isStaticSkill(skill) || Boolean(scope?.isOwnedSkill(skill))
 
+/**
+ * The item drawer's lock reads the saved skill it opened, not the draft: a name typed with the
+ * reserved prefix must not lock the field being typed in. A new skill has no saved one.
+ */
+export const isReadOnlyOpenedSkill = (
+    editing: {mode: "create" | "edit"; index: number},
+    skills: unknown,
+    scope: AgentConfigScope | null | undefined,
+): boolean =>
+    editing.mode === "edit" &&
+    Array.isArray(skills) &&
+    isReadOnlySkill(skills[editing.index], scope)
+
 /** The scope of the agent on screen, or null when the container sets none. */
 export const useAgentConfigScope = (): AgentConfigScope | null =>
     useContext(AgentEditorContext)?.scope ?? null

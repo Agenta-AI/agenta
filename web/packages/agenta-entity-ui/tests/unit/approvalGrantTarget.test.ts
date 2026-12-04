@@ -74,7 +74,11 @@ describe("an Agenta tool on any harness", () => {
     })
 
     it("never turns on an Agenta tool the entry does not hold", () => {
-        const next = withGrantTargetAllowed(config, {kind: "agentaToolsEntry", op: "commit_revision"}, true)
+        const next = withGrantTargetAllowed(
+            config,
+            {kind: "agentaToolsEntry", op: "commit_revision"},
+            true,
+        )
         expect(next).toBeNull()
     })
 
@@ -125,10 +129,7 @@ describe("the builder's own configuration", () => {
     )
 
     // Pi sends the bare op, Claude `mcp__agenta-tools__<op>` (the runner's gate name).
-    for (const toolName of [
-        "create_agent_schedule",
-        "mcp__agenta-tools__create_agent_schedule",
-    ]) {
+    for (const toolName of ["create_agent_schedule", "mcp__agenta-tools__create_agent_schedule"]) {
         it(`${toolName}: a box that writes create_agent_schedule: allow`, () => {
             const target = findGrantTarget(builder, {
                 toolName,
@@ -175,7 +176,11 @@ describe("a gateway tool", () => {
         const config = agentWith([connection()])
         const gate = runTool({integration: "github", tool: "CREATE_ISSUE", arguments: {}})
         const found = findGrantTarget(config, gate)
-        expect(found).toEqual({kind: "connectionPolicy", integration: "github", toolKey: "CREATE_ISSUE"})
+        expect(found).toEqual({
+            kind: "connectionPolicy",
+            integration: "github",
+            toolKey: "CREATE_ISSUE",
+        })
         const next = withGrantTargetAllowed(config, found!, true)
         expect((toolsOf(next)[0].policy as Params).permissions).toEqual({
             default: "ask",
@@ -205,7 +210,11 @@ describe("a gateway tool", () => {
             resolved("GET_ISSUE"),
         )
         const found = findGrantTarget(config, gate)
-        expect(found).toEqual({kind: "connectionPolicy", integration: "github", toolKey: "GET_ISSUE"})
+        expect(found).toEqual({
+            kind: "connectionPolicy",
+            integration: "github",
+            toolKey: "GET_ISSUE",
+        })
         expect(grantTargetAllowed(config, found!)).toBe(false)
         const next = withGrantTargetAllowed(config, found!, true)
         expect((toolsOf(next)[0].policy as Params).permissions).toEqual({
@@ -253,7 +262,10 @@ describe("a gateway tool", () => {
     it("a legacy gateway entry: sets its permission", () => {
         const slug = "tools__composio__gmail__GMAIL_SEND_EMAIL__conn1"
         const config = agentWith([{type: "function", function: {name: slug}, permission: "ask"}])
-        expect(findGrantTarget(config, {toolName: slug})).toEqual({kind: "entryPermission", toolName: slug})
+        expect(findGrantTarget(config, {toolName: slug})).toEqual({
+            kind: "entryPermission",
+            toolName: slug,
+        })
         expect(toolsOf(grant(config, slug))[0].permission).toBe("allow")
     })
 
