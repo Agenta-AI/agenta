@@ -24,6 +24,7 @@ from oss.src.core.git.interfaces import GitDAOInterface
 from oss.src.core.shared.dtos import Reference, Windowing
 from oss.src.core.sharing.dtos import AccessPolicy, AgentReadScope
 from oss.src.core.workflows.dtos import WorkflowArtifact, WorkflowRevision
+from oss.src.core.workflows.static_editable import MergeMode
 
 
 class StaticWorkflowProvider(ABC):
@@ -59,12 +60,12 @@ class StaticWorkflowProvider(ABC):
         """Whether a static workflow reference may be used inside an embed."""
 
     @abstractmethod
-    def editable_fields(
+    def editable_paths(
         self,
         *,
         id: Optional[UUID] = None,
         slug: Optional[str] = None,
-    ) -> Dict[str, str]:
+    ) -> Dict[str, MergeMode]:
         """The dotted ``data`` paths a project may commit for this static workflow, each
         with its merge mode (``replace``, ``override`` or ``extend``).
 

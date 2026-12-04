@@ -961,6 +961,7 @@ async def _commit_as_agent(
         InvalidAgentConnectionError,
         InvalidAgentHarnessError,
         InvalidAgentInstructionsError,
+        AgentaToolNotAllowedError,
         StaticWorkflowReadOnly,
         StaticWorkflowSlug,
     )
@@ -984,6 +985,7 @@ async def _commit_as_agent(
         InvalidAgentConnectionError,
         InvalidAgentHarnessError,
         InvalidAgentInstructionsError,
+        AgentaToolNotAllowedError,
         RevisionConflictError,
     ) as e:
         raise _Refusal(AgentError(**e.to_detail())) from e
@@ -2014,6 +2016,7 @@ async def handle_create_agent(
         InvalidAgentConnectionError,
         InvalidAgentHarnessError,
         InvalidAgentInstructionsError,
+        AgentaToolNotAllowedError,
     )
 
     if workflows_service is None:
@@ -2121,6 +2124,7 @@ async def handle_create_agent(
             InvalidAgentConnectionError,
             InvalidAgentHarnessError,
             InvalidAgentInstructionsError,
+            AgentaToolNotAllowedError,
         ) as e:
             raise _Refusal(_create_refusal(AgentError(**e.to_detail()))) from e
         except NonEmbeddableWorkflowReferenceError as e:

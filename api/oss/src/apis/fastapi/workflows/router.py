@@ -147,6 +147,20 @@ def _overlaps_sandbox_credentials(path: tuple[str, ...]) -> bool:
     return path[:common] == _SANDBOX_CREDENTIAL_PATH[:common]
 
 
+def _target_names(target: list) -> tuple[str, ...]:
+    """A delta target as names. A selector ``{"list": L, "key": K}`` stands for the list L,
+    so an item operation on one credential counts as a change of the credentials. The
+    names stop at a segment that is neither."""
+    names = []
+    for segment in target:
+        if isinstance(segment, dict):
+            segment = segment.get("list")
+        if not isinstance(segment, str):
+            break
+        names.append(segment)
+    return tuple(names)
+
+
 def _changes_sandbox_credentials(value: Any, path: tuple[str, ...] = ()) -> bool:
     if hasattr(value, "model_dump"):
         value = value.model_dump(mode="json", exclude_none=True)
@@ -161,12 +175,8 @@ def _changes_sandbox_credentials(value: Any, path: tuple[str, ...] = ()) -> bool
             if _changes_sandbox_credentials(child, next_path):
                 return True
     elif isinstance(value, list):
-        if (
-            path[-1:] in (("target",), ("path",))
-            and value
-            and all(isinstance(item, str) for item in value)
-        ):
-            if _overlaps_sandbox_credentials(tuple(value)):
+        if path[-1:] in (("target",), ("path",)) and value:
+            if _overlaps_sandbox_credentials(_target_names(value)):
                 return True
         if path[-1:] == ("remove",):
             for item in value:
@@ -1949,7 +1959,7 @@ class WorkflowsRouter:
         # The agent comes from the variant, never from the body's own workflow id. A static
         # workflow with editable fields is visible to the whole project and has no owner,
         # and its variant has no row before the project's first commit.
-        if not self.workflows_service.static_editable_fields(
+        if not self.workflows_service.static_editable_paths(
             variant_id
         ) and not await self._allow_variant_agent(
             request,

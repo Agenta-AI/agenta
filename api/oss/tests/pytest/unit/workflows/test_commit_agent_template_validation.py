@@ -654,7 +654,35 @@ class TestOnlyTheBuilderListsBuilderOnlyTools:
         dao.commit_revision.assert_not_awaited()
 
     def test_the_builder_may_list_them(self):
-        _reject_unrunnable_agent(_agent(tools=self.TOOLS), builder=True)
+        _reject_unrunnable_agent(_agent(tools=self.TOOLS), is_builder=True)
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            # One entry given as an object, which the runtime reads as a list of one.
+            _agent(tools=TOOLS[0]),
+            # A bare template: the agent's fields straight under `parameters`.
+            {"uri": AGENT_URI, "parameters": {"tools": TOOLS}},
+        ],
+        ids=["single_object", "bare_template"],
+    )
+    def test_every_shape_the_runtime_reads_is_checked(self, data):
+        with pytest.raises(AgentaToolNotAllowedError) as caught:
+            _reject_unrunnable_agent(data)
+        assert caught.value.tools == ["write_drive"]
+
+    def test_the_build_kit_ops_pass(self):
+        """Every playground agent runs `discover_tools` and `search_skills` already."""
+        _reject_unrunnable_agent(
+            _agent(
+                tools=[
+                    {
+                        "type": "agenta_tools",
+                        "tools": {"discover_tools": "allow", "search_skills": "allow"},
+                    }
+                ]
+            )
+        )
 
     def test_agenta_tools_alone_pass(self):
         _reject_unrunnable_agent(

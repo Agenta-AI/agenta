@@ -656,7 +656,7 @@ class StaticWorkflowCatalog(StaticWorkflowProvider):
             data = declared.data.model_dump(mode="json", exclude_none=True)
             check_code_items(slug=slug, data=data, editable=editable)
 
-    def editable_fields(
+    def editable_paths(
         self,
         *,
         id: Optional[UUID] = None,

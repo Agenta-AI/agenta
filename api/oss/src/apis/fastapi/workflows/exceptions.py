@@ -21,6 +21,7 @@ from oss.src.core.workflows.types import (
     InvalidAgentConnectionError,
     InvalidAgentHarnessError,
     InvalidAgentInstructionsError,
+    AgentaToolNotAllowedError,
     StaticFieldNotEditableError,
     StaticItemNameReservedError,
     StaticItemNotEditableError,
@@ -71,7 +72,8 @@ class InvalidAgentConfigurationException(HTTPException):
         self,
         error: InvalidAgentConfigurationError
         | InvalidAgentHarnessError
-        | InvalidAgentInstructionsError,
+        | InvalidAgentInstructionsError
+        | AgentaToolNotAllowedError,
     ):
         super().__init__(status_code=422, detail=error.to_detail())
 
@@ -109,6 +111,7 @@ def handle_workflow_exceptions():
                 InvalidAgentConfigurationError,
                 InvalidAgentHarnessError,
                 InvalidAgentInstructionsError,
+                AgentaToolNotAllowedError,
             ) as e:
                 raise InvalidAgentConfigurationException(e) from e
             except InvalidAgentConnectionError as e:

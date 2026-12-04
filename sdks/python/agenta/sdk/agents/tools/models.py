@@ -344,9 +344,10 @@ AGENTA_TOOLS: tuple = (
     "read_session",
     "read_session_spans",
 )
-# The builder's own Agenta tools beyond ``AGENTA_TOOLS``. Only the builder's ``agenta_tools``
-# entry may list them: a commit of any other agent that names one is refused, and their
-# handlers refuse any other agent at run time.
+# The builder's own Agenta tools beyond ``AGENTA_TOOLS``. The resolver expands them for any
+# agent. The API refuses a commit of another agent whose ``agenta_tools`` entry names one,
+# except the playground build-kit ops (``discover_tools``, ``search_skills``) that every
+# playground agent already runs. Only the drive handlers refuse another agent at run time.
 BUILDER_AGENT_ONLY_TOOLS: tuple = (
     "list_agents",
     "read_agent_config",

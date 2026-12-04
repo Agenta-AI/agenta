@@ -9,7 +9,11 @@ The builder's code configuration SHALL hold its tool permissions in one `agenta_
 
 #### Scenario: A normal agent names a builder-only op
 - **WHEN** a commit of a normal agent puts `write_drive` in its `agenta_tools` entry
-- **THEN** the commit is refused
+- **THEN** the commit is refused with `agenta_tool_not_allowed`
+
+#### Scenario: A normal agent names a build-kit op
+- **WHEN** a commit of a normal agent puts `discover_tools` or `search_skills` in its `agenta_tools` entry
+- **THEN** the commit succeeds, because every playground agent already runs those ops
 
 ### Requirement: A project changes only allowed parts of the builder
 A member with edit rights SHALL be able to change the builder's tool permissions and add or remove the project's own integrations, MCP servers, secrets and skills, and SHALL NOT be able to change the builder's code-owned items.
@@ -30,9 +34,17 @@ A member with edit rights SHALL be able to change the builder's tool permissions
 - **WHEN** a delta commit changes the builder's instructions, removes one of its own skills, or turns off one of its tools
 - **THEN** the commit is refused: `static_field_not_editable` for the instructions, `static_item_not_editable` for a builder skill or tool
 
+#### Scenario: A delta adds a tool entry the project does not own
+- **WHEN** a delta commit adds a tool entry of another type than `gateway_connection` to the builder
+- **THEN** the commit is refused with `static_item_not_editable`, `details.entry_type` names the type, and the next step says to add only `gateway_connection` entries
+
 #### Scenario: A full-data commit carries code-owned parts
 - **WHEN** a full-data commit, read before a release, carries older instructions or builder skill text, omits a builder skill, and changes one tool permission
 - **THEN** the commit succeeds, the server ignores the code-owned parts, and it stores only the changed permission
+
+#### Scenario: A full-data commit carries the old tool entries
+- **WHEN** a full-data commit from a tab opened before this release carries the builder's old `type: platform` tool entries
+- **THEN** the commit succeeds, and the server ignores every tool entry that is not `gateway_connection`
 
 #### Scenario: An agent commits the builder
 - **WHEN** an agent, the builder included, commits the builder

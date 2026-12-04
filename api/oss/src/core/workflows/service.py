@@ -71,7 +71,11 @@ from agenta.sdk.agents import (
 )
 from agenta.sdk.agents.config_errors import ConfigEntryError
 from agenta.sdk.agents.dtos import BARE_TEMPLATE_KEYS
-from agenta.sdk.agents.tools import BUILDER_AGENT_ONLY_TOOLS, coerce_tool_configs
+from agenta.sdk.agents.tools import (
+    BUILDER_AGENT_ONLY_TOOLS,
+    AgentaToolsConfig,
+    coerce_tool_configs,
+)
 
 from oss.src.core.sessions.watch.interfaces import SessionsWatchPublisherInterface
 from oss.src.core.shared.dtos import Reference, Windowing
@@ -189,7 +193,10 @@ from oss.src.core.workflows.commit_support import (
     find_platform_tool_entries,
     normalize_operations,
 )
-from oss.src.core.workflows.build_kit import BUILD_KIT_WORKFLOW_SLUG
+from oss.src.core.workflows.build_kit import (
+    BUILD_KIT_WORKFLOW_SLUG,
+    DEFAULT_BUILD_KIT_OPS,
+)
 from oss.src.core.workflows.interfaces import (
     StaticWorkflowProvider,
     WorkflowsDAOInterface,
@@ -212,7 +219,11 @@ from oss.src.core.workflows.static_catalog import (
     is_builder_agent,
     normalize_static_version,
 )
-from oss.src.core.workflows.static_editable import merge_stored, stored_changes
+from oss.src.core.workflows.static_editable import (
+    MergeMode,
+    merge_stored,
+    stored_changes,
+)
 from oss.src.core.workflows.dtos import WorkflowServiceDetachedResponse
 from oss.src.core.workflows.types import (
     AgentaToolNotAllowedError,
@@ -554,23 +565,25 @@ def _holds_embed(value: Any) -> bool:
     )
 
 
-def _reject_builder_only_tools(agent: dict) -> None:
+# The builder's own ops that another agent may not list. The build-kit ops are left out:
+# every playground agent already runs them.
+_BUILDER_ONLY_REFUSED = frozenset(BUILDER_AGENT_ONLY_TOOLS) - set(DEFAULT_BUILD_KIT_OPS)
+
+
+def _reject_builder_only_tools(template: AgentTemplate) -> None:
     """Refuse an ``agenta_tools`` entry that lists an op only the builder may hold."""
-    tools = agent.get("tools")
     listed = [
         op
-        for entry in (tools if isinstance(tools, list) else [])
-        if isinstance(entry, dict)
-        and entry.get("type") == "agenta_tools"
-        and isinstance(entry.get("tools"), dict)
-        for op in entry["tools"]
-        if op in BUILDER_AGENT_ONLY_TOOLS
+        for tool in template.tools
+        if isinstance(tool, AgentaToolsConfig)
+        for op in tool.tools
+        if op in _BUILDER_ONLY_REFUSED
     ]
     if listed:
         raise AgentaToolNotAllowedError(tools=listed)
 
 
-def _reject_unrunnable_agent(data: Any, *, builder: bool = False) -> None:
+def _reject_unrunnable_agent(data: Any, *, is_builder: bool = False) -> None:
     """Refuse a configuration the agent runtime cannot run.
 
     Called by `_build_revision_commit`, which builds every revision a commit stores, and by
@@ -600,8 +613,6 @@ def _reject_unrunnable_agent(data: Any, *, builder: bool = False) -> None:
     agent = _agent_config(data)
     if agent is not None:
         _agent_drives(agent)
-        if not builder:
-            _reject_builder_only_tools(agent)
 
     _, _, key, _ = parse_uri(data.get("uri"))
     parameters = data.get("parameters")
@@ -640,7 +651,7 @@ def _reject_unrunnable_agent(data: Any, *, builder: bool = False) -> None:
         parsed = {**parameters, "agent": kept} if wrapped else kept
 
     try:
-        AgentTemplate.from_params(parsed)
+        template = AgentTemplate.from_params(parsed)
     except InvalidHarnessKindError as e:
         raise InvalidAgentHarnessError(value=e.value, message=e.message) from e
     # The parse's refusals: the entry errors, the template shape error, and the
@@ -658,6 +669,9 @@ def _reject_unrunnable_agent(data: Any, *, builder: bool = False) -> None:
                 break
         log.info("[workflows] agent configuration refused", issues=issues)
         raise InvalidAgentConfigurationError(issues=issues) from e
+    # Read from the parsed template, so every shape the runtime reads is checked.
+    if not is_builder:
+        _reject_builder_only_tools(template)
 
 
 def read_revision_config(
@@ -1156,12 +1170,12 @@ class WorkflowsService:
         if stored is not None:
             self._reject_static_id(stored.artifact_id)
 
-    def static_editable_fields(self, entity_id: Optional[UUID]) -> Dict[str, str]:
+    def static_editable_paths(self, entity_id: Optional[UUID]) -> Dict[str, MergeMode]:
         """The editable paths, with their merge modes, of the static workflow ``entity_id``
         names (artifact, variant or catalogue revision id). Empty for any other id."""
         if self.static_catalog is None or entity_id is None:
             return {}
-        return self.static_catalog.editable_fields(id=entity_id)
+        return self.static_catalog.editable_paths(id=entity_id)
 
     def _merge_static_revision(
         self,
@@ -1176,7 +1190,7 @@ class WorkflowsService:
         as the static workflow; its ``id`` and ``version`` are the stored revision's.
         """
         artifact_id = stored.workflow_id or stored.artifact_id
-        editable = self.static_editable_fields(artifact_id)
+        editable = self.static_editable_paths(artifact_id)
         if not editable:
             return None
         code = self.static_catalog.retrieve_revision(id=artifact_id)
@@ -2280,7 +2294,7 @@ class WorkflowsService:
         """The project's stored revision `revision_id` of the static workflow `code`,
         merged onto the code version. None when the project has no such revision, or the
         revision belongs to another workflow."""
-        if not self.static_editable_fields(code.workflow_id):
+        if not self.static_editable_paths(code.workflow_id):
             return None
         stored = await self.workflows_dao.fetch_revision(
             project_id=project_id,
@@ -3434,7 +3448,7 @@ class WorkflowsService:
         code = self._static_code_revision(
             workflow_revision_ref, workflow_ref, workflow_variant_ref
         )
-        if code is not None and self.static_editable_fields(code.workflow_id):
+        if code is not None and self.static_editable_paths(code.workflow_id):
             code = self.static_catalog.retrieve_revision(slug=code.slug)
             return (
                 True,
@@ -4165,7 +4179,7 @@ class WorkflowsService:
         code = self.static_catalog.retrieve_revision(id=variant_id or artifact_id)
         if (
             code is None
-            or not self.static_editable_fields(code.workflow_id)
+            or not self.static_editable_paths(code.workflow_id)
             or variant_id != code.workflow_variant_id
             or (artifact_id is not None and artifact_id != code.workflow_id)
         ):
@@ -4194,7 +4208,7 @@ class WorkflowsService:
 
         The revision slug is always the server's: the catalogue slug is reserved.
         """
-        editable = self.static_editable_fields(code_revision.workflow_id)
+        editable = self.static_editable_paths(code_revision.workflow_id)
         paths = list(editable)
         variant_ref = Reference(id=code_revision.workflow_variant_id)
         head = await self.fetch_workflow_revision(
@@ -4671,7 +4685,7 @@ class WorkflowsService:
         # its revision through this method.
         _reject_unrunnable_agent(
             data,
-            builder=is_builder_agent(
+            is_builder=is_builder_agent(
                 workflow_revision_commit.workflow_id
                 or workflow_revision_commit.artifact_id
             ),

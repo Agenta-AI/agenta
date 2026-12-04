@@ -16,8 +16,8 @@ owner: a project adds only ``gateway_connection`` entries, and code has none. In
 lists every code item's key starts with a reserved prefix, and a project item's key may not.
 
 A delta commit that touches a code-owned part is refused. A full-data commit ignores the
-code-owned parts it sends, because a client that read the builder before a release sends
-the older code content back.
+code-owned parts it sends, and every tool entry that is not the project's type, because a
+client that read the builder before a release sends the older code content back.
 """
 
 import copy
@@ -26,7 +26,6 @@ from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
 from oss.src.core.workflows.change_set import _MISSING, _value_at, item_key
 from oss.src.core.workflows.types import (
     InvalidAgentConfigurationError,
-    StaticFieldNotEditableError,
     StaticItemNameReservedError,
     StaticItemNotEditableError,
 )
@@ -36,9 +35,10 @@ MERGE_MODES: Tuple[str, ...] = ("replace", "override", "extend")
 
 # The tool entry types a project owns in an `extend` tools list. Code holds none of them.
 PROJECT_TOOL_TYPES = frozenset({"gateway_connection"})
-# The key prefix of the code's items in the other `extend` lists. Skill names allow no `_`,
-# so not the platform's `__ag__`; a credential's key is an environment variable name.
-RESERVED_ITEM_PREFIXES: Dict[str, str] = {
+# The key prefix of the builder's code items in the other `extend` lists; the builder is the
+# only static workflow with `extend` fields. Skill names allow no `_`, so not the platform's
+# `__ag__`; a credential's key is an environment variable name.
+BUILDER_ITEM_PREFIXES: Dict[str, str] = {
     "skills": "builder-",
     "mcps": "builder-",
     "credentials": "BUILDER_",
@@ -122,7 +122,7 @@ def check_code_items(*, slug: str, data: Dict[str, Any], editable: Dict[str, Any
                         "only a project may add."
                     )
                 continue
-            prefix = RESERVED_ITEM_PREFIXES.get(list_name)
+            prefix = BUILDER_ITEM_PREFIXES.get(list_name)
             if prefix is None or not key.startswith(prefix):
                 raise ValueError(
                     f"Static workflow {slug!r}: {path} item {key!r} must start with "
@@ -178,13 +178,12 @@ def stored_changes(
     values, the ``override`` keys that differ from code, and the project's own items of
     each ``extend`` list.
 
-    Both modes refuse a project item that uses the reserved prefix, and a tool entry of a
-    type the project does not own. A delta (``full_data`` false) names what it changes,
-    so it is also refused when it changes a field outside ``editable`` or a code item. A
-    full-data commit sends the whole configuration its client read, which after a release
-    holds stale code content; its code-owned parts are ignored whatever they hold."""
-    if not full_data:
-        _reject_other_fields(code=code, result=result, editable=editable)
+    Both modes refuse a project item that uses the reserved prefix. A delta (``full_data``
+    false) names what it changes, so it is also refused when it changes a code item or adds
+    a tool entry of a type the project does not own; `editable_scope` already refused a
+    delta outside ``editable``. A full-data commit sends the whole configuration its client
+    read, which after a release holds stale code content (older text, or tool entries of an
+    older shape); its code-owned parts and its tool entries of other types are ignored."""
     stored: Dict[str, Any] = {}
     for path, mode in editable.items():
         segments = _segments(path)
@@ -241,8 +240,10 @@ def _extend_changes(
         key = item_key(list_name, item)
         if key in code_keys:
             continue
-        _check_project_item(path=path, list_name=list_name, item=item, key=key)
-        stored.append(copy.deepcopy(item))
+        if _is_project_item(
+            path=path, list_name=list_name, item=item, key=key, strict=strict
+        ):
+            stored.append(copy.deepcopy(item))
     return stored
 
 
@@ -264,65 +265,24 @@ def _override_changes(
     }
 
 
-def _check_project_item(*, path: str, list_name: str, item: Any, key: Optional[str]):
+def _is_project_item(
+    *, path: str, list_name: str, item: Any, key: Optional[str], strict: bool
+) -> bool:
+    """Whether a result item that is not a code item is the project's to store. In
+    ``tools`` only some entry types are; another type is refused under ``strict`` and
+    ignored otherwise. In the other lists a key with the reserved prefix is refused."""
     if list_name == "tools":
         kind = item.get("type") if isinstance(item, dict) else None
-        if kind not in PROJECT_TOOL_TYPES:
+        if kind in PROJECT_TOOL_TYPES:
+            return True
+        if strict:
             raise StaticItemNotEditableError(
-                field=path,
-                item_key=key or str(kind),
-                message=(
-                    f"Only {', '.join(sorted(PROJECT_TOOL_TYPES))} entries can be added "
-                    f"to '{path}'; '{key or kind}' is a {kind} entry."
-                ),
+                field=path, item_key=key or str(kind), entry_type=str(kind)
             )
-        return
-    prefix = RESERVED_ITEM_PREFIXES.get(list_name)
+        return False
+    prefix = BUILDER_ITEM_PREFIXES.get(list_name)
     if prefix is not None and key is not None and key.startswith(prefix):
         raise StaticItemNameReservedError(
             field=path, item_key=key, reserved_prefix=prefix
         )
-
-
-def _reject_other_fields(
-    *, code: Dict[str, Any], result: Dict[str, Any], editable: Dict[str, MergeMode]
-) -> None:
-    """Refuse a result whose ``parameters`` differ from code outside the editable fields.
-    Only ``parameters`` is compared: the rest of ``data`` is never stored."""
-    skipped = [
-        tuple(_segments(path))
-        for path, mode in editable.items()
-        if mode != "override"  # inside an `extend` list, checked with it
-    ]
-    changed = _first_difference(
-        code.get("parameters", _MISSING),
-        result.get("parameters", _MISSING),
-        path=("parameters",),
-        skipped=skipped,
-    )
-    if changed is not None:
-        raise StaticFieldNotEditableError(
-            field=".".join(changed), editable=list(editable)
-        )
-
-
-def _first_difference(
-    code: Any, result: Any, *, path: Tuple[str, ...], skipped: List[Tuple[str, ...]]
-) -> Optional[Tuple[str, ...]]:
-    if path in skipped:
-        return None
-    above_editable = any(other[: len(path)] == path for other in skipped)
-    if above_editable and isinstance(code, dict) and isinstance(result, dict):
-        for key in [*code, *(k for k in result if k not in code)]:
-            found = _first_difference(
-                code.get(key, _MISSING),
-                result.get(key, _MISSING),
-                path=(*path, key),
-                skipped=skipped,
-            )
-            if found is not None:
-                return found
-        return None
-    if above_editable and code is _MISSING and isinstance(result, dict):
-        return _first_difference({}, result, path=path, skipped=skipped)
-    return None if code == result else path
+    return True

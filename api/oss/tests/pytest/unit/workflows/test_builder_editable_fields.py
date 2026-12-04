@@ -231,11 +231,11 @@ EDITABLE = {
 def test_the_builder_lists_its_editable_fields_and_other_entries_none():
     catalog = StaticWorkflowCatalog()
 
-    assert catalog.editable_fields(slug=BUILDER_AGENT_SLUG) == EDITABLE
-    assert catalog.editable_fields(id=CODE.workflow_variant_id) == EDITABLE
+    assert catalog.editable_paths(slug=BUILDER_AGENT_SLUG) == EDITABLE
+    assert catalog.editable_paths(id=CODE.workflow_variant_id) == EDITABLE
     for slug in catalog.list_slugs():
         if slug != BUILDER_AGENT_SLUG:
-            assert catalog.editable_fields(slug=slug) == {}
+            assert catalog.editable_paths(slug=slug) == {}
 
 
 @pytest.mark.parametrize(
@@ -831,12 +831,6 @@ def _skill_key(index: int) -> str:
             "parameters.agent.tools",
             "request_input",
         ),
-        # Add a tool entry of a type the project does not own.
-        (
-            lambda: [_add(TOOLS, {"type": "platform", "op": "commit_revision"})],
-            "parameters.agent.tools",
-            "commit_revision",
-        ),
     ],
 )
 async def test_a_change_to_a_code_owned_item_is_refused(
@@ -851,6 +845,35 @@ async def test_a_change_to_a_code_owned_item_is_refused(
     assert detail["code"] == "static_item_not_editable"
     assert detail["retryable"] is False
     assert detail["details"] == {"field": field, "item_key": item_key}
+    assert project_id not in store.revisions
+
+
+@pytest.mark.asyncio
+async def test_a_delta_that_adds_a_tool_entry_of_another_type_is_refused(
+    service, store
+):
+    project_id = uuid4()
+
+    with pytest.raises(StaticItemNotEditableError) as caught:
+        await _commit(
+            service,
+            project_id,
+            _delta(
+                [_add(TOOLS, {"type": "platform", "op": "commit_revision"})], CODE.id
+            ),
+        )
+
+    detail = caught.value.to_detail()
+    assert detail["code"] == "static_item_not_editable"
+    assert detail["details"] == {
+        "field": "parameters.agent.tools",
+        "item_key": "commit_revision",
+        "entry_type": "platform",
+    }
+    assert detail["next_step"] == (
+        "Remove this entry, add only `gateway_connection` entries to this list, and "
+        "send the commit again."
+    )
     assert project_id not in store.revisions
 
 
@@ -933,38 +956,72 @@ async def test_a_full_commit_that_omits_a_builder_skill_keeps_the_skill(service,
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("agent", "error"),
-    [
-        (
-            {
-                "skills": [
-                    *CODE.data.parameters["agent"]["skills"],
-                    {**SKILL, "name": "builder-notes"},
-                ]
-            },
-            StaticItemNameReservedError,
-        ),
-        (
-            {
-                "tools": [
-                    *CODE.data.parameters["agent"]["tools"],
-                    {"type": "platform", "op": "commit_revision"},
-                ]
-            },
-            StaticItemNotEditableError,
-        ),
-    ],
-)
-async def test_a_full_commit_still_refuses_items_the_project_cannot_own(
-    service, store, agent, error
+async def test_a_full_commit_still_refuses_a_project_item_with_the_reserved_prefix(
+    service, store
 ):
     project_id = uuid4()
+    skills = [
+        *CODE.data.parameters["agent"]["skills"],
+        {**SKILL, "name": "builder-notes"},
+    ]
 
-    with pytest.raises(error):
-        await _commit(service, project_id, _full_commit(agent, CODE.id))
+    with pytest.raises(StaticItemNameReservedError):
+        await _commit(service, project_id, _full_commit({"skills": skills}, CODE.id))
 
     assert project_id not in store.revisions
+
+
+@pytest.mark.asyncio
+async def test_a_full_commit_with_the_old_platform_entries_succeeds(service, store):
+    """A tab opened before this release holds the builder's tools as one `type: platform`
+    entry per op, and the person changed one permission and added an integration. The
+    save succeeds: every tool entry of a type the project does not own is ignored, so the
+    old-shape permission is dropped and the integration is stored."""
+    project_id = uuid4()
+    old_tools = [
+        *(
+            {
+                "type": "platform",
+                "op": op,
+                "permission": "allow" if op == "write_drive" else permission,
+            }
+            for op, permission in BUILDER_AGENT_TOOLS.items()
+        ),
+        *(t for t in CODE.data.parameters["agent"]["tools"] if t["type"] == "client"),
+        GATEWAY,
+    ]
+
+    outcome = await _commit(
+        service, project_id, _full_commit({"tools": old_tools}, CODE.id)
+    )
+
+    assert outcome.status == "committed"
+    (stored,) = store.revisions[project_id]
+    assert stored.data["parameters"]["agent"]["tools"] == [GATEWAY]
+    assert outcome.revision.data.parameters["agent"]["tools"] == [
+        *CODE.data.parameters["agent"]["tools"],
+        GATEWAY,
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_full_commit_with_a_new_permission_and_stray_entries_stores_it(
+    service, store
+):
+    """The current shape with one changed permission, next to a stray platform entry:
+    the permission is stored and the stray entry is ignored."""
+    project_id = uuid4()
+    tools = [
+        *_with_tools(_code_tools(write_drive="allow")),
+        {"type": "platform", "op": "commit_revision", "permission": "allow"},
+    ]
+
+    await _commit(service, project_id, _full_commit({"tools": tools}, CODE.id))
+
+    (stored,) = store.revisions[project_id]
+    assert stored.data["parameters"]["agent"]["tools"] == [
+        {"type": "agenta_tools", "tools": {"write_drive": "allow"}}
+    ]
 
 
 @pytest.mark.asyncio

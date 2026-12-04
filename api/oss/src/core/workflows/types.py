@@ -191,40 +191,49 @@ class StaticFieldNotEditableError(Exception):
 
 
 class StaticItemNotEditableError(Exception):
-    """A commit on a static workflow changes, removes or adds an item that its code owns.
+    """A delta commit on a static workflow changes, removes or adds an item that its code
+    owns, or adds a tool entry of a type the project does not own.
 
     Under an ``extend`` field the code's items stay as they are and a project adds its own;
     under an ``override`` map the project may change only the values of the code's keys.
-    ``field`` is the list or the map, ``item_key`` the item or the key. A full-data commit
-    ignores the code's items instead, so for them this is raised only for a delta; a tool
-    entry of a type the project does not own is refused in both modes.
+    ``field`` is the list or the map, ``item_key`` the item or the key. For a tool entry of
+    another type, ``entry_type`` is that type. A full-data commit ignores both instead.
     """
 
     code = "static_item_not_editable"
 
     def __init__(
-        self, *, field: str, item_key: str, message: Optional[str] = None
+        self, *, field: str, item_key: str, entry_type: Optional[str] = None
     ) -> None:
         self.field = field
         self.item_key = item_key
+        self.entry_type = entry_type
         self.message = (
-            message
-            or f"'{item_key}' in '{field}' belongs to this workflow's code and cannot "
+            f"'{item_key}' is a {entry_type} entry; only gateway_connection entries can "
+            f"be added to '{field}'."
+            if entry_type is not None
+            else f"'{item_key}' in '{field}' belongs to this workflow's code and cannot "
             "be changed."
         )
         super().__init__(self.message)
 
     def to_detail(self) -> Dict[str, Any]:
         """The canonical agent-actionable envelope. See `api/AGENTS.md`."""
+        details: Dict[str, Any] = {"field": self.field, "item_key": self.item_key}
+        if self.entry_type is not None:
+            details["entry_type"] = self.entry_type
         return {
             "code": self.code,
             "message": self.message,
             "retryable": False,
             "next_step": (
-                "Keep the workflow's own items as they are. Add, change or remove only "
-                "the project's own items, then send the commit again."
+                "Remove this entry, add only `gateway_connection` entries to this list, "
+                "and send the commit again."
+                if self.entry_type is not None
+                else "Keep the workflow's own items as they are. Add, change or remove "
+                "only the project's own items, then send the commit again."
             ),
-            "details": {"field": self.field, "item_key": self.item_key},
+            "details": details,
         }
 
 
@@ -368,20 +377,20 @@ class InvalidAgentConfigurationError(Exception):
         }
 
 
-class AgentaToolNotAllowedError(InvalidAgentConfigurationError):
+class AgentaToolNotAllowedError(Exception):
     """An agent other than the builder lists a builder-only op in its ``agenta_tools``
     entry. Those ops act on other agents and on the project's drives, so only the builder
-    may hold them."""
+    may hold them. Refused at the write boundary like :class:`InvalidAgentHarnessError`,
+    and kept outside the :class:`WorkflowError` family for the same reason."""
 
     code = "agenta_tool_not_allowed"
 
     def __init__(self, *, tools: List[str]) -> None:
-        super().__init__(issues=[])
         self.tools = list(tools)
         self.message = "Only the Builder can use these Agenta tools: " + (
             ", ".join(self.tools) + "."
         )
-        self.args = (self.message,)
+        super().__init__(self.message)
 
     def to_detail(self) -> Dict[str, Any]:
         """The canonical agent-actionable envelope. See `api/AGENTS.md`."""
