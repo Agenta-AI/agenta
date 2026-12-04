@@ -1,0 +1,27 @@
+---
+// The FAQ: FaqItem rows with the section title on the left, as on the Agent builder page.
+import FaqItem from "../../FaqItem.astro";
+import SectionTitle from "../../SectionTitle.astro";
+import { SELF_HOST_FAQS } from "../../../lib/productSelfHost";
+---
+
+<section class="nsec pp-faq sh-faq" data-screen-label="FAQ">
+  <div class="pp-faq-in">
+    <SectionTitle
+      badge="FAQ"
+      title="Questions before you start"
+      subtitle="Answers on licensing, infrastructure, upgrades, and data."
+      align="left"
+      width="392px"
+    />
+    <div>
+      {
+        SELF_HOST_FAQS.map((f, i) => (
+          <FaqItem question={f.question} open={i === 0}>
+            <Fragment set:html={f.answer} />
+          </FaqItem>
+        ))
+      }
+    </div>
+  </div>
+</section>

@@ -41,7 +41,7 @@ const building = [
     <header class="nhd">
       <Badge>Why the Builder</Badge>
       <h2>Build reliable agents in hours, not weeks</h2>
-      <p class="pb-sub">
+      <p class="pp-sub">
         Built with agent engineering best practices, your company context, and
         guided setup so your whole team can ship and iterate without waiting on
         developers.
@@ -57,7 +57,7 @@ const building = [
             wires tools, permissions and tests from the start.
           </p>
         </div>
-        <div class="pb-vis">
+        <div class="pp-vis">
           <div class="ncard pb-cmp" role="table" aria-label="Agenta Builder compared with a coding agent">
             <div class="pb-cmp-r pb-cmp-h" role="row">
               <span role="columnheader">Capability</span>
@@ -91,11 +91,11 @@ const building = [
             after engineering hands off the first version.
           </p>
         </div>
-        <div class="pb-vis pb-flows">
+        <div class="pp-vis pb-flows">
           <div class="ncard pb-flow">
             <div class="ch2">
               <b>Without Builder · Clinical referral intake</b>
-              <span class="pb-tag">3 weeks</span>
+              <span class="pp-tag">3 weeks</span>
             </div>
             <div class="pb-steps">
               {
@@ -114,7 +114,7 @@ const building = [
           <div class="ncard pb-flow on">
             <div class="ch2">
               <b>With Agenta Builder · Clinical referral intake</b>
-              <span class="pb-tag y">Same afternoon</span>
+              <span class="pp-tag y">Same afternoon</span>
             </div>
             <div class="pb-steps">
               {
@@ -147,13 +147,13 @@ const building = [
             time of the first.
           </p>
         </div>
-        <div class="pb-vis pb-mem">
+        <div class="pp-vis pb-mem">
           <div class="ncard">
-            <div class="pb-cap">Workspace memory · Learned from your team</div>
-            <div class="pb-rows">
+            <div class="pp-cap">Workspace memory · Learned from your team</div>
+            <div class="pp-rows">
               {
                 memory.map(([t, m], i) => (
-                  <div class:list={["pb-row", i === 0 && "on"]}>
+                  <div class:list={["pp-row", i === 0 && "on"]}>
                     <b>{t}</b>
                     <span>{m}</span>
                   </div>
@@ -163,11 +163,11 @@ const building = [
           </div>
           <span class="pb-go" set:html={arrow} />
           <div class="ncard">
-            <div class="pb-cap">Building agent #4 · Renewal follow-up</div>
-            <div class="pb-rows">
+            <div class="pp-cap">Building agent #4 · Renewal follow-up</div>
+            <div class="pp-rows">
               {
                 building.map(([t, m]) => (
-                  <div class="pb-row">
+                  <div class="pp-row">
                     <b>
                       <Fragment set:html={check} />
                       {t}
@@ -176,9 +176,9 @@ const building = [
                   </div>
                 ))
               }
-              <div class="pb-row on">
+              <div class="pp-row on">
                 <b>Skipped 4 setup questions</b>
-                <span class="pb-good">Built in 1 pass</span>
+                <span class="pp-good">Built in 1 pass</span>
               </div>
             </div>
           </div>

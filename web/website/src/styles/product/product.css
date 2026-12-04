@@ -1,0 +1,182 @@
+/* Shared rules of the product pages (/product/*). Each page wraps its sections in
+   <div class="lp pp ..."> and reuses the landing grid and cards (control.css: .nsec,
+   .nhd, .ngrid, .nc, .ntx, .ncard, .ch2, .acts, .wt). This file holds what more than
+   one product page draws on top of them; each page's own file adds the rest. */
+
+.pp {
+  --pp-good: #2e7d3a;
+  --pp-good-bg: rgba(46, 125, 58, 0.1);
+  --pp-bad: #9f1d1b;
+  --pp-bad-bg: rgba(180, 35, 24, 0.08);
+  --pp-hl: rgba(242, 242, 92, 0.22);
+}
+[data-theme="dark"] .pp {
+  --pp-good: #7fd08a;
+  --pp-good-bg: rgba(127, 208, 138, 0.12);
+  --pp-bad: #ff9a8f;
+  --pp-bad-bg: rgba(255, 138, 128, 0.12);
+  --pp-hl: rgba(242, 242, 92, 0.12);
+}
+
+/* ── section shells ─────────────────────────────────────────── */
+.pp .nhd h2 {
+  max-width: 760px;
+}
+/* Size and color come from the landing rule for .nhd p (base.css). */
+.pp .pp-sub {
+  margin: 0;
+  max-width: 620px;
+  text-wrap: pretty;
+}
+/* The dark band: the paragraph color of the governance cells (control.css .ntx p). */
+html body .lp.pp .ctlx .nhd p {
+  color: rgba(255, 255, 255, 0.62) !important;
+}
+.pp .ntx p {
+  font-size: 14.5px;
+  line-height: 22px;
+  max-width: 480px;
+}
+/* The visual under each cell's text. */
+.pp .pp-vis {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 32px 40px 40px;
+}
+.pp .pp-vis .ncard {
+  font-size: 12.5px;
+}
+
+/* tags: the mono meta chip, yellow and green variants, with an optional dot */
+.pp .pp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: var(--lp-surface-4);
+  font: 500 10.5px / 1 var(--font-mono);
+  color: var(--lp-body);
+  white-space: nowrap;
+}
+.pp .pp-tag.y {
+  background: var(--yellow-400);
+  color: var(--ink-900);
+}
+.pp .pp-tag.ok {
+  background: var(--pp-good-bg);
+  color: var(--pp-good);
+}
+.pp .pp-tag > i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.pp .pp-good {
+  color: var(--pp-good);
+}
+
+/* a caption over a card's rows, and the rows */
+.pp .pp-cap {
+  padding: 12px 14px 4px;
+  font: 500 10.5px / 14px var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--lp-dim);
+}
+.pp .pp-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 12px;
+}
+.pp .apb .pp-rows {
+  padding: 0;
+}
+.pp .pp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--lp-surface-2);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+.pp .pp-row.on {
+  box-shadow: inset 0 0 0 1.5px var(--lp-text);
+  background: var(--lp-surface);
+}
+.pp .pp-row b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 500;
+}
+.pp .pp-row > span {
+  flex: none;
+  font-size: 11px;
+  color: var(--lp-dim);
+}
+.pp .pp-row > span.pp-good {
+  color: var(--pp-good);
+  font-weight: 500;
+}
+
+/* ── CategoryFilter pills (the blog's filter island) ───────── */
+.pp .pp-pills {
+  display: flex;
+  justify-content: center;
+  max-width: 1120px;
+  margin: 0 auto 32px;
+  overflow-x: auto;
+  --cf-off-bg: var(--paper-50);
+  --cf-off-text: var(--ink-600);
+  --cf-off-ring: inset 0 0 0 1px var(--paper-200);
+}
+[data-theme="dark"] .pp .pp-pills {
+  --cf-off-bg: rgba(255, 255, 255, 0.04);
+  --cf-off-text: rgba(255, 255, 255, 0.72);
+  --cf-off-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+/* ── FAQ: the section title on the left, FaqItem rows on the right ── */
+.pp .pp-faq {
+  background: var(--lp-surface-3);
+}
+.pp .pp-faq-in {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 392px) minmax(0, 1fr);
+  gap: 64px;
+  align-items: start;
+}
+
+/* ── phone ──────────────────────────────────────────────────── */
+@media (max-width: 860px) {
+  html body .lp.pp .ngrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pp .ntx {
+    padding: 28px 20px 0;
+  }
+  .pp .pp-vis {
+    padding: 24px 16px 28px;
+  }
+  .pp .pp-pills {
+    justify-content: flex-start;
+  }
+  .pp .pp-faq-in {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+}

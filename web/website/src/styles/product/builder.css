@@ -2,43 +2,11 @@
    and cards (control.css: .nsec, .nhd, .ngrid, .nc, .ntx, .ncard, .ch2, .acts, .wt);
    this file adds only what the page draws on top of them. */
 
-.pb {
-  --pb-good: #2e7d3a;
-  --pb-good-bg: rgba(46, 125, 58, 0.1);
-  --pb-bad: #9f1d1b;
-  --pb-bad-bg: rgba(180, 35, 24, 0.08);
-  --pb-hl: rgba(242, 242, 92, 0.22);
-}
-[data-theme="dark"] .pb {
-  --pb-good: #7fd08a;
-  --pb-good-bg: rgba(127, 208, 138, 0.12);
-  --pb-bad: #ff9a8f;
-  --pb-bad-bg: rgba(255, 138, 128, 0.12);
-  --pb-hl: rgba(242, 242, 92, 0.12);
-}
-
-/* ── section shells ─────────────────────────────────────────── */
-.pb .pbx .nhd h2 {
-  max-width: 760px;
-}
-/* Size and color come from the landing rule for .nhd p (base.css). */
-.pb .pb-sub {
-  margin: 0;
-  max-width: 620px;
-  text-wrap: pretty;
-}
-/* The dark band: the paragraph color of the governance cells (control.css .ntx p). */
-html body .lp.pb .ctlx .nhd p {
-  color: rgba(255, 255, 255, 0.62) !important;
-}
 .pb .pb-why {
   background: var(--lp-surface-3);
 }
 .pb .pb-systems {
   background: var(--lp-surface);
-}
-.pb .pb-faq {
-  background: var(--lp-surface-3);
 }
 .pb .pb-why .nc {
   background: var(--lp-surface-3);
@@ -46,50 +14,8 @@ html body .lp.pb .ctlx .nhd p {
 .pb .ngrid .pb-wide {
   grid-column: 1 / -1;
 }
-.pb .ntx p {
-  font-size: 14.5px;
-  line-height: 22px;
-  max-width: 480px;
-}
 .pb .pb-wide .ntx p {
   max-width: 660px;
-}
-/* The visual under each cell's text. */
-.pb .pb-vis {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: 12px;
-  padding: 32px 40px 40px;
-}
-.pb .pb-vis .ncard {
-  font-size: 12.5px;
-}
-
-/* tags: the mono meta chip, yellow and green variants */
-.pb .pb-tag {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 5px;
-  background: var(--lp-surface-4);
-  font: 500 10.5px / 1 var(--font-mono);
-  color: var(--lp-body);
-  white-space: nowrap;
-}
-.pb .pb-tag.y {
-  background: var(--yellow-400);
-  color: var(--ink-900);
-}
-.pb .pb-tag.ok {
-  background: var(--pb-good-bg);
-  color: var(--pb-good);
-}
-.pb .pb-good {
-  color: var(--pb-good);
 }
 
 /* ── comparison table ───────────────────────────────────────── */
@@ -128,7 +54,7 @@ html body .lp.pb .ctlx .nhd p {
   color: var(--lp-dim);
 }
 .pb .pb-cmp .hl {
-  background: var(--pb-hl);
+  background: var(--pp-hl);
 }
 .pb .pb-cmp-h .hl {
   color: var(--lp-text);
@@ -140,7 +66,7 @@ html body .lp.pb .ctlx .nhd p {
   color: var(--lp-mut);
 }
 .pb .pb-cmp .no svg {
-  color: var(--pb-bad);
+  color: var(--pp-bad);
 }
 .pb .pb-cmp svg {
   flex: none;
@@ -196,7 +122,7 @@ html body .lp.pb .ctlx .nhd p {
   margin: 0;
   padding: 10px 14px 12px;
   border-top: 1px solid var(--lp-line-soft);
-  color: var(--pb-good);
+  color: var(--pp-good);
 }
 .pb .pb-okline svg {
   margin-top: 3px;
@@ -224,70 +150,8 @@ html body .lp.pb .ctlx .nhd p {
   box-shadow: inset 0 0 0 1px var(--yellow-border);
   color: var(--ink-900);
 }
-.pb .pb-cap {
-  padding: 12px 14px 4px;
-  font: 500 10.5px / 14px var(--font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--lp-dim);
-}
-.pb .pb-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px 12px 12px;
-}
-.pb .apb .pb-rows {
-  padding: 0;
-}
-.pb .pb-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 34px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--lp-surface-2);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-}
-.pb .pb-row.on {
-  box-shadow: inset 0 0 0 1.5px var(--lp-text);
-  background: var(--lp-surface);
-}
-.pb .pb-row b {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-weight: 500;
-}
-.pb .pb-row > span {
-  flex: none;
-  font-size: 11px;
-  color: var(--lp-dim);
-}
-.pb .pb-row > span.pb-good {
-  color: var(--pb-good);
-  font-weight: 500;
-}
 
 /* ── agent systems ──────────────────────────────────────────── */
-.pb .pb-pills {
-  display: flex;
-  justify-content: center;
-  max-width: 1120px;
-  margin: 0 auto 32px;
-  overflow-x: auto;
-  --cf-off-bg: var(--paper-50);
-  --cf-off-text: var(--ink-600);
-  --cf-off-ring: inset 0 0 0 1px var(--paper-200);
-}
-[data-theme="dark"] .pb .pb-pills {
-  --cf-off-bg: rgba(255, 255, 255, 0.04);
-  --cf-off-text: rgba(255, 255, 255, 0.72);
-  --cf-off-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-}
 .pb #pb-systems {
   max-width: 1120px;
   margin: 0 auto;
@@ -369,8 +233,8 @@ html body .lp.pb .ctlx .nhd p {
   gap: 2px;
   padding: 10px 12px;
   border-radius: 9px;
-  background: var(--pb-bad-bg);
-  color: var(--pb-bad);
+  background: var(--pp-bad-bg);
+  color: var(--pp-bad);
 }
 .pb .pb-err b {
   display: flex;
@@ -403,12 +267,12 @@ html body .lp.pb .ctlx .nhd p {
   opacity: 0.7;
 }
 .pb .pb-diff .add {
-  background: var(--pb-good-bg);
-  color: var(--pb-good);
+  background: var(--pp-good-bg);
+  color: var(--pp-good);
 }
 .pb .pb-diff .del {
-  background: var(--pb-bad-bg);
-  color: var(--pb-bad);
+  background: var(--pp-bad-bg);
+  color: var(--pp-bad);
 }
 .pb .pb-cost {
   display: grid;
@@ -424,7 +288,7 @@ html body .lp.pb .ctlx .nhd p {
   box-shadow: inset 0 0 0 1px var(--lp-line);
 }
 .pb .pb-cost > div.on {
-  background: var(--pb-hl);
+  background: var(--pp-hl);
   box-shadow: inset 0 0 0 1.5px var(--lp-text);
 }
 .pb .pb-cost b {
@@ -441,8 +305,8 @@ html body .lp.pb .ctlx .nhd p {
   font-style: normal;
   color: var(--lp-dim);
 }
-.pb .pb-cost em.pb-good {
-  color: var(--pb-good);
+.pb .pb-cost em.pp-good {
+  color: var(--pp-good);
   font-weight: 500;
 }
 .pb .pb-cost span {
@@ -459,16 +323,6 @@ html body .lp.pb .ctlx .nhd p {
   gap: 5px;
 }
 
-/* ── FAQ ────────────────────────────────────────────────────── */
-.pb .pb-faq-in {
-  max-width: 1120px;
-  margin: 0 auto;
-  display: grid;
-  grid-template-columns: minmax(0, 392px) minmax(0, 1fr);
-  gap: 64px;
-  align-items: start;
-}
-
 /* ── tablet and phone ───────────────────────────────────────── */
 @media (max-width: 1100px) {
   .pb .pb-sys-g {
@@ -482,16 +336,6 @@ html body .lp.pb .ctlx .nhd p {
   }
 }
 @media (max-width: 860px) {
-  html body .lp.pb .ngrid,
-  html body .lp.pb .pb-maint .ngrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .pb .ntx {
-    padding: 28px 20px 0;
-  }
-  .pb .pb-vis {
-    padding: 24px 16px 28px;
-  }
   .pb .pb-mem {
     flex-direction: column;
   }
@@ -512,9 +356,6 @@ html body .lp.pb .ctlx .nhd p {
   .pb .pb-flow .ch2 b {
     white-space: normal;
   }
-  .pb .pb-pills {
-    justify-content: flex-start;
-  }
   .pb .pb-sys-h {
     flex-wrap: wrap;
   }
@@ -527,10 +368,6 @@ html body .lp.pb .ctlx .nhd p {
   }
   .pb .pb-sys-g li + li {
     border-top: 1px solid var(--lp-line-soft);
-  }
-  .pb .pb-faq-in {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 32px;
   }
   .pb .pb-cmp-r > span {
     padding: 10px;

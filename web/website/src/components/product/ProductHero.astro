@@ -1,6 +1,8 @@
 ---
 // The hero of a product page: the landing hero (LandingHero.astro) with a page badge,
 // title and subtitle, and the app tour with the page's own steps.
+// Slots: "actions" replaces the two default buttons; "demo" replaces the app tour
+// (a page that fills "demo" passes no steps).
 import "../../styles/landing/hero.css";
 import "../../styles/landing/hero-tour.css";
 import Badge from "../Badge.astro";
@@ -13,7 +15,7 @@ interface Props {
   badge: string;
   title: string;
   subtitle: string;
-  steps: { preset: string; title: string; ms: number }[];
+  steps?: { preset: string; title: string; ms: number }[];
 }
 const { badge, title, subtitle, steps } = Astro.props;
 ---
@@ -41,14 +43,16 @@ const { badge, title, subtitle, steps } = Astro.props;
             {subtitle}
           </p>
         </div>
-        <div style="display:flex;gap:12px;">
-          <Button variant="primary" href="https://cloud.agenta.ai/">Try for free</Button>
-          <Button variant="outline" href="https://docs.agenta.ai/" external>Read the docs</Button>
+        <div class="pp-hero-acts" style="display:flex;flex-wrap:wrap;justify-content:center;gap:12px;">
+          <slot name="actions">
+            <Button variant="primary" href="https://cloud.agenta.ai/">Try for free</Button>
+            <Button variant="outline" href="https://docs.agenta.ai/" external>Read the docs</Button>
+          </slot>
         </div>
-        <HeroTour client:idle steps={steps} />
+        <slot name="demo">{steps && <HeroTour client:idle steps={steps} />}</slot>
       </div>
     </Section>
   </div>
 </div>
 
-<HeroAppFit />
+{steps && <HeroAppFit />}

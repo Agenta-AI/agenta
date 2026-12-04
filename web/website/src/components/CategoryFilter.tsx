@@ -17,12 +17,16 @@ interface Props {
   categories: string[]; // e.g. ["All", "Engineering", "Article"]
   targetId?: string;
   label?: string; // the tablist's accessible name
+  // Optional: gives tab i the id `${idPrefix}-tab-${i}` and points it at the panel
+  // `${idPrefix}-panel-${i}` (aria-controls), for pages whose panels are tabpanels.
+  idPrefix?: string;
 }
 
 export default function CategoryFilter({
   categories,
   targetId = "blog-grid",
   label = "Filter posts by category",
+  idPrefix,
 }: Props) {
   const [active, setActive] = useState<string>(categories[0] ?? "All");
 
@@ -82,6 +86,8 @@ export default function CategoryFilter({
           key={cat}
           type="button"
           role="tab"
+          id={idPrefix ? `${idPrefix}-tab-${i}` : undefined}
+          aria-controls={idPrefix ? `${idPrefix}-panel-${i}` : undefined}
           aria-selected={active === cat}
           tabIndex={active === cat ? 0 : -1}
           onClick={() => select(cat)}

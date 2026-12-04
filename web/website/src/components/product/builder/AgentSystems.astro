@@ -21,13 +21,13 @@ const pad = (i: number) => String(i + 1).padStart(2, "0");
     <header class="nhd">
       <Badge>Agent systems</Badge>
       <h2>Build the whole system, not one agent</h2>
-      <p class="pb-sub">
+      <p class="pp-sub">
         Real operations span intake, checks, approvals and follow-ups. Describe the
         end-to-end process and the Builder builds a coordinated team of agents that
         hand work off cleanly.
       </p>
     </header>
-    <div class="pb-pills">
+    <div class="pp-pills">
       <CategoryFilter categories={names} targetId="pb-systems" label="Business processes" client:visible />
     </div>
     <div id="pb-systems" data-filter={names[0]}>
@@ -37,7 +37,7 @@ const pad = (i: number) => String(i + 1).padStart(2, "0");
             <div class="pb-sys-h">
               <b>{sys.name}</b>
               <span class="pb-sys-sub">{sys.sub}</span>
-              <span class="pb-tag">{sys.meta}</span>
+              <span class="pp-tag">{sys.meta}</span>
             </div>
             <ol class="pb-sys-g">
               {sys.agents.map((ag, i) => (
