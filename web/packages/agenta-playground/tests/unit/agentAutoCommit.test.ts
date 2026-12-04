@@ -182,7 +182,9 @@ describe("predicate — what must never auto-commit", () => {
                 ...(source ? {account_source: source} : {slug: "gmail-main"}),
             },
         })
-        const id = seed(nextId(), {config: {agent: {tools: [gmail("work"), gmail(undefined, "user")]}}})
+        const id = seed(nextId(), {
+            config: {agent: {tools: [gmail("work"), gmail(undefined, "user")]}},
+        })
         edit(id)
         await vi.advanceTimersByTimeAsync(DEBOUNCE + 100)
         expect(commitCalls).toHaveLength(0)
