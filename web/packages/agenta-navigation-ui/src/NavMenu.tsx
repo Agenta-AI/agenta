@@ -1,6 +1,7 @@
 import {
     Fragment,
     memo,
+    useEffect,
     useRef,
     type KeyboardEvent,
     type MouseEvent,
@@ -519,6 +520,17 @@ const ScrollGroupChildren = ({
     // height, and a height-keyed guard would then never let another page be asked for. Time cannot
     // latch. The source's own in-flight check stops the duplicate a flick would otherwise queue.
     const askedAt = useRef(0)
+    const boxRef = useRef<HTMLDivElement | null>(null)
+
+    const fillIfShort = (box: HTMLDivElement) => {
+        if (box.scrollHeight - box.scrollTop - box.clientHeight <= REACH_END_PX) onReachEnd?.()
+    }
+
+    // A landed page can add no height (its rows all sit under collapsed parents), so no resize
+    // reports it. The source hands a new `onReachEnd` once a page lands; check again then.
+    useEffect(() => {
+        if (fillHeight && onReachEnd && boxRef.current) fillIfShort(boxRef.current)
+    }, [fillHeight, onReachEnd])
 
     const reachEnd = () => {
         if (!onReachEnd) return
@@ -549,9 +561,8 @@ const ScrollGroupChildren = ({
             onResize={
                 onReachEnd && fillHeight
                     ? (box) => {
-                          if (box.scrollHeight - box.scrollTop - box.clientHeight <= REACH_END_PX) {
-                              onReachEnd()
-                          }
+                          boxRef.current = box
+                          fillIfShort(box)
                       }
                     : undefined
             }

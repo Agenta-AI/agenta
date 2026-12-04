@@ -24,7 +24,7 @@ import {
 import {sessionRowVm} from "@agenta/sessions/row"
 import {pendingBySessionId, useActionableInteractions} from "@agenta/sessions/state"
 import {useSessionTree} from "@agenta/sessions-ui"
-import {keepPreviousData, useQuery} from "@tanstack/react-query"
+import {keepPreviousData, useQuery, useQueryClient} from "@tanstack/react-query"
 import {atom, useAtom, useAtomValue} from "jotai"
 import {atomFamily} from "jotai-family"
 import {useRouter} from "next/router"
@@ -107,9 +107,24 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         // The main sidebar's cadence: faster while a session runs or is alive.
         refetchInterval: (query) => livePollInterval(query.state.data?.sessions),
     })
+    // A failed next page keeps the rows already shown: placeholder data ends at an error, so read
+    // the previous page count's cached list.
+    const queryClient = useQueryClient()
+    const data =
+        query.data ??
+        (query.isError && pages > 1 && narrowing
+            ? queryClient.getQueryData<typeof query.data>(
+                  agentSessionsQuery(
+                      projectId,
+                      agentId,
+                      AGENT_SIDEBAR_SESSION_LIMIT * (pages - 1),
+                      narrowing,
+                  ).queryKey,
+              )
+            : undefined)
     const sessions = useMemo(
         () =>
-            (waitingFailed ? [] : (query.data?.sessions ?? [])).map((row): AgentSidebarSession => {
+            (waitingFailed ? [] : (data?.sessions ?? [])).map((row): AgentSidebarSession => {
                 const vm = sessionRowVm(row, {
                     pinned: false,
                     pending: pending?.get(row.session_id),
@@ -127,7 +142,7 @@ const useAgentSessions = (projectId: string, agentId: string) => {
                     running: Boolean(row.flags?.is_running),
                 }
             }),
-        [pending, query.data?.sessions, waitingFailed],
+        [pending, data?.sessions, waitingFailed],
     )
     const status = waitingFailed
         ? "error"
@@ -142,7 +157,7 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         () => void (waitingFailed ? refetchInteractions() : refetch()),
         [refetch, refetchInteractions, waitingFailed],
     )
-    const total = query.data?.total ?? null
+    const total = data?.total ?? null
     const canLoadMore =
         status === "ready" &&
         pages < AGENT_SIDEBAR_MAX_PAGES &&
