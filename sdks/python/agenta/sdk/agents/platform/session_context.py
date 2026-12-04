@@ -239,8 +239,8 @@ async def _resolve(
     # The per-operation timeout is capped by the same budget, so no single read can outlive
     # the whole operation even before `wait_for` fires.
     async with httpx.AsyncClient(timeout=budget) as client:
-        agent_name, session_facts = await asyncio.gather(
-            _read_agent_name(
+        (agent_name, agent_slug), session_facts = await asyncio.gather(
+            _read_agent(
                 client,
                 api_base=api_base,
                 headers=headers,
@@ -259,6 +259,7 @@ async def _resolve(
         return None
     return SessionContext(
         agent_name=agent_name,
+        agent_slug=agent_slug,
         session_name=session_name,
         first_turn=first_turn,
         runner_address=runner_address,
@@ -266,24 +267,26 @@ async def _resolve(
     )
 
 
-async def _read_agent_name(
+async def _read_agent(
     client: httpx.AsyncClient,
     *,
     api_base: str,
     headers: dict,
     workflow_id: Optional[str],
-) -> Optional[str]:
-    """The workflow artifact's display name. That is what ``rename_agent`` renames.
+) -> Tuple[Optional[str], Optional[str]]:
+    """The workflow artifact's display name and slug.
 
-    ``rename_agent`` targets the artifact (``PUT /api/workflows/{workflow_id}`` bound to
-    ``$ctx.workflow.artifact.id``), so the artifact's name is the agent's name, never the
-    revision's. A draft run carries no artifact reference and has no name to report.
+    The name is what ``rename_agent`` renames: ``rename_agent`` targets the artifact
+    (``PUT /api/workflows/{workflow_id}`` bound to ``$ctx.workflow.artifact.id``), so the
+    artifact's name is the agent's name, never the revision's. The slug is what
+    ``start_session`` takes to start a session of this agent; the display name is not one.
+    A draft run carries no artifact reference and has neither to report.
 
-    Every failure here reads the same as an absent name, and an absent name renders no line
-    at all. There is no unsafe guess to make, unlike the session pair below.
+    Every failure here reads the same as an absent name and slug, and an absent fact renders
+    no line at all. There is no unsafe guess to make, unlike the session pair below.
     """
     if not workflow_id:
-        return None
+        return None, None
     try:
         response = await client.get(
             f"{api_base}/workflows/{quote(str(workflow_id), safe='')}",
@@ -291,24 +294,24 @@ async def _read_agent_name(
         )
         if response.status_code >= 400:
             log.warning("agent: workflow name read HTTP %s", response.status_code)
-            return None
+            return None, None
         body = response.json()
     except asyncio.CancelledError:
         raise
     except Exception:  # pylint: disable=broad-except
         log.warning("agent: workflow name read failed", exc_info=True)
-        return None
+        return None, None
 
     if not isinstance(body, dict):
         log.warning("agent: workflow name read returned a non-object body")
-        return None
+        return None, None
     workflow = body.get("workflow")
     if workflow is None:
-        return None
+        return None, None
     if not isinstance(workflow, dict):
         log.warning("agent: workflow name read returned a malformed workflow")
-        return None
-    return _display_name(workflow.get("name"))
+        return None, None
+    return _display_name(workflow.get("name")), _display_name(workflow.get("slug"))
 
 
 async def _read_session_facts(

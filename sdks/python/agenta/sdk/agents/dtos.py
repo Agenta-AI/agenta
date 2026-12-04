@@ -911,7 +911,8 @@ class SessionContext(BaseModel):
     """API-supplied facts rendered by the SDK for the current turn.
 
     The name and turn facts are prompt inputs, not tool bindings or environment configuration.
-    The runner receives only the rendered text as ``turnContext``.
+    The runner receives only the rendered text as ``turnContext``. ``agent_slug`` is the
+    agent's own slug: ``start_session`` takes a slug or an id, never the display name.
 
     ``runner_address`` is not a prompt input. It is the runner pod that ran the session's last
     turn, a routing hint the transport prefers over the Service URL. ``runner_replica_id`` is
@@ -920,6 +921,7 @@ class SessionContext(BaseModel):
     """
 
     agent_name: Optional[str] = None
+    agent_slug: Optional[str] = None
     session_name: Optional[str] = None
     first_turn: Optional[bool] = None
     runner_address: Optional[str] = None

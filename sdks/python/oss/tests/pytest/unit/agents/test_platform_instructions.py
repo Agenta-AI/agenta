@@ -229,6 +229,22 @@ def test_only_unnamed_resources_get_naming_actions(agent_name, session_name):
         assert 'This session is named "Q3 notes". Do not rename it.' in block
 
 
+@pytest.mark.parametrize("tool_names", [["start_session"], ["rename_session"], []])
+@pytest.mark.parametrize("agent_slug", ["qa-spawn-a22093df", None, "  "])
+def test_the_slug_line_needs_start_session_and_a_known_slug(tool_names, agent_slug):
+    """A model that starts a session of itself passed its display name, which the start
+    refuses and the approval gate cannot resolve, so the person saw a card although the
+    configuration said allow. The slug line names the value that works."""
+    block = session_context_guidance(
+        SessionContext(agent_name="qa-spawn", agent_slug=agent_slug, first_turn=True),
+        tool_names,
+    )
+    expected = 'Your slug is "qa-spawn-a22093df". To start a session of yourself'
+    shown = "start_session" in tool_names and agent_slug == "qa-spawn-a22093df"
+    assert (expected in block) == shown
+    assert 'Your name is "qa-spawn". Keep it.' in block
+
+
 def test_an_unknown_turn_position_renders_no_turn_line():
     block = session_context_guidance(
         SessionContext(agent_name="Changelog writer", session_name=None)
