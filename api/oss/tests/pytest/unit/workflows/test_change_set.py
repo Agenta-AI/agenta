@@ -3699,6 +3699,87 @@ class TestGatewayConnectionItemIdentity:
         }
         assert keys == {self.KEY, "gateway_connection:composio:gmail"}
 
+    def account(self, account, slug, integration="gmail"):
+        value = self.entry(integration=integration, slug=slug)
+        value["account"] = account
+        return value
+
+    def test_an_entry_with_an_account_adds_it_to_the_key(self):
+        assert (
+            item_key("tools", self.account("work", "gmail-main-7mx"))
+            == "gateway_connection:composio:gmail:work"
+        )
+        assert item_key("tools", self.entry()) == self.KEY
+
+    def test_a_second_account_is_added_and_each_is_addressed_by_its_own_key(self):
+        base = apply(
+            ops(
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["tools"],
+                    "value": self.account("work", "gmail-main-7mx"),
+                },
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["tools"],
+                    "value": self.account("personal", "gmail-secondary-xyz"),
+                },
+            )
+        )
+        swapped = self.account("work", "gmail-other-1ab")
+
+        tree = apply(
+            ops(
+                {
+                    "operation": "replace_item",
+                    "target": AGENT
+                    + [
+                        {
+                            "list": "tools",
+                            "key": "gateway_connection:composio:gmail:work",
+                        }
+                    ],
+                    "value": swapped,
+                }
+            ),
+            base=base,
+        )
+
+        slugs = {
+            t["account"]: t["connection"]["slug"]
+            for t in tree["parameters"]["agent"]["tools"]
+            if t.get("type") == "gateway_connection"
+        }
+        assert slugs == {"work": "gmail-other-1ab", "personal": "gmail-secondary-xyz"}
+
+    def test_an_account_beside_an_unnamed_entry_is_refused_with_the_remove_hint(self):
+        base = apply(
+            ops(
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["tools"],
+                    "value": self.entry(integration="gmail", slug="gmail-main-7mx"),
+                }
+            )
+        )
+        for value in (
+            self.account("personal", "gmail-secondary-xyz"),
+            self.entry(integration="gmail", slug="gmail-secondary-xyz"),
+        ):
+            error = failure(
+                ops(
+                    {
+                        "operation": "add_item",
+                        "target": AGENT + ["tools"],
+                        "value": value,
+                    }
+                ),
+                base=base,
+            )
+            assert error.reason == Reason.ITEM_ALREADY_EXISTS
+            assert "gateway_connection:composio:gmail" in error.message
+            assert "remove_item that entry" in error.next_step
+
     def test_an_entry_with_no_connection_identity_is_still_refused(self):
         """Fail closed: without provider AND integration there is no key to address."""
         for broken in (

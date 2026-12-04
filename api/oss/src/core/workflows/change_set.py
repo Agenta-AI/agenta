@@ -130,12 +130,15 @@ NEXT_STEPS: Dict[str, str] = {
     ),
     Reason.ITEM_ALREADY_EXISTS: (
         "Use replace_item to overwrite that entry. A different key only helps for a genuinely "
-        "different entry — one integration takes one gateway_connection entry."
+        "different entry. To add a second account of an integration whose gateway_connection "
+        "entry has no account, remove_item that entry, then add_item both entries, each with "
+        "its own account."
     ),
     Reason.ITEM_NOT_FOUND: (
         "Read that list again with a {list, key} selector: its refusal lists every key "
         "the list actually holds. A gateway_connection entry's key is "
-        "gateway_connection:<connection.provider>:<connection.integration>; an "
+        "gateway_connection:<connection.provider>:<connection.integration>, with "
+        ":<account> added when the entry has an account; an "
         "agenta_tools entry's key is agenta_tools."
     ),
     Reason.ITEM_RENAME_NOT_ALLOWED: (
@@ -148,7 +151,8 @@ NEXT_STEPS: Dict[str, str] = {
     Reason.ITEM_KEY_UNDEFINED: (
         "Give the new entry its key field: name for a skill or an MCP server; path for a "
         "file. For a tool the key depends on its type: gateway_connection needs "
-        "connection.provider and connection.integration (together they are its key); "
+        "connection.provider and connection.integration (with account, when set, they "
+        "are its key); "
         "gateway needs an explicit name; reference needs name or slug; platform is keyed "
         "by op; agenta_tools is keyed agenta_tools; everything else needs name."
     ),
@@ -448,8 +452,9 @@ def _tool_name(entry: Dict[str, Any], *, allow_legacy_fallback: bool) -> Optiona
     if kind == "gateway_connection":
         # A whole-integration entry carries NO name by design — it is the integration, not
         # one action — so its identity is the connection it routes through. Provider plus
-        # integration is enough: `coerce_tool_configs` admits at most one entry per
-        # integration in a revision, so that pair is unique within the list it addresses.
+        # integration is enough for an entry without `account`; several entries of one
+        # integration each carry a distinct `account`, which joins the key. The account and
+        # not the slug, so `replace_item` can point an account at another connection.
         #
         # Synthetic and prefixed, unlike the bare names above, because those keys ARE the
         # user-facing tool names and this one is derived. The prefix also keeps it from
@@ -463,6 +468,9 @@ def _tool_name(entry: Dict[str, Any], *, allow_legacy_fallback: bool) -> Optiona
             return None
         if not isinstance(integration, str) or not integration:
             return None
+        account = entry.get("account")
+        if isinstance(account, str) and account:
+            return f"gateway_connection:{provider}:{integration}:{account}"
         return f"gateway_connection:{provider}:{integration}"
     if kind == "gateway":
         name = entry.get("name")
@@ -1351,6 +1359,34 @@ def _require_selector_tail(segments: Sequence[Segment], verb: str) -> None:
         )
 
 
+def _unnamed_account_clash(
+    list_name: str, value: Any, collection: List[Any]
+) -> Optional[str]:
+    """The key of a same-integration entry when it or the new entry has no account."""
+    if list_name != "tools" or not _is_gateway_connection(value):
+        return None
+    integration = _connection_identity(value)
+    for entry in collection:
+        if not _is_gateway_connection(entry):
+            continue
+        if _connection_identity(entry) != integration:
+            continue
+        if not entry.get("account") or not value.get("account"):
+            return item_key(list_name, entry)
+    return None
+
+
+def _is_gateway_connection(entry: Any) -> bool:
+    return isinstance(entry, dict) and entry.get("type") == "gateway_connection"
+
+
+def _connection_identity(entry: Dict[str, Any]) -> Tuple[Any, Any]:
+    connection = entry.get("connection")
+    if not isinstance(connection, dict):
+        return (None, None)
+    return (connection.get("provider"), connection.get("integration"))
+
+
 def _derived_key(list_name: str, value: Any, verb: str) -> str:
     key = item_key(list_name, value, allow_legacy_fallback=False)
     if key is None:
@@ -1535,6 +1571,13 @@ def _apply_operation(
             raise _Fail(
                 Reason.ITEM_ALREADY_EXISTS,
                 f"'{list_name}' already holds an entry with key {key!r}.",
+            )
+        unnamed = _unnamed_account_clash(list_name, value, collection)
+        if unnamed is not None:
+            raise _Fail(
+                Reason.ITEM_ALREADY_EXISTS,
+                f"'{list_name}' already holds an entry with key {unnamed!r} for the same "
+                "integration, and several entries of one integration each need an account.",
             )
         collection.append(deepcopy(value))
         touched.item(segments)
