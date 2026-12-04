@@ -2215,6 +2215,7 @@
 }
 .hx .hx-note-h {
   display: flex;
+  align-self: stretch;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
