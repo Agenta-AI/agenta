@@ -501,17 +501,19 @@ const REACH_END_THROTTLE_MS = 400
  *
  * `onScroll` rather than an IntersectionObserver sentinel: a sentinel is permanently visible
  * whenever the content is shorter than the box — routine here, since headings collapse — and that
- * is a runaway fetch. A scroll handler cannot fire without a scroll. The autofill pass below
- * covers the case a scroll handler structurally cannot: no scrollbar yet, so no scroll to hear.
+ * is a runaway fetch. A scroll handler cannot fire without a scroll. `fillHeight` opts a group into
+ * asking on resize too, for a source that stops on its own once it has no more pages.
  */
 const ScrollGroupChildren = ({
     children,
     className,
     onReachEnd,
+    fillHeight = false,
 }: {
     children: ReactNode
     className: string
     onReachEnd?: () => void
+    fillHeight?: boolean
 }) => {
     // Throttled, NOT keyed on scrollHeight: a page whose rows all land in collapsed groups adds no
     // height, and a height-keyed guard would then never let another page be asked for. Time cannot
@@ -539,6 +541,16 @@ const ScrollGroupChildren = ({
                           const box = event.currentTarget
                           if (box.scrollHeight - box.scrollTop - box.clientHeight <= REACH_END_PX) {
                               reachEnd()
+                          }
+                      }
+                    : undefined
+            }
+            // Not throttled: a page can land inside the throttle window, and then nothing asks again.
+            onResize={
+                onReachEnd && fillHeight
+                    ? (box) => {
+                          if (box.scrollHeight - box.scrollTop - box.clientHeight <= REACH_END_PX) {
+                              onReachEnd()
                           }
                       }
                     : undefined
@@ -873,7 +885,11 @@ const NavMenuImpl = ({
                         </div>
                     )}
                     {item.scrollChildren ? (
-                        <ScrollGroupChildren className={childrenClass} onReachEnd={item.onReachEnd}>
+                        <ScrollGroupChildren
+                            className={childrenClass}
+                            onReachEnd={item.onReachEnd}
+                            fillHeight={item.fillHeight}
+                        >
                             {renderChildren(item.submenu ?? [], depth + 1)}
                         </ScrollGroupChildren>
                     ) : (

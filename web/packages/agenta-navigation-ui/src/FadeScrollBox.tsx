@@ -9,6 +9,7 @@ export const FadeScrollBox = ({
     boxClassName,
     revealSelector,
     onScroll,
+    onResize,
     ...boxAttrs
 }: {
     children: ReactNode
@@ -19,10 +20,14 @@ export const FadeScrollBox = ({
     /** On mount, scroll the first match into view once it renders, unless the user scrolled first. */
     revealSelector?: string
     onScroll?: (event: UIEvent<HTMLDivElement>) => void
+    /** After the box or its content changes size, and once on mount. */
+    onResize?: (box: HTMLDivElement) => void
 } & Record<`data-${string}`, string>) => {
     const boxRef = useRef<HTMLDivElement>(null)
     const contentRef = useRef<HTMLDivElement>(null)
     const revealed = useRef(!revealSelector)
+    const resized = useRef(onResize)
+    resized.current = onResize
 
     // Rows load in pages, so this retries on every content resize until the target shows up.
     const reveal = () => {
@@ -58,9 +63,11 @@ export const FadeScrollBox = ({
         if (!box || !content) return
         reveal()
         sync()
+        resized.current?.(box)
         const observer = new ResizeObserver(() => {
             reveal()
             sync()
+            resized.current?.(box)
         })
         observer.observe(box)
         observer.observe(content)
