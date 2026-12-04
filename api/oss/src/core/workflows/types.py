@@ -165,8 +165,8 @@ class StaticFieldNotEditableError(Exception):
     """A commit on a static workflow changes a field outside its ``editable`` fields.
 
     A static workflow is defined in code; a project may commit only the fields its catalogue
-    entry lists as editable. Raised for a delta that targets another field, and for a
-    full-data commit whose value at another field differs from the code version.
+    entry lists as editable. A full-data commit drops the other fields instead, so this is
+    raised only for a delta, which names its target.
     """
 
     code = "static_field_not_editable"
@@ -195,7 +195,9 @@ class StaticItemNotEditableError(Exception):
 
     Under an ``extend`` field the code's items stay as they are and a project adds its own;
     under an ``override`` map the project may change only the values of the code's keys.
-    ``field`` is the list or the map, ``item_key`` the item or the key.
+    ``field`` is the list or the map, ``item_key`` the item or the key. A full-data commit
+    ignores the code's items instead, so for them this is raised only for a delta; a tool
+    entry of a type the project does not own is refused in both modes.
     """
 
     code = "static_item_not_editable"

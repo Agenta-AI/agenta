@@ -4182,11 +4182,12 @@ class WorkflowsService:
     ) -> "CommitOutcome":
         """Commit a project's values of a static workflow's editable fields.
 
-        Only three steps are the static workflow's own: a delta may target only the
-        editable fields, the result (the delta applied to the merged head, or the data a
-        full-data commit sends) may differ from code only in the editable fields and only
-        in the project's own items, and the stored revision keeps only the project's
-        changes (in rows created at the project's first commit; see `static_editable`).
+        Only three steps are the static workflow's own: a delta may change only the
+        editable fields and only the project's own items, a full-data commit keeps only the
+        project-owned parts of what it sends and ignores the rest (a client that read the
+        builder before a release still saves), and the stored revision keeps only the
+        project's changes (in rows created at the project's first commit; see
+        `static_editable`).
         The rest is the normal commit: the base check, the enrichment and the checks of
         `_build_revision_commit` on the merged data, and the no-change decision under the
         variant lock.
@@ -4236,7 +4237,12 @@ class WorkflowsService:
             )
 
         code_data = code_revision.data.model_dump(mode="json", exclude_none=True)
-        stored_data = stored_changes(code=code_data, result=data, editable=editable)
+        stored_data = stored_changes(
+            code=code_data,
+            result=data,
+            editable=editable,
+            full_data=workflow_revision_commit.delta is None,
+        )
         merged = self._merge_static_revision(
             code_revision.model_copy(
                 update={"data": WorkflowRevisionData(**stored_data)}
@@ -4260,7 +4266,9 @@ class WorkflowsService:
         # with. A commit that only repeats the code version stores nothing, so it does not
         # create the rows or pin the harness kind.
         if not has_stored_head and self._canonical_revision_record(
-            data=stored_changes(code=code_data, result=code_data, editable=editable),
+            data=stored_changes(
+                code=code_data, result=code_data, editable=editable, full_data=True
+            ),
             flags=None,
         ) == self._canonical_revision_record(data=stored_data, flags=None):
             return CommitOutcome(

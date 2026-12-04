@@ -105,8 +105,9 @@ Paths use the item keys of `change_set.py`. In `parameters.agent.tools.agenta_to
 
 On commit, the server applies the request (full data or delta) to the merged head, then computes what to store: for `override`, the keys that differ from code; for `extend`, the items whose key is not a code key. The refusals:
 
-- A path outside `editable` (for example the instructions): `static_field_not_editable`, as today. Its docstring changes to say it also applies to a full-data commit that changes such a path.
-- A change to a code-owned item under an editable path (one of the builder's skills, a removed builder tool, a new key in the `agenta_tools` map): a new sibling error `static_item_not_editable`, with `details: {field, item_key}` and a next step that says the item belongs to the builder and cannot be changed.
+- A delta that targets a path outside `editable` (for example the instructions): `static_field_not_editable`, as today.
+- A delta that changes a code-owned item under an editable path (one of the builder's skills, a removed builder tool, a new key in the `agenta_tools` map): a new sibling error `static_item_not_editable`, with `details: {field, item_key}` and a next step that says the item belongs to the builder and cannot be changed.
+- A full-data commit is not refused for code-owned parts: the server keeps only the project-owned parts (the `replace` values, the `override` values of keys that code has, the project's own `extend` items) and ignores the rest, whatever it holds. The web saves with full data, and a tab that read the builder before a release sends the older instructions and skill text back; refusing them would break every open tab after each release. A project item with the reserved prefix (`static_item_name_reserved`) and a tool entry of a type the project does not own (`static_item_not_editable`) are refused in both modes.
 
 `details.editable` on the wire keeps sending the list of editable paths (the keys of the map).
 

@@ -27,8 +27,12 @@ A member with edit rights SHALL be able to change the builder's tool permissions
 - **THEN** the commit succeeds and the skill is gone
 
 #### Scenario: Change a code-owned item
-- **WHEN** a commit changes the builder's instructions, removes one of its own skills, or turns off one of its tools
+- **WHEN** a delta commit changes the builder's instructions, removes one of its own skills, or turns off one of its tools
 - **THEN** the commit is refused: `static_field_not_editable` for the instructions, `static_item_not_editable` for a builder skill or tool
+
+#### Scenario: A full-data commit carries code-owned parts
+- **WHEN** a full-data commit, read before a release, carries older instructions or builder skill text, omits a builder skill, and changes one tool permission
+- **THEN** the commit succeeds, the server ignores the code-owned parts, and it stores only the changed permission
 
 #### Scenario: An agent commits the builder
 - **WHEN** an agent, the builder included, commits the builder

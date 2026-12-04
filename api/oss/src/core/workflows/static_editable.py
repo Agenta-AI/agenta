@@ -14,6 +14,10 @@ a merge mode:
 Code items and project items never share a key. In ``tools`` the entry type decides the
 owner: a project adds only ``gateway_connection`` entries, and code has none. In the other
 lists every code item's key starts with a reserved prefix, and a project item's key may not.
+
+A delta commit that touches a code-owned part is refused. A full-data commit ignores the
+code-owned parts it sends, because a client that read the builder before a release sends
+the older code content back.
 """
 
 import copy
@@ -164,13 +168,23 @@ def merge_stored(
 
 
 def stored_changes(
-    *, code: Dict[str, Any], result: Dict[str, Any], editable: Dict[str, MergeMode]
+    *,
+    code: Dict[str, Any],
+    result: Dict[str, Any],
+    editable: Dict[str, MergeMode],
+    full_data: bool,
 ) -> Dict[str, Any]:
     """What a project stores for a commit whose result is ``result``: the ``replace``
     values, the ``override`` keys that differ from code, and the project's own items of
-    each ``extend`` list. Refuses a change outside ``editable``, a change to a code item,
-    and a project item that uses the reserved prefix."""
-    _reject_other_fields(code=code, result=result, editable=editable)
+    each ``extend`` list.
+
+    Both modes refuse a project item that uses the reserved prefix, and a tool entry of a
+    type the project does not own. A delta (``full_data`` false) names what it changes,
+    so it is also refused when it changes a field outside ``editable`` or a code item. A
+    full-data commit sends the whole configuration its client read, which after a release
+    holds stale code content; its code-owned parts are ignored whatever they hold."""
+    if not full_data:
+        _reject_other_fields(code=code, result=result, editable=editable)
     stored: Dict[str, Any] = {}
     for path, mode in editable.items():
         segments = _segments(path)
@@ -184,6 +198,7 @@ def stored_changes(
                 code_items=_list_at(code, path),
                 result_items=_list_at(result, path),
                 overrides=_overrides_in(editable, path),
+                strict=not full_data,
             )
             if items:
                 _set_at(stored, segments, items)
@@ -196,6 +211,7 @@ def _extend_changes(
     code_items: List[Any],
     result_items: List[Any],
     overrides: Dict[str, List[str]],
+    strict: bool,
 ) -> List[Any]:
     list_name = _segments(path)[-1]
     result_keyed = _keyed(list_name, result_items)
@@ -203,15 +219,17 @@ def _extend_changes(
     for key, code_item in _keyed(list_name, code_items).items():
         result_item = result_keyed.get(key)
         inner = overrides.get(key, [])
-        if result_item is None or _without(result_item, inner) != _without(
-            code_item, inner
+        if strict and (
+            result_item is None
+            or _without(result_item, inner) != _without(code_item, inner)
         ):
             raise StaticItemNotEditableError(field=path, item_key=key)
-        if inner:
+        if inner and result_item is not None:
             changed = _override_changes(
                 path=".".join([path, key, *inner]),
                 code_values=_value_at(code_item, inner),
                 result_values=_value_at(result_item, inner),
+                strict=strict,
             )
             if changed:
                 container = copy.deepcopy(result_item)
@@ -228,16 +246,21 @@ def _extend_changes(
     return stored
 
 
-def _override_changes(*, path: str, code_values: Any, result_values: Any) -> Dict:
+def _override_changes(
+    *, path: str, code_values: Any, result_values: Any, strict: bool
+) -> Dict:
+    """The keys whose value differs from code. A key that code does not have, or a code
+    key the result lacks, is refused under ``strict`` and ignored otherwise."""
     code_values = code_values if isinstance(code_values, dict) else {}
     result_values = result_values if isinstance(result_values, dict) else {}
-    for key in [*code_values, *result_values]:
-        if (key in code_values) != (key in result_values):
-            raise StaticItemNotEditableError(field=path, item_key=key)
+    if strict:
+        for key in [*code_values, *result_values]:
+            if (key in code_values) != (key in result_values):
+                raise StaticItemNotEditableError(field=path, item_key=key)
     return {
         key: copy.deepcopy(value)
         for key, value in result_values.items()
-        if value != code_values[key]
+        if key in code_values and value != code_values[key]
     }
 
 

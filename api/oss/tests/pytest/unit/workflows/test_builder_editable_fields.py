@@ -8,10 +8,12 @@ only the project's changes, under the builder's fixed ids, and every read applie
 the current code version. Pins:
 
 - a commit of the model and of the harness kind is accepted;
-- a delta or a full-data commit that changes another field (the instructions, the harness
-  permissions, the drives) is refused with `static_field_not_editable`;
-- a change to a code-owned item is refused with `static_item_not_editable`, and a project
-  item with the reserved prefix with `static_item_name_reserved`;
+- a delta that changes another field (the instructions, the harness permissions, the
+  drives) is refused with `static_field_not_editable`, and a delta that changes a
+  code-owned item with `static_item_not_editable`;
+- a full-data commit keeps only the project-owned parts and ignores the code-owned parts,
+  so a client that read an older code version still saves;
+- a project item with the reserved prefix is refused with `static_item_name_reserved`;
 - a tool permission change stores only that key, and survives a release that adds or
   removes a builder tool;
 - the read merges by slug, by fixed artifact id and by stored revision id;
@@ -353,33 +355,35 @@ async def test_a_full_commit_stores_only_the_editable_fields(service, store):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("agent", "field"),
-    [
-        (
-            {"instructions": {"agents_md": "Something else."}},
-            "parameters.agent.instructions",
-        ),
-        (
-            {"harness": {"kind": "pi_core", "permissions": {"default": "allow"}}},
-            "parameters.agent.harness.permissions",
-        ),
-        ({"drives": []}, "parameters.agent.drives"),
-    ],
-)
-async def test_a_full_commit_that_changes_another_field_is_refused(
-    service, store, agent, field
+async def test_a_full_commit_ignores_the_fields_outside_the_editable_map(
+    service, store
 ):
+    """The web saves the builder with the whole configuration it read; the fields
+    outside the editable map are dropped, whatever they hold."""
     project_id = uuid4()
 
-    with pytest.raises(StaticFieldNotEditableError) as caught:
-        await _commit(service, project_id, _full_commit({"llm": LLM, **agent}, CODE.id))
+    outcome = await _commit(
+        service,
+        project_id,
+        _full_commit(
+            {
+                "llm": LLM,
+                "instructions": {"agents_md": "Something else."},
+                "harness": {"kind": "pi_core", "permissions": {"default": "allow"}},
+                "drives": [],
+            },
+            CODE.id,
+        ),
+    )
 
-    assert caught.value.to_detail()["details"] == {
-        "field": field,
-        "editable": list(EDITABLE),
+    assert outcome.status == "committed"
+    (stored,) = store.revisions[project_id]
+    assert stored.data == {
+        "parameters": {"agent": {"llm": LLM, "harness": {"kind": "pi_core"}}}
     }
-    assert project_id not in store.revisions
+    agent = outcome.revision.data.parameters["agent"]
+    assert agent["instructions"] == CODE.data.parameters["agent"]["instructions"]
+    assert agent["drives"] == CODE.data.parameters["agent"]["drives"]
 
 
 @pytest.mark.asyncio
@@ -850,18 +854,115 @@ async def test_a_change_to_a_code_owned_item_is_refused(
     assert project_id not in store.revisions
 
 
+def _stale_full_commit(**tools) -> WorkflowRevisionCommit:
+    """What a tab that read the builder before a release sends: older instructions and an
+    older text of a builder skill, with the person's change of tool permissions."""
+    skills = [
+        {**skill, "body": "An older text."}
+        if skill["name"] == "builder-learning"
+        else skill
+        for skill in CODE.data.parameters["agent"]["skills"]
+    ]
+    return _full_commit(
+        {
+            "instructions": {"agents_md": "Older instructions."},
+            "skills": skills,
+            "tools": _with_tools(_code_tools(**tools)),
+        },
+        CODE.id,
+    )
+
+
 @pytest.mark.asyncio
-async def test_a_full_commit_that_drops_a_builder_skill_is_refused(service, store):
+async def test_a_full_commit_from_an_older_code_version_stores_only_the_permission(
+    service, store
+):
     project_id = uuid4()
 
-    with pytest.raises(StaticItemNotEditableError):
-        await _commit(
-            service,
-            project_id,
-            _full_commit(
-                {"skills": CODE.data.parameters["agent"]["skills"][1:]}, CODE.id
-            ),
-        )
+    outcome = await _commit(
+        service, project_id, _stale_full_commit(write_drive="allow")
+    )
+
+    assert outcome.status == "committed"
+    (stored,) = store.revisions[project_id]
+    assert stored.data["parameters"]["agent"] == {
+        "harness": {"kind": CODE.data.parameters["agent"]["harness"]["kind"]},
+        "tools": [{"type": "agenta_tools", "tools": {"write_drive": "allow"}}],
+    }
+    agent = outcome.revision.data.parameters["agent"]
+    assert agent["instructions"] == CODE.data.parameters["agent"]["instructions"]
+    assert agent["skills"] == CODE.data.parameters["agent"]["skills"]
+    assert agent["tools"] == _with_tools(_code_tools(write_drive="allow"))
+
+
+@pytest.mark.asyncio
+async def test_a_full_commit_ignores_tool_keys_that_code_does_not_have(service, store):
+    """A tab that read a builder tool a release removed still saves; the key is ignored."""
+    project_id = uuid4()
+
+    await _commit(
+        service,
+        project_id,
+        _stale_full_commit(write_drive="allow", removed_tool="ask"),
+    )
+
+    (stored,) = store.revisions[project_id]
+    assert stored.data["parameters"]["agent"]["tools"] == [
+        {"type": "agenta_tools", "tools": {"write_drive": "allow"}}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_full_commit_that_omits_a_builder_skill_keeps_the_skill(service, store):
+    project_id = uuid4()
+
+    outcome = await _commit(
+        service,
+        project_id,
+        _full_commit(
+            {"llm": LLM, "skills": CODE.data.parameters["agent"]["skills"][1:]}, CODE.id
+        ),
+    )
+
+    assert outcome.status == "committed"
+    assert "skills" not in store.revisions[project_id][0].data["parameters"]["agent"]
+    assert (
+        outcome.revision.data.parameters["agent"]["skills"]
+        == CODE.data.parameters["agent"]["skills"]
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("agent", "error"),
+    [
+        (
+            {
+                "skills": [
+                    *CODE.data.parameters["agent"]["skills"],
+                    {**SKILL, "name": "builder-notes"},
+                ]
+            },
+            StaticItemNameReservedError,
+        ),
+        (
+            {
+                "tools": [
+                    *CODE.data.parameters["agent"]["tools"],
+                    {"type": "platform", "op": "commit_revision"},
+                ]
+            },
+            StaticItemNotEditableError,
+        ),
+    ],
+)
+async def test_a_full_commit_still_refuses_items_the_project_cannot_own(
+    service, store, agent, error
+):
+    project_id = uuid4()
+
+    with pytest.raises(error):
+        await _commit(service, project_id, _full_commit(agent, CODE.id))
 
     assert project_id not in store.revisions
 
