@@ -7,6 +7,7 @@
  */
 import {
     NO_COMMIT_DIFF_TEXT,
+    parseGatewayConnectionItemKey,
     parseGatewayToolName,
     scalarKeyLabel,
 } from "@agenta/entities/workflow/commitDiff"
@@ -124,15 +125,12 @@ const MODEL_FIELDS: Record<string, Parameters<typeof t>[0]> = {
  * The integration a `tools` entry is, and its account when it names one: its key
  * `gateway_connection:{provider}:{integration}`, plus `:{account}` for one of several accounts.
  */
-const integrationOf = (
+const gatewayEntryOf = (
     key: string | undefined,
     value: unknown,
 ): {integration: string; account?: string} | undefined => {
-    if (key?.startsWith("gateway_connection:")) {
-        const [, , integration, account] = key.split(":")
-        if (!integration) return undefined
-        return account ? {integration, account} : {integration}
-    }
+    if (key?.startsWith("gateway_connection:"))
+        return parseGatewayConnectionItemKey(key) ?? undefined
     const entry = asRecord(value)
     if (entry?.type !== "gateway_connection" || typeof entry.integration !== "string")
         return undefined
@@ -278,8 +276,8 @@ export const locateTarget = (
             }
         }
         case "tools": {
-            const app = integrationOf(key, value)
-            const integration = app?.integration
+            const target = gatewayEntryOf(key, value)
+            const integration = target?.integration
             const permission = permissionField(strings, integration)
             const section: ApprovalChangeSection = integration ? "integrations" : "tools"
             const appName = integration
@@ -287,7 +285,11 @@ export const locateTarget = (
                   titleCase(integration))
                 : undefined
             // "Gmail · work" for one of several accounts, as the Integrations list names it.
-            const name = appName ? (app?.account ? `${appName} · ${app.account}` : appName) : key
+            const name = appName
+                ? target?.account
+                    ? `${appName} · ${target.account}`
+                    : appName
+                : key
             return {
                 ...base,
                 section,

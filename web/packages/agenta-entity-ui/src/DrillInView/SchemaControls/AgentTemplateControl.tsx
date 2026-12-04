@@ -38,7 +38,11 @@ import {
     requirementAtPath,
     requirementForItem,
 } from "@agenta/entities/workflow"
-import {agentItemIdentity, stableStringify} from "@agenta/entities/workflow/commitDiff"
+import {
+    agentItemIdentity,
+    hasUnnamedGatewayAccount,
+    stableStringify,
+} from "@agenta/entities/workflow/commitDiff"
 import {createT, getActiveLanguage, useT, type CatalogKey} from "@agenta/i18n"
 import agentTemplateCatalog from "@agenta/i18n/catalogs/entityUi.agentTemplate"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
@@ -795,6 +799,9 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                         ITEM_KINDS.tool.draftInvalid(tool as Record<string, unknown>),
                 )
             )
+                return t("entityUi.agentTemplate.integrationMissingName")
+            // An account with no name beside another account of its app: auto-save waits for it.
+            if (hasUnnamedGatewayAccount(tools))
                 return t("entityUi.agentTemplate.integrationMissingName")
             if (toolResolutionSummary.unresolved > 0)
                 return t("entityUi.agentTemplate.toolUnresolved")

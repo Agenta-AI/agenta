@@ -1,4 +1,7 @@
-import {gatewayConnectionItemKey} from "@agenta/entities/workflow/commitDiff"
+import {
+    gatewayConnectionItemKey,
+    parseGatewayConnectionItemKey,
+} from "@agenta/entities/workflow/commitDiff"
 import {createT} from "@agenta/i18n"
 import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import type {ConfigItemRef} from "@agenta/ui/view-stack"
@@ -73,13 +76,8 @@ export const integrationItemRef = (target: GatewayConnectionTarget): ConfigItemR
 })
 
 /** The integration entry an item key names, or null when the key is not an integration's. */
-export const integrationTargetOf = (ref: ConfigItemRef): GatewayConnectionTarget | null => {
-    // Neither an integration slug nor an account name holds a colon.
-    const match = /^gateway_connection:([^:]+):([^:]+)(?::([^:]+))?$/.exec(ref.key)
-    if (ref.list !== "tools" || !match) return null
-    const [, provider, integration, account] = match
-    return account ? {provider, integration, account} : {provider, integration}
-}
+export const integrationTargetOf = (ref: ConfigItemRef): GatewayConnectionTarget | null =>
+    ref.list === "tools" ? parseGatewayConnectionItemKey(ref.key) : null
 
 /** The tools without the integration `ref` names, found by key in the list as it is now. */
 export const removeIntegrationByRef = (tools: unknown[], ref: ConfigItemRef): unknown[] => {

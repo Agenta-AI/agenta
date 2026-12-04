@@ -46,7 +46,12 @@ import {atomWithQuery} from "jotai-tanstack-query"
 import {describeSkill} from "../SchemaControls/agentTemplate/itemDescriptors"
 import {connectionFromConfig, modelIdFromConfig} from "../SchemaControls/connectionUtils"
 import {integrationPermissionSummary} from "../SchemaControls/integrationPolicy"
-import {buildIntegrationRows, distinctIntegrationRows} from "../SchemaControls/toolUtils"
+import {
+    buildIntegrationRows,
+    distinctIntegrationRows,
+    integrationRowsOf,
+    type IntegrationRow,
+} from "../SchemaControls/toolUtils"
 
 // Map the molecule's canonical workflow type down to the four the reference picker badges.
 function toReferenceType(t: WorkflowType | null | undefined): WorkflowReferenceType | undefined {
@@ -243,14 +248,18 @@ function subagentDetailOf(revision: Workflow): SubagentDetail {
     const cfg = agentConfigOf(revision)
     const summary = summarizeRevision(revision)
     const tools = cfg && Array.isArray(cfg.tools) ? (cfg.tools as unknown[]) : []
-    // One line per app; with several accounts, the first account's permission stands for it.
-    const integrations = distinctIntegrationRows(buildIntegrationRows(tools)).map((row) => ({
-        key: row.integration,
-        // The permission the agent granted this app, in the same words its own row uses.
-        permission: row.entry
-            ? integrationPermissionSummary(row.entry.permissions).label
-            : undefined,
-    }))
+    const rows = buildIntegrationRows(tools)
+    const permissionOf = (row: IntegrationRow) =>
+        row.entry ? integrationPermissionSummary(row.entry.permissions).label : undefined
+    // One line per app. Its accounts can grant different permissions: then the line names none.
+    const integrations = distinctIntegrationRows(rows).map((row) => {
+        const labels = new Set(integrationRowsOf(rows, row).map(permissionOf))
+        return {
+            key: row.integration,
+            // The permission the agent granted this app, in the same words its own row uses.
+            permission: labels.size === 1 ? permissionOf(row) : undefined,
+        }
+    })
     const skills = (cfg && Array.isArray(cfg.skills) ? (cfg.skills as unknown[]) : [])
         .map((skill) => describeSkill(skill).name)
         .filter(Boolean)

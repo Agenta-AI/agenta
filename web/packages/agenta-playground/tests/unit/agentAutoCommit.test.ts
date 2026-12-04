@@ -172,6 +172,29 @@ describe("predicate — what must never auto-commit", () => {
         expect(commitCalls).toHaveLength(0)
     })
 
+    it("waits while an integration account has no name, and saves once it has one", async () => {
+        const gmail = (account?: string, source?: "user") => ({
+            type: "gateway_connection",
+            ...(account ? {account} : {}),
+            connection: {
+                provider: "composio",
+                integration: "gmail",
+                ...(source ? {account_source: source} : {slug: "gmail-main"}),
+            },
+        })
+        const id = seed(nextId(), {config: {agent: {tools: [gmail("work"), gmail(undefined, "user")]}}})
+        edit(id)
+        await vi.advanceTimersByTimeAsync(DEBOUNCE + 100)
+        expect(commitCalls).toHaveLength(0)
+        expect(store.get(agentAutoCommitScheduledAtomFamily(id))).toBe(false)
+
+        const {selectors} = workflowMolecule as any
+        put(selectors.configuration, id, {agent: {tools: [gmail("work"), gmail("me", "user")]}})
+        edit(id)
+        await vi.advanceTimersByTimeAsync(DEBOUNCE + 100)
+        expect(commitCalls).toHaveLength(1)
+    })
+
     it("commits a dirty agent", async () => {
         const id = seed(nextId())
         edit(id)

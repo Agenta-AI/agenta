@@ -386,7 +386,10 @@ function ConnectedRow({
     const openAccountForm = () => setAccountDraft((draft) => draft ?? names?.account ?? "")
     // The existing account's connection, for "Gmail (work) gets the name work."
     const existingLabel = names?.existingAccount
-        ? connectionNameOf?.(rows.find((r) => r.entry && !r.account)?.entry?.connection ?? "")
+        ? connectionNameOf?.(
+              rows.find((r) => r.entry && !r.account && r.entry.accountSource !== "user")?.entry
+                  ?.connection ?? "",
+          )
         : undefined
 
     const when = connectedDate(connection.created_at)
@@ -908,9 +911,10 @@ export function IntegrationCatalog({
         const existing = rowsOf(provider, integrationKey)
         if (owner === "user") {
             const {existingAccount} = secondAccountNames(existing, connectionNameOf, null)
-            const target = {provider, integration: integrationKey}
-            if (existingAccount) adding.onAddPersonalIntegration(target, existingAccount)
-            else adding.onAddPersonalIntegration(target)
+            adding.onAddPersonalIntegration(
+                {provider, integration: integrationKey},
+                existingAccount,
+            )
         } else if (existing.some((row) => row.entry)) {
             const {account, existingAccount} = secondAccountNames(existing, connectionNameOf, {
                 slug,

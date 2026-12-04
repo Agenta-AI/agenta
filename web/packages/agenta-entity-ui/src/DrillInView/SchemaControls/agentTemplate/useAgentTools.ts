@@ -67,7 +67,7 @@ export function useAgentTools({
                 }),
             )
         },
-        [tools, setTools],
+        [tools, integrationRows, setTools],
     )
 
     /**
@@ -97,12 +97,13 @@ export function useAgentTools({
     /**
      * Add an integration that uses each person's own sign-in. When the integration already has
      * shared entries, this adds a per-person entry next to them, with no account name yet: it has
-     * no connection name to take one from, so the author names it in its view. An integration
-     * holds at most one per-person entry, so a second one changes nothing.
+     * no connection name to take one from, so the author names it in its view, and auto-save
+     * waits for that name. An integration holds at most one per-person entry, so a second one
+     * changes nothing.
      */
     const addPersonalIntegration = useCallback(
         (target: GatewayConnectionTarget, existingAccount?: string) => {
-            const siblings = integrationRowsOf(buildIntegrationRows(tools), target)
+            const siblings = integrationRowsOf(integrationRows, target)
             if (siblings.some((row) => row.entry?.accountSource === "user")) return
             if (siblings.some((row) => row.entry)) {
                 setTools(
@@ -131,7 +132,7 @@ export function useAgentTools({
                 }),
             )
         },
-        [tools, setTools],
+        [tools, integrationRows, setTools],
     )
 
     /** The view's Owner and "Shared account" choice: a project connection, or each person's own. */
@@ -142,7 +143,7 @@ export function useAgentTools({
     )
 
     /** The view's "Account name" field. The caller checks the name first. */
-    const renameIntegrationAccount = useCallback(
+    const setIntegrationAccountName = useCallback(
         (target: GatewayConnectionTarget, account: string) =>
             setTools(setGatewayConnectionAccountName(tools, target, account)),
         [tools, setTools],
@@ -187,7 +188,7 @@ export function useAgentTools({
         addIntegrationAccount,
         addPersonalIntegration,
         setIntegrationSource,
-        renameIntegrationAccount,
+        setIntegrationAccountName,
         setIntegrationPermissions,
         setIntegrationToolPermission,
         migrateIntegrationEntries,

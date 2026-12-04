@@ -344,6 +344,9 @@ export function upsertGatewayConnection(
  * formats. A migrated integration contributes its connection entry; an integration still on the
  * legacy format contributes its per-action entries, which is what puts the legacy badge on the row.
  * A half-migrated integration contributes both — a supported steady state, not only a transient one.
+ *
+ * A row is one row of the Integrations list, so it is one ENTRY: an integration with two accounts
+ * gives two rows. Code that counts or names apps uses {@link distinctIntegrationRows}.
  */
 export interface IntegrationRow {
     provider: string

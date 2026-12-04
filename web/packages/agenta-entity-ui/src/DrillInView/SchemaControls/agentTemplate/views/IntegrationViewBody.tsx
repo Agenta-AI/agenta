@@ -49,11 +49,12 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
     const {
         integrationRows,
         setIntegrationSource,
-        renameIntegrationAccount,
+        setIntegrationAccountName,
         setIntegrationPermissions,
         setIntegrationToolPermission,
     } = useAgentTools({config: writer.agent, onChange, openCreate: noCreate})
     // The entry's key holds its account name, so a rename moves the key: the view follows it here.
+    // Every action of the view uses this key; `params.item` is only the key the view opened on.
     const [item, setItem] = useState(params.item)
     const integrationTarget = useMemo(() => integrationTargetOf(item), [item])
     // Found by key in the list as it is now: a builder save that changes the list under the open
@@ -63,7 +64,7 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
         : undefined
     const {integration} = useToolIntegrationDetail(integrationTarget?.integration ?? "")
     const name = integration?.name || integrationTarget?.integration || ""
-    useViewTitle(name)
+    useViewTitle(integrationRowLabel(name, integrationTarget?.account))
     // The integration's other accounts, for the name check and the account part.
     const siblingRows = useMemo(
         () =>
@@ -78,11 +79,12 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
     )
     const rename = useCallback(
         (account: string) => {
-            if (!integrationTarget) return
-            renameIntegrationAccount(integrationTarget, account)
+            // A refused write must not move the view to a key the agent does not hold.
+            if (!integrationTarget || writer.readOnly) return
+            setIntegrationAccountName(integrationTarget, account)
             setItem(integrationItemRef({...integrationTarget, account}))
         },
-        [integrationTarget, renameIntegrationAccount],
+        [integrationTarget, setIntegrationAccountName, writer.readOnly],
     )
     const accountContext = useMemo(
         () => ({revisionId: writer.revisionId, agent: writer.agent}),
@@ -159,7 +161,7 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
             ...agent,
             tools: removeIntegrationByRef(
                 Array.isArray(agent.tools) ? (agent.tools as unknown[]) : [],
-                params.item,
+                item,
             ),
         }))
         void nav.back()
@@ -201,6 +203,7 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
                                                 sibling.account ? [sibling.account] : [],
                                             )}
                                             onRename={rename}
+                                            disabled={writer.readOnly}
                                         />
                                     ) : null}
                                     <IntegrationAccountBlock
@@ -247,12 +250,14 @@ function AccountNamePart({
     appName,
     taken,
     onRename,
+    disabled,
 }: {
     target: GatewayConnectionTarget
     appName: string
     /** The names of the integration's other accounts. */
     taken: string[]
     onRename: (account: string) => void
+    disabled?: boolean
 }) {
     const t = useT(integrationViewsCatalog)
     const saved = target.account ?? ""
@@ -267,6 +272,7 @@ function AccountNamePart({
             suggestion={saved}
             problem={problem}
             help={t("entityUi.integrationViews.accountNameViewHelp")}
+            disabled={disabled}
             onChange={(next) => {
                 setDraft(next)
                 if (next === saved || accountNameProblem(next, taken)) return

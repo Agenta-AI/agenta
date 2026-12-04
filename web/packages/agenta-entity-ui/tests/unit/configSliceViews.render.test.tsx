@@ -188,6 +188,7 @@ beforeEach(() => {
     document.body.append(host)
     root = createRoot(host)
     writer.agent = {instructions: {agents_md: "# Role"}, llm: {model: "claude-sonnet-5-5"}}
+    writer.readOnly = false
     writer.update = vi.fn((next) => {
         writer.agent = next(writer.agent)
     })
@@ -263,6 +264,55 @@ describe("Integration view", () => {
         await click(byText("Remove"))
         expect(tools()).toEqual([github])
         expect(created.calls).toEqual([])
+    })
+
+    const zendeskAccount = (account: string, slug: string) => ({
+        ...zendesk,
+        account,
+        connection: {...zendesk.connection, slug},
+    })
+
+    it("follows a rename: the title names the new account and Remove takes off that entry", async () => {
+        const other = zendeskAccount("other", "acme-other")
+        writer.agent = {tools: [zendeskAccount("work", "acme-support"), other]}
+        await openIn(
+            integrationView,
+            {
+                item: integrationItemRef({
+                    provider: "composio",
+                    integration: "zendesk",
+                    account: "work",
+                }),
+            },
+            AGENT,
+        )
+        expect(await findByText("here:Zendesk · work")).toBeTruthy()
+        await change(await findByText("", 'input[placeholder^="e.g."]'), "office")
+        expect(tools()[0]).toMatchObject({account: "office"})
+        expect(await findByText("here:Zendesk · office")).toBeTruthy()
+        await click(await findByText("Remove from agent"))
+        await click(byText("Remove"))
+        expect(tools()).toEqual([other])
+    })
+
+    it("read only: the account name cannot be edited", async () => {
+        writer.readOnly = true
+        writer.agent = {
+            tools: [zendeskAccount("work", "acme-support"), zendeskAccount("other", "acme-other")],
+        }
+        await openIn(
+            integrationView,
+            {
+                item: integrationItemRef({
+                    provider: "composio",
+                    integration: "zendesk",
+                    account: "work",
+                }),
+            },
+            AGENT,
+        )
+        const input = await findByText("", 'input[placeholder^="e.g."]')
+        expect((input as HTMLInputElement).disabled).toBe(true)
     })
 
     it("shows the removed state when the item left the agent", async () => {
