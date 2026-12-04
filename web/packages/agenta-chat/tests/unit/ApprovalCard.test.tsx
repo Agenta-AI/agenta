@@ -62,6 +62,34 @@ describe("the auto-approve row", () => {
         expect(render()).toContain("Always auto-approve")
     })
 
+    // The builder's agent write tools describe their call (`describeCreateAgentSchedule`); the
+    // row still follows the grant hook.
+    it("appears on a create_agent_schedule card", () => {
+        grantState.eligible = true
+        const html = renderToStaticMarkup(
+            <ApprovalCard
+                approvals={[
+                    {
+                        approvalId: "a1",
+                        toolName: "mcp__agenta-tools__create_agent_schedule",
+                        input: {
+                            agent: "echo-bot",
+                            name: "Daily hello",
+                            data: {
+                                schedule: "0 9 * * *",
+                                inputs_fields: {messages: [{role: "user", content: "hello"}]},
+                            },
+                        },
+                    },
+                ]}
+                entityId="rev-1"
+                onRespond={() => undefined}
+                onApproveAll={() => undefined}
+            />,
+        )
+        expect(html).toContain("Always auto-approve")
+    })
+
     it("stays hidden for an ineligible gate (a client tool, or a viewer without edit rights)", () => {
         expect(render()).not.toContain("Always auto-approve")
     })

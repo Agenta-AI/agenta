@@ -147,6 +147,24 @@ describe("a static agent (the builder)", () => {
         expect(commitCalls()).toEqual([])
     })
 
+    it("an Agenta tool keeps its checkbox on Pi and Claude names", async () => {
+        const result = mount(
+            seedRevision({create_agent_schedule: "ask", update_schedule: "ask"}, {isStatic: true}),
+        )
+        await waitFor(() =>
+            expect(result.current.infoFor({toolName: "update_schedule"}).eligible).toBe(true),
+        )
+        for (const toolName of [
+            "create_agent_schedule",
+            "mcp__agenta-tools__create_agent_schedule",
+        ]) {
+            expect(result.current.infoFor({toolName}), toolName).toEqual({
+                eligible: true,
+                alreadyAllowed: false,
+            })
+        }
+    })
+
     it("any other agent: a harness tool keeps its checkbox", async () => {
         const result = mount(seedRevision({start_session: "ask"}))
         await waitFor(() => expect(result.current.infoFor({toolName: "bash"}).eligible).toBe(true))

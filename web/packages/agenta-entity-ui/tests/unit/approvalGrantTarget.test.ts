@@ -104,6 +104,44 @@ describe("an Agenta tool on any harness", () => {
     })
 })
 
+describe("the builder's own configuration", () => {
+    // The shape the API serves for the builder (`_builder_agent_parameters`): one `agenta_tools`
+    // entry, then the inline client tools.
+    const builder = agentWith(
+        [
+            agentaEntry({
+                create_agent: "ask",
+                update_schedule: "ask",
+                write_drive: "ask",
+                create_agent_schedule: "ask",
+                create_agent_subscription: "ask",
+                list_agents: "allow",
+            }),
+            {type: "function", function: {name: "request_input"}},
+            {type: "function", function: {name: "request_connection"}},
+            {type: "function", function: {name: "request_secret"}},
+        ],
+        {kind: "claude"},
+    )
+
+    // Pi sends the bare op, Claude `mcp__agenta-tools__<op>` (the runner's gate name).
+    for (const toolName of [
+        "create_agent_schedule",
+        "mcp__agenta-tools__create_agent_schedule",
+    ]) {
+        it(`${toolName}: a box that writes create_agent_schedule: allow`, () => {
+            const target = findGrantTarget(builder, {
+                toolName,
+                input: {agent: "echo-bot", data: {schedule: "0 9 * * *"}},
+            })
+            expect(target).toEqual({kind: "agentaToolsEntry", op: "create_agent_schedule"})
+            expect(grantTargetAllowed(builder, target!)).toBe(false)
+            const next = withGrantTargetAllowed(builder, target!, true)
+            expect(agentaMapOf(next)?.create_agent_schedule).toBe("allow")
+        })
+    }
+})
+
 describe("a tool that always asked before", () => {
     it("commit_revision gets a field: the agenta_tools entry", () => {
         const config = agentWith([agentaEntry({commit_revision: "ask"})])
