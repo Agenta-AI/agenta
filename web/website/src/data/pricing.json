@@ -203,7 +203,7 @@
   },
   "cardsNoteByMode": {
     "cloud": "Credits pay for Agenta's included models and for runtime, the time your agents run. Every plan also gets 75 free credits a day, on up to 10 days a month. See what each thing costs.",
-    "selfHosted": "* Unlimited projects need a free registration key, which you request in the app under Settings, then License."
+    "selfHosted": "* Unlimited projects need a free registration key."
   },
   "comparisonByMode": {
     "cloud": {
