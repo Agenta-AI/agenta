@@ -330,8 +330,10 @@ The account 'work' is not configured for slack on this agent. slack has no named
 These are the one kind of `run_tool` refusal the model may correct by changing an argument. A
 permission refusal stays final. For an agent with account names, the `run_tool` description
 says the same: it adds one sentence that allows a new call after a missing or unknown
-account refusal, with a listed `account`, or without `account` when the refusal says the
-integration has no named accounts. Every other agent keeps the description unchanged.
+account refusal, with the listed `account` the user meant, or without `account` when the
+refusal says the integration has no named accounts. The model never switches to a different
+account: when the account the user meant is not listed, or the choice is not clear, it asks
+the user. Every other agent keeps the description unchanged.
 
 ### Runner gate
 

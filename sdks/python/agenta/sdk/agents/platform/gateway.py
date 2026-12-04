@@ -138,8 +138,10 @@ def _derived_tool_specs(*, with_account: bool) -> List[CallbackToolSpec]:
     if with_account:
         run_description += (
             " One exception: a refusal that says `account` is missing or not configured "
-            "says what to pass; call again with one of the listed account names as "
-            "`account`, or without `account` when the integration has no named accounts."
+            "says what to pass; call again with the listed account name the user meant as "
+            "`account`, or without `account` when the integration has no named accounts. "
+            "Never switch to a different account: if the account the user meant is not "
+            "listed, or it is not clear which one they meant, ask the user."
         )
     return [
         CallbackToolSpec(

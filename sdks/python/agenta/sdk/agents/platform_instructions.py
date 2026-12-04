@@ -469,8 +469,10 @@ def gateway_guidance(
   call for it: pass one of those names. A search result lists in
   `accounts` the accounts that may run that tool.
 - A refusal that says `account` is missing or not configured is the one refusal you correct:
-  call `run_tool` again with one of the listed account names, or without `account` when the
-  refusal says the integration has no named accounts. Every other refusal is final."""
+  call `run_tool` again with the listed account name the user meant, or without `account` when
+  the refusal says the integration has no named accounts. Never switch to a different account:
+  if the account the user meant is not listed, or it is not clear which one they meant, ask the
+  user. Every other refusal is final."""
     return f"""\
 ## Connected integrations
 
