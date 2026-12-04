@@ -1,6 +1,6 @@
 /**
- * The agent share confirm: an agent without connected accounts names its drive only when sharing
- * it opens a private drive; with connected accounts the text stays as it was.
+ * The agent share confirm: an agent without connected accounts names its volume only when sharing
+ * it opens a private volume; with connected accounts the text stays as it was.
  */
 import {act} from "react"
 
@@ -50,13 +50,13 @@ const bodyFor = (disclosure: ShareDisclosure) => {
 }
 
 describe("agent share confirm", () => {
-    it("names the drive when the agent has a private drive and no accounts", () => {
+    it("names the volume when the agent has a private volume and no accounts", () => {
         expect(bodyFor({...base, private_drives: ["docs-qa-files"]})).toBe(
-            "Everyone in Default will be able to see and run this agent, and open the files in its drive.",
+            "Everyone in Default will be able to see and run this agent, and open the files in its volume.",
         )
     })
 
-    it("keeps the short sentence when the agent has no private drive", () => {
+    it("keeps the short sentence when the agent has no private volume", () => {
         expect(bodyFor({...base, private_drives: []})).toBe(
             "Everyone in Default will be able to see and run this agent.",
         )
