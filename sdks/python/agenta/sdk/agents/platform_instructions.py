@@ -635,6 +635,16 @@ def session_context_guidance(
     elif name:
         lines.append(f'Your name is "{name}". Keep it.')
 
+    # `start_session` takes a slug or an id. Without this line a model that starts a session
+    # of itself passes its display name: the call is refused, and the approval gate cannot
+    # resolve the name, so a person sees a card even when the configuration allows the tool.
+    slug = (context.agent_slug or "").strip()
+    if slug and "start_session" in tool_names:
+        lines.append(
+            f'Your agent slug is "{slug}". The `agent` argument of `start_session` '
+            "takes an agent's slug or id, never its display name."
+        )
+
     session_name = (context.session_name or "").strip()
     if session_name:
         lines.append(f'This session is named "{session_name}". Do not rename it.')
