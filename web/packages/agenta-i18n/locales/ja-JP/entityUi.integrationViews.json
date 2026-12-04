@@ -12,6 +12,6 @@
     "accountNameViewHelp": "モデルと指示はこの名前を使います。ここで名前を変更できます。",
     "accountNameAddHelp": "エージェントはこの名前でアカウントを選びます。",
     "accountNameExistingGets": "{{connection}} には {{account}} という名前が付きます。",
-    "accountNameInvalid": "英字または数字で始めてください。小文字の英字、数字、- と _ を 32 文字まで使えます。",
+    "accountNameInvalid": "a-z または 0-9 で始めてください。a-z、0-9、- と _ を 32 文字まで使えます。",
     "accountNameTaken": "別の {{name}} アカウントがすでにこの名前を使っています。"
 }

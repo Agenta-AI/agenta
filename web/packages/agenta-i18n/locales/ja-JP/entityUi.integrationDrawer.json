@@ -44,5 +44,6 @@
     "onThisAgent": "このエージェントで使用中",
     "addAccount": "アカウントを追加",
     "addAsAnotherAccount": "別のアカウントとして追加",
+    "addAsAnotherAccountNamed": "{{name}} を別のアカウントとして追加",
     "addedAs": "{{account}} として"
 }

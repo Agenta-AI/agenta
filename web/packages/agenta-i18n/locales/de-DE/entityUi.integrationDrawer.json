@@ -44,5 +44,6 @@
     "onThisAgent": "In diesem Agenten",
     "addAccount": "Konto hinzufügen",
     "addAsAnotherAccount": "Als weiteres Konto hinzufügen",
+    "addAsAnotherAccountNamed": "{{name}} als weiteres Konto hinzufügen",
     "addedAs": "als {{account}}"
 }

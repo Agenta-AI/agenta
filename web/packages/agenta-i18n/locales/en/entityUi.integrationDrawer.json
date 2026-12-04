@@ -44,5 +44,6 @@
     "onThisAgent": "On this agent",
     "addAccount": "Add account",
     "addAsAnotherAccount": "Add as another account",
+    "addAsAnotherAccountNamed": "Add {{name}} as another account",
     "addedAs": "as {{account}}"
 }

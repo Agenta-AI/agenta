@@ -12,6 +12,6 @@
     "accountNameViewHelp": "O modelo e as instruções usam este nome. Renomeie aqui.",
     "accountNameAddHelp": "O agente escolhe a conta por este nome.",
     "accountNameExistingGets": "{{connection}} recebe o nome {{account}}.",
-    "accountNameInvalid": "Comece com uma letra ou um dígito. Use até 32 letras minúsculas, dígitos, - e _.",
+    "accountNameInvalid": "Comece com a-z ou 0-9. Use até 32 caracteres de a-z, 0-9, - e _.",
     "accountNameTaken": "Outra conta do {{name}} já usa este nome."
 }

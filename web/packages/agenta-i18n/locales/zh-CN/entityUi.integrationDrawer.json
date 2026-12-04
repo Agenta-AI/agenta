@@ -44,5 +44,6 @@
     "onThisAgent": "此智能体在用",
     "addAccount": "添加账号",
     "addAsAnotherAccount": "添加为另一个账号",
+    "addAsAnotherAccountNamed": "将 {{name}} 添加为另一个账号",
     "addedAs": "名称为 {{account}}"
 }

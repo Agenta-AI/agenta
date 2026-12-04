@@ -70,6 +70,7 @@ export function AccountNameField({
                     placeholder={t("entityUi.integrationViews.accountNamePlaceholder", {
                         name: suggestion || "work",
                     })}
+                    aria-required
                     aria-invalid={problem ? true : undefined}
                     autoFocus={autoFocus}
                     disabled={disabled}

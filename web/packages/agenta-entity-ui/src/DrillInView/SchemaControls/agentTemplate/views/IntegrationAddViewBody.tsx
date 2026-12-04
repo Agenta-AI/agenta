@@ -66,9 +66,12 @@ const useAgentAdding = (
 const AgentCatalog = ({
     revisionId,
     onConnect,
+    personalAccounts,
 }: {
     revisionId: string
     onConnect: IntegrationCatalogProps["onConnect"]
+    /** Personal accounts are on: offer a per-person entry as another account. */
+    personalAccounts: boolean
 }) => {
     const t = useT(integrationViewsCatalog)
     const writer = useAgentConfigWriter(revisionId)
@@ -78,8 +81,12 @@ const AgentCatalog = ({
         () =>
             writer.readOnly
                 ? base
-                : {...base, onRemoveIntegration: (row, name) => setRemoving({row, name})},
-        [base, writer.readOnly],
+                : {
+                      ...base,
+                      personalAccounts,
+                      onRemoveIntegration: (row, name) => setRemoving({row, name}),
+                  },
+        [base, writer.readOnly, personalAccounts],
     )
     const confirmRemove = () => {
         const target = removing?.row
@@ -135,7 +142,11 @@ const IntegrationAddViewBody = ({target, nav}: ViewProps<IntegrationAddViewParam
     return (
         <div className="flex min-h-0 flex-1 flex-col pt-3">
             {forAgent ? (
-                <AgentCatalog revisionId={target.revisionId} onConnect={connect} />
+                <AgentCatalog
+                    revisionId={target.revisionId}
+                    onConnect={connect}
+                    personalAccounts={access === "on"}
+                />
             ) : (
                 // No agent here (chat, playground, prompts): browse and connect only.
                 <IntegrationCatalog onConnect={connect} />

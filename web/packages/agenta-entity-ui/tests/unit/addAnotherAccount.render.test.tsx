@@ -63,9 +63,10 @@ const workEntry = (account?: string) =>
         permissions: {default: "allow", tools: {}},
     })
 
-const mount = async (tools: unknown[]) => {
+const mount = async (tools: unknown[], personalAccounts = false) => {
     const adding = {
         integrationRows: buildIntegrationRows(tools),
+        personalAccounts,
         onAddIntegration: vi.fn(),
         onAddAccount: vi.fn(),
         onAddPersonalIntegration: vi.fn(),
@@ -107,7 +108,7 @@ afterEach(async () => {
 describe("Add as another account", () => {
     it("prefills both names from the connection names and adds, never swaps", async () => {
         const adding = await mount([workEntry()])
-        await click(button("Add as another account"))
+        await click(button("Add Gmail (personal) as another account"))
 
         expect(nameInput()?.value).toBe("personal")
         expect(document.body.textContent).toContain(
@@ -125,7 +126,7 @@ describe("Add as another account", () => {
 
     it("refuses a name another account of the app already uses", async () => {
         const adding = await mount([workEntry("personal")])
-        await click(button("Add as another account"))
+        await click(button("Add Gmail (personal) as another account"))
         // The prefill steps around the taken name.
         expect(nameInput()?.value).toBe("personal-2")
 
@@ -142,9 +143,72 @@ describe("Add as another account", () => {
 
     it("Cancel closes the form and writes nothing", async () => {
         const adding = await mount([workEntry()])
-        await click(button("Add as another account"))
+        await click(button("Add Gmail (personal) as another account"))
         await click(button("Cancel"))
         expect(nameInput()).toBeNull()
         expect(adding.onAddAccount).not.toHaveBeenCalled()
+    })
+
+    it("closes the form when another entry starts using the connection", async () => {
+        const adding = await mount([workEntry()])
+        await click(button("Add Gmail (personal) as another account"))
+        expect(nameInput()).not.toBeNull()
+
+        const personalEntry = buildGatewayConnectionEntry({
+            provider: "composio",
+            integration: "gmail",
+            connection: "gmail-secondary-xyz",
+            account: "personal",
+            permissions: {default: "allow", tools: {}},
+        })
+        await act(async () => {
+            root.render(
+                createElement(IntegrationCatalog, {
+                    onConnect: vi.fn(),
+                    adding: {
+                        ...adding,
+                        integrationRows: buildIntegrationRows([workEntry("work"), personalEntry]),
+                    },
+                }),
+            )
+        })
+        expect(nameInput()).toBeNull()
+        expect(adding.onAddAccount).not.toHaveBeenCalled()
+    })
+})
+
+describe("Add a per-person entry as another account", () => {
+    const personalButton = () => button("Add Gmail as another account")
+
+    it("adds a per-person entry next to the shared one and names the shared one", async () => {
+        const adding = await mount([workEntry()], true)
+        expect(document.body.textContent).toContain("Everyone uses their own Gmail account.")
+        await click(personalButton())
+
+        expect(adding.onAddAccount).not.toHaveBeenCalled()
+        expect(adding.onAddPersonalIntegration).toHaveBeenCalledWith(
+            {provider: "composio", integration: "gmail"},
+            "work",
+        )
+    })
+
+    it("shows Added once the agent has a per-person entry", async () => {
+        const personal = buildGatewayConnectionEntry({
+            provider: "composio",
+            integration: "gmail",
+            connection: "",
+            accountSource: "user",
+            account: "home",
+            permissions: {default: "allow", tools: {}},
+        })
+        await mount([workEntry("work"), personal], true)
+        expect(personalButton()).toBeUndefined()
+        expect(document.body.textContent).toContain("Added as home")
+    })
+
+    it("is not offered when personal accounts are off", async () => {
+        await mount([workEntry()])
+        expect(personalButton()).toBeUndefined()
+        expect(document.body.textContent).not.toContain("Everyone uses their own Gmail account.")
     })
 })
