@@ -191,7 +191,6 @@ export const LiveConversation = ({
     sessionTurnId,
     stoppingTurnId,
     sharedReader,
-    privateSession = false,
     agentId,
     readOnly = null,
     canSend = true,
@@ -224,9 +223,6 @@ export const LiveConversation = ({
     stoppingTurnId?: string | null
     /** Backend-advertised ability to receive display-only live frames from another sender. */
     sharedReader: boolean
-    /** The session is private to the reader (`isPrivateToViewer`): the builder's approval card
-     *  then offers "Always auto-approve". False while unknown. */
-    privateSession?: boolean
     /** Scopes the session tab rail to this agent's sessions. */
     agentId?: string | null
     /** The reader cannot send (`!sharing.can_send`): a notice takes the composer's place. */
@@ -1299,7 +1295,6 @@ export const LiveConversation = ({
                                                 }
                                                 readOnly={locked}
                                                 readOnlyNote={readOnly?.approvalNote}
-                                                privateSession={privateSession}
                                                 // A card behind the stack never takes the keys.
                                                 shortcuts={front}
                                             />
