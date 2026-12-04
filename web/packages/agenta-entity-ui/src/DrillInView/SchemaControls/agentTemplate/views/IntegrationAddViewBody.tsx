@@ -10,7 +10,12 @@ import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 import {useAtomValue} from "jotai"
 
 import type {CreatedConnection} from "../../../../gatewayTool/components/ConnectForm"
-import {buildIntegrationRows, removeIntegrationRow, type IntegrationRow} from "../../toolUtils"
+import {
+    buildIntegrationRows,
+    findIntegrationRow,
+    removeIntegrationRow,
+    type IntegrationRow,
+} from "../../toolUtils"
 import {
     IntegrationCatalog,
     type IntegrationCatalogAdding,
@@ -36,7 +41,12 @@ const useAgentAdding = (
         (next: Record<string, unknown>) => writer.update(() => next),
         [writer],
     )
-    const {integrationRows, setIntegrationConnection, addPersonalIntegration} = useAgentTools({
+    const {
+        integrationRows,
+        setIntegrationConnection,
+        addIntegrationAccount,
+        addPersonalIntegration,
+    } = useAgentTools({
         config: writer.agent,
         onChange,
         openCreate: noCreate,
@@ -45,9 +55,10 @@ const useAgentAdding = (
         () => ({
             integrationRows,
             onAddIntegration: setIntegrationConnection,
+            onAddAccount: addIntegrationAccount,
             onAddPersonalIntegration: addPersonalIntegration,
         }),
-        [integrationRows, setIntegrationConnection, addPersonalIntegration],
+        [integrationRows, setIntegrationConnection, addIntegrationAccount, addPersonalIntegration],
     )
 }
 
@@ -76,9 +87,7 @@ const AgentCatalog = ({
             writer.update((agent) => {
                 const tools = toolsOf(agent)
                 // Read the rows again at write time, so the indices match the tools being written.
-                const row = buildIntegrationRows(tools).find(
-                    (r) => r.provider === target.provider && r.integration === target.integration,
-                )
+                const row = findIntegrationRow(buildIntegrationRows(tools), target)
                 return row ? {...agent, tools: removeIntegrationRow(tools, row)} : agent
             })
         }

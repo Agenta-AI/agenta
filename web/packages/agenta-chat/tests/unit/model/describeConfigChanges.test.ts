@@ -437,6 +437,34 @@ describe("warning lines from the operation (task 25.2)", () => {
         expect(groupChanges(changes)[0].risks).toHaveLength(1)
     })
 
+    it("names the account of one of several accounts: the key's :{account}", () => {
+        const sendWork = [
+            ...T,
+            {list: "tools", key: "gateway_connection:composio:gmail:work"},
+            "policy",
+            "permissions",
+            "tools",
+            "GMAIL_SEND_EMAIL",
+        ]
+        const {changes} = describeConfigChanges(
+            [{operation: "set", target: sendWork, value: "deny"}],
+            applied([
+                {
+                    path: sendWork,
+                    operation_indexes: [0],
+                    kind: "changed",
+                    old: "ask",
+                    new: "deny",
+                },
+            ]),
+        )
+        expect(changes[0]).toMatchObject({
+            path: ["Integrations", "Gmail · work"],
+            section: "integrations",
+            detail: {kind: "value_change", label: "Send email", new: "Deny"},
+        })
+    })
+
     it("warns for a permission set to Allow when the preview is missing", () => {
         const {changes} = describeConfigChanges([
             {operation: "set", target: [...T, "runner", "permissions", "default"], value: "allow"},

@@ -132,14 +132,26 @@ export interface ParsedGatewayConnection {
      * slug (accounts package contract, section 5.1). Absent: the project connection `connection`.
      */
     accountSource?: "user"
+    /**
+     * The author's name for this entry, which the model passes as `run_tool.account`. Required on
+     * every entry of an integration that has several entries; absent on a single entry saved before.
+     */
+    account?: string
     permissions: GatewayConnectionPermissions
 }
 
-/** Names one integration entry. A revision holds at most one per provider and integration. */
+/**
+ * Names one integration entry: provider, integration and, for an integration with several
+ * entries, the account. An entry without an account is named by the first two alone.
+ */
 export interface GatewayConnectionTarget {
     provider: string
     integration: string
+    account?: string
 }
+
+/** The account name rule the SDK applies (`GatewayConnectionToolConfig.account`). */
+export const GATEWAY_ACCOUNT_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/
 
 /**
  * Read a `gateway_connection` entry, or null when the entry is not one. A tool key the provider
@@ -162,6 +174,7 @@ export function parseGatewayConnection(tool: unknown): ParsedGatewayConnection |
     const slug = typeof connection.slug === "string" ? connection.slug : ""
     const user = connection.account_source === "user"
     if (!provider || !integration || (!slug && !user)) return null
+    const account = typeof entry.account === "string" && entry.account ? entry.account : undefined
     const permissions = asRecord(asRecord(entry.policy)?.permissions)
     const tools: Record<string, GatewayPermission> = {}
     const savedTools = asRecord(permissions?.tools)
@@ -175,6 +188,7 @@ export function parseGatewayConnection(tool: unknown): ParsedGatewayConnection |
         integration,
         connection: user ? "" : slug,
         ...(user ? {accountSource: "user" as const} : {}),
+        ...(account ? {account} : {}),
         permissions: {
             default: isGatewayPermission(permissions?.default) ? permissions.default : "inherit",
             tools,
@@ -183,14 +197,16 @@ export function parseGatewayConnection(tool: unknown): ParsedGatewayConnection |
 }
 
 /** The saved JSON for a connection entry — the reverse of {@link parseGatewayConnection}.
- *  Typed against the generated wire shape, so the writer cannot drift from the SDK model. */
+ *  Typed against the generated wire shape, so the writer cannot drift from the SDK model. The
+ *  generated client predates `account`, so it is added here until the client is regenerated. */
 export function buildGatewayConnectionEntry(
     view: ParsedGatewayConnection,
-): GatewayConnectionToolConfig & {type: "gateway_connection"} {
+): GatewayConnectionToolConfig & {type: "gateway_connection"; account?: string} {
     const provider = view.provider as GatewayConnectionToolConfig["connection"]["provider"]
     return {
         // The discriminator the SDK parses on. Fern models the union arm without it.
         type: "gateway_connection",
+        ...(view.account ? {account: view.account} : {}),
         // A "user" entry names no slug; the SDK refuses one next to `account_source: "user"`.
         connection: {
             provider,
@@ -208,10 +224,15 @@ export function buildGatewayConnectionEntry(
     }
 }
 
-/** Identity of a connection entry: provider and integration, never the slug — choosing another
- *  connection edits the same entry instead of adding a second one. */
+/** Identity of a connection entry: provider, integration and account, never the slug — picking
+ *  another connection for an account edits that entry instead of adding a second one. */
 function gatewayConnectionIdentity(target: GatewayConnectionTarget): string {
-    return [target.provider, target.integration].join(GATEWAY_IDENTITY_SEP)
+    return [target.provider, target.integration, target.account ?? ""].join(GATEWAY_IDENTITY_SEP)
+}
+
+/** Whether `view` is the entry `target` names: same provider, integration and account. */
+function isTargetEntry(view: ParsedGatewayConnection, target: GatewayConnectionTarget): boolean {
+    return gatewayConnectionIdentity(view) === gatewayConnectionIdentity(target)
 }
 
 /**
@@ -256,31 +277,31 @@ export function findGatewayConnectionIndex(
 ): number {
     return tools.findIndex((tool) => {
         const view = parseGatewayConnection(tool)
-        return Boolean(
-            view && view.provider === target.provider && view.integration === target.integration,
-        )
+        return Boolean(view && isTargetEntry(view, target))
     })
 }
 
 /**
  * Apply `view` onto the entry as it was SAVED, rather than rebuilding it from the parsed view.
  * The parser models only the fields this surface edits, so a rebuild would drop anything else the
- * entry carries. Only `connection` and `policy.permissions` are replaced; `policy.permissions` is
- * replaced whole, because clearing the per-tool map is what picking a preset means.
+ * entry carries. Only `account`, `connection` and `policy.permissions` are replaced;
+ * `policy.permissions` is replaced whole, because clearing the per-tool map is what picking a
+ * preset means.
  */
 function applyToSavedEntry(
     saved: Record<string, unknown>,
     view: ParsedGatewayConnection,
 ): Record<string, unknown> {
     const policy = asRecord(saved.policy) ?? {}
-    // The account is either the project connection's slug or each person's own: one of the two
-    // fields, never both (contract section 5.1).
+    // The source is either the project connection's slug or each person's own sign-in: one of the
+    // two fields, never both (contract section 5.1). The entry's `account` name is a different
+    // thing, written from `view.account` below.
     const {
         slug: _slug,
         account_source: _source,
         ...savedConnection
     } = asRecord(saved.connection) ?? {}
-    return {
+    const next: Record<string, unknown> = {
         ...saved,
         type: "gateway_connection",
         connection: {
@@ -297,12 +318,15 @@ function applyToSavedEntry(
             },
         },
     }
+    if (view.account) next.account = view.account
+    else delete next.account
+    return next
 }
 
 /**
- * Write `view` into `tools`, REPLACING the entry for the same provider and integration. The saved
- * format allows one entry per provider and integration, so an append produces a revision the SDK
- * refuses to parse, and the author would see the failure only later, at run time.
+ * Write `view` into `tools`, REPLACING the entry with the same provider, integration and account,
+ * and appending otherwise. A second entry for one integration is valid only when every entry of it
+ * has a distinct account: {@link addGatewayConnectionAccount} is the write that keeps that true.
  */
 export function upsertGatewayConnection(
     tools: unknown[],
@@ -324,8 +348,10 @@ export function upsertGatewayConnection(
 export interface IntegrationRow {
     provider: string
     integration: string
-    /** The connection entry, when the integration has one. The first, if a saved revision
-     *  somehow holds two — which the SDK refuses, so it is a state to surface, not to serve. */
+    /** The account the entry names, when the integration has several entries. */
+    account?: string
+    /** The connection entry, when the row has one. The first, if a saved revision somehow holds
+     *  two with one identity — which the SDK refuses, so it is a state to surface, not to serve. */
     entry: ParsedGatewayConnection | null
     /** Positions of the connection entries in the flat `tools` array. More than one is invalid. */
     entryIndices: number[]
@@ -350,16 +376,20 @@ export function removeIntegrationRow(tools: unknown[], row: IntegrationRow): unk
     return tools.filter((_, index) => !dropped.has(index))
 }
 
-/** Group a flat `tools` array into one row per integration, in first-seen order. */
+/**
+ * Group a flat `tools` array into one row per connection entry (one per account), in first-seen
+ * order. Legacy per-action entries join the row of their integration that names no account.
+ */
 export function buildIntegrationRows(tools: unknown[]): IntegrationRow[] {
     const rows = new Map<string, IntegrationRow>()
-    const rowFor = (provider: string, integration: string): IntegrationRow => {
-        const key = gatewayConnectionIdentity({provider, integration})
+    const rowFor = (provider: string, integration: string, account?: string): IntegrationRow => {
+        const key = gatewayConnectionIdentity({provider, integration, account})
         let row = rows.get(key)
         if (!row) {
             row = {
                 provider,
                 integration,
+                ...(account ? {account} : {}),
                 entry: null,
                 entryIndices: [],
                 legacyIndices: [],
@@ -373,10 +403,14 @@ export function buildIntegrationRows(tools: unknown[]): IntegrationRow[] {
         const entry = parseGatewayEntry(tool)
         if (!entry) return
         if (entry.kind === "connection") {
-            const row = rowFor(entry.connection.provider, entry.connection.integration)
-            // One entry per provider and integration is the rule. Show the first if a saved
-            // revision ever breaks it, instead of letting the last one win silently, and keep
-            // every position so removing the integration clears all of them.
+            const row = rowFor(
+                entry.connection.provider,
+                entry.connection.integration,
+                entry.connection.account,
+            )
+            // One entry per provider, integration and account is the rule. Show the first if a
+            // saved revision ever breaks it, instead of letting the last one win silently, and
+            // keep every position so removing the row clears all of them.
             row.entryIndices.push(index)
             if (!row.entry) row.entry = entry.connection
             return
@@ -389,15 +423,43 @@ export function buildIntegrationRows(tools: unknown[]): IntegrationRow[] {
     return [...rows.values()]
 }
 
-/** The row for one integration. Keyed on provider AND integration, which is what identifies an
- *  entry — matching on the integration alone would confuse two providers' rows. */
+/** The row `target` names. Keyed on provider, integration AND account, which is what identifies
+ *  an entry — matching on the integration alone would confuse two providers' or accounts' rows. */
 export function findIntegrationRow(
     rows: IntegrationRow[],
     target: GatewayConnectionTarget,
 ): IntegrationRow | undefined {
-    return rows.find(
+    const key = gatewayConnectionIdentity(target)
+    return rows.find((row) => gatewayConnectionIdentity(row) === key)
+}
+
+/** Every row of one integration (its accounts), whatever account `target` names. */
+export function integrationRowsOf(
+    rows: IntegrationRow[],
+    target: Pick<GatewayConnectionTarget, "provider" | "integration">,
+): IntegrationRow[] {
+    return rows.filter(
         (row) => row.provider === target.provider && row.integration === target.integration,
     )
+}
+
+/** One row per integration, the first of each: for summaries that name apps, not accounts. */
+export function distinctIntegrationRows(rows: IntegrationRow[]): IntegrationRow[] {
+    const seen = new Set<string>()
+    return rows.filter((row) => {
+        const key = gatewayConnectionIdentity({
+            provider: row.provider,
+            integration: row.integration,
+        })
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+    })
+}
+
+/** "Gmail · work" for an entry with an account, else the app name alone. */
+export function integrationRowLabel(name: string, account: string | undefined): string {
+    return account ? `${name} · ${account}` : name
 }
 
 /** The connection slug a row runs under: the entry's, else the one its legacy entries agree on. */
@@ -406,20 +468,23 @@ export function integrationRowConnection(row: IntegrationRow): string | undefine
     return row.legacyConnections.length === 1 ? row.legacyConnections[0] : undefined
 }
 
-/** Whose account an integration entry runs under: a project connection, or each person's own. */
-export type GatewayConnectionAccount =
+/**
+ * Whose sign-in an integration entry runs under: a project connection, or each person's own. Not
+ * the entry's `account` name, which only tells two entries of one integration apart.
+ */
+export type GatewayConnectionSource =
     | {accountSource: "user"}
     | {accountSource: "agent"; slug: string}
 
 /**
  * Point the entry for `target` at a project connection (writes its slug, drops `account_source`)
- * or at each person's own account (writes `account_source: "user"`, drops the slug). The policy
- * stays. Returns `tools` when there is no entry.
+ * or at each person's own sign-in (writes `account_source: "user"`, drops the slug). The policy
+ * and the account name stay. Returns `tools` when there is no entry.
  */
-export function setGatewayConnectionAccount(
+export function setGatewayConnectionSource(
     tools: unknown[],
     target: GatewayConnectionTarget,
-    account: GatewayConnectionAccount,
+    source: GatewayConnectionSource,
 ): unknown[] {
     const index = findGatewayConnectionIndex(tools, target)
     if (index < 0) return tools
@@ -428,10 +493,129 @@ export function setGatewayConnectionAccount(
     const next = tools.slice()
     next[index] = applyToSavedEntry(asRecord(tools[index]) ?? {}, {
         ...view,
-        connection: account.accountSource === "agent" ? account.slug : "",
-        accountSource: account.accountSource === "user" ? "user" : undefined,
+        connection: source.accountSource === "agent" ? source.slug : "",
+        accountSource: source.accountSource === "user" ? "user" : undefined,
     })
     return next
+}
+
+/**
+ * Rename the account of the entry `target` names. Returns `tools` when there is no such entry. The
+ * caller checks the name first ({@link accountNameProblem}): this write does not refuse one.
+ */
+export function setGatewayConnectionAccountName(
+    tools: unknown[],
+    target: GatewayConnectionTarget,
+    account: string,
+): unknown[] {
+    const index = findGatewayConnectionIndex(tools, target)
+    if (index < 0) return tools
+    const view = parseGatewayConnection(tools[index])
+    if (!view) return tools
+    const next = tools.slice()
+    next[index] = applyToSavedEntry(asRecord(tools[index]) ?? {}, {
+        ...view,
+        account: account || undefined,
+    })
+    return next
+}
+
+/**
+ * Add another account of an integration the agent already has: append `view`, which names its own
+ * account, and give the existing entry that names none the account `existingAccount`. Once an
+ * integration has two entries, every entry needs an account. A per-person entry has no connection
+ * name to take one from, so the caller passes none and the author names it in its view.
+ */
+export function addGatewayConnectionAccount(
+    tools: unknown[],
+    view: ParsedGatewayConnection,
+    existingAccount?: string,
+): unknown[] {
+    const next = tools.map((tool) => {
+        const saved = parseGatewayConnection(tool)
+        if (
+            !existingAccount ||
+            !saved ||
+            saved.account ||
+            saved.provider !== view.provider ||
+            saved.integration !== view.integration
+        )
+            return tool
+        return applyToSavedEntry(asRecord(tool) ?? {}, {...saved, account: existingAccount})
+    })
+    return [...next, buildGatewayConnectionEntry(view)]
+}
+
+/** What is wrong with an account name, or null: empty, outside the pattern, or already used. */
+export type AccountNameProblem = "required" | "invalid" | "taken"
+
+export function accountNameProblem(
+    name: string,
+    taken: readonly string[],
+): AccountNameProblem | null {
+    if (!name) return "required"
+    if (!GATEWAY_ACCOUNT_PATTERN.test(name)) return "invalid"
+    return taken.includes(name) ? "taken" : null
+}
+
+/**
+ * The account name a connection's name suggests: the words in its last parentheses when it has
+ * them ("Gmail (secondary)" gives `secondary`), else the whole name, lower case, with every other
+ * character run turned into `-`. Empty when nothing usable is left.
+ */
+export function accountNameFromConnection(connectionName: string): string {
+    const inParentheses = /\(([^()]*)\)\s*$/.exec(connectionName)?.[1]
+    const source = inParentheses?.trim() ? inParentheses : connectionName
+    return source
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, "-")
+        .replace(/^[^a-z0-9]+/, "")
+        .replace(/-+$/, "")
+        .slice(0, 32)
+        .replace(/-+$/, "")
+}
+
+/** `name`, or `name-2`, `name-3`, ... : the first that no entry in `taken` uses. */
+export function uniqueAccountName(name: string, taken: readonly string[]): string {
+    if (!name || !taken.includes(name)) return name
+    for (let n = 2; ; n++) {
+        const suffix = `-${n}`
+        const candidate = `${name.slice(0, 32 - suffix.length)}${suffix}`
+        if (!taken.includes(candidate)) return candidate
+    }
+}
+
+/**
+ * The names a second account of an integration starts with. `existingAccount` is for the entry
+ * that names no account yet, from its own connection's name; a per-person entry has none, so it
+ * gets no name here. `account` is for the new entry, from `newConnection`'s name, or empty for a
+ * per-person entry (`newConnection` null), which the author names. Each name is made unique among
+ * the integration's names; a name that leaves nothing falls back to the connection slug.
+ */
+export function secondAccountNames(
+    rows: readonly IntegrationRow[],
+    connectionNameOf: (slug: string) => string | undefined,
+    newConnection: {slug: string; name?: string | null} | null,
+): {account: string; existingAccount?: string} {
+    const fromConnection = (slug: string, name?: string | null) =>
+        accountNameFromConnection(name ?? "") || accountNameFromConnection(slug)
+    const taken = rows.flatMap((row) => (row.account ? [row.account] : []))
+    const unnamed = rows.find(
+        (row) => row.entry && !row.account && row.entry.accountSource !== "user",
+    )?.entry
+    const existingAccount = unnamed
+        ? uniqueAccountName(
+              fromConnection(unnamed.connection, connectionNameOf(unnamed.connection)),
+              taken,
+          ) || undefined
+        : undefined
+    const account = newConnection
+        ? uniqueAccountName(fromConnection(newConnection.slug, newConnection.name), [
+              ...taken,
+              ...(existingAccount ? [existingAccount] : []),
+          ])
+        : ""
+    return existingAccount ? {account, existingAccount} : {account}
 }
 
 /** Replace the permission object of the entry for `target`. Returns `tools` when there is none. */

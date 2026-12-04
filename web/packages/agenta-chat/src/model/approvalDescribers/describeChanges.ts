@@ -120,13 +120,25 @@ const MODEL_FIELDS: Record<string, Parameters<typeof t>[0]> = {
     effort: "chat.changeCard.fieldReasoning",
 }
 
-/** The integration a `tools` entry is: its key `gateway_connection:{provider}:{integration}`. */
-const integrationOf = (key: string | undefined, value: unknown): string | undefined => {
-    if (key?.startsWith("gateway_connection:")) return key.split(":")[2] || undefined
+/**
+ * The integration a `tools` entry is, and its account when it names one: its key
+ * `gateway_connection:{provider}:{integration}`, plus `:{account}` for one of several accounts.
+ */
+const integrationOf = (
+    key: string | undefined,
+    value: unknown,
+): {integration: string; account?: string} | undefined => {
+    if (key?.startsWith("gateway_connection:")) {
+        const [, , integration, account] = key.split(":")
+        if (!integration) return undefined
+        return account ? {integration, account} : {integration}
+    }
     const entry = asRecord(value)
-    return entry?.type === "gateway_connection" && typeof entry.integration === "string"
-        ? entry.integration
-        : undefined
+    if (entry?.type !== "gateway_connection" || typeof entry.integration !== "string")
+        return undefined
+    return typeof entry.account === "string" && entry.account
+        ? {integration: entry.integration, account: entry.account}
+        : {integration: entry.integration}
 }
 
 const locateSkill = (rest: unknown[], key: string | undefined): Location => {
@@ -266,13 +278,16 @@ export const locateTarget = (
             }
         }
         case "tools": {
-            const integration = integrationOf(key, value)
+            const app = integrationOf(key, value)
+            const integration = app?.integration
             const permission = permissionField(strings, integration)
             const section: ApprovalChangeSection = integration ? "integrations" : "tools"
-            const name = integration
+            const appName = integration
                 ? (parseGatewayToolName(`tools__gateway__${integration}__x`).source ??
                   titleCase(integration))
-                : key
+                : undefined
+            // "Gmail · work" for one of several accounts, as the Integrations list names it.
+            const name = appName ? (app?.account ? `${appName} · ${app.account}` : appName) : key
             return {
                 ...base,
                 section,

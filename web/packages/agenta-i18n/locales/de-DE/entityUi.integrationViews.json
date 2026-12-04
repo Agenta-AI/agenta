@@ -6,5 +6,12 @@
     "removeFromAgent": "Vom Agenten entfernen",
     "removeTitle": "{{name}} von diesem Agenten entfernen?",
     "removedState": "Diese Integration ist nicht mehr im Agenten.",
-    "tryAgain": "Erneut versuchen"
+    "tryAgain": "Erneut versuchen",
+    "accountName": "Kontoname",
+    "accountNamePlaceholder": "z. B. {{name}}",
+    "accountNameViewHelp": "Das Modell und die Anweisungen verwenden diesen Namen. Hier umbenennen.",
+    "accountNameAddHelp": "Der Agent wählt das Konto über diesen Namen aus.",
+    "accountNameExistingGets": "{{connection}} erhält den Namen {{account}}.",
+    "accountNameInvalid": "Mit einem Buchstaben oder einer Ziffer beginnen. Bis zu 32 Kleinbuchstaben, Ziffern, - und _ verwenden.",
+    "accountNameTaken": "Ein anderes {{name}}-Konto verwendet diesen Namen bereits."
 }

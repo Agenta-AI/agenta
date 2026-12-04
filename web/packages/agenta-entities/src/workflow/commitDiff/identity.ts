@@ -29,20 +29,39 @@ function embedSlug(rec: Record<string, unknown>): string | undefined {
     return wf && typeof wf.slug === "string" ? wf.slug : undefined
 }
 
+/**
+ * The change-set key of a `gateway_connection` entry, the same rule the API applies:
+ * `gateway_connection:{provider}:{integration}`, plus `:{account}` when the entry names an account.
+ */
+export function gatewayConnectionItemKey({
+    provider,
+    integration,
+    account,
+}: {
+    provider: string
+    integration: string
+    account?: string
+}): string {
+    const base = `gateway_connection:${provider}:${integration}`
+    return account ? `${base}:${account}` : base
+}
+
 export function agentItemIdentity(kind: AgentItemKind, item: unknown, index: number): string {
     const rec = isObj(item) ? item : {}
     if (kind === "tool") {
         // Workflow-reference tool — keyed by the slug it targets.
         if (rec.type === "reference" && typeof rec.slug === "string" && rec.slug)
             return `ref:${rec.slug}`
-        // Integration entry — keyed by the integration it governs. A revision holds at most one
-        // per provider and integration, so this survives reordering; positional would report a
-        // false add and remove when an earlier tool is deleted.
+        // Integration entry — keyed by the change-set key the API gives it, so both layers name an
+        // entry the same way. One entry per account, so this survives reordering; positional would
+        // report a false add and remove when an earlier tool is deleted.
         if (rec.type === "gateway_connection") {
             const conn = isObj(rec.connection) ? rec.connection : undefined
             const provider = typeof conn?.provider === "string" ? conn.provider : ""
             const integration = typeof conn?.integration === "string" ? conn.integration : ""
-            if (provider && integration) return `integration:${provider}:${integration}`
+            const account = typeof rec.account === "string" ? rec.account : undefined
+            if (provider && integration)
+                return gatewayConnectionItemKey({provider, integration, account})
         }
         // Canonical gateway tool — keyed by its action; positional keys mis-report swaps.
         if (rec.type === "gateway") {

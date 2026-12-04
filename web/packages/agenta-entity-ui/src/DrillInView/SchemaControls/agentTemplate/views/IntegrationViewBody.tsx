@@ -11,17 +11,22 @@ import {useAtomValue} from "jotai"
 
 import {personalConnectionsFor} from "../../../../accounts/personalAccounts"
 import {
+    accountNameProblem,
     findIntegrationRow,
     integrationRowConnection,
-    setGatewayConnectionAccount,
+    integrationRowLabel,
+    integrationRowsOf,
+    setGatewayConnectionSource,
+    type GatewayConnectionTarget,
 } from "../../toolUtils"
+import {AccountNameField} from "../accounts/AccountNameField"
 import {IntegrationAccountBlock} from "../accounts/IntegrationAccountBlock"
 import {
     IntegrationDrawerBody,
     IntegrationTitle,
     UnmigratedNotice,
 } from "../IntegrationPermissionList"
-import {integrationTargetOf, removeIntegrationByRef} from "../itemKinds/tool"
+import {integrationItemRef, integrationTargetOf, removeIntegrationByRef} from "../itemKinds/tool"
 import {needsSetupReasonText, needsSetupLabel} from "../needsSetupText"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
 import {useAgentTools} from "../useAgentTools"
@@ -43,11 +48,14 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
     )
     const {
         integrationRows,
-        setIntegrationAccount,
+        setIntegrationSource,
+        renameIntegrationAccount,
         setIntegrationPermissions,
         setIntegrationToolPermission,
     } = useAgentTools({config: writer.agent, onChange, openCreate: noCreate})
-    const integrationTarget = useMemo(() => integrationTargetOf(params.item), [params.item])
+    // The entry's key holds its account name, so a rename moves the key: the view follows it here.
+    const [item, setItem] = useState(params.item)
+    const integrationTarget = useMemo(() => integrationTargetOf(item), [item])
     // Found by key in the list as it is now: a builder save that changes the list under the open
     // view never puts another integration here.
     const row = integrationTarget
@@ -56,6 +64,26 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
     const {integration} = useToolIntegrationDetail(integrationTarget?.integration ?? "")
     const name = integration?.name || integrationTarget?.integration || ""
     useViewTitle(name)
+    // The integration's other accounts, for the name check and the account part.
+    const siblingRows = useMemo(
+        () =>
+            integrationTarget && row
+                ? integrationRowsOf(integrationRows, integrationTarget).filter((r) => r !== row)
+                : [],
+        [integrationRows, integrationTarget, row],
+    )
+    const siblings = useMemo(
+        () => siblingRows.flatMap((sibling) => (sibling.entry ? [sibling.entry] : [])),
+        [siblingRows],
+    )
+    const rename = useCallback(
+        (account: string) => {
+            if (!integrationTarget) return
+            renameIntegrationAccount(integrationTarget, account)
+            setItem(integrationItemRef({...integrationTarget, account}))
+        },
+        [integrationTarget, renameIntegrationAccount],
+    )
     const accountContext = useMemo(
         () => ({revisionId: writer.revisionId, agent: writer.agent}),
         [writer.revisionId, writer.agent],
@@ -82,7 +110,7 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
                         if (created.owner !== "project") return
                         writerRef.current.update((agent) => ({
                             ...agent,
-                            tools: setGatewayConnectionAccount(
+                            tools: setGatewayConnectionSource(
                                 Array.isArray(agent.tools) ? (agent.tools as unknown[]) : [],
                                 integrationTarget,
                                 {accountSource: "agent", slug: created.slug},
@@ -162,16 +190,31 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
                         disabled={writer.readOnly}
                         account={
                             row.entry ? (
-                                <IntegrationAccountBlock
-                                    target={integrationTarget}
-                                    entry={row.entry}
-                                    context={accountContext}
-                                    onChange={(account) =>
-                                        setIntegrationAccount(integrationTarget, account)
-                                    }
-                                    onConnect={connect}
-                                    disabled={writer.readOnly}
-                                />
+                                // "Account name" above Owner, once the integration has several
+                                // entries or this one already names an account.
+                                <div className="flex flex-col gap-4">
+                                    {row.account || siblingRows.length > 0 ? (
+                                        <AccountNamePart
+                                            target={integrationTarget}
+                                            appName={name}
+                                            taken={siblingRows.flatMap((sibling) =>
+                                                sibling.account ? [sibling.account] : [],
+                                            )}
+                                            onRename={rename}
+                                        />
+                                    ) : null}
+                                    <IntegrationAccountBlock
+                                        target={integrationTarget}
+                                        entry={row.entry}
+                                        context={accountContext}
+                                        onChange={(source) =>
+                                            setIntegrationSource(integrationTarget, source)
+                                        }
+                                        siblings={siblings}
+                                        onConnect={connect}
+                                        disabled={writer.readOnly}
+                                    />
+                                </div>
                             ) : undefined
                         }
                     />
@@ -182,7 +225,7 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
             {writer.readOnly ? null : <RemoveFromAgentFooter onClick={() => setConfirming(true)} />}
             <RemoveFromAgentDialog
                 open={confirming}
-                name={name}
+                name={integrationRowLabel(name, integrationTarget.account)}
                 body={
                     eachPerson
                         ? t("entityUi.integrationViews.accountsStay")
@@ -192,6 +235,44 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
                 onCancel={() => setConfirming(false)}
             />
         </div>
+    )
+}
+
+/**
+ * The entry's "Account name". Each valid name is written at once, as every part of this view
+ * writes; a name that breaks a rule stays in the field with its error and is not written.
+ */
+function AccountNamePart({
+    target,
+    appName,
+    taken,
+    onRename,
+}: {
+    target: GatewayConnectionTarget
+    appName: string
+    /** The names of the integration's other accounts. */
+    taken: string[]
+    onRename: (account: string) => void
+}) {
+    const t = useT(integrationViewsCatalog)
+    const saved = target.account ?? ""
+    // The view follows its own renames, so the saved name changes only through this field.
+    const [draft, setDraft] = useState(saved)
+    const problem = accountNameProblem(draft, taken)
+    return (
+        <AccountNameField
+            variant="view"
+            value={draft}
+            appName={appName}
+            suggestion={saved}
+            problem={problem}
+            help={t("entityUi.integrationViews.accountNameViewHelp")}
+            onChange={(next) => {
+                setDraft(next)
+                if (next === saved || accountNameProblem(next, taken)) return
+                onRename(next)
+            }}
+        />
     )
 }
 

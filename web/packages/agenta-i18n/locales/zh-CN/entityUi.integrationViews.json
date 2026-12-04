@@ -6,5 +6,12 @@
     "removeFromAgent": "从 Agent 中移除",
     "removeTitle": "要从此 Agent 中移除 {{name}} 吗？",
     "removedState": "此集成已不在 Agent 中。",
-    "tryAgain": "重试"
+    "tryAgain": "重试",
+    "accountName": "账号名称",
+    "accountNamePlaceholder": "例如 {{name}}",
+    "accountNameViewHelp": "模型和指令使用此名称。在此处重命名。",
+    "accountNameAddHelp": "智能体通过此名称选择账号。",
+    "accountNameExistingGets": "{{connection}} 的名称为 {{account}}。",
+    "accountNameInvalid": "以字母或数字开头。最多使用 32 个小写字母、数字、- 和 _。",
+    "accountNameTaken": "另一个 {{name}} 账号已在使用此名称。"
 }

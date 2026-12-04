@@ -1,3 +1,4 @@
+import {gatewayConnectionItemKey} from "@agenta/entities/workflow/commitDiff"
 import {createT} from "@agenta/i18n"
 import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import type {ConfigItemRef} from "@agenta/ui/view-stack"
@@ -61,19 +62,23 @@ export const toolKind: ItemKindDef = {
 }
 
 /**
- * The address of an integration in the agent's `tools` list: the key the change-set engine gives
- * a `gateway_connection` entry (`gateway_connection:{provider}:{integration}`). It names the
- * integration, not a position, so it stays right when the list changes under an open view.
+ * The address of an integration entry in the agent's `tools` list: the key the change-set engine
+ * gives a `gateway_connection` entry (`gateway_connection:{provider}:{integration}`, plus
+ * `:{account}` when the entry names one). It names the entry, not a position, so it stays right
+ * when the list changes under an open view.
  */
 export const integrationItemRef = (target: GatewayConnectionTarget): ConfigItemRef => ({
     list: "tools",
-    key: `gateway_connection:${target.provider}:${target.integration}`,
+    key: gatewayConnectionItemKey(target),
 })
 
-/** The integration an item key names, or null when the key is not an integration's. */
+/** The integration entry an item key names, or null when the key is not an integration's. */
 export const integrationTargetOf = (ref: ConfigItemRef): GatewayConnectionTarget | null => {
-    const match = /^gateway_connection:([^:]+):(.+)$/.exec(ref.key)
-    return ref.list === "tools" && match ? {provider: match[1], integration: match[2]} : null
+    // Neither an integration slug nor an account name holds a colon.
+    const match = /^gateway_connection:([^:]+):([^:]+)(?::([^:]+))?$/.exec(ref.key)
+    if (ref.list !== "tools" || !match) return null
+    const [, provider, integration, account] = match
+    return account ? {provider, integration, account} : {provider, integration}
 }
 
 /** The tools without the integration `ref` names, found by key in the list as it is now. */

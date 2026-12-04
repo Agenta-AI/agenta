@@ -46,7 +46,7 @@ import {atomWithQuery} from "jotai-tanstack-query"
 import {describeSkill} from "../SchemaControls/agentTemplate/itemDescriptors"
 import {connectionFromConfig, modelIdFromConfig} from "../SchemaControls/connectionUtils"
 import {integrationPermissionSummary} from "../SchemaControls/integrationPolicy"
-import {buildIntegrationRows} from "../SchemaControls/toolUtils"
+import {buildIntegrationRows, distinctIntegrationRows} from "../SchemaControls/toolUtils"
 
 // Map the molecule's canonical workflow type down to the four the reference picker badges.
 function toReferenceType(t: WorkflowType | null | undefined): WorkflowReferenceType | undefined {
@@ -109,7 +109,10 @@ function summarizeRevision(revision: Workflow): {
     const provider = llm ? connectionFromConfig(llm).provider : null
     const tools = Array.isArray(cfg.tools) ? (cfg.tools as unknown[]) : []
     // The same parser the config panel uses, so picker and panel cannot disagree.
-    const integrations = buildIntegrationRows(tools).map((row) => row.integration)
+    // Apps, not accounts: an agent with two Gmail accounts uses Gmail once.
+    const integrations = distinctIntegrationRows(buildIntegrationRows(tools)).map(
+        (row) => row.integration,
+    )
     return {model, provider, integrations}
 }
 
@@ -240,7 +243,8 @@ function subagentDetailOf(revision: Workflow): SubagentDetail {
     const cfg = agentConfigOf(revision)
     const summary = summarizeRevision(revision)
     const tools = cfg && Array.isArray(cfg.tools) ? (cfg.tools as unknown[]) : []
-    const integrations = buildIntegrationRows(tools).map((row) => ({
+    // One line per app; with several accounts, the first account's permission stands for it.
+    const integrations = distinctIntegrationRows(buildIntegrationRows(tools)).map((row) => ({
         key: row.integration,
         // The permission the agent granted this app, in the same words its own row uses.
         permission: row.entry

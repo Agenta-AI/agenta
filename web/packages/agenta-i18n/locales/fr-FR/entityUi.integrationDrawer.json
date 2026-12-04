@@ -5,7 +5,6 @@
     "alreadyAddedOldFormat": "Déjà ajoutée, dans l’ancien format",
     "cancel": "Annuler",
     "addName": "Ajouter {{name}}",
-    "useName": "Utiliser {{name}}",
     "added": "Ajoutée",
     "connectName": "Connecter {{name}}",
     "connect": "Connecter",
@@ -42,5 +41,8 @@
     "whatAgentsCanDo": "Ce que les agents peuvent faire",
     "appsUnavailable": "Impossible de charger la liste des applications",
     "appsUnavailableDetail": "Le serveur n'a pas répondu, donc Toutes les applications est vide. Vos applications connectées fonctionnent toujours.",
-    "onThisAgent": "Sur cet agent"
+    "onThisAgent": "Sur cet agent",
+    "addAccount": "Ajouter le compte",
+    "addAsAnotherAccount": "Ajouter comme autre compte",
+    "addedAs": "comme {{account}}"
 }

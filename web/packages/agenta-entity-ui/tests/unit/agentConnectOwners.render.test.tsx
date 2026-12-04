@@ -91,7 +91,12 @@ const render = async (element: ReturnType<typeof createElement>, store = createS
 
 const catalogElement = () =>
     createElement(IntegrationCatalog, {
-        adding: {integrationRows: [], onAddIntegration, onAddPersonalIntegration},
+        adding: {
+            integrationRows: [],
+            onAddIntegration,
+            onAddAccount: vi.fn(),
+            onAddPersonalIntegration,
+        },
         onConnect,
     })
 
