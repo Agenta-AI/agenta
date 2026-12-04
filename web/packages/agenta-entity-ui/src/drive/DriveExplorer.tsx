@@ -673,9 +673,12 @@ export function DriveExplorer({
     // On a phone the one row spans the tree and the content, as row 1 does elsewhere.
     let phoneRow: ReactNode = null
     let body: ReactNode
-    if (drive.errored && drive.fileCount === 0) {
+    // A loaded root listing outranks the drive's count: the count can be slow, capped or failed.
+    const rootLoaded = Boolean(drive.mount) && !lazyTree.rootLoading
+    const rootHasEntries = rootLoaded && tree.length > 0
+    if (drive.errored && drive.fileCount === 0 && !rootHasEntries) {
         body = <DriveErrorState drive={drive} />
-    } else if (drive.isLoading || (drive.mount && lazyTree.rootLoading)) {
+    } else if ((drive.isLoading && !rootLoaded) || (drive.mount && lazyTree.rootLoading)) {
         // The right pane will be a FILE preview if we're opening onto a file, else the browse GRID.
         // Nothing is loaded yet, so the name is all we have to go on.
         const target = initialPath ?? persistedSelection
@@ -691,7 +694,13 @@ export function DriveExplorer({
                 phone={headerInToolbar}
             />
         )
-    } else if (drive.fileCount === 0 && !drive.otherDrives?.length && !browseEmpty) {
+    } else if (
+        !drive.isLoading &&
+        drive.fileCount === 0 &&
+        !rootHasEntries &&
+        !drive.otherDrives?.length &&
+        !browseEmpty
+    ) {
         body = <DriveEmptyState scope={scope} />
     } else {
         // The folder's verbs — row 2's ⋯ and the blank-space right-click menu share them.
