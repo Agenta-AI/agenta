@@ -46,7 +46,7 @@ If later runs need the result, have the agent also save a copy in its files. Nex
 
 ## An automation runs as whoever last saved it
 
-Each run has the access of the person or the service account that created the automation or last saved a change to it. A change saved with a personal API key counts as the person, and a change saved with a service key counts as the key's service account. When someone else saves a change, even a new name, the automation runs as them from then on. Pausing, resuming and deleting an automation do not change who it runs as. Revoking the key that saved it does not stop it, except for an automation last saved with an API key before personal API keys existed. That automation pauses when the key is revoked.
+Each run has the access of the person or the service account that created the automation or last saved a change to it. A change saved with a personal API key counts as the person, and a change saved with a service account key counts as the key's service account. When someone else saves a change, even a new name, the automation runs as them from then on. Pausing, resuming and deleting an automation do not change who it runs as. Revoking the key that saved it does not stop it, except for an automation last saved with an API key before personal API keys existed. That automation pauses when the key is revoked.
 
 If that person leaves the project or loses the role, or the service account is deleted, the next run is refused and the automation is paused. Archiving the agent also pauses its automations, and unarchiving it does not start them again. See [Resume a paused automation](/guides/create-an-automation#resume-a-paused-automation).
 

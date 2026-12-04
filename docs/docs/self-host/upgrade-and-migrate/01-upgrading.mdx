@@ -36,7 +36,7 @@ Check each item that applies to your deployment:
 
 ## Upgrading to 0.133.0: API keys become personal keys and service accounts
 
-This release splits API keys into two kinds. A personal API key acts as the member who made it. A service key acts as an Agenta service account, a project member that is not a person. See [API keys and service accounts](/administration/access-control/api-keys-and-service-accounts). The upgrade converts every existing key.
+This release splits API keys into two kinds. A personal API key acts as the member who made it. A service account key acts as an Agenta service account, a project member that is not a person. See [API keys and service accounts](/administration/access-control/api-keys-and-service-accounts). The upgrade converts every existing key.
 
 ### Take a database dump first
 
@@ -63,16 +63,16 @@ The script is read only. It prints the same report the migration prints.
 
 ### What changes for API keys
 
-- Organization actions (invites, role changes, member removal, SSO and billing settings, organization credentials and licenses) accept a personal API key, with its member's role. They return `403` for a service key, for a key that an old pod created during the rollout, and for an agent run. A converted key is a service key, so a script that used an old key for these actions stops working: create a personal key for it.
+- Organization actions (invites, role changes, member removal, SSO and billing settings, organization credentials and licenses) accept a personal API key, with its member's role. They return `403` for a service account key, for a key that an old pod created during the rollout, and for an agent run. A converted key is a service account key, so a script that used an old key for these actions stops working: create a personal key for it.
 - Your profile and API key management also accept only a personal API key or a browser session. A script that reads your profile or creates keys with an old key stops working: create a personal key for it.
 - A converted key keeps working after the person who made it leaves the project, because it belongs to their `API keys of` service account. When a person leaves, delete that service account in **Settings** → **Service accounts** to stop their old keys.
-- A service key can set up Slack and Telegram connections and choose the agents that answer in them. It cannot link a Telegram account to a person. A sender who is not linked to an Agenta user acts with the service account's role.
+- A service account key can set up Slack and Telegram connections and choose the agents that answer in them. It cannot link a Telegram account to a person. A sender who is not linked to an Agenta user acts with the service account's role.
 - Automations, schedules and evaluations that an old key created keep running as the key's service account.
 
 ### During a rolling upgrade
 
 - A key that an old pod creates during the rollout acts as its creator, as keys did before. The next release converts these keys too.
-- An old pod pauses an automation that a new pod saved with a service key, with the reason `missing_principal`. After the upgrade, resume the automations paused for this reason since the upgrade started. The new pods read their service-account principal, so the resume succeeds. An automation whose principal is gone (a deleted user or service account) stays paused; save it as an active member or service account first.
+- An old pod pauses an automation that a new pod saved with a service account key, with the reason `missing_principal`. After the upgrade, resume the automations paused for this reason since the upgrade started. The new pods read their service-account principal, so the resume succeeds. An automation whose principal is gone (a deleted user or service account) stays paused; save it as an active member or service account first.
 
 ## Upgrading past 0.131.3: the `web` service is removed
 
