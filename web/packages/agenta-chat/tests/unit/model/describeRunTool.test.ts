@@ -41,7 +41,9 @@ describe("describeRunTool", () => {
             "Gmail",
         )
 
-        expect(preview?.sentence).toBe("The agent wants your approval to run Send email on Gmail (work).")
+        expect(preview?.sentence).toBe(
+            "The agent wants your approval to run Send email on Gmail (work).",
+        )
         expect(preview?.items[0]).toEqual({title: "Action", detail: "gmail (work) · SEND_EMAIL"})
     })
 
