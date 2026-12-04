@@ -674,6 +674,23 @@ function applyEvent(
                     },
                 })
             }
+            // A user MCP tool's server and the tool name that server advertises, as the live
+            // egress sends them (stream.py `data-approval-mcp-tool`): the card's grant writes that
+            // server's per-tool policy under that name.
+            if (
+                typeof reqPayload.mcpServer === "string" &&
+                typeof reqPayload.mcpToolName === "string"
+            ) {
+                draft.parts.push({
+                    type: "data-approval-mcp-tool",
+                    id: `${toolCallId}:mcp-tool`,
+                    data: {
+                        toolCallId,
+                        approvalId: str(payload.id),
+                        mcpTool: {server: reqPayload.mcpServer, toolName: reqPayload.mcpToolName},
+                    },
+                })
+            }
             return
         }
         case "interaction_response": {

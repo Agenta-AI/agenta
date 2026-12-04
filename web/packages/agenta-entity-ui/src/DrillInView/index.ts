@@ -354,6 +354,7 @@ export type {
     FieldsDetectionContextValue,
     ApprovalGateRef,
     GrantTarget,
+    McpToolRef,
     ModelPatch,
     ModelOptionGroup,
     VaultModelSource,

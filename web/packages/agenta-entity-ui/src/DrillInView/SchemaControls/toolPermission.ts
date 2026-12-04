@@ -14,17 +14,31 @@
  *     under the key the runner resolved (`gatewayTool` on the approval), or a legacy gateway
  *     entry → its `permission`;
  *  3. a custom function tool or a `type: "platform"` entry → its `permission`;
- *  4. a harness tool (`bash`, `Write`, ...) → an allow rule in `harness.permissions`.
+ *  4. a user MCP tool → the tool's entry in its `mcps[]` item's `policy.tool_permissions`, under
+ *     the server and the server's own tool name the runner resolved (`mcpTool` on the approval);
+ *  5. a harness tool (`bash`, `Write`, ...) → an allow rule in `harness.permissions`.
  *
- * Client tools ask for input, not for approval, and never match. MCP tools never match yet: the
- * approval does not carry the server and the server's own tool name. A tool we ship that has no
- * field above, and a gateway slug no entry matches, never get a harness rule: the runner reads
- * their own permission first, so the rule would never apply.
+ * Client tools ask for input, not for approval, and never match. An MCP tool whose approval does
+ * not carry `mcpTool` never matches: its rendered name (`mcp__a__b__c`) cannot be split into the
+ * server and the tool reliably. A tool we ship that has no field above, and a gateway slug no
+ * entry matches, never get a harness rule: the runner reads their own permission first, so the
+ * rule would never apply.
  *
  * The matcher mirrors the runtime wire name: a gateway gate arrives as the slug
  * `tools__{provider}__{integration}__{action}__{connection}` (see `parseGatewayToolName`), and a
  * custom function tool arrives as its bare `function.name`.
  */
+import {
+    effectiveToolPermission,
+    isMcpPermission,
+    isMisCasedPolicy,
+    isPerTool,
+    isToolHidden,
+    readMcpPolicy,
+    setNewToolPermission,
+    setToolPermission,
+    type McpServerPolicy,
+} from "@agenta/entities/mcpEndpoint/toolPolicy"
 import {readAgentaTools, writeAgentaTools} from "@agenta/entities/workflow/agentaTools"
 import {canonicalClientToolName, CLIENT_TOOL_NAMES} from "@agenta/shared/clientTools"
 import {SHIPPED_TOOL_NAMES} from "@agenta/shared/shippedTools"
@@ -137,8 +151,8 @@ const PI_BUILTIN_CANONICAL_NAMES = new Map<string, string>(
  *    the runner matches rules against the bare tool name, so the wrapped name would match nothing.
  *    Such a tool is an Agenta tool, and its permission lives in the `agenta_tools` entry;
  *  - an MCP tool: `wire_author_permission_rules` DROPS `mcp__` patterns from the runner plan, so
- *    such a rule would silently never take effect, and Codex's `mcp.` names fare no better. MCP
- *    tools get their own path later (the server's `policy.tool_permissions`).
+ *    such a rule would silently never take effect, and Codex's `mcp.` names fare no better. An MCP
+ *    tool's grant is its server's `policy.tool_permissions` (`findMcpTool`), or nothing.
  */
 function gateRulePattern(toolName: string): string | null {
     if (!toolName) return null
@@ -420,6 +434,97 @@ function withConnectionEntryToolPermission(
 }
 
 // ---------------------------------------------------------------------------
+// A user MCP tool: one tool of an `mcps[]` item's per-tool policy
+// ---------------------------------------------------------------------------
+//
+// The runner resolves the gate to a configured server (the item's `name`) and to the tool name
+// that server advertises, which is the key `policy.tool_permissions` uses; the approval carries
+// both (`mcpTool`). The harness-rendered name is never parsed here.
+//
+// The trap: a per-tool table is authoritative once it exists. A tool it does not name gets
+// `new_tool_permission`, or `ask` when that is unset. It never gets the whole-server `permission`
+// or the run's own ladder (authored rules, then the run default). So the first entry written into
+// a server with no table can change the answer of every OTHER tool of that server. The rule:
+//
+//  - The policy is already per-tool: the floor and the other entries already decide for the other
+//    tools, and the grant changes neither.
+//  - The server has a whole-server `permission`: it decided for every tool, above any rule, so the
+//    grant carries it into `new_tool_permission` and the other tools keep exactly that answer.
+//  - Neither: each tool followed the run's ladder, and two tools of one server can inherit
+//    different answers (a Codex rule names one tool as `mcp.<server>.<tool>`; a Claude settings
+//    rule as `mcp__<server>__<tool>`). No floor value means "inherit", so no entry can be written
+//    without changing the others, and the gate gets no box. The runner proves this in
+//    `services/runner/tests/unit/mcp-grant-inheritance.test.ts`.
+
+/** A user MCP tool, as the runner resolved it: the configured server and the tool name it
+ *  advertises, which is the key `policy.tool_permissions` uses. */
+export interface McpToolRef {
+    /** The `mcps[].name` of the configured server. */
+    server: string
+    /** The tool name the server advertises. */
+    toolName: string
+}
+
+/** The template's `mcps`, or an empty list. */
+function readMcps(parameters: unknown): unknown[] {
+    if (!isRecord(parameters)) return []
+    const {template} = locateTemplate(parameters)
+    return Array.isArray(template.mcps) ? (template.mcps as unknown[]) : []
+}
+
+/**
+ * The one `mcps[]` item a grant for `ref` may write, with its index and saved policy, or null.
+ *
+ * Null when no single item has the name (the runner refuses every call under a name two items
+ * share), when the policy uses the wire's field names (this reader cannot see its table), when
+ * the filter hides the tool (`setToolPermission` refuses it), and when an entry would change the
+ * server's other tools (see the rule above).
+ */
+function grantableMcpItem(
+    mcps: unknown[],
+    ref: McpToolRef,
+): {index: number; item: Record<string, unknown>; policy: McpServerPolicy} | null {
+    const matches = mcps.flatMap((item, index) =>
+        isRecord(item) && item.name === ref.server ? [index] : [],
+    )
+    if (matches.length !== 1) return null
+    const index = matches[0]
+    const item = mcps[index] as Record<string, unknown>
+    const policy = readMcpPolicy(item)
+    if (isMisCasedPolicy(policy) || isToolHidden(policy, ref.toolName)) return null
+    if (!isPerTool(policy) && !isMcpPermission(policy.permission)) return null
+    return {index, item, policy}
+}
+
+/** Whether a per-tool entry may allow this MCP tool. */
+function isGrantableMcpTool(parameters: unknown, ref: McpToolRef): boolean {
+    return grantableMcpItem(readMcps(parameters), ref) !== null
+}
+
+/** Return a new `parameters` with one tool of an `mcps[]` item set to `permission`. */
+function withMcpItemToolPermission(
+    parameters: unknown,
+    ref: McpToolRef,
+    permission: "allow" | "ask",
+): Record<string, unknown> | null {
+    if (!isRecord(parameters)) return null
+    const {template, wrap} = locateTemplate(parameters)
+    const mcps = readMcps(parameters)
+    const found = grantableMcpItem(mcps, ref)
+    if (!found) return null
+    const {index, item, policy} = found
+    // Opening the table: the other tools keep the whole-server answer (see the rule above).
+    const opened =
+        !isPerTool(policy) && isMcpPermission(policy.permission)
+            ? setNewToolPermission(policy, policy.permission)
+            : policy
+    const next = mcps.slice()
+    // Only the policy changes; every other field of the item stays as saved.
+    next[index] = {...item, policy: setToolPermission(opened, ref.toolName, permission)}
+    return wrap({...template, mcps: next})
+}
+
+// ---------------------------------------------------------------------------
 // The approval card's grant: one target per gate
 // ---------------------------------------------------------------------------
 
@@ -430,6 +535,8 @@ export interface ApprovalGateRef {
     input?: unknown
     /** A `run_tool` gate: the integration, configured tool key and account the runner resolved. */
     gatewayTool?: {integration: string; toolKey: string; account?: string}
+    /** A user MCP tool: the configured server and the tool name it advertises. */
+    mcpTool?: McpToolRef
 }
 
 /** The configuration field a gate's own permission lives in. */
@@ -440,6 +547,8 @@ export type GrantTarget =
     | {kind: "connectionPolicy"; integration: string; account?: string; toolKey: string}
     /** The `permission` of the tool's own entry (legacy gateway, custom function, platform). */
     | {kind: "entryPermission"; toolName: string}
+    /** The tool's entry in its `mcps[]` item's `policy.tool_permissions`. */
+    | {kind: "mcpPolicy"; server: string; toolName: string}
     /** An allow rule in `harness.permissions`. */
     | {kind: "harnessRule"; pattern: string}
 
@@ -457,6 +566,8 @@ export function grantTargetKey(target: GrantTarget): string {
             ].join("\u0000")
         case "entryPermission":
             return `entryPermission:${target.toolName}`
+        case "mcpPolicy":
+            return ["mcpPolicy", target.server, target.toolName].join("\u0000")
         case "harnessRule":
             return `harnessRule:${target.pattern}`
     }
@@ -484,6 +595,10 @@ export function findGrantTarget(parameters: unknown, gate: ApprovalGateRef): Gra
     const connection = findConnectionTool(parameters, gate)
     if (connection) return {kind: "connectionPolicy", ...connection}
     if (findGrantableTool(parameters, toolName)) return {kind: "entryPermission", toolName}
+    const {mcpTool} = gate
+    if (mcpTool && isGrantableMcpTool(parameters, mcpTool)) {
+        return {kind: "mcpPolicy", server: mcpTool.server, toolName: mcpTool.toolName}
+    }
     if (SHIPPED_TOOL_NAMES.has(canonical) || parseGatewayToolSlug(canonical)) return null
     const pattern = gateRulePattern(toolName)
     return pattern ? {kind: "harnessRule", pattern} : null
@@ -502,6 +617,12 @@ export function grantTargetAllowed(parameters: unknown, target: GrantTarget): bo
         }
         case "entryPermission":
             return findGrantableTool(parameters, target.toolName)?.permission === "allow"
+        case "mcpPolicy": {
+            const found = grantableMcpItem(readMcps(parameters), target)
+            return found
+                ? effectiveToolPermission(found.policy, target.toolName).permission === "allow"
+                : false
+        }
         case "harnessRule":
             return findGrantableHarnessTool(parameters, target.pattern)?.allowed ?? false
     }
@@ -509,7 +630,8 @@ export function grantTargetAllowed(parameters: unknown, target: GrantTarget): bo
 
 /**
  * Return a new `parameters` where the target lets its tool run unasked (`allowed`), or asks again
- * (`!allowed`, the exact inverse). Null when the target is gone from the configuration.
+ * (`!allowed`: `ask` in the same field, or the harness rule removed; a value the field held before
+ * the grant is not restored). Null when the target is gone from the configuration.
  */
 export function withGrantTargetAllowed(
     parameters: unknown,
@@ -524,6 +646,8 @@ export function withGrantTargetAllowed(
             return withConnectionEntryToolPermission(parameters, target, permission)
         case "entryPermission":
             return withToolPermission(parameters, target.toolName, permission)
+        case "mcpPolicy":
+            return withMcpItemToolPermission(parameters, target, permission)
         case "harnessRule":
             return withHarnessToolAllow(parameters, target.pattern, allowed)
     }

@@ -342,6 +342,15 @@ export function attachPermissionResponder({
         // Live event only, like the manifest: it is derived from the stored configuration,
         // and the durable row keeps the model's own arguments.
         ...(preview === undefined ? {} : { preview }),
+        // A user MCP tool's server and the tool name that server advertises, which the card's
+        // "Always auto-approve" writes into that server's policy. The harness-rendered name
+        // (`mcp__a__b__c`) cannot be split back into the two reliably, so the gate states them.
+        ...(gate.mcpTool
+          ? {
+              mcpServer: gate.mcpTool.server,
+              mcpToolName: gate.mcpTool.toolName,
+            }
+          : {}),
       },
     });
     createdInteractionIds.add(eventId);
@@ -861,6 +870,14 @@ export function buildPiGateDescriptor(
       // The MCP slot, same as the ACP harnesses use, so one ladder decides for every harness.
       serverPermission: mcpToolPermission(entry, envelope.mcpTool),
       args: envelope.input,
+      ...(envelope.mcpServer && envelope.mcpTool
+        ? {
+            mcpTool: {
+              server: envelope.mcpServer,
+              toolName: envelope.mcpTool,
+            },
+          }
+        : {}),
     };
   }
   // A custom-tool name with no matching resolved spec fails closed too: the envelope is
@@ -1017,16 +1034,18 @@ export function buildGateDescriptor(
     toolCall?.rawInput ??
     toolCall?.input ??
     (codexMcpApproval ? unwrapMcpEnvelope(recorded?.args) : undefined);
+  const mcp = spec ? undefined : resolveMcpToolName(toolName, mcpPermissions);
   const gate: GateDescriptor = {
     executor: spec?.kind === "client" ? "client" : spec ? "relay" : "harness",
     toolName,
     specPermission,
-    serverPermission: spec
-      ? undefined
-      : mcpPermissionFor(toolName, mcpPermissions),
+    serverPermission: mcp ? mcpResolutionPermission(mcp) : undefined,
     readOnlyHint:
       typeof spec?.readOnly === "boolean" ? spec.readOnly : undefined,
     args,
+    ...(mcp?.kind === "resolved"
+      ? { mcpTool: { server: mcp.server, toolName: mcp.tool } }
+      : {}),
   };
   return { gate, spec };
 }
@@ -1142,11 +1161,9 @@ export function resolveMcpToolName(
  * deliberate and unchanged: it is how every configuration written before per-tool policy existed
  * keeps behaving as it did.
  */
-function mcpPermissionFor(
-  toolName: string | undefined,
-  mcpPermissions: McpPermissionTable,
+function mcpResolutionPermission(
+  resolution: McpNameResolution,
 ): ToolPermission | undefined {
-  const resolution = resolveMcpToolName(toolName, mcpPermissions);
   switch (resolution.kind) {
     case "not-mcp":
       return undefined;

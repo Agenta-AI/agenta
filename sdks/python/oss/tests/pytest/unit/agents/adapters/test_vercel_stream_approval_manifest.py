@@ -274,3 +274,44 @@ async def test_the_gateway_tool_part_names_the_account_when_the_gate_has_one() -
         "toolKey": "SEND_EMAIL",
         "account": "work",
     }
+
+
+# A user MCP tool's gate names the configured server and the tool name that server advertises.
+# It rides its own part, so the card writes that server's per-tool policy under that name.
+@pytest.mark.asyncio
+async def test_the_mcp_tool_rides_its_own_data_part() -> None:
+    parts = [
+        part
+        async for part in agent_run_to_vercel_parts(
+            _gated_commit_run(
+                {
+                    "toolCallId": "tool-1",
+                    "mcpServer": "acme__prod",
+                    "mcpToolName": "delete",
+                }
+            )
+        )
+    ]
+
+    (mcp_part,) = [p for p in parts if p.get("type") == "data-approval-mcp-tool"]
+    assert mcp_part["data"] == {
+        "toolCallId": "tool-1",
+        "approvalId": "perm-1",
+        "mcpTool": {"server": "acme__prod", "toolName": "delete"},
+    }
+    types = [p.get("type") for p in parts]
+    assert types.index("data-approval-mcp-tool") < types.index("tool-approval-request")
+    assert not [p for p in parts if p.get("type") == "data-approval-gateway-tool"]
+
+
+@pytest.mark.asyncio
+async def test_no_mcp_tool_part_without_both_names() -> None:
+    for payload in (
+        {"toolCallId": "tool-1"},
+        {"toolCallId": "tool-1", "mcpServer": "acme"},
+        {"toolCallId": "tool-1", "mcpToolName": "delete"},
+    ):
+        parts = [
+            part async for part in agent_run_to_vercel_parts(_gated_commit_run(payload))
+        ]
+        assert not [p for p in parts if p.get("type") == "data-approval-mcp-tool"]

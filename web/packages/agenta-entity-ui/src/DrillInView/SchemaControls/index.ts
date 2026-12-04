@@ -81,7 +81,7 @@ export {
     grantTargetKey,
     withGrantTargetAllowed,
 } from "./toolPermission"
-export type {ApprovalGateRef, GrantTarget} from "./toolPermission"
+export type {ApprovalGateRef, GrantTarget, McpToolRef} from "./toolPermission"
 
 // Model / harness / permission write-through from outside the drawer (the chat composer's `/`).
 export {
