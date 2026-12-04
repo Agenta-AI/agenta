@@ -853,6 +853,24 @@ class TestMountFileOpsRoundtrip:
         assert listing.total_capped is True
         assert listing.total >= 5
 
+    async def test_count_stops_at_the_time_budget_with_a_floor(self, monkeypatch):
+        # A tree with thousands of folders costs one listing per folder; past the budget the count
+        # answers with what the root level holds, marked capped, instead of outlasting the client.
+        monkeypatch.setattr(mounts_service_module, "_COUNT_TIME_BUDGET_S", 0.0)
+        mount = _make_mount()
+        service, pid, mid = _make_service(mount)
+        for path in ["a.txt", "b.txt", "apps/x/index.html", "apps/y/index.html"]:
+            await service.write_file(
+                project_id=pid, mount_id=mid, path=path, content=b"x"
+            )
+
+        listing = await service.list_files(
+            project_id=pid, mount_id=mid, limit=0, git_aware=True
+        )
+
+        assert listing.total == 2
+        assert listing.total_capped is True
+
     async def test_raw_flat_listing_keeps_hidden_paths(self):
         # The hidden-file pruning is part of the CURATED view only — the raw contract still lists
         # everything that is stored, so other API consumers see the mount as it really is.
