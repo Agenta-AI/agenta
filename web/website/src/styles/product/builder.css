@@ -72,62 +72,6 @@
   flex: none;
 }
 
-/* ── without / with ─────────────────────────────────────────── */
-.pb .pb-flow.on {
-  box-shadow:
-    0 0 0 1.5px var(--lp-text),
-    0 1px 3px rgba(63, 70, 75, 0.1);
-}
-.pb .pb-flow .ch2 {
-  gap: 12px;
-}
-.pb .pb-flow .ch2 b {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pb .pb-steps {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-  padding: 12px 14px 14px;
-}
-.pb .pb-step {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--lp-surface-2);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-}
-.pb .pb-step b {
-  font-weight: 500;
-}
-.pb .pb-step span {
-  font-size: 11px;
-  color: var(--lp-dim);
-}
-.pb .pb-arr {
-  display: inline-flex;
-  align-items: center;
-  color: var(--lp-dim);
-}
-.pb .pb-okline {
-  display: flex;
-  gap: 6px;
-  align-items: flex-start;
-  margin: 0;
-  padding: 10px 14px 12px;
-  border-top: 1px solid var(--lp-line-soft);
-  color: var(--pp-good);
-}
-.pb .pb-okline svg {
-  margin-top: 3px;
-}
-
 /* ── memory → new agent ─────────────────────────────────────── */
 .pb .pb-mem {
   flex-direction: row;
@@ -346,16 +290,7 @@
   .pb .pb-go {
     transform: rotate(90deg);
   }
-  .pb .pb-steps {
-    flex-direction: column;
-  }
-  .pb .pb-arr {
-    justify-content: center;
-    transform: rotate(90deg);
-  }
-  .pb .pb-flow .ch2 b {
-    white-space: normal;
-  }
+
   .pb .pb-sys-h {
     flex-wrap: wrap;
   }

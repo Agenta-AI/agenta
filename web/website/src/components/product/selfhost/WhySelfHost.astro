@@ -2,7 +2,7 @@
 // "Why self-host": the light landing grid (control.css: .nsec, .nhd, .ngrid, .nc,
 // .ntx, .ncard), two by two, each cell with a small mock of the product.
 import Badge from "../../Badge.astro";
-import Mark from "./Mark.astro";
+import Mark from "../Mark.astro";
 
 const check = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>`;
 
@@ -76,9 +76,9 @@ const channels = [
             <div class="pp-rows">
               {
                 storage.map(([t, s, svg]) => (
-                  <div class="pp-row sh-row">
-                    <span class="sh-ic" set:html={svg} />
-                    <div class="sh-row-l">
+                  <div class="pp-row pp-row2">
+                    <span class="pp-ic" set:html={svg} />
+                    <div class="pp-row-l">
                       <b>{t}</b>
                       <span>{s}</span>
                     </div>
@@ -111,7 +111,7 @@ const channels = [
             {
               parity.map((item) => (
                 <li>
-                  <span class="sh-ck" set:html={check} />
+                  <span class="pp-ck" set:html={check} />
                   {item}
                 </li>
               ))
@@ -145,8 +145,8 @@ const channels = [
             <div class="pp-rows">
               {
                 shared.map(([t, s]) => (
-                  <div class="pp-row sh-row">
-                    <div class="sh-row-l">
+                  <div class="pp-row pp-row2">
+                    <div class="pp-row-l">
                       <b>{t}</b>
                       <span>{s}</span>
                     </div>
@@ -155,10 +155,10 @@ const channels = [
                 ))
               }
             </div>
-            <div class="sh-chips">
+            <div class="pp-chips">
               {
                 channels.map(([mark, name]) => (
-                  <span class="sh-chip">
+                  <span class="pp-chip">
                     <Mark name={mark} size={13} />
                     {name}
                   </span>
@@ -186,27 +186,27 @@ const channels = [
           </div>
           <div class="apb">
             <div class="pp-rows">
-              <div class="pp-row sh-row">
-                <span class="sh-ic sh-ic2"><Mark name="claude" size={14} /><Mark name="chatgpt" size={14} /></span>
-                <div class="sh-row-l">
+              <div class="pp-row pp-row2">
+                <span class="pp-ic sh-ic2"><Mark name="claude" size={14} /><Mark name="chatgpt" size={14} /></span>
+                <div class="pp-row-l">
                   <b>Claude &amp; ChatGPT subscriptions</b>
                   <span>Use the AI plans you already pay for</span>
                 </div>
                 <span class="pp-tag ok"><i></i>Connected</span>
               </div>
-              <div class="pp-row sh-row">
-                <span class="sh-ic"><Mark name="ollama" size={15} /></span>
-                <div class="sh-row-l">
+              <div class="pp-row pp-row2">
+                <span class="pp-ic"><Mark name="ollama" size={15} /></span>
+                <div class="pp-row-l">
                   <b>Ollama (local)</b>
                   <span class="mono">llama3.3-70b · http://ollama:11434</span>
                 </div>
                 <span class="pp-tag ok"><i></i>Connected</span>
               </div>
-              <div class="pp-row sh-row">
-                <span class="sh-ic">
+              <div class="pp-row pp-row2">
+                <span class="pp-ic">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4"></circle><path d="M10.5 12.5 20 3M16 7l3 3M14 9l2 2"></path></svg>
                 </span>
-                <div class="sh-row-l">
+                <div class="pp-row-l">
                   <b>OpenAI-compatible &amp; API keys</b>
                   <span>vLLM, NVIDIA NIM, OpenAI, Anthropic, Bedrock</span>
                 </div>

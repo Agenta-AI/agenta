@@ -240,78 +240,20 @@ html body .lp.sh section.nsec.sh-proof {
 .sh .pp-vis > .ncard > .sh-deploy {
   display: grid;
 }
-.sh .pp-vis > .ncard > .sh-flow {
+.sh .pp-vis > .ncard > .pp-flow {
   flex-direction: row;
   justify-content: flex-start;
   align-items: stretch;
 }
 
-/* ── mock rows and chips (why, who, how) ────────────────────── */
-.sh .sh-row {
-  gap: 10px;
-  min-height: 46px;
-  padding: 8px 10px;
-}
-.sh .sh-row-l {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.sh .sh-row-l b {
-  font-size: 12.5px;
-  line-height: 17px;
-}
-.sh .sh-row-l span {
-  font-size: 11px;
-  line-height: 15px;
-  color: var(--lp-dim);
-}
-.sh .sh-row-l span.mono {
-  font: 400 10.5px / 15px var(--font-mono);
-}
-.sh .sh-ic,
-.sh .pp-row > .sh-ic {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-width: 28px;
-  height: 28px;
-  padding: 0 6px;
-  border-radius: 7px;
-  background: var(--lp-surface);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-  color: var(--lp-text-2);
-}
-.sh .sh-mask {
-  display: inline-block;
-  flex: none;
-  background: currentColor;
-  -webkit-mask: var(--sh-mask) center / contain no-repeat;
-  mask: var(--sh-mask) center / contain no-repeat;
-}
-.sh .sh-ic.sh-docker {
+.sh .pp-ic.sh-docker {
   color: #1d63ed;
 }
-[data-theme="dark"] .sh .sh-ic.sh-docker {
+[data-theme="dark"] .sh .pp-ic.sh-docker {
   color: #4b8bf5;
 }
 .sh .sh-host {
   font: 500 12px / 1 var(--font-mono);
-}
-.sh .sh-ck {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--pp-good-bg);
-  color: var(--pp-good);
 }
 
 /* parity list */
@@ -356,102 +298,12 @@ html body .lp.sh section.nsec.sh-proof {
   background: var(--yellow-400);
   color: var(--ink-900);
 }
-.sh .sh-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.sh .sh-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 9px 0 7px;
-  border-radius: 7px;
-  background: var(--lp-surface-2);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--lp-text-2);
-}
-.sh .sh-chip svg {
-  display: block;
-}
 
 /* ── who it is for ──────────────────────────────────────────── */
 .sh .sh-who {
   background: var(--lp-surface);
 }
-.sh #sh-who {
-  display: grid;
-  max-width: 1120px;
-  margin: 0 auto;
-}
-.sh .sh-who-p {
-  grid-area: 1 / 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
-  border-radius: 16px;
-}
-.sh .sh-who-tx {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 48px;
-}
-.sh .sh-who-tx h3 {
-  margin: 0;
-  font:
-    400 30px / 1.15 "GT Alpina",
-    serif;
-  letter-spacing: -0.005em;
-  color: var(--lp-text);
-  text-wrap: balance;
-}
-.sh .sh-who-tx > p {
-  margin: 14px 0 0;
-  font-size: 15px;
-  line-height: 23px;
-  color: var(--lp-mut);
-  text-wrap: pretty;
-}
-.sh .sh-points {
-  list-style: none;
-  margin: 26px 0 0;
-  padding: 22px 0 0;
-  border-top: 1px solid var(--lp-line-soft);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.sh .sh-points li {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--lp-text-2);
-}
-.sh .sh-points .sh-ck {
-  margin-top: 1px;
-}
-.sh .sh-who-stage {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 40px;
-  background: var(--lp-surface-3);
-  box-shadow: inset 1px 0 0 var(--lp-line-soft);
-}
-.sh .sh-who-card .ch2 > b {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sh .sh-who-card .ch2 {
-  gap: 12px;
-}
+
 .sh .sh-ind {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -477,97 +329,9 @@ html body .lp.sh section.nsec.sh-proof {
 }
 
 /* ── architecture and execution (dark band) ─────────────────── */
-.sh .ctlx .sh-doc {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: #f7f6f4;
-  text-decoration: underline;
-  text-decoration-color: rgba(255, 255, 255, 0.28);
-  text-underline-offset: 4px;
-}
-.sh .ctlx .sh-doc:hover {
-  text-decoration-color: var(--yellow-400);
-}
-.sh .ctlx .sh-doc svg {
-  color: var(--yellow-400);
-}
+
 .sh .sh-runs .ch2 {
   gap: 12px;
-}
-
-/* three-node flow */
-.sh .sh-flow {
-  display: flex;
-  align-items: stretch;
-  padding: 18px 14px;
-}
-.sh .sh-node {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 10px 11px 11px;
-  border-radius: 9px;
-  background: var(--lp-surface-2);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-}
-.sh .sh-node b {
-  font-weight: 500;
-}
-.sh .sh-node > span:last-child {
-  font-size: 11px;
-  line-height: 15px;
-  color: var(--lp-dim);
-}
-.sh .sh-node-ic {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  margin-bottom: 8px;
-  border-radius: 7px;
-  background: var(--lp-surface);
-  box-shadow: inset 0 0 0 1px var(--lp-line);
-  color: var(--lp-text-2);
-}
-.sh .sh-node.hl {
-  background: var(--pp-hl);
-  box-shadow: inset 0 0 0 1.5px var(--lp-text);
-}
-.sh .sh-node.hl .sh-node-ic {
-  background: var(--yellow-400);
-  box-shadow: inset 0 0 0 1px var(--yellow-border);
-  color: var(--ink-900);
-}
-/* An isolated run: a dashed boundary around the node. */
-.sh .sh-node.iso {
-  outline: 1.5px dashed var(--lp-line-strong);
-  outline-offset: 4px;
-}
-.sh .sh-link {
-  position: relative;
-  flex: 0 0 22px;
-  align-self: center;
-  height: 1.5px;
-  margin-right: 5px;
-  background: var(--lp-line-strong);
-}
-.sh .sh-link::after {
-  content: "";
-  position: absolute;
-  right: -5px;
-  top: -3.25px;
-  border-left: 5px solid var(--lp-line-strong);
-  border-top: 4px solid transparent;
-  border-bottom: 4px solid transparent;
 }
 
 /* deployment methods: two tiles */
@@ -966,12 +730,8 @@ html body .lp.sh section.nsec.sh-proof {
   .sh .sh-proof-g b {
     font-size: 30px;
   }
-  .sh .sh-who-tx {
-    padding: 36px;
-  }
-  .sh .sh-who-stage {
-    padding: 28px;
-  }
+  
+  
   .sh .sh-ind {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -995,27 +755,18 @@ html body .lp.sh section.nsec.sh-proof {
     font-size: 13px;
     line-height: 19px;
   }
-  .sh .sh-who-p {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  
   /* Card headers wrap their tag under the title instead of overflowing. */
   .sh .ncard .ch2 {
     flex-wrap: wrap;
     row-gap: 6px;
   }
-  .sh .sh-who-tx {
-    padding: 28px 20px;
-  }
-  .sh .sh-who-tx h3 {
-    font-size: 24px;
-  }
+  
+  
   .sh .sh-ind {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .sh .sh-who-stage {
-    padding: 16px;
-    box-shadow: inset 0 1px 0 var(--lp-line-soft);
-  }
+  
   .sh .sh-ed-g {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
@@ -1085,42 +836,16 @@ html body .lp.sh section.nsec.sh-proof {
     flex: 1 1 auto;
   }
   /* The flow turns vertical; flex: none keeps the nodes from collapsing. */
-  .sh .sh-flow {
-    flex-direction: column;
-  }
-  .sh .sh-node {
-    flex: none;
-    display: grid;
-    grid-template-columns: 28px minmax(0, 1fr);
-    column-gap: 10px;
-    align-items: center;
-  }
-  .sh .sh-node-ic {
-    grid-row: span 2;
-    margin: 0;
-  }
-  .sh .sh-link {
-    flex: none;
-    align-self: flex-start;
-    width: 1.5px;
-    height: 16px;
-    margin: 0 0 5px 24px;
-  }
-  .sh .sh-link::after {
-    right: auto;
-    left: -3.25px;
-    top: auto;
-    bottom: -5px;
-    border-left: 4px solid transparent;
-    border-right: 4px solid transparent;
-    border-top: 5px solid var(--lp-line-strong);
-    border-bottom: 0;
-  }
+  
+  
+  
+  
+  
   .sh .sh-layer {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
-  .sh .pp-vis > .ncard > .sh-flow {
+  .sh .pp-vis > .ncard > .pp-flow {
     flex-direction: column;
     align-items: stretch;
   }

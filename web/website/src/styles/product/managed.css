@@ -1,0 +1,1122 @@
+/* Managed AI agents page (/product/managed-ai-agents). The sections reuse the landing
+   grid and cards (control.css) and the shared product rules (product.css); this file
+   adds only what the page draws on top of them. */
+
+/* ── hero: the two-layer diagram ────────────────────────────── */
+.pm .pm-dg {
+  width: min(1040px, 100%);
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  text-align: left;
+  font-family: var(--font-sans);
+  color: var(--lp-text);
+}
+.pm .pm-cap {
+  font: 500 10.5px / 14px var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--lp-dim);
+}
+
+/* The ring: a dashed boundary; its parts sit on the top and bottom edges. */
+.pm .pm-ring {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 0 36px;
+  margin: 19px 0;
+  border-radius: 28px;
+  background: var(--lp-surface-3);
+}
+/* The dashed edge sits under the parts, so a part covers the line it sits on. */
+.pm .pm-ring::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1.5px dashed var(--lp-line-strong);
+  border-radius: inherit;
+  pointer-events: none;
+  transition: border-color 0.2s;
+}
+.pm .pm-dg[data-layer="runtime"] .pm-ring::before {
+  border-color: var(--lp-text-2);
+}
+.pm .pm-ring > .pm-row {
+  position: relative;
+}
+.pm .pm-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pm .pm-row-top {
+  margin-top: -19px;
+}
+.pm .pm-row-bot {
+  margin-bottom: -19px;
+}
+.pm .pm-ring-cap {
+  position: absolute;
+  left: 50%;
+  bottom: 30px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+/* The core: the agent, a card inside the ring. */
+.pm .pm-core {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0 0 30px;
+  padding: 18px 20px 20px;
+  border-radius: 18px;
+  background: var(--lp-surface);
+  box-shadow:
+    0 0 0 1px var(--lp-line),
+    0 1px 3px rgba(63, 70, 75, 0.1);
+  transition: box-shadow 0.2s;
+}
+.pm .pm-dg[data-layer="agent"] .pm-core {
+  box-shadow:
+    0 0 0 1.5px var(--lp-text),
+    0 1px 3px rgba(63, 70, 75, 0.1);
+}
+.pm .pm-core-cap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pm .pm-core-cap::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--yellow-400);
+  box-shadow: inset 0 0 0 1px var(--yellow-border);
+}
+.pm .pm-core-g {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* A part: a pill with an icon tile. Selected = yellow, like the landing's primary chips. */
+.pm .pm-n {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px 0 6px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--lp-surface);
+  box-shadow:
+    0 0 0 1px var(--lp-line),
+    0 1px 3px rgba(63, 70, 75, 0.1);
+  font: 500 13px / 1 var(--font-sans);
+  color: var(--lp-text);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    box-shadow 0.12s,
+    transform 0.12s;
+}
+.pm .pm-n-a {
+  background: var(--lp-surface-2);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+.pm .pm-n-ic {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--lp-surface-3);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  color: var(--lp-text-2);
+}
+.pm .pm-n-a .pm-n-ic {
+  background: var(--lp-surface);
+}
+.pm .pm-n-l {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pm .pm-n:hover {
+  box-shadow:
+    0 0 0 1px var(--lp-line-strong),
+    0 2px 6px rgba(63, 70, 75, 0.12);
+}
+.pm .pm-n-a:hover {
+  background: var(--lp-surface);
+  box-shadow: inset 0 0 0 1px var(--lp-line-strong);
+}
+.pm .pm-n[aria-checked="true"] {
+  background: var(--yellow-400);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.6),
+    0 0 0 1px var(--yellow-border),
+    0 2px 6px rgba(63, 70, 75, 0.12);
+  color: var(--ink-900);
+}
+.pm .pm-n[aria-checked="true"] .pm-n-ic {
+  background: rgba(255, 255, 255, 0.65);
+  box-shadow: none;
+  color: var(--ink-900);
+}
+.pm .pm-n:focus-visible {
+  outline: 2px solid var(--lp-text);
+  outline-offset: 2px;
+}
+
+/* ── hero: the inspector ────────────────────────────────────── */
+.pm .pm-insp {
+  display: grid;
+  border-radius: 16px;
+}
+.pm .pm-pane {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  visibility: hidden;
+}
+.pm .pm-pane.on {
+  visibility: visible;
+}
+.pm .pm-pane-tx {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 22px 24px;
+}
+.pm .pm-pane-tx .pp-tag {
+  margin-bottom: 4px;
+}
+.pm .pm-pane-tx h3 {
+  margin: 0;
+  font:
+    400 22px / 1.2 "GT Alpina",
+    serif;
+  color: var(--lp-text);
+}
+.pm .pm-pane-tx p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--lp-mut);
+  text-wrap: pretty;
+}
+.pm code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--lp-surface-4);
+  font: 500 0.88em / 1 var(--font-mono);
+  color: var(--lp-text);
+}
+.pm .pm-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--lp-text);
+  text-decoration: underline 2px var(--yellow-400);
+  text-underline-offset: 5px;
+}
+.pm .pm-cfg {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 18px 22px;
+  background: var(--lp-surface-3);
+  box-shadow: inset 1px 0 0 var(--lp-line-soft);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+/* config: key / value rows */
+.pm .pm-kv {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.pm .pm-kv > div {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--lp-surface);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  font: 400 12px / 17px var(--font-mono);
+}
+.pm .pm-kv > div > span {
+  flex: none;
+  min-width: 76px;
+  color: var(--lp-dim);
+}
+.pm .pm-kv > div > b {
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.pm .pm-kv > .pp-tag {
+  margin-top: 4px;
+}
+
+/* config: timeline */
+.pm .pm-tl {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pm .pm-tl li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 10px;
+  padding: 5px 0 5px 20px;
+}
+.pm .pm-tl li::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 11px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--lp-surface);
+  box-shadow: inset 0 0 0 1.5px var(--lp-line-strong);
+}
+.pm .pm-tl li + li::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: -6px;
+  height: 17px;
+  border-left: 1.5px solid var(--lp-line);
+}
+.pm .pm-tl li.ok::before {
+  background: var(--pp-good);
+  box-shadow: none;
+}
+.pm .pm-tl span {
+  font: 400 11.5px / 18px var(--font-mono);
+  color: var(--lp-dim);
+}
+.pm .pm-tl b {
+  font-weight: 500;
+}
+.pm .pm-tl li.ok b {
+  color: var(--pp-good);
+}
+
+/* config: flows and the subagent tree */
+.pm .pm-flow-w {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.pm .pm-flow {
+  align-self: stretch;
+  padding: 0;
+}
+.pm .pm-flow .pp-node {
+  background: var(--lp-surface);
+}
+.pm .pm-via {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 26px;
+  padding: 0 4px;
+}
+.pm .pm-via em {
+  font: 400 10.5px / 13px var(--font-mono);
+  font-style: normal;
+  color: var(--lp-dim);
+  text-align: center;
+  max-width: 80px;
+}
+.pm .pm-via .pp-flow-ln {
+  align-self: stretch;
+  flex: none;
+}
+.pm .pm-tree {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+.pm .pm-tree > .pp-node {
+  flex: none;
+  position: relative;
+  padding: 9px 16px;
+}
+.pm .pm-tree-subs {
+  position: relative;
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.pm .pm-tree-subs::before {
+  content: "";
+  position: absolute;
+  left: 25%;
+  right: 25%;
+  top: -10px;
+  height: 10px;
+  border: 1.5px solid var(--lp-line-strong);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+}
+.pm .pm-tree > .pp-node::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  height: 8px;
+  border-left: 1.5px solid var(--lp-line-strong);
+}
+.pm .pm-tree-subs .pp-node {
+  align-items: center;
+  padding: 9px 12px;
+  background: var(--lp-surface);
+}
+
+/* config: approval card, chips, options, segmented rule */
+.pm .pm-appr {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 14px 14px;
+  border-radius: 10px;
+  background: var(--lp-surface);
+  box-shadow:
+    0 0 0 1px var(--lp-line),
+    0 1px 3px rgba(63, 70, 75, 0.1);
+}
+.pm .pm-appr .wt {
+  margin-left: 0;
+}
+.pm .pm-appr b {
+  font-weight: 500;
+  font-size: 13px;
+}
+.pm .acts span {
+  gap: 5px;
+}
+.pm .pm-chips .pp-chip {
+  background: var(--lp-surface);
+}
+.pm .pp-chip.on {
+  background: var(--yellow-400);
+  box-shadow: inset 0 0 0 1px var(--yellow-border);
+  color: var(--ink-900);
+}
+.pm .pm-opts {
+  padding: 0;
+}
+.pm .pm-opts .pp-row {
+  background: var(--lp-surface);
+}
+.pm .pm-seg {
+  align-self: flex-start;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--lp-surface-4);
+}
+.pm .pm-seg span {
+  padding: 6px 16px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--lp-mut);
+}
+.pm .pm-seg span.on {
+  background: var(--lp-surface);
+  color: var(--lp-text);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.08),
+    0 0 0 1px var(--lp-line);
+}
+
+/* ── why a managed runtime: without / with ───────────────────── */
+.pm .pm-why {
+  background: var(--lp-surface);
+}
+.pm .pm-vs-g {
+  max-width: 1040px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
+  grid-template-rows: auto repeat(4, auto);
+}
+.pm .pm-vs-c {
+  grid-row: 1 / span 5;
+  display: grid;
+  grid-template-rows: subgrid;
+  font-size: 13px;
+}
+.pm .pm-vs-c .ch2 {
+  padding: 12px 16px;
+}
+.pm .pm-vs-c .ch2 b {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13.5px;
+}
+.pm .pm-vs-ic {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--lp-surface-3);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  color: var(--lp-text-2);
+}
+.pm .pm-vs-ic.y {
+  background: var(--yellow-400);
+  box-shadow: inset 0 0 0 1px var(--yellow-border);
+  color: var(--ink-900);
+}
+.pm .pm-vs-l,
+.pm .pm-vs-arrows {
+  grid-row: 2 / span 4;
+  display: grid;
+  grid-template-rows: subgrid;
+  row-gap: 8px;
+  margin: 0;
+  padding: 14px;
+  list-style: none;
+}
+.pm .pm-vs-arrows {
+  padding: 14px 0;
+  place-items: center;
+}
+.pm .pm-vs-l .pp-step {
+  flex-direction: row;
+  align-items: center;
+  gap: 11px;
+  min-height: 52px;
+  padding: 10px 14px 10px 12px;
+}
+.pm .pm-vs-l .pp-step b {
+  font-size: 13px;
+  line-height: 19px;
+}
+.pm .pm-vs-l .no b {
+  font-weight: 400;
+  color: var(--lp-mut);
+}
+.pm .pm-vs-l .yes {
+  background: var(--lp-surface);
+}
+.pm .pm-vs-x {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--pp-bad-bg);
+  color: var(--pp-bad);
+}
+.pm .pm-vs-l .pp-ck {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+}
+.pm .pm-vs-arrows .pp-arr {
+  width: 26px;
+  height: 26px;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--lp-surface-3);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+
+/* ── managed runtime (dark band) ────────────────────────────── */
+.pm .pm-run .ngrid {
+  grid-template-columns: 1fr 1fr;
+}
+/* As on the Self-host page: the mock sits right under the text and fills the cell. */
+.pm .pm-run .pp-vis,
+.pm .pm-blocks .pp-vis {
+  justify-content: flex-start;
+}
+.pm .pm-run .pp-vis > .ncard,
+.pm .pm-blocks .pp-vis > .ncard {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+}
+.pm .ctlx .pp-more {
+  margin-top: 8px;
+}
+.pm .pm-life {
+  list-style: none;
+  margin: 0;
+  padding: 14px 16px 10px;
+  display: flex;
+  flex-direction: column;
+}
+.pm .pm-life li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+}
+.pm .pm-life li + li::before {
+  content: "";
+  position: absolute;
+  left: 11.25px;
+  top: -9px;
+  height: 18px;
+  border-left: 1.5px dashed var(--lp-line-strong);
+}
+.pm .pm-life-ic {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--lp-surface-3);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  color: var(--lp-text-2);
+}
+.pm .pm-life li.ok .pm-life-ic {
+  background: var(--pp-good-bg);
+  box-shadow: none;
+  color: var(--pp-good);
+}
+.pm .pm-life b {
+  font-weight: 500;
+}
+.pm .pm-life li.ok b {
+  color: var(--pp-good);
+}
+.pm .pm-life li > span:last-child {
+  font: 400 11px / 1 var(--font-mono);
+  color: var(--lp-dim);
+}
+.pm .pm-api {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--lp-line-soft);
+}
+.pm .pm-api code {
+  margin-right: auto;
+  padding: 0;
+  background: none;
+  font-size: 11.5px;
+}
+
+/* brain and hands */
+.pm .pm-bh {
+  flex: 1 1 auto;
+  align-items: center;
+  padding: 18px 14px 6px;
+}
+.pm .pm-bh .pm-via {
+  min-width: 70px;
+}
+.pm .pm-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+  padding: 12px 14px 14px;
+}
+.pm .pm-lanes > div {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.pm .pm-lanes span {
+  font: 500 10.5px / 1 var(--font-mono);
+  color: var(--lp-dim);
+}
+.pm .pm-lanes i {
+  position: relative;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--lp-surface-3);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+.pm .pm-lanes i.full {
+  background: var(--lp-surface-6);
+}
+.pm .pm-lanes em {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: var(--yellow-400);
+  box-shadow: inset 0 0 0 1px var(--yellow-border);
+}
+
+/* sharing and approvals */
+.pm .pm-share {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pm .pm-avs {
+  display: inline-flex;
+}
+.pm .pm-avs i {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--lp-avatar);
+  box-shadow: 0 0 0 2px var(--lp-surface);
+}
+.pm .pm-avs i + i {
+  margin-left: -5px;
+}
+.pm .pm-avs i.y {
+  background: var(--yellow-400);
+}
+.pm .pm-roles {
+  display: flex;
+  gap: 6px;
+}
+.pm .pm-ask {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.pm .pm-ask .wt {
+  margin-left: 0;
+}
+.pm .pm-ask b {
+  font-weight: 500;
+  color: var(--lp-text);
+}
+.pm .pm-ch .pp-chip {
+  height: 24px;
+  font-size: 11px;
+}
+
+/* tool rules and secrets */
+.pm .pm-rule {
+  min-height: 40px;
+}
+.pm .pm-rule .pp-ic {
+  min-width: 24px;
+  height: 24px;
+  padding: 0;
+}
+.pm .pm-seg.sm {
+  padding: 2px;
+  border-radius: 7px;
+}
+.pm .pm-seg.sm span {
+  padding: 3px 9px;
+  border-radius: 5px;
+  font-size: 11px;
+}
+.pm .pm-sub-h {
+  border-top: 1px solid var(--lp-line-soft);
+}
+.pm .pm-sec {
+  padding: 14px;
+}
+.pm .pm-sec .pp-node b {
+  line-height: 17px;
+}
+
+/* ── open building blocks ───────────────────────────────────── */
+.pm .pm-blocks .ntx p code,
+.pm .pm-blocks .ch2 code {
+  font-size: 0.9em;
+}
+.pm .pm-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.pm .pm-attach,
+.pm .pm-trig {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--lp-line-soft);
+}
+.pm .pm-attach .pp-chip > span,
+.pm .pm-trig .pp-chip > span:first-child {
+  display: inline-flex;
+}
+.pm .pp-chip code {
+  padding: 0;
+  background: none;
+  font-size: 11px;
+}
+.pm .pm-trig .pp-tag {
+  height: 16px;
+  margin-left: 2px;
+  padding: 0 5px;
+}
+.pm .pm-prov {
+  padding: 4px 12px 4px;
+}
+.pm .pm-logo {
+  display: inline-flex;
+  width: 13px;
+  height: 13px;
+}
+.pm .pm-local {
+  padding-bottom: 12px;
+}
+.pm .pm-gh {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.pm .pm-skills {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pm .pm-skills > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--lp-surface-2);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  font: 500 12px / 1 var(--font-mono);
+}
+.pm .pm-skills > span > span {
+  display: inline-flex;
+  color: var(--lp-dim);
+}
+.pm .pm-exec {
+  align-self: flex-start;
+}
+.pm .pm-blocks .pm-skills-c > .apb {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.pm .pm-tree-c {
+  padding: 14px 14px 16px;
+  border-top: 1px solid var(--lp-line-soft);
+  background: var(--lp-surface-2);
+}
+.pm .pm-def {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px;
+  gap: 12px;
+  padding: 12px 14px;
+}
+.pm .pm-json {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--lp-surface-2);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  font: 400 11.5px / 18px var(--font-mono);
+  color: var(--lp-text-2);
+  white-space: pre;
+  overflow: hidden;
+}
+.pm .pm-json code {
+  padding: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+}
+.pm .pm-json .k {
+  color: var(--lp-text);
+}
+.pm .pm-json .v {
+  color: var(--lp-dim);
+}
+.pm .pm-revs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pm .pm-revs li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  font: 500 11.5px / 1 var(--font-mono);
+  color: var(--lp-mut);
+}
+.pm .pm-revs li.on {
+  background: var(--pp-hl);
+  box-shadow: inset 0 0 0 1.5px var(--lp-text);
+  color: var(--lp-text);
+}
+.pm .pm-revs li span {
+  font: 400 10.5px / 1 var(--font-sans);
+}
+.pm .pm-code-t {
+  font-weight: 500;
+}
+
+/* ── what you can build ─────────────────────────────────────── */
+.pm .pm-build {
+  background: var(--lp-surface);
+}
+.pm .pm-marks {
+  display: inline-flex;
+  gap: 4px;
+}
+.pm .pm-marks .pp-ic {
+  min-width: 24px;
+  height: 24px;
+  padding: 0;
+}
+.pm .pm-kvrow {
+  min-height: 40px;
+}
+.pm .pm-k {
+  flex: none;
+  min-width: 92px;
+  font: 400 11.5px / 1 var(--font-mono);
+  color: var(--lp-dim);
+}
+.pm .pm-kvrow > b {
+  flex: 1;
+  justify-content: flex-end;
+  text-align: right;
+}
+.pm .pp-panel-card .pm-more {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+/* Dark theme: the landing card shadow is too faint on the dark surfaces. */
+[data-theme="dark"] .pm .ncard,
+[data-theme="dark"] .pm .pm-core {
+  box-shadow: 0 0 0 1px var(--lp-line);
+}
+[data-theme="dark"] .pm .pm-dg[data-layer="agent"] .pm-core {
+  box-shadow: 0 0 0 1.5px var(--lp-text-2);
+}
+
+/* ── tablet: the ring's parts wrap inside the ring ───────────── */
+@media (max-width: 1040px) {
+  .pm .pm-ring {
+    margin: 0;
+    padding: 20px;
+    gap: 16px;
+  }
+  .pm .pm-row-top,
+  .pm .pm-row-bot {
+    margin: 0;
+  }
+  .pm .pm-row {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+  .pm .pm-ring-cap {
+    position: static;
+    transform: none;
+    order: -1;
+    text-align: center;
+  }
+  .pm .pm-core {
+    margin: 0;
+  }
+}
+
+@media (max-width: 860px) {
+  /* Three parts a row, the last row centred. */
+  .pm .pm-row > .pm-n {
+    flex: 0 0 calc((100% - 16px) / 3);
+  }
+  .pm .pm-core-g {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  /* The cards stack; one arrow points from the first to the second. */
+  .pm .pm-vs-g {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    gap: 10px;
+  }
+  .pm .pm-vs-c {
+    grid-row: auto;
+    display: block;
+  }
+  .pm .pm-vs-l {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .pm .pm-vs-arrows {
+    grid-row: auto;
+    display: flex;
+    justify-content: center;
+    padding: 0;
+  }
+  .pm .pm-vs-arrows .pp-arr + .pp-arr {
+    display: none;
+  }
+}
+
+/* ── phone ──────────────────────────────────────────────────── */
+@media (max-width: 640px) {
+  .pm .pm-dg {
+    margin-top: 4px;
+    gap: 14px;
+  }
+  .pm .pm-ring {
+    padding: 14px 10px 12px;
+    border-radius: 20px;
+    gap: 12px;
+  }
+  .pm .pm-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  /* An odd last part takes the whole row. */
+  .pm .pm-row > .pm-n:last-child:nth-child(odd) {
+    grid-column: span 2;
+  }
+  .pm .pm-core {
+    padding: 12px 10px 10px;
+    border-radius: 14px;
+    gap: 10px;
+  }
+  .pm .pm-core-g {
+    gap: 6px;
+  }
+  .pm .pm-n {
+    height: auto;
+    min-height: 40px;
+    padding: 6px 8px 6px 5px;
+    gap: 7px;
+    font-size: 12px;
+    line-height: 15px;
+    white-space: normal;
+    text-align: left;
+  }
+  .pm .pm-n-ic {
+    width: 24px;
+    height: 24px;
+  }
+  .pm .pm-n-l {
+    overflow: visible;
+  }
+  .pm .pm-pane {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+  .pm .pm-pane-tx {
+    padding: 18px 16px 14px;
+  }
+  .pm .pm-pane-tx h3 {
+    font-size: 20px;
+  }
+  .pm .pm-cfg {
+    justify-content: flex-start;
+    padding: 14px 16px 16px;
+    box-shadow: inset 0 1px 0 var(--lp-line-soft);
+  }
+  .pm .pm-flow {
+    flex-direction: column;
+  }
+  /* These nodes have no icon tile, so they keep the flex layout of wider screens. */
+  .pm .pm-flow .pp-node,
+  .pm .pm-tree .pp-node {
+    flex: none;
+    display: flex;
+  }
+  .pm .pm-via {
+    flex-direction: row;
+    justify-content: flex-start;
+    padding: 2px 0 2px 16px;
+  }
+  .pm .pm-via .pp-flow-ln {
+    align-self: auto;
+    width: 1.5px;
+    height: 14px;
+    margin: 0 0 5px;
+  }
+  .pm .pm-via .pp-flow-ln::after {
+    right: auto;
+    left: -3.25px;
+    top: auto;
+    bottom: -5px;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 5px solid var(--lp-line-strong);
+    border-bottom: 0;
+  }
+  .pm .pm-via em {
+    order: 2;
+    max-width: none;
+  }
+  .pm .pm-tl li {
+    grid-template-columns: 92px minmax(0, 1fr);
+  }
+  .pm .pm-bh {
+    align-items: stretch;
+  }
+}

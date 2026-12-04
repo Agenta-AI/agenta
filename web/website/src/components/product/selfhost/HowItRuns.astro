@@ -3,7 +3,7 @@
 // (control.css: .ctlx, .nsec, .ngrid, .nc, .ntx, .ncard, .ch2), two by two, with a
 // diagram in each cell: two execution flows, the deployment methods, the stack.
 import Badge from "../../Badge.astro";
-import Mark from "./Mark.astro";
+import Mark from "../Mark.astro";
 
 const svg = (d: string, size = 15) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -55,20 +55,20 @@ const layers = [
             second runtime to operate, which keeps setups simple for homelabs, agencies, and
             trusted teams.
           </p>
-          <a class="sh-doc" href="https://agenta.ai/docs/self-host/agent-execution/run-agents-locally" target="_blank" rel="noopener">
+          <a class="pp-more" href="https://agenta.ai/docs/self-host/agent-execution/run-agents-locally" target="_blank" rel="noopener">
             Read the local execution docs <Fragment set:html={arrow} />
           </a>
         </div>
         <div class="pp-vis">
           <div class="ncard">
             <div class="ch2"><b>Execution mode: Local</b><span class="pp-tag y">Default</span></div>
-            <div class="sh-flow">
+            <div class="pp-flow">
               {
                 localFlow.map((n, i) => (
                   <Fragment>
-                    {i > 0 && <span class="sh-link" aria-hidden="true" />}
-                    <div class:list={["sh-node", n.hl && "hl", n.iso && "iso"]}>
-                      <span class="sh-node-ic" set:html={n.icon} />
+                    {i > 0 && <span class="pp-flow-ln" aria-hidden="true" />}
+                    <div class:list={["pp-node", n.hl && "hl", n.iso && "iso"]}>
+                      <span class="pp-node-ic" set:html={n.icon} />
                       <b>{n.title}</b>
                       <span>{n.sub}</span>
                     </div>
@@ -88,20 +88,20 @@ const layers = [
             sandboxes. Customize the runtime image with extra binaries and keep credentials
             outside the sandbox.
           </p>
-          <a class="sh-doc" href="https://agenta.ai/docs/self-host/agent-execution/sandbox-isolation-and-security" target="_blank" rel="noopener">
+          <a class="pp-more" href="https://agenta.ai/docs/self-host/agent-execution/sandbox-isolation-and-security" target="_blank" rel="noopener">
             Read the sandbox isolation docs <Fragment set:html={arrow} />
           </a>
         </div>
         <div class="pp-vis">
           <div class="ncard">
             <div class="ch2"><b>Execution mode: Sandboxed</b><span class="pp-tag">Cloud sandboxes</span></div>
-            <div class="sh-flow">
+            <div class="pp-flow">
               {
                 sandboxFlow.map((n, i) => (
                   <Fragment>
-                    {i > 0 && <span class="sh-link" aria-hidden="true" />}
-                    <div class:list={["sh-node", n.hl && "hl", n.iso && "iso"]}>
-                      <span class="sh-node-ic" set:html={n.icon} />
+                    {i > 0 && <span class="pp-flow-ln" aria-hidden="true" />}
+                    <div class:list={["pp-node", n.hl && "hl", n.iso && "iso"]}>
+                      <span class="pp-node-ic" set:html={n.icon} />
                       <b>{n.title}</b>
                       <span>{n.sub}</span>
                     </div>
@@ -128,7 +128,7 @@ const layers = [
             <div class="sh-deploy">
               <div class="sh-tile">
                 <span class="sh-tile-top">
-                  <span class="sh-ic sh-docker"><Mark name="docker" size={16} /></span>
+                  <span class="pp-ic sh-docker"><Mark name="docker" size={16} /></span>
                   <span class="pp-tag ok">Quick start</span>
                 </span>
                 <b>Docker Compose</b>
@@ -137,7 +137,7 @@ const layers = [
               </div>
               <div class="sh-tile">
                 <span class="sh-tile-top">
-                  <span class="sh-ic" set:html={ic.helm} />
+                  <span class="pp-ic" set:html={ic.helm} />
                   <span class="pp-tag y">Production HA</span>
                 </span>
                 <b>Kubernetes (Helm chart)</b>
@@ -159,7 +159,7 @@ const layers = [
             FastAPI API, background workers, agent runner, PostgreSQL, Redis, and SeaweedFS
             or your S3 bucket.
           </p>
-          <a class="sh-doc" href="https://agenta.ai/docs/self-host/infrastructure/architecture" target="_blank" rel="noopener">
+          <a class="pp-more" href="https://agenta.ai/docs/self-host/infrastructure/architecture" target="_blank" rel="noopener">
             Read the architecture docs <Fragment set:html={arrow} />
           </a>
         </div>

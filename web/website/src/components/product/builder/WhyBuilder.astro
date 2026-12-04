@@ -92,17 +92,17 @@ const building = [
           </p>
         </div>
         <div class="pp-vis pb-flows">
-          <div class="ncard pb-flow">
+          <div class="ncard pp-vs">
             <div class="ch2">
               <b>Without Builder · Clinical referral intake</b>
               <span class="pp-tag">3 weeks</span>
             </div>
-            <div class="pb-steps">
+            <div class="pp-steps">
               {
                 without.map(([t, s], i) => (
                   <Fragment>
-                    {i > 0 && <span class="pb-arr" set:html={arrow} />}
-                    <div class="pb-step">
+                    {i > 0 && <span class="pp-arr" set:html={arrow} />}
+                    <div class="pp-step">
                       <b>{t}</b>
                       <span>{s}</span>
                     </div>
@@ -111,17 +111,17 @@ const building = [
               }
             </div>
           </div>
-          <div class="ncard pb-flow on">
+          <div class="ncard pp-vs on">
             <div class="ch2">
               <b>With Agenta Builder · Clinical referral intake</b>
               <span class="pp-tag y">Same afternoon</span>
             </div>
-            <div class="pb-steps">
+            <div class="pp-steps">
               {
                 withBuilder.map(([t, s], i) => (
                   <Fragment>
-                    {i > 0 && <span class="pb-arr" set:html={arrow} />}
-                    <div class="pb-step">
+                    {i > 0 && <span class="pp-arr" set:html={arrow} />}
+                    <div class="pp-step">
                       <b>{t}</b>
                       <span>{s}</span>
                     </div>
@@ -129,7 +129,7 @@ const building = [
                 ))
               }
             </div>
-            <p class="pb-okline">
+            <p class="pp-okline">
               <Fragment set:html={check} />
               Payer policy changes later? Care lead updates it in one sentence, zero
               dev tickets.

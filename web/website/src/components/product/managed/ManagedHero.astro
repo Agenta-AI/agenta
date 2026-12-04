@@ -1,0 +1,260 @@
+---
+// The hero: ProductHero with "Start free" and the docs, and the two-layer diagram in
+// place of the app tour. The outer ring holds the ten parts of the managed runtime, the
+// core inside it holds the eight open building blocks of the agent. Picking a part
+// (click, or the arrow keys: the parts are one radio group) shows its details in the
+// inspector under the diagram. The inspector panes share one grid cell, so the
+// inspector keeps the height of the longest pane. Without JavaScript the default
+// part stays selected.
+import ProductHero from "../ProductHero.astro";
+import Button from "../../Button.astro";
+import Mark from "../Mark.astro";
+import { icon, withCode } from "./icons";
+import {
+  AGENT_DOCS,
+  AGENT_NODES,
+  DEFAULT_NODE,
+  LAYER_LABELS,
+  RUNTIME_NODES,
+  START_FREE,
+  type DiagramNode,
+} from "../../../lib/productManagedAgents";
+
+const top = RUNTIME_NODES.slice(0, 5);
+const bottom = RUNTIME_NODES.slice(5);
+const all = [...top, ...AGENT_NODES, ...bottom];
+const arrow = icon("arrow", 12);
+const check = icon("check", 12);
+const on = (n: DiagramNode) => n.id === DEFAULT_NODE;
+const defaultLayer = all.find(on)?.layer ?? "runtime";
+---
+
+<ProductHero
+  badge="Managed AI agents"
+  title="Run production AI agents without building the runtime"
+  subtitle="Pick Claude Code, Codex, or Pi, connect your models or AI subscriptions, and add skills. Agenta runs the durable sessions, sandboxes, S3 drives, approvals, and channels around them."
+>
+  <Fragment slot="actions">
+    <Button variant="primary" href={START_FREE}>Start free</Button>
+    <Button variant="outline" href={AGENT_DOCS} external>Read the docs</Button>
+  </Fragment>
+
+  <div slot="demo" class="pm-dg" data-dg data-layer={defaultLayer}>
+    <div class="pm-ring" role="radiogroup" aria-label="Managed AI agents: the managed runtime around your agent">
+      <span class="pm-cap pm-ring-cap">{LAYER_LABELS.runtime}</span>
+      <div class="pm-row pm-row-top">
+        {
+          top.map((n) => (
+            <button
+              type="button"
+              role="radio"
+              class="pm-n"
+              data-node={n.id}
+              data-layer={n.layer}
+              aria-checked={on(n) ? "true" : "false"}
+              tabindex={on(n) ? 0 : -1}
+            >
+              <span class="pm-n-ic" set:html={icon(n.icon, 14)} />
+              <span class="pm-n-l">{n.label}</span>
+            </button>
+          ))
+        }
+      </div>
+      <div class="pm-core">
+        <span class="pm-cap pm-core-cap">{LAYER_LABELS.agent}</span>
+        <div class="pm-core-g">
+          {
+            AGENT_NODES.map((n) => (
+              <button
+                type="button"
+                role="radio"
+                class="pm-n pm-n-a"
+                data-node={n.id}
+                data-layer={n.layer}
+                aria-checked={on(n) ? "true" : "false"}
+                tabindex={on(n) ? 0 : -1}
+              >
+                <span class="pm-n-ic" set:html={icon(n.icon, 14)} />
+                <span class="pm-n-l">{n.label}</span>
+              </button>
+            ))
+          }
+        </div>
+      </div>
+      <div class="pm-row pm-row-bot">
+        {
+          bottom.map((n) => (
+            <button
+              type="button"
+              role="radio"
+              class="pm-n"
+              data-node={n.id}
+              data-layer={n.layer}
+              aria-checked={on(n) ? "true" : "false"}
+              tabindex={on(n) ? 0 : -1}
+            >
+              <span class="pm-n-ic" set:html={icon(n.icon, 14)} />
+              <span class="pm-n-l">{n.label}</span>
+            </button>
+          ))
+        }
+      </div>
+    </div>
+
+    <div class="pm-insp ncard" role="region" aria-label="Selected part" aria-live="polite">
+      {
+        all.map((n) => (
+          <div class:list={["pm-pane", on(n) && "on"]} data-pane={n.id}>
+            <div class="pm-pane-tx">
+              <span class:list={["pp-tag", n.layer === "agent" && "y"]}>
+                <i />
+                {n.layer === "agent" ? "Your agent" : LAYER_LABELS.runtime}
+              </span>
+              <h3>{n.label}</h3>
+              <p set:html={withCode(n.line)} />
+              {n.link && (
+                <a class="pm-more" href={n.link.href}>
+                  {n.link.label}
+                  <Fragment set:html={arrow} />
+                </a>
+              )}
+            </div>
+            <div class="pm-cfg">
+              {n.config.kind === "kv" && (
+                <div class="pm-kv">
+                  {n.config.rows.map(([k, v]) => (
+                    <div>
+                      {k && <span>{k}</span>}
+                      <b>{v}</b>
+                    </div>
+                  ))}
+                  {n.config.tag && <span class="pp-tag">{n.config.tag}</span>}
+                </div>
+              )}
+              {n.config.kind === "timeline" && (
+                <ol class="pm-tl">
+                  {n.config.rows.map(([t, label], i, rows) => (
+                    <li class:list={[i === rows.length - 1 && "ok"]}>
+                      <span>{t}</span>
+                      <b>{label}</b>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {n.config.kind === "flow" && (
+                <div class="pm-flow-w">
+                  <div class="pp-flow pm-flow">
+                    {n.config.steps.map((s, i) => (
+                      <Fragment>
+                        {i > 0 && (
+                          <span class="pm-via">
+                            {n.config.kind === "flow" && n.config.via && <em>{n.config.via}</em>}
+                            <span class="pp-flow-ln" aria-hidden="true" />
+                          </span>
+                        )}
+                        <div class:list={["pp-node", i === n.config.steps.length - 1 && n.config.steps.length === 2 && "iso"]}>
+                          <b>{s.title}</b>
+                          {s.sub && <span>{s.sub}</span>}
+                        </div>
+                      </Fragment>
+                    ))}
+                  </div>
+                  {n.config.tag && <span class="pp-tag ok"><i />{n.config.tag}</span>}
+                </div>
+              )}
+              {n.config.kind === "tree" && (
+                <div class="pm-tree">
+                  <div class="pp-node hl">
+                    <b>{n.config.lead}</b>
+                  </div>
+                  <div class="pm-tree-subs">
+                    {n.config.subs.map((s) => (
+                      <div class="pp-node">
+                        <b>{s}</b>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {n.config.kind === "approve" && (
+                <div class="pm-appr">
+                  <span class="wt"><i />Human approvals</span>
+                  <b>{n.config.text}</b>
+                  <div class="acts">
+                    <span class="b1"><Fragment set:html={check} />Approve</span>
+                    <span class="b2">Deny</span>
+                  </div>
+                </div>
+              )}
+              {n.config.kind === "chips" && (
+                <div class="pp-chips pm-chips">
+                  {n.config.chips.map((c) => (
+                    <span class:list={["pp-chip", c.on && "on"]}>
+                      {c.mark && <Mark name={c.mark} size={13} />}
+                      {c.label}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {n.config.kind === "options" && (
+                <div class="pp-rows pm-opts">
+                  {n.config.options.map((o) => (
+                    <div class:list={["pp-row", "pp-row2", o.on && "on"]}>
+                      <span class="pp-ic"><Mark name={o.mark} size={14} /></span>
+                      <div class="pp-row-l">
+                        <b>{o.label}</b>
+                        <span>{o.sub}</span>
+                      </div>
+                      {o.on && <span class="pp-ck" set:html={check} />}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {n.config.kind === "seg" && (
+                <div class="pm-seg">
+                  {n.config.options.map((o, i) => (
+                    <span class:list={[n.config.kind === "seg" && i === n.config.on && "on"]}>{o}</span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</ProductHero>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>("[data-dg]")) {
+    const nodes = [...root.querySelectorAll<HTMLButtonElement>("[data-node]")];
+    const panes = [...root.querySelectorAll<HTMLElement>("[data-pane]")];
+
+    const select = (index: number, focus = false) => {
+      const node = nodes[index];
+      nodes.forEach((n, i) => {
+        n.setAttribute("aria-checked", String(i === index));
+        n.tabIndex = i === index ? 0 : -1;
+      });
+      panes.forEach((p) => p.classList.toggle("on", p.dataset.pane === node.dataset.node));
+      root.dataset.layer = node.dataset.layer;
+      if (focus) node.focus();
+    };
+
+    nodes.forEach((node, i) => {
+      node.addEventListener("click", () => select(i));
+      node.addEventListener("keydown", (event) => {
+        const last = nodes.length - 1;
+        const next =
+          event.key === "ArrowRight" || event.key === "ArrowDown" ? (i === last ? 0 : i + 1)
+          : event.key === "ArrowLeft" || event.key === "ArrowUp" ? (i === 0 ? last : i - 1)
+          : event.key === "Home" ? 0
+          : event.key === "End" ? last
+          : -1;
+        if (next < 0) return;
+        event.preventDefault();
+        select(next, true);
+      });
+    });
+  }
+</script>

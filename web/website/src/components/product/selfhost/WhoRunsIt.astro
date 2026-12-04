@@ -11,8 +11,8 @@ const names = AUDIENCES.map((a) => a.tab);
 const css = names
   .map(
     (n) =>
-      `#sh-who[data-filter=${JSON.stringify(n)}] > .sh-who-p:not([data-category=${JSON.stringify(n)}]){visibility:hidden}` +
-      `@media (max-width:860px){#sh-who[data-filter=${JSON.stringify(n)}] > .sh-who-p:not([data-category=${JSON.stringify(n)}]){display:none}}`,
+      `#sh-who[data-filter=${JSON.stringify(n)}] > .pp-panel:not([data-category=${JSON.stringify(n)}]){visibility:hidden}` +
+      `@media (max-width:860px){#sh-who[data-filter=${JSON.stringify(n)}] > .pp-panel:not([data-category=${JSON.stringify(n)}]){display:none}}`,
   )
   .join("\n");
 const check = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>`;
@@ -36,31 +36,31 @@ const check = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" strok
       client:visible
     />
   </div>
-  <div id="sh-who" data-filter={names[0]}>
+  <div id="sh-who" class="pp-panels" data-filter={names[0]}>
     {
       AUDIENCES.map((a, i) => (
         <div
-          class="ncard sh-who-p"
+          class="ncard pp-panel"
           data-category={a.tab}
           role="tabpanel"
           id={`sh-who-panel-${i}`}
           aria-labelledby={`sh-who-tab-${i}`}
         >
-          <div class="sh-who-tx">
+          <div class="pp-panel-tx">
             <h3>{a.title}</h3>
             <p>{a.body}</p>
-            <ul class="sh-points">
+            <ul class="pp-points">
               {a.points.map((pt) => (
                 <li>
-                  <span class="sh-ck" set:html={check} />
+                  <span class="pp-ck" set:html={check} />
                   <span>{pt}</span>
                 </li>
               ))}
             </ul>
           </div>
-          <div class="sh-who-stage">
+          <div class="pp-panel-stage">
             {a.card && (
-              <div class="ncard sh-who-card">
+              <div class="ncard pp-panel-card">
                 <div class="ch2">
                   <b>{a.card.title}</b>
                   {a.card.metaTone === "ok" ? (
@@ -72,8 +72,8 @@ const check = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" strok
                 <div class="apb">
                   <div class="pp-rows">
                     {a.card.rows.map((r) => (
-                      <div class="pp-row sh-row">
-                        <div class="sh-row-l">
+                      <div class="pp-row pp-row2">
+                        <div class="pp-row-l">
                           <b>{r.title}</b>
                           <span>{r.sub}</span>
                         </div>

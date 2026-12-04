@@ -20,6 +20,14 @@ const fan = `<svg viewBox="0 0 64 124" aria-hidden="true"><path d="M0 62 C 30 62
     <span class="p y"><span class="gl" set:html={check} />Agent ready</span>
   </div></div></div>
 )}
+{item === "managed" && (
+  <div class="sb" style={night}><div class="art"><div class="two">
+    <span class="p two-top"><span class="gl"><i class="d"></i></span>Stateful sessions</span>
+    <div class="two-core"><p class="cap">Your agent</p><span class="p y"><span class="gl"><i class="l"></i></span>Harness</span></div>
+    <span class="p two-bot"><span class="gl"><i class="d"></i></span>Human approvals</span>
+    <p class="cap two-cap">Managed runtime</p>
+  </div></div></div>
+)}
 {item === "automations" && (
   <div class="sb" style={grey}><div class="art"><div class="steps">
     <p class="cap">Every Monday · 9:00</p>
