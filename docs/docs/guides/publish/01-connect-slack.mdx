@@ -30,10 +30,10 @@ For a shared agent, everyone in the project can read its Slack conversations in 
 
 The Agenta app needs no manifest and no secrets.
 
-1. Open the agent's chat and click **Publish**.
-2. Next to **Slack**, click **Add**.
-3. Choose **Agenta app**, then click **Add to Slack**.
-4. Finish the install in the Slack window that opens.
+1. Open the agent and go to **Channels** in its sidebar.
+2. Under **Add a channel**, click **Slack**. The **Connect Slack** page opens.
+3. Under **Connect with**, keep **Agenta app**, then click **Add to Slack**.
+4. Finish the install in the Slack window that opens. If the window does not open, click **Open it here**.
 
 Then [choose where the assistant answers](#choose-where-the-assistant-answers). If Agenta shows "This deployment has no hosted Slack app", connect your own app instead.
 
@@ -43,13 +43,14 @@ Use your own app to give the assistant its own name and avatar.
 
 ### 1. Name the assistant in Agenta
 
-1. Open the agent's chat and click **Publish**.
-2. Next to **Slack**, click **Add**.
-3. Choose **Your own app**, then **New app**. To reuse an app you already created in Slack, choose **Existing app** and go to [step 3](#3-paste-the-apps-credentials-into-agenta).
-4. Fill in how the assistant shows up in Slack:
+1. Open the agent and go to **Channels** in its sidebar.
+2. Under **Add a channel**, click **Slack**.
+3. Under **Connect with**, choose **Your own app**, then **New app**, and click **Continue**. To reuse an app you already created in Slack, choose **Existing app** and go to [step 3](#3-paste-the-apps-credentials-into-agenta).
+4. In the **Name** step, set how the assistant shows up in Slack. Agenta fills the fields from the agent:
    - **Name**: the display name, such as `Outreach drafter`.
    - **Handle**: what people type to mention it, such as `@outreachdrafter`. Use letters, numbers, periods, hyphens, and underscores.
    - **Description**: one short sentence on what it does.
+5. Click **Next**.
 
 ### 2. Create the Slack app from the manifest
 
@@ -100,7 +101,7 @@ Anyone in the channel can mention the agent the same way to ask questions, reque
 
 ## Manage the connection
 
-Open the agent's **Publish** panel and click **Slack** to come back to the connection. From there you can:
+Open the agent's **Channels** page and click **Slack** to come back to the connection. From there you can:
 
 - Turn **Direct messages** and **Channels** on or off.
 - See the channels the assistant is in, and add several at once with **Add channel**.
@@ -127,4 +128,4 @@ If a connection is off, open it in **Channels** and click **Turn on**.
 
 ## Other channels
 
-You can publish the same agent to Discord, Microsoft Teams, Telegram and WhatsApp from the same **Publish** panel. See [Connect Discord](/guides/connect-discord), [Connect Microsoft Teams](/guides/connect-microsoft-teams), [Connect Telegram](/guides/connect-telegram) and [Connect WhatsApp](/guides/connect-whatsapp).
+You can publish the same agent to Discord, Microsoft Teams, Telegram and WhatsApp from the same **Channels** page. See [Connect Discord](/guides/connect-discord), [Connect Microsoft Teams](/guides/connect-microsoft-teams), [Connect Telegram](/guides/connect-telegram) and [Connect WhatsApp](/guides/connect-whatsapp).
