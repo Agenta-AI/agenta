@@ -10,7 +10,7 @@ import Image from "@theme/IdealImage";
 
 This page takes you from an empty Agenta project to one agent doing a real piece of work. It takes about five minutes and needs no connected apps.
 
-An agent in Agenta starts empty, and you tell it what job it is for by chatting with it, not by filling in forms. ChatGPT, by comparison, gives you one prebuilt agent that already works for everything. The agent you build on this page is set up for one job.
+You describe the job in plain words. The builder agent creates an agent for that one job, asks you about the work, and tests the agent with you.
 
 ## Before you start
 
@@ -28,7 +28,7 @@ Turn my rough notes from a week of work into a short weekly update
 I can send to my team. Plain sentences, no bullet lists.
 ```
 
-Click `Create agent`. Agenta creates the agent, names it, and opens its playground.
+Click `Create agent`. The builder opens with your description as its first message. The builder is an agent that builds your other agents.
 
 <Image
   style={{ display: "block", margin: "24px 0" }}
@@ -57,13 +57,11 @@ The playground opens in `Build` mode. The `Configuration` column is on the left,
 
 The section header names the two things the agent runs on: a harness and a model. The model answers messages. The harness drives it, runs the tools it asks for, and feeds the results back. See [Harnesses and models](/concepts/harnesses-and-models).
 
-## Step 3: Answer the agent's questions
+## Step 3: Answer the builder's questions
 
-The conversation opens with a card holding your description and a `Start` button. Click it.
+The builder asks about the job in one form: who the update is for, what goes in it, how it should sound. It picks the recommended answers for you. Change the ones that are wrong and send the form.
 
-The agent picks up your description and asks you about the job: who the update is for, what usually goes in it, how you want it to sound. Answer in plain sentences, the way you would brief a new colleague.
-
-As you answer, the agent writes what it learns into its own configuration. Watch the `Instructions` section in the `Configuration` column while you talk.
+The builder then creates the agent, writes its instructions, and runs it once in a test session. The test session shows as a card in the chat. Click `View` to follow it.
 
 ## Step 4: Give it real work
 
