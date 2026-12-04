@@ -1,0 +1,37 @@
+{
+    "id": "/m/",
+    "name": "Agenta",
+    "short_name": "Agenta",
+    "description": "The open-source AI agent workspace.",
+    "start_url": "/m/",
+    "scope": "/m/",
+    "display": "standalone",
+    "background_color": "#0f0e0d",
+    "theme_color": "#0f0e0d",
+    "icons": [
+        {
+            "src": "/m/assets/icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/m/assets/icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/m/assets/icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "/m/assets/icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}
