@@ -1,5 +1,5 @@
 /**
- * What a first per-tool MCP entry does to the server's OTHER tools (PR 8878 review, item 1).
+ * What a first per-tool MCP entry does to the server's OTHER tools.
  *
  * A server with no `permission` and no per-tool table leaves each of its tools to the run's own
  * ladder: authored rules, then the run default. A Codex rule names one tool (`mcp.<server>.<tool>`

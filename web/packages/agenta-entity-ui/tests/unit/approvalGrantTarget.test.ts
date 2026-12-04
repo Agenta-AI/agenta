@@ -411,7 +411,7 @@ describe("a user MCP tool the approval names (spec: An MCP tool)", () => {
     })
 
     it("a server with no permission and no table gets no box, whatever its tools inherit", () => {
-        // Regression (PR 8878 review, item 1). With no server policy each tool follows the run's
+        // With no server policy each tool follows the run's
         // ladder, and two tools can inherit different answers: here the run default allows
         // `search` while a Codex rule asks for `delete`. A first entry would put `search` on the
         // `ask` floor, so no entry is written.
