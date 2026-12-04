@@ -1,6 +1,6 @@
 import {useState} from "react"
 
-import type {AgentaToolsMap} from "@agenta/entities/workflow"
+import {readAgentaTools} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import buildKitCatalog from "@agenta/i18n/catalogs/entityUi.buildKit"
@@ -8,9 +8,13 @@ import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import modelHarnessCatalog from "@agenta/i18n/catalogs/entityUi.modelHarness"
 import {Button} from "@agenta/ui/ui"
 import {useViewForm, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
-import deepEqual from "fast-deep-equal"
 
 import {ToolPermissionsSkeleton} from "../../DrawerSkeletons"
+import {
+    agentaToolEditsBetween,
+    applyAgentaToolEdits,
+    type AgentaToolEdits,
+} from "../agentaToolEdits"
 import {AgentaToolsSection, useAgentaToolsData, withAgentaTools} from "../AgentaToolsSection"
 import {ADVANCED_PART_ICONS} from "../sections/AdvancedPartRows"
 import {useAgentConfigWriter} from "../useAgentConfigWriter"
@@ -18,21 +22,34 @@ import {useAgentConfigWriter} from "../useAgentConfigWriter"
 import {AdvancedPartHeader} from "./AdvancedPartHeader"
 import type {AdvancedViewParams} from "./advancedViews"
 
-/** Today's Agenta tools body. Save applies the form to the agent configuration; auto-save saves. */
+/**
+ * Today's Agenta tools body. The form keeps only the tools the person edited and shows them over
+ * the current configuration, so a change made elsewhere while the view is open (the approval
+ * card's "Always auto-approve") shows here. Save applies only the edited tools to the latest
+ * configuration; auto-save saves.
+ */
 const AgentaToolsViewBody = ({target}: ViewProps<AdvancedViewParams>) => {
     const t = useT(modelHarnessCatalog, configItemsCatalog, buildKitCatalog, commonCatalog)
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     const data = useAgentaToolsData(writer.agent, writer.revisionId)
-    // The form starts from the agent's entry; edits stay here until Save.
-    const [draft, setDraft] = useState<AgentaToolsMap | null>(null)
-    const shown = draft ?? data.tools
+    const [edits, setEdits] = useState<AgentaToolEdits>({})
+    const shown = applyAgentaToolEdits(data.tools, edits)
     useViewTitle(t("entityUi.modelHarness.agentaTools"))
     useViewForm({
-        dirty: draft !== null && !deepEqual(draft, data.tools),
+        dirty: Object.keys(agentaToolEditsBetween(data.tools, shown)).length > 0,
         valid: !writer.readOnly,
         save: async () => {
             if (writer.readOnly) return false
-            if (draft) writer.update((agent) => withAgentaTools(agent, draft))
+            if (Object.keys(edits).length)
+                writer.update((agent) =>
+                    withAgentaTools(
+                        agent,
+                        applyAgentaToolEdits(
+                            readAgentaTools(Array.isArray(agent.tools) ? agent.tools : []) ?? {},
+                            edits,
+                        ),
+                    ),
+                )
             return true
         },
         leaveDescription: t("entityUi.configItems.saveOrDiscardDraft"),
@@ -65,9 +82,13 @@ const AgentaToolsViewBody = ({target}: ViewProps<AdvancedViewParams>) => {
             ) : (
                 <AgentaToolsSection
                     tools={shown}
-                    onChange={setDraft}
+                    // A preset changes many tools at once; each one that changes is an edit.
+                    onChange={(next) =>
+                        setEdits((held) => ({...held, ...agentaToolEditsBetween(shown, next)}))
+                    }
                     access={data.access}
                     readOnly={writer.readOnly}
+                    fixed={data.fixed}
                 />
             )}
         </div>

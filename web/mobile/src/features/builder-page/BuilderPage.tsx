@@ -8,6 +8,7 @@ import {
 import type {MarkableSectionKey} from "@agenta/entity-ui/drill-in"
 import {driveQuickLookAtomFamily} from "@agenta/entity-ui/drive"
 import {useT} from "@agenta/i18n"
+import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {userAtom} from "@agenta/shared/state"
 import {SimpleTooltip, SplitPane, usePaneSlide} from "@agenta/ui/composed"
@@ -48,7 +49,13 @@ import {BuilderPaneHome} from "./BuilderPaneHome"
 import {createBuilderSidebarScope} from "./builderSidebarScope"
 import {BUILDER_TAB_ID, BUILDER_TAB_PANEL_ID} from "./BuilderTabButton"
 import {BuilderTabContent} from "./BuilderTabContent"
-import {builderTabKey, FILES_TAB, SETTINGS_TAB, type BuilderTab} from "./builderTabs"
+import {
+    builderTabKey,
+    CONFIGURATION_TAB,
+    FILES_TAB,
+    SETTINGS_TAB,
+    type BuilderTab,
+} from "./builderTabs"
 import {BuilderTabStrip} from "./BuilderTabStrip"
 import {
     NEXT_STEP_PANE_TABS,
@@ -88,7 +95,7 @@ export const BuilderPage = ({
     /** `?new=agent`: a new chat for a new agent, which shows ideas for one. */
     newAgent?: boolean
 }) => {
-    const t = useT(builderPageCatalog)
+    const t = useT(builderPageCatalog, agentLayoutHeaderCatalog)
     useBindProjectContext(projectId)
     // An unsaved file edit in the Drives pane tab warns before a tab close, as on the session page.
     useDriveDirtyGuard()
@@ -176,6 +183,8 @@ export const BuilderPage = ({
         app: t("builder.page.kindApp"),
         files: t("builder.page.kindFiles"),
         settings: t("builder.page.kindSettings"),
+        // The label every agent's config pane uses.
+        configuration: t("agentLayout.header.configuration"),
     }
     const label = (held: BuilderTab) =>
         (held.kind === "agent" ? agentNames.get(held.id) : "") || held.name || kindLabels[held.kind]
@@ -478,6 +487,7 @@ export const BuilderPage = ({
                                 }
                                 onOpenFiles={() => void openTab(FILES_TAB)}
                                 onOpenSettings={() => void openTab(SETTINGS_TAB)}
+                                onOpenConfiguration={() => void openTab(CONFIGURATION_TAB)}
                             />
                         )
                     }
@@ -558,6 +568,7 @@ export const BuilderPage = ({
                         }
                         onOpenFiles={() => void openTab(FILES_TAB)}
                         onOpenSettings={() => void openTab(SETTINGS_TAB)}
+                        onOpenConfiguration={() => void openTab(CONFIGURATION_TAB)}
                     />
                 </div>
             ) : (

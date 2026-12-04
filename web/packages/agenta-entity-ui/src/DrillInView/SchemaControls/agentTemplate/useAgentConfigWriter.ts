@@ -16,6 +16,8 @@ import {useAtomValue, useStore} from "jotai"
 
 import {moleculeSchemaAtPath} from "../../components/PlaygroundConfigSection/atoms"
 
+import type {AgentConfigLimits} from "./agentConfigLimits"
+
 type Config = Record<string, unknown>
 
 const EMPTY: Config = {}
@@ -31,6 +33,8 @@ export interface AgentEditor {
     readOnly: boolean
     /** The agent answers in a channel (a run without a person); absent when unknown. */
     hasChannel?: boolean
+    /** What the pane may show and change, for an agent whose code owns part of it (the builder). */
+    limits?: AgentConfigLimits
 }
 
 /**

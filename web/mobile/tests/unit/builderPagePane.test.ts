@@ -56,6 +56,11 @@ describe("parseTabParam", () => {
     it("reads each kind and refuses anything else", () => {
         expect(parseTabParam("agent:abc")).toEqual({kind: "agent", id: "abc"})
         expect(parseTabParam("automation:s-1")).toEqual({kind: "automation", id: "s-1"})
+        // The builder's own Configuration tab.
+        expect(parseTabParam("configuration:builder")).toEqual({
+            kind: "configuration",
+            id: "builder",
+        })
         expect(parseTabParam("agent:")).toBeNull()
         expect(parseTabParam("thing:abc")).toBeNull()
         expect(parseTabParam(["agent:abc"])).toBeNull()

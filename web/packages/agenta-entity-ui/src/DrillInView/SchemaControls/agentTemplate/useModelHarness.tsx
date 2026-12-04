@@ -428,6 +428,8 @@ export function useModelHarness({
         runnerPermissionLabel,
         advancedChangeBody,
         // The Advanced row's summary (canvas F01, M07: "Sandbox: Daytona").
-        sandboxSummary: sandboxSummary(advancedParts.sandbox),
+        sandboxSummary: advancedParts.sandboxShown
+            ? sandboxSummary(advancedParts.sandbox)
+            : undefined,
     }
 }

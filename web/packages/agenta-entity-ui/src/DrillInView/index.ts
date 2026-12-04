@@ -497,6 +497,8 @@ export {
     type SectionMarks,
 } from "./SchemaControls/sectionMarks"
 export type {AgentEditor} from "./SchemaControls/agentTemplate/useAgentConfigWriter"
+export {BUILDER_CONFIG_LIMITS} from "./SchemaControls/agentTemplate/agentConfigLimits"
+export type {AgentConfigLimits} from "./SchemaControls/agentTemplate/agentConfigLimits"
 
 // Agent config panel — presentational siblings of the AgentTemplateControl container (the
 // control itself stays code-split behind SchemaPropertyRenderer's lazy import). Prop-driven,
