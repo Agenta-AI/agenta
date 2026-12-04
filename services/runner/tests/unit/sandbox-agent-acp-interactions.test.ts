@@ -2561,7 +2561,9 @@ describe("attachPermissionResponder: MCP tool on the approval payload", () => {
       emit({ id: "perm-1", toolCall: { toolCallId: "tool-1", name } });
       await waitUntil(() => events.length > 0);
 
-      const payload = (events[0] as any)?.payload ?? {};
+      // The card must exist: an absent event would pass the two checks below on its own.
+      assert.equal(events[0]?.type, "interaction_request", name);
+      const payload = (events[0] as any).payload;
       assert.equal("mcpServer" in payload, false, name);
       assert.equal("mcpToolName" in payload, false, name);
     }
