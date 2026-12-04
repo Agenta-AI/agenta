@@ -82,25 +82,6 @@ When a tool needs approval, the run pauses. The conversation shows a card titled
 - Click `Approve` to continue the run. Click `Deny` to block the action.
 - Anything you type while the card is open is queued until you answer.
 
-## Limit what the sandbox can touch
-
-The **Execution environment** section of the **Advanced** dialog sets where tools and code run.
-
-`Sandbox` has two options. With `Local`, that is the only field. With `Daytona`, three more appear:
-
-| Field | Options |
-|---|---|
-| `Network egress` | `Allow all egress`, `Block all egress`, `Allowlist (CIDR ranges)`. The allowlist option reveals an `Allowlist` textarea for the ranges you permit, such as `10.0.0.0/8`. |
-| `Filesystem` | `Read / write`, `Read-only`, `No access`. |
-| `Enforcement` | `Strict (fail if unenforceable)`, `Best effort`. |
-
-<Image
-  style={{ display: "block", margin: "24px 0" }}
-  img={require("/images/agents/advanced-execution-environment-daytona.png")}
-  alt="The Execution environment section with Daytona selected, showing Network egress, Filesystem, and Enforcement"
-  loading="lazy"
-/>
-
 ## Next
 
 - [Add an MCP server](/guides/add-an-mcp-server) covers adding tools that these settings govern.
