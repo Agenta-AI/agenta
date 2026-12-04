@@ -168,8 +168,8 @@
           "Instructions, skills, tools, integrations, and MCP servers",
           "AI Drive and persistent context",
           "Shared agents and conversations",
-          "Role-based access control*",
-          "SSO*",
+          "Role-based access control",
+          "SSO",
           "Run logs, evaluations, and versioned agent configuration",
           "Docker Compose deployment",
           "Community support on GitHub"
@@ -203,7 +203,7 @@
   },
   "cardsNoteByMode": {
     "cloud": "Credits pay for Agenta's included models and for runtime, the time your agents run. Every plan also gets 75 free credits a day, on up to 10 days a month. See what each thing costs.",
-    "selfHosted": "* Unlimited projects need a free registration key, which you request in the app under Settings, then License. Roles beyond owner, admin, and member, and SSO set up in the app, need an Enterprise key. SSO configured with environment variables works on every plan."
+    "selfHosted": "* Unlimited projects need a free registration key, which you request in the app under Settings, then License."
   },
   "comparisonByMode": {
     "cloud": {
@@ -873,14 +873,14 @@
           "title": "Collaboration and security",
           "rows": [
             {
-              "label": "Role-based access control*",
+              "label": "Role-based access control",
               "cells": [
                 true,
                 true
               ]
             },
             {
-              "label": "SSO*",
+              "label": "SSO",
               "cells": [
                 true,
                 true
@@ -1038,7 +1038,7 @@
     },
     {
       "question": "What is included in the free open-source edition?",
-      "answer": "The open-source edition includes the core agent workspace: chat, projects, agent configuration, instructions, skills, tools, integrations, MCP servers, files, schedules, event triggers, run logs, evaluations, version history, owner, admin, and member roles, and SSO configured with environment variables. You can create unlimited users, agents, and automations on your own infrastructure, and unlimited projects with a free registration key. More roles and SSO set up in the app need an Enterprise key."
+      "answer": "The open-source edition includes the core agent workspace: chat, projects, agent configuration, instructions, skills, tools, integrations, MCP servers, files, schedules, event triggers, run logs, evaluations, version history, role-based access control, and SSO. You can create unlimited users, agents, and automations on your own infrastructure, and unlimited projects with a free registration key."
     },
     {
       "question": "Why pay for Enterprise if Agenta is open source?",
