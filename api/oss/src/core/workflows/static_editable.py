@@ -8,8 +8,9 @@ a merge mode:
 - ``extend``: a keyed list. The project stores only its own items, and a read adds them
   after the code's items. The code's items stay as they are.
 - ``override``: a map inside one code item of an ``extend`` list, addressed by the item's
-  key (``parameters.agent.tools.agenta_tools.tools``). The project stores only the keys
-  whose value differs from code, and a read applies them to the keys code still has.
+  key (``parameters.agent.tools.agenta_tools.tools``). The project stores the keys whose
+  value differs from code, plus earlier stored keys it keeps unchanged, and a read applies
+  them to the keys code still has.
 
 Code items and project items never share a key. In ``tools`` the entry type decides the
 owner: a project adds only ``gateway_connection`` entries, and code has none. In the other

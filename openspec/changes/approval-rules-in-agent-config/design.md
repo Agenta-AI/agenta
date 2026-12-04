@@ -91,7 +91,7 @@ The catalog entry's `editable` changes from a list of paths to a map from path t
 | Merge mode | Paths | What the project stores | How a read merges it |
 | --- | --- | --- | --- |
 | `replace` (today's behavior) | `parameters.agent.llm`, `parameters.agent.harness.kind` | the value | the stored value replaces the code value |
-| `override` | `parameters.agent.tools.agenta_tools.tools` | only the keys whose value differs from code | stored values replace code values, per key that still exists in code |
+| `override` | `parameters.agent.tools.agenta_tools.tools` | the keys whose value differs from code, plus earlier stored keys the commit keeps unchanged | stored values replace code values, per key that still exists in code |
 | `extend` (decided by Mahmoud: a project may remove its own items) | `parameters.agent.tools` (only `gateway_connection` items), `parameters.agent.mcps`, `parameters.agent.skills`, `parameters.agent.sandbox.credentials` | only the project's own items | stored items are added after the code items |
 
 | Option | Trade-off |
@@ -103,7 +103,7 @@ Paths use the item keys of `change_set.py`. In `parameters.agent.tools.agenta_to
 
 `_validate_editable` refuses a path inside another path today. It changes to allow one case: an `override` path inside an item of an `extend` list. Under `extend`, the code-owned items of `parameters.agent.tools` (the `agenta_tools` entry and the client tools) stay locked, except the map that the `override` path names.
 
-On commit, the server applies the request (full data or delta) to the merged head, then computes what to store: for `override`, the keys that differ from code; for `extend`, the items whose key is not a code key. The refusals:
+On commit, the server applies the request (full data or delta) to the merged head, then computes what to store: for `override`, the keys that differ from code and the earlier stored keys the commit keeps unchanged; for `extend`, the items whose key is not a code key. The refusals:
 
 - A delta that targets a path outside `editable` (for example the instructions): `static_field_not_editable`, as today.
 - A delta that changes a code-owned item under an editable path (one of the builder's skills, a removed builder tool, a new key in the `agenta_tools` map): a new sibling error `static_item_not_editable`, with `details: {field, item_key}` and a next step that says the item belongs to the builder and cannot be changed.
