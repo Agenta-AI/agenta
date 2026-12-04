@@ -2515,3 +2515,89 @@ describe("the marker-resolution log detail", () => {
     assert.equal(formatResolutionDetail({}), "");
   });
 });
+
+// -------------------------------------------------------------------------- //
+// The MCP server and upstream tool name on the approval card, so the card's    //
+// "Always auto-approve" can write `mcps[].policy.tool_permissions`.            //
+// -------------------------------------------------------------------------- //
+
+describe("attachPermissionResponder: MCP tool on the approval payload", () => {
+  it("states the server and the server's own tool name for a resolved ACP MCP gate", async () => {
+    const { session, emit } = makeSession();
+    const events: AgentEvent[] = [];
+
+    attachPermissionResponder({
+      session,
+      run: { emitEvent: (event) => events.push(event) },
+      responder: fakeResponder({ kind: "pendingApproval" }),
+      // A server name that holds the separator: the rendered name alone cannot be split.
+      mcpPermissions: new Map([["acme__prod", { tools: new Map() }]]),
+    });
+    emit({
+      id: "perm-1",
+      toolCall: { toolCallId: "tool-1", name: "mcp__acme__prod__delete" },
+    });
+    await waitUntil(() => events.length > 0);
+
+    const payload = (events[0] as any).payload;
+    assert.equal(events[0].type, "interaction_request");
+    assert.equal(payload.mcpServer, "acme__prod");
+    assert.equal(payload.mcpTool, "delete");
+  });
+
+  it("states nothing when the name is ambiguous or not an MCP tool", async () => {
+    for (const name of ["mcp__acme__prod__delete", "Bash"]) {
+      const { session, emit } = makeSession();
+      const events: AgentEvent[] = [];
+      attachPermissionResponder({
+        session,
+        run: { emitEvent: (event) => events.push(event) },
+        responder: fakeResponder({ kind: "pendingApproval" }),
+        mcpPermissions: new Map([
+          ["acme", { tools: new Map() }],
+          ["acme__prod", { tools: new Map() }],
+        ]),
+      });
+      emit({ id: "perm-1", toolCall: { toolCallId: "tool-1", name } });
+      await waitUntil(() => events.length > 0);
+
+      const payload = (events[0] as any)?.payload ?? {};
+      assert.equal("mcpServer" in payload, false, name);
+      assert.equal("mcpTool" in payload, false, name);
+    }
+  });
+
+  it("states the envelope's server and tool for a Pi MCP gate", async () => {
+    const { session, emit } = makeSession();
+    const events: AgentEvent[] = [];
+
+    attachPermissionResponder({
+      session,
+      run: { emitEvent: (event) => events.push(event) },
+      responder: fakeResponder({ kind: "pendingApproval" }),
+      piToolSpecsByName: piSpecs(),
+      mcpPermissions: new Map([["acme-prod", { tools: new Map() }]]),
+    });
+    emit(
+      piGateRequest({
+        gate: "pi-mcp-tool",
+        toolName: "mcp__acme_prod__get_issue",
+        toolCallId: "call_1",
+        input: { id: 1 },
+        message: buildPiGateEnvelope({
+          gate: "pi-mcp-tool",
+          toolName: "mcp__acme_prod__get_issue",
+          toolCallId: "call_1",
+          input: { id: 1 },
+          mcpServer: "acme-prod",
+          mcpTool: "get-issue",
+        }),
+      }),
+    );
+    await waitUntil(() => events.length > 0);
+
+    const payload = (events[0] as any).payload;
+    assert.equal(payload.mcpServer, "acme-prod");
+    assert.equal(payload.mcpTool, "get-issue");
+  });
+});

@@ -30,6 +30,13 @@ export interface GateDescriptor {
   readOnlyHint?: boolean;
   /** Canonicalizable call arguments (used by stored-decision matching, not by effectivePermission). */
   args?: unknown;
+  /**
+   * The user MCP server (its configured `mcps[].name`) and the tool name that server advertises,
+   * when the gate resolved the call to exactly one configured server. Presentation only: the
+   * approval card's "Always auto-approve" writes `policy.tool_permissions[tool]` on that server.
+   * Never read by the decision.
+   */
+  mcpTool?: { server: string; tool: string };
 }
 
 export interface PermissionPlan {
