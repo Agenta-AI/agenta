@@ -79,17 +79,19 @@ If you have the text but not the folder, paste a whole `SKILL.md`, frontmatter i
 ## Import skills from GitHub
 
 1. Open **Skills** in the sidebar and choose **Import from GitHub**.
-2. Paste the link to a public repository. Agenta finds every skill in its folders.
-3. Pick the skills you want and confirm.
+2. Paste the link to a public repository in **Repository link** and click **Find skills**. Agenta finds every skill in its folders.
+3. Pick the skills you want, or click **Select all**, then click **Import**. The button shows how many skills you picked.
 
-From an agent, open **Add skills** in its Configuration and choose **Import from GitHub** there. The new skill is saved to the project's skills and added to the agent.
+If the repository has no skills that the project does not already have, Agenta tells you and asks for another repository link.
+
+From an agent, open **Add skills** in its Configuration, click **New skill**, then choose **Import from GitHub**. The new skill is saved to the project's skills and added to the agent.
 
 ## Find and edit the project's skills
 
-**Skills** in the sidebar lists every skill in the project, with who created it, where it comes from, how many agents use it, and when it last changed. Click a skill to open its own page, where you edit its instructions and files.
+**Skills** in the sidebar lists every skill in the project, grouped by where it comes from. Each row shows who created the skill, how many agents use it, and when it last changed. Click a skill to open its own page, where you edit its instructions and files.
 
 - **Check for updates** compares a skill imported from GitHub with its repository. **Update** brings in the new version. If you edit an imported skill and save it, it keeps your version and stops getting updates.
-- **Archive** removes a skill from every agent's use. Its name stays reserved, and **Restore** brings it back with its full history.
+- **Archive** removes a skill from every agent's use. Its name stays reserved. To find an archived skill, open the filter and pick **Only archived**. **Restore** in its row menu brings it back with its full history.
 
 ## The two settings: Hide from prompt and Allow executable files
 
