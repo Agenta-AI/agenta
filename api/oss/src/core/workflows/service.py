@@ -272,7 +272,6 @@ from oss.src.core.embeds.utils import (
     find_object_embeds,
     find_snippet_embeds,
     find_string_embeds,
-    resolve_embeds,
 )
 
 from oss.src.middlewares.auth import SECRET_RESOLVE_GRANT, sign_secret_token
@@ -3412,21 +3411,18 @@ class WorkflowsService:
         editable: Dict[str, MergeMode],
     ) -> None:
         """Refuse a new project embed whose resolved name has the reserved prefix: the run
-        uses that name, not the reference. An embed that does not resolve runs under no
-        name, so it is not this check's concern."""
+        uses that name, not the reference. It resolves as the committing caller, through
+        the same visibility check as every other resolve, so the refusal never shows content
+        the caller may not read. An embed that does not resolve, or that names a workflow
+        the caller may not read, is not checked and is stored as sent."""
         embeds = new_project_embeds(stored=stored, previous=previous, editable=editable)
-        if not embeds:
+        if not embeds or self.embeds_service is None:
             return
-        resolve = create_universal_resolver(
-            project_id=project_id,
-            include_archived=True,
-            workflows_service=self,
-        )
         resolved = await asyncio.gather(
             *(
-                resolve_embeds(
+                self.embeds_service.resolve_configuration(
+                    project_id=project_id,
                     configuration={"item": item},
-                    resolver_callback=resolve,
                     error_policy=ErrorPolicy.KEEP,
                 )
                 for _, item in embeds

@@ -40,7 +40,12 @@ from oss.src.core.sharing.dtos import AgentReadScope
 from oss.src.core.sessions.types import SessionReference
 from oss.src.core.shared.dtos import Reference, Windowing
 from oss.src.core.workflows.builder_agent import BUILDER_AGENT_SLUG, BUILDER_AGENT_TOOLS
-from oss.src.core.workflows.dtos import WorkflowRevisionCommit, WorkflowServiceRequest
+from oss.src.core.workflows.dtos import (
+    WorkflowRevision,
+    WorkflowRevisionCommit,
+    WorkflowRevisionData,
+    WorkflowServiceRequest,
+)
 from oss.src.core.workflows.service import RevisionConflictError, WorkflowsService
 from oss.src.core.workflows.static_catalog import StaticWorkflowCatalog
 from oss.src.core.workflows.types import (
@@ -1115,21 +1120,51 @@ def _skill_embed(slug: str, name: str) -> dict:
     }
 
 
+# Another member's private skill workflows: the committing caller may not read them.
+PRIVATE_SKILLS = {"9e8f7a6b5c4d": {**SKILL, "name": "builder-zq7-private-plan"}}
+_ARTIFACT_IDS: Dict[str, UUID] = {}
+
+
+class _Registry:
+    """The skill workflows a project's skill embeds resolve to, by slug."""
+
+    async def fetch_workflow_revision(self, *, workflow_ref=None, **_):
+        slug = workflow_ref.slug if workflow_ref else None
+        skill = REGISTRY_SKILLS.get(slug) or PRIVATE_SKILLS.get(slug)
+        if skill is None:
+            return None
+        artifact_id = _ARTIFACT_IDS.setdefault(slug, uuid4())
+        return WorkflowRevision(
+            id=uuid4(),
+            slug=slug,
+            version="1",
+            workflow_id=artifact_id,
+            workflow_variant_id=uuid4(),
+            data=WorkflowRevisionData(parameters={"skill": skill}),
+        )
+
+
 @pytest.fixture
-def registry(monkeypatch):
-    from oss.src.core.embeds.exceptions import EmbedNotFoundError
+def registry(service, monkeypatch):
+    """The real `EmbedsService` over the registry. The caller may not read the private
+    skills, as `embedded_agent_visible` decides for the request's principal."""
+    from oss.src.core.embeds.service import EmbedsService
+    from oss.src.core.embeds.utils import create_universal_resolver
 
-    def create_resolver(**_):
-        async def resolve(references):
-            skill = REGISTRY_SKILLS.get(next(iter(references.values())).slug)
-            if skill is None:
-                raise EmbedNotFoundError("Workflow revision not found.")
-            return {"data": {"parameters": {"skill": skill}}}
+    workflows = _Registry()
+    service.embeds_service = EmbedsService(workflows_service=workflows)
+    private = {_ARTIFACT_IDS.setdefault(slug, uuid4()) for slug in PRIVATE_SKILLS}
 
-        return resolve
+    async def visible(*, project_id, artifact_id):
+        return artifact_id not in private
 
+    monkeypatch.setattr("oss.src.core.embeds.service.embedded_agent_visible", visible)
+    # The commit's reference-consistency check resolves through the same registry.
     monkeypatch.setattr(
-        "oss.src.core.workflows.service.create_universal_resolver", create_resolver
+        "oss.src.core.workflows.service.create_universal_resolver",
+        lambda **kwargs: create_universal_resolver(
+            **{**kwargs, "workflows_service": workflows}
+        ),
     )
 
 
@@ -1173,6 +1208,55 @@ async def test_a_skill_embed_that_resolves_to_the_reserved_prefix_is_refused(
         "reserved_prefix": "builder-",
     }
     assert project_id not in store.revisions
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["delta", "full"])
+async def test_an_embed_of_a_private_skill_is_not_resolved_and_leaks_nothing(
+    service, store, registry, mode
+):
+    """The check resolves as the caller: a workflow the caller may not read is treated
+    like a missing one, so its name never reaches a refusal."""
+    project_id = uuid4()
+    private = _skill_embed("9e8f7a6b5c4d", "notes")
+
+    outcome = await _commit(
+        service, project_id, _skills_commit(mode, [private], CODE.id)
+    )
+
+    assert outcome.status == "committed"
+    assert store.revisions[project_id][-1].data["parameters"]["agent"]["skills"] == [
+        private
+    ]
+    assert "zq7" not in outcome.revision.data.model_dump_json()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["delta", "full"])
+async def test_a_nested_string_embed_of_a_private_skill_leaks_nothing(
+    service, store, registry, monkeypatch, mode
+):
+    """A readable skill whose name pulls in a private skill's name through a string
+    embed: the nested reference is checked too, so the refusal names only the caller's
+    own text."""
+    token = (
+        "@ag.embed[@ag.references[workflow.slug=9e8f7a6b5c4d], "
+        "@ag.selector[path=parameters.skill.name]]"
+    )
+    monkeypatch.setitem(
+        REGISTRY_SKILLS, "7d6c5b4a3f2e", {**SKILL, "name": f"builder-{token}"}
+    )
+
+    with pytest.raises(StaticItemNameReservedError) as caught:
+        await _commit(
+            service,
+            uuid4(),
+            _skills_commit(mode, [_skill_embed("7d6c5b4a3f2e", "notes")], CODE.id),
+        )
+
+    detail = caught.value.to_detail()
+    assert detail["details"]["item_key"] == f"builder-{token}"
+    assert "zq7" not in str(detail)
 
 
 @pytest.mark.asyncio

@@ -71,7 +71,7 @@ The server SHALL store only the project's changed tool permissions and its own a
 
 #### Scenario: A skill embed resolves to the reserved prefix
 - **WHEN** a member adds a registry skill to the builder as an `@ag.embed` reference, and the referenced skill's name is `builder-notes`
-- **THEN** the commit is refused with `static_item_name_reserved`: the key of an embed is the name of the skill it resolves to, because the run uses that name. An embed that does not resolve is stored as sent
+- **THEN** the commit is refused with `static_item_name_reserved`: the key of an embed is the name of the skill it resolves to, because the run uses that name. An embed that does not resolve, or that names a workflow the committing member may not read, is stored as sent, so a refusal never shows content the member may not read
 
 #### Scenario: A stored skill embed is renamed in the registry
 - **WHEN** a project stored an embed of a skill named `notes`, the skill is later renamed `builder-notes` in the registry, and a member changes only the builder's model
