@@ -2542,7 +2542,7 @@ describe("attachPermissionResponder: MCP tool on the approval payload", () => {
     const payload = (events[0] as any).payload;
     assert.equal(events[0].type, "interaction_request");
     assert.equal(payload.mcpServer, "acme__prod");
-    assert.equal(payload.mcpTool, "delete");
+    assert.equal(payload.mcpToolName, "delete");
   });
 
   it("states nothing when the name is ambiguous or not an MCP tool", async () => {
@@ -2563,7 +2563,7 @@ describe("attachPermissionResponder: MCP tool on the approval payload", () => {
 
       const payload = (events[0] as any)?.payload ?? {};
       assert.equal("mcpServer" in payload, false, name);
-      assert.equal("mcpTool" in payload, false, name);
+      assert.equal("mcpToolName" in payload, false, name);
     }
   });
 
@@ -2598,6 +2598,6 @@ describe("attachPermissionResponder: MCP tool on the approval payload", () => {
 
     const payload = (events[0] as any).payload;
     assert.equal(payload.mcpServer, "acme-prod");
-    assert.equal(payload.mcpTool, "get-issue");
+    assert.equal(payload.mcpToolName, "get-issue");
   });
 });

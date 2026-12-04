@@ -170,7 +170,7 @@ describe("transcriptToMessages", () => {
                 payload: {
                     toolCallId: "tool-1",
                     mcpServer: "acme__prod",
-                    mcpTool: "delete",
+                    mcpToolName: "delete",
                     toolCall: {id: "tool-1", name: "mcp__acme__prod__delete", input: {id: 1}},
                 },
             }),

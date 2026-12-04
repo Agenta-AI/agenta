@@ -679,7 +679,7 @@ function applyEvent(
             // server's per-tool policy under that name.
             if (
                 typeof reqPayload.mcpServer === "string" &&
-                typeof reqPayload.mcpTool === "string"
+                typeof reqPayload.mcpToolName === "string"
             ) {
                 draft.parts.push({
                     type: "data-approval-mcp-tool",
@@ -687,7 +687,7 @@ function applyEvent(
                     data: {
                         toolCallId,
                         approvalId: str(payload.id),
-                        mcpTool: {server: reqPayload.mcpServer, toolName: reqPayload.mcpTool},
+                        mcpTool: {server: reqPayload.mcpServer, toolName: reqPayload.mcpToolName},
                     },
                 })
             }

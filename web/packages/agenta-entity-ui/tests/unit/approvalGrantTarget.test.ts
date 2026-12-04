@@ -361,7 +361,10 @@ describe("a user MCP tool the approval names (spec: An MCP tool)", () => {
     })
 
     it("grant writes allow under the server's own tool name, revoke writes ask", () => {
-        const config = agentWithMcps([server("acme__prod"), server("acme")])
+        const config = agentWithMcps([
+            server("acme__prod", {tools: {mode: "all"}, permission: "ask"}),
+            server("acme"),
+        ])
         const target = findGrantTarget(config, gate("acme__prod", "delete"))
         expect(target).toEqual({kind: "mcpPolicy", server: "acme__prod", toolName: "delete"})
         expect(grantTargetAllowed(config, target!)).toBe(false)
@@ -407,25 +410,53 @@ describe("a user MCP tool the approval names (spec: An MCP tool)", () => {
         expect(policy.new_tool_permission).toBe("ask")
     })
 
-    it("a server with no permission opens the table on the ask floor the tool had", () => {
-        const config = agentWithMcps([server("acme")])
+    it("a server with no permission and no table gets no box, whatever its tools inherit", () => {
+        // Regression (PR 8878 review, item 1). With no server policy each tool follows the run's
+        // ladder, and two tools can inherit different answers: here the run default allows
+        // `search` while a Codex rule asks for `delete`. A first entry would put `search` on the
+        // `ask` floor, so no entry is written.
+        const config: Params = {
+            agent: {
+                tools: [],
+                mcps: [server("acme")],
+                harness: {permissions: {ask: ["mcp.acme.delete"]}},
+                runner: {permissions: {default: "allow"}},
+            },
+        }
+        expect(findGrantTarget(config, gate("acme", "delete"))).toBeNull()
+        expect(
+            withGrantTargetAllowed(
+                config,
+                {kind: "mcpPolicy", server: "acme", toolName: "delete"},
+                true,
+            ),
+        ).toBeNull()
+    })
+
+    it("a server set to ask opens the table on an explicit ask floor", () => {
+        const config = agentWithMcps([server("acme", {permission: "ask"})])
         const policy = policyOf(
             withGrantTargetAllowed(config, findGrantTarget(config, gate("acme", "delete"))!, true),
         )
         expect(policy.tool_permissions).toEqual({delete: "allow"})
-        expect(policy.new_tool_permission).toBeUndefined()
+        expect(policy.new_tool_permission).toBe("ask")
     })
 
     it("a tool the filter hides gets no box", () => {
         const config = agentWithMcps([
-            server("acme", {tools: {mode: "include", names: ["search"]}}),
+            server("acme", {tools: {mode: "include", names: ["search"]}, permission: "ask"}),
         ])
         expect(findGrantTarget(config, gate("acme", "delete"))).toBeNull()
         expect(findGrantTarget(config, gate("acme", "search"))).not.toBeNull()
     })
 
     it("an approval without the server and tool, or naming no single server, gets no box", () => {
-        const config = agentWithMcps([server("acme"), server("twin"), server("twin")])
+        const asking = {permission: "ask"}
+        const config = agentWithMcps([
+            server("acme", asking),
+            server("twin", asking),
+            server("twin", asking),
+        ])
         expect(findGrantTarget(config, {toolName: "mcp__acme__delete"})).toBeNull()
         expect(findGrantTarget(config, gate("other", "delete"))).toBeNull()
         expect(findGrantTarget(config, gate("twin", "delete"))).toBeNull()

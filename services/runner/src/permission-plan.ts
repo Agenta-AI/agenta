@@ -32,11 +32,14 @@ export interface GateDescriptor {
   args?: unknown;
   /**
    * The user MCP server (its configured `mcps[].name`) and the tool name that server advertises,
-   * when the gate resolved the call to exactly one configured server. Presentation only: the
-   * approval card's "Always auto-approve" writes `policy.tool_permissions[tool]` on that server.
-   * Never read by the decision.
+   * when the gate resolved the call to exactly one configured server. The decision never reads
+   * it: the approval card's "Always auto-approve" does, to write
+   * `policy.tool_permissions[toolName]` on that server. It rides the descriptor because the
+   * descriptor is the one object both the ACP and the Pi gate build and hand to the pause that
+   * emits the card; carrying it beside the descriptor would thread a second value through both
+   * builders and every caller.
    */
-  mcpTool?: { server: string; tool: string };
+  mcpTool?: { server: string; toolName: string };
 }
 
 export interface PermissionPlan {

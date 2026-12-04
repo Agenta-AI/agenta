@@ -1,3 +1,4 @@
+import type {McpToolRef} from "@agenta/entity-ui/tool-permission"
 import type {ToolUIPart, UIMessage} from "ai"
 
 import {isToolPart, partToolName} from "./parts"
@@ -30,14 +31,6 @@ export interface PendingApproval {
      * server's `policy.tool_permissions` under `toolName`; the rendered name cannot be split.
      */
     mcpTool?: McpToolRef
-}
-
-/** The user MCP tool a gate runs, as the runner resolved it. */
-export interface McpToolRef {
-    /** The `mcps[].name` of the configured server. */
-    server: string
-    /** The tool name the server advertises, as the per-tool policy keys it. */
-    toolName: string
 }
 
 const asMcpToolRef = (value: unknown): McpToolRef | undefined => {

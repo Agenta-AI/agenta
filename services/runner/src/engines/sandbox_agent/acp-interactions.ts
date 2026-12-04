@@ -346,7 +346,10 @@ export function attachPermissionResponder({
         // "Always auto-approve" writes into that server's policy. The harness-rendered name
         // (`mcp__a__b__c`) cannot be split back into the two reliably, so the gate states them.
         ...(gate.mcpTool
-          ? { mcpServer: gate.mcpTool.server, mcpTool: gate.mcpTool.tool }
+          ? {
+              mcpServer: gate.mcpTool.server,
+              mcpToolName: gate.mcpTool.toolName,
+            }
           : {}),
       },
     });
@@ -868,7 +871,12 @@ export function buildPiGateDescriptor(
       serverPermission: mcpToolPermission(entry, envelope.mcpTool),
       args: envelope.input,
       ...(envelope.mcpServer && envelope.mcpTool
-        ? { mcpTool: { server: envelope.mcpServer, tool: envelope.mcpTool } }
+        ? {
+            mcpTool: {
+              server: envelope.mcpServer,
+              toolName: envelope.mcpTool,
+            },
+          }
         : {}),
     };
   }
@@ -1036,7 +1044,7 @@ export function buildGateDescriptor(
       typeof spec?.readOnly === "boolean" ? spec.readOnly : undefined,
     args,
     ...(mcp?.kind === "resolved"
-      ? { mcpTool: { server: mcp.server, tool: mcp.tool } }
+      ? { mcpTool: { server: mcp.server, toolName: mcp.tool } }
       : {}),
   };
   return { gate, spec };

@@ -868,19 +868,21 @@ def _interaction_parts(
                 },
             }
         # A user MCP tool's server (its configured `mcps[].name`) and the tool name that server
-        # advertises, which the gate resolved because the harness-rendered name cannot be split
-        # back into the two. The card's "Always auto-approve" writes that server's per-tool
-        # policy under that name. Its own part for the manifest's reasons.
+        # advertises. The gate resolved both because the harness-rendered name cannot be split
+        # back into the two. The card's "Always auto-approve" writes that server's per-tool policy
+        # under that name. It rides its own part because `tool-approval-request` is a strict
+        # object with an exact key set, and because it is runner-derived data, not the model's
+        # input.
         mcp_server = payload.get("mcpServer")
-        mcp_tool = payload.get("mcpTool")
-        if isinstance(mcp_server, str) and isinstance(mcp_tool, str):
+        mcp_tool_name = payload.get("mcpToolName")
+        if isinstance(mcp_server, str) and isinstance(mcp_tool_name, str):
             yield {
                 "type": "data-approval-mcp-tool",
                 "id": tool_call_id,
                 "data": {
                     "toolCallId": tool_call_id,
                     "approvalId": data.get("id"),
-                    "mcpTool": {"server": mcp_server, "toolName": mcp_tool},
+                    "mcpTool": {"server": mcp_server, "toolName": mcp_tool_name},
                 },
             }
         yield {

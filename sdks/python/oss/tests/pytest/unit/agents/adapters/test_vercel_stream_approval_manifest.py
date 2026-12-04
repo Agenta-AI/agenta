@@ -287,7 +287,7 @@ async def test_the_mcp_tool_rides_its_own_data_part() -> None:
                 {
                     "toolCallId": "tool-1",
                     "mcpServer": "acme__prod",
-                    "mcpTool": "delete",
+                    "mcpToolName": "delete",
                 }
             )
         )
@@ -309,7 +309,7 @@ async def test_no_mcp_tool_part_without_both_names() -> None:
     for payload in (
         {"toolCallId": "tool-1"},
         {"toolCallId": "tool-1", "mcpServer": "acme"},
-        {"toolCallId": "tool-1", "mcpTool": "delete"},
+        {"toolCallId": "tool-1", "mcpToolName": "delete"},
     ):
         parts = [
             part async for part in agent_run_to_vercel_parts(_gated_commit_run(payload))

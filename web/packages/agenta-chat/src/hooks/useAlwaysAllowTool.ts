@@ -39,9 +39,8 @@ interface AppliedPermission {
 /**
  * Apply one permission flip per gate onto a SINGLE evolving `parameters`, so a batch lands as one
  * write. Each `with*` helper returns a whole new object, so applying them against the same base
- * would keep only the last tool. Gates with no field (client tools, an MCP tool whose approval does
- * not name its server) are skipped, and
- * two gates that resolve to one field write it once.
+ * would keep only the last tool. Gates with no field (client tools, an MCP tool whose approval
+ * does not name its server) are skipped, and two gates that resolve to one field write it once.
  */
 export function foldPermissions(
     parameters: Record<string, unknown> | null,
@@ -92,8 +91,11 @@ const sectionOf = (target: GrantTarget): "tools" | "mcp" | "advanced" => {
  *
  * Writes `allow` into the configuration field that holds the approved tool's own permission (see
  * `findGrantTarget`: the `agenta_tools` entry, a gateway connection policy, a tool entry's
- * `permission`, an MCP server's per-tool policy, or a harness rule), then saves the configuration at once, so the next session and
- * every trigger use it. `revoke` is the exact inverse (`ask`, or the harness rule removed).
+ * `permission`, an MCP server's per-tool policy, or a harness rule), then saves the configuration
+ * at once, so the next session and every trigger use it. `revoke` puts the tool back to asking:
+ * it writes `ask` into the same field (an MCP tool keeps its entry, now `ask`, and the other tools
+ * of that server keep their answer), or removes the harness rule. It is not an undo of the grant:
+ * a value the field held before the grant, other than `ask`, is not restored.
  *
  * Offered only to a viewer with `edit_workflows`: anyone else's write would fail to save. The
  * builder chat uses the same path, with the builder's own revision as `entityId`.
