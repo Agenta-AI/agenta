@@ -40,7 +40,7 @@ def test_config_sections_appear_only_when_the_run_can_commit():
 
 def test_per_run_guidance_follows_the_static_text():
     text = compose_platform_instructions(
-        ["github", "slack"], ["GITHUB_TOKEN"], [CONFIG_COMMIT_TOOL]
+        {"github": [], "slack": []}, ["GITHUB_TOKEN"], [CONFIG_COMMIT_TOOL]
     )
     assert text.index("## Task, or a change to you?") < text.index(
         "## Configured credential variables"

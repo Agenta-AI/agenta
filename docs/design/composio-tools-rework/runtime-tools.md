@@ -35,18 +35,21 @@ IDs remain internal.
 
 ## V1 constraints
 
-- One agent revision contains at most one `gateway_connection` per provider and
-  integration.
-- The model does not select or receive a connection slug.
+- One agent revision may contain several `gateway_connection` entries for one provider and
+  integration, one per account. Each such entry has an `account` name (`contracts.md`
+  section 1).
+- The model does not select or receive a connection slug. It selects an account by its
+  `account` name.
 - Search queries must be non-empty.
 - Search uses Composio's `COMPOSIO_SEARCH_TOOLS` operation.
 - Search results are filtered to configured, non-denied tools before reaching the model.
 - Each returned result includes its input schema.
 - The model is expected to search once, select a result, and run it.
 
-The project may contain several connections for one integration. The agent revision
-selects one of them for V1. Supporting several selected accounts for one integration
-requires a model-facing account-selection contract and is deferred.
+The project may contain several connections for one integration. An agent revision may
+select one of them, or several, each under its own `account` name. The model chooses the
+account by that name through `run_tool.account`. An integration with one entry without
+`account` works as before, and the model passes no account for it.
 
 ## Private runtime context
 
@@ -178,6 +181,22 @@ One result has this shape:
 }
 ```
 
+For an integration whose entries carry `account`, a result also lists `accounts`: the sorted
+names of the accounts where the tool is `allow` or `ask`. A result survives the filter when at
+least one account may reach the tool.
+
+```json
+{
+  "integration": "gmail",
+  "tool": "SEND_EMAIL",
+  "accounts": ["work"],
+  "name": "Send email",
+  "input_schema": {"type": "object", "properties": {}}
+}
+```
+
+A result of an integration without accounts carries no `accounts` field.
+
 The result does not contain:
 
 - the connection slug;
@@ -192,15 +211,18 @@ compiled permission.
 ### Connected integrations
 
 Every answer the runner writes back carries `connected_integrations`: the configured
-integration names, sorted. It is derived from the resolved policy's keys, so it costs no
-round trip and cannot drift from what the agent actually has.
+integration names, each once, sorted. It is derived from each resolved policy entry's
+integration, not from the policy keys, because an account entry's key is
+`<integration>:<account>`. So every value is one the model can pass as `integration`. It
+costs no round trip and cannot drift from what the agent actually has.
 
 It rides both the matched and the empty case. Empty is the obvious one, but a partial answer
 is the other place a model drifts: it gets a hit from one app and assumes the neighbouring
 one it wanted is connected too.
 
-Names only. A connection slug, a permission value, and a tool key all stay out, exactly as
-they do from a result.
+Names only. An account name, a connection slug, a permission value, and a tool key all stay
+out, exactly as they do from a result. The account names reach the model through the prompt
+section and through `accounts` on results.
 
 ### No matching result
 
@@ -214,6 +236,10 @@ empty result with a short message that names the connected integrations:
   "connected_integrations": ["github", "slack"]
 }
 ```
+
+The message lists an integration with accounts with its account names in brackets, for
+example `Connected integrations: gmail (personal, work), slack.` The refusal for an
+unconfigured `integration` argument on a scoped search uses the same form.
 
 An agent with no connection at all keeps the shorter sentence, so the message never ends on
 a dangling list:
@@ -277,24 +303,55 @@ error every runner tool call returns in that case:
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `integration` | Yes | One integration configured on the agent. |
+| `account` | For an integration whose entries carry `account` | The account name. The schema carries this field only when at least one entry of the agent has an `account`. |
 | `tool` | Yes | The stable Agenta tool key returned by `search_tools`. |
 | `arguments` | Yes | One JSON object matching the returned input schema. |
 
 The model cannot supply a connection slug or provider action ID.
 
+The runner decides by whether the entries of the integration are named, not by how many
+reached it. When the entries carry `account`, `account` is required even if only one entry is
+left after resolve, because the SDK leaves out an unavailable connection and a count rule
+would turn the remaining account into a silent default. The runner refuses, without running
+the call:
+
+- a missing `account` for an integration with accounts;
+- an `account` the integration does not have;
+- an `account` for an integration whose entry has none.
+
+The three texts, for an agent with Gmail accounts `personal` and `work` and one Slack entry:
+
+```text
+gmail on this agent needs an account: personal, work. Pass `account`.
+The account 'sales' is not configured for gmail on this agent. Configured accounts: personal, work. Pass one of them as `account`.
+The account 'work' is not configured for slack on this agent. slack has no named accounts: call `run_tool` without `account`.
+```
+
+These are the one kind of `run_tool` refusal the model may correct by changing an argument. A
+permission refusal stays final. For an agent with account names, the `run_tool` description
+says the same: it adds one sentence that allows a new call after a missing or unknown
+account refusal, with the listed `account` the user meant, or without `account` when the
+refusal says the integration has no named accounts. The model never switches to a different
+account: when the account the user meant is not listed, or the choice is not clear, it asks
+the user. Every other agent keeps the description unchanged.
+
 ### Runner gate
 
 The runner applies the private resolved policy before making the execution callback:
 
-1. Find the configured integration and tool key.
+1. Find the configured integration, select its entry by `account` when the integration has
+   accounts, and find the tool key in that entry.
 2. Treat a missing integration or tool as `deny`.
 3. Apply the operator deny override.
 4. Apply the compiled tool permission.
 5. Reject `deny`, continue on `allow`, or start a user approval interaction on `ask`.
 
-Approval identity includes the integration, tool key, and canonical arguments. The
-approval card shows the integration tool and the arguments, not only the coarse
-`run_tool` name.
+Approval identity includes the integration, the account, the tool key, and canonical
+arguments: `approvedCallKey` hashes the full `run_tool` arguments, so an approval for `work`
+never covers `personal`. The approval card shows the integration tool and the arguments, not
+only the coarse `run_tool` name. For an account entry the display is `gmail (work).SEND_EMAIL`,
+and otherwise `gmail.SEND_EMAIL`. The display is never a lookup key: the search-rank key stays
+`<integration>.<tool>`.
 
 The runner forwards exactly the arguments that were checked or approved. It does not
 silently rewrite malformed input.
@@ -345,7 +402,11 @@ The SDK assembles a runtime instruction section when the agent has at least one
 
 The V1 section contains:
 
-1. The configured integration names.
+1. The configured integration names, with account names in brackets for an integration with
+   accounts, for example `gmail (personal, work)`. For an agent with account names, two more
+   lines: pass `account` on every `run_tool` call for such an integration, and a missing- or
+   unknown-account refusal may be corrected while every other refusal is final. An agent
+   without account names gets the section unchanged.
 2. An instruction to search once per task with a concrete description, refining the
    query once if the result is empty, and never repeating an equivalent query.
 3. An instruction to use only a returned integration and tool key.

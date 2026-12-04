@@ -388,12 +388,12 @@ type GatewayExecution =
       args: Record<string, unknown>;
       context: GatewayCallContext;
     }
-  /** `integration` names whose catalog the error envelope's suggestions may draw from. */
+  /** `policyKey` names the entry whose tool table the error envelope's suggestions may draw from. */
   | {
       kind: "run";
       args: Record<string, unknown>;
       context: GatewayCallContext;
-      integration: string;
+      policyKey: string;
     };
 
 /**
@@ -494,9 +494,15 @@ async function executeRelayedTool(
     });
     // rank: where this tool sat in the last filtered search (1-based), or -1 when the model ran
     // it without search offering it. searches=0 with a run attempt is the "guessed a key" case.
-    const rank = gateway.memory.offered.indexOf(plan.display) + 1;
+    // The rank key is per integration, because a search hit is: never the display string.
+    const rank =
+      gateway.memory.offered.indexOf(
+        `${plan.target.integration}.${plan.target.tool}`,
+      ) + 1;
     log?.(
-      `[gateway] gate integration=${plan.target.integration} tool=${plan.target.tool} ` +
+      `[gateway] gate integration=${plan.target.integration} ` +
+        (plan.target.account ? `account=${plan.target.account} ` : "") +
+        `tool=${plan.target.tool} ` +
         `permission=${plan.permission} outcome=${verdict.kind} ` +
         `rank=${rank > 0 ? rank : -1} searches=${gateway.memory.searches}`,
     );
@@ -509,7 +515,7 @@ async function executeRelayedTool(
       kind: "run",
       args: plan.target.arguments,
       context: plan.context,
-      integration: plan.target.integration,
+      policyKey: plan.target.policyKey,
     };
   } else if (spec.callRef === GATEWAY_SEARCH_CALL_REF) {
     // Rejected here rather than at the API: only the runner holds the configured set.
@@ -602,7 +608,7 @@ async function executeAllowedRelayedTool(
                 sanitizeErrorContent: (content: string) =>
                   sanitizeGatewayRunError(
                     content,
-                    resolved.integration,
+                    resolved.policyKey,
                     gateway.policy,
                   ),
               }

@@ -16,7 +16,7 @@ not read a page about tools it does not have.
 from __future__ import annotations
 
 import re
-from typing import Optional, Sequence
+from typing import Mapping, Optional, Sequence
 
 from .dtos import AgentDrive, SessionContext
 
@@ -448,16 +448,36 @@ The following credential variables are available for this run: {rendered}.
 Use these names directly. Do not inspect or enumerate the environment to discover credentials."""
 
 
-def gateway_guidance(integration_names: Sequence[str]) -> Optional[str]:
-    """Build the instruction section for the two derived gateway tools."""
-    if not integration_names:
+def gateway_guidance(
+    accounts_by_integration: Mapping[str, Sequence[str]],
+) -> Optional[str]:
+    """Build the instruction section for the two derived gateway tools.
+
+    ``accounts_by_integration`` maps each integration to its account names, empty when its entry has no
+    ``account``. An agent without account names gets the section it had before accounts.
+    """
+    if not accounts_by_integration:
         return None
-    integrations = ", ".join(sorted(integration_names))
+    labels = ", ".join(
+        f"{name} ({', '.join(sorted(accounts))})" if accounts else name
+        for name, accounts in sorted(accounts_by_integration.items())
+    )
+    account_rules = ""
+    if any(accounts_by_integration.values()):
+        account_rules = """
+- An integration listed with account names in brackets needs `account` on every `run_tool`
+  call for it: pass one of those names. A search result lists in
+  `accounts` the accounts that may run that tool.
+- A refusal that says `account` is missing or not configured is the one refusal you correct:
+  call `run_tool` again with the listed account name the user meant, or without `account` when
+  the refusal says the integration has no named accounts. Never switch to a different account:
+  if the account the user meant is not listed, or it is not clear which one they meant, ask the
+  user. Every other refusal is final."""
     return f"""\
 ## Connected integrations
 
 You can reach your integrations with two tools: `search_tools` and `run_tool`.
-For instance, some of the integrations you have: {integrations}. Others may exist, and this
+For instance, some of the integrations you have: {labels}. Others may exist, and this
 list can go stale — `search_tools` is the source of truth for what is connected right now.
 
 - Search once per task, with a concrete description of what you want to do. Never repeat an
@@ -473,7 +493,7 @@ list can go stale — `search_tools` is the source of truth for what is connecte
 - Stop searching once a result is usable, and run it.
 - A run may pause for the user's approval or be refused outright: that is this agent's
   permission policy, not a bug. A refusal will not succeed on a retry or with reshaped
-  arguments — report it instead of looping."""
+  arguments — report it instead of looping.{account_rules}"""
 
 
 def channel_guidance(tool_names: Sequence[str]) -> Optional[str]:
@@ -635,7 +655,7 @@ def session_context_guidance(
 
 
 def compose_platform_instructions(
-    integration_names: Sequence[str],
+    gateway_accounts_by_integration: Mapping[str, Sequence[str]],
     credential_environment_names: Sequence[str] = (),
     tool_names: Sequence[str] = (),
     drives: Optional[Sequence[AgentDrive]] = None,
@@ -643,6 +663,7 @@ def compose_platform_instructions(
 ) -> str:
     """Compose stable platform guidance; current session facts travel with each turn.
 
+    ``gateway_accounts_by_integration`` maps each connected integration to its account names.
     ``drives`` is the configuration's drive list and ``home_drive`` its home pointer;
     ``drives`` ``None`` is the legacy configuration, whose agent drive is its home.
     """
@@ -655,7 +676,7 @@ def compose_platform_instructions(
         DRIVES_GUIDANCE if has_other_drive else None,
         AGENTA_CONFIG_SECTIONS if CONFIG_COMMIT_TOOL in tool_names else None,
         credential_guidance(credential_environment_names),
-        gateway_guidance(integration_names),
+        gateway_guidance(gateway_accounts_by_integration),
         channel_guidance(tool_names),
         session_tools_guidance(tool_names),
     ]

@@ -410,8 +410,14 @@ class WireGatewayTool(_WireModel):
 
 
 class WireGatewayIntegration(_WireModel):
-    """One configured integration inside ``gatewayPolicy``: its routing plus its tool table."""
+    """One configured integration inside ``gatewayPolicy``: its routing plus its tool table.
 
+    An account entry is keyed ``<integration>:<account>`` and carries both fields. Any other
+    entry is keyed by its integration and leaves them out. A reader never splits the key.
+    """
+
+    integration: Optional[str] = None
+    account: Optional[str] = None
     provider: str
     connection: str
     toolkit_version: str = Field(alias="toolkitVersion")

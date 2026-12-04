@@ -1036,6 +1036,7 @@ object field. An object segment {"list": L, "key": K} names one entry of list L 
 stands in place of L's name. Keyed lists: skills, mcps, tools (by name; a
 gateway_connection entry has no name and is keyed
 gateway_connection:{provider}:{integration}, e.g. "gateway_connection:composio:github",
+or gateway_connection:{provider}:{integration}:{account} when it has an account,
 and the agenta_tools entry is keyed agenta_tools), files (by path).
 
     ["parameters","agent",{"list":"skills","key":"release-qa"},
