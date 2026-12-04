@@ -97,7 +97,7 @@ def _format_resolution_failure(status_code: int, detail: Optional[str]) -> str:
     return message
 
 
-def _derived_tool_specs(integration_names: Sequence[str]) -> List[CallbackToolSpec]:
+def _derived_tool_specs(*, with_account: bool) -> List[CallbackToolSpec]:
     """The two runtime tools an agent with at least one connection entry gets.
 
     Fixed by contracts section 4 and built locally: the API never names them. One pair
@@ -117,7 +117,17 @@ def _derived_tool_specs(integration_names: Sequence[str]) -> List[CallbackToolSp
     arguments and looks them up in the resolved policy. Without the coarse ``allow`` the
     harness would resolve ``run_tool`` through the agent-wide mode and raise a second,
     meaningless approval card named ``run_tool`` before the runner saw the tool key at all.
+
+    ``with_account`` adds the optional ``account`` argument to ``run_tool``, for an agent with
+    at least one named entry. Every other agent keeps the schema, and so its session
+    fingerprint, it had before accounts existed.
     """
+    run_properties: Dict[str, Any] = {
+        "integration": {"type": "string"},
+        **({"account": {"type": "string"}} if with_account else {}),
+        "tool": {"type": "string"},
+        "arguments": {"type": "object"},
+    }
     return [
         CallbackToolSpec(
             name="search_tools",
@@ -152,11 +162,7 @@ def _derived_tool_specs(integration_names: Sequence[str]) -> List[CallbackToolSp
             ),
             input_schema={
                 "type": "object",
-                "properties": {
-                    "integration": {"type": "string"},
-                    "tool": {"type": "string"},
-                    "arguments": {"type": "object"},
-                },
+                "properties": run_properties,
                 "required": ["integration", "tool", "arguments"],
             },
             call_ref="gateway.run",
@@ -458,6 +464,9 @@ class AgentaGatewayToolResolver:
     ) -> GatewayConnectionResolution:
         """Resolve ``gateway_connection`` entries into the two runtime tools and one policy.
 
+        Every account of one integration shares that integration's catalog slice and toolkit
+        version; the policy holds one entry per account, keyed ``<integration>:<account>``.
+
         One request carries every connection entry, and the API answers each with the whole
         catalog slice for that integration (contracts section 3). The compiler then runs once
         per integration, locally, with the agent-wide ``mode``: the API never sees the policy
@@ -556,7 +565,11 @@ class AgentaGatewayToolResolver:
                 catalog,
                 mode,
             )
-            integrations[integration] = ResolvedGatewayIntegration(
+            account = tool_config.account
+            policy_key = f"{integration}:{account}" if account else integration
+            integrations[policy_key] = ResolvedGatewayIntegration(
+                integration=integration if account else None,
+                account=account,
                 provider=tool_config.connection.provider,
                 connection=tool_config.connection.slug,
                 account_source=tool_config.connection.account_source,
@@ -564,12 +577,14 @@ class AgentaGatewayToolResolver:
                 tools=compiled.tools,
             )
             for key in compiled.stale_keys:
-                warning = _stale_key_warning(integration, key)
+                warning = _stale_key_warning(policy_key, key)
                 log.warning("agent: %s", warning)
                 warnings.append(warning)
 
         return GatewayConnectionResolution(
-            tool_specs=_derived_tool_specs(list(integrations)),
+            tool_specs=_derived_tool_specs(
+                with_account=any(entry.account for entry in integrations.values())
+            ),
             tool_callback=ToolCallback(
                 endpoint=f"{api_base}/tools/call",
                 authorization=authorization,

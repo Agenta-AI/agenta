@@ -167,30 +167,63 @@ def coerce_tool_config(value: Any) -> ToolConfig:
 SINGLE_ENTRY_TOOL_TYPES = frozenset({"agenta_tools"})
 
 
-def _check_single_entries(tool_config: ToolConfig, seen: set[tuple[str, str]]) -> None:
+def _check_single_entries(
+    tool_config: ToolConfig,
+    seen_singles: set[str],
+    seen_connections: dict[tuple[str, str], list[GatewayConnectionToolConfig]],
+) -> None:
     kind = getattr(tool_config, "type", None)
     if kind in SINGLE_ENTRY_TOOL_TYPES:
-        if (kind, "") in seen:
+        if kind in seen_singles:
             raise ToolConfigurationError(
                 f"Duplicate {kind} entry: an agent revision holds at most one"
             )
-        seen.add((kind, ""))
+        seen_singles.add(kind)
         return
-    """One revision holds at most one connection entry per provider and integration.
+    if isinstance(tool_config, GatewayConnectionToolConfig):
+        _check_gateway_connection_entry(tool_config, seen_connections)
 
-    Two entries for one integration would give the same tool key two policies with no rule
-    to choose between them. ``TOOL_CONFIG_ADAPTER`` cannot enforce it: that adapter
-    validates one entry at a time and never sees the list.
+
+def _check_gateway_connection_entry(
+    tool_config: GatewayConnectionToolConfig,
+    seen: dict[tuple[str, str], list[GatewayConnectionToolConfig]],
+) -> None:
+    """Several entries of one integration are accounts, each with its own name and connection.
+
+    ``TOOL_CONFIG_ADAPTER`` cannot enforce it: that adapter validates one entry at a time and
+    never sees the list. Each rule is checked as an entry joins the ones before it, so an entry
+    that breaks a rule is the one reported.
     """
-    if not isinstance(tool_config, GatewayConnectionToolConfig):
-        return
-    key = (tool_config.connection.provider, tool_config.connection.integration)
-    if key in seen:
-        raise ToolConfigurationError(
-            f"Duplicate gateway connection entry for provider '{key[0]}' and "
-            f"integration '{key[1]}': an agent revision holds at most one"
-        )
-    seen.add(key)
+    connection = tool_config.connection
+    key = (connection.provider, connection.integration)
+    earlier = seen.setdefault(key, [])
+    where = f"provider '{key[0]}' and integration '{key[1]}'"
+    if earlier:
+        if tool_config.account is None or any(e.account is None for e in earlier):
+            raise ToolConfigurationError(
+                f"Several gateway connection entries for {where}: every entry of an "
+                "integration with several entries needs an `account`"
+            )
+        if any(e.account == tool_config.account for e in earlier):
+            raise ToolConfigurationError(
+                f"Duplicate account '{tool_config.account}' for {where}: each entry of "
+                "an integration needs its own `account`"
+            )
+        if connection.slug is not None and any(
+            e.connection.slug == connection.slug for e in earlier
+        ):
+            raise ToolConfigurationError(
+                f"Duplicate connection '{connection.slug}' for {where}: each account "
+                "needs its own connection"
+            )
+        if connection.account_source == "user" and any(
+            e.connection.account_source == "user" for e in earlier
+        ):
+            raise ToolConfigurationError(
+                f"Several 'user' gateway connection entries for {where}: an integration "
+                "holds at most one"
+            )
+    earlier.append(tool_config)
 
 
 def coerce_tool_configs(
@@ -208,7 +241,8 @@ def coerce_tool_configs(
 
     tool_configs: list[ToolConfig] = []
     diagnostics: list[ToolConfigDiagnostic] = []
-    seen_connections: set[tuple[str, str]] = set()
+    seen_singles: set[str] = set()
+    seen_connections: dict[tuple[str, str], list[GatewayConnectionToolConfig]] = {}
     for index, value in enumerate(values or []):
         if value is None:
             error = ToolConfigurationError(
@@ -219,7 +253,7 @@ def coerce_tool_configs(
         else:
             try:
                 tool_config = coerce_tool_config(value)
-                _check_single_entries(tool_config, seen_connections)
+                _check_single_entries(tool_config, seen_singles, seen_connections)
                 tool_configs.append(tool_config)
                 continue
             except ToolConfigurationError as exc:

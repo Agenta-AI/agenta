@@ -83,7 +83,7 @@ class PiHarness(Harness):
             system=_opt_str(extras.get("system")),
             append_system=_opt_str(extras.get("append_system")),
             platform_instructions=compose_platform_instructions(
-                config.gateway_integration_names,
+                config.gateway_integrations,
                 [credential.binding.name for credential in config.sandbox_credentials],
                 [spec.name for spec in config.tool_specs],
                 drives=config.agent.drives,
@@ -107,7 +107,7 @@ class ClaudeHarness(Harness):
         return ClaudeAgentTemplate(
             agents_md=config.agent.instructions,
             platform_instructions=compose_platform_instructions(
-                config.gateway_integration_names,
+                config.gateway_integrations,
                 [credential.binding.name for credential in config.sandbox_credentials],
                 [spec.name for spec in config.tool_specs],
                 drives=config.agent.drives,
@@ -144,7 +144,7 @@ class CodexHarness(Harness):
         return CodexAgentTemplate(
             agents_md=config.agent.instructions,
             platform_instructions=compose_platform_instructions(
-                config.gateway_integration_names,
+                config.gateway_integrations,
                 [credential.binding.name for credential in config.sandbox_credentials],
                 [spec.name for spec in config.tool_specs],
                 drives=config.agent.drives,
@@ -179,7 +179,7 @@ class MockHarness(Harness):
         return MockAgentTemplate(
             agents_md=config.agent.instructions,
             platform_instructions=compose_platform_instructions(
-                config.gateway_integration_names,
+                config.gateway_integrations,
                 [credential.binding.name for credential in config.sandbox_credentials],
                 drives=config.agent.drives,
                 home_drive=config.agent.home_drive,
