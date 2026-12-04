@@ -101,7 +101,7 @@ With both fields absent, the entry carries no per-tool policy and `permission` g
 
 `tool_permissions` may not name a tool that `tools.mode: "include"` hides. That configuration is rejected rather than silently dropped.
 
-MCP tool calls are not covered by the `Always auto-approve` checkbox on an approval card. A tool resolved to `ask` asks on every call. The permission drawer calls that value `Always ask`, and calls `null` `Follow agent policy`.
+The `Always auto-approve` checkbox on an approval card shows for an MCP tool only when the server has per-tool policy or a `permission` that is not `null`. Ticking it writes `"allow"` for that tool in `tool_permissions`. When the server had only `permission`, the checkbox also sets `new_tool_permission` to that value, so the server's other tools keep their decision. With `permission: null` and no per-tool policy, the card shows no checkbox, and a tool resolved to `ask` asks on every call. The permission drawer calls `ask` `Always ask`, and calls `null` `Follow agent policy`.
 
 ### What these permissions are, and are not
 
