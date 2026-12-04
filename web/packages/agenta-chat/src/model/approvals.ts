@@ -18,9 +18,10 @@ export interface PendingApproval {
     /** The server's dry run of an agent change (`data-approval-preview`), when the gate has one. */
     changePreview?: unknown
     /**
-     * A gateway `run_tool` gate's integration and the configured tool key the runner resolved
-     * (`data-approval-gateway-tool`). The "Always auto-approve" grant saves under this key; the
-     * model's own `input` may name the integration-prefixed action id instead.
+     * A gateway `run_tool` gate's integration, configured tool key and account, as the runner
+     * resolved them (`data-approval-gateway-tool`). The "Always auto-approve" grant writes that
+     * entry's policy under `toolKey`; the model's own `input.tool` may name the
+     * integration-prefixed action id instead.
      */
     gatewayTool?: GatewayToolRef
 }
@@ -28,14 +29,20 @@ export interface PendingApproval {
 /** The integration tool a gateway `run_tool` gate runs, as the runner resolved it. */
 export interface GatewayToolRef {
     integration: string
-    tool: string
+    /** The configured tool key, as the policy keys it. */
+    toolKey: string
+    /** The entry's account, for an integration with several. */
+    account?: string
 }
 
 const asGatewayToolRef = (value: unknown): GatewayToolRef | undefined => {
     const ref = value as Partial<GatewayToolRef> | null | undefined
-    return typeof ref?.integration === "string" && typeof ref?.tool === "string"
-        ? {integration: ref.integration, tool: ref.tool}
-        : undefined
+    if (typeof ref?.integration !== "string" || typeof ref?.toolKey !== "string") return undefined
+    return {
+        integration: ref.integration,
+        toolKey: ref.toolKey,
+        ...(typeof ref.account === "string" ? {account: ref.account} : {}),
+    }
 }
 
 interface ApprovalRef {

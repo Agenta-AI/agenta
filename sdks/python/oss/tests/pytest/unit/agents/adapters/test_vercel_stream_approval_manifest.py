@@ -230,7 +230,7 @@ async def test_the_gateway_tool_key_rides_its_own_data_part() -> None:
     assert gateway_part["data"] == {
         "toolCallId": "tool-1",
         "approvalId": "perm-1",
-        "gatewayTool": {"integration": "github", "tool": "GET_ISSUE"},
+        "gatewayTool": {"integration": "github", "toolKey": "GET_ISSUE"},
     }
     types = [p.get("type") for p in parts]
     assert types.index("data-approval-gateway-tool") < types.index(
@@ -248,3 +248,29 @@ async def test_no_gateway_tool_part_for_other_gates() -> None:
     ]
 
     assert not [p for p in parts if p.get("type") == "data-approval-gateway-tool"]
+
+
+@pytest.mark.asyncio
+async def test_the_gateway_tool_part_names_the_account_when_the_gate_has_one() -> None:
+    parts = [
+        part
+        async for part in agent_run_to_vercel_parts(
+            _gated_commit_run(
+                {
+                    "toolCallId": "tool-1",
+                    "integration": "gmail",
+                    "account": "work",
+                    "tool": "SEND_EMAIL",
+                }
+            )
+        )
+    ]
+
+    (gateway_part,) = [
+        p for p in parts if p.get("type") == "data-approval-gateway-tool"
+    ]
+    assert gateway_part["data"]["gatewayTool"] == {
+        "integration": "gmail",
+        "toolKey": "SEND_EMAIL",
+        "account": "work",
+    }

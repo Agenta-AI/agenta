@@ -6,7 +6,7 @@ import {
     findGrantTarget,
     grantTargetAllowed,
     grantTargetKey,
-    withGrantTarget,
+    withGrantTargetAllowed,
     type ApprovalGateRef,
     type GrantTarget,
 } from "@agenta/entity-ui/tool-permission"
@@ -56,7 +56,7 @@ export function foldPermissions(
         const key = grantTargetKey(target)
         if (seen.has(key)) continue
         seen.add(key)
-        const step = withGrantTarget(next, target, allowed)
+        const step = withGrantTargetAllowed(next, target, allowed)
         if (!step) continue
         next = step
         applied.push({toolName: gate.toolName, target})
@@ -67,7 +67,7 @@ export function foldPermissions(
 /** The config section a target surfaces in, so it can pulse: Integrations, or Advanced (Agenta
  *  tools and the harness rules both live there). */
 const sectionOf = (target: GrantTarget): "tools" | "advanced" =>
-    target.kind === "connection" || target.kind === "tool" ? "tools" : "advanced"
+    target.kind === "connectionPolicy" || target.kind === "entryPermission" ? "tools" : "advanced"
 
 /**
  * "Always auto-approve" for the approval card.

@@ -182,6 +182,10 @@ describe("approval scope", () => {
         .payload as Record<string, any>;
       assert.equal(payload.display, "gmail (work).SEND_EMAIL");
       assert.equal(payload.toolCall.displayName, "gmail (work).SEND_EMAIL");
+      // The entry the call runs under, for the card's "Always auto-approve".
+      assert.equal(payload.integration, "gmail");
+      assert.equal(payload.account, "work");
+      assert.equal(payload.tool, "SEND_EMAIL");
       assert.equal(calls.bodies.length, 0, "an ask parks and sends nothing");
     } finally {
       await relay.stop();

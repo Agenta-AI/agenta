@@ -12,7 +12,7 @@ import {createT, useT, type CatalogKey} from "@agenta/i18n"
 import buildKitCatalog from "@agenta/i18n/catalogs/entityUi.buildKit"
 import {useAtomValue} from "jotai"
 
-import {useAgentConfigLimits} from "./agentConfigLimits"
+import {useAgentConfigScope} from "./agentConfigScope"
 import {describeBuildKitPlatformTool} from "./buildKitDescriptors"
 import {buildKitToolOptions} from "./BuildKitSection"
 import {PermissionDrawerBody, type PermissionPresetOption} from "./IntegrationPermissionList"
@@ -181,7 +181,7 @@ export function useAgentaToolsData(config: Record<string, unknown>, revisionId: 
     )
     // The builder's list is its own entry: its builder-only tools are not in the deployment's
     // list, and none can be added. The deployment's list still says which ones only read.
-    const fixed = useAgentConfigLimits()?.agentaToolsFixed ?? false
+    const fixed = useAgentConfigScope()?.agentaToolsFixed ?? false
     const deployed = accessQuery.data
     const access = useMemo(
         () =>

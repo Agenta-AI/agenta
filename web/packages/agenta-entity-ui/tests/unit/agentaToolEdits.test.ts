@@ -9,7 +9,7 @@ import {
     agentaToolEditsBetween,
     applyAgentaToolEdits,
 } from "../../src/DrillInView/SchemaControls/agentTemplate/agentaToolEdits"
-import {BUILDER_CONFIG_LIMITS} from "../../src/DrillInView/SchemaControls/agentTemplate/agentConfigLimits"
+import {BUILDER_CONFIG_SCOPE} from "../../src/DrillInView/SchemaControls/agentTemplate/agentConfigScope"
 
 describe("the Agenta tools form edits", () => {
     it("records only the tools whose value changed, with null for off", () => {
@@ -46,19 +46,19 @@ describe("the Agenta tools form edits", () => {
     })
 })
 
-describe("the builder's limits", () => {
+describe("the builder config scope", () => {
     it("shows Model, Integrations, MCP servers, Secrets, Skills and Advanced only", () => {
-        expect([...BUILDER_CONFIG_LIMITS.sections].sort()).toEqual(
+        expect([...BUILDER_CONFIG_SCOPE.sections].sort()).toEqual(
             ["advanced", "mcp", "model-harness", "secrets", "skills", "tools"].sort(),
         )
-        expect([...BUILDER_CONFIG_LIMITS.advancedParts]).toEqual(["agentaTools"])
-        expect(BUILDER_CONFIG_LIMITS.agentaToolsFixed).toBe(true)
+        expect([...BUILDER_CONFIG_SCOPE.advancedParts]).toEqual(["agentaTools"])
+        expect(BUILDER_CONFIG_SCOPE.agentaToolsFixed).toBe(true)
     })
 
     it("locks the builder's own skills, and only those", () => {
-        expect(BUILDER_CONFIG_LIMITS.ownedSkill({name: "builder-learning"})).toBe(true)
-        expect(BUILDER_CONFIG_LIMITS.ownedSkill({name: "builder-manage-project-agents"})).toBe(true)
-        expect(BUILDER_CONFIG_LIMITS.ownedSkill({name: "team-style-guide"})).toBe(false)
-        expect(BUILDER_CONFIG_LIMITS.ownedSkill(null)).toBe(false)
+        expect(BUILDER_CONFIG_SCOPE.isOwnedSkill({name: "builder-learning"})).toBe(true)
+        expect(BUILDER_CONFIG_SCOPE.isOwnedSkill({name: "builder-manage-project-agents"})).toBe(true)
+        expect(BUILDER_CONFIG_SCOPE.isOwnedSkill({name: "team-style-guide"})).toBe(false)
+        expect(BUILDER_CONFIG_SCOPE.isOwnedSkill(null)).toBe(false)
     })
 })

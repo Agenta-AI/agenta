@@ -3,7 +3,7 @@
  * `agent-approval-rules`, requirement "The checkbox writes the field the runner reads").
  *
  * Each case is one scenario of the spec that the web owns: the gate as the card receives it, the
- * field `findGrantTarget` picks, and what `withGrantTarget` writes there. The runner ranks a tool's
+ * field `findGrantTarget` picks, and what `withGrantTargetAllowed` writes there. The runner ranks a tool's
  * own permission above any harness rule, so a write to the wrong field leaves the tool asking.
  */
 import {describe, expect, it} from "vitest"
@@ -12,7 +12,7 @@ import {
     findGrantTarget,
     grantTargetAllowed,
     readHarnessAllowList,
-    withGrantTarget,
+    withGrantTargetAllowed,
 } from "../../src/DrillInView/SchemaControls/toolPermission"
 
 type Params = Record<string, unknown>
@@ -32,7 +32,7 @@ const agentaMapOf = (parameters: Params | null) =>
 const grant = (parameters: Params, toolName: string, input?: unknown) => {
     const target = findGrantTarget(parameters, {toolName, input})
     expect(target).not.toBeNull()
-    return withGrantTarget(parameters, target!, true)
+    return withGrantTargetAllowed(parameters, target!, true)
 }
 
 describe("an Agenta tool on any harness", () => {
@@ -46,7 +46,7 @@ describe("an Agenta tool on any harness", () => {
     ]) {
         it(`${toolName}: writes start_session: allow into agenta_tools, and no harness rule`, () => {
             expect(findGrantTarget(config, {toolName})).toEqual({
-                kind: "agenta",
+                kind: "agentaToolsEntry",
                 op: "start_session",
             })
             const next = grant(config, toolName)
@@ -68,13 +68,13 @@ describe("an Agenta tool on any harness", () => {
 
     it("revokes with the exact inverse: the tool asks again", () => {
         const target = findGrantTarget(config, {toolName: "start_session"})!
-        const granted = withGrantTarget(config, target, true)
-        const revoked = withGrantTarget(granted, target, false)
+        const granted = withGrantTargetAllowed(config, target, true)
+        const revoked = withGrantTargetAllowed(granted, target, false)
         expect(agentaMapOf(revoked)).toEqual({start_session: "ask", get_current_session: "allow"})
     })
 
     it("never turns on an Agenta tool the entry does not hold", () => {
-        const next = withGrantTarget(config, {kind: "agenta", op: "commit_revision"}, true)
+        const next = withGrantTargetAllowed(config, {kind: "agentaToolsEntry", op: "commit_revision"}, true)
         expect(next).toBeNull()
     })
 
@@ -91,7 +91,7 @@ describe("a tool that always asked before", () => {
     it("commit_revision gets a field: the agenta_tools entry", () => {
         const config = agentWith([agentaEntry({commit_revision: "ask"})])
         expect(findGrantTarget(config, {toolName: "commit_revision"})).toEqual({
-            kind: "agenta",
+            kind: "agentaToolsEntry",
             op: "commit_revision",
         })
     })
@@ -105,7 +105,11 @@ describe("a gateway tool", () => {
         ...extra,
     })
     // The runner's resolved integration and configured key, as the approval carries them.
-    const resolved = (tool: string) => ({integration: "github", tool})
+    const resolved = (toolKey: string, account?: string) => ({
+        integration: "github",
+        toolKey,
+        ...(account ? {account} : {}),
+    })
     const runTool = (input: Params, gatewayTool = resolved(String(input.tool))) => ({
         toolName: "run_tool",
         input,
@@ -116,8 +120,8 @@ describe("a gateway tool", () => {
         const config = agentWith([connection()])
         const gate = runTool({integration: "github", tool: "CREATE_ISSUE", arguments: {}})
         const found = findGrantTarget(config, gate)
-        expect(found).toEqual({kind: "connection", integration: "github", toolKey: "CREATE_ISSUE"})
-        const next = withGrantTarget(config, found!, true)
+        expect(found).toEqual({kind: "connectionPolicy", integration: "github", toolKey: "CREATE_ISSUE"})
+        const next = withGrantTargetAllowed(config, found!, true)
         expect((toolsOf(next)[0].policy as Params).permissions).toEqual({
             default: "ask",
             tools: {GET_ISSUE: "allow", CREATE_ISSUE: "allow"},
@@ -131,7 +135,7 @@ describe("a gateway tool", () => {
             toolName: "mcp__agenta-tools__run_tool",
         }
         expect(findGrantTarget(config, gate)).toEqual({
-            kind: "connection",
+            kind: "connectionPolicy",
             integration: "github",
             toolKey: "CREATE_ISSUE",
         })
@@ -146,9 +150,9 @@ describe("a gateway tool", () => {
             resolved("GET_ISSUE"),
         )
         const found = findGrantTarget(config, gate)
-        expect(found).toEqual({kind: "connection", integration: "github", toolKey: "GET_ISSUE"})
+        expect(found).toEqual({kind: "connectionPolicy", integration: "github", toolKey: "GET_ISSUE"})
         expect(grantTargetAllowed(config, found!)).toBe(false)
-        const next = withGrantTarget(config, found!, true)
+        const next = withGrantTargetAllowed(config, found!, true)
         expect((toolsOf(next)[0].policy as Params).permissions).toEqual({
             default: "ask",
             tools: {GET_ISSUE: "allow"},
@@ -165,7 +169,7 @@ describe("a gateway tool", () => {
         expect(findGrantTarget(config, gate)).toBeNull()
     })
 
-    it("run_tool picks the account entry the call names, and none when it names none", () => {
+    it("run_tool picks the account entry the runner names, and none when it names none", () => {
         const config = agentWith([
             connection({account: "work"}),
             connection({
@@ -173,13 +177,12 @@ describe("a gateway tool", () => {
                 connection: {provider: "composio", integration: "github", slug: "gh-home"},
             }),
         ])
-        const named = runTool({
-            integration: "github",
-            account: "home",
-            tool: "CREATE_ISSUE",
-            arguments: {},
-        })
-        const next = withGrantTarget(config, findGrantTarget(config, named)!, true)
+        // The account comes from the runner, not from the model's input.
+        const named = runTool(
+            {integration: "github", account: "work", tool: "CREATE_ISSUE", arguments: {}},
+            resolved("CREATE_ISSUE", "home"),
+        )
+        const next = withGrantTargetAllowed(config, findGrantTarget(config, named)!, true)
         expect((toolsOf(next)[0].policy as Params).permissions).toEqual({
             default: "ask",
             tools: {GET_ISSUE: "allow"},
@@ -195,7 +198,7 @@ describe("a gateway tool", () => {
     it("a legacy gateway entry: sets its permission", () => {
         const slug = "tools__composio__gmail__GMAIL_SEND_EMAIL__conn1"
         const config = agentWith([{type: "function", function: {name: slug}, permission: "ask"}])
-        expect(findGrantTarget(config, {toolName: slug})).toEqual({kind: "tool", toolName: slug})
+        expect(findGrantTarget(config, {toolName: slug})).toEqual({kind: "entryPermission", toolName: slug})
         expect(toolsOf(grant(config, slug))[0].permission).toBe("allow")
     })
 
@@ -212,7 +215,7 @@ describe("a custom function tool", () => {
     it("sets the permission on its entry", () => {
         const config = agentWith([{type: "function", function: {name: "get_weather"}}])
         expect(findGrantTarget(config, {toolName: "get_weather"})).toEqual({
-            kind: "tool",
+            kind: "entryPermission",
             toolName: "get_weather",
         })
         expect(toolsOf(grant(config, "get_weather"))[0].permission).toBe("allow")
@@ -223,7 +226,7 @@ describe("a harness tool", () => {
     it("bash: harness.permissions.allow holds Bash, as before", () => {
         const config = agentWith([agentaEntry({start_session: "ask"})])
         expect(findGrantTarget(config, {toolName: "bash"})).toEqual({
-            kind: "harness",
+            kind: "harnessRule",
             pattern: "Bash",
         })
         expect(readHarnessAllowList(grant(config, "bash"))).toEqual(["Bash"])
@@ -253,5 +256,25 @@ describe("no checkbox", () => {
     it("an Agenta tool the agent's entry does not hold, bare (Pi) or under a wrapper", () => {
         expect(findGrantTarget(config, {toolName: "commit_revision"})).toBeNull()
         expect(findGrantTarget(config, {toolName: "mcp.agenta-tools.commit_revision"})).toBeNull()
+    })
+
+    it("an op we ship that the agent holds nowhere gets no harness rule", () => {
+        // On Pi, `commit_revision` arrives bare. With no `agenta_tools` key and no platform entry,
+        // its permission is not a rule's: the runner reads the tool's own permission first.
+        const empty = agentWith([])
+        for (const toolName of ["commit_revision", "create_agent", "search_tools", "run_tool"]) {
+            expect(findGrantTarget(empty, {toolName}), toolName).toBeNull()
+        }
+    })
+
+    it("a reference entry, MCP tools and wrapped names get nothing", () => {
+        const withReference = agentWith([{type: "reference", name: "some_workflow"}])
+        expect(findGrantTarget(withReference, {toolName: "mcp__linear__x"})).toBeNull()
+        expect(findGrantTarget(agentWith([]), {toolName: "__ag__start_session"})).toBeNull()
+    })
+
+    it("a missing config or an empty name", () => {
+        expect(findGrantTarget(null, {toolName: "get_weather"})).toBeNull()
+        expect(findGrantTarget(config, {toolName: ""})).toBeNull()
     })
 })

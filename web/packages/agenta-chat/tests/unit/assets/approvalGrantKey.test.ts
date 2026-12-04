@@ -7,7 +7,7 @@
  *     by the SDK egress (`_approval_tool_name`, stream.py:817-833) or on reload by
  *     `transcriptToMessages`;
  *  2. the grant key — `findGrantTarget` (toolPermission.ts) applied to that name VERBATIM for a
- *     harness tool, written into `harness.permissions.allow` by `withGrantTarget`;
+ *     harness tool, written into `harness.permissions.allow` by `withGrantTargetAllowed`;
  *  3. the wire filter — `wire_author_permission_rules` (permission_rules.py:39) drops `mcp__`
  *     patterns on the way to the runner;
  *  4. the runner — `ruleMatches` compares the surviving pattern against `gate.toolName`
@@ -30,7 +30,7 @@ import {
     findGrantTarget,
     grantTargetAllowed,
     readHarnessAllowList,
-    withGrantTarget,
+    withGrantTargetAllowed,
 } from "@agenta/entity-ui/drill-in"
 import {describe, expect, it} from "vitest"
 
@@ -135,7 +135,7 @@ describe("the card's tool name is the runner's gate name", () => {
             }
             for (const {toolCallId, toolName} of gates) {
                 expect(findGrantTarget(config, {toolName}), toolCallId).toEqual({
-                    kind: "agenta",
+                    kind: "agentaToolsEntry",
                     op: toolName,
                 })
             }
@@ -171,10 +171,10 @@ describe("a granted key survives the wire and matches the gate it was granted fr
     for (const {cardName, gateToolName} of grantable) {
         it(`${cardName}: grant key reaches the runner and matches gate.toolName=${gateToolName}`, () => {
             const target = findGrantTarget(config, {toolName: cardName})
-            expect(target?.kind).toBe("harness")
+            expect(target?.kind).toBe("harnessRule")
             expect(grantTargetAllowed(config, target!)).toBe(false)
 
-            const granted = withGrantTarget(config, target!, true)
+            const granted = withGrantTargetAllowed(config, target!, true)
             const stored = readHarnessAllowList(granted)
             expect(stored).toHaveLength(1)
 
@@ -191,7 +191,7 @@ describe("a granted key survives the wire and matches the gate it was granted fr
         expect(findGrantTarget(config, {toolName: "mcp__linear__create_issue"})).toBeNull()
         for (const {cardName} of grantable) {
             const target = findGrantTarget(config, {toolName: cardName})
-            expect(target?.kind === "harness" && survivesWireFilter(target.pattern)).toBe(true)
+            expect(target?.kind === "harnessRule" && survivesWireFilter(target.pattern)).toBe(true)
         }
     })
 })

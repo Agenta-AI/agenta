@@ -46,6 +46,7 @@ import {
 import {BuilderPageChat} from "./BuilderPageChat"
 import {BuilderPaneContext} from "./builderPaneContext"
 import {BuilderPaneHome} from "./BuilderPaneHome"
+import {BuilderSaveFailed} from "./BuilderSaveFailed"
 import {createBuilderSidebarScope} from "./builderSidebarScope"
 import {BUILDER_TAB_ID, BUILDER_TAB_PANEL_ID} from "./BuilderTabButton"
 import {BuilderTabContent} from "./BuilderTabContent"
@@ -431,6 +432,7 @@ export const BuilderPage = ({
                         {title}
                     </span>
                 )}
+                {builderRevisionId ? <BuilderSaveFailed revisionId={builderRevisionId} /> : null}
                 {paneOpen ? null : (
                     <SimpleTooltip title={t("builder.page.openItems")}>
                         <Button

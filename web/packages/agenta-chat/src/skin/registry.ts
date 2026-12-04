@@ -17,7 +17,8 @@ import {parseGatewayToolName} from "@agenta/entities/workflow/commitDiff"
 import {createT, getActiveLanguage} from "@agenta/i18n"
 import chatActivityCatalog from "@agenta/i18n/catalogs/chat.activity"
 import toolActivityCatalog from "@agenta/i18n/catalogs/chat.toolActivity"
-import {canonicalClientToolName, PLATFORM_TOOL_NAMES} from "@agenta/shared/clientTools"
+import {canonicalClientToolName} from "@agenta/shared/clientTools"
+import {SHIPPED_TOOL_NAMES} from "@agenta/shared/shippedTools"
 
 import {agentCallTarget, summarizeAgentCall} from "../model/approvalDescribers/describeAgentChanges"
 import {toolOutputRecord} from "../model/changeCallState"
@@ -1013,7 +1014,7 @@ export const resolveToolDisplay = (
     // identically under all three harnesses.
     const wrapped = canonical !== raw
     // Wrapped names are ours by construction; a bare name only if we ship it under that name.
-    const ours = wrapped || PLATFORM_TOOL_NAMES.has(canonical.toLowerCase())
+    const ours = wrapped || SHIPPED_TOOL_NAMES.has(canonical.toLowerCase())
     // Until the catalog answers, the slug title-cased reads as a gateway name does ("Googlecalendar").
     const bare = !ours && isTokenName(raw) && !raw.includes("__") && !/^mcp(__|\.)/.test(raw)
     const hinted = bare ? hintedApp(canonical) : undefined

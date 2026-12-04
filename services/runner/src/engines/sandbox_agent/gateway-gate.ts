@@ -157,6 +157,9 @@ export function buildGatewayToolGate({
           display: plan.display,
           integration: plan.target.integration,
           tool: plan.target.tool,
+          // The entry the call runs under, for an integration with several accounts. The card's
+          // "Always auto-approve" writes that entry's policy.
+          ...(plan.target.account ? { account: plan.target.account } : {}),
           readOnly: plan.readOnly,
         },
         // Deliberately `displayName`, not `spec` / `toolSpec` / `resolvedTool` / `tool`: the

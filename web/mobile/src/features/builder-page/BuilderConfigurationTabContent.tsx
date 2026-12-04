@@ -4,7 +4,7 @@ import {
     builderAgentRevisionIdQueryAtom,
     builderAgentWorkflowIdAtom,
 } from "@agenta/entities/workflow"
-import {AgentConfigSkeleton, BUILDER_CONFIG_LIMITS} from "@agenta/entity-ui/drill-in"
+import {AgentConfigSkeleton, BUILDER_CONFIG_SCOPE} from "@agenta/entity-ui/drill-in"
 import {useT} from "@agenta/i18n"
 import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import schemaControlsCatalog from "@agenta/i18n/catalogs/entityUi.schemaControls"
@@ -17,7 +17,7 @@ import {ConfigPane} from "../chat/ConfigPane"
 
 /**
  * The Configuration tab: the builder's own configuration in the shared config pane. The builder's
- * code owns most of it, so the pane shows only what a project may change (`BUILDER_CONFIG_LIMITS`),
+ * code owns most of it, so the pane shows only what a project may change (`BUILDER_CONFIG_SCOPE`),
  * and a member without edit rights sees it read-only.
  */
 export const BuilderConfigurationTabContent = ({
@@ -53,7 +53,7 @@ export const BuilderConfigurationTabContent = ({
             // A save of the builder reads the builder again (its revision query is invalidated).
             onWorkflowRevisionCommitted={() => void builder.refetch()}
             guardRef={guardRef}
-            limits={BUILDER_CONFIG_LIMITS}
+            scope={BUILDER_CONFIG_SCOPE}
         >
             {() =>
                 revisionId ? (

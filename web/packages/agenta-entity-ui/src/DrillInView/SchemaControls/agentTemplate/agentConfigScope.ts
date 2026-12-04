@@ -3,8 +3,8 @@
  * a project may change only in part: the builder. Its code owns the rest (design: approval rules
  * in the agent configuration, decision 8).
  *
- * The container passes the limits on its {@link AgentEditor}, so the sections and every view
- * opened from them read the same limits. Without limits the pane shows everything, as for any
+ * The container passes the scope on its {@link AgentEditor}, so the sections and every view
+ * opened from them read the same scope. Without a scope the pane shows everything, as for any
  * other agent.
  */
 import {useContext} from "react"
@@ -15,7 +15,7 @@ import {AgentEditorContext} from "./useAgentConfigWriter"
 /** The parts of Advanced (see `advancedParts.ts`). */
 export type AdvancedPartKey = "execution" | "agentaTools" | "buildKit"
 
-export interface AgentConfigLimits {
+export interface AgentConfigScope {
     /** The sections shown, by section key; the others are not shown. */
     sections: ReadonlySet<string>
     /** The parts of Advanced shown. */
@@ -26,7 +26,7 @@ export interface AgentConfigLimits {
      */
     agentaToolsFixed: boolean
     /** A skill that belongs to the agent's code: it shows read-only and cannot be removed. */
-    ownedSkill: (skill: unknown) => boolean
+    isOwnedSkill: (skill: unknown) => boolean
 }
 
 /** The builder's code-owned items carry this reserved name prefix (decision 3). */
@@ -42,20 +42,20 @@ const skillName = (skill: unknown): string => {
  * Agenta tools part. Its own skills (`builder-learning`, `builder-manage-project-agents`) are
  * read-only.
  */
-export const BUILDER_CONFIG_LIMITS: AgentConfigLimits = {
+export const BUILDER_CONFIG_SCOPE: AgentConfigScope = {
     sections: new Set(["model-harness", "tools", "mcp", "secrets", "skills", "advanced"]),
     advancedParts: new Set(["agentaTools"]),
     agentaToolsFixed: true,
-    ownedSkill: (skill) => skillName(skill).startsWith(BUILDER_OWNED_PREFIX),
+    isOwnedSkill: (skill) => skillName(skill).startsWith(BUILDER_OWNED_PREFIX),
 }
 
 /**
  * Whether a skill shows read-only: a static (Agenta-owned) skill, or one the agent's code owns
  * (the builder's own). The one place this is decided for the row, the item drawer and the view.
  */
-export const isReadOnlySkill = (skill: unknown, limits: AgentConfigLimits | null | undefined) =>
-    isStaticSkill(skill) || Boolean(limits?.ownedSkill(skill))
+export const isReadOnlySkill = (skill: unknown, scope: AgentConfigScope | null | undefined) =>
+    isStaticSkill(skill) || Boolean(scope?.isOwnedSkill(skill))
 
-/** The limits of the agent on screen, or null when the container sets none. */
-export const useAgentConfigLimits = (): AgentConfigLimits | null =>
-    useContext(AgentEditorContext)?.limits ?? null
+/** The scope of the agent on screen, or null when the container sets none. */
+export const useAgentConfigScope = (): AgentConfigScope | null =>
+    useContext(AgentEditorContext)?.scope ?? null

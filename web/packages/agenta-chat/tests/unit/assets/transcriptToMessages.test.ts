@@ -125,7 +125,34 @@ describe("transcriptToMessages", () => {
         ])
         const [gate] = getPendingApprovals(messages ?? [])
         expect(gate.input).toEqual(input)
-        expect(gate.gatewayTool).toEqual({integration: "github", tool: "GET_ISSUE"})
+        expect(gate.gatewayTool).toEqual({integration: "github", toolKey: "GET_ISSUE"})
+    })
+
+    it("replays the account the runner names for an integration with several", () => {
+        const input = {integration: "gmail", tool: "SEND_EMAIL", arguments: {}}
+        const messages = transcriptToMessages([
+            record("record-call", {type: "tool_call", id: "tool-1", name: "run_tool", input}),
+            record("record-request", {
+                type: "interaction_request",
+                id: "approval-1",
+                kind: "user_approval",
+                payload: {
+                    toolCallId: "tool-1",
+                    display: "gmail (work).SEND_EMAIL",
+                    integration: "gmail",
+                    account: "work",
+                    tool: "SEND_EMAIL",
+                    readOnly: false,
+                    toolCall: {id: "tool-1", name: "run_tool", resolvedName: "run_tool", input},
+                },
+            }),
+        ])
+        const [gate] = getPendingApprovals(messages ?? [])
+        expect(gate.gatewayTool).toEqual({
+            integration: "gmail",
+            toolKey: "SEND_EMAIL",
+            account: "work",
+        })
     })
 
     it("returns null for an empty transcript", () => {

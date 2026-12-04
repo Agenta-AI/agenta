@@ -6,7 +6,7 @@
 import type {SchemaProperty} from "@agenta/entities/shared"
 
 import {useAgentaToolsData} from "./AgentaToolsSection"
-import {useAgentConfigLimits, type AdvancedPartKey} from "./agentConfigLimits"
+import {useAgentConfigScope, type AdvancedPartKey} from "./agentConfigScope"
 import {useSandboxChoice} from "./sandboxChoice"
 import {useBuildKit} from "./useBuildKit"
 
@@ -18,9 +18,9 @@ export const useAdvancedParts = (
     const sandbox = useSandboxChoice(schema, config)
     const agentaTools = useAgentaToolsData(config, revisionId)
     const {hasBuildKitOverlay} = useBuildKit({revisionId})
-    // A container with limits (the builder) shows only the parts it lists.
-    const limits = useAgentConfigLimits()
-    const shows = (part: AdvancedPartKey) => !limits || limits.advancedParts.has(part)
+    // A container with a scope (the builder) shows only the parts it lists.
+    const scope = useAgentConfigScope()
+    const shows = (part: AdvancedPartKey) => !scope || scope.advancedParts.has(part)
     const execution = shows("execution") && sandbox.hasExecutionGroup
     const tools =
         shows("agentaTools") && (agentaTools.status === "ready" || agentaTools.status === "error")

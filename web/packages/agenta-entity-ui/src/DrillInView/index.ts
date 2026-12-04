@@ -273,7 +273,7 @@ export {
     findGrantTarget,
     grantTargetAllowed,
     grantTargetKey,
-    withGrantTarget,
+    withGrantTargetAllowed,
     // Model / harness write-through + row presentation, shared with the chat composer's `/` palette.
     withModel,
     withHarnessKind,
@@ -355,7 +355,6 @@ export type {
     FieldsDetectionContextValue,
     ApprovalGateRef,
     GrantTarget,
-    ToolPermission,
     ModelPatch,
     ModelOptionGroup,
     VaultModelSource,
@@ -490,8 +489,8 @@ export {
     type SectionMarks,
 } from "./SchemaControls/sectionMarks"
 export type {AgentEditor} from "./SchemaControls/agentTemplate/useAgentConfigWriter"
-export {BUILDER_CONFIG_LIMITS} from "./SchemaControls/agentTemplate/agentConfigLimits"
-export type {AgentConfigLimits} from "./SchemaControls/agentTemplate/agentConfigLimits"
+export {BUILDER_CONFIG_SCOPE} from "./SchemaControls/agentTemplate/agentConfigScope"
+export type {AgentConfigScope} from "./SchemaControls/agentTemplate/agentConfigScope"
 
 // Agent config panel — presentational siblings of the AgentTemplateControl container (the
 // control itself stays code-split behind SchemaPropertyRenderer's lazy import). Prop-driven,

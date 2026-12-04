@@ -5,8 +5,8 @@
  *
  * A gateway entry (canonical or legacy slug), a custom function entry and a `type: "platform"`
  * entry carry a per-tool `permission`. Any other harness tool gets a rule in
- * `harness.permissions`, under the gate name the runner matches. Runs under @agenta/entity-ui's
- * own vitest runner.
+ * `harness.permissions`, under the gate name the runner matches. The gates that get no box are in
+ * `approvalGrantTarget.test.ts`. Runs under @agenta/entity-ui's own vitest runner.
  */
 import {describe, expect, it} from "vitest"
 
@@ -14,7 +14,7 @@ import {
     findGrantTarget,
     grantTargetAllowed,
     readHarnessAllowList,
-    withGrantTarget,
+    withGrantTargetAllowed,
     type GrantTarget,
 } from "../../src/DrillInView/SchemaControls/toolPermission"
 
@@ -50,17 +50,17 @@ const target = (parameters: unknown, toolName: string) => findGrantTarget(parame
 describe("a tool entry's own permission", () => {
     it("matches a canonical gateway entry by its {provider,integration,action,connection} identity", () => {
         expect(target(wrap([canonicalGateway()]), GATEWAY_SLUG)).toEqual({
-            kind: "tool",
+            kind: "entryPermission",
             toolName: GATEWAY_SLUG,
         })
     })
 
     it("matches a legacy gateway function-name slug", () => {
-        expect(target(wrap([legacyGateway()]), GATEWAY_SLUG)?.kind).toBe("tool")
+        expect(target(wrap([legacyGateway()]), GATEWAY_SLUG)?.kind).toBe("entryPermission")
     })
 
     it("matches a custom function tool by function.name", () => {
-        expect(target(wrap([customFn("get_weather")]), "get_weather")?.kind).toBe("tool")
+        expect(target(wrap([customFn("get_weather")]), "get_weather")?.kind).toBe("entryPermission")
     })
 
     it("reports the current permission", () => {
@@ -72,14 +72,14 @@ describe("a tool entry's own permission", () => {
 
     it("matches a platform entry by its op, under any harness wrapper", () => {
         const params = wrap([{type: "platform", op: "commit_revision", permission: "ask"}])
-        expect(target(params, "commit_revision")?.kind).toBe("tool")
-        expect(target(params, "mcp.agenta-tools.commit_revision")?.kind).toBe("tool")
+        expect(target(params, "commit_revision")?.kind).toBe("entryPermission")
+        expect(target(params, "mcp.agenta-tools.commit_revision")?.kind).toBe("entryPermission")
     })
 
     it("sets permission on the matched entry and leaves the others untouched", () => {
         const other = customFn("keep_me")
         const params = wrap([canonicalGateway(), other])
-        const next = withGrantTarget(params, target(params, GATEWAY_SLUG)!, true) as {
+        const next = withGrantTargetAllowed(params, target(params, GATEWAY_SLUG)!, true) as {
             agent: {tools: Record<string, unknown>[]}
         }
         expect(next.agent.tools[0].permission).toBe("allow")
@@ -88,59 +88,30 @@ describe("a tool entry's own permission", () => {
 
     it("revokes to ask", () => {
         const params = wrap([canonicalGateway({permission: "allow"})])
-        const next = withGrantTarget(params, target(params, GATEWAY_SLUG)!, false) as {
+        const next = withGrantTargetAllowed(params, target(params, GATEWAY_SLUG)!, false) as {
             agent: {tools: Record<string, unknown>[]}
         }
         expect(next.agent.tools[0].permission).toBe("ask")
     })
 
     it("writes nothing for a target whose entry is gone", () => {
-        const gone: GrantTarget = {kind: "tool", toolName: GATEWAY_SLUG}
-        expect(withGrantTarget(wrap([]), gone, true)).toBeNull()
+        const gone: GrantTarget = {kind: "entryPermission", toolName: GATEWAY_SLUG}
+        expect(withGrantTargetAllowed(wrap([]), gone, true)).toBeNull()
     })
 
     it("does not mutate the input parameters", () => {
         const params = wrap([canonicalGateway()])
         const snapshot = JSON.stringify(params)
-        withGrantTarget(params, target(params, GATEWAY_SLUG)!, true)
+        withGrantTargetAllowed(params, target(params, GATEWAY_SLUG)!, true)
         expect(JSON.stringify(params)).toBe(snapshot)
     })
 
     it("supports a bare template (no agent wrapper)", () => {
         const bare = {tools: [canonicalGateway()]}
-        const next = withGrantTarget(bare, target(bare, GATEWAY_SLUG)!, true) as {
+        const next = withGrantTargetAllowed(bare, target(bare, GATEWAY_SLUG)!, true) as {
             tools: Record<string, unknown>[]
         }
         expect(next.tools[0].permission).toBe("allow")
-    })
-})
-
-describe("no field", () => {
-    it("a gateway slug no entry matches gets no harness rule", () => {
-        expect(target(wrap([]), GATEWAY_SLUG)).toBeNull()
-    })
-
-    it("an op we ship that the agent holds nowhere gets no harness rule", () => {
-        // On Pi, `commit_revision` arrives bare. With no `agenta_tools` key and no platform entry,
-        // its permission is not a rule's: the runner reads the tool's own permission first.
-        expect(target(wrap([]), "commit_revision")).toBeNull()
-        expect(target(wrap([]), "create_agent")).toBeNull()
-        expect(target(wrap([]), "search_tools")).toBeNull()
-        expect(target(wrap([]), "run_tool")).toBeNull()
-    })
-
-    it("a builtin entry, a reference, MCP tools and wrapped names get nothing", () => {
-        expect(target(wrap([{type: "reference", name: "some_workflow"}]), "mcp__linear__x")).toBe(
-            null,
-        )
-        expect(target(wrap([]), "mcp.linear.create_issue")).toBeNull()
-        expect(target(wrap([]), "mcp.agenta-tools.commit_revision")).toBeNull()
-        expect(target(wrap([]), "__ag__start_session")).toBeNull()
-    })
-
-    it("returns null for a missing config or an empty name", () => {
-        expect(target(null, GATEWAY_SLUG)).toBeNull()
-        expect(target(wrap([]), "")).toBeNull()
     })
 })
 
@@ -154,7 +125,7 @@ const wrapHarness = (permissions?: Record<string, unknown>) => ({
 
 const harnessTarget = (parameters: unknown, toolName: string) => {
     const found = target(parameters, toolName)
-    return found?.kind === "harness" ? found : null
+    return found?.kind === "harnessRule" ? found : null
 }
 
 const allowList = (parameters: unknown) => readHarnessAllowList(parameters)
@@ -175,16 +146,6 @@ describe("a harness rule", () => {
         expect(harnessTarget(wrapHarness(), "Bash")?.pattern).toBe("Bash")
         expect(harnessTarget(wrapHarness(), "write")?.pattern).toBe("Write")
         expect(harnessTarget(wrapHarness(), "LS")?.pattern).toBe("Ls")
-    })
-
-    it("refuses client tools on every harness", () => {
-        for (const name of [
-            "request_connection",
-            "request_input",
-            "mcp__agenta-tools__request_input",
-        ]) {
-            expect(target(wrapHarness(), name), name).toBeNull()
-        }
     })
 
     it("reports allowed when the pattern is in harness.permissions.allow", () => {
@@ -211,27 +172,27 @@ describe("a harness rule", () => {
     it("adds the pattern to harness.permissions.allow (creating the slice)", () => {
         const params = wrapHarness()
         expect(
-            allowList(withGrantTarget(params, harnessTarget(params, "Terminal")!, true)),
+            allowList(withGrantTargetAllowed(params, harnessTarget(params, "Terminal")!, true)),
         ).toEqual(["Terminal"])
     })
 
     it("is idempotent, and adds no case-variant duplicate beside a hand-typed rule", () => {
         const params = wrapHarness({allow: ["bash"]})
-        expect(allowList(withGrantTarget(params, harnessTarget(params, "Bash")!, true))).toEqual([
+        expect(allowList(withGrantTargetAllowed(params, harnessTarget(params, "Bash")!, true))).toEqual([
             "bash",
         ])
     })
 
     it("removes the pattern when revoked, preserving other entries", () => {
         const params = wrapHarness({allow: ["bash", "Terminal"]})
-        expect(allowList(withGrantTarget(params, harnessTarget(params, "bash")!, false))).toEqual([
+        expect(allowList(withGrantTargetAllowed(params, harnessTarget(params, "bash")!, false))).toEqual([
             "Terminal",
         ])
     })
 
     it("preserves other permission keys (e.g. default_mode)", () => {
         const params = wrapHarness({default_mode: "default"})
-        const next = withGrantTarget(params, harnessTarget(params, "Bash")!, true) as {
+        const next = withGrantTargetAllowed(params, harnessTarget(params, "Bash")!, true) as {
             agent: {harness: {permissions: Record<string, unknown>}}
         }
         expect(next.agent.harness.permissions.default_mode).toBe("default")
@@ -240,7 +201,7 @@ describe("a harness rule", () => {
 
     it("clears the pattern from ask and deny, which outrank allow at the runner", () => {
         const params = wrapHarness({allow: [], ask: ["Bash", "Write"], deny: ["bash"]})
-        const next = withGrantTarget(params, harnessTarget(params, "Bash")!, true) as {
+        const next = withGrantTargetAllowed(params, harnessTarget(params, "Bash")!, true) as {
             agent: {harness: {permissions: {allow: string[]; ask: string[]; deny: string[]}}}
         }
         const permissions = next.agent.harness.permissions
@@ -252,7 +213,7 @@ describe("a harness rule", () => {
     it("does not mutate the input parameters", () => {
         const params = wrapHarness({allow: ["Terminal"]})
         const snapshot = JSON.stringify(params)
-        withGrantTarget(params, harnessTarget(params, "bash")!, true)
+        withGrantTargetAllowed(params, harnessTarget(params, "bash")!, true)
         expect(JSON.stringify(params)).toBe(snapshot)
     })
 })

@@ -24,28 +24,22 @@
  * custom function tool arrives as its bare `function.name`.
  */
 import {readAgentaTools, writeAgentaTools} from "@agenta/entities/workflow/agentaTools"
-import {
-    canonicalClientToolName,
-    CLIENT_TOOL_NAMES,
-    PLATFORM_TOOL_NAMES,
-} from "@agenta/shared/clientTools"
+import {canonicalClientToolName, CLIENT_TOOL_NAMES} from "@agenta/shared/clientTools"
+import {SHIPPED_TOOL_NAMES} from "@agenta/shared/shippedTools"
 import {parseGatewayToolSlug} from "@agenta/shared/utils"
 
 import {mergeToolPermission, savedToolPermission} from "./integrationPolicy"
 import {PI_BUILTIN_RULE_NAMES} from "./piPermissions"
 import {
-    findGatewayConnectionIndex,
     parseGatewayConnection,
-    setGatewayConnectionPermissions,
     type GatewayConnectionPermissions,
-    type GatewayConnectionTarget,
     type GatewayPermission,
     parseGatewayTool,
 } from "./toolUtils"
 
 /** A legacy per-tool entry's `permission`. The connection policy's values minus `inherit` and
  *  `allow_reads`, which only a `gateway_connection` entry can hold. */
-export type ToolPermission = Exclude<GatewayPermission, "inherit" | "allow_reads">
+type ToolPermission = Exclude<GatewayPermission, "inherit" | "allow_reads">
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
     Boolean(v && typeof v === "object" && !Array.isArray(v))
@@ -53,7 +47,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 const asPermission = (v: unknown): ToolPermission | undefined =>
     v === "allow" || v === "ask" || v === "deny" ? v : undefined
 
-export interface TemplateLocation {
+interface TemplateLocation {
     template: Record<string, unknown>
     /** Rebuild the full `parameters` object from an updated template. */
     wrap: (nextTemplate: Record<string, unknown>) => Record<string, unknown>
@@ -296,68 +290,11 @@ function withToolPermission(
     return wrap({...template, tools: nextTools})
 }
 
-// ---------------------------------------------------------------------------
-// The connection policy: an integration's `gateway_connection` entry
-// ---------------------------------------------------------------------------
-//
-// A connection entry governs a whole integration, so it is addressed by provider and integration
-// rather than by a runtime gate name. These are the `parameters`-level counterparts of the array
-// operations in `toolUtils`, for a caller that holds a whole parameters object — the approval card
-// path, the way `withToolPermission` above serves it. The permission drawer edits the agent
-// template directly and goes through `useAgentTools` instead; both end at the same pure operation,
-// so there is one implementation of the write.
-
+/** The agent template's `tools`, or an empty list. */
 function readTools(parameters: unknown): unknown[] {
     if (!isRecord(parameters)) return []
     const {template} = locateTemplate(parameters)
     return Array.isArray(template.tools) ? (template.tools as unknown[]) : []
-}
-
-/** The saved policy of an integration's connection entry, or null when it has none. */
-export function readConnectionPermissions(
-    parameters: unknown,
-    target: GatewayConnectionTarget,
-): GatewayConnectionPermissions | null {
-    const tools = readTools(parameters)
-    const i = findGatewayConnectionIndex(tools, target)
-    if (i < 0) return null
-    return parseGatewayConnection(tools[i])?.permissions ?? null
-}
-
-/** Return a new `parameters` whose connection entry carries `permissions`, or null when the
- *  integration has no entry, so the caller leaves the config untouched. */
-export function withConnectionPermissions(
-    parameters: unknown,
-    target: GatewayConnectionTarget,
-    permissions: GatewayConnectionPermissions,
-): Record<string, unknown> | null {
-    if (!isRecord(parameters)) return null
-    const {template, wrap} = locateTemplate(parameters)
-    const tools = Array.isArray(template.tools) ? (template.tools as unknown[]) : []
-    if (findGatewayConnectionIndex(tools, target) < 0) return null
-    return wrap({...template, tools: setGatewayConnectionPermissions(tools, target, permissions)})
-}
-
-/**
- * Set one tool's permission on an integration's connection entry. The entry is saved even when its
- * value equals the current default: the author set it deliberately, and it survives a later change
- * of default. That redundancy is intended — it is also what keeps the override count and the Custom
- * label saying the same thing.
- */
-export function withConnectionToolPermission(
-    parameters: unknown,
-    target: GatewayConnectionTarget,
-    toolKey: string,
-    permission: GatewayPermission,
-): Record<string, unknown> | null {
-    if (!toolKey) return null
-    const current = readConnectionPermissions(parameters, target)
-    if (!current) return null
-    return withConnectionPermissions(
-        parameters,
-        target,
-        mergeToolPermission(current, toolKey, permission),
-    )
 }
 
 // ---------------------------------------------------------------------------
@@ -399,10 +336,10 @@ function withAgentaToolPermission(
 //
 // A connection entry gives the agent two derived tools, `search_tools` and `run_tool`, whatever it
 // configures. The gate is `run_tool`. The runner resolves the call to an integration and to the
-// configured tool key, and the approval carries both (`gatewayTool`); the model's own input may
-// name the integration-prefixed action id, so the key is never read from it. The account, when the
-// integration has several, is the one the call names. The entry is chosen the way the runner
-// chooses it (`planGatewayRun`).
+// configured tool key, and for an integration with several accounts to an account; the approval
+// carries all three (`gatewayTool`). The model's own input may name the integration-prefixed action
+// id, so nothing is read from it. The entry is chosen the way the runner chooses it
+// (`planGatewayRun`).
 
 /** The derived tool a `gateway_connection` entry runs its tools through. */
 const GATEWAY_RUN_TOOL = "run_tool"
@@ -444,13 +381,10 @@ function connectionEntryPermissions(
 function findConnectionTool(parameters: unknown, gate: ApprovalGateRef): ConnectionToolRef | null {
     const resolved = gate.gatewayTool
     if (canonicalClientToolName(gate.toolName) !== GATEWAY_RUN_TOOL || !resolved) return null
-    const input = isRecord(gate.input) ? gate.input : {}
-    const account = input.account == null ? undefined : nonEmpty(input.account)
-    if (input.account != null && !account) return null
     const ref: ConnectionToolRef = {
         integration: resolved.integration,
-        ...(account ? {account} : {}),
-        toolKey: resolved.tool,
+        ...(resolved.account ? {account: resolved.account} : {}),
+        toolKey: resolved.toolKey,
     }
     return connectionEntryPermissions(parameters, ref) ? ref : null
 }
@@ -485,30 +419,37 @@ export interface ApprovalGateRef {
     toolName: string
     /** The call's arguments, as the model wrote them. */
     input?: unknown
-    /** A `run_tool` gate: the integration and the configured tool key the runner resolved. */
-    gatewayTool?: {integration: string; tool: string}
+    /** A `run_tool` gate: the integration, configured tool key and account the runner resolved. */
+    gatewayTool?: {integration: string; toolKey: string; account?: string}
 }
 
 /** The configuration field a gate's own permission lives in. */
 export type GrantTarget =
-    | {kind: "agenta"; op: string}
-    | {kind: "connection"; integration: string; account?: string; toolKey: string}
-    | {kind: "tool"; toolName: string}
-    | {kind: "harness"; pattern: string}
+    /** The op's value in the agent's `agenta_tools` entry. */
+    | {kind: "agentaToolsEntry"; op: string}
+    /** The tool's value in its `gateway_connection` entry's policy. */
+    | {kind: "connectionPolicy"; integration: string; account?: string; toolKey: string}
+    /** The `permission` of the tool's own entry (legacy gateway, custom function, platform). */
+    | {kind: "entryPermission"; toolName: string}
+    /** An allow rule in `harness.permissions`. */
+    | {kind: "harnessRule"; pattern: string}
 
 /** One key per field, so a batch writes each field once. */
 export function grantTargetKey(target: GrantTarget): string {
     switch (target.kind) {
-        case "agenta":
-            return `agenta:${target.op}`
-        case "connection":
-            return ["connection", target.integration, target.account ?? "", target.toolKey].join(
-                "\u0000",
-            )
-        case "tool":
-            return `tool:${target.toolName}`
-        case "harness":
-            return `harness:${target.pattern}`
+        case "agentaToolsEntry":
+            return `agentaToolsEntry:${target.op}`
+        case "connectionPolicy":
+            return [
+                "connectionPolicy",
+                target.integration,
+                target.account ?? "",
+                target.toolKey,
+            ].join("\u0000")
+        case "entryPermission":
+            return `entryPermission:${target.toolName}`
+        case "harnessRule":
+            return `harnessRule:${target.pattern}`
     }
 }
 
@@ -527,29 +468,29 @@ export function findGrantTarget(parameters: unknown, gate: ApprovalGateRef): Gra
     const canonical = canonicalClientToolName(toolName)
     if (CLIENT_TOOL_NAMES.has(canonical)) return null
     const agenta = findGrantableAgentaTool(parameters, toolName)
-    if (agenta) return {kind: "agenta", op: agenta.op}
+    if (agenta) return {kind: "agentaToolsEntry", op: agenta.op}
     const connection = findConnectionTool(parameters, gate)
-    if (connection) return {kind: "connection", ...connection}
-    if (findGrantableTool(parameters, toolName)) return {kind: "tool", toolName}
-    if (PLATFORM_TOOL_NAMES.has(canonical) || parseGatewayToolSlug(canonical)) return null
+    if (connection) return {kind: "connectionPolicy", ...connection}
+    if (findGrantableTool(parameters, toolName)) return {kind: "entryPermission", toolName}
+    if (SHIPPED_TOOL_NAMES.has(canonical) || parseGatewayToolSlug(canonical)) return null
     const pattern = gateRulePattern(toolName)
-    return pattern ? {kind: "harness", pattern} : null
+    return pattern ? {kind: "harnessRule", pattern} : null
 }
 
 /** Whether the target already lets its tool run unasked; the checkbox would then do nothing. */
 export function grantTargetAllowed(parameters: unknown, target: GrantTarget): boolean {
     switch (target.kind) {
-        case "agenta":
+        case "agentaToolsEntry":
             return findGrantableAgentaTool(parameters, target.op)?.permission === "allow"
-        case "connection": {
+        case "connectionPolicy": {
             const permissions = connectionEntryPermissions(parameters, target)
             return permissions
                 ? savedToolPermission(permissions, target.toolKey) === "allow"
                 : false
         }
-        case "tool":
+        case "entryPermission":
             return findGrantableTool(parameters, target.toolName)?.permission === "allow"
-        case "harness":
+        case "harnessRule":
             return findGrantableHarnessTool(parameters, target.pattern)?.allowed ?? false
     }
 }
@@ -558,20 +499,20 @@ export function grantTargetAllowed(parameters: unknown, target: GrantTarget): bo
  * Return a new `parameters` where the target lets its tool run unasked (`allowed`), or asks again
  * (`!allowed`, the exact inverse). Null when the target is gone from the configuration.
  */
-export function withGrantTarget(
+export function withGrantTargetAllowed(
     parameters: unknown,
     target: GrantTarget,
     allowed: boolean,
 ): Record<string, unknown> | null {
     const permission = allowed ? "allow" : "ask"
     switch (target.kind) {
-        case "agenta":
+        case "agentaToolsEntry":
             return withAgentaToolPermission(parameters, target.op, permission)
-        case "connection":
+        case "connectionPolicy":
             return withConnectionEntryToolPermission(parameters, target, permission)
-        case "tool":
+        case "entryPermission":
             return withToolPermission(parameters, target.toolName, permission)
-        case "harness":
+        case "harnessRule":
             return withHarnessToolAllow(parameters, target.pattern, allowed)
     }
 }

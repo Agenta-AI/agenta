@@ -13,7 +13,7 @@ import {SkillFormView} from "../../SkillFormView"
 import {skillDraftError} from "../../skillName"
 import {useSkillViewForm} from "../../SkillUploadStep"
 import {SkillViewHeader, useSkillDownloadAction, type SkillAction} from "../../SkillViewHeader"
-import {isReadOnlySkill, useAgentConfigLimits} from "../agentConfigLimits"
+import {isReadOnlySkill, useAgentConfigScope} from "../agentConfigScope"
 import {isEmbedRefSkill, staticEmbedSlug} from "../itemDescriptors"
 import {useAgentConfigWriter, type AgentConfigWriter} from "../useAgentConfigWriter"
 
@@ -64,8 +64,8 @@ const AgentOnlySkillBody = ({
     const [publishError, setPublishError] = useState<string | null>(null)
     // Values as text: the host or the editor gives no edit right.
     const asText = viewReadOnly || writer.readOnly
-    const limits = useAgentConfigLimits()
-    const readOnly = asText || isReadOnlySkill(entry, limits)
+    const scope = useAgentConfigScope()
+    const readOnly = asText || isReadOnlySkill(entry, scope)
     const dirty = JSON.stringify(draft) !== JSON.stringify(original)
     const invalid =
         skillDraftError(draft) !== undefined || firstBadFile(skillFilesOf(draft)) !== undefined

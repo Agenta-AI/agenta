@@ -54,7 +54,7 @@ describe("getPendingApprovals", () => {
                         data: {
                             toolCallId: "call-1",
                             approvalId: "appr_1",
-                            gatewayTool: {integration: "github", tool: "GET_ISSUE"},
+                            gatewayTool: {integration: "github", toolKey: "GET_ISSUE"},
                         },
                     },
                 ],
@@ -62,7 +62,7 @@ describe("getPendingApprovals", () => {
         ]
         const [approval] = getPendingApprovals(messages)
         expect(approval.input).toEqual(input)
-        expect(approval.gatewayTool).toEqual({integration: "github", tool: "GET_ISSUE"})
+        expect(approval.gatewayTool).toEqual({integration: "github", toolKey: "GET_ISSUE"})
     })
 
     it.each(["done", "error"])("retires a stale approval after its continuation is %s", (state) => {
