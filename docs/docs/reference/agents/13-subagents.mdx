@@ -42,6 +42,20 @@ Environment references run the revision deployed in that environment and cannot 
 
 The workflow `slug` is the model-visible tool name. The optional `name` field is retained only for compatibility with older stored references.
 
+## Run another agent in its own session
+
+Besides reference tools, an agent can hand work to another agent in a separate session. The session runs on its own, and its answer comes back to the session that sent the message. The app shows these tools with these names:
+
+| Tool | What it does |
+|---|---|
+| Start a session of an agent | Starts a new session of an agent with a first message. |
+| Send a message to a session | Sends a message to a session that this agent started, or to another session you could message yourself that runs this agent or one of its subagents. |
+| Wait for sessions | Waits until the sessions that this agent started or messaged end their turn. |
+| Cancel the turn of a session | Stops the running turn of a session that this agent started. |
+| List sessions, Read a session | Lists the sessions of the project you can open, and reads the messages and status of one. |
+
+Self-hosted installs can change how many sessions an agent may start and how many messages may wait. See [Agenta sessions](/self-host/reference/configuration#agenta-sessions).
+
 ## Concurrency and permissions
 
 Reference tools use normal runner tool scheduling and permission resolution. Agenta does not expose a separate `max_concurrent_subagents` setting. Use the parent agent's instructions and tool permission to control when delegation occurs.
