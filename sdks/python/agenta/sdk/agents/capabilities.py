@@ -147,33 +147,30 @@ PROVIDER_ENV_VARS: Dict[str, str] = {
 # ids are the shared catalog spelling (``provider/id``); each harness republishes them below in
 # the spelling it accepts. A saved list on a connection — including an empty one — always wins.
 PROVIDER_DEFAULT_MODELS: Dict[str, List[str]] = {
-    # OpenAI's flagship order first (6.2 Astra, 6.2 Sol, 6.1 Terra, 6 Luna).
+    # Set by audit_provider_models.py on 2026-12-04: the newest stable OpenAI model of each
+    # tier, from models.dev.
     "openai": [
+        "openai/gpt-6.1-terra",
         "openai/gpt-6.2-astra",
         "openai/gpt-6.2-sol",
-        "openai/gpt-6.1-terra",
         "openai/gpt-6-luna",
-        "openai/gpt-6-astra",
-        "openai/gpt-6.1-sol",
-        "openai/gpt-6-sol",
-        "openai/gpt-5.6-luna",
-        "openai/gpt-5.6-terra",
-        "openai/gpt-5.6-sol",
     ],
+    # Set by audit_provider_models.py on 2026-12-04: the newest active Anthropic model of each
+    # line, from GET /v1/models.
     "anthropic": [
-        "anthropic/claude-opus-5-5",
-        "anthropic/claude-opus-5",
-        "anthropic/claude-fable-5-2",
         "anthropic/claude-sonnet-5-5",
-        "anthropic/claude-sonnet-5",
+        "anthropic/claude-fable-5-2",
+        "anthropic/claude-opus-5-5",
         "anthropic/claude-haiku-5-5",
-        "anthropic/claude-haiku-4-5",
     ],
+    # Set by audit_provider_models.py on 2026-12-04: the newest stable Google model of each
+    # tier, from models.dev.
     "gemini": [
-        "gemini/gemini-3.7-flash",
-        "gemini/gemini-3.6-flash",
-        "gemini/gemini-3.5-flash",
-        "gemini/gemini-3.1-pro-preview",
+        "gemini/gemini-3.8-flash",
+        "gemini/gemini-4-carbon",
+        "gemini/gemini-4-neon",
+        "gemini/gemini-4-hydrogen",
+        "gemini/gemini-3.5-flash-lite",
     ],
     "mistral": [
         "mistral/mistral-medium-latest",
@@ -192,17 +189,20 @@ PROVIDER_DEFAULT_MODELS: Dict[str, List[str]] = {
         "together_ai/moonshotai/Kimi-K3",
         "together_ai/zai-org/GLM-5.2",
     ],
+    # Set by audit_provider_models.py on 2026-12-04: the 10 most used OpenRouter models with
+    # tools that the Pi catalog lists, from GET
+    # /api/v1/models?sort=most-popular&supported_parameters=tools&output_modalities=text.
     "openrouter": [
         "openrouter/tencent/hy4-flash",
         "openrouter/deepseek/deepseek-v4.1-flash-1017",
         "openrouter/deepseek/deepseek-v4.1-flash",
-        "openrouter/tencent/hy4",
         "openrouter/z-ai/glm-5.3-flash",
-        "openrouter/openai/gpt-6-luna",
         "openrouter/anthropic/claude-opus-5.5",
-        "openrouter/stepfun/step-5-preview",
-        "openrouter/xiaomi/mimo-v2.6-flash",
+        "openrouter/openai/gpt-6-luna",
         "openrouter/minimax/minimax-m3.1-flash",
+        "openrouter/moonshotai/kimi-k3.1-pro",
+        "openrouter/google/gemini-4-neon",
+        "openrouter/z-ai/glm-5.3",
     ],
     "xai": [
         "xai/grok-4.7",
