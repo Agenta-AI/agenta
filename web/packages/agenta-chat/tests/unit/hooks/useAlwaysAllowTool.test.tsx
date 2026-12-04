@@ -39,14 +39,14 @@ const PROJECT = "project-1"
 let seq = 0
 
 /** A committed agent revision, in the detail cache the molecule reads. */
-const seedRevision = (tools: Record<string, "allow" | "ask">) => {
+const seedRevision = (tools: Record<string, "allow" | "ask">, {isStatic = false} = {}) => {
     const id = `rev-${++seq}`
     getHostQueryClient().setQueryData(["workflows", "revision", id, PROJECT], {
         id,
         workflow_id: "wf-1",
         workflow_variant_id: "variant-1",
         version: 3,
-        flags: {is_agent: true},
+        flags: {is_agent: true, is_static: isStatic},
         data: {
             uri: "agenta:builtin:agent:v0",
             parameters: {
@@ -129,6 +129,27 @@ describe("who gets the checkbox", () => {
             expect(result.current.grantMany([{toolName: "start_session"}])).toEqual([])
         })
         expect(commitCalls()).toEqual([])
+    })
+})
+
+describe("a static agent (the builder)", () => {
+    // Its save keeps only the catalog's editable fields, and `harness.permissions` is not one: the
+    // box would look saved while the tool keeps asking.
+    it("a harness tool gets no checkbox, and a grant writes nothing", async () => {
+        const result = mount(seedRevision({start_session: "ask"}, {isStatic: true}))
+        await waitFor(() =>
+            expect(result.current.infoFor({toolName: "start_session"}).eligible).toBe(true),
+        )
+        expect(result.current.infoFor({toolName: "bash"}).eligible).toBe(false)
+        act(() => {
+            expect(result.current.grantMany([{toolName: "bash"}])).toEqual([])
+        })
+        expect(commitCalls()).toEqual([])
+    })
+
+    it("any other agent: a harness tool keeps its checkbox", async () => {
+        const result = mount(seedRevision({start_session: "ask"}))
+        await waitFor(() => expect(result.current.infoFor({toolName: "bash"}).eligible).toBe(true))
     })
 })
 

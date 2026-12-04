@@ -78,6 +78,23 @@ describe("an Agenta tool on any harness", () => {
         expect(next).toBeNull()
     })
 
+    it("an explicit platform entry for the op wins over the agenta_tools key, as the resolver", () => {
+        // The SDK keeps the platform entry and adds no tool for the key, so its permission is read.
+        const config = agentWith([
+            agentaEntry({start_session: "ask"}),
+            {type: "platform", op: "start_session", permission: "ask"},
+        ])
+        const target = findGrantTarget(config, {toolName: "mcp__agenta-tools__start_session"})
+        expect(target).toEqual({
+            kind: "entryPermission",
+            toolName: "mcp__agenta-tools__start_session",
+        })
+        const next = withGrantTargetAllowed(config, target!, true)
+        expect(toolsOf(next)[1].permission).toBe("allow")
+        expect(agentaMapOf(next)).toEqual({start_session: "ask"})
+        expect(grantTargetAllowed(next, target!)).toBe(true)
+    })
+
     it("covers a builder-only op of the builder's entry the same way", () => {
         const builder = agentWith([agentaEntry({create_agent: "ask", start_session: "ask"})])
         expect(agentaMapOf(grant(builder, "__ag__create_agent"))).toEqual({

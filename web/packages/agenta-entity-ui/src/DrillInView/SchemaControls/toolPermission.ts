@@ -7,7 +7,9 @@
  * future run; auto-save carries it to triggers). The gate's name is canonicalized first
  * (`canonicalClientToolName`), so Pi, Claude and Codex resolve one tool to one field. In order:
  *
- *  1. an Agenta tool: a key of the agent's own `agenta_tools` entry → that key's value;
+ *  1. an Agenta tool: a `type: "platform"` entry for the op → its `permission` (the resolver
+ *     keeps it over the `agenta_tools` key), else a key of the agent's own `agenta_tools` entry →
+ *     that key's value;
  *  2. a gateway tool: a `run_tool` call → the tool's value in its `gateway_connection` policy,
  *     under the key the runner resolved (`gatewayTool` on the approval), or a legacy gateway
  *     entry → its `permission`;
@@ -315,6 +317,11 @@ function findGrantableAgentaTool(
     return Object.hasOwn(map, op) ? {op, permission: map[op]} : null
 }
 
+const hasPlatformEntry = (parameters: unknown, op: string): boolean =>
+    readTools(parameters).some(
+        (tool) => isRecord(tool) && tool.type === "platform" && tool.op === op,
+    )
+
 /** Return a new `parameters` with `op` set to `permission` in the `agenta_tools` entry, or null
  *  when the op is not a key of the entry, so a tool the agent does not have is never turned on. */
 function withAgentaToolPermission(
@@ -467,6 +474,9 @@ export function findGrantTarget(parameters: unknown, gate: ApprovalGateRef): Gra
     if (!isRecord(parameters) || !toolName) return null
     const canonical = canonicalClientToolName(toolName)
     if (CLIENT_TOOL_NAMES.has(canonical)) return null
+    // The SDK resolver keeps an explicit `type: "platform"` entry over the `agenta_tools` key
+    // for the same op (`_expand_agenta_tools`), so that entry's `permission` is the one read.
+    if (hasPlatformEntry(parameters, canonical)) return {kind: "entryPermission", toolName}
     const agenta = findGrantableAgentaTool(parameters, toolName)
     if (agenta) return {kind: "agentaToolsEntry", op: agenta.op}
     const connection = findConnectionTool(parameters, gate)

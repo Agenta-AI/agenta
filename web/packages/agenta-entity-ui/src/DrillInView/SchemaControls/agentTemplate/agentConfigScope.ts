@@ -37,11 +37,7 @@ const skillName = (skill: unknown): string => {
     return typeof name === "string" ? name : ""
 }
 
-/**
- * The builder: Model, Integrations, MCP servers, Secrets and Skills, and Advanced with only its
- * Agenta tools part. Its own skills (`builder-learning`, `builder-manage-project-agents`) are
- * read-only.
- */
+/** The parts of the builder a project may change (design decision 8). */
 export const BUILDER_CONFIG_SCOPE: AgentConfigScope = {
     sections: new Set(["model-harness", "tools", "mcp", "secrets", "skills", "advanced"]),
     advancedParts: new Set(["agentaTools"]),
@@ -49,10 +45,7 @@ export const BUILDER_CONFIG_SCOPE: AgentConfigScope = {
     isOwnedSkill: (skill) => skillName(skill).startsWith(BUILDER_OWNED_PREFIX),
 }
 
-/**
- * Whether a skill shows read-only: a static (Agenta-owned) skill, or one the agent's code owns
- * (the builder's own). The one place this is decided for the row, the item drawer and the view.
- */
+/** The one place the row, the item drawer and the view decide a skill is read-only. */
 export const isReadOnlySkill = (skill: unknown, scope: AgentConfigScope | null | undefined) =>
     isStaticSkill(skill) || Boolean(scope?.isOwnedSkill(skill))
 

@@ -269,7 +269,6 @@ export {
     normalizeMessages,
     denormalizeMessages,
     getOptionsFromSchema,
-    readHarnessAllowList,
     findGrantTarget,
     grantTargetAllowed,
     grantTargetKey,

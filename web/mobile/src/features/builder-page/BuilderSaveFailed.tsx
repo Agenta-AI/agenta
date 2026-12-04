@@ -1,6 +1,6 @@
 import {useT} from "@agenta/i18n"
 import headerCatalog from "@agenta/i18n/catalogs/playground.agentHeader"
-// The lean subpath, as the chat's approval grant uses it: the `state` barrel is heavier.
+// The lean subpath: the `state` barrel is heavier.
 import {
     agentAutoCommitErrorAtomFamily,
     agentAutoCommitStatusAtomFamily,
@@ -12,12 +12,8 @@ import {WarningCircle} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
 /**
- * The builder's failed save, and its retry. A change to the builder's own configuration (the
- * approval card's "Always auto-approve", or the Configuration tab) saves at once; when that save
- * fails, this says so in the chat header, so it shows while the Configuration tab is closed.
- *
- * The same state and retry as the session header's save status (`AgentRevisionStatus`), which
- * this page does not load: it pulls the version history. Nothing shows while the save is fine.
+ * Lives in the chat header so it shows while the Configuration tab is closed. Not
+ * `AgentRevisionStatus`: that one pulls the version history, which this page does not load.
  */
 export const BuilderSaveFailed = ({revisionId}: {revisionId: string}) => {
     const t = useT(headerCatalog)

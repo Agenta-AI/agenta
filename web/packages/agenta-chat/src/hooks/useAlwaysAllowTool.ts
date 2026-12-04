@@ -46,12 +46,13 @@ export function foldPermissions(
     parameters: Record<string, unknown> | null,
     gates: ApprovalGateRef[],
     allowed: boolean,
+    isStatic = false,
 ): {next: Record<string, unknown> | null; applied: AppliedPermission[]} {
     let next = parameters
     const applied: AppliedPermission[] = []
     const seen = new Set<string>()
     for (const gate of gates) {
-        const target = findGrantTarget(next, gate)
+        const target = findWritableTarget(next, gate, isStatic)
         if (!target) continue
         const key = grantTargetKey(target)
         if (seen.has(key)) continue
@@ -62,6 +63,20 @@ export function foldPermissions(
         applied.push({toolName: gate.toolName, target})
     }
     return {next, applied}
+}
+
+/**
+ * The gate's target, when a save keeps it. A static agent (the builder) saves only the fields its
+ * catalog entry lists as editable, and `harness.permissions` is not one: the server would drop the
+ * rule, and the tool would keep asking.
+ */
+function findWritableTarget(
+    parameters: unknown,
+    gate: ApprovalGateRef,
+    isStatic: boolean,
+): GrantTarget | null {
+    const target = findGrantTarget(parameters, gate)
+    return target && !(isStatic && target.kind === "harnessRule") ? target : null
 }
 
 /** The config section a target surfaces in, so it can pulse: Integrations, or Advanced (Agenta
@@ -89,6 +104,10 @@ export function useAlwaysAllowTool(entityId?: string) {
         useMemo(() => workflowMolecule.selectors.configuration(entityId ?? ""), [entityId]),
     )
     const canEdit = useAtomValue(projectPermissionAtomFamily(EDIT_WORKFLOWS))
+    const isStatic = Boolean(
+        useAtomValue(useMemo(() => workflowMolecule.selectors.data(entityId ?? ""), [entityId]))
+            ?.flags?.is_static,
+    )
     // Latest config for a deferred revoke, so it never reverts against a stale snapshot.
     const configRef = useRef(config)
     configRef.current = config
@@ -101,11 +120,11 @@ export function useAlwaysAllowTool(entityId?: string) {
     const infoFor = useCallback(
         (gate: ApprovalGateRef): ToolGrantInfo => {
             if (!entityId || !canEdit) return INELIGIBLE
-            const target = findGrantTarget(config, gate)
+            const target = findWritableTarget(config, gate, isStatic)
             if (!target) return INELIGIBLE
             return {eligible: true, alreadyAllowed: grantTargetAllowed(config, target)}
         },
-        [entityId, canEdit, config],
+        [entityId, canEdit, config, isStatic],
     )
 
     /** Write `next` and save it now, not after the auto-save pause. */
@@ -123,12 +142,12 @@ export function useAlwaysAllowTool(entityId?: string) {
             if (!entityId || !canEdit) return []
             // One folded write: each `with*` returns a whole new `parameters`, so N separate
             // `setConfiguration` calls in a tick would each build on the same stale base.
-            const {next, applied} = foldPermissions(configRef.current, gates, false)
+            const {next, applied} = foldPermissions(configRef.current, gates, false, isStatic)
             if (!applied.length || !next) return []
             writeAndSave(entityId, next)
             return applied.map((entry) => entry.toolName)
         },
-        [entityId, canEdit, writeAndSave],
+        [entityId, canEdit, isStatic, writeAndSave],
     )
     const revoke = useCallback(
         (gate: ApprovalGateRef): boolean => revokeMany([gate]).length > 0,
@@ -138,7 +157,7 @@ export function useAlwaysAllowTool(entityId?: string) {
     const grantMany = useCallback(
         (gates: ApprovalGateRef[]): string[] => {
             if (!entityId || !canEdit) return []
-            const {next, applied} = foldPermissions(config, gates, true)
+            const {next, applied} = foldPermissions(config, gates, true, isStatic)
             if (!applied.length || !next) return []
             writeAndSave(entityId, next)
             const granted = applied.map((entry) => entry.toolName)
@@ -160,7 +179,7 @@ export function useAlwaysAllowTool(entityId?: string) {
             })
             return granted
         },
-        [entityId, canEdit, config, writeAndSave, raiseDraftSignal],
+        [entityId, canEdit, config, isStatic, writeAndSave, raiseDraftSignal],
     )
     const grant = useCallback(
         (gate: ApprovalGateRef): boolean => grantMany([gate]).length > 0,

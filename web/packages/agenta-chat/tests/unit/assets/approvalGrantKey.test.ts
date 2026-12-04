@@ -31,7 +31,7 @@ import {
     grantTargetAllowed,
     readHarnessAllowList,
     withGrantTargetAllowed,
-} from "@agenta/entity-ui/drill-in"
+} from "@agenta/entity-ui/tool-permission"
 import {describe, expect, it} from "vitest"
 
 import arabicPoetryRecords from "./__fixtures__/arabicPoetrySession.json"
