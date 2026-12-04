@@ -87,6 +87,7 @@ One connected application, including all actions that its integration advertises
 | Field                        | Type                                            | Required | Default      | Description                                |
 | ---------------------------- | ----------------------------------------------- | -------- | ------------ | ------------------------------------------ |
 | `type`                       | `"gateway_connection"`                          | Yes      |              |                                            |
+| `account`                    | string                                          | No       |              | Name for this account, such as `work`. Required when the agent has several entries for one integration. |
 | `connection.provider`        | `"composio"`                                    | No       | `"composio"` | Integration gateway.                       |
 | `connection.integration`     | string                                          | Yes      |              | Connected app key, such as `github`.       |
 | `connection.slug`            | string                                          | Yes      |              | Existing project connection slug.          |
@@ -110,7 +111,9 @@ One connected application, including all actions that its integration advertises
 }
 ```
 
-The connection slug must already exist. A second `gateway_connection` for the same provider and integration is rejected.
+The connection slug must already exist.
+
+To use several accounts of one integration, such as a work Gmail and a personal Gmail, add one entry per account. Each entry points at its own connection and has its own `account` name. The name uses lowercase letters, digits, `-` and `_`, and has at most 32 characters. The agent passes this name when it runs a tool, so use the same name in the agent's instructions, for example "send replies from the work account". An integration with one entry does not need an `account`.
 
 The per-action `gateway` shape is legacy. Preserve it when reading an older revision, but use `gateway_connection` for new configurations.
 
