@@ -145,12 +145,12 @@ The card canonicalizes the gate's tool name with `canonicalClientToolName` befor
    | --- | --- |
    | a per-tool table | nothing else |
    | a server-wide permission | `new_tool_permission` set to that permission |
-   | neither (the default seed) | `new_tool_permission: "inherit"`, a new value that means "fall through to the rules and the run default, as with no policy" |
+   | neither (the default seed) | no checkbox: no single entry can keep the other tools as they were |
 
    | Option for a server with neither | Trade-off |
    | --- | --- |
-   | No checkbox | No new value; but the most common server, the default seed, never gets the box |
-   | **A new `inherit` value for `new_tool_permission`** | Every MCP tool gets the box; one new value in the runner, the SDK model and the web types |
+   | **No checkbox** (decided by Mahmoud) | No new value; the most common server, the default seed, gets the box only after the author sets a server permission or a per-tool entry |
+   | A new `inherit` value for `new_tool_permission` | Every MCP tool gets the box; one new value in the runner, the SDK model and the web types |
 5. A harness tool: a harness rule in `harness.permissions`, as today.
 
 Client tools (`request_secret`, `request_connection`, `request_input`) never show the checkbox; they ask for input, not for approval. The web `PLATFORM_OPS` set in `web/packages/agenta-entity-ui/src/DrillInView/SchemaControls/toolPermission.ts:115-140` stops gating the checkbox. Its only other reader, the slash-command list (`web/packages/agenta-chat/src/hooks/useChatSlashCommands.tsx:392`), uses it to hide tools that a person never names in a command. The set moves there, is renamed for that use, and its comment "These must ALWAYS gate" goes. The SDK `PLATFORM_OPS` (`op_catalog.py:2997`) does not change.

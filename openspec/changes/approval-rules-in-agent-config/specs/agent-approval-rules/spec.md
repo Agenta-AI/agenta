@@ -27,8 +27,8 @@ The approval card's "Always auto-approve" checkbox SHALL write `allow` into the 
 - **THEN** the MCP server's `policy.tool_permissions` holds that tool as `allow`, and the server's other tools keep their permission
 
 #### Scenario: An MCP tool on a server with no permission
-- **WHEN** a server has no server-wide permission and no per-tool table, the run default is `allow`, and a person approves one of its tools with the box ticked
-- **THEN** that tool is `allow`, the server's `new_tool_permission` is `inherit`, and its other tools still run with no card
+- **WHEN** a server has no server-wide permission and no per-tool table, and one of its tools asks for approval
+- **THEN** the card shows no checkbox, because no single entry can keep the server's other tools as they were
 
 #### Scenario: A harness tool
 - **WHEN** a person approves `bash` with the box ticked
