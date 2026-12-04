@@ -230,9 +230,9 @@ export const AGENT_SYSTEMS: AgentSystem[] = [
 export const BUILDER_FAQS: { question: string; answer: string }[] = [
   {
     question:
-      "How is this different from prompting a coding agent or building in a workflow tool?",
+      "How is this different from prompting Claude Code, Cursor or building in n8n?",
     answer:
-      "Coding agents assume an engineer will wire hosting, auth, schedules, channels and approvals by hand. Workflow tools make you build and maintain every branch yourself. Agenta's Builder is purpose-built for business agents: it interviews you on edge cases, configures the agent, tools, permissions and schedules in one place, tests it on real examples, and stays around to debug and optimize it after launch.",
+      "Coding agents assume an engineer will wire hosting, auth, schedules, channels and approvals by hand. Workflow tools like n8n make you build and maintain every branch yourself. Agenta's Builder is purpose-built for business agents: it interviews you on edge cases, configures the agent, tools, permissions and schedules in one place, tests it on real examples, and stays around to debug and optimize it after launch.",
   },
   {
     question: "Can I edit what the Builder creates, or am I locked into chat?",
