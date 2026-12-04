@@ -153,7 +153,7 @@ def test_the_builder_holds_its_tools_in_one_agenta_tools_entry():
         "client",
     ]
     assert _agenta_tools() == BUILDER_AGENT_TOOLS
-    # The SDK's builder-only set is exactly the builder's ops that are not Agenta tools.
+    # The SDK's additional builder tools are exactly the builder's ops that are not Agenta tools.
     assert set(BUILDER_AGENT_TOOLS) - set(AGENTA_TOOLS) == set(
         ADDITIONAL_BUILDER_AGENT_TOOLS
     )

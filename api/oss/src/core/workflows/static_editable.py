@@ -102,7 +102,9 @@ def _without(item: Any, inner: List[str]) -> Any:
     return copied
 
 
-def check_code_items(*, slug: str, data: Dict[str, Any], editable: Dict[str, Any]):
+def check_code_items(
+    *, slug: str, data: Dict[str, Any], editable: Dict[str, MergeMode]
+):
     """The catalogue check of a code version: under each ``extend`` list, every code item
     has a key and is one a project could never add."""
     for path, mode in editable.items():

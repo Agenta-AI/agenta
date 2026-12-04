@@ -158,7 +158,7 @@ async def test_a_builder_only_tool_expands_like_an_agenta_tool():
     assert _permissions(resolved) == {"write_drive": "allow", "create_agent": "ask"}
 
 
-def test_the_builder_only_tools_are_platform_ops_apart_from_the_agenta_tools():
+def test_the_additional_builder_tools_are_platform_ops_apart_from_the_agenta_tools():
     from agenta.sdk.agents.platform.op_catalog import PLATFORM_OPS
 
     assert set(ADDITIONAL_BUILDER_AGENT_TOOLS) <= set(PLATFORM_OPS)

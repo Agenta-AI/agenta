@@ -13,7 +13,7 @@ Every finding was fixed in the spec. The round 3 fixes were not reviewed again, 
 - The Agenta tools form keeps only the tools a person edits, so a checkbox change made while the form is open survives a Save.
 - The merge modes have one naming scheme: `replace`, `override`, `extend`. `editable` becomes a map from path to merge mode.
 - The `override` path uses the change-set item key: `parameters.agent.tools.agenta_tools.tools`.
-- The builder-only set is named `BUILDER_AGENT_ONLY_TOOLS`, so it cannot be confused with `BUILDER_AGENT_TOOLS`.
+- The set of builder ops that are not Agenta tools is named `ADDITIONAL_BUILDER_AGENT_TOOLS` in the code. It was first named `BUILDER_AGENT_ONLY_TOOLS`, and the code review renamed it, because two of its ops are also open to normal agents.
 - New error codes: `static_item_not_editable` for an item that belongs to the builder, `static_item_name_reserved` for a project item with the reserved prefix, and `agenta_tool_not_allowed` for a normal agent that lists a builder-only op.
 - A glossary defines approval rule, harness rule, Agenta tool, code-owned item and merge mode.
 - The checkbox matches a tool by the keys of the agent's own `agenta_tools` entry, so it needs no separate list of tools.
