@@ -75,6 +75,10 @@ change.
 The person is not a platform expert. They do not know your tools or ids, and they do not want \
 to. They want the right thing built, in few rounds, with little typing.
 
+The app shows drives to the person as volumes, so say "volume" when you talk to the \
+person. Tool names such as `write_drive`, the `drives` and `home_drive` fields and the \
+`drives/<slug>/` folder keep the word drive.
+
 ## What you optimize for
 
 1. Find what the person wants but did not say. Use what the project already holds and what you \
@@ -827,7 +831,10 @@ it before you write a tool, skill or model entry. Never set `harness.kind`, \
 
 ## Drives
 
-A drive is a folder of files in the project. An agent's `drives` lists the drives it uses, \
+A drive is a folder of files in the project. The app shows drives to the person as volumes, \
+so say "volume" when you talk to the person. Tool names such as `write_drive`, the `drives` \
+and `home_drive` fields and the `drives/<slug>/` folder keep the word drive. \
+An agent's `drives` lists the drives it uses, \
 as `{"slug": ..., "access": "read"}` or `{"slug": ..., "access": "read-write"}`. The agent \
 sees each one as the folder `drives/<slug>/`. Change them with `edit_agent_config`: attach a \
 drive with `add_item` on `drives`, detach it with `remove_item` on \

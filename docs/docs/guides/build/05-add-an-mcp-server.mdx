@@ -93,7 +93,7 @@ Two kinds of row behave differently:
 To detach the server from this agent, click `Remove from agent` at the bottom of the drawer and confirm. The connection stays in the project.
 
 :::note
-MCP tools are not covered by the `Always auto-approve` checkbox on an approval card. A tool on `Always ask` asks every time it runs, so give a tool you run often its own `Allow` rule instead. See [Control what an agent can do](/guides/control-what-an-agent-can-do) for the agent-wide policy these rules sit inside.
+The `Always auto-approve` checkbox on an approval card shows for an MCP tool only when its server has a permission of its own, which means a preset other than `Follow agent policy`, or at least one tool override. Ticking it sets that one tool to `Allow`, and the server's other tools keep the permission they had. A server that follows the agent policy shows no checkbox, so a tool on `Always ask` asks every time it runs. Give a tool you run often its own `Allow` rule instead. See [Control what an agent can do](/guides/control-what-an-agent-can-do) for the agent-wide policy these rules sit inside.
 :::
 
 :::caution

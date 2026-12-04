@@ -320,3 +320,5 @@ def test_other_drives_add_the_drives_paragraph():
     assert "](drives/price-lists/prices.csv)" in text
     # "shared" names a visibility, never a writable drive.
     assert "shared" not in DRIVES_GUIDANCE
+    # The app shows drives as volumes; the model says "volume" to the person.
+    assert 'say "volume"' in DRIVES_GUIDANCE

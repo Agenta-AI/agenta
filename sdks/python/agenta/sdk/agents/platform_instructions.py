@@ -380,7 +380,10 @@ DRIVES_GUIDANCE = """\
 The drives attached to you are folders under `drives/` in your working directory, one per
 drive. `drives/README.md` lists them with their access. They keep their files after this
 conversation. You can link a file in a drive like any other file:
-`[prices.csv](drives/price-lists/prices.csv)`."""
+`[prices.csv](drives/price-lists/prices.csv)`.
+
+The app shows drives to the person as volumes, so say "volume" when you talk to the person.
+Tool names and the `drives/` folder keep the word drive."""
 
 
 AGENTA_CONFIG_SECTIONS = """\

@@ -281,6 +281,15 @@ def test_instructions_ask_who_a_new_agent_is_for():
     assert "visibility: project" in instructions
 
 
+def test_text_says_volume_to_the_person():
+    # The app shows drives as volumes; tool names and config fields keep "drive".
+    agent = _agent()
+    skills = {skill["name"]: skill for skill in agent["skills"]}
+
+    assert 'say "volume"' in agent["instructions"]["agents_md"]
+    assert 'say "volume"' in skills["builder-manage-project-agents"]["body"]
+
+
 def test_entry_lists_the_three_client_tools_inline():
     """The choice form, the connect card and the secret card are the static client tools
     the build kit offers, listed inline so the builder does not depend on resolving an
