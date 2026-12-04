@@ -23,6 +23,7 @@ import { WorkspaceFoot, Row } from "./Sidebars.jsx";
 import { SquaresFour, Gear } from "./ph.jsx";
 import { BUILDER_CHATS, FILES, WORKSPACE, sessionsOf } from "./data.js";
 import { Bullet, Ib, cx } from "./Common.jsx";
+import { TOUR_RAIL, TourChat, TourPane } from "./BuilderTour.jsx";
 
 /** The prompt the tour types into the composer. It is never sent. */
 export const BUILD_PROMPT =
@@ -34,6 +35,7 @@ const reducedMotion = () =>
 
 /** builderSidebarScope.tsx: Back, the Builder switcher, New chat, then the chats. */
 export function BuilderRail({ a, s }) {
+  const tour = s.tour ? TOUR_RAIL[s.tour] : null;
   return (
     <nav className="side real hx-builderrail" aria-label="Builder">
       <div className="brand" style={{ padding: "0 4px" }}>
@@ -72,12 +74,19 @@ export function BuilderRail({ a, s }) {
       </div>
       <div className="sscroll">
         <div className="shead">Today</div>
-        <button type="button" className="srow2 sel">
-          <Bullet status="idle" />
-          <span className="fade">New chat</span>
-        </button>
+        {(tour ? tour.today : [{ title: "New chat", status: "idle" }]).map(
+          (c) => (
+            <button type="button" className="srow2 sel" key={c.title}>
+              <Bullet status={c.status} />
+              <span className="fade">{c.title}</span>
+            </button>
+          ),
+        )}
         <div className="shead">Earlier</div>
-        {BUILDER_CHATS.slice(0, 4).map((c) => (
+        {(tour
+          ? tour.earlier.map((title) => ({ id: title, title }))
+          : BUILDER_CHATS.slice(0, 4)
+        ).map((c) => (
           <button
             type="button"
             className="srow2"
@@ -331,8 +340,18 @@ function BuilderAgentPane({ a, agent, onHide }) {
   );
 }
 
-export function BuilderPageView({ a, agent, autoType }) {
+export function BuilderPageView({ a, s, agent, autoType }) {
   const [paneOpen, setPaneOpen] = useState(true);
+  if (s?.tour)
+    return (
+      <div
+        className="row grow"
+        style={{ minHeight: 0, alignItems: "stretch", minWidth: 0 }}
+      >
+        <TourChat step={s.tour} />
+        <TourPane step={s.tour} />
+      </div>
+    );
   return (
     <div
       className="row grow"

@@ -2061,3 +2061,161 @@
 [data-theme="dark"] .hx .hx-pvicon .hx-mark {
   fill: #f2f25c;
 }
+
+/* ---------- Builder page tour (BuilderTour.jsx, /product/agent-builder) ---------- */
+.hx .bul.err {
+  background: var(--colorError);
+  border-color: var(--colorError);
+}
+.hx .chip.ok {
+  background: var(--colorSuccessBg);
+  color: var(--colorSuccess);
+}
+.hx .hx-tmsgs {
+  padding: 20px 20px 12px;
+  gap: 14px;
+}
+.hx .hx-tmsgs p + p {
+  margin-top: 8px;
+}
+/* The Builder's answer arrives a moment after the step opens. */
+.hx .hx-late {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: hx-rise 0.36s cubic-bezier(0.22, 1, 0.36, 1) 0.45s both;
+}
+@keyframes hx-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx .hx-late {
+    animation: none;
+  }
+}
+/* The question card: ElicitationDock (rounded-lg border, eyebrow, one block per question). */
+.hx .hx-ask {
+  border: 1px solid var(--colorBorderSecondary);
+  border-radius: 10px;
+  background: var(--background);
+  box-shadow: 0 1px 2px rgba(16, 18, 22, 0.05);
+  overflow: hidden;
+}
+.hx .hx-ask-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--colorBorderSecondary);
+  background: var(--ag-surface-raised);
+}
+.hx .hx-ask-q {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 2px;
+}
+.hx .hx-ask-opts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.hx .hx-ask-opt {
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+  align-items: flex-start;
+}
+.hx .hx-ask-f {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 10px 8px 12px;
+  border-top: 1px solid var(--colorBorderSecondary);
+  background: var(--ag-surface-raised);
+}
+.hx .hx-tests {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hx .hx-test {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px 9px 12px;
+  border: 1px solid var(--colorBorderSecondary);
+  border-radius: 10px;
+  background: var(--background);
+}
+.hx .hx-test.on {
+  border-color: var(--primary);
+}
+.hx .hx-tpane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.hx .hx-tpane .ub {
+  align-self: stretch;
+  max-width: none;
+}
+.hx .hx-note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--ag-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--colorBorderSecondary);
+}
+.hx .hx-logos {
+  display: inline-flex;
+  gap: 4px;
+}
+.hx .hx-cc-body {
+  padding: 0 12px 12px;
+  color: var(--colorTextSecondary);
+}
+.hx .hx-cmp {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.hx .hx-cmpc {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--colorBorderSecondary);
+  border-radius: 10px;
+  background: var(--background);
+}
+.hx .hx-cmpc.on {
+  border-color: var(--primary);
+  background: var(--ag-surface-raised);
+}
+.hx .hx-cost {
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.hx .hx-good {
+  color: var(--colorSuccess);
+  font-weight: 500;
+}
+.hx .hx-frow.err {
+  background: var(--colorErrorBg);
+}
+.hx .hx-note-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}

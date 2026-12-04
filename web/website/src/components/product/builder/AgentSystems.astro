@@ -1,0 +1,61 @@
+---
+// "Build the whole system": one card per business process, picked with the blog's
+// CategoryFilter pills. The island flips [data-filter] on #pb-systems; the rules below
+// show the matching card. Without JavaScript the first card shows.
+import Badge from "../../Badge.astro";
+import CategoryFilter from "../../CategoryFilter.tsx";
+import { AGENT_SYSTEMS } from "../../../lib/productBuilder";
+
+const names = AGENT_SYSTEMS.map((s) => s.name);
+const css = names
+  .map(
+    (n) =>
+      `#pb-systems[data-filter=${JSON.stringify(n)}] > .pb-sys:not([data-category=${JSON.stringify(n)}]){display:none}`,
+  )
+  .join("\n");
+const pad = (i: number) => String(i + 1).padStart(2, "0");
+---
+
+<div class="pbx">
+  <section class="nsec pb-systems" data-screen-label="Agent systems">
+    <header class="nhd">
+      <Badge>Agent systems</Badge>
+      <h2>Build the whole system, not one agent</h2>
+      <p class="pb-sub">
+        Real operations span intake, checks, approvals and follow-ups. Describe the
+        end-to-end process and the Builder builds a coordinated team of agents that
+        hand work off cleanly.
+      </p>
+    </header>
+    <div class="pb-pills">
+      <CategoryFilter categories={names} targetId="pb-systems" label="Business processes" client:visible />
+    </div>
+    <div id="pb-systems" data-filter={names[0]}>
+      {
+        AGENT_SYSTEMS.map((sys) => (
+          <div class="ncard pb-sys" data-category={sys.name}>
+            <div class="pb-sys-h">
+              <b>{sys.name}</b>
+              <span class="pb-sys-sub">{sys.sub}</span>
+              <span class="pb-tag">{sys.meta}</span>
+            </div>
+            <ol class="pb-sys-g">
+              {sys.agents.map((ag, i) => (
+                <li>
+                  <div class="pb-sys-n">
+                    <span>{pad(i)}</span>
+                    {ag.approval && <span class="wt"><i />Approval</span>}
+                  </div>
+                  <b>{ag.name}</b>
+                  <p>{ag.desc}</p>
+                  <span class="pb-sys-w">{ag.when}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ))
+      }
+    </div>
+  </section>
+  <style set:html={css}></style>
+</div>

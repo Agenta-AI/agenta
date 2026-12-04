@@ -1,0 +1,54 @@
+---
+// The hero of a product page: the landing hero (LandingHero.astro) with a page badge,
+// title and subtitle, and the app tour with the page's own steps.
+import "../../styles/landing/hero.css";
+import "../../styles/landing/hero-tour.css";
+import Badge from "../Badge.astro";
+import Button from "../Button.astro";
+import Section from "../Section.astro";
+import HeroAppFit from "../hero-app/HeroAppFit.astro";
+import HeroTour from "../hero-app/HeroTour.jsx";
+
+interface Props {
+  badge: string;
+  title: string;
+  subtitle: string;
+  steps: { preset: string; title: string; ms: number }[];
+}
+const { badge, title, subtitle, steps } = Astro.props;
+---
+
+<div class="r3">
+  <div>
+    <Section
+      class="r3-ag-hero"
+      data-screen-label="Hero"
+      style="background:var(--lp-surface);padding:128px 0 136px;text-align:center;"
+    >
+      <div style="display:flex;flex-direction:column;align-items:center;gap:32px;">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:28px;">
+          <Badge>{badge}</Badge>
+          <h1
+            class="r3-ag-h1"
+            style="margin:0;font:300 68px/72px 'GT Alpina', Georgia, 'Times New Roman', serif;color:var(--lp-text);max-width:900px;text-wrap:balance;"
+          >
+            {title}
+          </h1>
+          <p
+            class="r3-ag-sub"
+            style="margin:0;font:400 16px/24px 'Inter', -apple-system, 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', sans-serif;color:var(--lp-body);max-width:620px;text-wrap:pretty;"
+          >
+            {subtitle}
+          </p>
+        </div>
+        <div style="display:flex;gap:12px;">
+          <Button variant="primary" href="https://cloud.agenta.ai/">Try for free</Button>
+          <Button variant="outline" href="https://docs.agenta.ai/" external>Read the docs</Button>
+        </div>
+        <HeroTour client:idle steps={steps} />
+      </div>
+    </Section>
+  </div>
+</div>
+
+<HeroAppFit />

@@ -1,0 +1,136 @@
+---
+// "Maintenance & optimization": the dark governance band of the landing page
+// (control.css: .ctlx, .nsec, .ngrid, .nc, .ntx, .ncard, .ch2, .acts), two by two.
+import Badge from "../../Badge.astro";
+
+const check = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>`;
+---
+
+<div class="ctlx pbx">
+  <section class="nsec pb-maint" data-screen-label="Maintenance">
+    <header class="nhd">
+      <Badge variant="dark">Maintenance &amp; optimization</Badge>
+      <h2>Building an agent is easy. Keeping automations running is the hard part.</h2>
+      <p class="pb-sub">
+        Most AI agents and automations break silently a week after launch. Ask the
+        Builder to debug failures, cut model costs, improve from real runs, and keep
+        your whole system working.
+      </p>
+    </header>
+    <div class="ngrid">
+      <div class="nc">
+        <div class="ntx">
+          <b>Debugs broken agents and automations</b>
+          <p>
+            Instead of digging through raw logs, ask why an automation failed. The
+            Builder inspects the last 7 days of sessions, finds the root cause, and
+            proposes the fix for your approval.
+          </p>
+        </div>
+        <div class="pb-vis">
+          <div class="ncard">
+            <div class="ch2"><b>Check for problems</b><span>Last 7 days · 142 runs</span></div>
+            <div class="apb">
+              <div class="pb-err">
+                <b><i></i>Order Intake failed (Tue 09:14)</b>
+                <span>Odoo OAuth token expired and supplier PDF moved the VAT column.</span>
+              </div>
+              <div class="pb-diff">
+                <div class="add"><span>+</span>Parse VAT column by header name, not position</div>
+              </div>
+              <div class="acts">
+                <span class="b1"><Fragment set:html={check} />Approve fix &amp; retest</span>
+                <span class="b2">Reconnect Odoo</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nc">
+        <div class="ntx">
+          <b>Optimizes cost without losing quality</b>
+          <p>
+            Replay recent real requests on faster, cheaper models. Compare accuracy
+            and cost per run side by side before switching, and revert to any earlier
+            version in one click.
+          </p>
+        </div>
+        <div class="pb-vis">
+          <div class="ncard">
+            <div class="ch2"><b>Optimize · Order Intake Agent</b><span>3 recent orders replayed</span></div>
+            <div class="apb">
+              <div class="pb-cost">
+                <div>
+                  <b>Claude Opus 5.5 (current)</b>
+                  <strong>$0.18<em> / run</em></strong>
+                  <span>3 of 3 passed · 9.4s avg</span>
+                </div>
+                <div class="on">
+                  <b>Claude Sonnet 5.5</b>
+                  <strong>$0.04<em class="pb-good"> 78% lower</em></strong>
+                  <span>3 of 3 passed · 3.1s avg</span>
+                </div>
+              </div>
+              <div class="acts">
+                <span class="b1">Switch to Sonnet (v5)</span>
+                <span class="b2 pb-push">Revert to v4 anytime</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nc">
+        <div class="ntx">
+          <b>Improves from how your team actually uses it</b>
+          <p>
+            Ask the Builder to review recent chats across your workspace. It spots
+            where colleagues keep correcting an agent and proposes tighter
+            instructions, new skills or missing tools.
+          </p>
+        </div>
+        <div class="pb-vis">
+          <div class="ncard">
+            <div class="ch2"><b>Suggest improvements</b><span>3 repeated corrections found</span></div>
+            <div class="apb">
+              <div class="pb-diff">
+                <div class="del"><span>−</span>Draft a polite reminder for overdue invoices.</div>
+                <div class="add"><span>+</span>Include PO number, due date and EU bank ref.</div>
+                <div class="add"><span>+</span>CC account manager when balance exceeds €10k.</div>
+              </div>
+              <div class="acts">
+                <span class="b1"><Fragment set:html={check} />Approve · saves as v6</span>
+                <span class="b2">Deny</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nc">
+        <div class="ntx">
+          <b>Updates the whole system in one pass</b>
+          <p>
+            When a price list, approval rule or schedule changes, you do not have to
+            hunt through five agents by hand. The Builder updates every affected
+            agent and retests the handoffs.
+          </p>
+        </div>
+        <div class="pb-vis">
+          <div class="ncard">
+            <div class="ch2"><b>System update · Q2 EU price list</b><span>3 agents checked</span></div>
+            <div class="apb">
+              <div class="pb-rows">
+                <div class="pb-row"><b>RFQ quote drafter</b><span class="pb-tag ok">Updated &amp; tested</span></div>
+                <div class="pb-row"><b>Order intake agent</b><span class="pb-tag ok">Updated &amp; tested</span></div>
+                <div class="pb-row"><b>Collections chaser</b><span class="pb-tag">No change needed</span></div>
+              </div>
+              <div class="acts">
+                <span class="b1"><Fragment set:html={check} />Apply across system</span>
+                <span class="b2">Inspect diffs</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>

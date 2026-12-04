@@ -16,11 +16,13 @@ import { useState, type CSSProperties } from "react";
 interface Props {
   categories: string[]; // e.g. ["All", "Engineering", "Article"]
   targetId?: string;
+  label?: string; // the tablist's accessible name
 }
 
 export default function CategoryFilter({
   categories,
   targetId = "blog-grid",
+  label = "Filter posts by category",
 }: Props) {
   const [active, setActive] = useState<string>(categories[0] ?? "All");
 
@@ -74,11 +76,7 @@ export default function CategoryFilter({
   };
 
   return (
-    <div
-      role="tablist"
-      aria-label="Filter posts by category"
-      style={{ display: "flex", gap: 8 }}
-    >
+    <div role="tablist" aria-label={label} style={{ display: "flex", gap: 8 }}>
       {categories.map((cat, i) => (
         <button
           key={cat}
