@@ -55,9 +55,10 @@ request's `harness` / `sandbox` fields.
 When the run's permissions say `ask` for `start_session`, `send_session_message` or
 `cancel_session`, the runner first asks the API (`tools.agenta.resolve_gate`, in
 `tools/gate-answer.ts`). The API knows facts the runner does not: which agent a session id
-names, and whether the runner's execution is still the current one in the session. `allow` runs the call with no card, `deny` refuses
-it with no card, and `ask` shows the card. A fault, an unknown op or no answer within 5 seconds
-reads as `ask`, so the card shows as before. The runner logs each answer as
+names, and whether the runner's execution is still the current one in the session. `allow`
+runs the call with no card, `deny` refuses it with no card, and `ask` shows the card. A
+fault, an unknown op or no answer within 5 seconds reads as `ask`, so the card shows as
+before. The runner logs each answer as
 `[HITL] resolve_gate toolName=... permission=... basis=... ms=...`. Other tools never ask the
 API. On Claude and Codex the harness gate asks the API, and an `allow` leaves an execution
 grant that the runner's tool seam spends, so the API is asked once per call. A `deny` at the

@@ -737,9 +737,9 @@ describe("attachPermissionResponder", () => {
     }
   });
 
-  it("a call the server allowed at the gate mints at the gate and runs once", async () => {
-    // A saved change runs with no card, so it takes the step a card takes before the call
-    // runs. The relay's commit check then holds as it does for a card.
+  it("a session write the server allowed at the gate runs once with no card", async () => {
+    // The runner asks the server only for a session write. Its arguments carry no file
+    // markers, so the step a card takes before the call runs mints nothing.
     const { cwd, state, wiring } = coldWorkspace();
     try {
       const replies: Array<{ id: string; reply: string }> = [];
@@ -765,83 +765,26 @@ describe("attachPermissionResponder", () => {
           },
         ),
         toolSpecsByName: specsByName([
-          { name: "commit_revision", permission: "ask", readOnly: false },
+          { name: "start_session", permission: "ask", readOnly: false },
         ]),
         onResolveApprovedContent: wiring.onResolveApprovedContent,
         shouldRegateStaleApproval: wiring.shouldRegateStaleApproval,
       });
-      emitCommitGate(emit);
+      emit({
+        id: "permission-session",
+        availableReplies: ["once", "reject"],
+        toolCall: {
+          toolCallId: "tool-session",
+          name: "start_session",
+          rawInput: { agent: "email-writer", message: "Draft the notes" },
+        },
+      });
       await waitFor(() => replies.length > 0);
 
-      assert.deepEqual(asked, ["commit_revision"]);
-      assert.deepEqual(replies, [{ id: "permission-cold", reply: "once" }]);
+      assert.deepEqual(asked, ["start_session"]);
+      assert.deepEqual(replies, [{ id: "permission-session", reply: "once" }]);
       assert.deepEqual(events, [], "no card");
-      assert.equal(state.store.recordsFor("tool-cold").length, 1);
-
-      const spec = {
-        name: "commit_revision",
-        kind: "callback" as const,
-        callRef: "tools.agenta.commit_revision",
-        permission: "ask" as const,
-      };
-      const run = await wiring.authorizer(spec, {
-        toolCallId: "tool-cold",
-        args: COMMIT_ARGS,
-      } as any);
-      assert.equal(run.ok, true, "the approved call runs");
-      const again = await wiring.authorizer(spec, {
-        toolCallId: "tool-cold",
-        args: COMMIT_ARGS,
-      } as any);
-      assert.equal(again.ok, false, "and runs once");
-      const forged = await wiring.authorizer(spec, {
-        toolCallId: "tool-forged",
-        args: COMMIT_ARGS,
-      } as any);
-      assert.equal(forged.ok, false);
-      assert.match(
-        String((forged as { reason: string }).reason),
-        /authorization_missing/,
-        "a forged relay record for the same tool is refused",
-      );
-    } finally {
-      rmSync(cwd, { recursive: true, force: true });
-    }
-  });
-
-  it("a server allow whose markers do not resolve refuses the call with no card", async () => {
-    const { cwd, wiring } = coldWorkspace();
-    rmSync(join(cwd, ".agenta-imports", "x.py"));
-    try {
-      const replies: Array<{ id: string; reply: string }> = [];
-      const events: AgentEvent[] = [];
-      const { session, emit } = makeSession(async (id, reply) => {
-        replies.push({ id, reply });
-      });
-      attachPermissionResponder({
-        session,
-        run: { emitEvent: (event) => events.push(event) },
-        responder: new ApprovalResponder(
-          permissionPlan("ask"),
-          new ConversationDecisions(new Map()),
-          () => {},
-          () =>
-            Promise.resolve({
-              permission: "allow",
-              basis: "configured_permission",
-            }),
-        ),
-        toolSpecsByName: specsByName([
-          { name: "commit_revision", permission: "ask", readOnly: false },
-        ]),
-        onResolveApprovedContent: wiring.onResolveApprovedContent,
-        shouldRegateStaleApproval: wiring.shouldRegateStaleApproval,
-      });
-      emitCommitGate(emit);
-      await waitFor(() => replies.length > 0);
-
-      assert.deepEqual(replies, [{ id: "permission-cold", reply: "reject" }]);
-      assert.deepEqual(events, [], "no card");
+      assert.equal(state.store.recordsFor("tool-session").length, 0);
     } finally {
       rmSync(cwd, { recursive: true, force: true });
     }

@@ -208,9 +208,8 @@ async def resolve_gate(
     reader: GateReader,
 ) -> GateAnswer:
     """`allow` or `deny` for a session write whose configured permission for this
-    call is `allow` or `deny`, in the execution that runs in the calling session now,
-    whether or not a person sent the turn. `ask` in every other case, any fault
-    included."""
+    call is `allow` or `deny`, in the execution that runs in the calling session now.
+    `ask` in every other case, any fault included."""
     try:
         return await _resolve(
             caller=caller, project_id=project_id, arguments=arguments, reader=reader
@@ -239,18 +238,6 @@ async def _resolve(
     if calling is None or calling.turn_id != request.execution_id:
         return ASK
 
-    return await _configured_answer(
-        caller=caller, project_id=project_id, request=request, reader=reader
-    )
-
-
-async def _configured_answer(
-    *,
-    caller: SessionCaller,
-    project_id: UUID,
-    request: GateRequest,
-    reader: GateReader,
-) -> GateAnswer:
     if request.configured_permission is None:
         return ASK
 
@@ -277,8 +264,6 @@ async def _configured_answer(
             request.configured_permission, request.target_permissions.get(slug)
         )
 
-    if permission == "deny":
-        return GateAnswer(permission="deny", basis=CONFIGURED_PERMISSION_BASIS)
-    if permission == "allow":
-        return GateAnswer(permission="allow", basis=CONFIGURED_PERMISSION_BASIS)
+    if permission in ("allow", "deny"):
+        return GateAnswer(permission=permission, basis=CONFIGURED_PERMISSION_BASIS)
     return ASK

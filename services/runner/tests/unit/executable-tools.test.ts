@@ -346,6 +346,21 @@ describe("buildExecutableToolGate with a harness-gate execution grant", () => {
 });
 
 describe("buildExecutableToolGate with a server answer at the gate", () => {
+  // The runner asks the server only for a session write.
+  const sessionInput = { agent: "email-writer", message: "Draft the notes" };
+  const sessionRequest: ExecutableToolGateRequest = {
+    id: "permission-2",
+    toolCallId: "minted-call-2",
+    toolName: "start_session",
+    input: sessionInput,
+    spec: {
+      name: "start_session",
+      kind: "callback",
+      callRef: "tools.agenta.start_session",
+      permission: "ask",
+    },
+  };
+
   function serverSeam(
     permission: "allow" | "ask" | "deny",
     executionGrants?: ApprovedExecutionGrants,
@@ -411,9 +426,15 @@ describe("buildExecutableToolGate with a server answer at the gate", () => {
         return { ok: true };
       },
     });
-    assert.deepEqual(await gate.onExecutableTool(request), { kind: "allow" });
+    assert.deepEqual(await gate.onExecutableTool(sessionRequest), {
+      kind: "allow",
+    });
     assert.deepEqual(resolved, [
-      { toolName: "publish", toolCallId: request.toolCallId, args: input },
+      {
+        toolName: "start_session",
+        toolCallId: sessionRequest.toolCallId,
+        args: sessionInput,
+      },
     ]);
   });
 
@@ -421,7 +442,7 @@ describe("buildExecutableToolGate with a server answer at the gate", () => {
     const { gate, events } = serverSeam("allow", undefined, {
       resolveApprovedContent: async () => ({ ok: false, reason: "no such file" }),
     });
-    assert.deepEqual(await gate.onExecutableTool(request), {
+    assert.deepEqual(await gate.onExecutableTool(sessionRequest), {
       kind: "deny",
       reason: "no such file",
     });

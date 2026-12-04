@@ -9,7 +9,10 @@ import pytest
 
 from oss.src.apis.fastapi.tools.router import ToolsRouter
 from oss.src.core.access.context import reset_request_access, set_request_access
+from oss.src.core.access.dtos import RunContext, RunOrigin
 from oss.src.core.access.permissions.types import Permission
+from oss.src.core.sessions.executions.senders import is_sent_by_person
+from oss.src.core.sessions.inputs.dtos import PendingInputKind
 from oss.src.core.sessions.streams.dtos import SessionStream
 from oss.src.core.sessions.types import SessionCallingSession, SessionReference
 from oss.src.core.tools import gate as gate_module
@@ -239,12 +242,52 @@ async def test_an_older_execution_gets_ask(world):
     assert answer == ASK
 
 
-async def test_a_turn_no_person_sent_gets_the_configured_answer(world):
+class _TurnFacts:
+    """The rows `is_sent_by_person` reads for one execution: no execution row, the
+    promoted input's kind, and the turn's run origin."""
+
+    def __init__(self, execution_id, origin, kind):
+        self._execution_id = execution_id
+        self._origin = origin
+        self._kind = kind
+
+    async def fetch_execution(self, **_):
+        return None
+
+    async def fetch_by_execution_id(self, *, execution_id, **_):
+        if execution_id == self._execution_id and self._kind is not None:
+            return SimpleNamespace(kind=self._kind)
+        return None
+
+    async def find_turn(self, *, turn_id, **_):
+        if str(turn_id) != self._execution_id:
+            return None
+        return SimpleNamespace(context=RunContext(origin=self._origin))
+
+
+@pytest.mark.parametrize(
+    "origin, kind",
+    [
+        (RunOrigin.WEB, PendingInputKind.child_update),
+        (RunOrigin.SCHEDULE, None),
+        (RunOrigin.SUBSCRIPTION, None),
+    ],
+)
+async def test_a_turn_no_person_sent_gets_the_configured_answer(world, origin, kind):
     """A child's report, a schedule or a subscription wakes the session in a new
     execution. The gate answers from the configuration alone, as in a person's turn."""
     child = world.child("test-session", EMAIL_WRITER_ID)
     update = str(uuid4())
     world.streams.rows[CALLER_SESSION].turn_id = update
+    facts = _TurnFacts(update, origin, kind)
+    assert not await is_sent_by_person(
+        executions_dao=facts,
+        inputs_dao=facts,
+        turns_dao=facts,
+        project_id=PROJECT_ID,
+        session_id=CALLER_SESSION,
+        execution_id=update,
+    )
     assert (
         await world.answer(
             SEND, {"session_id": child, "message": "Try again"}, execution=update
