@@ -181,6 +181,6 @@ The builder page gets a "Configuration" entry, the same label every agent's conf
 
 ## Migration
 
-- No migration in this change. The deploy runs migrations before new pods start, so old pods still read `approval_choices` during the rollout, and the migration gate refuses a `drop_table`. This change removes every read and write of the table. A later release drops it with its own migration (`if_exists=True`, under a lock timeout; the downgrade recreates the table as `oss000000068` does). EE runs the `core_oss` chain first, so no EE migration is needed.
+- No migration in this change. The deploy runs migrations before new pods start, so old pods still read `approval_choices` during the rollout, and the migration gate refuses a `drop_table`. This change removes every read and write of the table. A later release drops it with its own migration (`if_exists=True`, under a lock timeout; the downgrade recreates the table as `oss000000068` does). The migration gate reports every `drop_table` as destructive, so that later PR needs the `migration:destructive-approved` label from a reviewer. EE runs the `core_oss` chain first, so no EE migration is needed.
 - No data migration for the builder: the project rows hold only `llm` and `harness.kind`, which keep the `replace` rule.
 - The builder's code changes from 33 platform entries to one `agenta_tools` entry. Projects have no stored tools today, so nothing to convert.
