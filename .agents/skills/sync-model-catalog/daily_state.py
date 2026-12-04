@@ -16,6 +16,7 @@ Commands, run from the repository root:
     uv run .agents/skills/sync-model-catalog/daily_state.py cases --run-dir <run dir> [--skip-harness <harness> ...]
     uv run .agents/skills/sync-model-catalog/daily_state.py finish --report <draft.json> [--dry-run]
     uv run .agents/skills/sync-model-catalog/daily_state.py compose-unset
+    uv run .agents/skills/sync-model-catalog/daily_state.py deploy-mode --release-branch <release branch>
 
 `start` refuses an env file that sets a variable the docker-compose files read, creates the
 state file when it is absent, clears pull requests that are no longer open, finds the open
@@ -40,6 +41,12 @@ alone.
 
 `compose-unset` prints `-u NAME` for each variable of the current environment that a
 docker-compose file reads, for `env $(... compose-unset) bash ./hosting/docker-compose/run.sh`.
+It never unsets a variable of `KEEP_VARIABLES`: the compose files read `HOME` for the Pi login
+mount, and `run.sh` needs the shell's own variables.
+
+`deploy-mode`, run from the job worktree, prints how step 7 deploys the runner. The runner
+image holds `services/runner` (also `config/pi-models.generated.json`), so a branch that changes
+a file there needs `--rebuild runner`; a recreate would run the catalog of the old image.
 """
 
 from __future__ import annotations
@@ -102,6 +109,12 @@ DAILY_CASE_LIMIT = 20
 # Agenta provider of a recommended list -> provider prefix of `AGENTA_MODELS`.
 AGENTA_MODEL_PREFIXES = {"gemini": "google"}
 AGENTA_CATALOG = "api/oss/src/core/gateways/llms/catalog.py"
+# Variables that `compose-unset` never unsets, also when a compose file reads them. The
+# compose files mount `${HOME}/.pi/agent` (the Pi logins) into the runner.
+KEEP_VARIABLES = ("HOME", "PATH", "USER", "LOGNAME", "SHELL", "PWD", "TMPDIR", "LANG")
+RUNNER_DIR = "services/runner/"
+# Free disk that step 7 needs, in GB, by the deploy of the runner.
+DEPLOY_DISK_GB = {"recreate": 3, "rebuild": 12}
 
 
 def home() -> Path:
@@ -437,6 +450,34 @@ def compose_variables(root: Path) -> set:
     return names
 
 
+def compose_unset_names(compose_names: set, environ: set) -> List[str]:
+    """The variables that `compose-unset` unsets: set, read by a compose file, not kept."""
+    return sorted((compose_names & environ) - set(KEEP_VARIABLES))
+
+
+def deploy_mode(changed_files: List[str]) -> Dict[str, Any]:
+    """How step 7 deploys the runner, from the files the branch changes."""
+    runner_files = sorted(f for f in changed_files if f.startswith(RUNNER_DIR))
+    runner = "rebuild" if runner_files else "recreate"
+    return {
+        "runner": runner,
+        "runsh_runner": f"--{runner} runner",
+        "disk_gb_needed": DEPLOY_DISK_GB[runner],
+        "runner_files": runner_files,
+    }
+
+
+def branch_changed_files(release_branch: str) -> List[str]:
+    """The files that HEAD of the current folder changes against the release branch."""
+    result = subprocess.run(
+        ["git", "diff", "--name-only", f"origin/{release_branch}...HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return result.stdout.split()
+
+
 def env_file_names(path: Path) -> set:
     if not path.exists():
         return set()
@@ -726,6 +767,10 @@ def main() -> int:
     cases_parser.add_argument("--run-dir", type=Path, required=True)
     cases_parser.add_argument("--skip-harness", action="append", default=[])
     commands.add_parser("compose-unset", help="env -u flags for run.sh")
+    deploy_parser = commands.add_parser(
+        "deploy-mode", help="recreate or rebuild the runner in step 7"
+    )
+    deploy_parser.add_argument("--release-branch", required=True)
     args = parser.parse_args()
     if args.command == "start":
         started = start(args.dry_run)
@@ -737,8 +782,11 @@ def main() -> int:
         print(json.dumps(cases(args.run_dir, args.skip_harness), indent=2))
     elif args.command == "finish":
         print(finish(args.report, args.dry_run), end="")
+    elif args.command == "deploy-mode":
+        changed = branch_changed_files(args.release_branch)
+        print(json.dumps(deploy_mode(changed), indent=2))
     else:
-        names = sorted(compose_variables(REPO_ROOT) & set(os.environ))
+        names = compose_unset_names(compose_variables(REPO_ROOT), set(os.environ))
         print(" ".join(f"-u {name}" for name in names))
     return 0
 
