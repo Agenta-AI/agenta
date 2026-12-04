@@ -79,7 +79,16 @@ export function relayWritesPausedAnswer(
  */
 export interface ToolCallCorrelationIndex {
   record(update: unknown): void;
-  lookup(toolName: string | undefined, input: unknown): string | undefined;
+  /**
+   * The ACP id to attach a card to. `toolCallId` is the caller's own id for the call; when the
+   * index recorded it, it wins, because a name match takes the OLDEST unconsumed call of that
+   * name, and a call that ran without parking (a replayed approval) never consumes its entry.
+   */
+  lookup(
+    toolName: string | undefined,
+    input: unknown,
+    toolCallId?: string,
+  ): string | undefined;
 }
 
 /**
@@ -117,7 +126,7 @@ export function createToolCallCorrelationIndex(): ToolCallCorrelationIndex {
   type Entry = { id: string; consumed: boolean };
   const byArgsKey = new Map<string, Entry[]>();
   const byName = new Map<string, Entry[]>();
-  const recordedIds = new Set<string>();
+  const byId = new Map<string, Entry>();
   const push = (map: Map<string, Entry[]>, key: string, entry: Entry): void => {
     const queue = map.get(key);
     if (queue) queue.push(entry);
@@ -152,7 +161,7 @@ export function createToolCallCorrelationIndex(): ToolCallCorrelationIndex {
           ? u.toolCallId
           : undefined;
       // Each ACP call is recorded once (a re-sent frame for the same id must not enqueue twice).
-      if (!toolCallId || recordedIds.has(toolCallId)) return;
+      if (!toolCallId || byId.has(toolCallId)) return;
       // The name comes from the ACP `title` only. ACP `kind` is a CATEGORY (read/fetch/execute/
       // other), not a name — indexing under it could mis-correlate unrelated calls.
       const name =
@@ -160,13 +169,18 @@ export function createToolCallCorrelationIndex(): ToolCallCorrelationIndex {
           ? bareToolName(u.title)
           : undefined;
       if (!name) return;
-      recordedIds.add(toolCallId);
       const entry: Entry = { id: toolCallId, consumed: false };
+      byId.set(toolCallId, entry);
       const argsKey = approvedCallKey(name, u.rawInput);
       if (argsKey) push(byArgsKey, argsKey, entry);
       push(byName, name, entry);
     },
-    lookup(toolName, input) {
+    lookup(toolName, input, toolCallId) {
+      const exact = toolCallId ? byId.get(toolCallId) : undefined;
+      if (exact && !exact.consumed) {
+        exact.consumed = true;
+        return exact.id;
+      }
       return (
         take(byArgsKey, approvedCallKey(toolName, input)) ??
         take(byName, toolName ? toolName : undefined)
@@ -296,8 +310,11 @@ export function buildClientToolRelay({
       // an index is wired (Claude MCP) so the widget attaches to Claude's tool bubble and its
       // late teardown frames are suppressed; Pi's relay-minted id is already exact.
       const correlatedId =
-        toolCallIndex?.lookup(request.toolName, request.input) ??
-        request.toolCallId;
+        toolCallIndex?.lookup(
+          request.toolName,
+          request.input,
+          request.toolCallId,
+        ) ?? request.toolCallId;
       // Already closed as not executed: skip it (see `ParkRun`).
       if (run.wasForceSettled(correlatedId)) {
         onNonParkablePause?.();

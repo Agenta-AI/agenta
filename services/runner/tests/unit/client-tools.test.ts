@@ -222,6 +222,30 @@ describe("createToolCallCorrelationIndex", () => {
     assert.equal(index.lookup("t", {}), undefined, "a re-sent frame does not enqueue twice");
   });
 
+  it("prefers the caller's recorded tool-call id over the oldest call of the same name", () => {
+    // A resumed turn replays an approved `run_tool` call; allowed calls never consume their
+    // entry. The next `run_tool` that parks must attach its card to ITS OWN call, not to the
+    // finished replay, or the chat never shows the card.
+    const index = createToolCallCorrelationIndex();
+    index.record({ sessionUpdate: "tool_call", toolCallId: "replayed", title: "run_tool" });
+    index.record({ sessionUpdate: "tool_call", toolCallId: "parking", title: "run_tool" });
+    assert.equal(
+      index.lookup("run_tool", { tool: "GET_ITEM" }, "parking"),
+      "parking",
+    );
+    assert.equal(
+      index.lookup("run_tool", { tool: "GET_ITEM" }),
+      "replayed",
+      "the exact id was consumed, so the name fallback moves on",
+    );
+  });
+
+  it("falls back to name matching when the caller's id was never recorded (Pi relay ids)", () => {
+    const index = createToolCallCorrelationIndex();
+    index.record({ sessionUpdate: "tool_call", toolCallId: "acp-1", title: "t" });
+    assert.equal(index.lookup("t", {}, "relay-minted"), "acp-1");
+  });
+
   it("does NOT index under the ACP kind (a category, not a name)", () => {
     // `kind` is read/fetch/execute/other; indexing under it mis-correlated unrelated calls.
     const index = createToolCallCorrelationIndex();

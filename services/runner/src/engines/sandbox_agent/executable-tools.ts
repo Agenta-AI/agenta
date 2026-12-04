@@ -115,8 +115,11 @@ export function buildExecutableToolGate({
         // under the id the chat's card attaches to, and mark a call the person's approval
         // choice allowed, as the harness gate does.
         const toolCallId =
-          toolCallIndex?.lookup(request.spec.name, request.input) ??
-          request.toolCallId;
+          toolCallIndex?.lookup(
+            request.spec.name,
+            request.input,
+            request.toolCallId,
+          ) ?? request.toolCallId;
         if (resolveApprovedContent) {
           const outcome = await resolveApprovedContent({
             toolName: request.spec.name,
