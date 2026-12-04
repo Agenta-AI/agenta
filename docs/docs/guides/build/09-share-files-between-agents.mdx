@@ -1,0 +1,30 @@
+---
+slug: /guides/share-files-between-agents
+title: "Share files between agents"
+sidebar_label: "Share files between agents"
+description: "Create a drive in Settings and attach it to several agents, so they all use the same documents."
+---
+
+A drive is a folder of files that several agents can use. Put the documents they all need in one drive, and attach it to each agent. For how drives work, see [Files and knowledge](/concepts/files-and-knowledge).
+
+## Create a drive
+
+1. Open **Settings > Drives**.
+2. Click **Create drive** and give it a name.
+3. Click **Open** in the drive's row to add folders and upload files.
+
+## Attach the drive to an agent
+
+1. Open the agent. In its configuration, find **Drives**.
+2. Click **Attach a drive** and pick the drive under **Drive**.
+3. Under **Access**, pick **Read only** or **Read and write**.
+4. Click **Attach**, then save the agent.
+
+The agent finds the files at `drives/<slug>/`. An agent can have up to 8 drives. Repeat the steps for each agent that needs the files.
+
+You can also ask the builder to create and attach a drive. It asks you to approve each change.
+
+## Next
+
+- [Files and knowledge](/concepts/files-and-knowledge) explains the home drive and who can see a drive.
+- [Share a drive between agents](/reference/agents/files-and-attachments#share-a-drive-between-agents) does the same through the API.
