@@ -3,7 +3,7 @@
 
 import json
 from types import SimpleNamespace
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -39,7 +39,14 @@ CALLER_SESSION = "chief-of-staff-session"
 CALLER_AGENT_ID = uuid4()
 EMAIL_WRITER_ID = uuid4()
 BLOG_WRITER_ID = uuid4()
-SLUGS = {EMAIL_WRITER_ID: "email-writer", BLOG_WRITER_ID: "blog-writer"}
+# Fixed: it appears in a parametrize id, which every xdist worker must collect alike.
+ECHO_BOT_ID = UUID("a6d227b6-0000-4000-8000-000000000001")
+SLUGS = {
+    EMAIL_WRITER_ID: "email-writer",
+    BLOG_WRITER_ID: "blog-writer",
+    # Display name "echo-bot"; the lookup never reads names, as the handler's does not.
+    ECHO_BOT_ID: "echo-bot-a6d227b6",
+}
 
 
 # --------------------------------------------------------------------------- #
@@ -316,6 +323,44 @@ async def test_a_turn_no_person_sent_gets_the_configured_answer(world, origin, k
 )
 async def test_a_start_target_that_is_not_found_gets_ask(world, arguments):
     assert await world.answer(START, arguments) == ASK
+
+
+@pytest.mark.parametrize(
+    "agent",
+    ["echo-bot-a6d227b6", str(ECHO_BOT_ID), "echo-bot", "Echo bot", "unknown-agent"],
+)
+def test_the_gate_reads_the_agent_argument_as_the_start_handler_does(agent):
+    """The gate and `start_session` resolve `agent` the same way: an id, else an exact
+    slug, never a display name. So the card decision is about the agent that would
+    really start, and a name the handler refuses gets `ask`."""
+    gate_reference = gate_module._agent_reference(agent)
+    try:
+        _raw, handler_reference = platform_handlers._agent_reference({"agent": agent})
+    except platform_handlers._Refusal:
+        handler_reference = None
+    assert gate_reference == handler_reference
+
+
+async def test_a_start_by_display_name_gets_ask_and_by_slug_or_id_gets_allow(world):
+    """'echo-bot' is the agent's display name; its slug is 'echo-bot-a6d227b6'. The
+    start handler refuses the name (`agent_not_found`), so the gate does not answer
+    `allow` for it."""
+    assert await world.answer(START, {"agent": "echo-bot"}) == ASK
+    assert await world.answer(START, {"agent": "echo-bot-a6d227b6"}) == ALLOW
+    assert await world.answer(START, {"agent": str(ECHO_BOT_ID)}) == ALLOW
+
+
+async def test_a_display_name_that_two_agents_share_gets_ask(world):
+    """No name lookup means no guess between agents: a name gets `ask` even when
+    `allow` is configured and another agent's slug starts with it."""
+    other_id = uuid4()
+    SLUGS[other_id] = "echo-bot-0f1e2d3c"
+    world.runnable_agents.add(other_id)
+    try:
+        assert await world.answer(START, {"agent": "echo-bot"}) == ASK
+        assert await world.answer(START, {"agent": "echo-bot-0f1e2d3c"}) == ALLOW
+    finally:
+        del SLUGS[other_id]
 
 
 async def test_a_hidden_agent_reads_as_an_unknown_one(world):
