@@ -332,6 +332,20 @@ describe("the agent sidebar's session rows", () => {
         expect(group.submenu![0]).toMatchObject({title: "agentSidebar.pinned", isGroupLabel: true})
     })
 
+    it("says in the Pinned group when the pinned sessions fail to load, with Retry", () => {
+        const onRetryPinned = vi.fn()
+        const group = sessionsGroup(
+            agentSidebarItems({...base, total: 0, pinnedFailed: true, onRetryPinned}),
+        )
+        expect(group.submenu!.map((item) => item.key)).toEqual([
+            "agent-sidebar-pinned",
+            "agent-sidebar-pinned-error",
+            "agent-sidebar-pinned-retry",
+        ])
+        group.submenu![2].onClick?.({} as never)
+        expect(onRetryPinned).toHaveBeenCalled()
+    })
+
     it("does not say no session matches while a pinned session does", () => {
         const pinned = [
             {

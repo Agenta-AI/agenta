@@ -151,7 +151,8 @@ const useAgentSessions = (projectId: string, agentId: string) => {
                   ).queryKey,
               )
             : undefined)
-    const {sessions, pinned} = useMemo(() => {
+    const {isPlaceholderData} = query
+    const {sessions, pinned, listCount} = useMemo(() => {
         const pinnedSet = new Set(pinnedNarrowing?.sessionIds ?? [])
         const toSession = (row: SessionStream): AgentSidebarSession => {
             const vm = sessionRowVm(row, {
@@ -171,25 +172,36 @@ const useAgentSessions = (projectId: string, agentId: string) => {
                 running: Boolean(row.flags?.is_running),
             }
         }
-        if (waitingFailed) return {sessions: [], pinned: []}
+        if (waitingFailed) return {sessions: [], pinned: [], listCount: 0}
         const listRows = data?.sessions ?? []
         // A row pinned a moment ago is still in the list until the pinned read lands: show it
         // pinned from the list's copy, so it moves at once.
         const pinnedRows = new Map<string, SessionStream>()
         for (const row of [...listRows, ...(pinnedQuery.data?.sessions ?? [])])
             if (pinnedSet.has(row.session_id)) pinnedRows.set(row.session_id, row)
+        const listed = listRows.filter((row) => !pinnedIds.includes(row.session_id))
+        // A row unpinned a moment ago is not in the list until it reloads: keep the pinned
+        // read's copy in the list until then, so the row does not blink out.
+        const listedIds = new Set(listRows.map((row) => row.session_id))
+        const held = isPlaceholderData
+            ? (pinnedQuery.data?.sessions ?? []).filter(
+                  (row) => !pinnedIds.includes(row.session_id) && !listedIds.has(row.session_id),
+              )
+            : []
+        const byActivity = (a: AgentSidebarSession, b: AgentSidebarSession) =>
+            Date.parse(b.activityAt ?? "") - Date.parse(a.activityAt ?? "") || 0
         return {
-            sessions: listRows.filter((row) => !pinnedIds.includes(row.session_id)).map(toSession),
-            pinned: [...pinnedRows.values()]
-                .map(toSession)
-                .sort(
-                    (a, b) => Date.parse(b.activityAt ?? "") - Date.parse(a.activityAt ?? "") || 0,
-                ),
+            sessions: held.length
+                ? [...listed, ...held].map(toSession).sort(byActivity)
+                : listed.map(toSession),
+            listCount: listed.length,
+            pinned: [...pinnedRows.values()].map(toSession).sort(byActivity),
         }
     }, [
         pending,
         data?.sessions,
         pinnedQuery.data?.sessions,
+        isPlaceholderData,
         pinnedNarrowing,
         pinnedIds,
         waitingFailed,
@@ -202,19 +214,19 @@ const useAgentSessions = (projectId: string, agentId: string) => {
             ? "error"
             : "ready"
     const {refetch} = query
+    const {refetch: refetchPinned} = pinnedQuery
     const {refetch: refetchInteractions} = interactions
     const retry = useCallback(
         () => void (waitingFailed ? refetchInteractions() : refetch()),
         [refetch, refetchInteractions, waitingFailed],
     )
+    // Shown in the Pinned group, so a failed pin read does not stop the list from paging.
+    const pinnedFailed = pinnedNarrowing !== null && pinnedQuery.isError && pinned.length === 0
+    const retryPinned = useCallback(() => void refetchPinned(), [refetchPinned])
     const total = data?.total ?? null
     const canLoadMore =
-        status === "ready" &&
-        pages < AGENT_SIDEBAR_MAX_PAGES &&
-        total !== null &&
-        total > sessions.length
+        status === "ready" && pages < AGENT_SIDEBAR_MAX_PAGES && total !== null && total > listCount
     // Placeholder rows mean the last page asked for has not landed yet.
-    const {isPlaceholderData} = query
     const loadMore = useCallback(() => {
         if (isPlaceholderData) return
         setPaging({filters, pages: pages + 1})
@@ -225,6 +237,8 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         sessions,
         pinned,
         pinsLoading,
+        pinnedFailed,
+        retryPinned,
         total,
         loadMore: canLoadMore ? loadMore : undefined,
         status,
@@ -285,6 +299,8 @@ export const createAgentSidebarScope = (
         const {
             sessions,
             pinned,
+            pinnedFailed,
+            retryPinned,
             total,
             loadMore,
             status,
@@ -324,6 +340,8 @@ export const createAgentSidebarScope = (
                 onNewSession: () => startBlankSession(projectURL, agentId),
                 sessions,
                 pinned,
+                pinnedFailed,
+                onRetryPinned: retryPinned,
                 total,
                 onLoadMore: loadMore,
                 status,
@@ -351,7 +369,9 @@ export const createAgentSidebarScope = (
             loadMore,
             phone,
             pinned,
+            pinnedFailed,
             retry,
+            retryPinned,
             sessions,
             sessionsActions,
             status,

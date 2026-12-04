@@ -162,6 +162,8 @@ export const agentSidebarItems = ({
     onNewSession,
     sessions,
     pinned = [],
+    pinnedFailed = false,
+    onRetryPinned,
     total,
     onLoadMore,
     status = "ready",
@@ -181,6 +183,9 @@ export const agentSidebarItems = ({
     sessions: AgentSidebarSession[]
     /** This agent's pinned sessions: their own group above the day groups, not in the tree. */
     pinned?: AgentSidebarSession[]
+    /** The pinned read failed: the Pinned group says so, with Retry. */
+    pinnedFailed?: boolean
+    onRetryPinned?: () => void
     total: number | null
     /** Loads the next page; set while more pages load, which fill the rail and follow the scroll. */
     onLoadMore?: () => void
@@ -241,17 +246,31 @@ export const agentSidebarItems = ({
             })
         },
     })
+    const pinnedHeading: SidebarConfig = {
+        key: "agent-sidebar-pinned",
+        title: t("agentSidebar.pinned"),
+        isGroupLabel: true,
+    }
     const rows: SidebarConfig[] = [
         ...(pinned.length
-            ? [
-                  {
-                      key: "agent-sidebar-pinned",
-                      title: t("agentSidebar.pinned"),
-                      isGroupLabel: true,
-                  },
-                  ...pinned.map((session) => toRow({session, row: null})),
-              ]
-            : []),
+            ? [pinnedHeading, ...pinned.map((session) => toRow({session, row: null}))]
+            : pinnedFailed
+              ? [
+                    pinnedHeading,
+                    {
+                        key: "agent-sidebar-pinned-error",
+                        title: t("agentSidebar.loadError"),
+                        disabled: true,
+                        isPlaceholder: true,
+                    },
+                    {
+                        key: "agent-sidebar-pinned-retry",
+                        title: t("agentSidebar.retry"),
+                        icon: createElement(ArrowClockwiseIcon, {size: 16}),
+                        onClick: () => onRetryPinned?.(),
+                    },
+                ]
+              : []),
         ...dayGroupedRows(entries, {
             activityAt: (entry) => entry.anchor,
             keyPrefix: "agent-sidebar-day",
