@@ -558,8 +558,9 @@ const ScrollGroupChildren = ({
                     : undefined
             }
             // Not throttled: a page can land inside the throttle window, and then nothing asks again.
+            // Kept without `onReachEnd` too: the effect above needs the box once pages appear.
             onResize={
-                onReachEnd && fillHeight
+                fillHeight
                     ? (box) => {
                           boxRef.current = box
                           fillIfShort(box)
