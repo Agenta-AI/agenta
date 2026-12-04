@@ -244,22 +244,28 @@ function countWords(text: string): number {
 }
 
 /** One subagent's configuration, read off its latest revision. */
+/**
+ * One line per app, with the permission the agent granted it in the same words its own row uses.
+ * The accounts of one app can grant different permissions: then the line names none.
+ */
+export function integrationSummaries(
+    rows: IntegrationRow[],
+): {key: string; permission: string | undefined}[] {
+    return distinctIntegrationRows(rows).map((row) => {
+        const labels = new Set(
+            integrationRowsOf(rows, row).flatMap((other) =>
+                other.entry ? [integrationPermissionSummary(other.entry.permissions).label] : [],
+            ),
+        )
+        return {key: row.integration, permission: labels.size === 1 ? [...labels][0] : undefined}
+    })
+}
+
 function subagentDetailOf(revision: Workflow): SubagentDetail {
     const cfg = agentConfigOf(revision)
     const summary = summarizeRevision(revision)
     const tools = cfg && Array.isArray(cfg.tools) ? (cfg.tools as unknown[]) : []
-    const rows = buildIntegrationRows(tools)
-    const permissionOf = (row: IntegrationRow) =>
-        row.entry ? integrationPermissionSummary(row.entry.permissions).label : undefined
-    // One line per app. Its accounts can grant different permissions: then the line names none.
-    const integrations = distinctIntegrationRows(rows).map((row) => {
-        const labels = new Set(integrationRowsOf(rows, row).map(permissionOf))
-        return {
-            key: row.integration,
-            // The permission the agent granted this app, in the same words its own row uses.
-            permission: labels.size === 1 ? permissionOf(row) : undefined,
-        }
-    })
+    const integrations = integrationSummaries(buildIntegrationRows(tools))
     const skills = (cfg && Array.isArray(cfg.skills) ? (cfg.skills as unknown[]) : [])
         .map((skill) => describeSkill(skill).name)
         .filter(Boolean)

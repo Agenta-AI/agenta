@@ -6,7 +6,7 @@ import {personalAccountsAccessAtom} from "@agenta/entities/secret"
 import {agentRequirementsAtomFamily, requirementForItem} from "@agenta/entities/workflow"
 import {useT} from "@agenta/i18n"
 import integrationViewsCatalog from "@agenta/i18n/catalogs/entityUi.integrationViews"
-import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
+import {useSetViewParams, useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 import {useAtomValue} from "jotai"
 
 import {personalConnectionsFor} from "../../../../accounts/personalAccounts"
@@ -53,9 +53,10 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
         setIntegrationPermissions,
         setIntegrationToolPermission,
     } = useAgentTools({config: writer.agent, onChange, openCreate: noCreate})
-    // The entry's key holds its account name, so a rename moves the key: the view follows it here.
-    // Every action of the view uses this key; `params.item` is only the key the view opened on.
-    const [item, setItem] = useState(params.item)
+    // The entry's key holds its account name, so a rename moves the key: the view's params follow
+    // it, so every action and the builder's open-item context use the new key.
+    const {item} = params
+    const setParams = useSetViewParams<IntegrationViewParams>()
     const integrationTarget = useMemo(() => integrationTargetOf(item), [item])
     // Found by key in the list as it is now: a builder save that changes the list under the open
     // view never puts another integration here.
@@ -82,9 +83,9 @@ const IntegrationViewBody = ({params, target, nav}: ViewProps<IntegrationViewPar
             // A refused write must not move the view to a key the agent does not hold.
             if (!integrationTarget || writer.readOnly) return
             setIntegrationAccountName(integrationTarget, account)
-            setItem(integrationItemRef({...integrationTarget, account}))
+            setParams({...params, item: integrationItemRef({...integrationTarget, account})})
         },
-        [integrationTarget, setIntegrationAccountName, writer.readOnly],
+        [integrationTarget, setIntegrationAccountName, writer.readOnly, setParams, params],
     )
     const accountContext = useMemo(
         () => ({revisionId: writer.revisionId, agent: writer.agent}),

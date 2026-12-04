@@ -9,10 +9,10 @@ export {readAgentConfig, PARAM_KEYS, stableStringify} from "./accessors"
 export {
     agentItemIdentity,
     gatewayConnectionItemKey,
-    hasUnnamedGatewayAccount,
     parseGatewayConnectionItemKey,
     type AgentItemKind,
 } from "./identity"
+export {hasUnnamedGatewayAccount} from "./gatewayAccounts"
 export {classifyAgentChanges} from "./classify"
 export {
     applyRevisionDelta,

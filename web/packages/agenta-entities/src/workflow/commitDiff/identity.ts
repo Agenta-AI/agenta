@@ -57,26 +57,6 @@ export function parseGatewayConnectionItemKey(
     return account ? {provider, integration, account} : {provider, integration}
 }
 
-/**
- * Whether a `tools` list holds a `gateway_connection` entry with no `account` beside another entry
- * of its integration. The API refuses such a list, so the author names the entry before it saves.
- */
-export function hasUnnamedGatewayAccount(tools: unknown): boolean {
-    if (!Array.isArray(tools)) return false
-    const entries = new Map<string, {count: number; unnamed: boolean}>()
-    for (const tool of tools) {
-        if (!isObj(tool) || tool.type !== "gateway_connection") continue
-        const conn = isObj(tool.connection) ? tool.connection : undefined
-        if (typeof conn?.provider !== "string" || typeof conn.integration !== "string") continue
-        const key = `${conn.provider}:${conn.integration}`
-        const seen = entries.get(key) ?? {count: 0, unnamed: false}
-        seen.count += 1
-        if (typeof tool.account !== "string" || !tool.account) seen.unnamed = true
-        entries.set(key, seen)
-    }
-    return [...entries.values()].some((seen) => seen.count > 1 && seen.unnamed)
-}
-
 export function agentItemIdentity(kind: AgentItemKind, item: unknown, index: number): string {
     const rec = isObj(item) ? item : {}
     if (kind === "tool") {

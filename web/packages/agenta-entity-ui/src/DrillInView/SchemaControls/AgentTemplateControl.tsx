@@ -797,11 +797,10 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                     (tool, i) =>
                         owned.has(i) &&
                         ITEM_KINDS.tool.draftInvalid(tool as Record<string, unknown>),
-                )
+                ) ||
+                // An account with no name beside another account of its app: auto-save waits.
+                hasUnnamedGatewayAccount(tools)
             )
-                return t("entityUi.agentTemplate.integrationMissingName")
-            // An account with no name beside another account of its app: auto-save waits for it.
-            if (hasUnnamedGatewayAccount(tools))
                 return t("entityUi.agentTemplate.integrationMissingName")
             if (toolResolutionSummary.unresolved > 0)
                 return t("entityUi.agentTemplate.toolUnresolved")

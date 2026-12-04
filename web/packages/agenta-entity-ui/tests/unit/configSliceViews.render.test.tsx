@@ -6,10 +6,12 @@
 import {act, createElement, useState} from "react"
 
 import {
+    ReportOpenViewItemContext,
     ViewDrawerHost,
     ViewFormActions,
     ViewStackHost,
     useViewStack,
+    type OpenViewItem,
     type ViewChromeProps,
     type ViewDef,
     type ViewTarget,
@@ -155,11 +157,16 @@ const mount = async (element: ReturnType<typeof createElement>) => {
     )
 }
 
+/** What the stack last reported as the open item, as the builder's context reads it. */
+let reported: OpenViewItem | null = null
+
 const openIn = async <P,>(view: ViewDef<P>, params: P, target: ViewTarget) => {
     await mount(
-        <ViewStackHost chrome={Chrome} rootTitle="Agent">
-            <Opener view={view} params={params} target={target} />
-        </ViewStackHost>,
+        <ReportOpenViewItemContext.Provider value={(item) => (reported = item)}>
+            <ViewStackHost chrome={Chrome} rootTitle="Agent">
+                <Opener view={view} params={params} target={target} />
+            </ViewStackHost>
+        </ReportOpenViewItemContext.Provider>,
     )
     await click(byText("open"))
 }
@@ -290,6 +297,12 @@ describe("Integration view", () => {
         await change(await findByText("", 'input[placeholder^="e.g."]'), "office")
         expect(tools()[0]).toMatchObject({account: "office"})
         expect(await findByText("here:Zendesk · office")).toBeTruthy()
+        // The builder's context names the renamed entry by its new key.
+        expect(reported).toEqual({
+            list: "tools",
+            key: "gateway_connection:composio:zendesk:office",
+            name: "Zendesk · office",
+        })
         await click(await findByText("Remove from agent"))
         await click(byText("Remove"))
         expect(tools()).toEqual([other])
