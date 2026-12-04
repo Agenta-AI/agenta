@@ -240,6 +240,15 @@ describe("createToolCallCorrelationIndex", () => {
     );
   });
 
+  it("never resolves to a call that already finished, even without a recorded caller id", () => {
+    // MCP handlers mint a random id when the harness sends none, so the exact-id path misses.
+    const index = createToolCallCorrelationIndex();
+    index.record({ sessionUpdate: "tool_call", toolCallId: "replayed", title: "run_tool" });
+    index.record({ sessionUpdate: "tool_call_update", toolCallId: "replayed", status: "completed" });
+    index.record({ sessionUpdate: "tool_call", toolCallId: "parking", title: "run_tool" });
+    assert.equal(index.lookup("run_tool", { tool: "GET_ITEM" }, "minted-uuid"), "parking");
+  });
+
   it("falls back to name matching when the caller's id was never recorded (Pi relay ids)", () => {
     const index = createToolCallCorrelationIndex();
     index.record({ sessionUpdate: "tool_call", toolCallId: "acp-1", title: "t" });

@@ -153,8 +153,20 @@ export function createToolCallCorrelationIndex(): ToolCallCorrelationIndex {
             toolCallId?: unknown;
             title?: unknown;
             rawInput?: unknown;
+            status?: unknown;
           }
         | undefined;
+      // A finished call can never be the one a card attaches to. Retire it, so a name match
+      // cannot pick a call that ran without parking (a replayed approval) for a later call.
+      if (
+        u?.sessionUpdate === "tool_call_update" &&
+        (u.status === "completed" || u.status === "failed") &&
+        typeof u.toolCallId === "string"
+      ) {
+        const finished = byId.get(u.toolCallId);
+        if (finished) finished.consumed = true;
+        return;
+      }
       if (!u || u.sessionUpdate !== "tool_call") return;
       const toolCallId =
         typeof u.toolCallId === "string" && u.toolCallId
