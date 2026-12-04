@@ -496,7 +496,10 @@ list them in the pull request as `not_run` with reason "daily limit". `finish` c
    case, then the subscription case, of each new model).
 4. Each model of rules 1 and 2 whose name is in `AGENTA_MODELS`: `pi_core,<provider>,<id>,direct`
    then `pi_core,agenta,google/<model>,builtin`. Only `gemini/<model>` matches
-   `google/<model>`; an OpenRouter id such as `openrouter/google/<model>` does not.
+   `google/<model>`; an OpenRouter id such as `openrouter/google/<model>` does not. The `direct`
+   route uses the runner's own environment key, and no Agenta credential. It is not the
+   user's vault key with the gateway off. When the runner has no key for the provider, the
+   case is `not_run` with reason "runner has no key for <provider>".
 5. Each recommended model whose facts changed (`changed` in `catalog-changes-step3.json`):
    `pi_core,<provider>,<id>,gateway`.
 6. Each model held out by `--exclude` (`excluded` in `recommended-changes.json`):
