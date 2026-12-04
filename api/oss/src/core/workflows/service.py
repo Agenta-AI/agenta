@@ -4253,9 +4253,22 @@ class WorkflowsService:
             )
 
         code_data = code_revision.data.model_dump(mode="json", exclude_none=True)
+        # The project's stored changes before this commit, read raw: the head is merged.
+        previous = (
+            await self.workflows_dao.fetch_revision(
+                project_id=project_id, revision_ref=Reference(id=head.id)
+            )
+            if has_stored_head
+            else None
+        )
         stored_data = stored_changes(
             code=code_data,
             result=data,
+            previous=(
+                (previous.model_dump(mode="json", exclude_none=True).get("data") or {})
+                if previous is not None
+                else {}
+            ),
             editable=editable,
             full_data=workflow_revision_commit.delta is None,
         )
@@ -4283,7 +4296,11 @@ class WorkflowsService:
         # create the rows or pin the harness kind.
         if not has_stored_head and self._canonical_revision_record(
             data=stored_changes(
-                code=code_data, result=code_data, editable=editable, full_data=True
+                code=code_data,
+                result=code_data,
+                previous={},
+                editable=editable,
+                full_data=True,
             ),
             flags=None,
         ) == self._canonical_revision_record(data=stored_data, flags=None):

@@ -1157,6 +1157,88 @@ def _release(monkeypatch, service, tools: dict) -> None:
     monkeypatch.setattr(catalog, "retrieve_revision", retrieve)
 
 
+def _release_tools(monkeypatch, service, tools: list) -> None:
+    """The catalogue answers a later code version whose builder holds the tool list
+    ``tools``."""
+    newer = CODE.data.model_copy(
+        update={
+            "parameters": {"agent": {**CODE.data.parameters["agent"], "tools": tools}}
+        }
+    )
+    catalog = service.static_catalog
+    original = catalog.retrieve_revision
+
+    def retrieve(**kwargs):
+        revision = original(**kwargs)
+        return revision.model_copy(update={"data": newer}) if revision else None
+
+    monkeypatch.setattr(catalog, "retrieve_revision", retrieve)
+
+
+@pytest.mark.asyncio
+async def test_a_stored_override_survives_a_release_that_makes_code_equal_to_it(
+    service, store, monkeypatch
+):
+    """Release 2 makes the code default equal to the project's choice, an unrelated save
+    follows, and release 3 changes the default back: the project's choice still holds."""
+    project_id = uuid4()
+    first = await _commit(
+        service, project_id, _delta([_set_tool("write_drive", "allow")], CODE.id)
+    )
+    _release(monkeypatch, service, _code_tools(write_drive="allow"))
+
+    saved = await _commit(
+        service,
+        project_id,
+        _delta(
+            [
+                {
+                    "operation": "set",
+                    "target": ["parameters", "agent", "llm"],
+                    "value": LLM,
+                }
+            ],
+            first.revision.id,
+        ),
+    )
+
+    assert saved.status == "committed"
+    assert store.revisions[project_id][-1].data["parameters"]["agent"]["tools"] == [
+        {"type": "agenta_tools", "tools": {"write_drive": "allow"}}
+    ]
+    monkeypatch.undo()
+    read = await _read(
+        service, project_id, workflow_ref=Reference(slug=BUILDER_AGENT_SLUG)
+    )
+    assert read.data.parameters["agent"]["tools"] == _with_tools(
+        _code_tools(write_drive="allow")
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_release_that_removes_the_agenta_tools_entry_does_not_bring_it_back(
+    service, store, monkeypatch
+):
+    project_id = uuid4()
+    await _commit(
+        service,
+        project_id,
+        _delta([_set_tool("write_drive", "allow"), _add(TOOLS, GATEWAY)], CODE.id),
+    )
+    client_tools = [
+        tool
+        for tool in CODE.data.parameters["agent"]["tools"]
+        if tool["type"] == "client"
+    ]
+    _release_tools(monkeypatch, service, client_tools)
+
+    read = await _read(
+        service, project_id, workflow_ref=Reference(slug=BUILDER_AGENT_SLUG)
+    )
+
+    assert read.data.parameters["agent"]["tools"] == [*client_tools, GATEWAY]
+
+
 @pytest.mark.asyncio
 async def test_a_release_that_adds_a_tool_keeps_the_projects_permissions(
     service, store, monkeypatch

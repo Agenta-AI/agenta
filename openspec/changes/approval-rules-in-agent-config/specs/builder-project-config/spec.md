@@ -16,7 +16,7 @@ The builder's code configuration SHALL hold its tool permissions in one `agenta_
 - **THEN** the commit succeeds, because every playground agent already runs those ops
 
 ### Requirement: A project changes only allowed parts of the builder
-A member with edit rights SHALL be able to change the builder's tool permissions and add or remove the project's own integrations, MCP servers, secrets and skills, and SHALL NOT be able to change the builder's code-owned items.
+A member with edit rights SHALL be able to change the builder's tool permissions and add or remove the project's own integrations, MCP servers, secrets and skills, and SHALL NOT be able to change the builder's code-owned items. Adding, changing or removing a secret SHALL also require the right to edit secrets.
 
 #### Scenario: Change a tool permission
 - **WHEN** a member sets the builder's `write_drive` to `allow`
@@ -25,6 +25,10 @@ A member with edit rights SHALL be able to change the builder's tool permissions
 #### Scenario: Add an integration
 - **WHEN** a member adds a gateway connection to the builder
 - **THEN** the builder's next run has that integration's tools
+
+#### Scenario: Change a secret without the right to edit secrets
+- **WHEN** a member with edit rights but without the right to edit secrets adds, changes or removes a secret of the builder
+- **THEN** the commit is refused
 
 #### Scenario: Remove the project's own skill
 - **WHEN** a member removes a skill the project added to the builder

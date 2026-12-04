@@ -110,6 +110,8 @@ On commit, the server applies the request (full data or delta) to the merged hea
 - A delta that adds a tool entry of a type the project does not own (anything but `gateway_connection`): `static_item_not_editable` with `details: {field, item_key, entry_type}` and its own next step, which says to add only `gateway_connection` entries.
 - A full-data commit is not refused for code-owned parts: the server keeps only the project-owned parts (the `replace` values, the `override` values of keys that code has, the project's own `extend` items) and ignores the rest, whatever it holds. In `tools` it ignores every entry that is not `gateway_connection`, so the builder's 33 old `type: platform` entries in a tab opened before this release are dropped. The web saves with full data, and a tab that read the builder before a release sends the older instructions, skill text and tool entries back; refusing them would break every open tab after each release. A project item with the reserved prefix (`static_item_name_reserved`) is refused in both modes.
 
+A stored `override` value stays stored while the commit keeps it, even when a release makes the code value equal to it. Otherwise an unrelated save would drop it, and a later release that changes the code value again would undo the project's choice (for example, a project's `ask` on a tool whose default went from `allow` to `ask` and back).
+
 `details.editable` on the wire keeps sending the list of editable paths (the keys of the map).
 
 Code items and project items never share a key. Two rules make this true:
@@ -179,6 +181,6 @@ The builder page gets a "Configuration" entry, the same label every agent's conf
 
 ## Migration
 
-- One new migration `oss000000075_drop_approval_choices.py` (down revision `oss000000074`) drops `approval_choices` with `if_exists=True` under a lock timeout. The downgrade recreates the table as `oss000000068` does. EE runs the `core_oss` chain first, so no EE migration is needed. Check the migration head again at merge time.
+- No migration in this change. The deploy runs migrations before new pods start, so old pods still read `approval_choices` during the rollout, and the migration gate refuses a `drop_table`. This change removes every read and write of the table. A later release drops it with its own migration (`if_exists=True`, under a lock timeout; the downgrade recreates the table as `oss000000068` does). EE runs the `core_oss` chain first, so no EE migration is needed.
 - No data migration for the builder: the project rows hold only `llm` and `harness.kind`, which keep the `replace` rule.
 - The builder's code changes from 33 platform entries to one `agenta_tools` entry. Projects have no stored tools today, so nothing to convert.

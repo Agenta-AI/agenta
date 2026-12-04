@@ -19,6 +19,6 @@ Every finding was fixed in the spec. The round 3 fixes were not reviewed again, 
 - The checkbox matches a tool by the keys of the agent's own `agenta_tools` entry, so it needs no separate list of tools.
 - The pane is labeled "Configuration", and Advanced shows only its Agenta tools part.
 - Credentials get a key (`binding.name`) in the shared change-set key function.
-- Key collisions after a release cannot happen. In the tools list, ownership goes by entry type. In skills, MCP servers and credentials, code-owned items use the reserved prefix `builder-`, which means one builder skill is renamed.
+- Key collisions after a release cannot happen. In the tools list, ownership goes by entry type. In skills and MCP servers, code-owned items use the reserved prefix `builder-`, and in credentials `BUILDER_`, which means one builder skill is renamed.
 
 **Left on purpose:** the card label "Always auto-approve" and the slash command label "Always allow" stay different. Changing user-facing text is outside this change.

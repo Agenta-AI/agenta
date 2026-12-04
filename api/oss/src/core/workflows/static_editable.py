@@ -159,10 +159,13 @@ def merge_stored(
                     current.update(
                         {k: copy.deepcopy(v) for k, v in values.items() if k in current}
                     )
+            # Only project-owned items: a code item a release removed stays removed, even
+            # when the project stored an override container for it.
             items.extend(
                 copy.deepcopy(item)
                 for item in stored_items
                 if item_key(list_name, item) not in code_keys
+                and _owned_by_project(list_name, item)
             )
             if items or _value_at(code, segments) is not _MISSING:
                 _set_at(merged, segments, items)
@@ -173,12 +176,16 @@ def stored_changes(
     *,
     code: Dict[str, Any],
     result: Dict[str, Any],
+    previous: Dict[str, Any],
     editable: Dict[str, MergeMode],
     full_data: bool,
 ) -> Dict[str, Any]:
     """What a project stores for a commit whose result is ``result``: the ``replace``
-    values, the ``override`` keys that differ from code, and the project's own items of
-    each ``extend`` list.
+    values, the ``override`` keys that differ from code or that ``previous`` (the
+    project's stored changes before this commit) holds with the same value, and the
+    project's own items of each ``extend`` list. A stored override survives a release that
+    makes code equal to it, so a later release that changes code again does not undo the
+    project's choice.
 
     Both modes refuse a project item that uses the reserved prefix. A delta (``full_data``
     false) names what it changes, so it is also refused when it changes a code item or adds
@@ -198,6 +205,7 @@ def stored_changes(
                 path=path,
                 code_items=_list_at(code, path),
                 result_items=_list_at(result, path),
+                previous_items=_list_at(previous, path),
                 overrides=_overrides_in(editable, path),
                 strict=not full_data,
             )
@@ -211,11 +219,13 @@ def _extend_changes(
     path: str,
     code_items: List[Any],
     result_items: List[Any],
+    previous_items: List[Any],
     overrides: Dict[str, List[str]],
     strict: bool,
 ) -> List[Any]:
     list_name = _segments(path)[-1]
     result_keyed = _keyed(list_name, result_items)
+    previous_keyed = _keyed(list_name, previous_items)
     stored: List[Any] = []
     for key, code_item in _keyed(list_name, code_items).items():
         result_item = result_keyed.get(key)
@@ -230,6 +240,11 @@ def _extend_changes(
                 path=".".join([path, key, *inner]),
                 code_values=_value_at(code_item, inner),
                 result_values=_value_at(result_item, inner),
+                previous_values=(
+                    _value_at(previous_keyed[key], inner)
+                    if key in previous_keyed
+                    else _MISSING
+                ),
                 strict=strict,
             )
             if changed:
@@ -250,12 +265,19 @@ def _extend_changes(
 
 
 def _override_changes(
-    *, path: str, code_values: Any, result_values: Any, strict: bool
+    *,
+    path: str,
+    code_values: Any,
+    result_values: Any,
+    previous_values: Any,
+    strict: bool,
 ) -> Dict:
-    """The keys whose value differs from code. A key that code does not have, or a code
-    key the result lacks, is refused under ``strict`` and ignored otherwise."""
+    """The keys whose value differs from code, or equals the value stored before. A key
+    that code does not have, or a code key the result lacks, is refused under ``strict``
+    and ignored otherwise."""
     code_values = code_values if isinstance(code_values, dict) else {}
     result_values = result_values if isinstance(result_values, dict) else {}
+    previous_values = previous_values if isinstance(previous_values, dict) else {}
     if strict:
         for key in [*code_values, *result_values]:
             if (key in code_values) != (key in result_values):
@@ -263,8 +285,18 @@ def _override_changes(
     return {
         key: copy.deepcopy(value)
         for key, value in result_values.items()
-        if key in code_values and value != code_values[key]
+        if key in code_values
+        and (value != code_values[key] or previous_values.get(key, _MISSING) == value)
     }
+
+
+def _owned_by_project(list_name: str, item: Any) -> bool:
+    """Whether an item that is not a code item is one a project may own."""
+    if list_name == "tools":
+        return isinstance(item, dict) and item.get("type") in PROJECT_TOOL_TYPES
+    prefix = BUILDER_ITEM_PREFIXES.get(list_name)
+    key = item_key(list_name, item)
+    return prefix is None or key is None or not key.startswith(prefix)
 
 
 def _is_project_item(
