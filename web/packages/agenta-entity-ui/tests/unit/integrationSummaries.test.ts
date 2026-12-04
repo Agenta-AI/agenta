@@ -27,6 +27,16 @@ describe("integrationSummaries", () => {
         expect(integrationSummaries(rows)).toEqual([{key: "gmail", permission: label("allow")}])
     })
 
+    it("skips a legacy row beside the accounts, even when it comes first", () => {
+        const legacy = {
+            type: "function",
+            function: {name: "tools__composio__gmail__SEND__gmail-work"},
+        }
+        const rows = buildIntegrationRows([legacy, gmail("work", "allow"), gmail("me", "allow")])
+        expect(rows[0].entry).toBeNull()
+        expect(integrationSummaries(rows)).toEqual([{key: "gmail", permission: label("allow")}])
+    })
+
     it("names none when the accounts grant different permissions", () => {
         const rows = buildIntegrationRows([gmail("work", "allow"), gmail("me", "ask")])
         expect(integrationSummaries(rows)).toEqual([{key: "gmail", permission: undefined}])
