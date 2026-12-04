@@ -10,6 +10,7 @@ import {
 } from "@agenta/navigation"
 import type {
     SidebarScope,
+    SidebarSessionFilters,
     SidebarSection,
     SidebarSelection,
     SidebarSlotContext,
@@ -23,8 +24,9 @@ import {
 import {sessionRowVm} from "@agenta/sessions/row"
 import {pendingBySessionId, useActionableInteractions} from "@agenta/sessions/state"
 import {useSessionTree} from "@agenta/sessions-ui"
-import {keepPreviousData, useQuery} from "@tanstack/react-query"
-import {useAtomValue} from "jotai"
+import {keepPreviousData, useQuery, useQueryClient} from "@tanstack/react-query"
+import {atom, useAtom, useAtomValue} from "jotai"
+import {atomFamily} from "jotai-family"
 import {useRouter} from "next/router"
 
 import {agentEntryHref} from "../agents/agentEntry"
@@ -44,18 +46,28 @@ import {openMainSidebar, useSelectedSidebar} from "./selectedSidebar"
 
 const AGENT_SIDEBAR_FILTER_FACETS = ["type", "status", "activity", "childSessions"] as const
 
-/** How many latest sessions the agent sidebar lists; "Show N older sessions" opens the rest. */
+/** How many sessions one page of the agent sidebar adds. */
 export const AGENT_SIDEBAR_SESSION_LIMIT = 10
+
+/** Past this many pages the list stops growing; "Show N older sessions" opens the rest. */
+const AGENT_SIDEBAR_MAX_PAGES = 10
+
+/** Pages asked for under one set of filters; a filter change reads as one page again. */
+const agentSidebarPagesAtomFamily = atomFamily((_agentId: string) =>
+    atom<{filters: SidebarSessionFilters | null; pages: number}>({filters: null, pages: 1}),
+)
 
 /** The filter scope of one agent's sidebar: its own, so it never narrows the main sidebar. */
 export const agentSidebarFilterScope = (agentId: string) => `agent-sidebar:${agentId}`
 
 /**
  * The agent's latest sessions and the count of all its sessions, in one request, narrowed by
- * the sidebar's filter menu (Type, Status, Last activity).
+ * the sidebar's filter menu (Type, Status, Last activity). `loadMore` asks for one more page.
  */
 const useAgentSessions = (projectId: string, agentId: string) => {
     const filters = useAtomValue(sidebarSessionFiltersAtomFamily(agentSidebarFilterScope(agentId)))
+    const [paging, setPaging] = useAtom(agentSidebarPagesAtomFamily(agentId))
+    const pages = paging.filters === filters ? paging.pages : 1
     const interactions = useActionableInteractions(projectId)
     const pending = useMemo(() => pendingBySessionId(interactions.data), [interactions.data])
     // Joined, so a poll that returns the same waiting sessions keeps the same query. Read only
@@ -79,11 +91,12 @@ const useAgentSessions = (projectId: string, agentId: string) => {
     // answered.
     const waitingFailed = usesWaiting && interactions.data === null
     const query = useQuery({
+        // One request for every loaded page, so a poll re-reads the whole list in one call.
         // Until the waiting list loads, a key of its own: never the unfiltered list's.
         ...agentSessionsQuery(
             projectId,
             agentId,
-            AGENT_SIDEBAR_SESSION_LIMIT,
+            AGENT_SIDEBAR_SESSION_LIMIT * pages,
             narrowing ?? {sessionIds: []},
         ),
         // "Waiting" waits for the waiting list: without it the query would not be narrowed.
@@ -94,9 +107,24 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         // The main sidebar's cadence: faster while a session runs or is alive.
         refetchInterval: (query) => livePollInterval(query.state.data?.sessions),
     })
+    // A failed next page keeps the rows already shown: placeholder data ends at an error, so read
+    // the previous page count's cached list.
+    const queryClient = useQueryClient()
+    const data =
+        query.data ??
+        (query.isError && pages > 1 && narrowing
+            ? queryClient.getQueryData<typeof query.data>(
+                  agentSessionsQuery(
+                      projectId,
+                      agentId,
+                      AGENT_SIDEBAR_SESSION_LIMIT * (pages - 1),
+                      narrowing,
+                  ).queryKey,
+              )
+            : undefined)
     const sessions = useMemo(
         () =>
-            (waitingFailed ? [] : (query.data?.sessions ?? [])).map((row): AgentSidebarSession => {
+            (waitingFailed ? [] : (data?.sessions ?? [])).map((row): AgentSidebarSession => {
                 const vm = sessionRowVm(row, {
                     pinned: false,
                     pending: pending?.get(row.session_id),
@@ -114,7 +142,7 @@ const useAgentSessions = (projectId: string, agentId: string) => {
                     running: Boolean(row.flags?.is_running),
                 }
             }),
-        [pending, query.data?.sessions, waitingFailed],
+        [pending, data?.sessions, waitingFailed],
     )
     const status = waitingFailed
         ? "error"
@@ -129,9 +157,22 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         () => void (waitingFailed ? refetchInteractions() : refetch()),
         [refetch, refetchInteractions, waitingFailed],
     )
+    const total = data?.total ?? null
+    const canLoadMore =
+        status === "ready" &&
+        pages < AGENT_SIDEBAR_MAX_PAGES &&
+        total !== null &&
+        total > sessions.length
+    // Placeholder rows mean the last page asked for has not landed yet.
+    const {isPlaceholderData} = query
+    const loadMore = useCallback(() => {
+        if (isPlaceholderData) return
+        setPaging({filters, pages: pages + 1})
+    }, [filters, isPlaceholderData, pages, setPaging])
     return {
         sessions,
-        total: query.data?.total ?? null,
+        total,
+        loadMore: canLoadMore ? loadMore : undefined,
         status,
         retry,
         filtered,
@@ -187,6 +228,7 @@ export const createAgentSidebarScope = (
         const {
             sessions,
             total,
+            loadMore,
             status,
             retry,
             filtered,
@@ -224,6 +266,7 @@ export const createAgentSidebarScope = (
                 onNewSession: () => startBlankSession(projectURL, agentId),
                 sessions,
                 total,
+                onLoadMore: loadMore,
                 status,
                 onRetry: retry,
                 t,
@@ -246,6 +289,7 @@ export const createAgentSidebarScope = (
         }, [
             bottomItems,
             filtered,
+            loadMore,
             phone,
             retry,
             sessions,

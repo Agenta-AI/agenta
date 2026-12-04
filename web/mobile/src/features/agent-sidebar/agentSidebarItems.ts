@@ -151,7 +151,8 @@ export const agentSidebarSelectedKey = (
 /**
  * The rows of one agent's sidebar: `pages` is New session, Configuration, Channels and Analytics;
  * `sessions` is the "Sessions" row with its filter, the latest sessions grouped by day, and
- * "Show N older sessions" when the agent has more. `total` is null until the count loads.
+ * "Show N older sessions" when the agent has more and no more pages load. `total` is null until
+ * the count loads.
  */
 export const agentSidebarItems = ({
     projectURL,
@@ -160,6 +161,7 @@ export const agentSidebarItems = ({
     onNewSession,
     sessions,
     total,
+    onLoadMore,
     status = "ready",
     onRetry,
     t,
@@ -176,6 +178,8 @@ export const agentSidebarItems = ({
     onNewSession: () => void
     sessions: AgentSidebarSession[]
     total: number | null
+    /** Loads the next page; set while more pages load, which fill the rail and follow the scroll. */
+    onLoadMore?: () => void
     /** The session list's state. A failed refresh keeps the sessions it had. */
     status?: "loading" | "error" | "ready"
     /** Reads the session list again after a failed first load. */
@@ -267,7 +271,7 @@ export const agentSidebarItems = ({
             disabled: true,
             isPlaceholder: true,
         })
-    const older = total !== null && !filtered ? total - sessions.length : 0
+    const older = total !== null && !filtered && !onLoadMore ? total - sessions.length : 0
     if (older > 0)
         rows.push({
             key: "agent-sidebar-older",
@@ -328,6 +332,8 @@ export const agentSidebarItems = ({
             // No caret: the filter is this group's control.
             alwaysOpen: true,
             scrollChildren: true,
+            onReachEnd: onLoadMore,
+            fillHeight: true,
             groupAction: sessionsActions,
             submenu: rows,
         },

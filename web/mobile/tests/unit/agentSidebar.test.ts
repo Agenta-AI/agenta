@@ -277,6 +277,27 @@ describe("the agent sidebar's session rows", () => {
         )
         expect(phone.submenu!.at(-1)!.title).toBe("agentSidebar.showOlderSessionsShort")
     })
+
+    it("pages on scroll and to fill the rail while more pages load, with no older row", () => {
+        const session = {
+            sessionId: "s1",
+            appId: "a1",
+            name: "One",
+            archived: false,
+            title: "One",
+            activityAt: new Date().toISOString(),
+            status: "idle" as const,
+            parentId: null,
+            running: false,
+        }
+        const onLoadMore = vi.fn()
+        const group = sessionsGroup(
+            agentSidebarItems({...base, sessions: [session], total: 42, onLoadMore}),
+        )
+        expect(group.onReachEnd).toBe(onLoadMore)
+        expect(group.fillHeight).toBe(true)
+        expect(group.submenu!.some((row) => row.key === "agent-sidebar-older")).toBe(false)
+    })
 })
 
 describe("the agent sidebar's session tree", () => {

@@ -1,6 +1,7 @@
 import {
     Fragment,
     memo,
+    useEffect,
     useRef,
     type KeyboardEvent,
     type MouseEvent,
@@ -501,22 +502,35 @@ const REACH_END_THROTTLE_MS = 400
  *
  * `onScroll` rather than an IntersectionObserver sentinel: a sentinel is permanently visible
  * whenever the content is shorter than the box — routine here, since headings collapse — and that
- * is a runaway fetch. A scroll handler cannot fire without a scroll. The autofill pass below
- * covers the case a scroll handler structurally cannot: no scrollbar yet, so no scroll to hear.
+ * is a runaway fetch. A scroll handler cannot fire without a scroll. `fillHeight` opts a group into
+ * asking on resize too, for a source that stops on its own once it has no more pages.
  */
 const ScrollGroupChildren = ({
     children,
     className,
     onReachEnd,
+    fillHeight = false,
 }: {
     children: ReactNode
     className: string
     onReachEnd?: () => void
+    fillHeight?: boolean
 }) => {
     // Throttled, NOT keyed on scrollHeight: a page whose rows all land in collapsed groups adds no
     // height, and a height-keyed guard would then never let another page be asked for. Time cannot
     // latch. The source's own in-flight check stops the duplicate a flick would otherwise queue.
     const askedAt = useRef(0)
+    const boxRef = useRef<HTMLDivElement | null>(null)
+
+    const fillIfShort = (box: HTMLDivElement) => {
+        if (box.scrollHeight - box.scrollTop - box.clientHeight <= REACH_END_PX) onReachEnd?.()
+    }
+
+    // A landed page can add no height (its rows all sit under collapsed parents), so no resize
+    // reports it. The source hands a new `onReachEnd` once a page lands; check again then.
+    useEffect(() => {
+        if (fillHeight && onReachEnd && boxRef.current) fillIfShort(boxRef.current)
+    }, [fillHeight, onReachEnd])
 
     const reachEnd = () => {
         if (!onReachEnd) return
@@ -540,6 +554,16 @@ const ScrollGroupChildren = ({
                           if (box.scrollHeight - box.scrollTop - box.clientHeight <= REACH_END_PX) {
                               reachEnd()
                           }
+                      }
+                    : undefined
+            }
+            // Not throttled: a page can land inside the throttle window, and then nothing asks again.
+            // Kept without `onReachEnd` too: the effect above needs the box once pages appear.
+            onResize={
+                fillHeight
+                    ? (box) => {
+                          boxRef.current = box
+                          fillIfShort(box)
                       }
                     : undefined
             }
@@ -873,7 +897,11 @@ const NavMenuImpl = ({
                         </div>
                     )}
                     {item.scrollChildren ? (
-                        <ScrollGroupChildren className={childrenClass} onReachEnd={item.onReachEnd}>
+                        <ScrollGroupChildren
+                            className={childrenClass}
+                            onReachEnd={item.onReachEnd}
+                            fillHeight={item.fillHeight}
+                        >
                             {renderChildren(item.submenu ?? [], depth + 1)}
                         </ScrollGroupChildren>
                     ) : (
