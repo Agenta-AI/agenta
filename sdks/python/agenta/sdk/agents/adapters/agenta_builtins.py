@@ -751,7 +751,8 @@ _BUILD_LOOP_ORDERED = """\
    then run `discover_tools` again and take the real slug it reports as ready. Never invent a
    slug: a guess commits fine and fails at run time.
 3. `commit_revision` with that `base_revision_id`. `add_item` ONE `gateway_connection` entry
-   per integration onto `tools`, with the real slug and the policy
+   per integration onto `tools` (one per account, each with its own `account`, when the
+   person wants several accounts of one integration), with the real slug and the policy
    `{ "default": "allow", "tools": {} }`. `set` `instructions.agents_md`. This is an approval
    stop. If the commit is refused, read `next_step` and correct the call; earlier connections
    and triggers are not undone.
