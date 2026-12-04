@@ -641,8 +641,8 @@ def session_context_guidance(
     slug = (context.agent_slug or "").strip()
     if slug and "start_session" in tool_names:
         lines.append(
-            f'Your slug is "{slug}". To start a session of yourself, pass it as `agent` '
-            "to `start_session`; your name does not work there."
+            f'Your agent slug is "{slug}". The `agent` argument of `start_session` '
+            "takes an agent's slug or id, never its display name."
         )
 
     session_name = (context.session_name or "").strip()

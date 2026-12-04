@@ -239,7 +239,7 @@ def test_the_slug_line_needs_start_session_and_a_known_slug(tool_names, agent_sl
         SessionContext(agent_name="qa-spawn", agent_slug=agent_slug, first_turn=True),
         tool_names,
     )
-    expected = 'Your slug is "qa-spawn-a22093df". To start a session of yourself'
+    expected = 'Your agent slug is "qa-spawn-a22093df". The `agent` argument'
     shown = "start_session" in tool_names and agent_slug == "qa-spawn-a22093df"
     assert (expected in block) == shown
     assert 'Your name is "qa-spawn". Keep it.' in block

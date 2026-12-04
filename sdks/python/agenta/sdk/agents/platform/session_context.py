@@ -255,7 +255,12 @@ async def _resolve(
         )
 
     session_name, first_turn, runner_address, runner_replica_id = session_facts
-    if agent_name is None and session_name is None and first_turn is None:
+    if (
+        agent_name is None
+        and agent_slug is None
+        and session_name is None
+        and first_turn is None
+    ):
         return None
     return SessionContext(
         agent_name=agent_name,
