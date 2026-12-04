@@ -34,7 +34,8 @@
 
 - [ ] 4.1 Runner: add the MCP server name and the server's own tool name to the approval
 - [ ] 4.2 Web: write `policy.tool_permissions[<tool>] = "allow"` on the matching `mcps[]` item
-- [ ] 4.3 Tests for the MCP scenario
+- [ ] 4.3 Add `new_tool_permission: "inherit"` (runner, SDK model, web types); the first grant on a server with neither a table nor a server-wide permission writes it
+- [ ] 4.4 Tests for the MCP scenarios
 
 ## 5. QA (after PRs 1 to 3; PR 4 cells after PR 4)
 
