@@ -191,7 +191,7 @@ export const DrivesSectionBody = ({
     removeDrive: (slug: string) => void
 }) => {
     const t = useT(agentDrivesCatalog)
-    const [removing, setRemoving] = useState<AgentDriveRow | null>(null)
+    const [removing, setRemoving] = useState<string | null>(null)
 
     if (drives.loading) {
         return (
@@ -248,17 +248,17 @@ export const DrivesSectionBody = ({
                             onEdit={
                                 row.home || row.missing ? undefined : () => openAttach(row.slug)
                             }
-                            onRemove={row.home ? undefined : () => setRemoving(row)}
+                            onRemove={row.home ? undefined : () => setRemoving(row.slug)}
                         />
                     </div>
                 )
             })}
             <RemoveFromAgentDialog
                 open={removing !== null}
-                name={removing ? removing.name : ""}
+                name={drives.rows.find((row) => row.slug === removing)?.name ?? ""}
                 body={t("entityUi.agentDrives.removeBody")}
                 onConfirm={() => {
-                    if (removing) removeDrive(removing.slug)
+                    if (removing) removeDrive(removing)
                     setRemoving(null)
                 }}
                 onCancel={() => setRemoving(null)}
