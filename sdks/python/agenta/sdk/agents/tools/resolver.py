@@ -25,6 +25,7 @@ from .interfaces import (
 )
 from .models import (
     AGENTA_TOOLS,
+    BUILDER_AGENT_ONLY_TOOLS,
     AgentaToolsConfig,
     BuiltinToolConfig,
     ClientToolConfig,
@@ -210,8 +211,12 @@ def _expand_agenta_tools(
         if not isinstance(entry, AgentaToolsConfig):
             continue
         for op, permission in entry.tools.items():
-            if op not in AGENTA_TOOLS:
-                log.warning("agenta_tools: %r is not an Agenta tool; ignored", op)
+            if op not in AGENTA_TOOLS and op not in BUILDER_AGENT_ONLY_TOOLS:
+                log.warning(
+                    "agenta_tools: %r is in neither AGENTA_TOOLS nor "
+                    "BUILDER_AGENT_ONLY_TOOLS; ignored",
+                    op,
+                )
                 continue
             if op in present or (op in _SESSION_TOOLS and not session_id):
                 continue

@@ -344,6 +344,31 @@ AGENTA_TOOLS: tuple = (
     "read_session",
     "read_session_spans",
 )
+# The builder's own Agenta tools beyond ``AGENTA_TOOLS``. Only the builder's ``agenta_tools``
+# entry may list them: a commit of any other agent that names one is refused, and their
+# handlers refuse any other agent at run time.
+BUILDER_AGENT_ONLY_TOOLS: tuple = (
+    "list_agents",
+    "read_agent_config",
+    "create_agent",
+    "edit_agent_config",
+    "list_connections",
+    "discover_tools",
+    "update_schedule",
+    "update_subscription",
+    "search_skills",
+    "read_skill",
+    "update_skill",
+    "list_agent_drives",
+    "read_drive",
+    "list_drives",
+    "create_drive",
+    "write_drive",
+    "write_agent_file",
+    "create_agent_schedule",
+    "create_agent_subscription",
+    "suggest_next_steps",
+)
 # What a new agent's entry holds. The defaults live in the saved entry, never in the resolver.
 DEFAULT_AGENTA_TOOLS: Dict[str, Literal["allow", "ask"]] = {
     "get_current_session": "allow",
