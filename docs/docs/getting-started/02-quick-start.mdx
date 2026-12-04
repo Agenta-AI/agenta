@@ -1,114 +1,118 @@
 ---
 title: "Quick start"
 sidebar_label: "Quick start"
-description: "Build a working agent in Agenta in about five minutes. Describe the job, connect a model key, and give the agent its first piece of real work."
+description: "Build your first Agenta agent from one sentence. It turns your notes from a client call into a follow-up email and a list of action items, and it learns from your corrections."
 ---
 
-```mdx-code-block
-import Image from "@theme/IdealImage";
-import { Stream } from "@cloudflare/stream-react";
-```
+This page takes you from a new Agenta account to an agent that does a real job for you: it turns your rough notes from a client call into a follow-up email and a list of action items, each with an owner and a due date. You describe the job in one sentence, and the builder creates the agent and tests it with you.
 
-This page takes you from an empty Agenta project to one agent doing a real piece of work. It takes about five minutes and needs no connected apps.
-
-You describe the job in plain words. The builder agent creates an agent for that one job, asks you about the work, and tests the agent with you.
+It takes about ten minutes. Most of that time the builder works on its own while you watch.
 
 ## Before you start
 
-- An Agenta account. [Agenta Cloud](https://cloud.agenta.ai) is the hosted version. To run Agenta yourself, see the [self-host quick start](/self-host/quick-start).
-- An API key from a model provider. This page uses OpenAI. For any other provider, see [Choose a harness and model](/guides/choose-a-harness-and-model).
+- An Agenta account. On [Agenta Cloud](https://cloud.agenta.ai), a new account gets free credits, so you need no model key to start.
+- If you run Agenta yourself, an API key from a model provider such as OpenAI, with credit on it. See the [self-host quick start](/self-host/quick-start).
 
-## Step 1: Describe the agent
+## Step 1: Get to the home screen
 
-Open your project. The home screen asks **What do you want to build?**
+When you sign up, Agenta opens **Get started**. It asks a few questions about you and your company, then shows how your agents can run: Agenta credits, a ChatGPT or Claude subscription, or your own API key. Pick one, or click **Skip for now** to decide later.
 
-Type what you want the agent to do. For this run, use:
+The last step, **Create your first agent**, offers templates and **Start from scratch**. Choose **Start from scratch** to follow this page. If you skipped it, you land on the home screen, which asks **What should we work on?** Both lead to the same place.
+
+## Step 2: Describe the agent
+
+Type what the agent should do in the message box, then press Enter:
 
 ```text
-Turn my rough notes from a week of work into a short weekly update
-I can send to my team. Plain sentences, no bullet lists.
+Build an agent that turns my rough notes from a client call into a
+follow-up email to the client and a list of action items, each with
+an owner and a due date. Ask me before it sends anything.
 ```
 
-<Stream controls autoplay muted loop src="bcaf8b894fff6f23886adaa7beac5a4d" height="400px" />
+The **Builder** page opens with your message. The builder is an agent that builds your other agents. You can watch each step it takes: it first checks the agents, connections and files you already have.
 
-*Typing the description on the home screen.*
+### If the builder asks for a model
 
-Click `Create agent`. The builder opens with your description as its first message. The builder is an agent that builds your other agents.
+On a self-hosted install with no model key, a banner reads **Add your model provider key to run this agent.** and nothing runs yet.
 
-<Image
-  style={{ display: "block", margin: "24px 0" }}
-  img={require("/images/agents/home-what-do-you-want-to-build.png")}
-  alt="The Agenta home screen, headed What should we work on, with the weekly update description typed in the box and the send button"
-  loading="lazy"
-/>
+1. Click **Set up model providers**.
+2. Choose your provider, for example **OpenAI**.
+3. Paste the key under **API key**. Agenta checks it at once and shows how many models it found.
+4. Leave the recommended models checked and click **Save connection**.
 
-*The home screen with the description typed in.*
+The builder starts by itself as soon as the key is saved.
 
-That one sentence is the whole agent so far. The rest of this page fills it in.
-
-## Step 2: Connect a model
-
-The playground opens in `Build` mode. The `Configuration` column is on the left, the conversation on the right. Above the message box a banner reads `Add your model provider key to run this agent.`
-
-1. In the `Configuration` column, click `Model & harness`.
-2. Leave the segmented control on `API key`.
-3. Click the `OpenAI` tile.
-4. Paste your key into `API key *` and click `Save`.
-
-<Image
-  style={{ display: "block", margin: "24px 0" }}
-  img={require("/images/agents/model-and-harness-panel.png")}
-  alt="The Model and harness section expanded, showing the API key and Subscription control, the provider tiles, and the API key field"
-  loading="lazy"
-/>
-
-The section header names the two things the agent runs on: a harness and a model. The model answers messages. The harness drives it, runs the tools it asks for, and feeds the results back. See [Harnesses and models](/concepts/harnesses-and-models).
+On Agenta Cloud, a banner reads **Running on today's free credits** and shows how many are left. Click **Add a key** if you would rather use your own model key.
 
 ## Step 3: Answer the builder's questions
 
-The builder asks about the job in one form: who the update is for, what goes in it, how it should sound. It picks the recommended answers for you. Change the ones that are wrong and send the form.
+The builder asks a few questions in a card titled **Request input**, for example who can use the agent and how to lay out the action items. The first answer to each question is its recommendation, and it is already selected.
 
-The builder then creates the agent, writes its instructions, and runs it once in a test session. The test session shows as a card in the chat. Click `View` to follow it.
+Change any answer that does not fit, then click **Accept**. The questions depend on your description, so yours may differ from these examples.
 
-## Step 4: Give it real work
+## Step 4: Approve the agent
 
-Now give the agent something to do. Paste a handful of rough notes from your week and ask for the update:
+The builder shows a card titled **Create an agent** with the agent's name and its instructions. Click **View full diff** to read the instructions in full.
 
-```text
-Here are my notes from this week. Draft the update and save it as
-update.md.
-```
+Click **Approve**. The agent is saved as version 1, and its page opens in a pane next to the chat.
 
-A new agent reads on its own and asks before it writes. If a card headed `Approval needed to continue` appears, click `Approve`. See [Permissions](/concepts/permissions).
+:::caution
+Pressing Esc on an approval card denies it, even if you only meant to close the diff. If that happens, tell the builder "I denied that by mistake, please create the agent" and approve the new card.
+:::
 
-The agent drafts the update and writes the file. Files it creates appear in the conversation as a card with a `Download` button.
+## Step 5: Watch the builder test it
 
-<Image
-  style={{ display: "block", margin: "24px 0" }}
-  img={require("/images/agents/chat-run-with-file-artifact.png")}
-  alt="A finished run in the playground, with a file card showing the file name, a Created badge, and a download button"
-  loading="lazy"
-/>
+The builder writes a few sets of made-up call notes and runs the agent on each one in a test session. Each test asks for your approval first: click **Approve** on each card.
 
-## Step 5: Correct it, then keep the version
+A finished test shows as a card, **Test session completed**. Click **View** to read that test next to the chat. While **Following the builder** is on, the pane follows whatever the builder works on.
 
-Tell the agent what to fix, and tell it to keep the correction:
+When it is done, the builder sums up the tests and lists **Next steps**, such as **Test it**, **Open agent** and **Share access**. The list depends on the agent.
+
+## Step 6: Give it your real notes
+
+Click **Test it**. A new session with your agent opens next to the chat. Paste real notes from a call as the first message. To try it without your own notes, use these:
 
 ```text
-Too long, and don't open with a greeting. Keep every update under
-120 words. Remember that from now on.
+Call with Northwind Dental, 3 Dec. Present: Sara Kim (their operations
+lead) and me. They want the online booking widget live before their
+January campaign. Sara needs pricing for 3 clinics, not 1. Their IT
+person, Tom, has to approve the script tag, so we send him the install
+guide. We promised a demo of appointment reminders next week. Open
+question: do they need reminders in Spanish? Sara will check by Friday.
 ```
 
-The agent updates its instructions. The `Instructions` section shows the new text, and the state dot next to the version pill in the header turns to `Draft`.
+In about half a minute the agent answers with:
 
-Click `Commit`, keep `New version` selected, and click `Commit`. The agent is now at version 2, and the change is recorded.
+- a follow-up email to Sara, with a subject line,
+- a table of action items, each with an owner and a due date,
+- the questions the notes leave open, such as a missing date or Tom's email address.
 
-## What you have
+Where the notes name no owner or date, the agent marks it as missing instead of guessing. The agent sends nothing. It only drafts.
 
-You now have an agent that knows one job, holds the corrections you gave it, and has a version history. You built it by describing the work and correcting the result.
+## Step 7: Correct it once
+
+Tell the agent what to change, and that it should keep the change:
+
+```text
+Shorter, and never open with a greeting. Remember that for every call.
+```
+
+The agent rewrites the draft and saves the rule in its own instructions. Its reply shows a step named **Saved changes**. The next call it handles follows the new rule.
+
+To check the change, open the agent, click **Configuration**, then **Instructions**. Read the whole text once: an older line can still say the opposite, for example a line that asks for a warm greeting. If one does, edit it and click **Save**.
+
+## Find your agent again
+
+Your agent is listed on the **Agents** page and on the home screen under **Your agents**. Click it to open its latest session, or click **New session** in its sidebar to start fresh. On the home screen, the box under **What should we work on?** starts a chat with the agent selected below it.
+
+## If something goes wrong
+
+- **Run stopped**, with an error from the model. The model provider refused the request. Check that your key is valid and has credit, or choose another model.
+- **Out of credits** on Agenta Cloud. New tasks wait until the free credits reset at 00:00 UTC. Click **Add a key** to use your own key, or **Buy credits**.
+- **The builder stopped after a card was denied.** Ask it to try again. It shows the card again.
 
 ## Next
 
-- [Build your first AI coworker](/tutorials/build-your-first-ai-coworker) is the full path: a role, tools, a skill, and an automation.
-- [Agents](/concepts/agents) explains what an agent is made of.
-- [Automations](/concepts/automations) covers running an agent on a schedule or on an event in a connected app.
+- [Connect an app](/guides/connect-an-app) so the agent can read your call notes or save drafts to your email.
+- [Automations](/concepts/automations) run the agent on a schedule or when something happens in a connected app.
+- [Start from a template](/getting-started/start-from-a-template) for an agent that is already set up for a common job.
