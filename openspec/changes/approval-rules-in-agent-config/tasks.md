@@ -1,15 +1,15 @@
 ## 1. Builder configuration the project can change (PR 1: API and SDK)
 
-- [ ] 1.1 Add `BUILDER_AGENT_ONLY_TOOLS` to `sdks/python/agenta/sdk/agents/tools/models.py`; make `_expand_agenta_tools` accept a key in `AGENTA_TOOLS` or `BUILDER_AGENT_ONLY_TOOLS`; update its unknown-key warning
-- [ ] 1.2 Refuse a commit of a normal agent whose `agenta_tools` entry names a builder-only op, with `agenta_tool_not_allowed`
-- [ ] 1.3 Change `_builder_agent_parameters` to one `agenta_tools` entry built from `BUILDER_AGENT_TOOLS`; keep the client tools; test that the resolved tools and permissions match today's
-- [ ] 1.4 Change `editable` to a map from path to merge mode (`replace`, `override`, `extend`) in `static_catalog.py`; `_validate_editable` allows an `override` path inside an `extend` item; `details.editable` keeps sending the paths
-- [ ] 1.5 Commit: compute the stored changes from the merged result; refuse a path outside `editable` with `static_field_not_editable` (update its docstring) and a change to a code-owned item with the new `static_item_not_editable`
-- [ ] 1.6 Read: apply `override` and `extend` on the current code version in `_merge_static_revision`; ignore values for removed tools
-- [ ] 1.7 Rename the builder skill `manage-project-agents` to `builder-manage-project-agents`: the skill, `MANAGE_PROJECT_AGENTS_SKILL`, its two mentions in the instructions, the test assertions in `test_builder_agent.py`, and the mentions in `openspec/changes/builder-creation-flows`. Catalog check: builder code has no `gateway_connection` entry, and its skills, MCP servers and credentials use the `builder-` / `BUILDER_` prefix. Commit check: in `tools` a project adds only `gateway_connection` entries; in the other lists it may not use the prefix (`static_item_name_reserved`)
-- [ ] 1.8 Add `sandbox.credentials`, keyed by `binding.name`, to the shared key function in `change_set.py`
-- [ ] 1.9 List the builder's new editable paths: `parameters.agent.tools.agenta_tools.tools` (override), `parameters.agent.tools` (gateway connections, extend), `parameters.agent.mcps`, `parameters.agent.skills`, `parameters.agent.sandbox.credentials` (extend)
-- [ ] 1.10 Unit tests for each scenario in `specs/builder-project-config/spec.md`
+- [x] 1.1 Add `BUILDER_AGENT_ONLY_TOOLS` to `sdks/python/agenta/sdk/agents/tools/models.py`; make `_expand_agenta_tools` accept a key in `AGENTA_TOOLS` or `BUILDER_AGENT_ONLY_TOOLS`; update its unknown-key warning
+- [x] 1.2 Refuse a commit of a normal agent whose `agenta_tools` entry names a builder-only op, with `agenta_tool_not_allowed`
+- [x] 1.3 Change `_builder_agent_parameters` to one `agenta_tools` entry built from `BUILDER_AGENT_TOOLS`; keep the client tools; test that the resolved tools and permissions match today's
+- [x] 1.4 Change `editable` to a map from path to merge mode (`replace`, `override`, `extend`) in `static_catalog.py`; `_validate_editable` allows an `override` path inside an `extend` item; `details.editable` keeps sending the paths
+- [x] 1.5 Commit: compute the stored changes from the merged result; refuse a path outside `editable` with `static_field_not_editable` (update its docstring) and a change to a code-owned item with the new `static_item_not_editable`
+- [x] 1.6 Read: apply `override` and `extend` on the current code version in `_merge_static_revision`; ignore values for removed tools
+- [x] 1.7 Rename the builder skill `manage-project-agents` to `builder-manage-project-agents`: the skill, `MANAGE_PROJECT_AGENTS_SKILL`, its two mentions in the instructions, the test assertions in `test_builder_agent.py`, and the mentions in `openspec/changes/builder-creation-flows`. Catalog check: builder code has no `gateway_connection` entry, and its skills, MCP servers and credentials use the `builder-` / `BUILDER_` prefix. Commit check: in `tools` a project adds only `gateway_connection` entries; in the other lists it may not use the prefix (`static_item_name_reserved`)
+- [x] 1.8 Add `sandbox.credentials`, keyed by `binding.name`, to the shared key function in `change_set.py`
+- [x] 1.9 List the builder's new editable paths: `parameters.agent.tools.agenta_tools.tools` (override), `parameters.agent.tools` (gateway connections, extend), `parameters.agent.mcps`, `parameters.agent.skills`, `parameters.agent.sandbox.credentials` (extend)
+- [x] 1.10 Unit tests for each scenario in `specs/builder-project-config/spec.md`
 
 ## 2. Remove approval choices and the session-write rule (PR 2: API, runner, web; parallel with PR 1)
 

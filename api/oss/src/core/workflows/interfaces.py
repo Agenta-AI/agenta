@@ -59,15 +59,16 @@ class StaticWorkflowProvider(ABC):
         """Whether a static workflow reference may be used inside an embed."""
 
     @abstractmethod
-    def editable_paths(
+    def editable_fields(
         self,
         *,
         id: Optional[UUID] = None,
         slug: Optional[str] = None,
-    ) -> List[str]:
-        """The dotted ``data`` paths a project may commit for this static workflow.
+    ) -> Dict[str, str]:
+        """The dotted ``data`` paths a project may commit for this static workflow, each
+        with its merge mode (``replace``, ``override`` or ``extend``).
 
-        Empty for an unknown reference and for an entry without an ``editable`` list, which
+        Empty for an unknown reference and for an entry without an ``editable`` map, which
         stays read-only.
         """
 

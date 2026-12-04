@@ -1,14 +1,19 @@
 """A project commits the builder's editable fields (`__ag__builder`).
 
-The builder is a static workflow: it is defined in code. Its catalogue entry lists two
-editable fields, the model (`parameters.agent.llm`) and the harness kind. A project commits
-them through the normal commit; the server stores only those fields, under the builder's
-fixed ids, and every read puts them on top of the code version. Pins:
+The builder is a static workflow: it is defined in code. Its catalogue entry maps each
+editable field to a merge mode: the model and the harness kind are replaced, the tool
+permissions in its `agenta_tools` entry are overridden key by key, and the project's own
+integrations, MCP servers, skills and secrets extend the code's lists. The server stores
+only the project's changes, under the builder's fixed ids, and every read applies them on
+the current code version. Pins:
 
-- a commit of the model and of the harness kind is accepted, and a full-data commit drops
-  every other field;
-- a delta that targets another field (the instructions, the tools, the harness permissions)
-  is refused with `static_field_not_editable`;
+- a commit of the model and of the harness kind is accepted;
+- a delta or a full-data commit that changes another field (the instructions, the harness
+  permissions, the drives) is refused with `static_field_not_editable`;
+- a change to a code-owned item is refused with `static_item_not_editable`, and a project
+  item with the reserved prefix with `static_item_name_reserved`;
+- a tool permission change stores only that key, and survives a release that adds or
+  removes a builder tool;
 - the read merges by slug, by fixed artifact id and by stored revision id;
 - one project's commit does not reach another project;
 - without a commit the builder has no model;
@@ -31,14 +36,17 @@ from oss.src.core.git.types import InitialRevisionConflict, RevisionUnchanged
 from oss.src.core.sharing.dtos import AgentReadScope
 from oss.src.core.sessions.types import SessionReference
 from oss.src.core.shared.dtos import Reference, Windowing
-from oss.src.core.workflows.builder_agent import BUILDER_AGENT_SLUG
+from oss.src.core.workflows.builder_agent import BUILDER_AGENT_SLUG, BUILDER_AGENT_TOOLS
 from oss.src.core.workflows.dtos import WorkflowRevisionCommit, WorkflowServiceRequest
 from oss.src.core.workflows.service import RevisionConflictError, WorkflowsService
 from oss.src.core.workflows.static_catalog import StaticWorkflowCatalog
 from oss.src.core.workflows.types import (
     AgentReferenceUnresolved,
+    InvalidAgentConfigurationError,
     InvalidAgentHarnessError,
     StaticFieldNotEditableError,
+    StaticItemNameReservedError,
+    StaticItemNotEditableError,
     StaticWorkflowReadOnly,
 )
 from oss.src.dbs.postgres.workflows.dao import WorkflowsDAO
@@ -54,6 +62,20 @@ LLM = {
     "model": "openrouter/some-model",
     "provider": "openrouter",
     "connection": {"mode": "agenta", "slug": "openrouter"},
+}
+GATEWAY = {
+    "type": "gateway_connection",
+    "connection": {"provider": "composio", "integration": "github", "slug": "github"},
+}
+GATEWAY_KEY = "gateway_connection:composio:github"
+SKILL = {"name": "release-notes", "description": "Write notes.", "body": "Write."}
+MCP = {
+    "name": "files",
+    "connection": {"type": "http", "url": "https://mcp.example/sse"},
+}
+CREDENTIAL = {
+    "secret": {"slug": "github-token"},
+    "binding": {"type": "env", "name": "GITHUB_TOKEN"},
 }
 
 
@@ -193,39 +215,89 @@ async def _read(service, project_id, **refs):
 # ---------------------------------------------------------------------------
 
 
+EDITABLE = {
+    "parameters.agent.llm": "replace",
+    "parameters.agent.harness.kind": "replace",
+    "parameters.agent.tools": "extend",
+    "parameters.agent.tools.agenta_tools.tools": "override",
+    "parameters.agent.mcps": "extend",
+    "parameters.agent.skills": "extend",
+    "parameters.agent.sandbox.credentials": "extend",
+}
+
+
 def test_the_builder_lists_its_editable_fields_and_other_entries_none():
     catalog = StaticWorkflowCatalog()
 
-    assert catalog.editable_paths(slug=BUILDER_AGENT_SLUG) == [
-        "parameters.agent.llm",
-        "parameters.agent.harness.kind",
-    ]
-    assert catalog.editable_paths(id=CODE.workflow_variant_id) == [
-        "parameters.agent.llm",
-        "parameters.agent.harness.kind",
-    ]
+    assert catalog.editable_fields(slug=BUILDER_AGENT_SLUG) == EDITABLE
+    assert catalog.editable_fields(id=CODE.workflow_variant_id) == EDITABLE
     for slug in catalog.list_slugs():
         if slug != BUILDER_AGENT_SLUG:
-            assert catalog.editable_paths(slug=slug) == []
+            assert catalog.editable_fields(slug=slug) == {}
 
 
 @pytest.mark.parametrize(
     "editable",
     [
-        [],
-        ["agent.llm"],
-        ["parameters"],
-        ["parameters..llm"],
-        ["parameters.agent", "parameters.agent.llm"],
-        ["parameters.agent.llm", "parameters.agent.llm"],
+        {},
+        ["parameters.agent.llm"],
+        {"agent.llm": "replace"},
+        {"parameters": "replace"},
+        {"parameters..llm": "replace"},
+        {"parameters.agent.llm": "merge"},
+        {"parameters.agent": "replace", "parameters.agent.llm": "replace"},
+        # An override sits inside an item of an extend list, never elsewhere.
+        {"parameters.agent.tools.agenta_tools.tools": "override"},
+        {
+            "parameters.agent.tools": "replace",
+            "parameters.agent.tools.agenta_tools.tools": "override",
+        },
+        {
+            "parameters.agent.tools": "extend",
+            "parameters.agent.tools.agenta_tools": "override",
+        },
+        {
+            "parameters.agent.tools": "extend",
+            "parameters.agent.tools.agenta_tools.tools": "extend",
+        },
     ],
 )
-def test_a_malformed_editable_list_fails_at_catalogue_load(editable):
+def test_a_malformed_editable_map_fails_at_catalogue_load(editable):
     entry = {
         "kind": "agent",
         "latest": "v1",
         "versions": {"v1": CODE},
         "editable": editable,
+    }
+
+    with pytest.raises(ValueError):
+        StaticWorkflowCatalog(catalog={"__ag__test": entry})
+
+
+def _code_with(**agent) -> object:
+    data = CODE.data.model_copy(
+        update={"parameters": {"agent": {**CODE.data.parameters["agent"], **agent}}}
+    )
+    return CODE.model_copy(update={"data": data})
+
+
+@pytest.mark.parametrize(
+    "agent",
+    [
+        # Code holds no entry of a type a project adds.
+        {"tools": [*CODE.data.parameters["agent"]["tools"], GATEWAY]},
+        # Code items of the other lists carry the reserved prefix.
+        {"skills": [*CODE.data.parameters["agent"]["skills"], SKILL]},
+        {"mcps": [MCP]},
+        {"sandbox": {"kind": "local", "credentials": [CREDENTIAL]}},
+    ],
+)
+def test_a_code_item_a_project_could_add_fails_at_catalogue_load(agent):
+    entry = {
+        "kind": "agent",
+        "latest": "v1",
+        "versions": {"v1": _code_with(**agent)},
+        "editable": EDITABLE,
     }
 
     with pytest.raises(ValueError):
@@ -250,8 +322,7 @@ async def test_a_full_commit_stores_only_the_editable_fields(service, store):
     commit = _full_commit(
         {
             "llm": LLM,
-            "harness": {"kind": "pi_core", "permissions": {"default": "allow"}},
-            "instructions": {"agents_md": "Something else."},
+            "harness": {**CODE.data.parameters["agent"]["harness"], "kind": "pi_core"},
         },
         base_revision_id=CODE.id,
     )
@@ -271,16 +342,44 @@ async def test_a_full_commit_stores_only_the_editable_fields(service, store):
     agent = merged.data.parameters["agent"]
     assert agent["llm"] == LLM
     assert agent["harness"]["kind"] == "pi_core"
-    assert agent["harness"].get("permissions") == CODE.data.parameters["agent"][
-        "harness"
-    ].get("permissions")
     assert agent["instructions"] == CODE.data.parameters["agent"]["instructions"]
+    assert agent["tools"] == CODE.data.parameters["agent"]["tools"]
     assert merged.id == stored.id
     assert merged.version == stored.version
     assert merged.workflow_id == CODE.workflow_id
     assert merged.workflow_variant_id == CODE.workflow_variant_id
     assert merged.slug == BUILDER_AGENT_SLUG
     assert merged.flags.is_static is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("agent", "field"),
+    [
+        (
+            {"instructions": {"agents_md": "Something else."}},
+            "parameters.agent.instructions",
+        ),
+        (
+            {"harness": {"kind": "pi_core", "permissions": {"default": "allow"}}},
+            "parameters.agent.harness.permissions",
+        ),
+        ({"drives": []}, "parameters.agent.drives"),
+    ],
+)
+async def test_a_full_commit_that_changes_another_field_is_refused(
+    service, store, agent, field
+):
+    project_id = uuid4()
+
+    with pytest.raises(StaticFieldNotEditableError) as caught:
+        await _commit(service, project_id, _full_commit({"llm": LLM, **agent}, CODE.id))
+
+    assert caught.value.to_detail()["details"] == {
+        "field": field,
+        "editable": list(EDITABLE),
+    }
+    assert project_id not in store.revisions
 
 
 @pytest.mark.asyncio
@@ -322,8 +421,6 @@ async def test_a_delta_on_an_editable_field_is_accepted(service, store, target, 
     "target",
     [
         ["parameters", "agent", "instructions", "agents_md"],
-        ["parameters", "agent", "tools"],
-        ["parameters", "agent", "skills"],
         ["parameters", "agent", "harness", "permissions"],
         ["parameters", "agent", "harness"],
         ["parameters", "agent", "drives"],
@@ -340,7 +437,7 @@ async def test_a_delta_on_another_field_is_refused(service, store, target):
     assert detail["retryable"] is False
     assert detail["details"] == {
         "field": ".".join(target),
-        "editable": ["parameters.agent.llm", "parameters.agent.harness.kind"],
+        "editable": list(EDITABLE),
     }
     assert project_id not in store.revisions
 
@@ -442,7 +539,7 @@ async def test_a_commit_that_changes_no_editable_field_stores_nothing(service, s
     outcome = await _commit(
         service,
         project_id,
-        _full_commit({"instructions": {"agents_md": "Ignored."}}, CODE.id),
+        _full_commit({}, CODE.id),
     )
 
     assert outcome.status == "no_change"
@@ -481,6 +578,448 @@ async def test_a_stored_builder_revision_cannot_be_archived(service, store):
             user_id=uuid4(),
             workflow_revision_id=outcome.revision.id,
         )
+
+
+# ---------------------------------------------------------------------------
+# Project changes: tool permissions and the project's own items
+# ---------------------------------------------------------------------------
+
+AGENTA_TOOLS_PATH = ["parameters", "agent", {"list": "tools", "key": "agenta_tools"}]
+
+
+def _delta(operations: list, base_revision_id) -> WorkflowRevisionCommit:
+    from oss.src.apis.fastapi.workflows.models import WorkflowRevisionCommitRequest
+
+    return WorkflowRevisionCommitRequest.model_validate(
+        {
+            "workflow_revision": {
+                "workflow_id": str(CODE.workflow_id),
+                "workflow_variant_id": str(CODE.workflow_variant_id),
+                "base_revision_id": str(base_revision_id),
+                "delta": {"operations": operations},
+            }
+        }
+    ).workflow_revision
+
+
+def _set_tool(op: str, permission: str) -> dict:
+    return {
+        "operation": "set",
+        "target": [*AGENTA_TOOLS_PATH, "tools", op],
+        "value": permission,
+    }
+
+
+def _add(list_path: list, value) -> dict:
+    if list_path == CREDENTIALS:
+        # The builder's code has no credentials list, and `add_item` needs the list.
+        return {"operation": "set", "target": list_path, "value": [value]}
+    return {"operation": "add_item", "target": list_path, "value": value}
+
+
+def _remove(list_path: list, key: str) -> dict:
+    return {
+        "operation": "remove_item",
+        "target": [*list_path[:-1], {"list": list_path[-1], "key": key}],
+    }
+
+
+TOOLS = ["parameters", "agent", "tools"]
+SKILLS = ["parameters", "agent", "skills"]
+MCPS = ["parameters", "agent", "mcps"]
+CREDENTIALS = ["parameters", "agent", "sandbox", "credentials"]
+
+
+def _code_tools(**changes) -> dict:
+    return {**BUILDER_AGENT_TOOLS, **changes}
+
+
+def _with_tools(tools: dict) -> list:
+    return [
+        {"type": "agenta_tools", "tools": tools}
+        if tool["type"] == "agenta_tools"
+        else tool
+        for tool in CODE.data.parameters["agent"]["tools"]
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["delta", "full"])
+async def test_a_tool_permission_change_stores_only_that_key(service, store, mode):
+    project_id = uuid4()
+    commit = (
+        _delta([_set_tool("write_drive", "allow")], CODE.id)
+        if mode == "delta"
+        else _full_commit(
+            {"tools": _with_tools(_code_tools(write_drive="allow"))}, CODE.id
+        )
+    )
+
+    outcome = await _commit(service, project_id, commit)
+
+    assert outcome.status == "committed"
+    (stored,) = store.revisions[project_id]
+    assert stored.data["parameters"]["agent"] == {
+        "harness": {"kind": CODE.data.parameters["agent"]["harness"]["kind"]},
+        "tools": [{"type": "agenta_tools", "tools": {"write_drive": "allow"}}],
+    }
+    read = await _read(
+        service, project_id, workflow_ref=Reference(slug=BUILDER_AGENT_SLUG)
+    )
+    assert read.data.parameters["agent"]["tools"] == _with_tools(
+        _code_tools(write_drive="allow")
+    )
+
+
+@pytest.mark.asyncio
+async def test_every_run_of_the_builder_gets_the_changed_permission(service, store):
+    from agenta.sdk.agents.dtos import AgentTemplate
+    from agenta.sdk.agents.platform import (
+        AgentaPlatformToolResolver,
+        PlatformConnection,
+    )
+    from agenta.sdk.agents.tools import ToolResolver
+
+    project_id = uuid4()
+    await _commit(
+        service, project_id, _delta([_set_tool("write_drive", "allow")], CODE.id)
+    )
+    read = await _read(
+        service, project_id, workflow_ref=Reference(slug=BUILDER_AGENT_SLUG)
+    )
+
+    resolved = await ToolResolver(
+        platform_resolver=AgentaPlatformToolResolver(
+            connection=PlatformConnection(
+                base_url="https://api.example/api", authorization="Access tok"
+            )
+        )
+    ).resolve(
+        AgentTemplate.from_params(read.data.parameters).tools,
+        permission_default="ask",
+        session_id="s-1",
+    )
+
+    permissions = {spec.name: spec.permission for spec in resolved.tool_specs}
+    assert permissions["write_drive"] == "allow"
+    assert permissions["create_drive"] == "ask"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("list_path", "item", "key"),
+    [
+        (TOOLS, GATEWAY, GATEWAY_KEY),
+        (SKILLS, SKILL, SKILL["name"]),
+        (MCPS, MCP, MCP["name"]),
+        (CREDENTIALS, CREDENTIAL, "GITHUB_TOKEN"),
+    ],
+)
+async def test_a_project_adds_and_removes_its_own_items(
+    service, store, list_path, item, key
+):
+    project_id = uuid4()
+
+    added = await _commit(service, project_id, _delta([_add(list_path, item)], CODE.id))
+
+    (stored,) = store.revisions[project_id]
+    node = stored.data
+    for segment in list_path:
+        node = node[segment]
+    assert node == [item]
+    merged = added.revision.data.model_dump(mode="json")
+    for segment in list_path:
+        merged = merged[segment]
+    assert merged[-1] == item
+    assert len(merged) == 1 + len(
+        _value(CODE.data.model_dump(mode="json"), list_path) or []
+    )
+
+    removed = await _commit(
+        service, project_id, _delta([_remove(list_path, key)], added.revision.id)
+    )
+
+    assert removed.status == "committed"
+    assert _value(store.revisions[project_id][-1].data, list_path) is None
+    assert item not in (
+        _value(removed.revision.data.model_dump(mode="json"), list_path) or []
+    )
+
+
+def _value(tree, path):
+    for segment in path:
+        if not isinstance(tree, dict) or segment not in tree:
+            return None
+        tree = tree[segment]
+    return tree
+
+
+@pytest.mark.asyncio
+async def test_an_added_integration_reaches_the_run(service, store):
+    from agenta.sdk.agents.dtos import AgentTemplate
+    from agenta.sdk.agents.tools.models import GatewayConnectionToolConfig
+
+    project_id = uuid4()
+    await _commit(service, project_id, _delta([_add(TOOLS, GATEWAY)], CODE.id))
+
+    read = await _read(
+        service, project_id, workflow_ref=Reference(slug=BUILDER_AGENT_SLUG)
+    )
+    template = AgentTemplate.from_params(read.data.parameters)
+
+    (entry,) = [
+        tool for tool in template.tools if isinstance(tool, GatewayConnectionToolConfig)
+    ]
+    assert entry.connection.integration == "github"
+
+
+def _skill_key(index: int) -> str:
+    return CODE.data.parameters["agent"]["skills"][index]["name"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("operations", "field", "item_key"),
+    [
+        # Remove one of the builder's own skills.
+        (
+            lambda: [_remove(SKILLS, _skill_key(0))],
+            "parameters.agent.skills",
+            "builder-manage-project-agents",
+        ),
+        # Change one of them.
+        (
+            lambda: [
+                {
+                    "operation": "set",
+                    "target": [
+                        "parameters",
+                        "agent",
+                        {"list": "skills", "key": "builder-learning"},
+                        "body",
+                    ],
+                    "value": "x",
+                }
+            ],
+            "parameters.agent.skills",
+            "builder-learning",
+        ),
+        # Turn a tool off.
+        (
+            lambda: [
+                {
+                    "operation": "remove",
+                    "target": [*AGENTA_TOOLS_PATH, "tools", "write_drive"],
+                }
+            ],
+            "parameters.agent.tools.agenta_tools.tools",
+            "write_drive",
+        ),
+        # Add a tool the builder does not have.
+        (
+            lambda: [_set_tool("commit_revision", "allow")],
+            "parameters.agent.tools.agenta_tools.tools",
+            "commit_revision",
+        ),
+        # Remove a client tool.
+        (
+            lambda: [_remove(TOOLS, "request_input")],
+            "parameters.agent.tools",
+            "request_input",
+        ),
+        # Add a tool entry of a type the project does not own.
+        (
+            lambda: [_add(TOOLS, {"type": "platform", "op": "commit_revision"})],
+            "parameters.agent.tools",
+            "commit_revision",
+        ),
+    ],
+)
+async def test_a_change_to_a_code_owned_item_is_refused(
+    service, store, operations, field, item_key
+):
+    project_id = uuid4()
+
+    with pytest.raises(StaticItemNotEditableError) as caught:
+        await _commit(service, project_id, _delta(operations(), CODE.id))
+
+    detail = caught.value.to_detail()
+    assert detail["code"] == "static_item_not_editable"
+    assert detail["retryable"] is False
+    assert detail["details"] == {"field": field, "item_key": item_key}
+    assert project_id not in store.revisions
+
+
+@pytest.mark.asyncio
+async def test_a_full_commit_that_drops_a_builder_skill_is_refused(service, store):
+    project_id = uuid4()
+
+    with pytest.raises(StaticItemNotEditableError):
+        await _commit(
+            service,
+            project_id,
+            _full_commit(
+                {"skills": CODE.data.parameters["agent"]["skills"][1:]}, CODE.id
+            ),
+        )
+
+    assert project_id not in store.revisions
+
+
+@pytest.mark.asyncio
+async def test_a_tool_permission_outside_allow_and_ask_is_refused(service, store):
+    project_id = uuid4()
+
+    with pytest.raises(InvalidAgentConfigurationError):
+        await _commit(
+            service, project_id, _delta([_set_tool("write_drive", "deny")], CODE.id)
+        )
+
+    assert project_id not in store.revisions
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("list_path", "item", "key", "prefix"),
+    [
+        (SKILLS, {**SKILL, "name": "builder-notes"}, "builder-notes", "builder-"),
+        (MCPS, {**MCP, "name": "builder-files"}, "builder-files", "builder-"),
+        (
+            CREDENTIALS,
+            {**CREDENTIAL, "binding": {"type": "env", "name": "BUILDER_TOKEN"}},
+            "BUILDER_TOKEN",
+            "BUILDER_",
+        ),
+    ],
+)
+async def test_a_project_item_with_the_reserved_prefix_is_refused(
+    service, store, list_path, item, key, prefix
+):
+    project_id = uuid4()
+
+    with pytest.raises(StaticItemNameReservedError) as caught:
+        await _commit(service, project_id, _delta([_add(list_path, item)], CODE.id))
+
+    detail = caught.value.to_detail()
+    assert detail["code"] == "static_item_name_reserved"
+    assert detail["details"] == {
+        "field": ".".join(list_path),
+        "item_key": key,
+        "reserved_prefix": prefix,
+    }
+    assert project_id not in store.revisions
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["delta", "full"])
+async def test_a_model_change_keeps_the_projects_items(service, store, mode):
+    project_id = uuid4()
+    first = await _commit(
+        service,
+        project_id,
+        _delta([_add(SKILLS, SKILL), _set_tool("write_drive", "allow")], CODE.id),
+    )
+
+    if mode == "delta":
+        commit = _delta(
+            [
+                {
+                    "operation": "set",
+                    "target": ["parameters", "agent", "llm"],
+                    "value": LLM,
+                }
+            ],
+            first.revision.id,
+        )
+    else:
+        data = first.revision.data.model_dump(mode="json", exclude_none=True)
+        data["parameters"]["agent"]["llm"] = LLM
+        commit = WorkflowRevisionCommit(
+            workflow_id=CODE.workflow_id,
+            workflow_variant_id=CODE.workflow_variant_id,
+            base_revision_id=first.revision.id,
+            data=data,
+        )
+    outcome = await _commit(service, project_id, commit)
+
+    assert outcome.status == "committed"
+    stored = store.revisions[project_id][-1].data["parameters"]["agent"]
+    assert stored["llm"] == LLM
+    assert stored["skills"] == [SKILL]
+    assert stored["tools"] == [
+        {"type": "agenta_tools", "tools": {"write_drive": "allow"}}
+    ]
+    agent = outcome.revision.data.parameters["agent"]
+    assert agent["skills"][-1] == SKILL
+    assert agent["tools"] == _with_tools(_code_tools(write_drive="allow"))
+
+
+def _release(monkeypatch, service, tools: dict) -> None:
+    """The catalogue answers a later code version whose builder holds ``tools``."""
+    newer = CODE.data.model_copy(
+        update={
+            "parameters": {
+                "agent": {**CODE.data.parameters["agent"], "tools": _with_tools(tools)}
+            }
+        }
+    )
+    catalog = service.static_catalog
+    original = catalog.retrieve_revision
+
+    def retrieve(**kwargs):
+        revision = original(**kwargs)
+        return revision.model_copy(update={"data": newer}) if revision else None
+
+    monkeypatch.setattr(catalog, "retrieve_revision", retrieve)
+
+
+@pytest.mark.asyncio
+async def test_a_release_that_adds_a_tool_keeps_the_projects_permissions(
+    service, store, monkeypatch
+):
+    project_id = uuid4()
+    await _commit(
+        service, project_id, _delta([_set_tool("write_drive", "allow")], CODE.id)
+    )
+    _release(monkeypatch, service, _code_tools(commit_revision="ask"))
+
+    read = await _read(
+        service, project_id, workflow_ref=Reference(slug=BUILDER_AGENT_SLUG)
+    )
+
+    assert read.data.parameters["agent"]["tools"] == _with_tools(
+        _code_tools(commit_revision="ask", write_drive="allow")
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_release_that_removes_a_tool_ignores_its_stored_permission(
+    service, store, monkeypatch
+):
+    project_id = uuid4()
+    await _commit(
+        service, project_id, _delta([_set_tool("write_drive", "allow")], CODE.id)
+    )
+    without = {op: p for op, p in BUILDER_AGENT_TOOLS.items() if op != "write_drive"}
+    _release(monkeypatch, service, without)
+
+    read = await _read(
+        service, project_id, workflow_ref=Reference(slug=BUILDER_AGENT_SLUG)
+    )
+
+    assert read.data.parameters["agent"]["tools"] == _with_tools(without)
+
+
+@pytest.mark.asyncio
+async def test_a_secret_on_the_builder_still_needs_edit_secret():
+    """The commit route asks for `EDIT_SECRET` when a commit touches the credentials."""
+    from oss.src.apis.fastapi.workflows.router import _changes_sandbox_credentials
+
+    assert _changes_sandbox_credentials(
+        _delta([_add(CREDENTIALS, CREDENTIAL)], CODE.id).model_dump(
+            mode="json", exclude_none=True
+        )
+    )
 
 
 # ---------------------------------------------------------------------------

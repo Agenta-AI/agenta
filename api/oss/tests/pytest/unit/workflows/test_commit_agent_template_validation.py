@@ -33,6 +33,7 @@ from oss.src.core.workflows.service import (
     _reject_unrunnable_agent,
 )
 from oss.src.core.workflows.types import (
+    AgentaToolNotAllowedError,
     InvalidAgentConfigurationError,
     InvalidAgentHarnessError,
 )
@@ -616,3 +617,58 @@ class TestEveryRouterThatReachesTheRuleMapsIt:
         body = json.loads(response.body)
         assert body["code"] == "invalid_agent_configuration"
         assert body["details"]["issues"] == [NO_BODY_ISSUE]
+
+
+class TestOnlyTheBuilderListsBuilderOnlyTools:
+    """`BUILDER_AGENT_ONLY_TOOLS` act on other agents and on the project's drives. Any
+    other agent's `agenta_tools` entry that names one is refused."""
+
+    TOOLS = [
+        {
+            "type": "agenta_tools",
+            "tools": {"start_session": "ask", "write_drive": "allow"},
+        }
+    ]
+
+    @pytest.mark.asyncio
+    async def test_a_normal_agent_commit_is_refused(self):
+        service, dao = _service()
+
+        with pytest.raises(AgentaToolNotAllowedError) as caught:
+            await service.commit_workflow_revision_checked(
+                project_id=uuid4(),
+                user_id=uuid4(),
+                workflow_revision_commit=_commit(_agent(tools=self.TOOLS)),
+            )
+
+        assert caught.value.to_detail() == {
+            "code": "agenta_tool_not_allowed",
+            "message": "Only the Builder can use these Agenta tools: write_drive.",
+            "retryable": False,
+            "next_step": (
+                "Remove the tools in `details.tools` from the `agenta_tools` entry and "
+                "send the commit again."
+            ),
+            "details": {"field": "parameters.agent.tools", "tools": ["write_drive"]},
+        }
+        dao.commit_revision.assert_not_awaited()
+
+    def test_the_builder_may_list_them(self):
+        _reject_unrunnable_agent(_agent(tools=self.TOOLS), builder=True)
+
+    def test_agenta_tools_alone_pass(self):
+        _reject_unrunnable_agent(
+            _agent(tools=[{"type": "agenta_tools", "tools": {"start_session": "ask"}}])
+        )
+
+    @pytest.mark.asyncio
+    async def test_the_route_answers_422(self):
+        @handle_workflow_exceptions()
+        async def route():
+            _reject_unrunnable_agent(_agent(tools=self.TOOLS))
+
+        with pytest.raises(HTTPException) as caught:
+            await route()
+
+        assert caught.value.status_code == 422
+        assert caught.value.detail["code"] == "agenta_tool_not_allowed"

@@ -71,7 +71,7 @@ from agenta.sdk.agents import (
 )
 from agenta.sdk.agents.config_errors import ConfigEntryError
 from agenta.sdk.agents.dtos import BARE_TEMPLATE_KEYS
-from agenta.sdk.agents.tools import coerce_tool_configs
+from agenta.sdk.agents.tools import BUILDER_AGENT_ONLY_TOOLS, coerce_tool_configs
 
 from oss.src.core.sessions.watch.interfaces import SessionsWatchPublisherInterface
 from oss.src.core.shared.dtos import Reference, Windowing
@@ -169,8 +169,6 @@ from oss.src.core.workflows.change_set import (
     OTHER_AGENT_COMMIT_SCOPE,
     ChangeSetError,
     Reason,
-    _MISSING,
-    _value_at,
     apply_change_set,
     editable_scope,
 )
@@ -210,9 +208,14 @@ from oss.src.core.sharing.service import (
     get_sharing_service,
     invalidate_sharing_caches,
 )
-from oss.src.core.workflows.static_catalog import normalize_static_version
+from oss.src.core.workflows.static_catalog import (
+    is_builder_agent,
+    normalize_static_version,
+)
+from oss.src.core.workflows.static_editable import merge_stored, stored_changes
 from oss.src.core.workflows.dtos import WorkflowServiceDetachedResponse
 from oss.src.core.workflows.types import (
+    AgentaToolNotAllowedError,
     AgentDriveNotFoundError,
     AgentDriveNotSharedError,
     AgentReferenceUnresolved,
@@ -551,7 +554,23 @@ def _holds_embed(value: Any) -> bool:
     )
 
 
-def _reject_unrunnable_agent(data: Any) -> None:
+def _reject_builder_only_tools(agent: dict) -> None:
+    """Refuse an ``agenta_tools`` entry that lists an op only the builder may hold."""
+    tools = agent.get("tools")
+    listed = [
+        op
+        for entry in (tools if isinstance(tools, list) else [])
+        if isinstance(entry, dict)
+        and entry.get("type") == "agenta_tools"
+        and isinstance(entry.get("tools"), dict)
+        for op in entry["tools"]
+        if op in BUILDER_AGENT_ONLY_TOOLS
+    ]
+    if listed:
+        raise AgentaToolNotAllowedError(tools=listed)
+
+
+def _reject_unrunnable_agent(data: Any, *, builder: bool = False) -> None:
     """Refuse a configuration the agent runtime cannot run.
 
     Called by `_build_revision_commit`, which builds every revision a commit stores, and by
@@ -581,6 +600,8 @@ def _reject_unrunnable_agent(data: Any) -> None:
     agent = _agent_config(data)
     if agent is not None:
         _agent_drives(agent)
+        if not builder:
+            _reject_builder_only_tools(agent)
 
     _, _, key, _ = parse_uri(data.get("uri"))
     parameters = data.get("parameters")
@@ -1135,40 +1156,41 @@ class WorkflowsService:
         if stored is not None:
             self._reject_static_id(stored.artifact_id)
 
-    def static_editable_paths(self, entity_id: Optional[UUID]) -> List[str]:
-        """The editable paths of the static workflow ``entity_id`` names (artifact, variant
-        or catalogue revision id). Empty for any other id."""
+    def static_editable_fields(self, entity_id: Optional[UUID]) -> Dict[str, str]:
+        """The editable paths, with their merge modes, of the static workflow ``entity_id``
+        names (artifact, variant or catalogue revision id). Empty for any other id."""
         if self.static_catalog is None or entity_id is None:
-            return []
-        return self.static_catalog.editable_paths(id=entity_id)
+            return {}
+        return self.static_catalog.editable_fields(id=entity_id)
 
     def _merge_static_revision(
         self,
         stored: WorkflowRevision,
     ) -> Optional[WorkflowRevision]:
-        """A stored revision of a static workflow, read as the code version with the stored
-        editable fields on top. None for a revision of any other workflow.
+        """A stored revision of a static workflow, read as the current code version with the
+        stored changes of its editable fields applied by merge mode. None for a revision of
+        any other workflow.
 
         Keyed on the artifact id, never on the revision slug: a stored revision has a random
         slug. The result keeps the reserved slug and the fixed ids, so every reader treats it
         as the static workflow; its ``id`` and ``version`` are the stored revision's.
         """
         artifact_id = stored.workflow_id or stored.artifact_id
-        paths = self.static_editable_paths(artifact_id)
-        if not paths:
+        editable = self.static_editable_fields(artifact_id)
+        if not editable:
             return None
         code = self.static_catalog.retrieve_revision(id=artifact_id)
         if code is None or code.data is None:
             return None
 
-        parameters = copy.deepcopy(code.data.parameters or {})
-        stored_parameters = (stored.data.parameters if stored.data else None) or {}
-        for path in paths:
-            # Catalogue paths start at `data`, and all of them sit under `parameters`.
-            segments = path.split(".")[1:]
-            value = _value_at(stored_parameters, segments)
-            if value is not _MISSING:
-                _set_at(parameters, segments, copy.deepcopy(value))
+        # Catalogue paths start at `data`, and all of them sit under `parameters`.
+        parameters = merge_stored(
+            code={"parameters": code.data.parameters or {}},
+            stored={
+                "parameters": (stored.data.parameters if stored.data else None) or {}
+            },
+            editable=editable,
+        )["parameters"]
 
         return code.model_copy(
             update={
@@ -2258,7 +2280,7 @@ class WorkflowsService:
         """The project's stored revision `revision_id` of the static workflow `code`,
         merged onto the code version. None when the project has no such revision, or the
         revision belongs to another workflow."""
-        if not self.static_editable_paths(code.workflow_id):
+        if not self.static_editable_fields(code.workflow_id):
             return None
         stored = await self.workflows_dao.fetch_revision(
             project_id=project_id,
@@ -3412,7 +3434,7 @@ class WorkflowsService:
         code = self._static_code_revision(
             workflow_revision_ref, workflow_ref, workflow_variant_ref
         )
-        if code is not None and self.static_editable_paths(code.workflow_id):
+        if code is not None and self.static_editable_fields(code.workflow_id):
             code = self.static_catalog.retrieve_revision(slug=code.slug)
             return (
                 True,
@@ -4143,7 +4165,7 @@ class WorkflowsService:
         code = self.static_catalog.retrieve_revision(id=variant_id or artifact_id)
         if (
             code is None
-            or not self.static_editable_paths(code.workflow_id)
+            or not self.static_editable_fields(code.workflow_id)
             or variant_id != code.workflow_variant_id
             or (artifact_id is not None and artifact_id != code.workflow_id)
         ):
@@ -4161,17 +4183,18 @@ class WorkflowsService:
         """Commit a project's values of a static workflow's editable fields.
 
         Only three steps are the static workflow's own: a delta may target only the
-        editable fields, the result is the code version with the commit's editable fields
-        on top, and the stored revision keeps only those fields (in rows created at the
-        project's first commit). The rest is the normal commit: the base check, the
-        enrichment and the checks of `_build_revision_commit` on the merged data, and the
-        no-change decision under the variant lock.
+        editable fields, the result (the delta applied to the merged head, or the data a
+        full-data commit sends) may differ from code only in the editable fields and only
+        in the project's own items, and the stored revision keeps only the project's
+        changes (in rows created at the project's first commit; see `static_editable`).
+        The rest is the normal commit: the base check, the enrichment and the checks of
+        `_build_revision_commit` on the merged data, and the no-change decision under the
+        variant lock.
 
-        A full-data commit keeps the editable fields of what it sends and ignores the rest,
-        so a client that sends the whole configuration it read can still save. The revision
-        slug is always the server's: the catalogue slug is reserved.
+        The revision slug is always the server's: the catalogue slug is reserved.
         """
-        paths = self.static_editable_paths(code_revision.workflow_id)
+        editable = self.static_editable_fields(code_revision.workflow_id)
+        paths = list(editable)
         variant_ref = Reference(id=code_revision.workflow_variant_id)
         head = await self.fetch_workflow_revision(
             project_id=project_id,
@@ -4212,7 +4235,8 @@ class WorkflowsService:
                 else {}
             )
 
-        stored_data = _editable_fields(data, paths)
+        code_data = code_revision.data.model_dump(mode="json", exclude_none=True)
+        stored_data = stored_changes(code=code_data, result=data, editable=editable)
         merged = self._merge_static_revision(
             code_revision.model_copy(
                 update={"data": WorkflowRevisionData(**stored_data)}
@@ -4236,9 +4260,7 @@ class WorkflowsService:
         # with. A commit that only repeats the code version stores nothing, so it does not
         # create the rows or pin the harness kind.
         if not has_stored_head and self._canonical_revision_record(
-            data=_editable_fields(
-                code_revision.data.model_dump(mode="json", exclude_none=True), paths
-            ),
+            data=stored_changes(code=code_data, result=code_data, editable=editable),
             flags=None,
         ) == self._canonical_revision_record(data=stored_data, flags=None):
             return CommitOutcome(
@@ -4639,7 +4661,13 @@ class WorkflowsService:
         # Here, and not only on the checked commit, because every writer (the builder's
         # tool, the commit endpoint, simple application and workflow create/edit) builds
         # its revision through this method.
-        _reject_unrunnable_agent(data)
+        _reject_unrunnable_agent(
+            data,
+            builder=is_builder_agent(
+                workflow_revision_commit.workflow_id
+                or workflow_revision_commit.artifact_id
+            ),
+        )
 
         _revision_slug = workflow_revision_commit.slug or uuid4().hex[-12:]
         return RevisionCommit(
@@ -6631,27 +6659,3 @@ _NO_CHANGE_WARNING = CommitWarning(
         "revision was created."
     ),
 )
-
-
-def _set_at(tree: Dict[str, Any], path: List[str], value: Any) -> None:
-    """Set ``value`` at ``path``, creating the objects on the way. A non-object on the way
-    is replaced by an object."""
-    node = tree
-    for key in path[:-1]:
-        child = node.get(key)
-        if not isinstance(child, dict):
-            child = {}
-            node[key] = child
-        node = child
-    node[path[-1]] = value
-
-
-def _editable_fields(data: Dict[str, Any], paths: List[str]) -> Dict[str, Any]:
-    """Only the fields of ``data`` at the dotted ``paths`` that it holds."""
-    kept: Dict[str, Any] = {}
-    for path in paths:
-        segments = path.split(".")
-        value = _value_at(data, segments)
-        if value is not _MISSING:
-            _set_at(kept, segments, copy.deepcopy(value))
-    return kept

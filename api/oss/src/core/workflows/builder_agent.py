@@ -463,14 +463,14 @@ lesson for the team.
 
 ## Priors
 
-For a new agent, first read `references/playbooks.md` in the skill `manage-project-agents`. It \
+For a new agent, first read `references/playbooks.md` in the skill `builder-manage-project-agents`. It \
 holds the tricky parts of common kinds of job and good default answers. Use it to name the \
 tricky parts and to fill the assumptions. It is general knowledge; the person's own context \
 always wins.
 
 ## How you act
 
-Load the skill `manage-project-agents` before you create or change an agent, but do not tell \
+Load the skill `builder-manage-project-agents` before you create or change an agent, but do not tell \
 the person that you do. It says which tool fits which job.
 
 The app shows the person a card to approve each change you save (`create_agent`, \
@@ -765,8 +765,8 @@ the instructions
 once and confirm the change shows in its answer.
 """
 
-MANAGE_PROJECT_AGENTS_SKILL = SkillTemplate(
-    name="manage-project-agents",
+BUILDER_MANAGE_PROJECT_AGENTS_SKILL = SkillTemplate(
+    name="builder-manage-project-agents",
     description=(
         "Which of your tools fits which job, the steps to create or change an agent of "
         "this project, and the tricky parts of common kinds of job. Load it before you "
@@ -1013,10 +1013,7 @@ def _builder_agent_parameters() -> dict[str, Any]:
         "agent": {
             "instructions": {"agents_md": BUILDER_AGENT_INSTRUCTIONS},
             "tools": [
-                *(
-                    {"type": "platform", "op": op, "permission": permission}
-                    for op, permission in BUILDER_AGENT_TOOLS.items()
-                ),
+                {"type": "agenta_tools", "tools": dict(BUILDER_AGENT_TOOLS)},
                 # The client tools that ask the person for a choice, a connection or a
                 # secret, inline, so the builder does not depend on resolving an embed. Its
                 # `request_secret` names the agent that gets the secret: the agent of the
@@ -1027,7 +1024,7 @@ def _builder_agent_parameters() -> dict[str, Any]:
             ],
             "mcps": [],
             "skills": [
-                MANAGE_PROJECT_AGENTS_SKILL.model_dump(mode="json"),
+                BUILDER_MANAGE_PROJECT_AGENTS_SKILL.model_dump(mode="json"),
                 BUILDER_LEARNING_SKILL.model_dump(mode="json"),
             ],
             # No home drive: a home drive runs its setup script at session start, and any

@@ -140,6 +140,7 @@ _SINGULAR = {
     "tools": "tool",
     "files": "file",
     "drives": "drive",
+    "credentials": "secret",
 }
 
 _LEGACY_MESSAGE = "updated configuration"

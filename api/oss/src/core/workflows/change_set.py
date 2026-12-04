@@ -237,13 +237,14 @@ OPERATIONS = (
 
 VALUE_BEARING = frozenset({"set", "merge", "add_item", "replace_item"})
 
-# Contract 4.1. Only these four lists take a selector and item operations.
+# Contract 4.1. Only these lists take a selector and item operations.
 KEY_FIELDS: Dict[str, str] = {
     "skills": "name",
     "mcps": "name",
     "files": "path",
     "tools": "__tool_name__",  # computed, see `item_key`
     "drives": "slug",
+    "credentials": "binding.name",  # `sandbox.credentials`, by the variable it sets
 }
 
 _EMBED_KEY = "@ag.embed"
@@ -521,7 +522,9 @@ def item_key(
     key_field = KEY_FIELDS.get(collection)
     if key_field is None:
         return None
-    value = entry.get(key_field)
+    value: Any = entry
+    for name in key_field.split("."):
+        value = value.get(name) if isinstance(value, dict) else None
     return value if isinstance(value, str) and value else None
 
 
@@ -1530,7 +1533,8 @@ def _apply_operation(
             raise _Fail(
                 Reason.UNKEYED_COLLECTION,
                 f"'{list_name}' is not a keyed list (keyed lists: skills and mcps by "
-                f"name, files by path, drives by slug, tools by their type's key rule)",
+                f"name, files by path, drives by slug, credentials by binding.name, tools by "
+                f"their type's key rule)",
             )
         collection = _walk(root, segments)
         if not isinstance(collection, list):
@@ -1593,7 +1597,8 @@ def _require_keyed_list(list_name: Any) -> None:
         raise _Fail(
             Reason.UNKEYED_COLLECTION,
             f"'{list_name}' is not a keyed list (keyed lists: skills and mcps by "
-            f"name, files by path, drives by slug, tools by their type's key rule)",
+            f"name, files by path, drives by slug, credentials by binding.name, tools by "
+            f"their type's key rule)",
         )
 
 

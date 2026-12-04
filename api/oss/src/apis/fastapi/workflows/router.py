@@ -1949,7 +1949,7 @@ class WorkflowsRouter:
         # The agent comes from the variant, never from the body's own workflow id. A static
         # workflow with editable fields is visible to the whole project and has no owner,
         # and its variant has no row before the project's first commit.
-        if not self.workflows_service.static_editable_paths(
+        if not self.workflows_service.static_editable_fields(
             variant_id
         ) and not await self._allow_variant_agent(
             request,
