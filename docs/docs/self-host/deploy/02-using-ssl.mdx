@@ -80,17 +80,20 @@ traefik:
 ```
 
 ### Service Labels for SSL:
-All web services include proper Traefik labels:
+The web app runs in the `web-mobile` service. Its labels in `docker-compose.gh.ssl.yml`:
+
 ```yaml
-web:
+web-mobile:
   labels:
-    - "traefik.enable=true"
-    - "traefik.http.routers.web.rule=Host(`${TRAEFIK_DOMAIN}`) && PathPrefix(`/`)"
-    - "traefik.http.routers.web.entrypoints=web,web-secure"
-    - "traefik.http.services.web.loadbalancer.server.port=3000"
-    - "traefik.http.routers.web.tls=true"
-    - "traefik.http.routers.web.tls.certresolver=myResolver"
+    - "traefik.http.routers.web-mobile.rule=Host(`${TRAEFIK_DOMAIN}`) && PathPrefix(`/`)"
+    - "traefik.http.routers.web-mobile.priority=1000"
+    - "traefik.http.routers.web-mobile.entrypoints=web,web-secure"
+    - "traefik.http.services.web-mobile.loadbalancer.server.port=3000"
+    - "traefik.http.routers.web-mobile.tls=true"
+    - "traefik.http.routers.web-mobile.tls.certresolver=myResolver"
 ```
+
+The priority of `1000` keeps a leftover `web` container from an older install from answering `/`.
 
 ## Step 5: Deploy Your SSL Configuration
 
