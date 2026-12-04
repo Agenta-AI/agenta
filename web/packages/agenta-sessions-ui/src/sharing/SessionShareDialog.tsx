@@ -26,7 +26,7 @@ import {
     SelectValue,
     SkeletonBlock,
 } from "@agenta/ui/ui"
-import {LinkIcon, LockSimpleIcon, UsersIcon} from "@phosphor-icons/react"
+import {LinkSimpleIcon, LockSimpleIcon, UsersThreeIcon} from "@phosphor-icons/react"
 
 import {joinNames, sessionRoleCopy, sessionSharingCopy as copy} from "./copy"
 import {MemberPicker} from "./MemberPicker"
@@ -238,7 +238,7 @@ export const SessionShareDialog = ({
             ) : null}
             {onCopyLink ? (
                 <Button variant="ghost" onClick={() => void copyLink()}>
-                    <LinkIcon aria-hidden />
+                    <LinkSimpleIcon aria-hidden />
                     {copy.copyLink}
                 </Button>
             ) : null}
@@ -500,7 +500,7 @@ export const SessionShareDialog = ({
                                         {visibility === "private" ? (
                                             <LockSimpleIcon size={14} aria-hidden />
                                         ) : (
-                                            <UsersIcon size={14} aria-hidden />
+                                            <UsersThreeIcon size={14} aria-hidden />
                                         )}
                                     </span>
                                     <div className="flex min-w-0 flex-1 flex-col items-start">

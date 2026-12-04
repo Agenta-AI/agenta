@@ -72,7 +72,8 @@ beforeEach(async () => {
     jotai = await import("jotai")
     host = document.createElement("div")
     document.body.append(host)
-})
+    // The first run imports the whole sidebar graph cold, which can pass 10 s on a busy runner.
+}, 30_000)
 afterEach(() => {
     act(() => root?.unmount())
     host.remove()

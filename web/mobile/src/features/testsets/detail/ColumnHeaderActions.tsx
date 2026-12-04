@@ -1,4 +1,5 @@
 import type {EntityColumnHeader} from "@agenta/entity-ui/testcase"
+import {DotsVerticalIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -6,7 +7,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {DotsThreeVertical, PencilSimple, Trash} from "@phosphor-icons/react"
+import {PencilSimple, Trash} from "@phosphor-icons/react"
 
 /**
  * A column or group header with its menu. A column can be renamed or deleted; a group can only
@@ -44,7 +45,7 @@ export const ColumnHeaderActions = ({
                     className="shrink-0"
                     onClick={(event) => event.stopPropagation()}
                 >
-                    <DotsThreeVertical aria-hidden className="size-3.5" />
+                    <DotsVerticalIcon aria-hidden />
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60">

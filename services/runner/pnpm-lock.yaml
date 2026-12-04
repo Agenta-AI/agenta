@@ -43,7 +43,7 @@ patchedDependencies:
     hash: f9deb01a2d67a755607fe78552ef0dbfe7242e93d3c8e30bdc7b6fb0140d37f0
     path: patches/pi-acp@0.0.29.patch
   sandbox-agent@0.4.2:
-    hash: c21b5c3a0aadb5a6875eb4a6b56c30a706033f43c8d1ab4a6cfcd38d9718a934
+    hash: d4d0c486c8044de070b627310a72d74f3f3a409a715f5287b8e65aec495c954d
     path: patches/sandbox-agent@0.4.2.patch
 
 importers:
@@ -109,7 +109,7 @@ importers:
         version: 4.1.2
       sandbox-agent:
         specifier: 0.4.2
-        version: 0.4.2(patch_hash=c21b5c3a0aadb5a6875eb4a6b56c30a706033f43c8d1ab4a6cfcd38d9718a934)(@daytona/sdk@0.198.0(ws@8.21.0))(zod@4.6.7)
+        version: 0.4.2(patch_hash=d4d0c486c8044de070b627310a72d74f3f3a409a715f5287b8e65aec495c954d)(@daytona/sdk@0.198.0(ws@8.21.0))(zod@4.6.7)
       tar:
         specifier: 7.5.21
         version: 7.5.21
@@ -5224,7 +5224,7 @@ snapshots:
 
   safer-buffer@2.1.2: {}
 
-  sandbox-agent@0.4.2(patch_hash=c21b5c3a0aadb5a6875eb4a6b56c30a706033f43c8d1ab4a6cfcd38d9718a934)(@daytona/sdk@0.198.0(ws@8.21.0))(zod@4.6.7):
+  sandbox-agent@0.4.2(patch_hash=d4d0c486c8044de070b627310a72d74f3f3a409a715f5287b8e65aec495c954d)(@daytona/sdk@0.198.0(ws@8.21.0))(zod@4.6.7):
     dependencies:
       '@sandbox-agent/cli-shared': 0.4.2
       acp-http-client: 0.4.2(patch_hash=78e130b2c7d83f75eee145fc54627ebd8d1b6f59a1b1bd13f8860e33bc43b062)(zod@4.6.7)

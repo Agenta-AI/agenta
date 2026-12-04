@@ -6,7 +6,7 @@ description: What a self-hosted Agenta instance gets with no license key, with t
 
 Agenta ships one set of self-hosted images, and a hosted service:
 
-- **Self-hosted**: everyone runs the same public images. A [license key](/self-host/license-keys) decides the plan of the instance.
+- **Self-hosted**: everyone runs the same public images. A [license key](/self-host/reference/license-keys) decides the plan of the instance.
 - **Agenta Cloud** is the hosted service. Its features depend on the plan.
 
 This page lists what differs between them.
@@ -27,10 +27,10 @@ Every product feature is available on every plan. Every self-hosted plan and Age
 The image is the same on every plan. The license key decides the plan:
 
 - **No key**: the Community plan. An expired key, or a key that is not valid, also puts the instance on this plan.
-- **Free key**: the Registered plan, from the [free registration key](/self-host/license-keys#get-a-free-registration-key). The free key works only on the instance that registered for it.
+- **Free key**: the Registered plan, from the [free registration key](/self-host/reference/license-keys#get-a-free-registration-key). The free key works only on the instance that registered for it.
 - **Enterprise key**: the Enterprise plan, from a key you buy.
 
-You do not change images or databases to move from one plan to another. If your instance runs a version older than v0.131.1, [upgrade it](/self-host/upgrading#upgrading-to-0131-1) first.
+You do not change images or databases to move from one plan to another. If your instance runs a version older than v0.131.1, [upgrade it](/self-host/upgrade-and-migrate/upgrading#upgrading-to-0131-1) first.
 
 ### LLMOps
 
@@ -70,7 +70,7 @@ You do not change images or databases to move from one plan to another. If your 
 |---|---|---|---|---|
 | Projects per organization | 1 | No limit | No limit | 1 on the Hobby plan, no limit on paid plans |
 
-An organization that already has more projects keeps them. The limit only refuses new projects. At the project limit, the [instance admin](/self-host/license-keys#in-the-app) (the person who manages the instance license) gets **Register this instance**, which asks for the free key in place. Other people are told to ask their instance admin.
+An organization that already has more projects keeps them. The limit only refuses new projects. At the project limit, the [instance admin](/self-host/reference/license-keys#in-the-app) (the person who manages the instance license) gets **Register this instance**, which asks for the free key in place. Other people are told to ask their instance admin.
 
 ### Organizations
 
@@ -78,7 +78,7 @@ An organization that already has more projects keeps them. The limit only refuse
 |---|---|---|---|---|
 | Organizations per instance | 1 | 1 | No limit | Not applicable |
 
-An instance that already has more organizations keeps them. The limit only refuses new organizations. The first person who signs up gets the organization. After that, a person who signs up gets no organization of their own and joins an existing one by invitation. See [Restrict sign-ups and organization creation](/self-host/guides/restrict-organization-creation#one-organization-without-a-paid-key).
+An instance that already has more organizations keeps them. The limit only refuses new organizations. The first person who signs up gets the organization. After that, a person who signs up gets no organization of their own and joins an existing one by invitation. See [Restrict sign-ups and organization creation](/self-host/access-control/restrict-organization-creation#one-organization-without-a-paid-key).
 
 ### Roles
 
@@ -103,7 +103,7 @@ Without an Enterprise key, the **Access & Security** and **Audit Log** settings 
 
 ### Authentication and single sign-on
 
-Every self-hosted plan supports email and password login, email one-time codes, and the login providers that you configure with environment variables. The built-in providers include Google, GitHub, Okta, Azure AD, GitLab and others, plus SAML through BoxyHQ. See [Configure SSO](/self-host/guides/configure-sso).
+Every self-hosted plan supports email and password login, email one-time codes, and the login providers that you configure with environment variables. The built-in providers include Google, GitHub, Okta, Azure AD, GitLab and others, plus SAML through BoxyHQ. See [Configure SSO](/self-host/access-control/configure-sso).
 
 The Enterprise plan adds SSO per organization: each organization sets up its own OIDC provider in the app, verifies its email domain through DNS, and decides which sign-in methods its members may use.
 

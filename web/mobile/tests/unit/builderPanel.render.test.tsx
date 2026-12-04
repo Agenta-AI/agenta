@@ -180,6 +180,9 @@ const Layout = ({agentId}: {agentId: string}) => {
     }
     const subject = useMemo(() => ({kind: "agent" as const, id: agentId, name: ""}), [agentId])
     const close = useCallback(() => void (panel.closed += 1), [])
+    const [full, setFull] = useState(false)
+    // Stable like BuilderAskPane's, so a page change does not render the memoized panel.
+    const expand = useMemo(() => ({full, onToggle: () => setFull((value) => !value)}), [full])
     return (
         <BuilderPanel
             subject={subject}
@@ -187,6 +190,7 @@ const Layout = ({agentId}: {agentId: string}) => {
             projectId="p1"
             onClose={close}
             phone={panel.phone}
+            expand={panel.phone ? undefined : expand}
         />
     )
 }
@@ -405,10 +409,17 @@ describe("BuilderPanel: new chat", () => {
         expect(seen.mounts).toBe(mounts)
     })
 
-    it("links Open in the builder to the same chat with the agent in its pane", async () => {
+    it("expands the pane to the full page and back, keeping the same chat", async () => {
         await render()
-        const href = byTestId("builder-open-in-builder")?.getAttribute("href")
-        expect(href).toBe(`/w/w1/p/p1/builder/${seen.props!.sessionId}?tab=agent%3Aagent-1`)
+        const sessionId = seen.props!.sessionId
+        const expand = () => byTestId("builder-expand-full")
+        expect(expand()?.getAttribute("aria-label")).toBe("Expand to full page")
+        await click(expand())
+        expect(expand()?.getAttribute("aria-pressed")).toBe("true")
+        expect(expand()?.getAttribute("aria-label")).toBe("Exit full page")
+        await click(expand())
+        expect(expand()?.getAttribute("aria-pressed")).toBe("false")
+        expect(seen.props?.sessionId).toBe(sessionId)
     })
 })
 
@@ -428,7 +439,7 @@ describe("BuilderPanel: page context", () => {
         onSession()
         await render()
         expect(byTestId("builder-context-chip")?.textContent).toBe(
-            "Support triage · Charged twice for March",
+            "Support triage · Session: Charged twice for March",
         )
         const send = seen.props!.beforeSend!
         let first = ""
@@ -491,7 +502,7 @@ describe("BuilderPanel: page context", () => {
         headers.rows.s2 = {name: "Login fails on Safari"}
         await act(async () => switchSession("s2"))
         expect(byTestId("builder-context-chip")?.textContent).toBe(
-            "Support triage · Login fails on Safari",
+            "Support triage · Session: Login fails on Safari",
         )
     })
 
@@ -600,7 +611,7 @@ describe("BuilderPanel: same-agent switch", () => {
         await act(async () => switchSession("s2"))
 
         expect(byTestId("builder-context-chip")?.textContent).toBe(
-            "Support triage · Login fails on Safari",
+            "Support triage · Session: Login fails on Safari",
         )
         // No render and no remount of the conversation: its composer text, scroll position and
         // running answer are untouched.
@@ -626,14 +637,14 @@ describe("BuilderPanel: on a phone (M04, M06)", () => {
         panel.phone = true
     })
 
-    it("has the phone header: back to the session, the title menu and +, no Open in the builder and no close", async () => {
+    it("has the phone header: back to the session, the title menu and +, no expand and no close", async () => {
         store.set(pageSessionIdAtom, "s1")
         await render()
         const back = container.querySelector('[aria-label="Back to Session"]')
         expect(back?.textContent).toBe("Session")
         expect(byTestId("builder-chat-title")?.textContent).toContain("New chat")
         expect(container.querySelector('[aria-label="New chat"]')).not.toBeNull()
-        expect(byTestId("builder-open-in-builder")).toBeNull()
+        expect(byTestId("builder-expand-full")).toBeNull()
         expect(container.querySelector('[aria-label="Close the builder"]')).toBeNull()
         await click(back)
         expect(panel.closed).toBe(1)
@@ -645,13 +656,13 @@ describe("BuilderPanel: on a phone (M04, M06)", () => {
         expect(container.querySelector('[aria-label="Back to Session"]')).toBeNull()
     })
 
-    it("shows 48 px ready requests and 44 px recent chats", async () => {
+    it("shows 48 px ready requests and recent chats at the list row height (SIZE-02)", async () => {
         rememberBuilderChat(user(), "p1", "agent-1", "old-chat")
         list.rows = [{session_id: "old-chat", name: "Daily summary", updated_at: hoursAgo(100)}]
         await render()
         const row = byTestId("builder-ready-requests")?.querySelector("button")
         expect(row?.className).toContain("min-h-row-double")
-        expect(byTestId("builder-chat-row")?.className).toContain("h-11")
+        expect(byTestId("builder-chat-row")?.className).toContain("h-row-single")
         // M04: the intro, composer and quick actions at the top, Recent chats at the bottom.
         expect(byTestId("new-chat-footer")?.getAttribute("data-layout")).toBe("top")
         expect(
@@ -668,7 +679,7 @@ describe("BuilderPanel: on a phone (M04, M06)", () => {
         expect(
             [...container.querySelectorAll('[role="heading"], h1')].map((h) => h.textContent),
         ).toContain("Chat history")
-        expect(byTestId("builder-chat-row")?.className).toContain("min-h-14")
+        expect(byTestId("builder-chat-row")?.className).toContain("h-row-single")
         await click(container.querySelector('[aria-label="Back to the chat"]'))
         expect(byTestId("builder-chat-history")).toBeNull()
         expect(seen.props?.sessionId).toBe(sessionId)

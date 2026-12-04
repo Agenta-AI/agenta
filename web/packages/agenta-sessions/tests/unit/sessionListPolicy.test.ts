@@ -266,19 +266,19 @@ describe("child sessions in the session list", () => {
             ...overrides,
         })
 
-    it("hides sessions that another session created by default", () => {
+    it("hides sessions that another session created when the switch is off, as a filter", () => {
         const {policy, active} = filter({})
         expect(sessionListRequestFilters(policy).excludeOrigins).toEqual([
             "trigger",
             "calling_session",
         ])
-        expect(active).toBe(false)
+        expect(active).toBe(true)
     })
 
     it("shows them, still without automation runs, when the switch is on", () => {
         const {policy, active} = filter({showChildSessions: true})
         expect(sessionListRequestFilters(policy).excludeOrigins).toEqual(["trigger"])
-        expect(active).toBe(true)
+        expect(active).toBe(false)
     })
 
     it("leaves a list that does not opt in unchanged, even with the switch on", () => {

@@ -26,7 +26,7 @@ import {
     FolderOpen,
     HardDrive,
     LockSimple,
-    PencilSimpleLine,
+    PencilSimple,
     Plus,
     Trash,
     UsersThree,
@@ -282,7 +282,7 @@ export const DriveTable = ({onOpen, onCreate, onEdit, onArchive}: DriveTableProp
                                     {
                                         key: "edit",
                                         label: t("common.edit"),
-                                        icon: <PencilSimpleLine size={14} />,
+                                        icon: <PencilSimple size={14} />,
                                         hidden: !onEdit,
                                         onClick: () => onEdit?.(record),
                                     },

@@ -7,7 +7,7 @@ import {useT} from "@agenta/i18n"
 import catalogAppCardCatalog from "@agenta/i18n/catalogs/entityUi.catalogAppCard"
 import {EntityCard} from "@agenta/ui/components"
 import {Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "@agenta/ui/ui"
-import {Lightning, Plugs} from "@phosphor-icons/react"
+import {Plugs, Wrench} from "@phosphor-icons/react"
 import Image from "next/image"
 
 // Composio returns lowercase category slugs ("crm", "ai agents"); these must stay all-caps.
@@ -123,7 +123,7 @@ export function AppCard({
             meta={
                 typeof actionsCount === "number" && actionsCount > 0 ? (
                     <span className="flex items-center gap-1 text-meta text-muted-foreground">
-                        <Lightning size={11} weight="fill" />
+                        <Wrench size={11} weight="fill" />
                         {actionsCount}
                     </span>
                 ) : undefined

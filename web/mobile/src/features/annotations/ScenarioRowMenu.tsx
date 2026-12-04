@@ -1,3 +1,4 @@
+import {DotsVerticalIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -5,7 +6,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {DotsThreeVertical, NotePencil, Target} from "@phosphor-icons/react"
+import {NotePencil, Target} from "@phosphor-icons/react"
 
 /** An item's actions: annotate it here, or open it in the focus view. */
 export const ScenarioRowMenu = ({
@@ -18,7 +19,7 @@ export const ScenarioRowMenu = ({
     <DropdownMenu>
         <DropdownMenuTrigger asChild>
             <Button type="button" size="icon-xs" variant="ghost" aria-label="Item actions">
-                <DotsThreeVertical aria-hidden className="size-3.5" />
+                <DotsVerticalIcon aria-hidden />
             </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">

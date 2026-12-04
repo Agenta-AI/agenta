@@ -161,6 +161,7 @@ export async function handleToolMcpMessage(
   message: any,
   specs: AdvertisedToolSpec[],
   relayDir: string,
+  signal?: AbortSignal,
 ): Promise<unknown | undefined> {
   const { id, method, params } = message ?? {};
 
@@ -230,6 +231,7 @@ export async function handleToolMcpMessage(
         mcpHarnessCallId(params) ?? randomUUID(),
         params?.arguments,
         spec.timeoutMs,
+        signal,
       );
       if (text === RELAY_PAUSED) {
         // A client tool parked; the runner has already ended the turn. Return a benign, NON-error
@@ -300,6 +302,11 @@ export async function runToolMcpStdio(
   // Entries remove themselves on settle, so a long session's completed calls never
   // accumulate; the shutdown path below awaits only what is still pending.
   const inflight = new Set<Promise<void>>();
+  // One abort per pending request, by JSON-RPC id. A harness that gives up on a call sends
+  // `notifications/cancelled`; the relay then tells the runner to stop the call (a cancel
+  // marker), so a wait on the API does not consume an update nobody reads.
+  // The id keeps its JSON type: `1` and `"1"` are two different requests.
+  const pendingCalls = new Map<string | number, AbortController>();
   for await (const line of rl) {
     const trimmed = line.trim();
     if (!trimmed) continue;
@@ -317,13 +324,33 @@ export async function runToolMcpStdio(
       );
       continue;
     }
-    const pending = handleToolMcpMessage(message, specs, relayDir).then(
-      (response) => {
-        if (response !== undefined) {
-          output.write(`${JSON.stringify(response)}\n`);
-        }
-      },
-    );
+    if (message?.method === "notifications/cancelled") {
+      const requestId = message?.params?.requestId;
+      if (typeof requestId === "string" || typeof requestId === "number") {
+        pendingCalls.get(requestId)?.abort();
+      }
+      continue;
+    }
+    const key: string | number | undefined =
+      typeof message?.id === "string" || typeof message?.id === "number"
+        ? message.id
+        : undefined;
+    const cancel = key !== undefined ? new AbortController() : undefined;
+    if (key !== undefined && cancel) pendingCalls.set(key, cancel);
+    const pending = handleToolMcpMessage(
+      message,
+      specs,
+      relayDir,
+      cancel?.signal,
+    ).then((response) => {
+      if (key !== undefined && pendingCalls.get(key) === cancel) {
+        pendingCalls.delete(key);
+      }
+      // A cancelled request gets no response (MCP cancellation).
+      if (response !== undefined && !cancel?.signal.aborted) {
+        output.write(`${JSON.stringify(response)}\n`);
+      }
+    });
     inflight.add(pending);
     void pending.then(
       () => inflight.delete(pending),

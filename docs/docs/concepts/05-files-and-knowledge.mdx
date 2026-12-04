@@ -27,8 +27,6 @@ Session files are useful for:
 - Downloads and intermediate results from a longer task.
 - Finished files you want to take away, but do not need the agent to keep using.
 
-Think of the session files as the desk for today's work.
-
 ## The home volume carries useful context forward
 
 Suppose the launch agent writes an email your team approves with one small edit. You want the next launch to benefit from that example.
@@ -42,8 +40,6 @@ The home volume is useful for:
 - Finished reports worth consulting later.
 - Notes and indexes that help the agent find its way around the collection.
 
-Think of the home volume as the shelf the agent returns to from one conversation to the next.
-
 ## Volumes share files between agents
 
 Suppose the launch agent and the support agent both need the current price list. Copying it into each agent's home volume means two copies that drift apart.
@@ -52,8 +48,8 @@ Put the price list in its own volume instead, and list that volume in the config
 
 Each agent that lists a volume gets one of two kinds of access:
 
-- **Read**: the agent can open the files but cannot change them. Use this for reference material that people maintain, such as the price list.
-- **Read-write**: the agent can also add, change, and delete files. Use this for a folder that a team of agents builds together, such as shared research notes.
+- **Read only**: the agent can open the files but cannot change them. Use this for reference material that people maintain, such as the price list.
+- **Read and write**: the agent can also add, change, and delete files. Use this for a folder that a team of agents builds together, such as shared research notes.
 
 An agent that does not list a volume cannot see it. An agent also cannot change its own volumes; a person decides which volumes each agent gets. The Builder can also create a volume, and attach it to another agent or detach it, after the person approves each change.
 
@@ -105,4 +101,4 @@ A file adds nothing to the context until the agent opens it. This lets the agent
 
 - [Instructions](/concepts/instructions) covers how to point the agent at these files.
 - [Skills](/concepts/skills) covers the other on-demand way to give an agent know-how.
-- [Share a volume between agents](/reference/agents/files-and-attachments#share-a-drive-between-agents) shows how to create a volume and attach it.
+- [Share files between agents](/guides/share-files-between-agents) shows how to create a volume and attach it.

@@ -908,7 +908,6 @@
     "builder.panel": {
         "newChat": "db18382a249e",
         "close": "fa9f6a2f9336",
-        "openInBuilder": "f9388dace774",
         "chatHistory": "05a05aa2fd48",
         "back": "76900f1bfd16",
         "question": "daa7a1016e50",
@@ -920,6 +919,7 @@
         "untitledChat": "4d4e126c2185",
         "noChatsYet": "8bd5ae935df4",
         "noChatMatches": "1ad0dc491a57",
+        "historyEmptyLine": "5633a7836701",
         "listFailed": "aededb82a994",
         "tryAgain": "d8b8392e2c54",
         "ageMinutes": "99b6e8f7096a",
@@ -1700,8 +1700,8 @@
         "couldNotStopRun": "3b664758c112",
         "noMessagesSaved": "60ef1451cd04",
         "rewindAnyway": "b49a34dc44b7",
-        "rewindBody": "4f3f177c8fbe",
-        "rewindTitle": "6858447e762d",
+        "rewindBody": "1656935881e2",
+        "rewindTitle": "2b70c7fa4f24",
         "runAlreadyFinished": "c3d908856faa",
         "tryAgain": "d8b8392e2c54"
     },

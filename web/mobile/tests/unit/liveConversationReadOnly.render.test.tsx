@@ -82,6 +82,9 @@ vi.mock("@agenta/chat/hooks", () => ({
     }),
     useConnectionDock: ({enabled}: {enabled: boolean}) => ({
         open: enabled,
+        stack: enabled ? [{toolCallId: "connect-1"}] : [],
+        bringForward: vi.fn(),
+        shortcutsEnabled: true,
         settlingIds: new Set(),
         settle: calls.sendToolOutput,
         dismiss: vi.fn(),
@@ -101,6 +104,7 @@ vi.mock("@agenta/chat/components", () => ({
     ConnectionFocusProvider: ({children}: {children: ReactNode}) => children,
     ConnectionWarningStrip: () => null,
     ConnectionDock: () => <div data-testid="connection-dock" />,
+    ConnectionPeek: () => null,
     ElicitationDock: () => <div data-testid="elicitation-dock" />,
     QueuedMessagesDock: ({
         onRemove,
@@ -140,6 +144,7 @@ vi.mock("@agenta/chat/model", () => ({
     isSessionTurnStopping: () => false,
     deriveRemoteTurnPresentation: () => ({showActivity: false}),
 }))
+vi.mock("@agenta/chat/skin", () => ({resolveToolDisplay: (name: string) => ({label: name})}))
 vi.mock("@agenta/chat/assets", () => ({
     latestTurnId: () => null,
     resolveStopExecution: vi.fn(),

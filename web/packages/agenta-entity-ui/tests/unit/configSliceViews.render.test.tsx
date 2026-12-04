@@ -204,7 +204,7 @@ describe("Instructions view", () => {
     it("Save applies the text to the agent configuration and goes back", async () => {
         await openIn(instructionsView, {file: "AGENTS.md"}, AGENT)
         const editor = await findByText("", 'textarea[aria-label="AGENTS.md"]')
-        expect(byText("here:AGENTS.md")).toBeTruthy()
+        expect(byText("here:Instructions")).toBeTruthy()
         await change(editor, "# Role\n\nTriage tickets.")
         await click(byText("Save"))
         expect(writer.update).toHaveBeenCalledTimes(1)

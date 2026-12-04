@@ -16,6 +16,7 @@ export const AgentChannels = ({
     projectId,
     renderOpenView,
     page = false,
+    onOpenViewChange,
 }: {
     agentId: string
     workspaceId: string
@@ -24,6 +25,8 @@ export const AgentChannels = ({
     renderOpenView?: (view: ChannelsPanelRenderProps) => ReactNode
     /** The Channels page: its description holds the intro, and a desktop shows a grid. */
     page?: boolean
+    /** A channel view opened or closed in place of the list. */
+    onOpenViewChange?: (open: boolean) => void
 }) => {
     const {row, resolveAgentName} = useAgentRow(agentId)
     // Undefined until the agent list loads: the views then say "your agent", not a blank.
@@ -46,6 +49,7 @@ export const AgentChannels = ({
             embed={embed}
             renderOpenView={renderOpenView}
             page={page}
+            onOpenViewChange={onOpenViewChange}
         />
     )
 }

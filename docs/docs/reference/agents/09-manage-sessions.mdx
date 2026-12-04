@@ -47,3 +47,66 @@ Stopping and archiving are independent: stop active execution before destructive
 ## Interactions
 
 Interactions have kinds `user_approval`, `user_input`, or `client_tool`, and statuses `pending`, `responded`, `resolved`, or `cancelled`. Fetch the pending interaction before responding so the client can validate its current status and payload.
+
+### Answer an interaction
+
+Answer a pending interaction through the API:
+
+```
+POST /api/sessions/interactions/{interaction_id}/respond
+```
+
+The request needs an `Idempotency-Key` header. A request without one returns `422`.
+
+```bash
+IDEMPOTENCY_KEY=$(uuidgen)  # reuse the same value when you retry
+
+curl -X POST \
+  "https://eu.cloud.agenta.ai/api/sessions/interactions/019d952f-0000-0000-0000-000000000002/respond" \
+  -H "Authorization: ApiKey $AGENTA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $IDEMPOTENCY_KEY" \
+  -d '{"answer": {"approved": true}}'
+```
+
+| Body field              | Type   | Required                   | Description                                                                                                                |
+| ----------------------- | ------ | -------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `answer`                | object | One of `answer`, `answers` | The answer for the interaction in the path. For a `user_approval`, `{"approved": <bool>}`, with an optional `message`.     |
+| `answers`               | array  | One of `answer`, `answers` | Up to 100 `{"interaction_id", "answer"}` items for the same paused execution. It must include the interaction in the path. |
+| `expected_execution_id` | string | No                         | The execution you expect the interaction to belong to. A mismatch returns `409`.                                           |
+
+The `Idempotency-Key` header is a string of at most 255 characters. A retry with the same key and the same answers does not answer twice and returns `202`, so a client can retry safely after a network error. The retry response does not read the current state of the run, so do not use it to check progress. Reusing a key for a different answer returns `409` with the code `idempotency_key_reused`. When the run continued with answers from several requests, a retry of only one of those requests can also return `409` with `idempotency_key_reused`.
+
+A successful response is `202 Accepted`. Once every pending interaction of the paused execution has an answer, the run continues in the background, in a new execution of the same session. The response below is trimmed; `interaction` carries the full interaction record.
+
+```json
+{
+  "interaction": {
+    "id": "019d952f-0000-0000-0000-000000000002",
+    "session_id": "019d952f-0000-0000-0000-000000000001",
+    "kind": "user_approval",
+    "status": "responded"
+  },
+  "command": {
+    "id": "019d952f-0000-0000-0000-000000000003",
+    "state": "pending"
+  },
+  "execution": {
+    "id": "019d952f-0000-0000-0000-000000000004",
+    "state": "pending_delivery"
+  }
+}
+```
+
+When the paused execution still has other pending interactions, `execution.state` is `awaiting_interactions`, `command` is `null`, and no new execution starts. Answer the remaining interactions to continue the run.
+
+Related endpoints:
+
+| Method and path                                            | Purpose                                |
+| ---------------------------------------------------------- | -------------------------------------- |
+| `POST /api/sessions/interactions/query`                    | List interactions for a session.       |
+| `GET /api/sessions/interactions/{interaction_id}`          | Fetch one interaction.                 |
+| `POST /api/sessions/interactions/{interaction_id}/respond` | Answer a pending interaction.          |
+| `POST /api/sessions/interactions/transition`               | Move an interaction to another status. |
+
+To retry a request, reuse its `Idempotency-Key`. Sending the same answer to an interaction that is already `responded` or `resolved` is accepted. A different answer to a `responded` or `resolved` interaction returns `409`, and so does any answer to a `cancelled` one.

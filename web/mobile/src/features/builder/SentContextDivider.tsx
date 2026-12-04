@@ -22,6 +22,7 @@ import {
     type PagePart,
 } from "./pageContext"
 import {sentAtLabel} from "./sentAtLabel"
+import {subjectIcon} from "./subjectIcon"
 
 interface SentContext {
     subject: BuilderSubject
@@ -42,8 +43,17 @@ const isSent = (message: UIMessage) =>
     !getMessageChildUpdate(message) &&
     message.parts.some((part) => part.type === "text" && part.text)
 
-/** A group is one subject, by id; its page part only names it (several sessions, one agent). */
-const groupKey = (context: SentContext | null) => (context ? subjectKey(context.subject) : null)
+/**
+ * A group is one subject, by id, and on a list page the item picked in it: two automations asked
+ * about from the Automations page are two groups. A session part only names it (several
+ * sessions, one agent).
+ */
+const groupKey = (context: SentContext | null) => {
+    if (!context) return null
+    const page = context.page
+    const picked = page?.kind === "pick" ? `|${page.item.kind}:${page.item.id}` : ""
+    return `${subjectKey(context.subject)}${picked}`
+}
 
 /**
  * When the person sent the message: the stored time, else the start of the turn it opened, else
@@ -81,7 +91,10 @@ export const SentContextDivider = ({
           ? context.subject.name || agentName || agentSlug || ""
           : text(context.subject, context.page)
     const label = sentAt ? `${name} · ${sentAtLabel(sentAt)}` : name
-    return <ContextDivider text={label} empty={!context} />
+    // The mark of the picked item when there is one, else of the subject.
+    const kind =
+        context?.page?.kind === "pick" ? context.page.item.kind : (context?.subject.kind ?? "agent")
+    return <ContextDivider text={label} icon={subjectIcon(kind)} empty={!context} />
 }
 
 /**

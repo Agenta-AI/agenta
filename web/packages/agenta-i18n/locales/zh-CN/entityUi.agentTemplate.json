@@ -38,7 +38,6 @@
     "instructions": "指令",
     "integrations": "集成",
     "addIntegration": "添加集成",
-    "integrationStarter": "我想连接",
     "subagents": "子 Agent",
     "addSubagent": "添加子 Agent",
     "mcpServers": "MCP 服务器",
@@ -53,5 +52,6 @@
     "publishToRegistry": "发布到注册表",
     "publishToRegistryHint": "将此内联 Skill 移至注册表；Agent 将引用它（跟随最新版本）。",
     "subagent": "子 Agent",
-    "changesApply": "更改将应用于此 Agent 配置"
+    "changesApply": "更改将应用于此 Agent 配置",
+    "learnMore": "了解更多"
 }

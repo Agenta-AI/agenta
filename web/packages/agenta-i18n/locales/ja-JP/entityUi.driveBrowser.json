@@ -65,5 +65,7 @@
     "uploadedName": "{{name}} をアップロードしました",
     "uploadedFiles": "{{number}} 個のファイルをアップロードしました",
     "showingHiddenFiles": "{{label}} · 隠しファイルを表示中",
-    "showingGitignoredFiles": "{{label}} · git で無視されたファイルを表示中"
+    "showingGitignoredFiles": "{{label}} · git で無視されたファイルを表示中",
+    "filter": "フィルター",
+    "new": "新規"
 }

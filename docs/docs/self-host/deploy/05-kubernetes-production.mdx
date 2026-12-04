@@ -1,11 +1,10 @@
 ---
 title: Prepare a Kubernetes Deployment for Production
-slug: /self-host/guides/kubernetes-production
 sidebar_label: Kubernetes in production
 description: 'Make an Agenta Helm deployment survive a node going away, roll out without dropping requests, and run on a managed Kubernetes service. Covers replicas, PodDisruptionBudgets, topology spread, rollout settings, GKE, and GKE Autopilot.'
 ---
 
-[Deploy on Kubernetes](/self-host/guides/deploy-to-kubernetes) gets a working release into your
+[Deploy on Kubernetes](/self-host/deploy/deploy-to-kubernetes) gets a working release into your
 cluster. This page covers what you change before other people depend on it.
 
 The sections below are independent. Read the ones that describe your cluster.
@@ -91,7 +90,7 @@ Four limits apply:
 - The bundled PostgreSQL gets a `maxUnavailable: 1` budget from the Bitnami subchart, over a single
   primary. That is the deferral case above. Use a managed database if the deployment must survive
   the loss of the database node. See
-  [External PostgreSQL](/self-host/guides/deploy-to-kubernetes#external-postgresql).
+  [External PostgreSQL](/self-host/deploy/deploy-to-kubernetes#external-postgresql).
 
 ### Step 3: decide what to do about the single-pod data stores
 
@@ -385,7 +384,7 @@ treats `/api` as an exact path, so a request to `/api/...` does not reach the AP
 
 The GKE load balancer cannot rewrite a path. It forwards `/api` and `/services` verbatim. Both
 backends accept their own prefix, so nothing has to strip it. See
-[Path handling](/self-host/guides/deploy-to-kubernetes#path-prefix-stripping). Keep the mobile path
+[Path handling](/self-host/deploy/deploy-to-kubernetes#path-prefix-stripping). Keep the mobile path
 at `/m`, because the mobile image is built with that basePath.
 
 ### Set the NEG annotation on every routed Service
@@ -436,7 +435,7 @@ agentRunner:
         key: api-key
 ```
 
-[Run agents in a cloud sandbox (Daytona)](/self-host/agent-execution/daytona) covers the Daytona
+[Run agents in a cloud sandbox (Daytona)](/self-host/agents/daytona) covers the Daytona
 account and the snapshot.
 
 ## GKE Autopilot: stop the autoscaler from evicting API pods

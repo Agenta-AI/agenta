@@ -6,6 +6,7 @@ import {
     type MenuSelect,
     type SessionMenuEntry,
 } from "@agenta/sessions-ui"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -14,7 +15,6 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {DotsThree} from "@phosphor-icons/react"
 
 /**
  * A session row's kebab — the shared verbs (rename, pin, archive, delete, and an automation
@@ -56,11 +56,7 @@ export const SessionRowMenu = ({
                         aria-label={`Actions for ${label}`}
                         className={`text-muted-foreground`}
                     >
-                        {/* `size-3.5` as a CLASS, not a `size` prop: the button's own
-                        `[&_svg:not([class*='size-'])]:size-3` wins over the attribute, so the prop
-                        silently rendered 12px. Three dots also read smaller than a glyph that
-                        fills its box, so 14 is what matches by eye. */}
-                        <DotsThree aria-hidden className="size-3.5" />
+                        <DotsIcon aria-hidden />
                     </Button>
                 )}
             </DropdownMenuTrigger>

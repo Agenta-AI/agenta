@@ -69,14 +69,14 @@ const QUESTIONS_MAX_H = "max-h-[50vh] sm:max-h-[min(60vh,520px)]"
 
 /** The reserved box itself: geometry lives here ONCE, so no state can drift out of it. */
 const CARD_SURFACE =
-    "rounded-lg border border-solid border-border-muted bg-background flex flex-col gap-2.5 p-3 px-3.5"
+    "flex flex-col gap-2 rounded-lg border border-solid border-border-muted bg-background p-3"
 
 export interface ElicitationDockProps {
     elicits: ElicitationDockState
     onOutput: ClientToolOutputHandler
     /** Display label of the tool that parked this, when it isn't the platform's own. */
     askerLabel?: string | null
-    /** Invisibly extended tap area; the chrome stays identical. */
+    /** Touch input: the option list drops its keyboard-cursor hint. */
     touch?: boolean
     /** False while the host keeps the dock mounted purely to animate it closed. */
     active?: boolean
@@ -194,8 +194,8 @@ const toOutput = (result: {action: string; content?: unknown; humanFriendlyMessa
 const Eyebrow = ({label, children}: {label?: string | null; children?: React.ReactNode}) => {
     const t = useT(chatElicitationCatalog)
     return (
-        <div className="flex items-center gap-1.5">
-            <Question size={14} weight="fill" className="shrink-0 text-foreground" />
+        <div className="flex items-center gap-2">
+            <Question size={14} className="shrink-0 text-foreground" />
             <span className="text-label text-foreground">
                 {label || t("chat.elicitation.requestInput")}
             </span>
@@ -541,10 +541,6 @@ const LiveCard = ({
         }
     }
 
-    const touchCls = touch
-        ? "relative after:absolute after:-inset-x-1 after:-inset-y-2 after:content-['']"
-        : ""
-
     return (
         <div
             ref={cardRef}
@@ -585,11 +581,11 @@ const LiveCard = ({
                                 disabled={submitting || !stepper.canGoBack}
                                 onClick={stepper.back}
                             >
-                                <CaretLeft size={11} />
+                                <CaretLeft />
                             </NavButton>
                             <span
                                 aria-live="polite"
-                                className="min-w-[26px] text-center text-caption tabular-nums text-muted-foreground"
+                                className="min-w-7 text-center text-caption tabular-nums text-muted-foreground"
                             >
                                 {stepper.position}/{stepper.total}
                             </span>
@@ -598,23 +594,23 @@ const LiveCard = ({
                                 disabled={submitting || !stepper.canGoForward}
                                 onClick={stepper.forward}
                             >
-                                <CaretRight size={11} />
+                                <CaretRight />
                             </NavButton>
                         </>
                     ) : null}
                     <Button
                         variant="ghost"
-                        size="icon-xs"
+                        size="icon-sm"
                         title={t("chat.elicitation.dismiss")}
                         aria-label={t("chat.elicitation.dismissRequest")}
                         disabled={submitting && firedAction !== "dismiss"}
                         onClick={dismiss}
-                        className={`ml-1 text-muted-foreground hover:text-foreground ${touchCls}`}
+                        className={`ml-1 text-muted-foreground hover:text-foreground ${TOUCH_TARGET}`}
                     >
                         {submitting && firedAction === "dismiss" ? (
                             <Spinner aria-hidden className="size-3" />
                         ) : (
-                            <X size={11} />
+                            <X />
                         )}
                     </Button>
                 </div>
@@ -623,7 +619,7 @@ const LiveCard = ({
             {/* Fixed for the card's life, so it never moves the composer mid-answer. */}
             <p
                 data-elicitation-message
-                className="m-0 max-h-[34px] overflow-y-auto text-meta leading-snug text-muted-foreground"
+                className="m-0 max-h-9 overflow-y-auto text-meta leading-snug text-muted-foreground"
             >
                 {form.message}
             </p>
@@ -659,7 +655,7 @@ const LiveCard = ({
                     ) : step ? (
                         <>
                             {/* Capped and scrollable, not clamped: nothing shifts, nothing is lost. */}
-                            <span className="block max-h-20 overflow-y-auto text-label font-medium leading-snug sm:max-h-[34px] sm:leading-tight">
+                            <span className="block max-h-20 overflow-y-auto text-label font-medium leading-snug sm:max-h-9 sm:leading-tight">
                                 {stepper.isMultiStep ? (
                                     <span className="text-foreground">{stepper.position}. </span>
                                 ) : null}
@@ -688,7 +684,7 @@ const LiveCard = ({
                 </div>
             )}
 
-            <div className="flex flex-row-reverse items-center gap-2">
+            <div className="flex flex-row-reverse items-center gap-1">
                 {/* Dropped, not disabled, on a one-shot form until the keyboard selects: a click
                     on a row is the Send button. Skip still holds the row's height, so the
                     composer does not move either way. */}
@@ -706,7 +702,7 @@ const LiveCard = ({
                         shortcut={shortcutFaces({modifiers: ["mod"], key: "↵"})}
                     >
                         <LoadingButton
-                            className={touchCls}
+                            className={TOUCH_TARGET}
                             disabled={submitting}
                             loading={submitting && firedAction === "primary"}
                             onClick={allAtOnce ? acceptAll : primary}
@@ -718,7 +714,6 @@ const LiveCard = ({
                 {/* On one screen Skip declines the whole form, as Decline does on the review. */}
                 <LoadingButton
                     variant="ghost"
-                    className={touchCls}
                     disabled={submitting}
                     loading={submitting && firedAction === "secondary"}
                     onClick={isReview || allAtOnce ? decline : skipStep}
@@ -890,6 +885,10 @@ const QuestionList = ({
     )
 }
 
+/** On a touch screen the small buttons take taps 4px around them; the look stays the same. */
+const TOUCH_TARGET =
+    "pointer-coarse:relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-2 pointer-coarse:after:content-['']"
+
 const noop = () => undefined
 
 const NavButton = ({
@@ -910,7 +909,7 @@ const NavButton = ({
         disabled={disabled}
         onClick={onClick}
         // Rendered even when there is nowhere to go: a slot that appears on demand shifts the row.
-        className="text-muted-foreground disabled:opacity-40"
+        className={`text-muted-foreground ${TOUCH_TARGET}`}
     >
         {children}
     </Button>
@@ -935,7 +934,7 @@ const ReviewList = ({
                         : ""}
                 </span>
             </span>
-            <div className="flex flex-col gap-0.5 overflow-y-auto" style={{maxHeight: 220}}>
+            <div className="flex max-h-56 flex-col gap-0.5 overflow-y-auto">
                 {stepper.steps.map((step, index) => (
                     <button
                         key={step.name}
@@ -949,7 +948,7 @@ const ReviewList = ({
                         // children of a capped column, so a long form squashed every row instead of
                         // scrolling — at 25 answers they rendered 24px against a declared 32px.
                         data-elicitation-review-row
-                        className={`flex h-8 min-w-0 shrink-0 cursor-pointer items-center justify-between gap-3 rounded-sm border border-transparent bg-transparent px-2 text-left ${
+                        className={`flex h-8 min-w-0 shrink-0 cursor-pointer items-center justify-between gap-3 rounded-sm border border-transparent bg-transparent px-2 text-left focus-ring-inset ${
                             index === stepper.cursor ? "bg-accent" : ""
                         }`}
                     >

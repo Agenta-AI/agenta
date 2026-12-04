@@ -23,12 +23,12 @@ import {getCollapseLabel} from "@agenta/ui/components/presentational"
 import {HeightCollapse} from "@agenta/ui/layout"
 import {Button} from "@agenta/ui/ui"
 import {
-    CaretUp,
+    CaretDown,
     File as FileIcon,
+    Hourglass,
     PencilSimple,
     Quotes,
     SpeakerHigh,
-    Stack,
     Trash,
     VideoCamera,
 } from "@phosphor-icons/react"
@@ -40,7 +40,7 @@ import type {QueuedMessage} from "../hooks/useAgentChatQueue"
 
 import {ChildUpdateNotice} from "./ChildUpdateNotice"
 
-/** The dock family's surface — same geometry as the approval and connect cards. */
+/** The dock family's surface: the same border, ground and radius as the other dock cards. */
 const CARD_SURFACE = "rounded-lg border border-solid border-border-muted bg-background"
 
 /** Five rows at the design's 32px row height. Past that the body scrolls; the card does not grow. */
@@ -69,7 +69,7 @@ const Attachment = ({part}: {part: FileUIPart}) => {
             title={name}
             className={`${TILE} bg-secondary text-muted-foreground`}
         >
-            <Icon size={11} aria-hidden />
+            <Icon size={12} aria-hidden />
         </span>
     )
 }
@@ -107,7 +107,7 @@ const QuoteTile = ({quotes}: {quotes: QuotedExcerpt[]}) => {
             // Widens to fit a count.
             className={`${TILE_CHROME} min-w-5 gap-0.5 bg-secondary px-1 text-caption font-medium tabular-nums text-muted-foreground`}
         >
-            <Quotes size={11} aria-hidden />
+            <Quotes size={12} aria-hidden />
             {quotes.length > 1 ? quotes.length : null}
         </span>
     )
@@ -116,7 +116,7 @@ const QuoteTile = ({quotes}: {quotes: QuotedExcerpt[]}) => {
 const Row = ({
     message,
     editing,
-    touchCls,
+    touch,
     onEdit,
     onCancelEdit,
     onRemove,
@@ -126,7 +126,7 @@ const Row = ({
 }: {
     message: QueuedMessage
     editing: boolean
-    touchCls: string
+    touch: boolean
     onEdit?: (message: QueuedMessage) => void
     onCancelEdit?: () => void
     onRemove: (id: string) => void
@@ -147,7 +147,7 @@ const Row = ({
     const attachmentCount = Math.max(files.length, message.attachmentCount ?? 0)
     return (
         <div
-            className={`group flex min-h-8 flex-wrap items-center gap-1.5 rounded-lg px-2 transition-colors ${
+            className={`group flex min-h-8 flex-wrap items-center gap-1.5 rounded-sm px-2 transition-colors duration-[var(--duration-fast)] motion-reduce:transition-none ${
                 editing ? "bg-secondary" : "hover:bg-accent"
             }`}
         >
@@ -186,8 +186,8 @@ const Row = ({
             )}
             {/* Keep Send Now visible without hover. */}
             <span
-                className={`flex shrink-0 items-center gap-0.5 transition-opacity ${
-                    editing || touchCls || (sendNow && message.source === "server")
+                className={`flex shrink-0 items-center gap-0.5 transition-opacity duration-[var(--duration-fast)] motion-reduce:transition-none ${
+                    editing || touch || (sendNow && message.source === "server")
                         ? "opacity-100"
                         : "opacity-0 focus-within:opacity-100 group-hover:opacity-100"
                 }`}
@@ -196,7 +196,7 @@ const Row = ({
                     <Button
                         size="xs"
                         variant="ghost"
-                        className={`text-muted-foreground ${touchCls}`}
+                        className="text-muted-foreground"
                         disabled={editing || sendingThis || sendNowBlocked || !!message.saving}
                         title={
                             !sendingThis && sendNowBlocked
@@ -214,17 +214,17 @@ const Row = ({
                     <Button
                         size="xs"
                         variant="ghost"
-                        className={`text-muted-foreground ${touchCls}`}
+                        className="text-muted-foreground"
                         onClick={onCancelEdit}
                     >
                         {t("chat.queuedMessagesDock.cancel")}
                     </Button>
                 ) : onEdit && message.editable !== false ? (
                     <Button
-                        size="icon-sm"
+                        size="icon-xs"
                         variant="ghost"
                         aria-label={t("chat.queuedMessagesDock.editQueued")}
-                        className={`size-6 text-muted-foreground hover:text-foreground ${touchCls}`}
+                        className="text-muted-foreground hover:text-foreground"
                         // A failed edit comes back, not the text it would have replaced.
                         onClick={() =>
                             onEdit(
@@ -239,20 +239,20 @@ const Row = ({
                             )
                         }
                     >
-                        <PencilSimple size={13} />
+                        <PencilSimple />
                     </Button>
                 ) : null}
                 {/* A local row has started, unless it is a just-sent one marked removable. */}
                 {(message.removable ?? message.source !== "local") ? (
                     <Button
-                        size="icon-sm"
+                        size="icon-xs"
                         variant="ghost"
                         aria-label={t("chat.queuedMessagesDock.removeQueued")}
                         disabled={!!message.saving}
-                        className={`size-6 text-muted-foreground hover:text-foreground ${touchCls}`}
+                        className="text-muted-foreground hover:text-foreground"
                         onClick={() => onRemove(message.id)}
                     >
-                        <Trash size={13} />
+                        <Trash />
                     </Button>
                 ) : null}
             </span>
@@ -316,10 +316,6 @@ const QueuedMessagesDock = ({
         if (body) body.scrollTop = body.scrollHeight
     }, [queued.length, collapsed])
 
-    const touchCls = touch
-        ? "relative after:absolute after:-inset-x-1 after:-inset-y-2 after:content-['']"
-        : ""
-
     const editingMissingRow = !!editingId && !queued.some((message) => message.id === editingId)
 
     return (
@@ -327,8 +323,8 @@ const QueuedMessagesDock = ({
             {/* px-3 so the icon starts on the same 13px line as the row text below it and the
                 composer's own text — the card reads as one left edge, not three. */}
             <div className="flex items-center gap-2 px-3 py-1.5">
-                <Stack size={14} className="shrink-0 text-muted-foreground" aria-hidden />
-                <span className="min-w-0 truncate text-label text-muted-foreground">
+                <Hourglass size={14} className="shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0 truncate text-label text-foreground">
                     {t("chat.queuedMessagesDock.queuedCount", {count: queued.length})}
                     {held ? t("chat.queuedMessagesDock.waitsForAnswer") : ""}
                 </span>
@@ -336,18 +332,15 @@ const QueuedMessagesDock = ({
                 {/* Not `CollapseToggleButton`: it carries a tooltip, and a caret in a two-item
                     header does not need explaining. Its label helper still applies. */}
                 <Button
-                    size="icon-sm"
+                    size="icon-xs"
                     variant="ghost"
+                    // The label says the state; aria-expanded would pin the kit's open fill.
                     aria-label={getCollapseLabel(collapsed)}
-                    className={`text-muted-foreground hover:text-foreground ${touchCls}`}
+                    className="text-muted-foreground hover:text-foreground"
                     onClick={() => setCollapsed((c) => !c)}
                 >
-                    <CaretUp
-                        size={12}
-                        className={`transition-transform duration-200 ease-out motion-reduce:transition-none ${
-                            collapsed ? "rotate-180" : ""
-                        }`}
-                    />
+                    {/* MICRO-01: points up while the list is open. */}
+                    <CaretDown size={12} className="ag-caret" data-open={!collapsed} />
                 </Button>
             </div>
             {editingMissingRow ? (
@@ -370,7 +363,7 @@ const QueuedMessagesDock = ({
                             key={message.clientId ?? message.id}
                             message={message}
                             editing={message.id === editingId}
-                            touchCls={touchCls}
+                            touch={touch}
                             onEdit={onEdit}
                             onCancelEdit={onCancelEdit}
                             onRemove={onRemove}

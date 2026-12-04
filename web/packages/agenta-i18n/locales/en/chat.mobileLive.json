@@ -3,9 +3,14 @@
     "couldNotIdentifyRun": "Could not identify the run to stop. Please try again.",
     "couldNotLoadEarlier": "Couldn't load this session's earlier messages.",
     "couldNotStopRun": "Could not stop the run. It may still be running.",
+    "peekApproval": "Waiting for your approval",
+    "peekChildApproval": "Another session needs your approval",
+    "peekQuestion": "A question for you",
+    "peekSecret": "A secret is needed",
+    "peekSetup": "Your accounts need setup",
     "rewindAnyway": "Rewind anyway",
-    "rewindBody": "{{tools}} already executed. Rewinding re-runs the conversation from here but will NOT undo it.",
-    "rewindTitle": "Rewind past a tool that already ran?",
+    "rewindBody": "Rewinding removes the messages after this point. It does not undo what the agent already did: {{tools}}.",
+    "rewindTitle": "Rewind this chat?",
     "runAlreadyFinished": "That run had already finished. The session is running something else now.",
     "tryAgain": "Try again"
 }

@@ -3,9 +3,14 @@
     "couldNotIdentifyRun": "Impossible d’identifier l’exécution à arrêter. Veuillez réessayer.",
     "couldNotLoadEarlier": "Impossible de charger les messages précédents de cette session.",
     "couldNotStopRun": "Impossible d’arrêter l’exécution. Elle est peut-être encore en cours.",
+    "peekApproval": "En attente de votre approbation",
+    "peekChildApproval": "Une autre session a besoin de votre approbation",
+    "peekQuestion": "Une question pour vous",
+    "peekSecret": "Un secret est nécessaire",
+    "peekSetup": "Vos comptes doivent être configurés",
     "rewindAnyway": "Revenir quand même",
-    "rewindBody": "{{tools}} a déjà été exécuté. Revenir en arrière relance la conversation à partir d’ici, mais n’annule PAS cette exécution.",
-    "rewindTitle": "Revenir avant un outil déjà exécuté ?",
+    "rewindBody": "Revenir en arrière supprime les messages après ce point. Ce que l’agent a déjà fait n’est pas annulé : {{tools}}.",
+    "rewindTitle": "Revenir en arrière dans ce chat ?",
     "runAlreadyFinished": "Cette exécution était déjà terminée. La session exécute autre chose maintenant.",
     "tryAgain": "Réessayer"
 }

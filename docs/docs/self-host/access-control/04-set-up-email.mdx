@@ -21,7 +21,7 @@ An invitation link expires after 7 days. To get a new link for a pending invitat
 Agenta uses SMTP when `SMTP_HOST`, `SMTP_PORT`, and `SMTP_FROM_EMAIL` are all set. Otherwise it uses SendGrid when `SENDGRID_API_KEY` and `SENDGRID_FROM_EMAIL` are both set. If you set both, SMTP wins.
 
 :::warning Email sign-in changes to one-time codes
-When email delivery is configured, email sign-in stops asking for a password. Users enter their email and receive a one-time code instead. Without email delivery, users sign in with email and password. To turn email sign-in off and keep only SSO, see [Configure SSO](/self-host/guides/configure-sso).
+When email delivery is configured, email sign-in stops asking for a password. Users enter their email and receive a one-time code instead. Without email delivery, users sign in with email and password. To turn email sign-in off and keep only SSO, see [Configure SSO](/self-host/access-control/configure-sso).
 :::
 
 ## Docker Compose
@@ -118,4 +118,4 @@ Invite a test address from **Settings > Members**. If no email arrives, read the
 | `Failed to send SMTP email` | SMTP is configured, but the server rejected the connection or the login. The lines after it show the error. |
 | `Failed to send SendGrid email` | SendGrid is configured, but the request failed. Check the API key and the verified sender. |
 
-For every email variable and its Helm values path, see the [configuration reference](/self-host/configuration#smtp).
+For every email variable and its Helm values path, see the [configuration reference](/self-host/reference/configuration#smtp).

@@ -9,13 +9,14 @@ import {
     useSessionList,
     useSessionsList,
 } from "@agenta/sessions/state"
-import {SessionListLoadMore} from "@agenta/sessions-ui"
+import {SESSION_TREE_GEOMETRY, SessionListLoadMore} from "@agenta/sessions-ui"
 import {LoadError} from "@agenta/ui/components/presentational"
 import {ListTable, type ListTableColumn, type ListTableGroup} from "@agenta/ui/list-table"
 
 import type {SessionRowVerbs} from "../sessions/SessionListTable"
 import {deriveSessionGroups} from "../sessions/sessionListView"
 import {SessionsNoMatch} from "../sessions/states/SessionsNoMatch"
+import {useSessionTableTree} from "../sessions/useSessionTableTree"
 
 import {AgentActivityRowCells} from "./AgentActivityRowCells"
 import {
@@ -103,6 +104,8 @@ export const AgentActivityTable = ({
         }
         return out
     }, [list.groups, view.group])
+    // This list carries the sessions other sessions started, so it always draws them as a tree.
+    const tree = useSessionTableTree({groups, enabled: true, list: "agent-activity"})
 
     // Does this agent have ANY session of this kind? The page cannot tell "none yet" from
     // "the filters hid them" out of what it holds, so it asks — the sessions page's own probe,
@@ -135,7 +138,7 @@ export const AgentActivityTable = ({
                     hideHeader
                     density="compact"
                     loading={list.isPending}
-                    groups={groups}
+                    groups={tree.groups}
                     rowKey={(vm) => vm.id}
                     onOpenRow={verbs.open}
                     collapsedKeys={collapsed}
@@ -159,6 +162,13 @@ export const AgentActivityTable = ({
                             entries={verbs.menuFor(vm)}
                             onMenuSelect={verbs.onMenuSelect}
                             onRenameRow={verbs.onRenameRow}
+                            treeRow={tree.rowOf.get(vm.id)}
+                            treeGeometry={
+                                view.tab === "runs"
+                                    ? SESSION_TREE_GEOMETRY.table
+                                    : SESSION_TREE_GEOMETRY.dotTable
+                            }
+                            onToggleTree={tree.toggle}
                         />
                     )}
                 />

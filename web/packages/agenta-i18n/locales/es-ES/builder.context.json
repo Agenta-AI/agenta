@@ -3,5 +3,6 @@
     "remove": "Quitar el contexto",
     "add": "Añadir esta página como contexto",
     "configuration": "Configuración",
-    "noAgent": "Ningún agente"
+    "noAgent": "Ningún agente",
+    "session": "Sesión: {{name}}"
 }

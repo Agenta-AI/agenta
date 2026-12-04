@@ -114,5 +114,17 @@
     "items.noSessionsYet": "Noch keine Sitzungen",
     "items.noPromptsYet": "Noch keine Prompts. Erstelle einen unter Prompts.",
     "chrome.sidebarError": "Die Seitenleiste konnte nicht geladen werden. Lade die Seite neu.",
-    "chrome.turnOnDeveloperMode": "Entwicklermodus aktivieren"
+    "chrome.turnOnDeveloperMode": "Entwicklermodus aktivieren",
+    "arrange.editSidebar": "Seitenleiste bearbeiten…",
+    "editSidebar.title": "Seitenleiste bearbeiten",
+    "editSidebar.description": "Wähle, was die Seitenleiste zeigt. Ausgeblendete Seiten bleiben unter Mehr.",
+    "editSidebar.pages": "Seiten",
+    "editSidebar.developer": "Entwickler",
+    "editSidebar.sections": "Bereiche",
+    "editSidebar.sessions": "Sitzungen",
+    "editSidebar.credits": "Guthaben",
+    "editSidebar.keepOne": "Behalte mindestens eine Seite in der Seitenleiste.",
+    "editSidebar.done": "Fertig",
+    "chrome.liveChat": "Live-Chat",
+    "chrome.liveChatUnread": "Live-Chat, {{count}} ungelesen"
 }

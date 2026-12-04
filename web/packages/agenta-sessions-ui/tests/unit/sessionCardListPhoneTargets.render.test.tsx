@@ -31,6 +31,8 @@ vi.mock("@agenta/sessions/state", () => ({
                         activityAt: null,
                         automation: null,
                         isPinned: false,
+                        // The tree reads the parent and the running flag from the stream row.
+                        stream: {},
                     },
                 ],
             },

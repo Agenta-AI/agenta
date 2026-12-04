@@ -1,4 +1,5 @@
 ---
+slug: /guides/choose-a-harness-and-model
 title: "Choose a harness and model"
 sidebar_label: "Choose harness and model"
 description: "Choose the model, harness, and provider connection that an Agenta agent uses."
@@ -41,6 +42,8 @@ The picker's footer row, `Manage model providers`, opens the `Model providers` d
 
 In the drawer, pick a provider under `Add a provider`, fill in its credential, and click `Done`. `Name` is optional; leave it blank to take the generated one. `Test` checks the credential first, but `Done` does not require it. Connections you already have sit under `Connected`, and subscriptions under `Subscriptions`.
 
+To run Claude models on AWS Bedrock, add a Bedrock connection. It asks for a `Bedrock API key` and an AWS region.
+
 To manage connections for the whole project instead of from one agent, go to `Sidebar > Settings > AI providers` and click `Add provider`. The table lists each connection's provider, name, credential, active models, and creation date.
 
 <Image
@@ -50,4 +53,4 @@ To manage connections for the whole project instead of from one agent, go to `Si
   loading="lazy"
 />
 
-To run an agent on a Claude Pro or Max plan rather than a metered API key, see [Connect a Claude subscription](/guides/connect-a-claude-subscription). To use a login mounted into a self-hosted runner, see [Use your own Claude or ChatGPT subscription](/guides/use-your-own-subscription).
+To run an agent on a Claude Pro or Max plan rather than a metered API key, see [Connect a Claude subscription](/guides/connect-a-claude-subscription). To use a login mounted into a self-hosted runner, see [Use your own Claude or ChatGPT subscription](/self-host/agents/use-your-own-subscription).

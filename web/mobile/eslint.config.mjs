@@ -30,6 +30,19 @@ const config = [
             "no-restricted-imports": [
                 "error",
                 {
+                    paths: [
+                        {
+                            name: "@phosphor-icons/react",
+                            importNames: [
+                                "DotsThree",
+                                "DotsThreeIcon",
+                                "DotsThreeVertical",
+                                "DotsThreeVerticalIcon",
+                            ],
+                            message:
+                                "Use DotsIcon or DotsVerticalIcon from '@agenta/ui/icons' (ICON-01 exception: bold, 16px).",
+                        },
+                    ],
                     patterns: [
                         {
                             group: ["antd", "antd/*"],

@@ -23,7 +23,6 @@ import {
     Plus,
     X,
 } from "@phosphor-icons/react"
-import Link from "next/link"
 import Router from "next/router"
 
 import {cn} from "@/lib/utils"
@@ -40,10 +39,10 @@ const headerClass =
 
 /**
  * The builder panel header: the chat title as a menu of the latest chats about this agent and
- * "Chat history", or the back arrow of the history; then "+", "Open in the builder" and close.
+ * "Chat history", or the back arrow of the history; then "+", expand and close.
  * On a phone (M04, M06) the builder is already full screen: the phone header has the back arrow
- * (to the session, or from the history to the chat), the title menu and "+", with no "Open in
- * the builder" and no close.
+ * (to the session, or from the history to the chat), the title menu and "+", with no expand and
+ * no close.
  */
 export const BuilderHeader = ({
     title,
@@ -56,6 +55,7 @@ export const BuilderHeader = ({
     openInBuilderHref,
     expand,
     onClose,
+    showClose = true,
     phone = false,
     backTitle,
 }: {
@@ -67,11 +67,13 @@ export const BuilderHeader = ({
     onOpenChat: (sessionId: string) => void
     onOpenHistory: () => void
     onNewChat: () => void
-    /** Null while the panel picks the chat. */
-    openInBuilderHref: string | null
-    /** Fills the page with the pane in place of the link to the builder page. */
+    /** The builder page on this chat, for the expand icon's menu; null while the panel picks the chat. */
+    openInBuilderHref?: string | null
+    /** Fills the page with the pane, and back. */
     expand?: {full: boolean; onToggle: () => void}
     onClose: () => void
+    /** Draws Close; the back arrow on a phone closes either way. */
+    showClose?: boolean
     /** The builder covers a phone screen: the phone header, with 44 px controls. */
     phone?: boolean
     /** On a phone, the screen the back arrow of the chat returns to ("Session"). */
@@ -111,34 +113,16 @@ export const BuilderHeader = ({
                 {expand.full ? <ArrowsInSimple aria-hidden /> : <ArrowsOutSimple aria-hidden />}
             </Button>
         </SimpleTooltip>
-    ) : openInBuilderHref ? (
-        <SimpleTooltip title={t("builder.panel.openInBuilder")}>
-            <Button
-                asChild
-                variant="ghost"
-                size="icon-compact"
-                className="shrink-0"
-                aria-label={t("builder.panel.openInBuilder")}
-            >
-                <Link href={openInBuilderHref} data-testid="builder-open-in-builder">
-                    <ArrowsOutSimple aria-hidden />
-                </Link>
-            </Button>
-        </SimpleTooltip>
     ) : null
     const titleMenu = (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <button
-                    type="button"
+                <Button
+                    variant="ghost"
+                    size="sm"
                     data-testid="builder-chat-title"
-                    className={cn(
-                        // Weight 500 (TYPE-05); the kit's 28 px control on a wide window.
-                        "flex min-w-0 max-w-full cursor-pointer items-center gap-2 border-0 bg-transparent font-medium text-foreground hover:bg-accent",
-                        phone
-                            ? "h-11 rounded-lg px-2 text-base leading-5"
-                            : "h-control-sm rounded-md px-2 text-label",
-                    )}
+                    // The kit's control on every window (SIZE-02); only the width is set here.
+                    className="min-w-0 max-w-full justify-start"
                 >
                     <BuilderIcon size={14} className="shrink-0" />
                     <span className="min-w-0 truncate" title={title}>
@@ -149,14 +133,14 @@ export const BuilderHeader = ({
                         size={12}
                         className="ag-caret shrink-0 text-muted-foreground"
                     />
-                </button>
+                </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-[280px]">
+            <DropdownMenuContent align="start" className="w-popover-sm">
                 {menuRows.map((row) => (
                     <DropdownMenuItem
                         key={row.session_id}
                         onSelect={() => onOpenChat(row.session_id)}
-                        className={cn("gap-2", phone && "min-h-11")}
+                        className="gap-2"
                     >
                         <span className="min-w-0 flex-1 truncate">
                             {row.name?.trim() || t("builder.panel.untitledChat")}
@@ -167,7 +151,7 @@ export const BuilderHeader = ({
                     </DropdownMenuItem>
                 ))}
                 {menuRows.length ? <DropdownMenuSeparator /> : null}
-                <DropdownMenuItem onSelect={onOpenHistory} className={cn(phone && "min-h-11")}>
+                <DropdownMenuItem onSelect={onOpenHistory}>
                     {t("builder.panel.chatHistory")}
                 </DropdownMenuItem>
             </DropdownMenuContent>
@@ -204,7 +188,7 @@ export const BuilderHeader = ({
             {iconButton(t("builder.panel.newChat"), <Plus aria-hidden />, onNewChat)}
             {/* The icon's menu on every Builder panel (design D10): the builder page in place or in
                 a new tab, on this chat. */}
-            {openInBuilderHref ? (
+            {expandIcon && openInBuilderHref ? (
                 <HoverMenuIcon
                     testId="builder-panel-split-menu"
                     items={[
@@ -227,7 +211,7 @@ export const BuilderHeader = ({
             ) : (
                 expandIcon
             )}
-            {iconButton(t("builder.panel.close"), <X aria-hidden />, onClose)}
+            {showClose ? iconButton(t("builder.panel.close"), <X aria-hidden />, onClose) : null}
         </div>
     )
 }

@@ -20,7 +20,7 @@ import chatChangeCardStatesCatalog from "@agenta/i18n/catalogs/chat.changeCardSt
 import {canonicalClientToolName} from "@agenta/shared/clientTools"
 import {asRecord} from "@agenta/shared/utils"
 import {Button, Spinner} from "@agenta/ui/ui"
-import {Check, Lock, Warning, X} from "@phosphor-icons/react"
+import {Check, LockSimple, Warning, X} from "@phosphor-icons/react"
 
 import {useAgentDisplayName} from "../hooks/useAgentDisplayName"
 import {useChangeVersions} from "../hooks/useChangeVersions"
@@ -231,7 +231,7 @@ export const ChangeResultRow = ({
         case "read_only":
             mark = (
                 <Mark tone="plain">
-                    <Lock size={12} />
+                    <LockSimple size={12} />
                 </Mark>
             )
             title = t("chat.changeCardStates.readOnly")

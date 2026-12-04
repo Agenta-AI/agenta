@@ -22,6 +22,7 @@ import {
 } from "@agenta/navigation-ui"
 import {sessionRowVm} from "@agenta/sessions/row"
 import {pendingBySessionId, useActionableInteractions} from "@agenta/sessions/state"
+import {useSessionTree} from "@agenta/sessions-ui"
 import {keepPreviousData, useQuery} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
 import {useRouter} from "next/router"
@@ -41,7 +42,7 @@ import {
 import {ConnectedAgentSwitcher} from "./ConnectedAgentSwitcher"
 import {openMainSidebar, useSelectedSidebar} from "./selectedSidebar"
 
-const AGENT_SIDEBAR_FILTER_FACETS = ["type", "status", "activity"] as const
+const AGENT_SIDEBAR_FILTER_FACETS = ["type", "status", "activity", "childSessions"] as const
 
 /** How many latest sessions the agent sidebar lists; "Show N older sessions" opens the rest. */
 export const AGENT_SIDEBAR_SESSION_LIMIT = 10
@@ -109,6 +110,8 @@ const useAgentSessions = (projectId: string, agentId: string) => {
                     title: vm.title,
                     activityAt: vm.activityAt,
                     status: vm.status.status,
+                    parentId: row.calling_session?.id ?? null,
+                    running: Boolean(row.flags?.is_running),
                 }
             }),
         [pending, query.data?.sessions, waitingFailed],
@@ -126,8 +129,20 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         () => void (waitingFailed ? refetchInteractions() : refetch()),
         [refetch, refetchInteractions, waitingFailed],
     )
-    return {sessions, total: query.data?.total ?? null, status, retry, filtered} as const
+    return {
+        sessions,
+        total: query.data?.total ?? null,
+        status,
+        retry,
+        filtered,
+        tree: filters.childSessions,
+    } as const
 }
+
+const sessionKey = (session: AgentSidebarSession) => session.sessionId
+const parentKey = (session: AgentSidebarSession) => session.parentId
+const isRunning = (session: AgentSidebarSession) => session.running
+const sessionTitle = (session: AgentSidebarSession) => session.title
 
 /** One agent's own sidebar. `railScope` loads this module only while an agent sidebar shows. */
 export const createAgentSidebarScope = (
@@ -169,7 +184,27 @@ export const createAgentSidebarScope = (
         const phone = useContext(SidebarLayoutContext) === "phone"
         const bottomItems = useMobileBottomNavItems(projectURL)
         const wrapSessionRow = useRailSessionRowWrapper(projectURL)
-        const {sessions, total, status, retry, filtered} = useAgentSessions(projectId, agentId)
+        const {
+            sessions,
+            total,
+            status,
+            retry,
+            filtered,
+            tree: treeOn,
+        } = useAgentSessions(projectId, agentId)
+        const router = useRouter()
+        const openSessionId =
+            typeof router.query.session_id === "string" ? router.query.session_id : null
+        const tree = useSessionTree({
+            items: sessions,
+            id: sessionKey,
+            parentId: parentKey,
+            running: isRunning,
+            title: sessionTitle,
+            list: `agent-sidebar:${agentId}`,
+            enabled: treeOn,
+            focusId: openSessionId,
+        })
         // The main sidebar's filter, without Group by and Agent: the agent is this one. No search
         // button: the command palette covers it.
         const sessionsActions = useMemo(
@@ -196,6 +231,7 @@ export const createAgentSidebarScope = (
                 wrapSessionRow: phone ? undefined : wrapSessionRow,
                 sessionsActions,
                 filtered,
+                tree: treeOn ? tree : undefined,
             })
             const top: SidebarSection[] = [
                 {key: "agent", items: pages},
@@ -217,6 +253,8 @@ export const createAgentSidebarScope = (
             status,
             t,
             total,
+            tree,
+            treeOn,
             wrapSessionRow,
         ])
     }

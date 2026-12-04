@@ -62,7 +62,7 @@ export type DriveFolderMenuEntry =
       }
 
 /** New folder, New file and Upload, then a separator; disabled on a read-only mount. */
-const driveFolderWriteEntries = (actions?: DriveFolderActions): DriveFolderMenuEntry[] => [
+export const driveFolderWriteEntries = (actions?: DriveFolderActions): DriveFolderMenuEntry[] => [
     {
         key: "new-folder",
         icon: <FolderPlus />,

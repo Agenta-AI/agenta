@@ -1,6 +1,6 @@
 import {AgentChip} from "@agenta/entity-ui/agent"
 
-/** 16 in the switcher row (a rail row), 20 in its panel (a picker). */
+/** 20 in the switcher row and in its panel. */
 export type SwitcherTileSize = 16 | 20
 
 /** The agent's Mark in the switcher: the app's one agent Mark, at the switcher's sizes. */

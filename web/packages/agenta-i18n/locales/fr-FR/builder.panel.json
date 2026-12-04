@@ -1,7 +1,6 @@
 {
     "newChat": "Nouveau chat",
     "close": "Fermer le Builder",
-    "openInBuilder": "Ouvrir dans le Builder",
     "expandFull": "Agrandir en pleine page",
     "exitFull": "Quitter la pleine page",
     "chatHistory": "Historique des chats",
@@ -17,6 +16,7 @@
     "untitledChat": "Chat sans titre",
     "noChatsYet": "Aucun chat sur cet agent pour l’instant.",
     "noChatMatches": "Aucun chat ne correspond à votre recherche.",
+    "historyEmptyLine": "Les chats que vous démarrez ici apparaissent dans cette liste.",
     "listFailed": "Impossible de charger les chats.",
     "tryAgain": "Réessayer",
     "ageMinutes": "{{value}} min",

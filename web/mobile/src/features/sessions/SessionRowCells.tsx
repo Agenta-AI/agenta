@@ -8,8 +8,12 @@ import type {SessionRowStatusMeta, SessionRowVm} from "@agenta/sessions/row"
 import {
     InlineRenameInput,
     SessionAgentName,
+    SESSION_TREE_GEOMETRY,
     sessionMenuAccess,
+    SessionTreeRowFrame,
     useInlineRename,
+    useSessionTreeStartedBy,
+    type SessionTreeFrameRow,
     type SessionMenuEntry,
 } from "@agenta/sessions-ui"
 import {userAtom} from "@agenta/shared/state"
@@ -28,6 +32,8 @@ import {useAtomValue} from "jotai"
 import {cn} from "@/lib/utils"
 
 import {SessionRowMenu} from "./SessionRowMenu"
+
+const noop = () => undefined
 
 /** Archived is a state the reader chose. The kebab keeps full weight; unarchiving lives there. */
 const FADED = "opacity-60"
@@ -123,6 +129,8 @@ export const SessionRowCells = ({
     onMenuSelect,
     onRenameRow,
     onTogglePin,
+    treeRow,
+    onToggleTree = noop,
 }: {
     vm: SessionRowVm
     /** Below `sm` the table drops the Status and Agent columns — see `SessionListTable`. */
@@ -134,8 +142,16 @@ export const SessionRowCells = ({
     onMenuSelect: (vm: SessionRowVm, key: string) => void
     onRenameRow: (vm: SessionRowVm, name: string) => Promise<boolean>
     onTogglePin: (sessionId: string) => void
+    /** The row's place in the session tree, while the table draws one. */
+    treeRow?: SessionTreeFrameRow
+    onToggleTree?: (sessionId: string) => void
 }) => {
     const t = useT(sessionsMobileListCatalog)
+    const startedByOf = useSessionTreeStartedBy()
+    // Tree off: every child session has the mark. On: only a row not drawn under its parent.
+    const showChildMark =
+        vm.isChildSession && (!treeRow || treeRow.detached || treeRow.startedBy !== null)
+    const childMark = (treeRow && startedByOf(treeRow)) ?? t("sessions.mobileList.childSessionMark")
     const onCommit = useCallback((name: string) => onRenameRow(vm, name), [onRenameRow, vm])
     const rename = useInlineRename({current: vm.title, onCommit})
 
@@ -163,69 +179,82 @@ export const SessionRowCells = ({
 
     return (
         <>
-            <span className={cn("flex min-w-0 items-center gap-3", archived && FADED)}>
-                <KindIcon vm={vm} />
-                {rename.renaming ? (
-                    <span className="min-w-0 flex-1" onClick={swallow}>
-                        {/* Preflight is off, so the border and font are stated. `focus`, not
-                            `focus-visible`: the editor is focused the moment it mounts. */}
-                        <InlineRenameInput
-                            rename={rename}
-                            className="h-6 w-full min-w-0 rounded-md border border-solid border-border bg-background px-2 text-body leading-none text-foreground outline-none transition-colors [font-family:inherit] selection:bg-primary selection:text-primary-foreground focus-ring-field"
-                        />
-                    </span>
-                ) : (
-                    <>
-                        <span
-                            className="min-w-0 truncate text-body font-medium text-foreground"
-                            title={vm.title}
-                        >
-                            {vm.title}
-                        </span>
-                        {vm.isChildSession ? (
-                            <SimpleTooltip title={t("sessions.mobileList.childSessionMark")}>
-                                <span
-                                    role="img"
-                                    aria-label={t("sessions.mobileList.childSessionMark")}
-                                    className="flex shrink-0 text-muted-foreground"
-                                >
-                                    <ArrowBendDownRight size={12} aria-hidden />
-                                </span>
-                            </SimpleTooltip>
-                        ) : null}
-                        {archived ? null : (
-                            <span
-                                // Revealed on the ROW's hover, and gone below `sm` where the pair
-                                // would cost the title 60px it cannot spare. The kebab has both.
-                                className="hidden shrink-0 items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 sm:flex"
-                                onClick={swallow}
-                                onKeyDown={(event) => event.stopPropagation()}
-                            >
-                                {/* The reveal is the wrapper's, not each button's. */}
-                                <RowActionButton
-                                    label={
-                                        vm.isPinned
-                                            ? t("sessions.mobileList.unpinSession")
-                                            : t("sessions.mobileList.pinSession")
-                                    }
-                                    onClick={() => onTogglePin(vm.id)}
-                                >
-                                    {/* One control: a pinned row keeps the same pin, filled. */}
-                                    <PushPin size={14} weight={vm.isPinned ? "fill" : undefined} />
-                                </RowActionButton>
-                                {/* Renaming an owned chat is its owner's verb. */}
-                                {notOwner ? null : (
-                                    <RowActionButton
-                                        label={t("sessions.mobileList.renameSession")}
-                                        onClick={rename.start}
-                                    >
-                                        <PencilSimple size={14} />
-                                    </RowActionButton>
-                                )}
+            <span
+                className={cn("relative flex min-w-0 items-center self-stretch", archived && FADED)}
+            >
+                <SessionTreeRowFrame
+                    row={treeRow}
+                    geometry={SESSION_TREE_GEOMETRY.table}
+                    onToggle={onToggleTree}
+                >
+                    <span className="flex min-w-0 flex-1 items-center gap-3">
+                        <KindIcon vm={vm} />
+                        {rename.renaming ? (
+                            <span className="min-w-0 flex-1" onClick={swallow}>
+                                {/* Preflight is off, so the border and font are stated. `focus`, not
+                                    `focus-visible`: the editor is focused the moment it mounts. */}
+                                <InlineRenameInput
+                                    rename={rename}
+                                    className="h-6 w-full min-w-0 rounded-md border border-solid border-border bg-background px-2 text-body leading-none text-foreground outline-none transition-colors [font-family:inherit] selection:bg-primary selection:text-primary-foreground focus-ring-field"
+                                />
                             </span>
+                        ) : (
+                            <>
+                                <span
+                                    className="min-w-0 truncate text-body font-medium text-foreground"
+                                    title={vm.title}
+                                >
+                                    {vm.title}
+                                </span>
+                                {showChildMark ? (
+                                    <SimpleTooltip title={childMark}>
+                                        <span
+                                            role="img"
+                                            aria-label={childMark}
+                                            className="flex shrink-0 text-muted-foreground"
+                                        >
+                                            <ArrowBendDownRight size={12} aria-hidden />
+                                        </span>
+                                    </SimpleTooltip>
+                                ) : null}
+                                {archived ? null : (
+                                    <span
+                                        // Revealed on the ROW's hover, and gone below `sm` where the pair
+                                        // would cost the title 60px it cannot spare. The kebab has both.
+                                        className="hidden shrink-0 items-center gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100 sm:flex"
+                                        onClick={swallow}
+                                        onKeyDown={(event) => event.stopPropagation()}
+                                    >
+                                        {/* The reveal is the wrapper's, not each button's. */}
+                                        <RowActionButton
+                                            label={
+                                                vm.isPinned
+                                                    ? t("sessions.mobileList.unpinSession")
+                                                    : t("sessions.mobileList.pinSession")
+                                            }
+                                            onClick={() => onTogglePin(vm.id)}
+                                        >
+                                            {/* One control: a pinned row keeps the same pin, filled. */}
+                                            <PushPin
+                                                size={14}
+                                                weight={vm.isPinned ? "fill" : undefined}
+                                            />
+                                        </RowActionButton>
+                                        {/* Renaming an owned chat is its owner's verb. */}
+                                        {notOwner ? null : (
+                                            <RowActionButton
+                                                label={t("sessions.mobileList.renameSession")}
+                                                onClick={rename.start}
+                                            >
+                                                <PencilSimple size={14} />
+                                            </RowActionButton>
+                                        )}
+                                    </span>
+                                )}
+                            </>
                         )}
-                    </>
-                )}
+                    </span>
+                </SessionTreeRowFrame>
             </span>
 
             {narrow || hideAgent ? null : vm.agentId ? (

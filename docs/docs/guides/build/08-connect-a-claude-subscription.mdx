@@ -1,10 +1,13 @@
 ---
-title: "Connect a Claude subscription"
-sidebar_label: "Connect a Claude subscription"
-description: "Run agents on your Claude Pro or Max plan instead of an API key, on Agenta Cloud or a self-hosted deployment."
+slug: /guides/connect-a-claude-subscription
+title: "Connect a Claude or ChatGPT subscription"
+sidebar_label: "Connect a subscription"
+description: "Run agents on your Claude Pro or Max plan, or your ChatGPT Plus or Pro plan, instead of an API key."
 ---
 
 Connect your Claude Pro or Max plan to a project, and agents that use the `Claude Code` harness run on that plan instead of an Anthropic API key. You create a token with Claude Code on your own computer and paste it into Agenta. This works on Agenta Cloud and on self-hosted deployments.
+
+To run agents on a ChatGPT Plus or Pro plan, see [Connect a ChatGPT subscription](#connect-a-chatgpt-subscription). On a self-hosted deployment, an agent can also use a login mounted into the runner. See [Use your own subscription](/self-host/agents/use-your-own-subscription).
 
 The connection belongs to the project. Every member of the project can run agents on it.
 
@@ -61,6 +64,17 @@ Go to `Settings > AI providers` and click `Manage` in the `Claude` cell.
 - To disconnect, click `Remove`. Agenta deletes the token, and the `Claude` subscription row leaves the model picker. Agents that still use it fail until you pick another model.
 
 In the `Model providers` drawer, the Claude card has a `Replace token` button.
+
+## Connect a ChatGPT subscription
+
+Run agents on a ChatGPT Plus or Pro plan. You sign in with a code, and nothing needs to be installed. ChatGPT sign-in is offered only where the deployment can run the `Codex` harness.
+
+1. Go to `Settings > AI providers`.
+2. Under `Subscriptions`, in the `ChatGPT` cell, click `Connect`.
+3. Click `Copy the sign-in code`, then `Open ChatGPT`, and enter the code there. Keep the Agenta page open.
+4. When the sign-in arrives, Agenta shows `Ready. Pick a ChatGPT model in any agent.`
+
+If the code expires, start again. When the ChatGPT connection later shows `Sign in needed`, click `Sign in again`.
 
 ## Troubleshooting
 

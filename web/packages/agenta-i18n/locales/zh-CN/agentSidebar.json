@@ -4,6 +4,7 @@
     "agentsIn": "{{project}} 中的 Agent",
     "allAgents": "所有 Agent",
     "analytics": "分析",
+    "automations": "自动化",
     "channels": "渠道",
     "configuration": "配置",
     "creatingAgent": "正在创建 Agent…",

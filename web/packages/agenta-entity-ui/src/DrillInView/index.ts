@@ -388,6 +388,7 @@ export type {
     TriggerManagementSectionProps,
     TriggerOwnerRef,
 } from "./SchemaControls/TriggerManagementSection"
+export {useAddAutomation} from "./SchemaControls/triggerManagement/AddTriggerDropdown"
 export {TriggerRow} from "./SchemaControls/triggerManagement/TriggerRow"
 export {SubscriptionChildRow} from "./SchemaControls/triggerManagement/SubscriptionChildRow"
 export {TriggerActionsMenu} from "./SchemaControls/triggerManagement/TriggerActionsMenu"

@@ -21,14 +21,14 @@ import {
 } from "@agenta/ui/ui"
 import {copyToClipboard} from "@agenta/ui/utils"
 import {
+    ArrowsInSimple,
     ArrowsInLineVertical,
+    ArrowsOutSimple,
     CaretDoubleRight,
     CaretDown,
     CaretUp,
     Check,
     Copy,
-    CornersIn,
-    CornersOut,
 } from "@phosphor-icons/react"
 
 import type {RootDrawerViewMode} from "./codeFormat"
@@ -292,9 +292,9 @@ function TestcaseDrawer<TData = unknown>({
                                         onClick={() => setIsDrawerExpanded((value) => !value)}
                                     >
                                         {isDrawerExpanded ? (
-                                            <CornersIn size={14} />
+                                            <ArrowsInSimple size={14} />
                                         ) : (
-                                            <CornersOut size={14} />
+                                            <ArrowsOutSimple size={14} />
                                         )}
                                     </Button>
                                 </TooltipTrigger>

@@ -13,7 +13,7 @@ import driveBrowserCatalog from "@agenta/i18n/catalogs/entityUi.driveBrowser"
 import driveExplorerCatalog from "@agenta/i18n/catalogs/entityUi.driveExplorer"
 import {CopyTooltip, SimpleTooltip as Tooltip} from "@agenta/ui/composed"
 import {Button, Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle} from "@agenta/ui/ui"
-import {Copy, Folder, FolderSimple, GitBranch} from "@phosphor-icons/react"
+import {Copy, Folder, GitBranch} from "@phosphor-icons/react"
 import {AnimatePresence, motion} from "motion/react"
 
 import {DriveBreadcrumb} from "./DriveBreadcrumb"
@@ -151,7 +151,7 @@ export const FolderView = ({
                     />
                     <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-2">
-                            <FolderSimple size={16} className="shrink-0 text-muted-foreground" />
+                            <Folder size={16} className="shrink-0 text-muted-foreground" />
                             <span className="truncate font-mono text-label font-medium">
                                 {folderName}
                             </span>

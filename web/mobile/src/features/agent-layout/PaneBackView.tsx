@@ -1,9 +1,8 @@
-import {useContext, useEffect, useLayoutEffect, useRef, type ReactNode} from "react"
+import {useEffect, useLayoutEffect, useRef, type ReactNode} from "react"
 
 import {cn} from "@agenta/ui/styles"
 
 import {useSetPaneBack, type PaneBack} from "./paneBack"
-import {PanelChromeContext} from "./PanelViewChrome"
 
 const LAYER_SELECTOR = '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]'
 
@@ -26,9 +25,6 @@ export const PaneBackView = ({
         setBack?.({title, current, onBack: () => onBack.current()})
         return () => setBack?.(null)
     }, [setBack, title, current])
-    // Widened for this view: leaving it restores the stored width, as a stack view does.
-    const setWide = useContext(PanelChromeContext).widen?.setWide
-    useEffect(() => () => setWide?.(false), [setWide])
     // Like a view of the stack: it takes focus when it opens, unless a field inside took it.
     const ref = useRef<HTMLDivElement>(null)
     useEffect(() => {

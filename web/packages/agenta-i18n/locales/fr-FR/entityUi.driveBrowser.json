@@ -69,5 +69,7 @@
     "uploadedName": "{{name}} téléversé",
     "uploadedFiles": "{{number}} fichiers téléversés",
     "showingHiddenFiles": "{{label}} · fichiers masqués affichés",
-    "showingGitignoredFiles": "{{label}} · fichiers ignorés par git affichés"
+    "showingGitignoredFiles": "{{label}} · fichiers ignorés par git affichés",
+    "filter": "Filtrer",
+    "new": "Nouveau"
 }

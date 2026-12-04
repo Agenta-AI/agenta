@@ -1,5 +1,7 @@
 import {createContext, useContext, type ReactNode} from "react"
 
+import {useT} from "@agenta/i18n"
+import agentTemplateCatalog from "@agenta/i18n/catalogs/entityUi.agentTemplate"
 import {EmptyState} from "@agenta/ui/composed"
 import {cn} from "@agenta/ui/styles"
 import {Button} from "@agenta/ui/ui"
@@ -13,6 +15,9 @@ export interface SectionEmptyAction {
 }
 
 export const SectionEmptyActionContext = createContext<SectionEmptyAction | null>(null)
+
+/** The docs page of the section, linked as "Learn more" after the empty line. */
+export const SectionDocsContext = createContext<string | null>(null)
 
 /**
  * The one empty state of an Agent tab section (STATE-01): a compact dashed box, one row tall,
@@ -32,13 +37,28 @@ export const SectionEmpty = ({
     /** Why it matters, under the line on a phone screen. */
     note?: string
 }) => {
+    const t = useT(agentTemplateCatalog)
     const action = useContext(SectionEmptyActionContext)
+    const docsHref = useContext(SectionDocsContext)
+    const text = docsHref ? (
+        <>
+            {children}{" "}
+            <a
+                href={docsHref}
+                target="_blank"
+                rel="noreferrer"
+                className="whitespace-nowrap rounded-sm text-foreground underline decoration-border underline-offset-2 hover:decoration-current focus-ring"
+            >
+                {t("entityUi.agentTemplate.learnMore")}
+            </a>
+        </>
+    ) : (
+        children
+    )
     const phone = usePhoneSections() !== null
     // A phone screen: the empty state, its one action is the screen's bottom button (STATE-01).
     if (phone) {
-        return (
-            <EmptyState image="simple" title={children} description={note} className={className} />
-        )
+        return <EmptyState image="simple" title={text} description={note} className={className} />
     }
     return (
         <div
@@ -50,7 +70,7 @@ export const SectionEmpty = ({
                 className,
             )}
         >
-            <span className={action ? "min-w-0 flex-1" : undefined}>{children}</span>
+            <span className={action ? "min-w-0 flex-1" : undefined}>{text}</span>
             {action ? (
                 <Button
                     variant="secondary"
