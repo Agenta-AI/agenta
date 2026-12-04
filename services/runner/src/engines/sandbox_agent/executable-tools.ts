@@ -10,7 +10,6 @@ import {
 } from "../../tools/denial-text.ts";
 import type { ApprovedExecutionGrants, Responder } from "../../responder.ts";
 import type { AgentChangePreviewFetcher } from "../../tools/agent-change-preview.ts";
-import { autoApprovedEvent } from "../../tools/gate-answer.ts";
 import type { AttachPermissionResponderInput } from "./acp-interactions.ts";
 import type {
   ExecutableToolGate,
@@ -130,9 +129,6 @@ export function buildExecutableToolGate({
             );
             return { kind: "deny", reason: outcome.reason };
           }
-        }
-        if (verdict.autoApproved) {
-          run.emitEvent(autoApprovedEvent(toolCallId, request.spec.name));
         }
         return { kind: "allow" };
       }

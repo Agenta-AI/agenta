@@ -737,9 +737,9 @@ describe("attachPermissionResponder", () => {
     }
   });
 
-  it("a call the person's approval choice allowed mints at the gate, runs once, and is marked", async () => {
-    // Design D32 under option A: a saved change runs with no card, so it takes the step a card
-    // takes before the call runs. The relay's commit check then holds as it does for a card.
+  it("a call the server allowed at the gate mints at the gate and runs once", async () => {
+    // A saved change runs with no card, so it takes the step a card takes before the call
+    // runs. The relay's commit check then holds as it does for a card.
     const { cwd, state, wiring } = coldWorkspace();
     try {
       const replies: Array<{ id: string; reply: string }> = [];
@@ -760,7 +760,7 @@ describe("attachPermissionResponder", () => {
             asked.push(String(toolName));
             return Promise.resolve({
               permission: "allow",
-              basis: "approval_choice",
+              basis: "configured_permission",
             });
           },
         ),
@@ -775,17 +775,7 @@ describe("attachPermissionResponder", () => {
 
       assert.deepEqual(asked, ["commit_revision"]);
       assert.deepEqual(replies, [{ id: "permission-cold", reply: "once" }]);
-      assert.deepEqual(
-        events,
-        [
-          {
-            type: "data",
-            name: "auto-approved",
-            data: { toolCallId: "tool-cold", toolName: "commit_revision" },
-          },
-        ],
-        "no card, and one mark for the chat",
-      );
+      assert.deepEqual(events, [], "no card");
       assert.equal(state.store.recordsFor("tool-cold").length, 1);
 
       const spec = {
@@ -819,8 +809,9 @@ describe("attachPermissionResponder", () => {
     }
   });
 
-  it("a server allow that is not an approval choice mints but leaves no mark", async () => {
-    const { cwd, state, wiring } = coldWorkspace();
+  it("a server allow whose markers do not resolve refuses the call with no card", async () => {
+    const { cwd, wiring } = coldWorkspace();
+    rmSync(join(cwd, ".agenta-imports", "x.py"));
     try {
       const replies: Array<{ id: string; reply: string }> = [];
       const events: AgentEvent[] = [];
@@ -849,44 +840,8 @@ describe("attachPermissionResponder", () => {
       emitCommitGate(emit);
       await waitFor(() => replies.length > 0);
 
-      assert.deepEqual(replies, [{ id: "permission-cold", reply: "once" }]);
-      assert.deepEqual(events, []);
-      assert.equal(state.store.recordsFor("tool-cold").length, 1);
-    } finally {
-      rmSync(cwd, { recursive: true, force: true });
-    }
-  });
-
-  it("an approval choice whose markers do not resolve refuses the call with no card", async () => {
-    const { cwd, wiring } = coldWorkspace();
-    rmSync(join(cwd, ".agenta-imports", "x.py"));
-    try {
-      const replies: Array<{ id: string; reply: string }> = [];
-      const events: AgentEvent[] = [];
-      const { session, emit } = makeSession(async (id, reply) => {
-        replies.push({ id, reply });
-      });
-      attachPermissionResponder({
-        session,
-        run: { emitEvent: (event) => events.push(event) },
-        responder: new ApprovalResponder(
-          permissionPlan("ask"),
-          new ConversationDecisions(new Map()),
-          () => {},
-          () =>
-            Promise.resolve({ permission: "allow", basis: "approval_choice" }),
-        ),
-        toolSpecsByName: specsByName([
-          { name: "commit_revision", permission: "ask", readOnly: false },
-        ]),
-        onResolveApprovedContent: wiring.onResolveApprovedContent,
-        shouldRegateStaleApproval: wiring.shouldRegateStaleApproval,
-      });
-      emitCommitGate(emit);
-      await waitFor(() => replies.length > 0);
-
       assert.deepEqual(replies, [{ id: "permission-cold", reply: "reject" }]);
-      assert.deepEqual(events, [], "no mark for a call that did not run");
+      assert.deepEqual(events, [], "no card");
     } finally {
       rmSync(cwd, { recursive: true, force: true });
     }
