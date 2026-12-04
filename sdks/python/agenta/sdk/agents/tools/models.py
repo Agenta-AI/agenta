@@ -313,6 +313,7 @@ AGENTA_TOOLS: tuple = (
     "get_current_session",
     "rename_session",
     "rename_agent",
+    "suggest_replies",
     "create_schedule",
     "create_subscription",
     "remove_schedule",
@@ -338,7 +339,32 @@ AGENTA_TOOLS: tuple = (
 DEFAULT_AGENTA_TOOLS: Dict[str, Literal["allow", "ask"]] = {
     "get_current_session": "allow",
     "rename_session": "allow",
+    "suggest_replies": "allow",
 }
+
+# Calls that are not the agent's work: a reader that picks a turn's final answer skips them, so
+# a line written after one adds to the answer instead of replacing it.
+HOUSEKEEPING_TOOLS = frozenset({"rename_session", "rename_agent", "suggest_replies"})
+# The wrappers the harnesses put around an Agenta tool name: Claude, Codex, and the reserved slug.
+_AGENTA_TOOL_NAME_PREFIXES = ("mcp__agenta-tools__", "mcp.agenta-tools.", "__ag__")
+
+
+def is_housekeeping_tool(tool_name: object) -> bool:
+    if not isinstance(tool_name, str):
+        return False
+    for prefix in _AGENTA_TOOL_NAME_PREFIXES:
+        if tool_name.startswith(prefix):
+            tool_name = tool_name[len(prefix) :]
+            break
+    return tool_name in HOUSEKEEPING_TOOLS
+
+
+# Tools whose result only a person in the app sees. A session that a channel, a trigger, another
+# session or an API key created has no such person, so its runs never get them.
+PERSON_ONLY_TOOLS = frozenset({"suggest_replies"})
+# A session with no row yet reads ``manual``: the first turn of an API or channel session is the
+# known gap.
+_PERSON_ORIGINS = frozenset({"manual"})
 
 
 class AgentaToolsConfig(BaseModel):
@@ -858,3 +884,12 @@ class GatewayConnectionResolution(BaseModel):
     gateway_policy: ResolvedGatewayPolicy
     # Configured keys the catalog no longer carries, ready for the resolver's warning list.
     warnings: List[str] = Field(default_factory=list)
+
+
+def drop_person_only_tools(
+    tool_specs: List[ToolSpec], origin: Optional[str]
+) -> List[ToolSpec]:
+    """The specs minus the person-only tools, unless the session belongs to a person."""
+    if origin in _PERSON_ORIGINS:
+        return tool_specs
+    return [spec for spec in tool_specs if spec.name not in PERSON_ONLY_TOOLS]

@@ -63,15 +63,17 @@ import {turnFiles} from "./turnFileList"
 import {TurnFiles} from "./TurnFiles"
 import {mobileTurnRowClass} from "./turnRowClass"
 import {TurnRunFailure} from "./TurnRunFailure"
+import {TurnSuggestedReplies} from "./TurnSuggestedReplies"
 import {UserMessageAccessoryContext, UserMessageStartedAtContext} from "./userMessageAccessory"
 import {UserQuoteBlock} from "./UserQuoteBlock"
 import {ARRIVED_ANSWER_ATTR, LAST_TURN_ATTR} from "./useTranscriptAutoScroll"
 
 /**
  * An assistant turn clips its overflow. On a phone the clip starts 6px above the text, so the
- * turn's first control ("Worked for") keeps its 44px tap area. Nothing moves.
+ * turn's first control ("Worked for") keeps its 44px tap area. It also starts 10px out at each
+ * side, so a hover fill or focus ring that hangs outside the text is not cut. Nothing moves.
  */
-const ASSISTANT_CLIP_ROOM = "max-md:-mt-1.5 max-md:pt-1.5"
+const ASSISTANT_CLIP_ROOM = "max-md:-mt-1.5 max-md:pt-1.5 -mx-2.5 px-2.5 max-w-[calc(100%+1.25rem)]"
 
 /** The byte size the transcript replay records on an attachment part, when it has one. */
 const attachmentSize = (metadata: unknown): number | undefined => {
@@ -378,6 +380,13 @@ const TurnRowInner = ({
                     {t("chat.mobileTurn.stopped")}
                 </span>
             ) : null}
+            {/* The next steps follow the answer directly; the turn's footer closes the turn. */}
+            <TurnSuggestedReplies
+                items={turn.items}
+                finished={!runOpen}
+                latest={turn.isLast}
+                failed={!!runFailure}
+            />
             {runFailure ? null : renderMetaLine()}
         </div>
     )

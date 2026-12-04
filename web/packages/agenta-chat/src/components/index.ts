@@ -80,3 +80,4 @@ export {
     type ChangeResultRowProps,
     type ChangeVersionRef,
 } from "./ChangeResultRow"
+export {SuggestedRepliesCard, type SuggestedRepliesCardProps} from "./SuggestedRepliesCard"

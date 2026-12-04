@@ -212,6 +212,7 @@ const PLATFORM_OPS = new Set([
     "remove_subscription",
     "rename_agent",
     "rename_session",
+    "suggest_replies",
     "request_connection",
     "request_input",
     "request_secret",

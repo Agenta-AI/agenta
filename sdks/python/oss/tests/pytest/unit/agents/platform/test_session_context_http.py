@@ -1021,3 +1021,55 @@ async def test_a_run_with_no_session_reads_no_address(connection, routed):
     assert context.runner_address is None
     assert context.runner_replica_id is None
     assert context.first_turn is True
+
+
+@pytest.mark.parametrize(
+    "stream_body, expected",
+    [
+        ({"stream": {"id": "s1", "name": "x", "origin": "manual"}}, "manual"),
+        ({"stream": {"id": "s1", "name": "x", "origin": "channel"}}, "channel"),
+        (
+            {"stream": {"id": "s1", "name": "x", "origin": "calling_session"}},
+            "calling_session",
+        ),
+        # No row yet: this run creates the session on its first heartbeat.
+        ({"stream": None}, "manual"),
+        ({}, "manual"),
+        # An origin this code does not know is unreadable, not a person's session.
+        ({"stream": {"id": "s1", "name": "x", "origin": "robot"}}, None),
+        ({"stream": {"id": "s1", "name": "x", "origin": "new"}}, None),
+        ({"stream": {"id": "s1", "name": "x"}}, None),
+    ],
+)
+async def test_the_session_origin_is_read_from_the_stream_row(
+    connection, routed, stream_body, expected
+):
+    routed(
+        {
+            f"/workflows/{WORKFLOW_ID}": _workflow("Changelog writer"),
+            "/sessions/streams/": _FakeResponse(200, stream_body),
+            "/sessions/turns/query": _turns(0),
+        }
+    )
+
+    context = await resolve_session_context(
+        session_id="session-1", workflow_id=WORKFLOW_ID, connection=connection
+    )
+
+    assert context.origin == expected
+
+
+async def test_a_failed_stream_read_leaves_the_origin_unknown(connection, routed):
+    routed(
+        {
+            f"/workflows/{WORKFLOW_ID}": _workflow("Changelog writer"),
+            "/sessions/streams/": _FakeResponse(500, {}),
+            "/sessions/turns/query": _turns(0),
+        }
+    )
+
+    context = await resolve_session_context(
+        session_id="session-1", workflow_id=WORKFLOW_ID, connection=connection
+    )
+
+    assert context.origin is None
