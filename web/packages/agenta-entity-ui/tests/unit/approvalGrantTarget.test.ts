@@ -345,3 +345,100 @@ describe("no checkbox", () => {
         expect(findGrantTarget(config, {toolName: ""})).toBeNull()
     })
 })
+
+describe("a user MCP tool the approval names (spec: An MCP tool)", () => {
+    const agentWithMcps = (mcps: unknown[]): Params => ({agent: {tools: [], mcps}})
+    const server = (name: string, policy: Params = {tools: {mode: "all"}}) => ({
+        name,
+        connection: {type: "gateway", namespace: "custom", slug: name},
+        policy,
+    })
+    const policyOf = (parameters: Params | null, index = 0) =>
+        (((parameters?.agent as Params).mcps as Params[])[index].policy ?? {}) as Params
+    const gate = (serverName: string, toolName: string) => ({
+        toolName: `mcp__${serverName}__${toolName}`,
+        mcpTool: {server: serverName, toolName},
+    })
+
+    it("grant writes allow under the server's own tool name, revoke writes ask", () => {
+        const config = agentWithMcps([server("acme__prod"), server("acme")])
+        const target = findGrantTarget(config, gate("acme__prod", "delete"))
+        expect(target).toEqual({kind: "mcpPolicy", server: "acme__prod", toolName: "delete"})
+        expect(grantTargetAllowed(config, target!)).toBe(false)
+
+        const granted = withGrantTargetAllowed(config, target!, true)
+        expect(policyOf(granted).tool_permissions).toEqual({delete: "allow"})
+        expect(grantTargetAllowed(granted, target!)).toBe(true)
+        // Only the matching item changes, and only its policy.
+        expect(((granted!.agent as Params).mcps as Params[])[1]).toEqual(server("acme"))
+        expect(((granted!.agent as Params).mcps as Params[])[0].connection).toEqual(
+            server("acme__prod").connection,
+        )
+
+        const revoked = withGrantTargetAllowed(granted, target!, false)
+        expect(policyOf(revoked).tool_permissions).toEqual({delete: "ask"})
+        expect(grantTargetAllowed(revoked, target!)).toBe(false)
+    })
+
+    it("other tools of the server keep their permission when the grant opens the table", () => {
+        for (const permission of ["allow", "deny"] as const) {
+            const config = agentWithMcps([server("acme", {tools: {mode: "all"}, permission})])
+            const target = findGrantTarget(config, gate("acme", "delete"))!
+            const policy = policyOf(withGrantTargetAllowed(config, target, true))
+            expect(policy.tool_permissions, permission).toEqual({delete: "allow"})
+            // An unlisted tool reads `new_tool_permission` once a table exists, never `permission`.
+            expect(policy.new_tool_permission, permission).toBe(permission)
+            expect(policy.permission, permission).toBe(permission)
+        }
+    })
+
+    it("a server already under per-tool policy keeps its floor and its other entries", () => {
+        const config = agentWithMcps([
+            server("acme", {
+                permission: "allow",
+                tool_permissions: {search: "allow", drop: "deny"},
+                new_tool_permission: "ask",
+            }),
+        ])
+        const policy = policyOf(
+            withGrantTargetAllowed(config, findGrantTarget(config, gate("acme", "delete"))!, true),
+        )
+        expect(policy.tool_permissions).toEqual({search: "allow", drop: "deny", delete: "allow"})
+        expect(policy.new_tool_permission).toBe("ask")
+    })
+
+    it("a server with no permission opens the table on the ask floor the tool had", () => {
+        const config = agentWithMcps([server("acme")])
+        const policy = policyOf(
+            withGrantTargetAllowed(config, findGrantTarget(config, gate("acme", "delete"))!, true),
+        )
+        expect(policy.tool_permissions).toEqual({delete: "allow"})
+        expect(policy.new_tool_permission).toBeUndefined()
+    })
+
+    it("a tool the filter hides gets no box", () => {
+        const config = agentWithMcps([
+            server("acme", {tools: {mode: "include", names: ["search"]}}),
+        ])
+        expect(findGrantTarget(config, gate("acme", "delete"))).toBeNull()
+        expect(findGrantTarget(config, gate("acme", "search"))).not.toBeNull()
+    })
+
+    it("an approval without the server and tool, or naming no single server, gets no box", () => {
+        const config = agentWithMcps([server("acme"), server("twin"), server("twin")])
+        expect(findGrantTarget(config, {toolName: "mcp__acme__delete"})).toBeNull()
+        expect(findGrantTarget(config, gate("other", "delete"))).toBeNull()
+        expect(findGrantTarget(config, gate("twin", "delete"))).toBeNull()
+    })
+
+    it("a policy in the wire's field names gets no box", () => {
+        const config = agentWithMcps([server("acme", {toolPermissions: {delete: "deny"}})])
+        expect(findGrantTarget(config, gate("acme", "delete"))).toBeNull()
+    })
+
+    it("a server that already allows the tool shows no box", () => {
+        const config = agentWithMcps([server("acme", {permission: "allow"})])
+        const target = findGrantTarget(config, gate("acme", "delete"))!
+        expect(grantTargetAllowed(config, target)).toBe(true)
+    })
+})

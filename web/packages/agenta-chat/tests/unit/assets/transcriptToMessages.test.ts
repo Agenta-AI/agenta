@@ -155,6 +155,45 @@ describe("transcriptToMessages", () => {
         })
     })
 
+    it("replays an MCP gate's server and the server's own tool name", () => {
+        const messages = transcriptToMessages([
+            record("record-call", {
+                type: "tool_call",
+                id: "tool-1",
+                name: "mcp__acme__prod__delete",
+                input: {id: 1},
+            }),
+            record("record-request", {
+                type: "interaction_request",
+                id: "approval-1",
+                kind: "user_approval",
+                payload: {
+                    toolCallId: "tool-1",
+                    mcpServer: "acme__prod",
+                    mcpTool: "delete",
+                    toolCall: {id: "tool-1", name: "mcp__acme__prod__delete", input: {id: 1}},
+                },
+            }),
+        ])
+        const [gate] = getPendingApprovals(messages ?? [])
+        expect(gate.mcpTool).toEqual({server: "acme__prod", toolName: "delete"})
+        expect(gate.gatewayTool).toBeUndefined()
+    })
+
+    it("replays no MCP tool when the gate does not name one", () => {
+        const messages = transcriptToMessages([
+            record("record-call", {type: "tool_call", id: "tool-1", name: "mcp__acme__x"}),
+            record("record-request", {
+                type: "interaction_request",
+                id: "approval-1",
+                kind: "user_approval",
+                payload: {toolCallId: "tool-1", mcpServer: "acme"},
+            }),
+        ])
+        const [gate] = getPendingApprovals(messages ?? [])
+        expect(gate.mcpTool).toBeUndefined()
+    })
+
     it("returns null for an empty transcript", () => {
         expect(transcriptToMessages([])).toBeNull()
     })

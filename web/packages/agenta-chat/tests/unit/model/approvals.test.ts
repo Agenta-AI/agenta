@@ -65,6 +65,37 @@ describe("getPendingApprovals", () => {
         expect(approval.gatewayTool).toEqual({integration: "github", toolKey: "GET_ISSUE"})
     })
 
+    // A user MCP tool: the server and the server's own tool name ride a sibling data part.
+    it("carries the runner's MCP server and tool name", () => {
+        const messages = [
+            {
+                id: "a1",
+                role: "assistant",
+                parts: [
+                    {
+                        type: "dynamic-tool",
+                        toolName: "mcp__acme__prod__delete",
+                        toolCallId: "call-1",
+                        state: "approval-requested",
+                        input: {id: 1},
+                        approval: {id: "appr_1"},
+                    },
+                    {
+                        type: "data-approval-mcp-tool",
+                        id: "call-1",
+                        data: {
+                            toolCallId: "call-1",
+                            approvalId: "appr_1",
+                            mcpTool: {server: "acme__prod", toolName: "delete"},
+                        },
+                    },
+                ],
+            } as unknown as UIMessage,
+        ]
+        const [approval] = getPendingApprovals(messages)
+        expect(approval.mcpTool).toEqual({server: "acme__prod", toolName: "delete"})
+    })
+
     it.each(["done", "error"])("retires a stale approval after its continuation is %s", (state) => {
         const [, message] = approvalTurnFixture as UIMessage[]
         const stale = {

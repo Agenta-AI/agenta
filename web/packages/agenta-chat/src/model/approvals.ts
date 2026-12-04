@@ -24,6 +24,26 @@ export interface PendingApproval {
      * integration-prefixed action id instead.
      */
     gatewayTool?: GatewayToolRef
+    /**
+     * A user MCP tool's configured server and the tool name that server advertises, as the runner
+     * resolved them (`data-approval-mcp-tool`). The "Always auto-approve" grant writes that
+     * server's `policy.tool_permissions` under `toolName`; the rendered name cannot be split.
+     */
+    mcpTool?: McpToolRef
+}
+
+/** The user MCP tool a gate runs, as the runner resolved it. */
+export interface McpToolRef {
+    /** The `mcps[].name` of the configured server. */
+    server: string
+    /** The tool name the server advertises, as the per-tool policy keys it. */
+    toolName: string
+}
+
+const asMcpToolRef = (value: unknown): McpToolRef | undefined => {
+    const ref = value as Partial<McpToolRef> | null | undefined
+    if (typeof ref?.server !== "string" || typeof ref?.toolName !== "string") return undefined
+    return {server: ref.server, toolName: ref.toolName}
 }
 
 /** The integration tool a gateway `run_tool` gate runs, as the runner resolved it. */
@@ -53,7 +73,7 @@ interface ApprovalRef {
 const dataPartsByToolCallId = (
     parts: UIMessage["parts"] = [],
     type: string,
-    field: "manifest" | "preview" | "gatewayTool",
+    field: "manifest" | "preview" | "gatewayTool" | "mcpTool",
 ): Map<string, unknown> => {
     const found = new Map<string, unknown>()
     for (const part of parts) {
@@ -107,6 +127,7 @@ export const getPendingApprovals = (messages: UIMessage[]): PendingApproval[] =>
             "data-approval-gateway-tool",
             "gatewayTool",
         )
+        const mcpTools = dataPartsByToolCallId(message.parts, "data-approval-mcp-tool", "mcpTool")
         for (const part of message.parts ?? []) {
             const p = part as ToolUIPart
             const approval = (p as {approval?: ApprovalRef}).approval
@@ -123,6 +144,7 @@ export const getPendingApprovals = (messages: UIMessage[]): PendingApproval[] =>
                     manifest: manifests.get(p.toolCallId),
                     changePreview: previews.get(p.toolCallId),
                     gatewayTool: asGatewayToolRef(gatewayTools.get(p.toolCallId)),
+                    mcpTool: asMcpToolRef(mcpTools.get(p.toolCallId)),
                 })
             }
         }
