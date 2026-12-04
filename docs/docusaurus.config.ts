@@ -443,6 +443,122 @@ const config: Config = {
       {
         redirects: [
           {
+            from: "/guides/use-your-own-subscription",
+            to: "/self-host/agents/use-your-own-subscription",
+          },
+          {
+            from: "/self-host/agent-execution/back-up-agent-files",
+            to: "/self-host/agents/back-up-agent-files",
+          },
+          {
+            from: "/self-host/agent-execution/customize-the-agent-runtime",
+            to: "/self-host/agents/customize-the-agent-runtime",
+          },
+          {
+            from: "/self-host/agent-execution/daytona",
+            to: "/self-host/agents/daytona",
+          },
+          {
+            from: "/self-host/agent-execution/how-agents-run",
+            to: "/self-host/concepts/how-agents-run",
+          },
+          {
+            from: "/self-host/agent-execution/run-agents-locally",
+            to: "/self-host/agents/run-agents-locally",
+          },
+          {
+            from: "/self-host/agent-execution/sandbox-isolation-and-security",
+            to: "/self-host/concepts/sandbox-isolation-and-security",
+          },
+          {
+            from: "/self-host/app-tools-and-triggers",
+            to: "/self-host/agents/tools-and-triggers",
+          },
+          {
+            from: "/self-host/configuration",
+            to: "/self-host/reference/configuration",
+          },
+          {
+            from: "/self-host/dynamic-access-controls",
+            to: "/self-host/access-control/dynamic-access-controls",
+          },
+          {
+            from: "/self-host/guides/configure-sso",
+            to: "/self-host/access-control/configure-sso",
+          },
+          {
+            from: "/self-host/guides/deploy-on-railway",
+            to: "/self-host/deploy/deploy-on-railway",
+          },
+          {
+            from: "/self-host/guides/deploy-remotely",
+            to: "/self-host/deploy/deploy-remotely",
+          },
+          {
+            from: "/self-host/guides/deploy-to-kubernetes",
+            to: "/self-host/deploy/deploy-to-kubernetes",
+          },
+          {
+            from: "/self-host/guides/kubernetes-production",
+            to: "/self-host/deploy/kubernetes-production",
+          },
+          {
+            from: "/self-host/guides/restrict-organization-creation",
+            to: "/self-host/access-control/restrict-organization-creation",
+          },
+          {
+            from: "/self-host/guides/server-tracing-and-logs",
+            to: "/self-host/deploy/server-tracing-and-logs",
+          },
+          {
+            from: "/self-host/guides/using-ssl",
+            to: "/self-host/deploy/using-ssl",
+          },
+          {
+            from: "/self-host/infrastructure/architecture",
+            to: "/self-host/concepts/architecture",
+          },
+          {
+            from: "/self-host/infrastructure/networking",
+            to: "/self-host/reference/networking",
+          },
+          {
+            from: "/self-host/license-keys",
+            to: "/self-host/reference/license-keys",
+          },
+          {
+            from: "/self-host/telemetry",
+            to: "/self-host/reference/telemetry",
+          },
+          {
+            from: "/self-host/update-notices",
+            to: "/self-host/upgrade-and-migrate/update-notices",
+          },
+          {
+            from: "/self-host/upgrades/multi-org-migration",
+            to: "/self-host/upgrade-and-migrate/multi-org-migration",
+          },
+          {
+            from: "/self-host/upgrades/oss-to-ee-switch",
+            to: "/self-host/upgrade-and-migrate/oss-to-ee-switch",
+          },
+          {
+            from: "/self-host/upgrades/runner-and-store",
+            to: "/self-host/upgrade-and-migrate/runner-and-store",
+          },
+          {
+            from: "/self-host/upgrades/v0.100.3-migration",
+            to: "/self-host/upgrade-and-migrate/v0.100.3-migration",
+          },
+          {
+            from: "/self-host/upgrading",
+            to: "/self-host/upgrade-and-migrate/upgrading",
+          },
+          {
+            from: "/self-host/use-your-own-subscription",
+            to: "/self-host/agents/use-your-own-subscription",
+          },
+          {
             from: "/guides/schedule-an-automation",
             to: "/guides/create-an-automation",
           },
@@ -460,31 +576,31 @@ const config: Config = {
           },
           {
             from: "/self-host/deploy_remotely/host-remotely",
-            to: "/self-host/guides/deploy-remotely",
+            to: "/self-host/deploy/deploy-remotely",
           },
           {
             from: "/self-host/deploy_remotely/host-on-kubernetes",
-            to: "/self-host/guides/deploy-to-kubernetes",
+            to: "/self-host/deploy/deploy-to-kubernetes",
           },
           {
             from: "/self-host/migration/applying-schema-migration",
-            to: "/self-host/upgrading",
+            to: "/self-host/upgrade-and-migrate/upgrading",
           },
           {
             from: "/self-host/guides/deploy-the-agent-runner",
-            to: "/self-host/agent-execution/how-agents-run",
+            to: "/self-host/concepts/how-agents-run",
           },
           {
             from: "/self-host/guides/custom-agent-runner-images",
-            to: "/self-host/agent-execution/customize-the-agent-runtime",
+            to: "/self-host/agents/customize-the-agent-runtime",
           },
           {
             from: "/self-host/guides/agent-daytona-sandboxes",
-            to: "/self-host/agent-execution/daytona",
+            to: "/self-host/agents/daytona",
           },
           {
             from: "/self-host/agent-execution/runner-configuration",
-            to: "/self-host/configuration",
+            to: "/self-host/reference/configuration",
           },
           {
             from: "/reference/sdk/quick_start",
@@ -528,15 +644,15 @@ const config: Config = {
           },
           {
             from: "/self-host/host-remotely",
-            to: "/self-host/guides/deploy-remotely",
+            to: "/self-host/deploy/deploy-remotely",
           },
           {
             from: "/self-host/host-on-kubernetes",
-            to: "/self-host/guides/deploy-to-kubernetes",
+            to: "/self-host/deploy/deploy-to-kubernetes",
           },
           {
             from: "/self-host/applying-schema-migration",
-            to: "/self-host/upgrading",
+            to: "/self-host/upgrade-and-migrate/upgrading",
           },
           // Contributing restructure redirects (old misc paths -> new top-level paths)
           {

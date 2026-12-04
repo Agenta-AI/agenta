@@ -1,6 +1,5 @@
 ---
 title: Enable the agent runner and durable store
-slug: /self-host/upgrades/runner-and-store
 sidebar_label: Enable runner and store
 ---
 
@@ -54,7 +53,7 @@ existing self-hosted Agenta deployment that predates the runner and store featur
    `AGENTA_STORE_ACCESS_KEY` and `AGENTA_STORE_SECRET_KEY` are set. The gh self-host
    compose does not bundle SeaweedFS; point `AGENTA_STORE_ENDPOINT_URL` at an external
    S3-compatible store or leave it empty for real AWS S3. For the full reference, see
-   [Store configuration](/self-host/configuration#store-durable-object-store).
+   [Store configuration](/self-host/reference/configuration#store-durable-object-store).
 
 ## Helm
 
@@ -109,7 +108,7 @@ existing self-hosted Agenta deployment that predates the runner and store featur
      secretKey: <secret-key>
    ```
 
-   For the full reference, see [Store configuration](/self-host/configuration#store-durable-object-store).
+   For the full reference, see [Store configuration](/self-host/reference/configuration#store-durable-object-store).
 
 ## What changes
 

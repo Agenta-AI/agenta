@@ -2,5 +2,7 @@
     "archiveTitle": "Archive {{name}}?",
     "archiveBody": "Agents that use it can no longer open its files.",
     "archived": "Drive archived",
-    "archiveFailed": "Could not archive the drive"
+    "archiveFailed": "Could not archive the drive",
+    "created": "Drive created",
+    "saved": "Drive saved"
 }

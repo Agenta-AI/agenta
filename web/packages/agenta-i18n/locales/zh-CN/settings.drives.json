@@ -11,5 +11,8 @@
     "driveActions": "云盘操作",
     "emptyTitle": "还没有云盘",
     "emptyBody": "创建一个云盘，存放多个 Agent 共用的文件。",
-    "loadFailed": "无法加载云盘"
+    "loadFailed": "无法加载云盘",
+    "sharedDrives": "共享云盘",
+    "agentDrives": "智能体云盘",
+    "agentFiles": "智能体文件"
 }

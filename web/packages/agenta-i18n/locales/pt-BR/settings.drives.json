@@ -11,5 +11,8 @@
     "driveActions": "Ações do drive",
     "emptyTitle": "Nenhum drive ainda",
     "emptyBody": "Crie um drive para guardar arquivos que vários agentes usam.",
-    "loadFailed": "Não foi possível carregar os drives"
+    "loadFailed": "Não foi possível carregar os drives",
+    "sharedDrives": "Drives compartilhados",
+    "agentDrives": "Drives de agentes",
+    "agentFiles": "Arquivos do agente"
 }

@@ -11,5 +11,8 @@
     "driveActions": "ドライブの操作",
     "emptyTitle": "ドライブはまだありません",
     "emptyBody": "複数のエージェントが使うファイルを保管するには、ドライブを作成します。",
-    "loadFailed": "ドライブを読み込めませんでした"
+    "loadFailed": "ドライブを読み込めませんでした",
+    "sharedDrives": "共有ドライブ",
+    "agentDrives": "エージェントのドライブ",
+    "agentFiles": "エージェントのファイル"
 }

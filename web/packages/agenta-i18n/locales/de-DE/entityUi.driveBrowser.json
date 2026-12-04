@@ -15,7 +15,7 @@
     "copyFolderPath": "Ordnerpfad kopieren",
     "repositoryDetails": "Repository-Details",
     "nothingHere": "Hier ist nichts",
-    "dropFilesHint": "Legen Sie Dateien zum Hochladen ab oder verwenden Sie „Hochladen“.",
+    "dropFilesHint": "Agenten, die dieses Laufwerk nutzen, können diese Dateien öffnen. Legen Sie Dateien hier ab, um sie hochzuladen.",
     "columnName": "Name",
     "columnSize": "Größe",
     "columnModified": "Geändert",

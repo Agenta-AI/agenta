@@ -15,7 +15,7 @@
     "copyFolderPath": "Copiar caminho da pasta",
     "repositoryDetails": "Detalhes do repositório",
     "nothingHere": "Nada aqui",
-    "dropFilesHint": "Solte arquivos para enviar ou use Enviar.",
+    "dropFilesHint": "Os agentes que usam este drive podem abrir estes arquivos. Solte arquivos aqui para enviá-los.",
     "columnName": "Nome",
     "columnSize": "Tamanho",
     "columnModified": "Modificado",

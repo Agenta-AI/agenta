@@ -76,7 +76,10 @@ export interface SessionTreeOptions<T> {
     groupOf?: (item: T) => string
     /** Rows a person put in place by hand: their tree sits at their own place, not its newest. */
     placed?: ReadonlySet<string>
-    /** Rows whose children are hidden. */
+    /**
+     * Rows whose children are hidden. A collapsed row above `focusId` still shows the branch
+     * down to it, so the open session never drops out of the list.
+     */
     collapsed?: ReadonlySet<string>
     /** The open (or hovered) session: its line up to its root is drawn as lineage. */
     focusId?: string | null
@@ -176,6 +179,19 @@ export const arrangeSessionTree = <T>(
         return node ? (title?.(node.item) ?? node.id) : null
     }
 
+    // The open session and the rows above it: a collapsed row on this path shows only this
+    // branch, so the open session stays in the list.
+    const focusPath = new Set<string>()
+    for (let node = focusId ? byId.get(focusId) : undefined; node; ) {
+        focusPath.add(node.id)
+        node = node.parentId ? byId.get(node.parentId) : undefined
+    }
+    // `pathOnly`: below a collapsed row, so only the branch down to the open session shows.
+    const shownKids = (node: Node<T>, pathOnly: boolean) =>
+        pathOnly || collapsed?.has(node.id)
+            ? node.kids.filter((kid) => focusPath.has(kid.id))
+            : node.kids
+
     // `apart`: deeper than `maxDepth`, so drawn at that depth with no bend, its parent named.
     interface Flat {
         node: Node<T>
@@ -183,6 +199,7 @@ export const arrangeSessionTree = <T>(
         lasts: boolean[]
         detached: boolean
         apart: boolean
+        kids: Node<T>[]
     }
     const flat: Flat[] = []
     const walk = (
@@ -191,23 +208,32 @@ export const arrangeSessionTree = <T>(
         lasts: boolean[],
         detached: boolean,
         apart: boolean,
+        pathOnly: boolean,
     ) => {
-        flat.push({node, depth, lasts, detached, apart})
-        if (collapsed?.has(node.id)) return
-        node.kids.forEach((kid, index) =>
+        const kids = shownKids(node, pathOnly)
+        const kidsPathOnly = pathOnly || Boolean(collapsed?.has(node.id))
+        flat.push({node, depth, lasts, detached, apart, kids})
+        kids.forEach((kid, index) =>
             depth >= maxDepth
-                ? walk(kid, depth, lasts, false, true)
-                : walk(kid, depth + 1, [...lasts, index === node.kids.length - 1], false, false),
+                ? walk(kid, depth, lasts, false, true, kidsPathOnly)
+                : walk(
+                      kid,
+                      depth + 1,
+                      [...lasts, index === kids.length - 1],
+                      false,
+                      false,
+                      kidsPathOnly,
+                  ),
         )
     }
     for (const root of roots) {
         const detached = Boolean(root.namedParentId)
         // Flush, like any root: an indent would read as a child of the row above.
-        walk(root, 0, [], detached, false)
+        walk(root, 0, [], detached, false, false)
     }
 
     const apartIds = new Set(flat.filter((entry) => entry.apart).map((entry) => entry.node.id))
-    const rows: SessionTreeRow<T>[] = flat.map(({node, depth, lasts, detached, apart}) => ({
+    const rows: SessionTreeRow<T>[] = flat.map(({node, depth, lasts, detached, apart, kids}) => ({
         item: node.item,
         id: node.id,
         depth,
@@ -222,7 +248,7 @@ export const arrangeSessionTree = <T>(
         descendantCount: countOf(node),
         collapsed: Boolean(collapsed?.has(node.id)) && node.kids.length > 0,
         columns: lasts.map((last, column) => columnFor(!apart && column === depth - 1, last)),
-        drop: node.kids.length > 0 && !collapsed?.has(node.id) && depth < maxDepth ? piece() : null,
+        drop: kids.length > 0 && depth < maxDepth ? piece() : null,
     }))
 
     const indexOf = new Map(rows.map((row, index) => [row.id, index]))
@@ -259,9 +285,10 @@ export const arrangeSessionTree = <T>(
         const child = byId.get(talk.childId)
         if (child?.parentId !== talk.parentId) continue
         if (!indexOf.has(talk.childId)) {
-            // Hidden under a collapsed row: that row carries the talk.
+            // Hidden under a collapsed row: that row carries the talk. Rows on the open session's
+            // branch show under it, so skip shown rows that are not collapsed.
             let above = byId.get(talk.parentId)
-            while (above && !indexOf.has(above.id))
+            while (above && !(indexOf.has(above.id) && collapsed?.has(above.id)))
                 above = above.parentId ? byId.get(above.parentId) : undefined
             if (above) rows[indexOf.get(above.id)!].talkHidden = true
             continue

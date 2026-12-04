@@ -97,6 +97,33 @@ describe("arrangeSessionTree", () => {
         expect(rows[0].drop).toBeNull()
     })
 
+    it("keeps the open session in view under a collapsed row, without its siblings", () => {
+        const items: Item[] = [
+            {id: "p"},
+            {id: "a", parent: "p"},
+            {id: "a1", parent: "a"},
+            {id: "a2", parent: "a"},
+            {id: "b", parent: "p"},
+        ]
+        const rows = arrangeSessionTree<Item>(items, {
+            ...opts,
+            collapsed: new Set(["p"]),
+            focusId: "a1",
+        })
+        // `a` is not collapsed, but it sits under `p`, so its other child stays hidden too.
+        expect(ids(rows)).toEqual(["p", "a", "a1"])
+        // The row stays collapsed: its toggle still says so and counts every child.
+        expect(rows[0]).toMatchObject({collapsed: true, descendantCount: 4})
+        expect(rows[0].drop).not.toBeNull()
+        expect(guides(rowOf(rows, "a"))).toEqual(["elbow"])
+        // Focus on a row that is not under the collapsed one changes nothing.
+        expect(
+            ids(
+                arrangeSessionTree<Item>(items, {...opts, collapsed: new Set(["p"]), focusId: "q"}),
+            ),
+        ).toEqual(["p"])
+    })
+
     it("never crosses headings: a parent under another heading leaves a detached root", () => {
         const rows = arrangeSessionTree<Item>(
             [
@@ -181,6 +208,21 @@ describe("arrangeSessionTree", () => {
         )
         expect(ids(rows)).toEqual(["p"])
         expect(rows[0].talkHidden).toBe(true)
+    })
+
+    it("puts a hidden talk on the collapsed row, not on a shown row of the open branch", () => {
+        const rows = arrangeSessionTree<Item>(
+            [{id: "p"}, {id: "a", parent: "p"}, {id: "a1", parent: "a"}, {id: "a2", parent: "a"}],
+            {
+                ...opts,
+                collapsed: new Set(["p"]),
+                focusId: "a1",
+                talks: [{parentId: "a", childId: "a2", direction: "down"}],
+            },
+        )
+        expect(ids(rows)).toEqual(["p", "a", "a1"])
+        expect(rowOf(rows, "p").talkHidden).toBe(true)
+        expect(rowOf(rows, "a").talkHidden).toBe(false)
     })
 
     it("runs a report up the line in reverse", () => {

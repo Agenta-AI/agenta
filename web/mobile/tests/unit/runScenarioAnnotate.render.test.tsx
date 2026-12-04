@@ -1123,7 +1123,7 @@ describe("Annotate panel in the test case drawer", () => {
             expect(edge?.tabIndex).toBe(0)
             expect(edge?.getAttribute("aria-valuenow")).toBe("380")
             expect(edge?.getAttribute("aria-valuemin")).toBe("320")
-            expect(edge?.getAttribute("aria-valuemax")).toBe("560")
+            expect(edge?.getAttribute("aria-valuemax")).toBe("740")
             const pane = () =>
                 dialog().querySelector<HTMLElement>('[data-slot="split-pane-pane"]')?.style
                     .flexBasis
@@ -1137,7 +1137,7 @@ describe("Annotate panel in the test case drawer", () => {
             await act(async () => {
                 edge?.dispatchEvent(new KeyboardEvent("keydown", {key: "End", bubbles: true}))
             })
-            expect(pane()).toBe("560px")
+            expect(pane()).toBe("740px")
             await act(async () => {
                 edge?.dispatchEvent(new KeyboardEvent("keydown", {key: "Home", bubbles: true}))
             })
