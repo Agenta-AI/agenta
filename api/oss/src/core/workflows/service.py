@@ -470,7 +470,9 @@ def _validate_persisted_shape(data: dict) -> list[str]:
     the SDK's rules for ``gateway_connection`` entries, which span the list (an `account`
     on each entry of an integration with several, distinct accounts and connections), so
     an entry the next run would refuse is refused at commit. Only those entries: other
-    tool types keep the shapes they were stored with.
+    tool types keep the shapes they were stored with. It checks every such entry, not only
+    the ones the change touched, so a stored entry the SDK refuses also fails an unrelated
+    edit; the fix is to replace or remove that entry, which the next run needs anyway.
     """
     WorkflowRevisionData(**data)
     agent = (data.get("parameters") or {}).get("agent")

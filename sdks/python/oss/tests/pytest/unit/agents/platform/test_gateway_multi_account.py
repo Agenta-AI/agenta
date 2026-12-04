@@ -12,8 +12,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from agenta.sdk.agents import HarnessKind, Message, PiAgentTemplate, ToolCallback
 from agenta.sdk.agents.platform import AgentaGatewayToolResolver, gateway
+from agenta.sdk.agents.platform.gateway import GatewayToolResolutionError
 from agenta.sdk.agents.platform_instructions import compose_platform_instructions
 from agenta.sdk.agents.tools import GatewayConnectionToolConfig
 from agenta.sdk.agents.utils.wire import request_to_wire
@@ -192,10 +195,6 @@ async def test_accounts_whose_slices_disagree_on_the_toolkit_version_fail_the_ru
     fake_http, connection
 ):
     """The accounts share one catalog; two versions would compile one against the other."""
-    import pytest
-
-    from agenta.sdk.agents.platform.gateway import GatewayToolResolutionError
-
     fake_http(
         gateway,
         payload={

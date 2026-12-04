@@ -130,7 +130,9 @@ NEXT_STEPS: Dict[str, str] = {
     ),
     Reason.ITEM_ALREADY_EXISTS: (
         "Use replace_item to overwrite that entry. A different key only helps for a genuinely "
-        "different entry."
+        "different entry. For a second account of a gateway_connection integration, do not "
+        "replace: remove_item the entry without account, then add_item one entry per "
+        "account, each with its own account."
     ),
     Reason.ITEM_NOT_FOUND: (
         "Read that list again with a {list, key} selector: its refusal lists every key "

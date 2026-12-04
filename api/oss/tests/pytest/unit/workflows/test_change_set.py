@@ -14,6 +14,7 @@ import copy
 
 import pytest
 
+from oss.src.core.workflows.service import _validate_persisted_shape
 from oss.src.core.workflows.change_set import (
     AGENT_COMMIT_SCOPE,
     OTHER_AGENT_COMMIT_SCOPE,
@@ -3544,8 +3545,9 @@ class TestGatewayConnectionItemIdentity:
     `item_key_undefined` — "'add_item' cannot derive a key for the new 'tools' entry".
     `_tool_name` had no branch for the type, and the entry has no `name` BY DESIGN: it
     is the integration, not one action. Its identity is the connection it routes
-    through, and `coerce_tool_configs` admits at most one entry per integration, so
-    provider plus integration is unique within the list.
+    through: provider plus integration, plus `account` when the entry has one.
+    `coerce_tool_configs` admits one entry without `account` per integration, or several
+    entries each with a distinct `account`, so the key is unique within the list.
     """
 
     KEY = "gateway_connection:composio:googledrive"
@@ -3758,8 +3760,6 @@ class TestGatewayConnectionItemIdentity:
 
     def test_an_account_beside_an_entry_without_one_fails_the_commit_gate(self):
         """The engine adds it; the commit gate runs the SDK's list rules and refuses it."""
-        from oss.src.core.workflows.service import _validate_persisted_shape
-
         base = apply(
             ops(
                 {
@@ -3796,8 +3796,6 @@ class TestGatewayConnectionItemIdentity:
             assert message in error.message
 
     def test_two_accounts_on_one_connection_fail_the_commit_gate(self):
-        from oss.src.core.workflows.service import _validate_persisted_shape
-
         error = failure(
             ops(
                 {

@@ -310,9 +310,9 @@ class GatewayConnectionToolConfig(BaseModel):
         exclude_if=lambda value: value is None,
     )
     connection: GatewayConnectionRef
-    # Defaulted, not required. The commit path does not validate an entry against this
-    # model, so an entry written without ``policy`` must mean "inherit the runner policy"
-    # rather than fail the run at parse time.
+    # Defaulted, not required. A delta commit parses the entry at the commit gate; other
+    # writes do not, so an entry written without ``policy`` must mean "inherit the runner
+    # policy" rather than fail the run at parse time.
     policy: GatewayConnectionPolicy = Field(default_factory=GatewayConnectionPolicy)
 
 

@@ -213,7 +213,11 @@ rules (`coerce_tool_configs`) on the finished `gateway_connection` entries. It r
 `FINAL_VALIDATION_FAILED` an entry without `account` beside another entry of its integration,
 a duplicate account, a duplicate connection, a second `user` entry, and an `account` that does
 not match the pattern. The SDK message tells the builder to remove the entry and add it again
-with `account`. The rules stay in one place, the SDK.
+with `account`. The rules stay in one place, the SDK. The gate checks every
+`gateway_connection` entry, not only the ones the change touched, so a stored entry the SDK
+refuses also fails an unrelated edit; that entry already fails the run. A second entry without
+`account` gets the key of the first and fails with `ITEM_ALREADY_EXISTS`; its hint says to
+remove the entry and add one entry per account, not to replace it.
 
 The frontend commit-diff identity (`commitDiff/identity.ts`) uses the change-set key string,
 so the two layers name an entry the same way.
