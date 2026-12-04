@@ -6,6 +6,7 @@ description: "Build a working agent in Agenta in about five minutes. Describe th
 
 ```mdx-code-block
 import Image from "@theme/IdealImage";
+import { Stream } from "@cloudflare/stream-react";
 ```
 
 This page takes you from an empty Agenta project to one agent doing a real piece of work. It takes about five minutes and needs no connected apps.
@@ -28,14 +29,20 @@ Turn my rough notes from a week of work into a short weekly update
 I can send to my team. Plain sentences, no bullet lists.
 ```
 
+<Stream controls autoplay muted loop src="bcaf8b894fff6f23886adaa7beac5a4d" height="400px" />
+
+*Typing the description on the home screen.*
+
 Click `Create agent`. The builder opens with your description as its first message. The builder is an agent that builds your other agents.
 
 <Image
   style={{ display: "block", margin: "24px 0" }}
   img={require("/images/agents/home-what-do-you-want-to-build.png")}
-  alt="The Agenta home screen, headed What do you want to build, with the description box and the Create agent button"
+  alt="The Agenta home screen, headed What should we work on, with the weekly update description typed in the box and the send button"
   loading="lazy"
 />
+
+*The home screen with the description typed in.*
 
 That one sentence is the whole agent so far. The rest of this page fills it in.
 
