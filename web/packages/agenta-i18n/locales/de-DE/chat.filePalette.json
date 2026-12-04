@@ -1,5 +1,5 @@
 {
-    "acrossDrive": "im gesamten Laufwerk",
+    "acrossDrive": "im gesamten Volume",
     "agent": "Agent",
     "back": "zurück",
     "dismiss": "schließen",
@@ -8,7 +8,7 @@
     "items": "{{count}} Elemente",
     "listing": "wird aufgelistet …",
     "navigate": "navigieren",
-    "noFiles": "Auf diesem Laufwerk gibt es noch keine Dateien",
+    "noFiles": "In diesem Volume gibt es noch keine Dateien",
     "noMatch": "Keine Datei und kein Ordner passt zu „{{query}}“",
     "open": "öffnen",
     "openFolder": "Ordner öffnen",

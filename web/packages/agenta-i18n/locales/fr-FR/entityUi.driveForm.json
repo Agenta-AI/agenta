@@ -1,11 +1,11 @@
 {
-    "createTitle": "Créer un lecteur",
-    "editTitle": "Modifier le lecteur",
+    "createTitle": "Créer un volume",
+    "editTitle": "Modifier le volume",
     "name": "Nom",
-    "nameHelp": "Les agents ouvrent ce lecteur dans drives/{{slug}}/.",
+    "nameHelp": "Les agents ouvrent ce volume dans drives/{{slug}}/.",
     "slug": "Slug",
-    "slugTaken": "Un autre lecteur utilise ce slug.",
+    "slugTaken": "Un autre volume utilise ce slug.",
     "description": "Description",
     "descriptionPlaceholder": "Facultatif",
-    "saveFailed": "Impossible d’enregistrer le lecteur."
+    "saveFailed": "Impossible d’enregistrer le volume."
 }

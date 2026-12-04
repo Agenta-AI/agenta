@@ -106,7 +106,7 @@ describe("AgentPane follows a builder save", () => {
 describe("AgentPane Drives tab", () => {
     it("shows the agent's own drives, not the builder chat's session files", async () => {
         render(pane(null))
-        await act(async () => fireEvent.click(screen.getByRole("tab", {name: /Drives/})))
+        await act(async () => fireEvent.click(screen.getByRole("tab", {name: /Volumes/})))
         expect(driveProps.provider).toEqual({
             sessionId: "",
             artifactId: "agent-a",

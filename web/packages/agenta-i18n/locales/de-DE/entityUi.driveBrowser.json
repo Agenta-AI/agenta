@@ -1,7 +1,7 @@
 {
     "couldNotReachStore": "Der Dateispeicher war nicht erreichbar",
     "noStoreConfigured": "Für diese Installation ist möglicherweise kein Dateispeicher konfiguriert.",
-    "driveEmpty": "Dieses Laufwerk ist leer",
+    "driveEmpty": "Dieses Volume ist leer",
     "createdOnFirstRun": "Wird beim ersten Lauf der Unterhaltung erstellt.",
     "agentFilesLandHere": "Hier landen die Dateien, die der Agent über Unterhaltungen hinweg behält.",
     "searching": "Suche läuft…",

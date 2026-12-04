@@ -1,5 +1,5 @@
 {
-    "acrossDrive": "sur tout le lecteur",
+    "acrossDrive": "sur tout le volume",
     "agent": "Agent",
     "back": "retour",
     "dismiss": "fermer",
@@ -8,7 +8,7 @@
     "items": "{{count}} éléments",
     "listing": "liste en cours…",
     "navigate": "naviguer",
-    "noFiles": "Aucun fichier sur ce lecteur pour l’instant",
+    "noFiles": "Aucun fichier dans ce volume pour l’instant",
     "noMatch": "Aucun fichier ni dossier ne correspond à « {{query}} »",
     "open": "ouvrir",
     "openFolder": "ouvrir le dossier",

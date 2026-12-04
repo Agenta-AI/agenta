@@ -26,5 +26,5 @@
     "startSessionName": "Name der Sitzung",
     "steerHint": "Lehnen Sie diesen Schritt ab und sagen Sie dem Agent, was er stattdessen tun soll. Ihre Notiz wird als nächste Nachricht ausgeführt.",
     "steerPlaceholder": "z. B. in Staging schreiben, nicht in Produktion, oder etwas ganz anderes verlangen",
-    "writeAgentFile": "Die Datei {{path}} in das Laufwerk des Agent {{agent}} schreiben. Wenn die Datei existiert, wird sie ersetzt."
+    "writeAgentFile": "Die Datei {{path}} in das Volume des Agent {{agent}} schreiben. Wenn die Datei existiert, wird sie ersetzt."
 }

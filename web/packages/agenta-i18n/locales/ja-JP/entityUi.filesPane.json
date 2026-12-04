@@ -4,6 +4,6 @@
     "showFilesPane": "ファイルペインを表示",
     "hideFilesPane": "ファイルペインを隠す",
     "openConversationToBrowse": "ファイルを参照するには会話を開いてください。",
-    "driveId": "ドライブ ID",
+    "driveId": "ボリューム ID",
     "sessionId": "セッション ID"
 }

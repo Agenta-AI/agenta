@@ -1,6 +1,6 @@
 {
-    "createDrive": "Crear unidad",
-    "searchDrives": "Buscar unidades",
+    "createDrive": "Crear volumen",
+    "searchDrives": "Buscar volúmenes",
     "visibility": "Visibilidad",
     "all": "Todas",
     "private": "Privada",
@@ -8,8 +8,8 @@
     "usedBy": "Usada por",
     "createdBy": "Creada por",
     "moreAgents": "+{{count}}",
-    "driveActions": "Acciones de la unidad",
-    "emptyTitle": "Aún no hay unidades",
-    "emptyBody": "Crea una unidad para guardar archivos que usan varios agentes.",
-    "loadFailed": "No se pudieron cargar las unidades"
+    "driveActions": "Acciones del volumen",
+    "emptyTitle": "Aún no hay volúmenes",
+    "emptyBody": "Crea un volumen para guardar archivos que usan varios agentes.",
+    "loadFailed": "No se pudieron cargar los volúmenes"
 }

@@ -1,6 +1,6 @@
 {
-    "createDrive": "Create drive",
-    "searchDrives": "Search drives",
+    "createDrive": "Create volume",
+    "searchDrives": "Search volumes",
     "visibility": "Visibility",
     "all": "All",
     "private": "Private",
@@ -8,8 +8,8 @@
     "usedBy": "Used by",
     "createdBy": "Created by",
     "moreAgents": "+{{count}}",
-    "driveActions": "Drive actions",
-    "emptyTitle": "No drives yet",
-    "emptyBody": "Create a drive to keep files that several agents use.",
-    "loadFailed": "Could not load drives"
+    "driveActions": "Volume actions",
+    "emptyTitle": "No volumes yet",
+    "emptyBody": "Create a volume to keep files that several agents use.",
+    "loadFailed": "Could not load volumes"
 }

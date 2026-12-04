@@ -65,7 +65,7 @@
     "settings.account": "Account",
     "settings.analytics": "Analytics",
     "settings.apiKeys": "Personal API keys",
-    "settings.drives": "Drives",
+    "settings.drives": "Volumes",
     "settings.serviceAccounts": "Service accounts",
     "settings.auditLog": "Audit log",
     "settings.billingPlan": "Plan & billing",
