@@ -5,12 +5,12 @@ Covers both layers:
   `validate_egress_url_format` (no DNS lookup), returning 400 on refusal.
 - Send time: `BridgeAdapter._deliver` routes through `open_egress` (resolve,
   range-check, IP pin, Host header, SNI extension) on a hardened client (no
-  redirects, no cookies), turning `EgressRefusedError` into a permanent
-  `BridgeDeliveryFailed` without sending any request.
+  redirects, no cookies), turning `EgressRefusedError` into
+  `BridgeDeliveryBlocked` without sending any request.
 """
 
 import asyncio
-from typing import Any, Dict, List, Optional
+from typing import Any, List, Optional
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
@@ -24,7 +24,10 @@ from oss.src.apis.fastapi.channels.models import (
 )
 from oss.src.apis.fastapi.channels.router import ChannelsRouter
 from oss.src.core.access.dtos import PrincipalKind, PrincipalRef
-from oss.src.core.channels.adapters.bridge.adapter import BridgeAdapter
+from oss.src.core.channels.adapters.bridge.adapter import (
+    BridgeAdapter,
+    BridgeDeliveryBlocked,
+)
 from oss.src.core.channels.adapters.bridge.receipt import BridgeDeliveryFailed
 from oss.src.core.channels.adapters.bridge.signature import (
     SIGNATURE_HEADER,
@@ -198,7 +201,7 @@ async def test_post_message_refuses_blocked_delivery_urls_without_sending(url):
     adapter, transport = _adapter_with_recorder()
     connection = _connection(delivery_url=url)
 
-    with pytest.raises(BridgeDeliveryFailed) as caught:
+    with pytest.raises(BridgeDeliveryBlocked) as caught:
         await adapter.post_message(
             connection=connection,
             locator={"chat_id": "grp_1"},
@@ -216,7 +219,7 @@ async def test_edit_message_refuses_blocked_delivery_urls_without_sending(url):
     adapter, transport = _adapter_with_recorder()
     connection = _connection(delivery_url=url)
 
-    with pytest.raises(BridgeDeliveryFailed) as caught:
+    with pytest.raises(BridgeDeliveryBlocked) as caught:
         await adapter.edit_message(
             connection=connection,
             external_locator={"chat_id": "grp_1", "message_id": "m1"},
@@ -245,7 +248,7 @@ async def test_post_message_refuses_hostname_resolving_to_blocked_ip(
     adapter, transport = _adapter_with_recorder()
     connection = _connection(delivery_url="https://rebind.example/deliver")
 
-    with pytest.raises(BridgeDeliveryFailed) as caught:
+    with pytest.raises(BridgeDeliveryBlocked) as caught:
         await adapter.post_message(
             connection=connection,
             locator={"chat_id": "grp_1"},
@@ -331,7 +334,7 @@ async def test_post_message_never_contacts_loopback_listener_with_default_client
     try:
         adapter = BridgeAdapter()
         connection = _connection(delivery_url=f"http://127.0.0.1:{port}/deliver")
-        with pytest.raises(BridgeDeliveryFailed) as caught:
+        with pytest.raises(BridgeDeliveryBlocked) as caught:
             await adapter.post_message(
                 connection=connection,
                 locator={"chat_id": "grp_1"},
@@ -394,7 +397,7 @@ async def test_default_and_injected_clients_are_hardened():
         (False, True, False),
     ],
 )
-async def test_egress_refusal_kinds_map_to_bridge_delivery_failed(
+async def test_egress_refusal_kinds_map_to_bridge_delivery_blocked(
     monkeypatch, unresolvable, saturated, expected_refused
 ):
     async def _refuse(*_args, **_kwargs):
@@ -410,7 +413,7 @@ async def test_egress_refusal_kinds_map_to_bridge_delivery_failed(
     )
     adapter, transport = _adapter_with_recorder()
 
-    with pytest.raises(BridgeDeliveryFailed) as caught:
+    with pytest.raises(BridgeDeliveryBlocked) as caught:
         await adapter.post_message(
             connection=_connection(),
             locator={"chat_id": "grp_1"},
@@ -565,9 +568,7 @@ async def test_save_time_validation_accepts_public_https_without_dns(monkeypatch
     def _fail_if_dns(*_args, **_kwargs):
         raise AssertionError("no DNS lookup should happen on save")
 
-    monkeypatch.setattr(
-        "oss.src.core.webhooks.utils.socket.getaddrinfo", _fail_if_dns
-    )
+    monkeypatch.setattr("oss.src.core.webhooks.utils.socket.getaddrinfo", _fail_if_dns)
 
     service, dao, _vault = _service_with_mocks()
     created = await service.create_connection(
@@ -616,4 +617,45 @@ async def test_rename_or_deactivate_existing_bridge_without_changing_delivery_ur
 
     assert edited is not None
     assert edited.flags.is_active is False
+    dao.edit_connection.assert_awaited_once()
+
+
+async def test_an_invalid_receipt_stays_an_uncertain_delivery():
+    """The bridge answered, so the message may have posted: no retry."""
+    adapter, _ = _adapter_with_recorder(
+        handler=lambda _request: httpx.Response(200, json={})
+    )
+
+    with pytest.raises(BridgeDeliveryFailed) as caught:
+        await adapter.post_message(
+            connection=_connection(),
+            locator={"chat_id": "grp_1"},
+            content=[{"type": "text", "text": "hi"}],
+            idempotency_key=uuid4(),
+        )
+
+    assert delivery_outcome_unknown(caught.value)
+    assert not delivery_refused(caught.value)
+
+
+async def test_rotating_credentials_while_replacing_a_legacy_delivery_url():
+    """The check reads the URL in the edit, not the stored one being replaced."""
+    existing = _connection(delivery_url="http://127.0.0.1:9000/legacy")
+    service, dao, _vault = _service_with_mocks(existing=existing)
+
+    edited = await service.edit_connection(
+        project_id=uuid4(),
+        user_id=uuid4(),
+        connection=ChannelConnectionEdit(
+            id=existing.id,
+            data={
+                **existing.data,
+                "delivery_url": "https://bridge2.public.example/deliver",
+            },
+            credentials={"token": "rotated"},
+        ),
+    )
+
+    assert edited is not None
+    assert edited.data["delivery_url"] == "https://bridge2.public.example/deliver"
     dao.edit_connection.assert_awaited_once()

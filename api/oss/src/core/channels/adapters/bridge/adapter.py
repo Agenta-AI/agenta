@@ -21,7 +21,6 @@ from oss.src.core.channels.adapters.normalise import normalise_capabilities
 from oss.src.core.channels.dtos import (
     ChannelCapabilities,
     ChannelConnection,
-    ChannelConnectionCreate,
     ChannelIdentity,
     ChannelInboundEvent,
     ChannelKeyGrain,
@@ -33,6 +32,7 @@ from oss.src.core.channels.dtos import (
 from oss.src.core.channels.types import (
     ChannelSetupFieldInvalid,
     ChannelSignatureInvalid,
+    ChannelsError,
 )
 from oss.src.core.gateways.egress import (
     EgressRefusedError,
@@ -66,10 +66,21 @@ def _bridge_url(connection: ChannelConnection) -> str:
     data = connection.data if isinstance(connection.data, dict) else {}
     url = data.get("delivery_url")
     if not url:
-        raise BridgeDeliveryFailed(
-            reason="connection has no delivery_url", refused=True
-        )
+        raise BridgeDeliveryFailed(reason="connection has no delivery_url")
     return url
+
+
+class BridgeDeliveryBlocked(ChannelsError):
+    """The egress guard stopped a delivery before anything was sent. A blocked
+    target is blocked again on a retry, so it carries `status_code` 400 and
+    the outbox reads it as a refusal. A DNS miss or a busy resolver may pass
+    later, so it carries no status code and stays retryable."""
+
+    def __init__(self, *, reason: str, retryable: bool):
+        super().__init__(f"bridge: delivery blocked ({reason})")
+        self.reason = reason
+        if not retryable:
+            self.status_code = 400
 
 
 def validate_bridge_delivery_url(data: Optional[Dict[str, Any]]) -> None:
@@ -117,8 +128,10 @@ class BridgeAdapter(ChannelAdapterInterface):
     channel = "bridge"
 
     def __init__(self, *, http_client: Optional[httpx.AsyncClient] = None) -> None:
-        self._client = harden_pooled_client(
-            http_client if http_client is not None else egress_client()
+        self._client = (
+            harden_pooled_client(http_client)
+            if http_client is not None
+            else egress_client()
         )
 
     # --- declaration --- #
@@ -164,15 +177,6 @@ class BridgeAdapter(ChannelAdapterInterface):
             "the connection's credentials to mint a new one."
         )
         return ChannelSetupDoc(format="text", content=content)
-
-    async def verify_connection(
-        self,
-        *,
-        connection: ChannelConnectionCreate,
-        credentials: Dict[str, Any],
-    ) -> Dict[str, Any]:
-        validate_bridge_delivery_url(connection.data)
-        return {}
 
     # --- ingress --- #
 
@@ -298,9 +302,9 @@ class BridgeAdapter(ChannelAdapterInterface):
                 above_caller={**headers, "content-type": "application/json"},
             )
         except EgressRefusedError as exc:
-            raise BridgeDeliveryFailed(
+            raise BridgeDeliveryBlocked(
                 reason=exc.relay_detail,
-                refused=not exc.saturated and not exc.unresolvable,
+                retryable=exc.saturated or exc.unresolvable,
             ) from exc
 
         response = await self._client.post(
@@ -309,7 +313,6 @@ class BridgeAdapter(ChannelAdapterInterface):
             headers=target.headers,
             timeout=_DELIVER_TIMEOUT_SECONDS,
             extensions=target.extensions,
-            follow_redirects=False,
         )
         response.raise_for_status()
 

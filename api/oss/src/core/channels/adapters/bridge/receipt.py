@@ -9,24 +9,15 @@ only carries the bridge-specific wire shapes around it.
 from typing import Any, Dict
 
 from oss.src.core.channels.adapters.bridge.envelope import parse_receipt
-from oss.src.core.channels.types import ChannelsError
 
 
-class BridgeDeliveryFailed(ChannelsError):
+class BridgeDeliveryFailed(Exception):
     """Raised when a bridge reports an explicit delivery failure rather than
-    returning a receipt, or when delivery is refused before sending (missing
-    or blocked `delivery_url`). Distinct from an empty locator, which is a
-    bug, not a reported failure -- this package never infers failure from
-    silence."""
+    returning a receipt. Distinct from an empty locator, which is a bug, not
+    a reported failure -- this package never infers failure from silence."""
 
-    def __init__(
-        self,
-        *,
-        reason: str = "bridge reported delivery failure",
-        refused: bool = False,
-    ):
+    def __init__(self, *, reason: str = "bridge reported delivery failure"):
         self.reason = reason
-        self.refused = refused
         super().__init__(reason)
 
 

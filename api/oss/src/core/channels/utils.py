@@ -223,13 +223,9 @@ def evaluate_grant_effect(grants: List[ChannelGrant]) -> Optional[ChannelGrantEf
 
 def delivery_refused(exc: BaseException) -> bool:
     """Whether the platform refused the request for good: it answered with a
-    4xx other than a 429, or the adapter explicitly marked the failure as a
-    permanent refusal (for example an egress policy block). A retry would be
-    refused the same way, unlike a rate limit, a 5xx or a request that never
-    got an answer."""
+    4xx other than a 429. A retry would be refused the same way, unlike a
+    rate limit, a 5xx or a request that never got an answer."""
 
-    if getattr(exc, "refused", False):
-        return True
     status_code = getattr(exc, "status_code", None)
     return (
         isinstance(status_code, int)
