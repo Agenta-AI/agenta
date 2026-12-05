@@ -264,11 +264,7 @@ function registerCommandTimeout(pi: ExtensionAPI, maxSeconds: number): void {
     if (!isToolCallEventType("bash", event)) return undefined;
     const requested = event.input.timeout;
     // Mutating the input is Pi's way to change a call's arguments (see `ToolCallEventResult`).
-    if (!(
-      typeof requested === "number" &&
-      requested > 0 &&
-      requested <= maxSeconds
-    )) {
+    if (!(typeof requested === "number" && requested > 0 && requested <= maxSeconds)) {
       event.input.timeout = maxSeconds;
     }
     return undefined;
@@ -502,8 +498,7 @@ function registerAgentaExtension(
   const gatewayMcpServers = env[PI_GATEWAY_MCP_SERVERS_ENV];
   const usageOut = env.AGENTA_AGENT_USAGE_CAPTURE_PATH;
   const commandTimeout = Number(env[PI_COMMAND_TIMEOUT_ENV]);
-  const hasCommandTimeout =
-    Number.isFinite(commandTimeout) && commandTimeout > 0;
+  const hasCommandTimeout = Number.isFinite(commandTimeout) && commandTimeout > 0;
   if (
     !modelProviderOverride &&
     !hasCommandTimeout &&
