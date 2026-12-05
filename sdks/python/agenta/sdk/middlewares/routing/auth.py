@@ -15,6 +15,7 @@ from agenta.sdk.utils.exceptions import display_exception
 from agenta.sdk.utils.cache import TTLLRUCache
 from agenta.sdk.utils.constants import TRUTHY
 from agenta.sdk.agents.accounts import read_user_items
+from agenta.sdk.contexts.routing import RoutingContext, routing_context_manager
 from agenta.sdk.middlewares.routing.otel import header_session_id
 
 import agenta as ag
@@ -83,6 +84,12 @@ _ALWAYS_ALLOW_LIST = [
 ]
 
 _cache = TTLLRUCache()
+
+# True once `AuthMiddleware` handles a request, so this process serves HTTP. Then every
+# code run must come through `AuthMiddleware` and carry its permission checker. A
+# process that only runs workflows locally (the SDK in a user's script) never sets it.
+# `import agenta` builds a default app, so building an app is not the signal.
+_SERVES_REQUESTS = False
 
 
 class DenyResponse(JSONResponse):
@@ -403,6 +410,70 @@ async def get_credentials(
         ) from exc
 
 
+async def check_permission(
+    request: Request,
+    host: str,
+    *,
+    action: str,
+    scope_type: Optional[str] = None,
+    scope_id: Optional[str] = None,
+    resource_type: str = "service",
+) -> bool:
+    """Check whether the caller holds *action* against the API permission endpoint.
+
+    Fails closed (returns False) on any denial, unexpected status, malformed body,
+    or network error whenever auth is enabled.
+    """
+    if not _AUTH_ENABLED:
+        return True
+
+    try:
+        authorization = request.headers.get("authorization", None)
+        headers = {"Authorization": authorization} if authorization else None
+
+        access_token = request.cookies.get("sAccessToken", None)
+        cookies = {"sAccessToken": access_token} if access_token else None
+
+        params: Dict[str, Any] = {}
+        otel_state = getattr(request.state, "otel", None)
+        baggage = otel_state.get("baggage") if isinstance(otel_state, dict) else None
+        project_id = (
+            baggage.get("project_id") if isinstance(baggage, dict) else None
+        ) or request.query_params.get("project_id")
+
+        if project_id:
+            params["project_id"] = project_id
+        if scope_type and scope_id:
+            params["scope_type"] = scope_type
+            params["scope_id"] = scope_id
+        params["action"] = action
+        params["resource_type"] = resource_type
+        params["without_grants"] = "true"
+
+        # No cache: a role change must take effect on the next code run.
+        async with httpx.AsyncClient() as client:
+            response = await client.get(
+                f"{host}/api/access/permissions/check",
+                headers=headers,
+                cookies=cookies,
+                params=params,
+                timeout=30.0,
+            )
+
+        if response.status_code != 200:
+            return False
+
+        auth = response.json()
+        return isinstance(auth, dict) and auth.get("effect") == "allow"
+    except Exception as exc:  # pylint: disable=broad-except
+        log.warning(
+            "Permission check failed closed",
+            action=action,
+            error=str(exc),
+        )
+        return False
+
+
 def _strip_service_prefix(path: str) -> str:
     """Strip /services/<name>/ prefix from path for URL matching."""
     if not path.startswith("/services/"):
@@ -432,21 +503,37 @@ class AuthMiddleware(BaseHTTPMiddleware):
         self.scope_id = ag.DEFAULT_AGENTA_SINGLETON_INSTANCE.scope_id
 
     async def dispatch(self, request: Request, call_next: Callable):
+        global _SERVES_REQUESTS
+        _SERVES_REQUESTS = True
+
         try:
             if _strip_service_prefix(request.url.path) in _ALWAYS_ALLOW_LIST:
                 request.state.auth = {}
+                return await call_next(request)
 
-            else:
-                credentials = await get_credentials(
+            credentials = await get_credentials(
+                request,
+                self.host,
+                self.scope_type,
+                self.scope_id,
+            )
+
+            async def _check_permission(action: str) -> bool:
+                return await check_permission(
                     request,
                     self.host,
-                    self.scope_type,
-                    self.scope_id,
+                    action=action,
+                    scope_type=self.scope_type,
+                    scope_id=self.scope_id,
                 )
 
-                request.state.auth = {"credentials": credentials}
+            request.state.auth = {"credentials": credentials}
 
-            return await call_next(request)
+            routing_ctx = RoutingContext.get().model_copy(
+                update={"check_permission": _check_permission}
+            )
+            with routing_context_manager(routing_ctx):
+                return await call_next(request)
 
         except DenyException as deny:
             display_exception("Auth Middleware Exception")

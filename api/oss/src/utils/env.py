@@ -865,11 +865,21 @@ class SessionsConfig(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+# The public placeholder the example env files ship with.
+PLACEHOLDER_KEY = "replace-me"
+
+
+def is_unconfigured_key(value: Optional[str]) -> bool:
+    """Whether a key is unset, blank, or still the public placeholder."""
+    key = (value or "").strip()
+    return not key or key == PLACEHOLDER_KEY
+
+
 def _services_internal_key_from_environment() -> str | None:
     """Read the dedicated runtime proof without accepting public placeholders."""
     runtime_key = (os.getenv("AGENTA_SERVICES_INTERNAL_KEY") or "").strip()
 
-    if not runtime_key or runtime_key == "replace-me":
+    if is_unconfigured_key(runtime_key):
         return None
 
     return runtime_key
@@ -913,8 +923,8 @@ class AgentaConfig(BaseModel):
     # reach it, but that comes from the Host header, which the caller sets.
     app_origins: list[str] = _load_csv_env_list("AGENTA_APP_ORIGINS")
 
-    auth_key: str = os.getenv("AGENTA_AUTH_KEY") or "replace-me"
-    crypt_key: str = os.getenv("AGENTA_CRYPT_KEY") or "replace-me"
+    auth_key: str = os.getenv("AGENTA_AUTH_KEY") or ""
+    crypt_key: str = os.getenv("AGENTA_CRYPT_KEY") or ""
     # Shared secret that proves a caller IS the platform runtime (the workflow service),
     # as opposed to a browser or an ApiKey holder reaching the same public route. Only a
     # caller holding it can be issued a credential that reads write-only secret values.
@@ -2493,6 +2503,17 @@ class TriggersConfig(BaseModel):
             "AGENTA_TRIGGERS_ONE_TIME_SCHEDULES_MAX_PER_TICK"
         )
         or 2000
+    )
+
+    # The most scheduled wake-ups (`set_wakeup`: active, not deleted) for one target
+    # session, and for one project. A guard against runaway use, checked without a lock.
+    wakeups_max_per_session: int = (
+        _parse_optional_positive_int_env("AGENTA_TRIGGERS_WAKEUPS_MAX_PER_SESSION")
+        or 20
+    )
+    wakeups_max_per_project: int = (
+        _parse_optional_positive_int_env("AGENTA_TRIGGERS_WAKEUPS_MAX_PER_PROJECT")
+        or 500
     )
 
 

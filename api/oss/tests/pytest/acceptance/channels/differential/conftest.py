@@ -24,6 +24,16 @@ def _skip_without_postgres():
 
 
 @pytest.fixture(autouse=True)
+def _exempt_in_process_bridge_front(monkeypatch):
+    """The differential suite routes outbound bridge deliveries to an
+    in-process ASGI app at `http://bridge-front/deliver`."""
+    monkeypatch.setattr(
+        "oss.src.core.gateways.egress.env.mcp_gateway.host_allowlist",
+        ["bridge-front"],
+    )
+
+
+@pytest.fixture(autouse=True)
 async def _fresh_engine_per_test():
     if engine_module._transactions_engine is not None:
         await engine_module._transactions_engine.close()

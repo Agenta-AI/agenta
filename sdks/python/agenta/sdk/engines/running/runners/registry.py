@@ -60,8 +60,10 @@ def get_runner() -> CodeRunner:
         except ImportError as exc:
             raise ValueError(
                 "Daytona runner requires the 'daytona' package. "
-                "Install optional dependencies or set "
-                "AGENTA_SERVICES_CODE_SANDBOX_RUNNER=restricted."
+                "Install the 'daytona' package (or optional dependencies) to run "
+                "evaluators in isolated sandboxes. The in-process 'restricted' "
+                "and 'local' runners are not isolation boundaries and should only "
+                "be used when everyone who can create evaluators is trusted."
             ) from exc
     else:
         raise ValueError(

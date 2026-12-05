@@ -44,9 +44,11 @@ from oss.src.core.gateways.egress import EgressRefusedError, open_egress
 from oss.src.core.events.utils import publish_revision_event
 
 from agenta.sdk.engines.running.utils import (
+    has_pinned_revision_reference,
     infer_flags_from_data,
     infer_url_from_uri,
     infer_outputs_schema,
+    is_code_execution_uri,
     normalize_snippet_data,
     parse_uri,
     retrieve_interface,
@@ -274,7 +276,11 @@ from oss.src.core.embeds.utils import (
     find_string_embeds,
 )
 
-from oss.src.middlewares.auth import SECRET_RESOLVE_GRANT, sign_secret_token
+from oss.src.middlewares.auth import (
+    SECRET_RESOLVE_GRANT,
+    SERVICE_CALLBACK_TOKEN_AUDIENCE,
+    sign_secret_token,
+)
 from oss.src.services.db_manager import get_project_by_id
 
 from agenta.sdk.decorators.running import (
@@ -1680,6 +1686,13 @@ class WorkflowsService:
         if WorkflowsService._is_platform_service_url(service_url):
             return [SECRET_RESOLVE_GRANT]
         return None
+
+    @staticmethod
+    def _service_audience(service_url: Optional[str]) -> Optional[str]:
+        """The audience confining a credential sent to ``service_url``."""
+        if WorkflowsService._is_platform_service_url(service_url):
+            return None
+        return SERVICE_CALLBACK_TOKEN_AUDIENCE
 
     @staticmethod
     async def _open_service(
@@ -5136,25 +5149,32 @@ class WorkflowsService:
                 project_id=project_id, envelope=envelope, artifact_id=run_agent_id
             )
 
+        is_platform_service = self._is_platform_service_url(service_url)
+
         secret_token = await sign_secret_token(
             user_id=str(acting_user_id),
             project_id=str(project_id),
             organization_id=str(project.organization_id),
-            gateway_run_id=gateway_run_id,
+            gateway_run_id=gateway_run_id if is_platform_service else None,
             grants=self._service_grants(service_url),
+            audience=self._service_audience(service_url),
             envelope=envelope,
             # The accounts of the revision's "user" items, for the run person: one read,
-            # and none for a revision without "user" items.
-            run_accounts=await sign_run_accounts(
-                envelope=envelope,
-                items=user_items_of_revision(revision_data),
-                artifact_id=(
-                    resolved_revision.workflow_id
-                    if resolved_revision is not None
-                    else _artifact_id_of_references(
-                        getattr(request, "references", None)
-                    )
-                ),
+            # and none for a revision without "user" items or a non-platform service URL.
+            run_accounts=(
+                await sign_run_accounts(
+                    envelope=envelope,
+                    items=user_items_of_revision(revision_data),
+                    artifact_id=(
+                        resolved_revision.workflow_id
+                        if resolved_revision is not None
+                        else _artifact_id_of_references(
+                            getattr(request, "references", None)
+                        )
+                    ),
+                )
+                if is_platform_service
+                else None
             ),
             run_agent_id=run_agent_id,
             # The session the run belongs to, when the run authority may run it.
@@ -5315,6 +5335,11 @@ class WorkflowsService:
                     ),
                 )
             )
+        caller_supplied_config = bool(
+            request.data and (request.data.revision or request.data.parameters)
+        )
+        caller_had_pinned_ref = has_pinned_revision_reference(request.references)
+
         credentials, service_url = await self._prepare_invoke(
             project_id=project_id,
             user_id=user_id,
@@ -5332,14 +5357,32 @@ class WorkflowsService:
                 )
             )
 
+        payload = request.model_dump(
+            mode="json",
+            exclude_none=True,
+        )
+        revision_data = self._get_revision_data(request=request)
+        if (
+            not caller_supplied_config
+            and caller_had_pinned_ref
+            and self._is_platform_service_url(service_url)
+            and revision_data is not None
+            and is_code_execution_uri(revision_data.uri)
+            and isinstance(payload.get("data"), dict)
+        ):
+            # Keep stored code evaluators by-reference on the wire so the services
+            # container fetches the pinned revision itself instead of treating the
+            # API-embedded revision as untrusted inline code. Only for the platform
+            # services: a service at another URL gets a callback credential that cannot
+            # read revisions, so it keeps the configuration inline.
+            payload["data"].pop("revision", None)
+            payload["data"].pop("parameters", None)
+
         try:
             _response, _body = await self._post_service_json(
                 url=f"{service_url}/invoke",
                 credentials=credentials,
-                payload=request.model_dump(
-                    mode="json",
-                    exclude_none=True,
-                ),
+                payload=payload,
                 timeout=timeout,
             )
         except EgressRefusedError as error:

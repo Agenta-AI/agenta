@@ -167,7 +167,7 @@ async def test_organization_is_created_on_cloud(instance, owner):
 
 @pytest.fixture
 def signup(monkeypatch):
-    user = SimpleNamespace(id=uuid4(), email="new@example.com")
+    user = SimpleNamespace(id=uuid4(), uid="uid", email="new@example.com")
     access = commoners.env.agenta.access
     monkeypatch.setattr(access, "allowed_owner_emails", None, raising=False)
     monkeypatch.setattr(commoners, "acquire_lock", AsyncMock(return_value="lock"))
