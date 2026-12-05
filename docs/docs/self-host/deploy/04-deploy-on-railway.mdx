@@ -45,19 +45,16 @@ export RAILWAY_PROJECT_NAME="agenta-oss"
 export RAILWAY_ENVIRONMENT_NAME="production"
 ```
 
-For production deployments, generate unique auth and encryption keys:
+Generate unique keys:
 
 ```bash
 export AGENTA_AUTH_KEY="$(openssl rand -hex 32)"
 export AGENTA_CRYPT_KEY="$(openssl rand -hex 32)"
 export AGENTA_SERVICES_INTERNAL_KEY="$(openssl rand -hex 32)"
+export AGENTA_RUNNER_TOKEN="$(openssl rand -hex 32)"
 ```
 
-Save these keys somewhere safe. You will need them again when upgrading.
-
-:::warning
-If you skip this step, the scripts use placeholder keys (`000...` and `111...`). This is acceptable for testing but not for production.
-:::
+Save these keys somewhere safe. You need the same values again when you upgrade. The scripts stop when one of them is unset, blank or `replace-me`.
 
 ## Step 2: Clone the Repository
 

@@ -17,15 +17,15 @@ The multi-organization release flips OSS from invite-only to open signup. If you
 
 ## Upgrading to 0.133.2: `AGENTA_AUTH_KEY` and `AGENTA_CRYPT_KEY` are required {#upgrading-placeholder-auth-and-crypt-keys}
 
-From this release, the API, the workers and the cron jobs do not start while `AGENTA_AUTH_KEY` or `AGENTA_CRYPT_KEY` is unset, blank, or `replace-me`. If you already set your own values for both keys, you don't need to do anything.
+From this release, the API and the workers do not start while `AGENTA_AUTH_KEY` or `AGENTA_CRYPT_KEY` is unset, blank, or `replace-me`. The cron jobs stop with an error while `AGENTA_AUTH_KEY` is unset, blank, or `replace-me`. If you already set your own values for both keys, you don't need to do anything.
 
-If either key is unset or `replace-me`, follow these steps before you upgrade.
+If either key is unset, blank, or `replace-me`, follow these steps before you upgrade.
 
 1. Back up the core database, for example with `pg_dump` of `agenta_oss_core` (or `agenta_ee_core` for the Enterprise edition).
-2. Generate a new value with `openssl rand -hex 32` for each key that is unset or `replace-me`. Keep a key that already has your own value.
-3. If `AGENTA_CRYPT_KEY` changes, re-encrypt the stored secrets. Skip this step when only `AGENTA_AUTH_KEY` changes.
+2. Generate a new value with `openssl rand -hex 32` for each key that is unset, blank, or `replace-me`. Keep a key that already has your own value.
+3. If `AGENTA_CRYPT_KEY` changes, re-encrypt the stored secrets and clear the cached entries that use the old key. Skip this step when only `AGENTA_AUTH_KEY` changes.
    1. Stop the API and cron containers. Wait until the workers finish the pending webhook deliveries, because queued deliveries are encrypted with the old key and fail after the change. Then stop the workers and the services containers.
-   2. Run the following in `psql` against the core database. If you never set `AGENTA_CRYPT_KEY`, the old key is `replace-me`.
+   2. Run the following in `psql` against the core database. If you never set `AGENTA_CRYPT_KEY` or left it blank, the old key is `replace-me`.
 
       ```sql
       \set ON_ERROR_STOP on
@@ -41,17 +41,17 @@ If either key is unset or `replace-me`, follow these steps before you upgrade.
       ```
 
    3. If `stored` and `readable` are equal, run `COMMIT;`. Otherwise run `ROLLBACK;`. If the `UPDATE` fails with `Wrong key or corrupt data`, some rows use another key. Run `ROLLBACK;`. Your data stays unchanged.
+   4. Clear the cached entries that were encrypted with the old key, while the services are still stopped. They are in the volatile Redis (`redis-volatile` in Docker Compose). Do not clear the durable Redis, which holds the queues.
+
+      ```bash
+      for ns in effective_secrets webhooks composio:triggers; do
+        docker compose exec -T redis-volatile redis-cli --scan --pattern "cache:*:${ns}:*" \
+          | xargs -r docker compose exec -T redis-volatile redis-cli del
+      done
+      ```
+
 4. Set `AGENTA_AUTH_KEY` and `AGENTA_CRYPT_KEY` to the new values in your `.env` file (or your Kubernetes Secret). Recreate all containers (API, workers, cron and services), so that they all use the same values.
-5. If `AGENTA_CRYPT_KEY` changed, clear the cached entries that were encrypted with the old key. They are in the volatile Redis (`redis-volatile` in Docker Compose). Do not clear the durable Redis, which holds the queues.
-
-   ```bash
-   for ns in effective_secrets webhooks composio:triggers; do
-     docker compose exec -T redis-volatile redis-cli --scan --pattern "cache:*:${ns}:*" \
-       | xargs -r docker compose exec -T redis-volatile redis-cli del
-   done
-   ```
-
-   Then restart the agent runs that were running and start again any OAuth connection that was not finished.
+5. If `AGENTA_CRYPT_KEY` changed, restart the agent runs that were running and start again any OAuth connection that was not finished. Ask users to reload open agent app pages, because their folder access tokens use the old key and fail until the page reloads.
 6. If a script calls the `/admin/` endpoints with `Authorization: Access <AGENTA_AUTH_KEY>`, update it to use the new `AGENTA_AUTH_KEY`.
 
 After the upgrade, keep `AGENTA_CRYPT_KEY` stable. A later change needs the same re-encryption step.

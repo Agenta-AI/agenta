@@ -443,6 +443,9 @@ jobs:
     env:
       AGENTA_LICENSE: ee
       AGENTA_WALLETS_ENABLED: "true"
+      # Throwaway key for a database that lives only inside this job. The migrations
+      # that re-encrypt stored secrets need it.
+      AGENTA_CRYPT_KEY: ci-integration-crypt-key
       # Service container ports are published on the runner's localhost.
       POSTGRES_URI_CORE: postgresql+asyncpg://username:password@localhost:5432/agenta_ee_core
       POSTGRES_URI_TRACING: postgresql+asyncpg://username:password@localhost:5432/agenta_ee_tracing

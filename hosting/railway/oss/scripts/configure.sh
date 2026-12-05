@@ -349,7 +349,10 @@ clear_healthcheck() {
 require_configured_keys() {
     local name value missing=""
     for name in AGENTA_AUTH_KEY AGENTA_CRYPT_KEY AGENTA_SERVICES_INTERNAL_KEY AGENTA_RUNNER_TOKEN; do
-        value="$(printf '%s' "${!name}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+        # Trim the whole value (newlines too) for the check only; the key itself is unchanged.
+        value="${!name}"
+        value="${value#"${value%%[![:space:]]*}"}"
+        value="${value%"${value##*[![:space:]]}"}"
         if [ -z "$value" ] || [ "$value" = "replace-me" ]; then
             missing="$missing $name"
         fi
