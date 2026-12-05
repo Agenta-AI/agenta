@@ -264,7 +264,11 @@ function registerCommandTimeout(pi: ExtensionAPI, maxSeconds: number): void {
     if (!isToolCallEventType("bash", event)) return undefined;
     const requested = event.input.timeout;
     // Mutating the input is Pi's way to change a call's arguments (see `ToolCallEventResult`).
-    if (!(typeof requested === "number" && requested > 0 && requested <= maxSeconds)) {
+    if (!(
+      typeof requested === "number" &&
+      requested > 0 &&
+      requested <= maxSeconds
+    )) {
       event.input.timeout = maxSeconds;
     }
     return undefined;
@@ -289,8 +293,20 @@ function registerBuiltinGating(pi: ExtensionAPI): void {
   );
 }
 
+// Pi lists each tool in its system prompt with this one-line snippet, and it also sends the full
+// description with the tool definition. Passing the full description here would put a tool's
+// usage rules into the prompt twice, so the snippet is only the first sentence.
+const PROMPT_SNIPPET_MAX_CHARS = 200;
+
 function promptSnippet(spec: ResolvedToolSpec): string {
-  return spec.description ?? `Call ${spec.name}`;
+  const description = (spec.description ?? "").trim();
+  if (!description) return `Call ${spec.name}`;
+  const flat = description.replace(/\s+/g, " ");
+  const sentenceEnd = flat.search(/[.!?](\s|$)/);
+  const sentence = sentenceEnd === -1 ? flat : flat.slice(0, sentenceEnd + 1);
+  return sentence.length <= PROMPT_SNIPPET_MAX_CHARS
+    ? sentence
+    : `${sentence.slice(0, PROMPT_SNIPPET_MAX_CHARS - 3).trimEnd()}...`;
 }
 
 function promptGuidelines(spec: ResolvedToolSpec): string[] {
@@ -486,7 +502,8 @@ function registerAgentaExtension(
   const gatewayMcpServers = env[PI_GATEWAY_MCP_SERVERS_ENV];
   const usageOut = env.AGENTA_AGENT_USAGE_CAPTURE_PATH;
   const commandTimeout = Number(env[PI_COMMAND_TIMEOUT_ENV]);
-  const hasCommandTimeout = Number.isFinite(commandTimeout) && commandTimeout > 0;
+  const hasCommandTimeout =
+    Number.isFinite(commandTimeout) && commandTimeout > 0;
   if (
     !modelProviderOverride &&
     !hasCommandTimeout &&

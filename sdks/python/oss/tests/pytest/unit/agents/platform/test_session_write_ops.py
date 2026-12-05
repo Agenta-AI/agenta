@@ -174,8 +174,8 @@ def test_set_wakeup_description_ends_with_the_cancel_line():
 
 
 def test_the_wakeup_pointer_renders_only_with_the_tool():
-    # The usage rules live in the tool description only; the platform text only points at
-    # the tool, so the same rules do not appear several times in the prompt.
+    # The usage rules live in the tool description only; the composed platform text only
+    # points at the tool. (The Pi runner's one-line tool snippet is tested in the runner.)
     without = compose_platform_instructions([], tool_names=["start_session"])
     assert "set_wakeup" not in without
     assert "Use a trigger in your configuration.\n" in without
