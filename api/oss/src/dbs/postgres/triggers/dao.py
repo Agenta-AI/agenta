@@ -25,6 +25,7 @@ from oss.src.core.triggers.dtos import (
     TriggerSubscriptionQuery,
 )
 from oss.src.core.access.dtos import PrincipalRef, RunEnvelope
+from oss.src.core.sessions.inputs.dtos import PendingInputKind
 from oss.src.core.triggers.interfaces import KEEP_ARTIFACT_ID, TriggersDAOInterface
 from oss.src.utils.logging import get_module_logger
 
@@ -94,6 +95,15 @@ def _schedule_is_hidden():
     return TriggerScheduleDBE.flags.contains({"is_hidden": True})
 
 
+def _schedule_is_wakeup():
+    """A wake-up schedule (`data.session_input.kind` is `wakeup`). The Python check is
+    `schedule_is_wakeup` in `core/triggers/utils.py`."""
+    return (
+        TriggerScheduleDBE.data["session_input"]["kind"].astext
+        == PendingInputKind.wakeup.value
+    )
+
+
 def _delivery_is_visible():
     """Not a delivery of a hidden schedule."""
     return ~(
@@ -105,6 +115,10 @@ def _delivery_is_visible():
         )
         .exists()
     )
+
+
+# `meta.paused_reason` of a wake-up schedule that a failed fire paused.
+_WAKEUP_PAUSED_REASON = "wakeup_failed"
 
 
 def _set_principal(dbe, *, principal: PrincipalRef) -> None:
@@ -1139,9 +1153,11 @@ class TriggersDAO(TriggersDAOInterface):
         windowing: Optional[Windowing] = None,
     ) -> List[TriggerSchedule]:
         async with self.engine.session() as session:
+            # Recurring schedules only: a one-time schedule (`run_at` set) is read by id.
             stmt = select(TriggerScheduleDBE).filter(
                 TriggerScheduleDBE.project_id == project_id,
                 TriggerScheduleDBE.deleted_at.is_(None),
+                TriggerScheduleDBE.run_at.is_(None),
                 _schedule_is_visible(),
             )
 
@@ -1292,7 +1308,7 @@ class TriggersDAO(TriggersDAOInterface):
                 return None
             return map_schedule_dbe_to_dto(schedule_dbe=schedule_dbe)
 
-    async def create_hidden_schedule(
+    async def create_schedule_if_absent(
         self,
         *,
         project_id: UUID,
@@ -1303,9 +1319,9 @@ class TriggersDAO(TriggersDAOInterface):
         principal: PrincipalRef,
         run_envelope: RunEnvelope,
     ) -> Optional[TriggerSchedule]:
-        """Insert a hidden schedule with the given id, or do nothing when a row with
-        that id exists. Returns the hidden schedule with that id, the earlier one on a
-        repeat, or None when the id names a visible schedule."""
+        """Insert a schedule with the given id and flags, or do nothing when a row with
+        that id exists. Returns the schedule with that id, the earlier one on a repeat,
+        or None when the row is gone again."""
         schedule_dbe = map_schedule_dto_to_dbe_create(
             project_id=project_id,
             user_id=user_id,
@@ -1331,7 +1347,6 @@ class TriggersDAO(TriggersDAOInterface):
             stmt = select(TriggerScheduleDBE).where(
                 TriggerScheduleDBE.project_id == project_id,
                 TriggerScheduleDBE.id == schedule_id,
-                _schedule_is_hidden(),
             )
             stored = (await session.execute(stmt)).scalar_one_or_none()
             if stored is None:
@@ -1405,6 +1420,154 @@ class TriggersDAO(TriggersDAOInterface):
             schedules = _map_schedule_rows(removed)
             await session.commit()
             return schedules
+
+    async def count_scheduled_wakeups(
+        self,
+        *,
+        project_id: UUID,
+        session_id: Optional[str] = None,
+    ) -> int:
+        """The scheduled wake-ups (active, not deleted) of the project, or of one
+        target session."""
+        stmt = select(func.count()).where(
+            TriggerScheduleDBE.project_id == project_id,
+            TriggerScheduleDBE.deleted_at.is_(None),
+            TriggerScheduleDBE.flags.contains({"is_active": True}),
+            _schedule_is_wakeup(),
+        )
+        if session_id is not None:
+            stmt = stmt.where(
+                TriggerScheduleDBE.data["session_id"].astext == session_id
+            )
+        async with self.engine.session() as session:
+            return (await session.execute(stmt)).scalar_one()
+
+    async def complete_wakeup_fire(
+        self,
+        *,
+        project_id: UUID,
+        user_id: Optional[UUID],
+        #
+        delivery_id: UUID,
+        status: Status,
+        data: TriggerDeliveryData,
+        #
+        schedule_id: UUID,
+        is_admitted: bool,
+    ) -> None:
+        """Write a wake-up's delivery outcome and delete (soft delete, as `user_id`)
+        the wake-up schedule when the fire was admitted, or pause it when it was not,
+        in one transaction: a crash between two commits would leave an active
+        schedule that holds a limit slot."""
+        now = datetime.now(timezone.utc)
+        delivery_stmt = (
+            update(TriggerDeliveryDBE)
+            .where(
+                TriggerDeliveryDBE.project_id == project_id,
+                TriggerDeliveryDBE.id == delivery_id,
+            )
+            .values(
+                status=status.model_dump(mode="json", exclude_none=True),
+                data=cast(
+                    func.coalesce(
+                        cast(TriggerDeliveryDBE.data, JSONB), cast({}, JSONB)
+                    ).op("||")(
+                        cast(data.model_dump(mode="json", exclude_none=True), JSONB)
+                    ),
+                    JSON,
+                ),
+                updated_at=now,
+            )
+        )
+        if is_admitted:
+            schedule_stmt = update(TriggerScheduleDBE).values(
+                deleted_at=now,
+                deleted_by_id=user_id,
+                updated_at=now,
+                updated_by_id=user_id,
+            )
+        else:
+            schedule_stmt = _pause_statement(
+                TriggerDBE=TriggerScheduleDBE,
+                project_id=project_id,
+                reason=_WAKEUP_PAUSED_REASON,
+            )
+        schedule_stmt = schedule_stmt.where(
+            TriggerScheduleDBE.project_id == project_id,
+            TriggerScheduleDBE.id == schedule_id,
+            TriggerScheduleDBE.deleted_at.is_(None),
+            _schedule_is_wakeup(),
+        )
+        async with self.engine.session() as session:
+            await session.execute(delivery_stmt)
+            await session.execute(schedule_stmt)
+            await session.commit()
+
+    async def pause_stale_wakeup_schedules(
+        self,
+        *,
+        first_fired_before: datetime,
+        limit: int,
+        error: str,
+    ) -> List[Tuple[UUID, TriggerSchedule]]:
+        """Pause, in every project, the active wake-up schedules whose first fire
+        attempt (the delivery's `created_at`) is older than `first_fired_before`, at
+        most `limit`, and write `error` as the final failed status of their delivery,
+        in one transaction. A wake-up that never fired has no delivery and stays.
+        Returns each paused schedule with its project id."""
+        stale = (
+            select(TriggerScheduleDBE.project_id, TriggerScheduleDBE.id)
+            .where(
+                TriggerScheduleDBE.deleted_at.is_(None),
+                TriggerScheduleDBE.flags.contains({"is_active": True}),
+                _schedule_is_wakeup(),
+                select(TriggerDeliveryDBE.id)
+                .where(
+                    TriggerDeliveryDBE.project_id == TriggerScheduleDBE.project_id,
+                    TriggerDeliveryDBE.schedule_id == TriggerScheduleDBE.id,
+                    TriggerDeliveryDBE.created_at < first_fired_before,
+                )
+                .exists(),
+            )
+            .limit(limit)
+            .subquery()
+        )
+        pause_stmt = (
+            _pause_statement(
+                TriggerDBE=TriggerScheduleDBE,
+                project_id=stale.c.project_id,
+                reason=_WAKEUP_PAUSED_REASON,
+            )
+            .where(TriggerScheduleDBE.id == stale.c.id)
+            .returning(TriggerScheduleDBE)
+        )
+        async with self.engine.session() as session:
+            paused = _map_schedule_rows(
+                (await session.execute(pause_stmt)).scalars().all()
+            )
+            for project_id, schedule in paused:
+                await session.execute(
+                    update(TriggerDeliveryDBE)
+                    .where(
+                        TriggerDeliveryDBE.project_id == project_id,
+                        TriggerDeliveryDBE.schedule_id == schedule.id,
+                    )
+                    .values(
+                        status=Status(
+                            code=TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE,
+                            message="failed",
+                        ).model_dump(mode="json", exclude_none=True),
+                        data=cast(
+                            func.coalesce(
+                                cast(TriggerDeliveryDBE.data, JSONB), cast({}, JSONB)
+                            ).op("||")(cast({"error": error}, JSONB)),
+                            JSON,
+                        ),
+                        updated_at=datetime.now(timezone.utc),
+                    )
+                )
+            await session.commit()
+            return paused
 
     async def claim_schedule_delivery(
         self,

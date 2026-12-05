@@ -1569,6 +1569,8 @@ class TriggersRouter:
             raise _resume_refused(
                 refusal, project_id=request.state.project_id
             ) from refusal
+        except TriggerScheduleInvalid as e:
+            raise HTTPException(status_code=422, detail=e.message) from e
         except AgentNeedsSetupRefused as refusal:
             raise HTTPException(status_code=422, detail=refusal.envelope()) from refusal
 
