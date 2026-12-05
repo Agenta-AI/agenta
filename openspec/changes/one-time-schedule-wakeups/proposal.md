@@ -21,7 +21,7 @@ This change gives the agent a tool for a one-time wake-up. When the wake-up fire
 - Limits: at most 20 scheduled wake-ups for each target session and 500 for each project. Both are set in `env.triggers`.
 - The public schedule lists return only recurring (cron) schedules. Without this, the `/m` Automations list would fail to read the whole response, because its parser requires a cron expression on every schedule.
 - A one-time schedule cannot be resumed after it is paused.
-- The agent's platform instructions get a short paragraph about the tool when the run has it.
+- The agent's platform instructions name the tool once, in the line about cron and timers, when the run has it. The usage rules live only in the tool description.
 
 ## Capabilities
 

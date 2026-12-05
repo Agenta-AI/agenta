@@ -159,15 +159,15 @@ The public schedule list and query routes SHALL return only recurring (cron) sch
 - **THEN** the route refuses it with "A one-time schedule cannot be resumed. Set a new one.", and the schedule stays paused
 
 ### Requirement: Platform instructions
-When a run has the `set_wakeup` tool, its platform instructions SHALL include a short paragraph: the `text` is the instruction for the next turn and must stand alone; the tool does not pause the current turn; and the agent must not poll with a chain of short wake-ups.
+When a run has the `set_wakeup` tool, its platform instructions SHALL name the tool once, in the line about cron and timers. The usage rules (the `text` stands alone, the tool does not pause the turn, no chain of short wake-ups) SHALL appear only in the tool description.
 
 #### Scenario: Tool present
 - **WHEN** an agent's `agenta_tools` entry lists `set_wakeup`
-- **THEN** the rendered instructions include the wake-up paragraph
+- **THEN** the cron and timers line names `set_wakeup`, and no other part of the platform instructions repeats its usage rules
 
 #### Scenario: Tool absent
 - **WHEN** the agent does not have the tool
-- **THEN** the paragraph is not rendered
+- **THEN** the platform instructions do not name `set_wakeup`
 
 ### Requirement: A wake-up is hidden from callers who may not read its session
 A wake-up schedule holds text from its target session. The schedule routes that read or change one schedule by id (fetch, edit, delete, stop and start) SHALL answer 404 "Trigger schedule not found" when the target session is one the caller may not read (`VIEW_SESSIONS`).

@@ -28,7 +28,7 @@ Base: `release/v0.133.2`. Parentheses name the spec requirement or the design de
 
 - [x] 3.1 `op_catalog.py`: the `set_wakeup` op in handler mode, beside `_SESSION_WRITE_OPS`, with the `tool_call_id` binding, a closed input schema (`run_in`, `run_at`, `text` up to 8000 characters, `session_id`), and `read_only=False`. The description ends with "Cancel it with `remove_schedule` and this `schedule_id`." Add the handler ref to `_HANDLER_CALL_REFS`. The description says: the text is the instruction for your next turn, so write what to check and what to do, with every name and link it needs; the tool does not pause this turn; set one wake-up for the time the answer is likely ready, and never poll with a chain of short wake-ups. (Agent sets a wake-up)
 - [x] 3.2 `tools/models.py`: add `set_wakeup` to `AGENTA_TOOLS`, not to `DEFAULT_AGENTA_TOOLS`. (D14)
-- [x] 3.3 `platform_instructions.py`: a wake-up paragraph rendered only when the run has the tool, next to the session tools guidance. Change the line "Cron, timers, and waiting in the background. Use a trigger in your configuration." to also name `set_wakeup` when the run has it. (Platform instructions)
+- [x] 3.3 `platform_instructions.py`: no separate wake-up paragraph (the rules live in the tool description). Change the line "Cron, timers, and waiting in the background. Use a trigger in your configuration." to also name `set_wakeup` when the run has it. (Platform instructions)
 
 ## 4. Web (parallel with section 2)
 
@@ -53,5 +53,5 @@ API unit tests use the existing fakes in `api/oss/tests/pytest/unit/triggers/`. 
 - [x] 5.10 Public lists return only recurring schedules; read and delete by id still work; resume of a paused wake-up is refused.
 - [x] 5.11 Retry window: repeated 500s keep the schedule active for one hour from the first delivery, then the stale pass pauses it with a final failed delivery; a wake-up fired three hours late still gets its first attempt; a crash between delivery and schedule writes cannot happen (one transaction); an input stored before a failure in the workflow dispatch is sent again with the same content in a later minute, and the fire succeeds without a 400.
 - [x] 5.12 Handler: a retried call returns the first `schedule_id`; a configured agent targeting a session outside its agent rule gets `agent_not_allowed`; the calling session is accepted.
-- [x] 5.13 SDK: the op is in the catalog with a closed schema; the instructions paragraph renders only with the tool.
+- [x] 5.13 SDK: the op is in the catalog with a closed schema; the platform instructions name `set_wakeup` once, only with the tool, and have no separate wake-up paragraph.
 - [x] 5.14 Run `ruff format` and `ruff check --fix` in `api` and `sdks/python`, then `py-run-tests` in both.
