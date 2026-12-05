@@ -173,17 +173,16 @@ def test_set_wakeup_description_ends_with_the_cancel_line():
     assert "—" not in description
 
 
-def test_the_wakeup_guidance_renders_only_with_the_tool():
+def test_the_wakeup_pointer_renders_only_with_the_tool():
+    # The usage rules live in the tool description only; the platform text only points at
+    # the tool, so the same rules do not appear several times in the prompt.
     without = compose_platform_instructions([], tool_names=["start_session"])
-    assert "## Wake-ups" not in without
     assert "set_wakeup" not in without
     assert "Use a trigger in your configuration.\n" in without
 
     with_tool = compose_platform_instructions([], tool_names=["set_wakeup"])
-    assert "## Wake-ups" in with_tool
-    assert "must stand alone" in with_tool
-    assert "does not pause" in with_tool
-    assert "Never poll with a chain of short wake-ups" in with_tool
+    assert "## Wake-ups" not in with_tool
+    assert with_tool.count("set_wakeup") == 1
     assert (
         "Use a trigger in your configuration, or `set_wakeup` to continue a "
         "conversation later." in with_tool
