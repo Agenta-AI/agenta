@@ -97,32 +97,15 @@ async def _probe_catalog(
     key, so the credential stays `unknown` no matter how well the read went.
     """
 
-    page_params: Dict[str, str] = dict(params or {})
-    pages: List[Any] = []
-
-    while True:
-        try:
-            response = await client.get(
-                url,
-                headers=headers or None,
-                params=page_params or None,
-                extensions=extensions or None,
-            )
-        except httpx.HTTPError:
-            return _unknown(f"Could not reach {label}.", DiscoveryStatus.FAILED)
-
-        if not (next_page and response.is_success and len(pages) < _MAX_PAGES - 1):
-            break
-
-        try:
-            payload = response.json()
-            following = next_page(payload)
-        except (AttributeError, KeyError, TypeError, ValueError):
-            break
-        if not following:
-            break
-        pages.append(payload)
-        page_params = {**(params or {}), **following}
+    try:
+        response = await client.get(
+            url,
+            headers=headers or None,
+            params=params or None,
+            extensions=extensions or None,
+        )
+    except httpx.HTTPError:
+        return _unknown(f"Could not reach {label}.", DiscoveryStatus.FAILED)
 
     status = response.status_code
 
@@ -160,7 +143,25 @@ async def _probe_catalog(
         )
 
     try:
-        pages.append(response.json())
+        pages = [response.json()]
+        while next_page and len(pages) < _MAX_PAGES:
+            following = next_page(pages[-1])
+            if not following:
+                break
+            # A later page that fails ends the list here. The key was already
+            # accepted, so the pages read so far still count.
+            try:
+                more = await client.get(
+                    url,
+                    headers=headers or None,
+                    params={**(params or {}), **following},
+                    extensions=extensions or None,
+                )
+                if not more.is_success:
+                    break
+                pages.append(more.json())
+            except (httpx.HTTPError, ValueError):
+                break
         models = [model for page in pages for model in extract(page)]
         model_names: Dict[str, str] = {}
         if extract_names:

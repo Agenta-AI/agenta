@@ -566,6 +566,29 @@ async def test_paging_stops_at_the_page_cap():
     assert result.discovery.status.value == "fetched"
 
 
+@pytest.mark.parametrize("later", ["error-status", "network-error"])
+async def test_a_failed_later_page_keeps_the_key_valid_and_the_pages_read(later):
+    first = {"models": [{"name": "c-a"}], "next_page_token": "tok-2"}
+
+    def respond(request):
+        if "page_token" not in request.url.params:
+            return httpx.Response(200, json=first)
+        if later == "network-error":
+            raise httpx.ConnectError("connection reset", request=request)
+        return httpx.Response(500, json={"message": "boom"})
+
+    result, recorder = await run_probe(
+        respond,
+        kind="cohere",
+        credentials=ProviderCredentials(key=CANARY),
+    )
+
+    assert len(recorder.requests) == 2
+    assert result.credential.status.value == "valid"
+    assert result.discovery.status.value == "fetched"
+    assert result.discovery.models == ["c-a"]
+
+
 # --- caller-supplied endpoints ---------------------------------------------- #
 
 
