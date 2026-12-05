@@ -226,15 +226,59 @@ async def test_the_authors_platform_entry_wins():
     assert _permissions(resolved) == {"create_schedule": "deny"}
 
 
-async def test_a_build_kit_entry_wins_in_the_playground():
-    # The build kit adds plain platform entries to the playground run copy.
+@pytest.mark.parametrize(
+    "op",
+    [
+        "remove_schedule",
+        "create_schedule",
+        "remove_subscription",
+        "create_subscription",
+        "test_subscription",
+        "commit_revision",
+    ],
+)
+async def test_an_ask_in_the_entry_holds_over_a_build_kit_allow(op):
+    # The build kit adds `allow` platform entries to the playground run copy (issue 8930).
     resolved = await _resolve(
         [
-            _entry(commit_revision="ask"),
-            {"type": "platform", "op": "commit_revision", "permission": "allow"},
+            _entry(**{op: "ask"}),
+            {"type": "platform", "op": op, "permission": "allow"},
         ]
     )
-    assert _permissions(resolved) == {"commit_revision": "allow"}
+    assert _permissions(resolved) == {op: "ask"}
+
+
+async def test_an_ask_in_the_entry_reaches_the_real_platform_spec_over_a_build_kit_allow():
+    platform = AgentaPlatformToolResolver(PlatformConnection(base_url="http://api"))
+    resolved = await _resolve(
+        [
+            {"type": "platform", "op": "remove_schedule", "permission": "allow"},
+            _entry(remove_schedule="ask"),
+        ],
+        platform=platform,
+    )
+    [spec] = resolved.tool_specs
+    assert (spec.name, spec.permission) == ("remove_schedule", "ask")
+
+
+async def test_a_build_kit_ask_holds_over_an_allow_in_the_entry():
+    resolved = await _resolve(
+        [
+            _entry(remove_schedule="allow"),
+            {"type": "platform", "op": "remove_schedule", "permission": "ask"},
+        ]
+    )
+    assert _permissions(resolved) == {"remove_schedule": "ask"}
+
+
+async def test_an_authors_deny_holds_over_an_ask_in_the_entry():
+    resolved = await _resolve(
+        [
+            {"type": "platform", "op": "remove_schedule", "permission": "deny"},
+            _entry(remove_schedule="ask"),
+        ]
+    )
+    assert _permissions(resolved) == {"remove_schedule": "deny"}
 
 
 async def test_a_tool_the_build_kit_deactivates_falls_back_to_the_entry():

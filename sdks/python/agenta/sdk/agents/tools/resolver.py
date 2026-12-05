@@ -204,7 +204,8 @@ def _expand_agenta_tools(
 ) -> List[PlatformToolConfig]:
     """One platform tool per Agenta tool an ``agenta_tools`` entry lists, with its value as the
     permission. A tool the run already has a platform entry for, the author's own or the
-    playground build kit's, keeps that entry and is not added again."""
+    playground build kit's, keeps that entry and is not added again. An ``ask`` still applies
+    to that entry (see ``_hold_agenta_tools_asks``)."""
     present = {c.op for c in tool_configs if isinstance(c, PlatformToolConfig)}
     added: List[PlatformToolConfig] = []
     for entry in tool_configs:
@@ -223,6 +224,30 @@ def _expand_agenta_tools(
             present.add(op)
             added.append(PlatformToolConfig(op=op, permission=permission))
     return added
+
+
+def _hold_agenta_tools_asks(tool_configs: Sequence[ToolConfig]) -> List[ToolConfig]:
+    """``tool_configs`` with an ``ask`` from the ``agenta_tools`` entry applied to a platform
+    entry for the same op. The playground build kit adds such entries with ``allow``, and
+    without this the agent's own ``ask`` would be lost in every playground and chat run. A
+    stricter platform entry (``ask`` or ``deny``) is kept as it is."""
+    asks = {
+        op
+        for entry in tool_configs
+        if isinstance(entry, AgentaToolsConfig)
+        for op, permission in entry.tools.items()
+        if permission == "ask"
+    }
+    if not asks:
+        return list(tool_configs)
+    return [
+        config.model_copy(update={"permission": "ask"})
+        if isinstance(config, PlatformToolConfig)
+        and config.op in asks
+        and config.permission in (None, "allow")
+        else config
+        for config in tool_configs
+    ]
 
 
 def _configured_permission(
@@ -363,6 +388,7 @@ class ToolResolver:
         tool_configs = _drop_duplicate_reserved_client_tools(tool_configs)
         _validate_declared_config_names(tool_configs)
         agenta_configs = _expand_agenta_tools(tool_configs, session_id=session_id)
+        tool_configs = _hold_agenta_tools_asks(tool_configs)
         for tool_config in tool_configs:
             if isinstance(tool_config, BuiltinToolConfig):
                 log.warning(

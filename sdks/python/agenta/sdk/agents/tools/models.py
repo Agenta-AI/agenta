@@ -384,8 +384,10 @@ class AgentaToolsConfig(BaseModel):
 
     A tool that is not in ``tools`` is off: the run leaves it out, so the model never sees it.
     There is no ``deny``: an author who wants a visible, refused tool lists it as its own
-    platform entry, which wins. Like :class:`GatewayConnectionToolConfig`, it does not extend
-    :class:`ToolConfigBase`, so a top-level ``permission`` is refused.
+    platform entry, which wins. One exception: an ``ask`` here still applies to a platform entry
+    that allows the tool, such as the playground build kit's. Like
+    :class:`GatewayConnectionToolConfig`, it does not extend :class:`ToolConfigBase`, so a
+    top-level ``permission`` is refused.
     """
 
     model_config = ConfigDict(extra="forbid")
