@@ -200,7 +200,7 @@ _WAKEUP_FIELDS = ("run_in", "run_at", "text", "session_id", "tool_call_id")
 WAKEUP_TIME_INVALID = "wakeup_time_invalid"
 SESSION_WAKEUP_LIMIT_REACHED = "session_wakeup_limit_reached"
 PROJECT_WAKEUP_LIMIT_REACHED = "project_wakeup_limit_reached"
-WAKEUP_MESSAGE_MAX_CHARS = 8_000
+WAKEUP_TEXT_MAX_CHARS = 8_000
 # A constant, not a setting: it stops a typo such as the year 2062 from holding a limit
 # slot for years.
 WAKEUP_AHEAD_MAX = timedelta(days=30)
@@ -2174,9 +2174,9 @@ def _wakeup_text(arguments: Dict[str, Any]) -> str:
             "`text` is required: the instruction for the turn the wake-up starts.",
             next_step="Send `text` as a non-empty string.",
         )
-    if len(text) > WAKEUP_MESSAGE_MAX_CHARS:
+    if len(text) > WAKEUP_TEXT_MAX_CHARS:
         raise _ArgumentsRefused(
-            f"`text` is longer than {WAKEUP_MESSAGE_MAX_CHARS} characters.",
+            f"`text` is longer than {WAKEUP_TEXT_MAX_CHARS} characters.",
             next_step="Send a shorter `text`, or put the long part in a file.",
         )
     return text
