@@ -35,3 +35,9 @@ def test_mcfield_adds_the_model_metadata_to_the_schema():
     assert schema["choices"] == {"openai": ["gpt-4o"]}
     assert schema["x-ag-type"] == "grouped_choice"
     assert schema["x-ag-metadata"] == get_model_metadata()
+
+
+def test_model_metadata_is_still_importable_from_the_utils_package():
+    from agenta.sdk.utils import model_metadata
+
+    assert model_metadata == get_model_metadata()
