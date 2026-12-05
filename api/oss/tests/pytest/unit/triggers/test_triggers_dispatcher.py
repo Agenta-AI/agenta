@@ -409,7 +409,10 @@ async def test_test_subscription_capture_composes_the_message_like_a_real_run():
     assert delivery.data.event["event_type"] == "github.issue.opened"
 
 
-async def test_happy_path_messages_mapping_gets_the_event_text():
+@pytest.mark.parametrize(
+    "selector", ["$.event.attributes.issue.number", "/event/attributes/issue/number"]
+)
+async def test_happy_path_messages_mapping_gets_the_event_text(selector):
     subscription = _make_subscription(
         references={"workflow": Reference(slug="wf-1")},
         inputs_fields={
@@ -417,8 +420,9 @@ async def test_happy_path_messages_mapping_gets_the_event_text():
                 {
                     "role": "user",
                     "content": [
-                        {"type": "text", "text": "Issue "},
-                        {"type": "text", "text": "$.event.attributes.issue.number"},
+                        {"type": "text", "text": "/summarize issue "},
+                        {"type": "text", "text": selector},
+                        {"type": "text", "text": "$100 bounty"},
                     ],
                 }
             ]
@@ -447,10 +451,11 @@ async def test_happy_path_messages_mapping_gets_the_event_text():
 
     request = workflows.invoke_workflow.await_args.kwargs["request"]
     parts = request.data.inputs["messages"][0]["content"]
-    assert parts[0] == {"type": "text", "text": "Issue "}
+    assert parts[0] == {"type": "text", "text": "/summarize issue "}
     # The number is coerced to text, so the agent handler accepts it.
     assert parts[1] == {"type": "text", "text": "7"}
-    assert parts[2]["text"].startswith("\n\nEvent data (github.issue.opened):")
+    assert parts[2] == {"type": "text", "text": "$100 bounty"}
+    assert parts[3]["text"].startswith("\n\nEvent data (github.issue.opened):")
     delivery_data = dao.update_delivery.await_args.kwargs["data"]
     assert delivery_data.inputs == request.data.inputs
     assert delivery_data.event["attributes"] == {"issue": {"number": 7}}
@@ -649,10 +654,14 @@ async def test_duplicate_schedule_event_is_skipped():
     workflows.invoke_workflow.assert_not_awaited()
 
 
-async def test_first_schedule_event_invokes_workflow():
+@pytest.mark.parametrize("instruction", ["/summarize yesterday", "$100 bounty"])
+async def test_first_schedule_event_invokes_workflow(instruction):
     """The dedup gate must not block the first (unseen) tick."""
     project_id = uuid4()
-    schedule = _make_schedule(references={"workflow": Reference(slug="wf-1")})
+    schedule = _make_schedule(
+        references={"workflow": Reference(slug="wf-1")},
+        inputs_fields={"messages": [{"role": "user", "content": instruction}]},
+    )
     dao = _make_dao(seen=False)
 
     workflows = MagicMock()
@@ -680,6 +689,8 @@ async def test_first_schedule_event_invokes_workflow():
 
     dao.dedup_seen_schedule.assert_awaited_once()
     workflows.invoke_workflow.assert_awaited_once()
+    request = workflows.invoke_workflow.await_args.kwargs["request"]
+    assert request.data.inputs["messages"] == [{"role": "user", "content": instruction}]
 
     dao.claim_trigger_delivery.assert_awaited_once()
     claim = dao.claim_trigger_delivery.await_args.kwargs

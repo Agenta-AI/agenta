@@ -12,6 +12,8 @@
  * `{type:"text", text:"$.event.attributes.body"}`. Other keys of the mapping are kept.
  */
 
+import {isTriggerSelector} from "./selectorPreview"
+
 export interface TemplateSegment {
     literal?: string
     selector?: string
@@ -114,9 +116,7 @@ export function compileMessageTemplate(
 // then silently collapse — a payload they can't round-trip.
 function contentToTemplate(content: unknown): string | null {
     if (typeof content === "string") {
-        return content.startsWith("$") || content.startsWith("/")
-            ? selectorToToken(content)
-            : content
+        return isTriggerSelector(content) ? selectorToToken(content) : content
     }
     if (Array.isArray(content)) {
         const parts: string[] = []
@@ -130,7 +130,7 @@ function contentToTemplate(content: unknown): string | null {
                 return null
             }
             const text = (p as {text: string}).text
-            parts.push(text.startsWith("$") || text.startsWith("/") ? selectorToToken(text) : text)
+            parts.push(isTriggerSelector(text) ? selectorToToken(text) : text)
         }
         return parts.join("")
     }
