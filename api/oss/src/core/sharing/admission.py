@@ -111,21 +111,18 @@ async def agent_check_context(
     run's own context."""
 
     context = envelope.context
-    if not session_id:
-        return context
-    principal = envelope.authority.principal
-    if (
-        context.origin != RunOrigin.SCHEDULE
-        or principal.kind != PrincipalKind.INSTALLATION
-    ):
+    if not session_id or context.origin != RunOrigin.SCHEDULE:
         return context
     from oss.src.core.sharing.service import get_sharing_service  # noqa: PLC0415
 
-    binding_id = await get_sharing_service().session_channel_binding(
-        project_id=envelope.authority.project_id, session_id=str(session_id)
-    )
-    if binding_id != principal.id:
+    if not await get_sharing_service().is_own_channel_schedule_run(
+        principal=envelope.authority.principal,
+        context=context,
+        project_id=envelope.authority.project_id,
+        session_id=session_id,
+    ):
         return context
+    principal = envelope.authority.principal
     return context.model_copy(
         update={"origin": RunOrigin.INSTALLATION, "origin_id": str(principal.id)}
     )

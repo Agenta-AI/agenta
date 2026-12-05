@@ -81,7 +81,11 @@ At the first tick with `run_at` at or before now, the server SHALL read the targ
 
 #### Scenario: Schedule run outside the binding's own channel session
 - **WHEN** a `schedule` run of a channel binding targets another binding's channel session or a session that no channel names, or a `schedule` run of another principal that is not the agent's human owner targets the channel session
-- **THEN** the checks give the same answer as before: the private agent is refused
+- **THEN** the checks give the same answer as before: the private agent is refused, and so are the owner's private drives
+
+#### Scenario: Owner's private drive in its own channel session
+- **WHEN** the woken turn of a private agent in its own channel session signs a private drive of the agent's owner that the agent lists
+- **THEN** the drive rule reads the run as the channel binding's own channel turn, and the drive is signed, as on the channel turn
 
 #### Scenario: Idle session
 - **WHEN** a wake-up fires and session S runs no turn
