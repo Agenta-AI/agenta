@@ -1219,9 +1219,9 @@ In Agenta Cloud with the wallet on, each call is charged to the organization's c
 A workflow or evaluator whose URL is under `AGENTA_SERVICES_URL` runs on your deployment's own
 services and is called directly. Any other URL, such as a custom workflow you host yourself,
 is called through the same outbound guard as the MCP relay. `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED`
-and `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` decide which of those URLs Agenta may call. The call
-does not follow redirects, and the credential sent with it cannot read write-only secret
-values.
+and `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` decide which of those URLs Agenta may call. The call does not follow redirects, and the credential sent with it is restricted to
+permission verification (`/access/permissions/check`) and trace export (`/otlp/v1/traces`);
+it cannot read secrets or call other API routes.
 
 If a custom workflow is on a private network or answers over plain HTTP, set
 `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED=true`, or put its hostname in
