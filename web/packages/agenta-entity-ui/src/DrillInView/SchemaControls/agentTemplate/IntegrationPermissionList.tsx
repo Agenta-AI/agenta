@@ -546,18 +546,14 @@ export function PermissionDrawerBody({
     const presetList = presets?.options ?? defaultPresetOptions
     // The container may limit what an item can be given (the Builder takes "ask" and "deny" only).
     const allowed = useContext(AgentEditorContext)?.allowedPermissions
-    const shownToolOptions = useMemo<ToolOptions>(() => {
+    const shownToolOptions = useMemo(() => {
         if (!allowed?.length) return toolOptions
         // Disabled, not removed: a saved value outside the limit still reads back by name.
-        const keep = (options: PermissionPolicyOption[]) =>
-            options.map((option) =>
-                allowed.includes(option.value as GatewayPermission)
-                    ? option
-                    : {...option, disabled: true},
-            )
-        return typeof toolOptions === "function"
-            ? (toolKey: string) => keep(toolOptions(toolKey))
-            : keep(toolOptions)
+        return toolOptions.map((option) =>
+            allowed.includes(option.value as GatewayPermission)
+                ? option
+                : {...option, disabled: true},
+        )
     }, [allowed, toolOptions])
 
     // The count belongs on the selected option, so an author sees how many tools carry their own

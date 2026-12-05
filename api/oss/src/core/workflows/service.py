@@ -4256,7 +4256,9 @@ class WorkflowsService:
             # A stored skill reference has no key here, so the entry itself is compared too.
             entry_id = json.dumps(entry, sort_keys=True)
             if entry_id in seen or (key is not None and key in seen):
-                raise StaticItemNotAllowedError(field=path, item=key, reason="duplicate")
+                raise StaticItemNotAllowedError(
+                    field=path, item=key, reason="duplicate"
+                )
             seen.add(entry_id)
             if key is not None:
                 seen.add(key)
