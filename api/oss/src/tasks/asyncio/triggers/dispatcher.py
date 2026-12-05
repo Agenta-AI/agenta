@@ -33,14 +33,24 @@ from oss.src.core.triggers.dtos import (
     TriggerSubscription,
 )
 from oss.src.core.triggers.interfaces import TriggersDAOInterface
-from oss.src.core.triggers.utils import compose_event_inputs, purge_hidden_schedule
+from oss.src.core.triggers.utils import (
+    compose_event_inputs,
+    purge_hidden_schedule,
+    schedule_is_wakeup,
+    wakeup_content,
+)
+from oss.src.core.sessions.inputs.interfaces import SessionInputsDAOInterface
+from oss.src.core.sessions.interactions.references import keyed_references
 from oss.src.core.sessions.inputs.types import SessionInputError
 from oss.src.core.sessions.streams.types import SessionStreamNotFound
 from oss.src.core.sessions.dtos import (
     SessionTriggerAttribution,
     SessionTriggerKind,
 )
-from oss.src.core.sessions.streams.interfaces import TriggerSessionClaimsDAOInterface
+from oss.src.core.sessions.streams.interfaces import (
+    SessionStreamsDAOInterface,
+    TriggerSessionClaimsDAOInterface,
+)
 from oss.src.core.sharing.admission import TRIGGER_DISPATCH_BOUNDARY, RunAdmission
 from oss.src.core.sharing.dtos import SharedItemKind
 from oss.src.core.sharing.service import SharingService, get_sharing_service
@@ -105,11 +115,16 @@ class TriggersDispatcher:
         access_service: Optional[AccessService] = None,
         sharing_service: Optional[SharingService] = None,
         session_starts_service: Optional["SessionStartsService"] = None,
+        session_streams_dao: Optional[SessionStreamsDAOInterface] = None,
+        session_inputs_dao: Optional[SessionInputsDAOInterface] = None,
     ):
         self.triggers_dao = triggers_dao
         # A schedule with `data.session_id` sends its input into that existing session
         # through `enqueue_session_input`, which refuses a session that does not exist.
         self.session_starts_service = session_starts_service
+        # A wake-up reads its target session row and its stored input at fire time.
+        self.session_streams_dao = session_streams_dao
+        self.session_inputs_dao = session_inputs_dao
         # Admits every fire (the principal and the resolved agent) before the claim.
         self.run_admission = run_admission
         self.session_claims_dao = session_claims_dao
@@ -319,9 +334,17 @@ class TriggersDispatcher:
         turn at once. It runs with the stored run envelope, or one built from the
         stored principal as for any schedule. A hidden schedule is then removed with
         its delivery, after every outcome except a retryable failure, which the next
-        tick fires again."""
+        tick fires again.
+
+        A wake-up fails when its target session is gone (missing, ended or archived).
+        Otherwise its request is built once, when its input is first stored: the
+        target's references and the prefix line. A retry sends the stored request, so
+        the queue key sees the same content. Its delivery outcome and the schedule's
+        delete (admitted) or pause (refused) are written in one transaction."""
         session_id = schedule.data.session_id
         session_input = schedule.data.session_input
+        is_wakeup = schedule_is_wakeup(schedule)
+        idempotency_key = f"ag:schedule:{event_id}"
         user_id = schedule.created_by_id
         delivery_id = uuid_compat.uuid7()
         delivery_data = TriggerDeliveryData(
@@ -364,18 +387,30 @@ class TriggersDispatcher:
                     origin_id=str(schedule.id),
                     created_by_id=schedule.created_by_id,
                 )
+            content = (
+                await self._wakeup_content(
+                    project_id=project_id,
+                    schedule=schedule,
+                    idempotency_key=idempotency_key,
+                )
+                if is_wakeup
+                else session_input.content
+            )
             if envelope is None:
                 error = missing_principal_error(next_step="Create the schedule again.")
                 status = Status(code="409", message="failed")
                 update = {"error": error.message, "error_details": error}
+            elif content is None:
+                status = Status(code="404", message="failed")
+                update = {"error": "The target session is gone."}
             else:
                 result = await self.session_starts_service.enqueue_session_input(
                     project_id=project_id,
                     user_id=user_id,
                     session_id=session_id,
                     kind=session_input.kind,
-                    content=session_input.content,
-                    idempotency_key=f"ag:schedule:{event_id}",
+                    content=content,
+                    idempotency_key=idempotency_key,
                     run_envelope=envelope,
                     dispatch_boundary=TRIGGER_DISPATCH_BOUNDARY,
                 )
@@ -416,12 +451,23 @@ class TriggersDispatcher:
             status = Status(code=SKIPPED_STATUS_CODE, message=SKIPPED_STATUS_MESSAGE)
             update = {"error": skipped.message, "error_details": skipped}
 
-        await self._complete_delivery(
-            project_id=project_id,
-            delivery_id=delivery_id,
-            status=status,
-            data=delivery_data.model_copy(update=update),
-        )
+        if is_wakeup:
+            await self.triggers_dao.complete_wakeup_fire(
+                project_id=project_id,
+                user_id=user_id,
+                delivery_id=delivery_id,
+                status=status,
+                data=delivery_data.model_copy(update=update),
+                schedule_id=schedule.id,
+                is_admitted=status.code == "202",
+            )
+        else:
+            await self._complete_delivery(
+                project_id=project_id,
+                delivery_id=delivery_id,
+                status=status,
+                data=delivery_data.model_copy(update=update),
+            )
         # A hidden schedule's delivery goes with the schedule, so this line is the
         # only lasting record of the outcome.
         log.info(
@@ -438,6 +484,38 @@ class TriggersDispatcher:
                 project_id=project_id,
                 schedule_id=schedule.id,
             )
+
+    async def _wakeup_content(
+        self,
+        *,
+        project_id: UUID,
+        schedule: TriggerSchedule,
+        idempotency_key: str,
+    ) -> Optional[Dict[str, Any]]:
+        """The request of a wake-up fire, or None when its target session is gone."""
+        session_id = schedule.data.session_id
+        target = await self.session_streams_dao.get_by_session_id_including_archived(
+            project_id=project_id, session_id=session_id
+        )
+        if (
+            target is None
+            or target.deleted_at is not None
+            or target.archived_at is not None
+        ):
+            return None
+        stored = await self.session_inputs_dao.fetch_by_idempotency_key(
+            project_id=project_id,
+            session_id=session_id,
+            idempotency_key=idempotency_key,
+        )
+        if stored is not None:
+            return stored.content
+        return wakeup_content(
+            session_input=schedule.data.session_input,
+            references=keyed_references(target.references),
+            set_at=schedule.created_at,
+            sent_at=datetime.now(timezone.utc),
+        )
 
     async def _run(
         self,
