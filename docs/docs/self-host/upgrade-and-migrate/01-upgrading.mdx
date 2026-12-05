@@ -25,7 +25,7 @@ If either key is unset, blank, or `replace-me`, follow these steps before you up
 2. Generate a new value with `openssl rand -hex 32` for each key that is unset, blank, or `replace-me`. Keep a key that already has your own value.
 3. If `AGENTA_CRYPT_KEY` changes, re-encrypt the stored secrets and clear the cached entries that use the old key. Skip this step when only `AGENTA_AUTH_KEY` changes.
    1. Stop the API and cron containers. Wait until the workers finish the pending webhook deliveries, because queued deliveries are encrypted with the old key and fail after the change. Then stop the workers and the services containers.
-   2. Run the following in `psql` against the core database. If you never set `AGENTA_CRYPT_KEY` or left it blank, the old key is `replace-me`.
+   2. Run the following in `psql` against the core database. If you never set `AGENTA_CRYPT_KEY` or left it empty, the old key is `replace-me`. If it held only spaces, use that exact value as the old key.
 
       ```sql
       \set ON_ERROR_STOP on
@@ -44,11 +44,14 @@ If either key is unset, blank, or `replace-me`, follow these steps before you up
    4. Clear the cached entries that were encrypted with the old key, while the services are still stopped. They are in the volatile Redis (`redis-volatile` in Docker Compose). Do not clear the durable Redis, which holds the queues.
 
       ```bash
+      COMPOSE="docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml --env-file hosting/docker-compose/oss/.env.oss.gh"
       for ns in effective_secrets webhooks composio:triggers; do
-        docker compose exec -T redis-volatile redis-cli --scan --pattern "cache:*:${ns}:*" \
-          | xargs -r docker compose exec -T redis-volatile redis-cli del
+        $COMPOSE exec -T redis-volatile redis-cli --scan --pattern "cache:*:${ns}:*" \
+          | xargs -r $COMPOSE exec -T redis-volatile redis-cli del
       done
       ```
+
+      For the Enterprise edition, use `hosting/docker-compose/ee/docker-compose.gh.yml` and `hosting/docker-compose/ee/.env.ee.gh`. Run the commands from the repository root.
 
 4. Set `AGENTA_AUTH_KEY` and `AGENTA_CRYPT_KEY` to the new values in your `.env` file (or your Kubernetes Secret). Recreate all containers (API, workers, cron and services), so that they all use the same values.
 5. If `AGENTA_CRYPT_KEY` changed, restart the agent runs that were running and start again any OAuth connection that was not finished. Ask users to reload open agent app pages, because their folder access tokens use the old key and fail until the page reloads.
