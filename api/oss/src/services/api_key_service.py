@@ -72,11 +72,15 @@ async def is_valid_api_key(key: str):
         if not api_key:
             return False
 
+        now = datetime.now(timezone.utc)
         if (
             api_key.expiration_date is not None
-            and api_key.expiration_date < datetime.now(timezone.utc)
+            and api_key.expiration_date < now
         ):
             return False
+
+        api_key.updated_at = now
+        await session.commit()
 
         return api_key
 
