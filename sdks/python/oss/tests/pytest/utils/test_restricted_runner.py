@@ -18,8 +18,6 @@ type (RestrictedPython rejects some escapes at compile time and others at run
 time, and we want the test to hold regardless of which path fires).
 """
 
-from types import SimpleNamespace
-
 import pytest
 
 from agenta.sdk.engines.running.runners import registry
@@ -321,11 +319,27 @@ class TestRestrictedRunnerSecurity:
         with pytest.raises(BLOCKED):
             run_v2(self.runner, code)
 
-    @pytest.mark.parametrize("attr_name", ["sys", "os", "builtins", "importlib"])
-    def test_blocks_host_module_attr_names_defense_in_depth(self, attr_name):
-        obj = SimpleNamespace(**{attr_name: "not-a-module"})
-        with pytest.raises(AttributeError):
-            _guarded_getattr(obj, attr_name)
+    def test_guarded_getattr_allows_data_attributes_with_module_names(self):
+        code = (
+            "from collections import namedtuple\n"
+            "Row = namedtuple('Row', ['os', 'sys'])\n"
+            "def evaluate(inputs, output, trace):\n"
+            "    row = Row('linux', 'x')\n"
+            "    return 1.0 if row.os == 'linux' and row.sys == 'x' else 0.0\n"
+        )
+        assert run_v2(self.runner, code) == 1.0
+
+    def test_submodule_attribute_access_is_blocked(self):
+        # Known trade-off: submodules are module objects, so `collections.abc`
+        # is refused too. Use the top-level names (`json.JSONDecodeError`) or
+        # builtin types (`dict`, `list`) instead.
+        code = (
+            "import collections\n"
+            "def evaluate(inputs, output, trace):\n"
+            "    return 1.0 if isinstance({}, collections.abc.Mapping) else 0.0\n"
+        )
+        with pytest.raises(BLOCKED):
+            run_v2(self.runner, code)
 
     def test_restricted_builtins_hide_unguarded_introspection(self):
         env = _build_restricted_globals()

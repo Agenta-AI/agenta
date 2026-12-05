@@ -1,5 +1,4 @@
 import builtins as _py_builtins
-import inspect
 import types
 from typing import Any, Dict, Union, Optional
 
@@ -44,9 +43,8 @@ _SAFE_EXTRA_BUILTINS = (
 # Because stdlib modules bind other modules on public attributes and
 # RestrictedPython's default `safer_getattr` only blocks underscore-prefixed
 # names, `_guarded_getattr` refuses any attribute whose value is a module
-# object (and blocks `sys`, `os`, `builtins`, and `importlib` by name as
-# defense in depth). `_safe_import` enforces exact top-level allowlist names
-# and validates every `from ... import ...` target through `_guarded_getattr`.
+# object. `_safe_import` enforces exact top-level allowlist names and
+# validates every `from ... import ...` target through `_guarded_getattr`.
 #
 # `typing`, `datetime`, and `statistics` remain excluded from the allowlist.
 _ALLOWED_IMPORTS = frozenset(
@@ -62,43 +60,21 @@ _ALLOWED_IMPORTS = frozenset(
     }
 )
 
-_MISSING = object()
 
-# Defense-in-depth attribute name blocklist for host-reaching stdlib modules.
-_BLOCKED_ATTR_NAMES = frozenset(
-    {
-        "sys",
-        "os",
-        "builtins",
-        "importlib",
-    }
-)
-
-
-def _guarded_getattr(obj: Any, name: str, default: Any = _MISSING) -> Any:
+def _guarded_getattr(obj: Any, name: str, default: Any = None) -> Any:
     """Attribute guard wrapping RestrictedPython's ``safer_getattr``.
 
-    Rejects host-reaching module attribute names as defense in depth, delegates
-    to ``safer_getattr`` (blocking underscore-prefixed names, ``str.format*``,
-    ``string.Formatter``, and ``inspect`` frame attributes), and refuses any
-    attribute whose resolved value is a module object so code cannot traverse
-    from an allowlisted module to non-allowlisted modules.
+    ``safer_getattr`` blocks underscore-prefixed names, ``str.format*`` and
+    ``string.Formatter``. This guard also refuses any attribute whose value is
+    a module object, so code cannot move from an allowlisted module to other
+    modules (for example ``re.enum.sys``). Plain submodule access such as
+    ``collections.abc`` is refused for the same reason.
     """
-    if isinstance(name, str) and name in _BLOCKED_ATTR_NAMES:
-        raise AttributeError(
-            f"Access to attribute '{name}' is not allowed in the restricted evaluator sandbox."
-        )
-
-    if default is _MISSING:
-        value = safer_getattr(obj, name)
-    else:
-        value = safer_getattr(obj, name, default)
-
-    if isinstance(value, types.ModuleType) or inspect.ismodule(value):
+    value = safer_getattr(obj, name, default)
+    if isinstance(value, types.ModuleType):
         raise AttributeError(
             f"Access to module attribute '{name}' is not allowed in the restricted evaluator sandbox."
         )
-
     return value
 
 
