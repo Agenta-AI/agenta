@@ -9,6 +9,8 @@ from oss.src.middlewares.auth import (
     run_agent_id_of_request,
     run_session_id_of_request,
     SECRET_RESOLVE_GRANT,
+    SERVICE_CALLBACK_TOKEN_AUDIENCE,
+    request_audience,
     request_run_envelope,
     sign_secret_token,
 )
@@ -142,8 +144,12 @@ def _run_credential_grants(request: Request, *, action: Optional[str]) -> List[s
     starts a run), or the caller already holds the grant on a verified Secret token and
     is refreshing it (the runner, every few heartbeats). A session or ApiKey principal
     reaching this route directly gets neither, which is what keeps a member who may run a
-    service from reading write-only values by asking for a credential.
+    service from reading write-only values by asking for a credential. An audience-bound
+    credential never receives grants.
     """
+    if request_audience(request) is not None:
+        return []
+
     if action == "run_service" and _is_platform_runtime(request):
         return [SECRET_RESOLVE_GRANT]
 
@@ -274,6 +280,8 @@ class AccessRouter:
         project_id = str(ctx.scope.project_id)
         user_id = str(ctx.scope.user_id)
 
+        caller_audience = request_audience(request)
+
         # No cache stores the answer: every exchange decides again (F4), so a deleted
         # key or a removed member is refused on its next exchange. The credential is
         # minted only after the three checks allow.
@@ -281,6 +289,15 @@ class AccessRouter:
             if not action or not resource_type:
                 log.warn("Missing required parameters: action, resource_type")
                 raise Deny()
+
+            if caller_audience is not None:
+                if (
+                    caller_audience != SERVICE_CALLBACK_TOKEN_AUDIENCE
+                    or action != "run_service"
+                    or resource_type != "service"
+                ):
+                    log.warn("Audience-bound credential check denied")
+                    raise Deny()
 
             # CHECK PERMISSION 1/3: SCOPE
             allow_scope = await _check_scope_access(
@@ -346,20 +363,25 @@ class AccessRouter:
         # evaluator sandbox runs user-written code, and this is the credential it holds.
         grants = (
             []
-            if without_grants is True
+            if (without_grants is True or caller_audience is not None)
             else _run_credential_grants(request, action=action)
         )
-        # The new credential copies the caller's run envelope: same principal, same
-        # authority, same run. It never upgrades a principal.
+        # The new credential copies the caller's run envelope and audience: same
+        # principal, same authority, same run, same confinement. It never upgrades
+        # a principal or widens an audience-bound token.
         envelope = request_run_envelope(request)
         if envelope is None:
             raise Deny()
         secret_token = await sign_secret_token(
-            run_accounts=await exchange_run_accounts(
-                request,
-                envelope=envelope,
-                workflow_id=workflow_id,
-                item_keys=item_keys,
+            run_accounts=(
+                None
+                if caller_audience is not None
+                else await exchange_run_accounts(
+                    request,
+                    envelope=envelope,
+                    workflow_id=workflow_id,
+                    item_keys=item_keys,
+                )
             ),
             user_id=user_id,
             user_email=getattr(request.state, "user_email", None),
@@ -367,6 +389,7 @@ class AccessRouter:
             organization_id=str(ctx.scope.organization_id),
             organization_name=getattr(request.state, "organization_name", None),
             grants=grants or None,
+            audience=caller_audience,
             envelope=envelope,
             run_agent_id=await self._run_agent_id_of_exchange(
                 request, envelope=envelope, workflow_id=workflow_id
