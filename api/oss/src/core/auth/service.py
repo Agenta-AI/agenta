@@ -443,9 +443,7 @@ class AuthService:
 
         return str(domain_dto.organization_id) == str(organization.id)
 
-    async def enforce_domain_policies(
-        self, email: str, user_id: UUID, *, email_verified: bool = True
-    ) -> None:
+    async def enforce_domain_policies(self, email: str, user_id: UUID) -> None:
         """
         Enforce domain-based policies after successful authentication:
         1. Auto-join: Automatically add user to organizations with verified domain + auto_join flag
@@ -456,19 +454,10 @@ class AuthService:
         Args:
             email: User's email address
             user_id: Internal user UUID
-            email_verified: Whether ownership of `email` has been verified. Auto-join
-                is skipped when False.
 
         Raises:
             Exception: If domains-only enforcement blocks access
         """
-        if not email_verified:
-            log.info(
-                "[AUTH] [AUTO-JOIN] skipped for unverified email",
-                user_id=str(user_id),
-            )
-            return
-
         if not self.domains_dao:
             return
 

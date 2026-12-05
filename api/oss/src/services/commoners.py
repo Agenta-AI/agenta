@@ -259,13 +259,22 @@ async def _instance_has_room_for_an_organization(user_id) -> bool:
     return True
 
 
+class AccountAlreadyExistsError(Exception):
+    """Raised when a sign-up needs a new account but one already exists."""
+
+
 async def create_accounts(
     payload: dict,
     organization_name: Optional[str] = None,
     *,
+    allow_existing: bool = True,
     email_verified: bool = False,
 ) -> UserDB:
     """Create a user account and, when allowed, a personal organization.
+
+    With `allow_existing=False`, an existing user for the email raises
+    AccountAlreadyExistsError. The check runs under the account-creation lock,
+    so a user created by a concurrent sign-up is refused too.
 
     Subscription-backed org creation and the Loops marketing contact come from
     the `ee` code, called inside the org-creation flow and below.
@@ -286,6 +295,8 @@ async def create_accounts(
 
     if not lock_owner:
         log.info("[scopes] account creation lock already taken")
+        if not allow_existing:
+            raise AccountAlreadyExistsError("An account already exists for this email.")
         user = await db_manager.get_user_with_email(email=email)
         return user
 
@@ -294,6 +305,9 @@ async def create_accounts(
     try:
         user = await db_manager.get_user_with_email(email=email)
         user_is_new = user is None
+
+        if not user_is_new and not allow_existing:
+            raise AccountAlreadyExistsError("An account already exists for this email.")
 
         if user is None:
             user = await create_new_user(user_dict)
@@ -349,7 +363,6 @@ async def create_accounts(
                 await AuthService().enforce_domain_policies(
                     email=email,
                     user_id=user.id,
-                    email_verified=True,
                 )
             except Exception:
                 log.error(
