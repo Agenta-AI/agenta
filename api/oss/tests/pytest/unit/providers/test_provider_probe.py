@@ -473,6 +473,99 @@ async def test_bedrock_rejects_a_region_that_could_forge_a_host():
     assert recorder.requests == []
 
 
+# --- paged model lists ------------------------------------------------------ #
+
+PAGED_PROVIDERS = [
+    # kind, first-page query, page cursor, next-page query, first page, last page, models
+    (
+        "anthropic",
+        {"limit": "1000"},
+        {"after_id": "claude-a"},
+        {"data": [{"id": "claude-a"}], "has_more": True, "last_id": "claude-a"},
+        {"data": [{"id": "claude-b"}], "has_more": False, "last_id": "claude-b"},
+        ["claude-a", "claude-b"],
+    ),
+    (
+        "gemini",
+        {"pageSize": "1000"},
+        {"pageToken": "tok-2"},
+        {
+            "models": [
+                {
+                    "name": "models/g-a",
+                    "supportedGenerationMethods": ["generateContent"],
+                }
+            ],
+            "nextPageToken": "tok-2",
+        },
+        {
+            "models": [
+                {
+                    "name": "models/g-b",
+                    "supportedGenerationMethods": ["generateContent"],
+                }
+            ]
+        },
+        ["g-a", "g-b"],
+    ),
+    (
+        "cohere",
+        {"page_size": "1000"},
+        {"page_token": "tok-2"},
+        {"models": [{"name": "c-a"}], "next_page_token": "tok-2"},
+        {"models": [{"name": "c-b"}]},
+        ["c-a", "c-b"],
+    ),
+]
+
+
+@pytest.mark.parametrize("kind,size,cursor,first,last,models", PAGED_PROVIDERS)
+async def test_a_paged_provider_is_asked_for_its_largest_page(
+    kind, size, cursor, first, last, models
+):
+    result, recorder = await run_probe(
+        json_response(last),
+        kind=kind,
+        credentials=ProviderCredentials(key=CANARY),
+    )
+
+    assert len(recorder.requests) == 1
+    query = dict(recorder.requests[0].url.params)
+    assert size.items() <= query.items()
+
+
+@pytest.mark.parametrize("kind,size,cursor,first,last,models", PAGED_PROVIDERS)
+async def test_a_paged_provider_is_followed_to_its_last_page(
+    kind, size, cursor, first, last, models
+):
+    def respond(request):
+        has_cursor = cursor.items() <= dict(request.url.params).items()
+        return httpx.Response(200, json=last if has_cursor else first)
+
+    result, recorder = await run_probe(
+        respond,
+        kind=kind,
+        credentials=ProviderCredentials(key=CANARY),
+    )
+
+    assert result.discovery.models == models
+    assert len(recorder.requests) == 2
+    assert size.items() <= dict(recorder.requests[1].url.params).items()
+
+
+async def test_paging_stops_at_the_page_cap():
+    endless = {"models": [{"name": "c-a"}], "next_page_token": "again"}
+
+    result, recorder = await run_probe(
+        json_response(endless),
+        kind="cohere",
+        credentials=ProviderCredentials(key=CANARY),
+    )
+
+    assert len(recorder.requests) == 5
+    assert result.discovery.status.value == "fetched"
+
+
 # --- caller-supplied endpoints ---------------------------------------------- #
 
 
