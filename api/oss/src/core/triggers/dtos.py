@@ -329,13 +329,31 @@ class TriggerScheduleFlags(BaseModel):
     is_hidden: bool = False
 
 
+class TriggerScheduleSetBy(BaseModel):
+    """The agent that set a wake-up. `agent_name` is a copy taken at create, so the
+    prefix line keeps the name the agent had then."""
+
+    agent_id: Optional[UUID] = None
+    agent_name: str
+
+
 class TriggerScheduleSessionInput(BaseModel):
     """The input that a schedule with `data.session_id` sends into that session.
     `content` is the turn's invoke request on the session, as `enqueue_session_input`
-    takes it."""
+    takes it. A wake-up's `content` has no `references`: the dispatcher adds them
+    from the target session at fire time."""
 
     kind: PendingInputKind
     content: Dict[str, Any]
+    set_by: Optional[TriggerScheduleSetBy] = None
+
+    @model_validator(mode="after")
+    def _check_set_by(self) -> "TriggerScheduleSessionInput":
+        if (self.set_by is not None) != (self.kind == PendingInputKind.wakeup):
+            raise ValueError(
+                "A session input has set_by exactly when its kind is wakeup."
+            )
+        return self
 
 
 class TriggerScheduleData(BaseModel):

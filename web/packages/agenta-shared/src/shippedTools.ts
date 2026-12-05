@@ -62,6 +62,7 @@ export const SHIPPED_TOOL_NAMES: ReadonlySet<string> = new Set([
     "search_tools",
     "send_channel_message",
     "send_session_message",
+    "set_wakeup",
     "start_session",
     "suggest_next_steps",
     "test_run",

@@ -4600,10 +4600,12 @@ async def handle_resolve_gate(
 # handler signature. They take the calling run as `session_caller`, like the reads.
 
 WAIT_FOR_SESSIONS_CALL_REF = "tools.agenta.wait_for_sessions"
+SET_WAKEUP_CALL_REF = "tools.agenta.set_wakeup"
 # The op budgets of design D4: the longest wait plus room for the work around it.
 START_SEND_TIMEOUT_MS = 75_000
 WAIT_FOR_SESSIONS_TIMEOUT_MS = 660_000
 CANCEL_SESSION_TIMEOUT_MS = 15_000
+SET_WAKEUP_TIMEOUT_MS = 15_000
 
 
 _WAITING_SESSION_WRITES = frozenset(
@@ -4656,6 +4658,7 @@ handle_start_session = _session_write_handler("start_session")
 handle_send_session_message = _session_write_handler("send_session_message")
 handle_wait_for_sessions = _session_write_handler("wait_for_sessions")
 handle_cancel_session = _session_write_handler("cancel_session")
+handle_set_wakeup = _session_write_handler("set_wakeup")
 
 
 @dataclass(frozen=True)
@@ -4946,6 +4949,15 @@ PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
         call_ref=CANCEL_SESSION_CALL_REF,
         timeout_ms=CANCEL_SESSION_TIMEOUT_MS,
         handler=handle_cancel_session,
+        elevated_permission=Permission.RUN_SESSIONS,
+        needs_session_caller=True,
+        needs_session_writes=True,
+    ),
+    # A wake-up sends a message into a session later, so it needs what a send needs.
+    SET_WAKEUP_CALL_REF: PlatformToolHandlerRegistration(
+        call_ref=SET_WAKEUP_CALL_REF,
+        timeout_ms=SET_WAKEUP_TIMEOUT_MS,
+        handler=handle_set_wakeup,
         elevated_permission=Permission.RUN_SESSIONS,
         needs_session_caller=True,
         needs_session_writes=True,
