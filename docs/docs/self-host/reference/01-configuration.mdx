@@ -1236,10 +1236,12 @@ install that does not start from them must set `gatewayEgress.insecureAllowed` o
 
 A revision keeps the URL it was saved with. If you changed `AGENTA_SERVICES_URL` after you
 created workflows, their saved URLs still point at the old address, and Agenta treats that
-address as a custom URL. Allow the old host as described above, or change the URL on
-those revisions to the current services URL. In Docker bridge networking,
-the API calls `localhost` as `host.docker.internal`, so put `host.docker.internal` in
-`AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` for an old `localhost` URL.
+address as a custom URL. Change the URL on those revisions to the current services URL.
+Allowing the old host as described above lets the call through, but the workflow then gets the
+custom URL credential: it cannot read project secrets, resolve `@ag.embed` references, or call
+other API routes. In Docker bridge networking, the API calls `localhost` as
+`host.docker.internal`, so put `host.docker.internal` in `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST` for
+an old `localhost` URL.
 
 The call does not follow redirects. Set the URL to the address that answers directly.
 :::
