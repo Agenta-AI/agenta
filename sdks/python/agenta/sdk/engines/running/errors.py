@@ -557,8 +557,7 @@ class CodeExecutionPermissionV0Error(ErrorStatus):
     def __init__(
         self,
         message: str = (
-            "Permission denied: running inline or unpinned code evaluators "
-            "requires the edit_evaluators permission."
+            "You need permission to edit evaluators to run custom evaluator code."
         ),
     ):
         super().__init__(

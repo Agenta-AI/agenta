@@ -292,6 +292,10 @@ def test_viewer_inline_code_on_code_v0_route_returns_403(services_harness):
         )
 
     assert resp.status_code == 403
+    assert (
+        "You need permission to edit evaluators to run custom evaluator code."
+        in resp.text
+    )
     mock_run.assert_not_awaited()
 
 
