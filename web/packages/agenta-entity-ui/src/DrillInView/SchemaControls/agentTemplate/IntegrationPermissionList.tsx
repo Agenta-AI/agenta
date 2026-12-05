@@ -226,7 +226,7 @@ const isPresetAllowed = (
     preset: PermissionPresetValue,
     allowed: readonly GatewayPermission[] | undefined,
 ): boolean => {
-    if (!allowed || preset === "custom") return true
+    if (!allowed?.length || preset === "custom") return true
     const permission = presetPermission(preset)
     return permission !== null && allowed.includes(permission)
 }
@@ -547,7 +547,7 @@ export function PermissionDrawerBody({
     // The container may limit what an item can be given (the Builder takes "ask" and "deny" only).
     const allowed = useContext(AgentEditorContext)?.allowedPermissions
     const shownToolOptions = useMemo<ToolOptions>(() => {
-        if (!allowed) return toolOptions
+        if (!allowed?.length) return toolOptions
         // Disabled, not removed: a saved value outside the limit still reads back by name.
         const keep = (options: PermissionPolicyOption[]) =>
             options.map((option) =>

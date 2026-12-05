@@ -1,4 +1,4 @@
-import type {MutableRefObject} from "react"
+import {useState, type MutableRefObject} from "react"
 
 import {
     builderAgentRevisionIdQueryAtom,
@@ -28,9 +28,6 @@ const BUILDER_LIMITS: AgentEditorLimits = {
     allowedPermissions: ["ask", "deny"],
 }
 
-// A commit re-reads the builder (`invalidateBuilderAgentRevisionCache`), so nothing is pinned.
-const noPin = () => undefined
-
 /** The Settings tab: the builder settings list, then the builder's tools in the session playground's sections. */
 export const SettingsTabContent = ({
     guardRef,
@@ -44,7 +41,10 @@ export const SettingsTabContent = ({
     onRequestDone: () => void
 }) => {
     const t = useT(builderPageCatalog)
-    const revisionId = useAtomValue(builderAgentRevisionIdQueryAtom).data ?? null
+    const readId = useAtomValue(builderAgentRevisionIdQueryAtom).data ?? null
+    // Edits made before the builder is read again must build on the revision just committed.
+    const [committed, setCommitted] = useState<{id: string; over: string | null} | null>(null)
+    const revisionId = committed && committed.over === readId ? committed.id : readId
     const agentId = useAtomValue(builderAgentWorkflowIdAtom)
     // The builder page shows the pane full screen below 768 px, so its views take the phone chrome.
     const phone = useMediaQuery("(max-width: 767.98px)")
@@ -56,7 +56,7 @@ export const SettingsTabContent = ({
             readChannels={false}
             rootTitle={t("builder.page.kindSettings")}
             phone={phone}
-            onWorkflowRevisionCommitted={noPin}
+            onWorkflowRevisionCommitted={(id) => setCommitted({id, over: readId})}
             guardRef={guardRef}
             limits={BUILDER_LIMITS}
         >

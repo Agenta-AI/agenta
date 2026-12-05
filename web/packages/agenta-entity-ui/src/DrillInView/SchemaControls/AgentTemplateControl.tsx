@@ -495,15 +495,17 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
             setSectionOpen((m) => (m[key] === open ? m : {...m, [key]: open})),
         [],
     )
+    // Hidden skills (the builder's own) do not count, so the first shown one opens the section.
+    const shownSkillCount = isSkillShown ? skills.filter(isSkillShown).length : skills.length
     const sectionCounts = useMemo(
         () => ({
             tools: integrationCount,
             subagents: subagentCount,
             mcp: mcpServers.length,
-            skills: skills.length,
+            skills: shownSkillCount,
             triggers: triggerCount,
         }),
-        [integrationCount, subagentCount, mcpServers.length, skills.length, triggerCount],
+        [integrationCount, subagentCount, mcpServers.length, shownSkillCount, triggerCount],
     )
     useAutoExpandOnPopulate(sectionCounts, setSectionOpenByKey)
 
