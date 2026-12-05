@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="theme-color" content="#f8f6f4" />
+        <script>
+            // Same theme rule as the app document: the saved "agenta-theme" wins, "system" follows the OS.
+            ;(function () {
+                try {
+                    var r = localStorage.getItem("agenta-theme")
+                    var m = r ? (r.charAt(0) === '"' ? JSON.parse(r) : r) : "system"
+                    var d =
+                        m === "dark" ||
+                        (m === "system" &&
+                            window.matchMedia("(prefers-color-scheme: dark)").matches)
+                    if (d) {
+                        document.documentElement.classList.add("dark")
+                        var t = document.querySelector('meta[name="theme-color"]')
+                        if (t) t.setAttribute("content", "#151412")
+                    }
+                } catch (e) {}
+            })()
+        </script>
+        <title>Agenta - Offline</title>
+        <style>
+            :root {
+                color-scheme: light;
+                --bg: #fefdfc;
+                --fg: #1f1e1c;
+                --muted: #605d59;
+                --btn-bg: #1f1e1c;
+                --btn-fg: #fefdfc;
+            }
+            :root.dark {
+                color-scheme: dark;
+                --bg: #0f0e0d;
+                --fg: #eeecea;
+                --muted: #9a9893;
+                --btn-bg: #eeecea;
+                --btn-fg: #0f0e0d;
+            }
+            * {
+                box-sizing: border-box;
+            }
+            html,
+            body {
+                margin: 0;
+                padding: 0;
+                min-height: 100dvh;
+                background: var(--bg);
+                color: var(--fg);
+                font-family:
+                    Inter,
+                    -apple-system,
+                    BlinkMacSystemFont,
+                    "Segoe UI",
+                    Roboto,
+                    sans-serif;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            main {
+                width: 100%;
+                max-width: 340px;
+                padding: 24px;
+                text-align: center;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 16px;
+            }
+            .mark {
+                width: 56px;
+                height: 56px;
+                border-radius: 14px;
+                background: #0f0e0d;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                border: 1px solid rgba(255, 255, 255, 0.08);
+            }
+            .mark svg {
+                width: 34px;
+                height: 28px;
+                display: block;
+            }
+            h1 {
+                margin: 0;
+                font-size: 18px;
+                font-weight: 600;
+                line-height: 1.3;
+            }
+            p {
+                margin: 0;
+                font-size: 14px;
+                line-height: 1.5;
+                color: var(--muted);
+            }
+            button {
+                margin-top: 4px;
+                appearance: none;
+                border: 0;
+                border-radius: 8px;
+                background: var(--btn-bg);
+                color: var(--btn-fg);
+                padding: 10px 18px;
+                font-size: 14px;
+                font-weight: 500;
+                cursor: pointer;
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <div class="mark" aria-hidden="true">
+                <svg viewBox="0 0 171 140" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path
+                        d="M115.504 95.9335C115.221 98.4384 116.607 99.1695 118.671 98.2233C124.787 95.4184 149.253 82.6572 162.346 82.6572C166.663 82.6572 184.04 84.7181 149.838 117.918C121.062 145.85 113.265 139.835 111.236 137.807C105.888 132.459 108.816 117.798 109.715 110.453C110.039 107.807 109.133 106.985 106.57 108.131C83.5095 118.441 40.4169 140 16.5021 140C-29.3433 140 33.8426 64.9164 43.6742 52.9651C76.3083 13.2951 97.3726 0 109.234 0C130.713 0 121.893 39.2078 115.504 95.9335Z"
+                        fill="#F2F25C"
+                    />
+                </svg>
+            </div>
+            <h1>You are offline</h1>
+            <p>Check your connection and try again to return to your workspace.</p>
+            <button type="button" onclick="window.location.reload()">Try again</button>
+        </main>
+    </body>
+</html>
