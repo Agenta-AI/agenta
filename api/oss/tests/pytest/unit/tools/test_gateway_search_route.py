@@ -885,7 +885,7 @@ async def test_the_fallback_ignores_the_words_that_name_the_integration(monkeypa
     content = await _search(
         router,
         _search_call(
-            query="get top Hacker News stories",
+            query="get top Hacker News stories on Hacker News",
             integration="hackernews",
             toolkit_versions={"hackernews": PINNED},
         ),

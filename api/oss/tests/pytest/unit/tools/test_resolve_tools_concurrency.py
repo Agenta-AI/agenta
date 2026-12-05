@@ -115,7 +115,11 @@ async def test_concurrent_catalog_reads_share_one_crawl(monkeypatch):
         await release.wait()
         return [
             SimpleNamespace(
-                key="A", provider_action_id="a", read_only=True, input_schema=None
+                key="A",
+                provider_action_id="a",
+                read_only=True,
+                input_schema=None,
+                description=None,
             )
         ]
 
@@ -141,7 +145,11 @@ async def test_a_cancelled_catalog_reader_does_not_cancel_the_shared_crawl(monke
         await release.wait()
         return [
             SimpleNamespace(
-                key="A", provider_action_id="a", read_only=True, input_schema=None
+                key="A",
+                provider_action_id="a",
+                read_only=True,
+                input_schema=None,
+                description=None,
             )
         ]
 

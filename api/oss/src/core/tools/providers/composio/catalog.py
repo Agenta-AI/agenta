@@ -312,7 +312,7 @@ class ComposioCatalogClient:
             )
             resp.raise_for_status()
             data = resp.json()
-        except httpx.HTTPError as e:
+        except (httpx.HTTPError, ValueError) as e:
             raise AdapterError(
                 provider_key="composio",
                 operation="list_actions",
