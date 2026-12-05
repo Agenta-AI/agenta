@@ -196,8 +196,34 @@ writable by any of them. See
 
 ### Container resources
 
-Local runs share the CPU and memory of the runner container. Set limits on the `runner` service in
-a Compose override, then recreate it:
+Local sandboxes and their harness processes share the runner container's memory. Size the limit
+for the peak number of active sessions in that container.
+
+In [release-candidate testing for v0.122.4](https://github.com/Agenta-AI/agenta/issues/7441), the
+local runner used 178 to 313 MiB at idle. It peaked at 465 MiB with one Pi session and 890 MiB with
+two concurrent sessions, one of which used a browser. With three sessions, Kubernetes killed the
+runner at its 1 GiB limit. Memory use depends on the work each session does. While running your
+expected mix of concurrent sessions, watch the runner's memory usage:
+
+- For Compose, use the same project, files, and environment as when you started the stack. For
+  the open-source quick start, run this from the repository root and watch `MEM USAGE`:
+
+  ```bash
+  docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
+    --env-file hosting/docker-compose/oss/.env.oss.gh stats runner
+  ```
+- For Helm, run the following command repeatedly during the workload. Metrics Server must be
+  available. Replace `agenta` with your namespace and release name, respectively, and watch the
+  `MEMORY(bytes)` column for the `runner` container in each pod:
+
+  ```bash
+  kubectl top pod -n agenta --containers \
+    -l app.kubernetes.io/instance=agenta,app.kubernetes.io/component=runner
+  ```
+
+Use the largest observed value for each runner and leave room for brief peaks between samples.
+
+For Compose, set a memory limit on the `runner` service in an override, then recreate it:
 
 ```yaml
 services:
@@ -209,7 +235,8 @@ services:
           memory: 4G
 ```
 
-For Helm, set them in your values file:
+For Helm, set the memory request and limit in your values file. The chart leaves
+`agentRunner.resources` unset by default:
 
 ```yaml
 agentRunner:
