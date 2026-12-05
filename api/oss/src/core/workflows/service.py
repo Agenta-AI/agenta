@@ -44,9 +44,11 @@ from oss.src.core.gateways.egress import EgressRefusedError, open_egress
 from oss.src.core.events.utils import publish_revision_event
 
 from agenta.sdk.engines.running.utils import (
+    has_pinned_revision_reference,
     infer_flags_from_data,
     infer_url_from_uri,
     infer_outputs_schema,
+    is_code_execution_uri,
     normalize_snippet_data,
     parse_uri,
     retrieve_interface,
@@ -5315,6 +5317,11 @@ class WorkflowsService:
                     ),
                 )
             )
+        caller_supplied_config = bool(
+            request.data and (request.data.revision or request.data.parameters)
+        )
+        caller_had_pinned_ref = has_pinned_revision_reference(request.references)
+
         credentials, service_url = await self._prepare_invoke(
             project_id=project_id,
             user_id=user_id,
@@ -5332,14 +5339,29 @@ class WorkflowsService:
                 )
             )
 
+        payload = request.model_dump(
+            mode="json",
+            exclude_none=True,
+        )
+        revision_data = self._get_revision_data(request=request)
+        if (
+            not caller_supplied_config
+            and caller_had_pinned_ref
+            and revision_data is not None
+            and is_code_execution_uri(revision_data.uri)
+            and isinstance(payload.get("data"), dict)
+        ):
+            # Keep stored code evaluators by-reference on the wire so the services
+            # container fetches the pinned revision itself instead of treating the
+            # API-embedded revision as untrusted inline code.
+            payload["data"].pop("revision", None)
+            payload["data"].pop("parameters", None)
+
         try:
             _response, _body = await self._post_service_json(
                 url=f"{service_url}/invoke",
                 credentials=credentials,
-                payload=request.model_dump(
-                    mode="json",
-                    exclude_none=True,
-                ),
+                payload=payload,
                 timeout=timeout,
             )
         except EgressRefusedError as error:
