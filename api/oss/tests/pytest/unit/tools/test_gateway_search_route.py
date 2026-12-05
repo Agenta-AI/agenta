@@ -702,3 +702,311 @@ async def test_a_search_context_without_pins_is_refused(monkeypatch):
 def test_a_search_pin_that_is_not_concrete_is_refused(version):
     with pytest.raises(ValidationError):
         ToolCallContext(provider="composio", toolkit_versions={"slack": version})
+
+
+# ---------------------------------------------------------------------------
+# The catalog fallback: the provider ranked none of the configured integrations
+# ---------------------------------------------------------------------------
+
+
+def _object_schema() -> Dict[str, Any]:
+    return {"type": "object", "properties": {}, "required": []}
+
+
+def _hackernews_catalog() -> List[ToolCatalogAction]:
+    return [
+        ToolCatalogAction(
+            key=key,
+            name=key.replace("_", " ").capitalize(),
+            description=description,
+            provider_action_id=f"HACKERNEWS_{key}",
+            input_schema=_object_schema(),
+        )
+        for key, description in [
+            ("GET_ITEM", "Fetch one Hacker News item by its id."),
+            ("GET_NEW_STORIES", "The newest Hacker News stories."),
+            ("GET_TOP_STORIES", "The stories on the Hacker News front page."),
+            ("GET_BEST_STORIES", "The highest voted Hacker News stories."),
+            ("GET_USER", "Fetch a Hacker News user profile."),
+        ]
+    ]
+
+
+def _provider_ranking_only_news_api() -> FakeSearchProvider:
+    """What the live provider answers for "get top stories" scoped to hackernews.
+
+    Measured on 2026-12-03: ``toolkits`` only biases the ranking, and the answer holds
+    ``news_api`` alone, so translation keeps nothing of the configured integration.
+    """
+    slug = "NEWS_API_GET_TOP_HEADLINES"
+    provider = FakeSearchProvider(
+        result=ComposioSearchResult(
+            results=[
+                ComposioSearchQueryResult(
+                    use_case="get top stories",
+                    primary_tool_slugs=[slug],
+                    related_tool_slugs=[],
+                    toolkits=["news_api"],
+                )
+            ],
+            tool_schemas={
+                slug: ComposioToolSchema(
+                    toolkit="NEWS_API",
+                    tool_slug=slug,
+                    description="Top headlines.",
+                    input_schema=_object_schema(),
+                )
+            },
+        )
+    )
+    provider.catalog = _hackernews_catalog()
+    return provider
+
+
+async def test_a_scoped_search_the_provider_ranks_elsewhere_answers_from_the_catalog(
+    monkeypatch,
+):
+    provider = _provider_ranking_only_news_api()
+    router = _router(monkeypatch, provider)
+
+    content = await _search(
+        router,
+        _search_call(
+            query="get top stories",
+            integration="hackernews",
+            toolkit_versions={"hackernews": PINNED},
+        ),
+    )
+
+    tools = [r["tool"] for r in content["results"]]
+    assert tools[0] == "GET_TOP_STORIES"
+    assert {r["integration"] for r in content["results"]} == {"hackernews"}
+    assert provider.catalog_calls == [
+        {"integration": "hackernews", "toolkit_version": PINNED}
+    ]
+
+
+async def test_an_unscoped_search_does_not_read_every_catalog(monkeypatch):
+    """Without an integration the fallback would read each configured catalog."""
+    provider = _provider_ranking_only_news_api()
+    router = _router(monkeypatch, provider)
+
+    content = await _search(
+        router,
+        _search_call(
+            query="best stories list", toolkit_versions={"hackernews": PINNED}
+        ),
+    )
+
+    assert content["results"] == []
+    assert provider.catalog_calls == []
+
+
+async def test_a_query_that_shares_only_an_action_word_answers_nothing(monkeypatch):
+    """Every Hacker News tool starts with GET, so "get" alone matches none of them."""
+    provider = _provider_ranking_only_news_api()
+    router = _router(monkeypatch, provider)
+
+    content = await _search(
+        router,
+        _search_call(
+            query="get weather",
+            integration="hackernews",
+            toolkit_versions={"hackernews": PINNED},
+        ),
+    )
+
+    assert content["results"] == []
+
+
+async def test_a_catalog_the_fallback_cannot_read_answers_nothing(monkeypatch):
+    provider = _provider_ranking_only_news_api()
+
+    async def _failing_catalog(*, integration_key, toolkit_version=None):
+        raise AdapterError(
+            provider_key="composio", operation="list_all_actions", detail="timeout"
+        )
+
+    provider.list_all_actions = _failing_catalog
+    router = _router(monkeypatch, provider)
+
+    content = await _search(
+        router,
+        _search_call(
+            query="get top stories",
+            integration="hackernews",
+            toolkit_versions={"hackernews": PINNED},
+        ),
+    )
+
+    assert content["results"] == []
+
+
+async def test_the_fallback_matches_the_tool_description(monkeypatch):
+    provider = _provider_ranking_only_news_api()
+    router = _router(monkeypatch, provider)
+
+    content = await _search(
+        router,
+        _search_call(
+            query="front page",
+            integration="hackernews",
+            toolkit_versions={"hackernews": PINNED},
+        ),
+    )
+
+    assert [r["tool"] for r in content["results"]] == ["GET_TOP_STORIES"]
+    assert content["results"][0]["description"] == (
+        "The stories on the Hacker News front page."
+    )
+
+
+async def test_the_fallback_answers_nothing_when_no_tool_matches(monkeypatch):
+    provider = _provider_ranking_only_news_api()
+    router = _router(monkeypatch, provider)
+
+    content = await _search(
+        router,
+        _search_call(
+            query="send an invoice by email",
+            integration="hackernews",
+            toolkit_versions={"hackernews": PINNED},
+        ),
+    )
+
+    assert content["results"] == []
+
+
+async def test_the_fallback_ignores_the_words_that_name_the_integration(monkeypatch):
+    """Every description says "Hacker News", so those words rank nothing."""
+    provider = _provider_ranking_only_news_api()
+    router = _router(monkeypatch, provider)
+
+    content = await _search(
+        router,
+        _search_call(
+            query="get top Hacker News stories on Hacker News",
+            integration="hackernews",
+            toolkit_versions={"hackernews": PINNED},
+        ),
+    )
+
+    tools = [r["tool"] for r in content["results"]]
+    assert tools[0] == "GET_TOP_STORIES"
+    assert "GET_ITEM" not in tools
+    assert "GET_USER" not in tools
+
+
+async def test_a_singular_query_word_meets_a_plural_tool_key(monkeypatch):
+    provider = _provider_ranking_only_news_api()
+    router = _router(monkeypatch, provider)
+
+    content = await _search(
+        router,
+        _search_call(
+            query="top story",
+            integration="hackernews",
+            toolkit_versions={"hackernews": PINNED},
+        ),
+    )
+
+    assert content["results"][0]["tool"] == "GET_TOP_STORIES"
+
+
+async def test_a_tool_below_half_the_best_score_is_left_out(monkeypatch):
+    """GET_TOP_STORIES scores 6; the other story tools share only "stories" (2)."""
+    provider = _provider_ranking_only_news_api()
+    router = _router(monkeypatch, provider)
+
+    content = await _search(
+        router,
+        _search_call(
+            query="top stories front page",
+            integration="hackernews",
+            toolkit_versions={"hackernews": PINNED},
+        ),
+    )
+
+    assert [r["tool"] for r in content["results"]] == ["GET_TOP_STORIES"]
+
+
+def _with_extra_tools(*extra: ToolCatalogAction) -> FakeSearchProvider:
+    provider = _provider_ranking_only_news_api()
+    provider.catalog = [*_hackernews_catalog(), *extra]
+    return provider
+
+
+async def test_a_matching_tool_without_an_object_schema_is_left_out(monkeypatch):
+    provider = _with_extra_tools(
+        ToolCatalogAction(
+            key="GET_TOP_COMMENTS",
+            name="Get top comments",
+            description="The top comments.",
+            provider_action_id="HACKERNEWS_GET_TOP_COMMENTS",
+            input_schema=None,
+        )
+    )
+    router = _router(monkeypatch, provider)
+
+    content = await _search(
+        router,
+        _search_call(
+            query="top comments",
+            integration="hackernews",
+            toolkit_versions={"hackernews": PINNED},
+        ),
+    )
+
+    assert "GET_TOP_COMMENTS" not in [r["tool"] for r in content["results"]]
+
+
+async def test_an_inflected_verb_does_not_answer_alone(monkeypatch):
+    """The query word "updates" is the verb "update", so it cannot match alone."""
+    provider = _with_extra_tools(
+        ToolCatalogAction(
+            key="UPDATE_USER",
+            name="Update user",
+            description="Update a user.",
+            provider_action_id="HACKERNEWS_UPDATE_USER",
+            input_schema=_object_schema(),
+        )
+    )
+    router = _router(monkeypatch, provider)
+
+    content = await _search(
+        router,
+        _search_call(
+            query="weather updates",
+            integration="hackernews",
+            toolkit_versions={"hackernews": PINNED},
+        ),
+    )
+
+    assert content["results"] == []
+
+
+async def test_a_broad_match_returns_at_most_ten_tools(monkeypatch):
+    provider = _with_extra_tools(
+        *(
+            ToolCatalogAction(
+                key=f"GET_STORY_{n}",
+                name=f"Get story {n}",
+                description="One story.",
+                provider_action_id=f"HACKERNEWS_GET_STORY_{n}",
+                input_schema=_object_schema(),
+            )
+            for n in range(12)
+        )
+    )
+    router = _router(monkeypatch, provider)
+
+    content = await _search(
+        router,
+        _search_call(
+            query="story",
+            integration="hackernews",
+            toolkit_versions={"hackernews": PINNED},
+        ),
+    )
+
+    assert len(content["results"]) == 10

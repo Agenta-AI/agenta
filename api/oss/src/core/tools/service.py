@@ -48,6 +48,7 @@ from oss.src.core.tools.dtos import (
     UnavailableToolConnection,
 )
 from oss.src.core.tools.discovery import (
+    rank_catalog_entries,
     is_object_schema,
     looks_like_trigger,
     referenced_integrations,
@@ -127,7 +128,8 @@ _DEFAULT_LIMIT_ALTERNATIVES = 3
 # and feed display only — no execution reads them, and they self-correct within the
 # TTL. Versioning them would pin browsing to a run's version, which is the wrong
 # answer for a person looking at what an integration offers now.
-_CATALOG_CACHE_NAMESPACE = "tools:catalog:all"
+# `v2` is the entry shape (`ToolCatalogEntry.description`), not a toolkit version.
+_CATALOG_CACHE_NAMESPACE = "tools:catalog:all:v2"
 
 # Enough to correct a typo without turning the error into a menu.
 _MAX_TOOL_KEY_SUGGESTIONS = 5
@@ -396,6 +398,7 @@ class ToolsService:
                 provider_action_id=action.provider_action_id,
                 read_only=action.read_only,
                 input_schema=action.input_schema,
+                description=action.description,
             )
             for action in actions
             if action.provider_action_id
@@ -1010,15 +1013,59 @@ class ToolsService:
             results=ranked,
             toolkit_versions=toolkit_versions,
         )
+        fallback_count = 0
+        if not results and integration_key:
+            results = await self._search_pinned_catalog(
+                provider_key=provider_key,
+                query=query,
+                toolkit_versions=toolkit_versions,
+                integration_key=integration_key,
+            )
+            fallback_count = len(results)
         log.info(
             "[gateway.search] provider search returned",
             latency_ms=round((perf_counter() - started) * 1000),
             cache_hit=cache_hit,
             ranked_count=len(ranked),
             result_count=len(results),
+            fallback_count=fallback_count,
             integration=integration_key,
         )
         return results
+
+    async def _search_pinned_catalog(
+        self,
+        *,
+        provider_key: str,
+        query: str,
+        toolkit_versions: Dict[str, str],
+        integration_key: str,
+    ) -> List[GatewaySearchResult]:
+        """Match a scoped query against the pinned catalog of its integration.
+
+        Provider search only biases its ranking towards a toolkit, so it can answer with
+        neighbouring toolkits alone (``news_api`` for a ``hackernews`` search) and leave
+        nothing after the join. A catalog that cannot be read answers nothing.
+        """
+        integration_key = integration_key.lower()
+        version = toolkit_versions.get(integration_key)
+        if version is None:
+            return []
+        try:
+            catalog = await self.list_all_actions(
+                provider_key=provider_key,
+                integration_key=integration_key,
+                toolkit_version=version,
+            )
+        except AdapterError as e:
+            log.warning(
+                "[gateway.search] catalog fallback failed",
+                error=type(e).__name__,
+                detail=e.detail,
+                integration=integration_key,
+            )
+            return []
+        return rank_catalog_entries(query, integration_key, catalog)
 
     async def _pin_search_schemas(
         self,

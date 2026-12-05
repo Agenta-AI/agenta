@@ -22,6 +22,7 @@ from oss.src.core.tools.dtos import (
     DiscoveredAlternative,
     DiscoveredTool,
     GatewaySearchResult,
+    ToolCatalogEntry,
     ToolConnectionState,
 )
 from oss.src.core.tools.providers.composio.dtos import (
@@ -142,12 +143,126 @@ def translate_runtime_search(
                 GatewaySearchResult(
                     integration=integration_key,
                     tool=tool_key,
-                    name=tool_key.replace("_", " ").capitalize(),
+                    name=_display_name(tool_key),
                     description=schema.description if schema else None,
                     input_schema=input_schema,
                 )
             )
     return results
+
+
+_WORD = re.compile(r"[a-z0-9]+")
+
+# Words that every description holds, so they rank nothing.
+_STOP_WORDS = frozenset(
+    "a an and any as at be by for from i in is it me my of on or the this to use "
+    "using via with".split()
+)
+
+# Verbs that most tool keys start with. They help order the tools a query matches, but
+# a tool that matches only these words does not answer the query.
+_VERB_WORDS = frozenset(
+    "add create delete fetch find get list read remove retrieve search set show "
+    "update".split()
+
+# Each result carries its full input schema, so a broad match stays small.
+_MAX_RANKED_ENTRIES = 10
+)
+
+
+def _forms(word: str) -> Set[str]:
+    """The word and its singular, so ``stories`` meets ``story`` and ``lists`` ``list``."""
+    if len(word) > 4 and word.endswith("ies"):
+        return {word, word[:-3] + "y"}
+    if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+        return {word, word[:-1]}
+    return {word}
+
+
+def _words(text: Optional[str]) -> Set[str]:
+    return {
+        form for word in _WORD.findall((text or "").lower()) for form in _forms(word)
+    }
+
+
+def _query_words(query: str, integration: str) -> List[str]:
+    """The query words, without the ones that only name the integration.
+
+    "Hacker News" in a query for ``hackernews`` matches every description of that
+    catalog, so it ranks nothing.
+    """
+    words = _WORD.findall(query.lower())
+    name = integration.lower().replace("_", "")
+    kept: List[str] = []
+    start = 0
+    while start < len(words):
+        size = next(
+            (
+                size
+                for size in (1, 2, 3)
+                if "".join(words[start : start + size]) == name
+            ),
+            0,
+        )
+        if size:
+            start += size
+        else:
+            kept.append(words[start])
+            start += 1
+    return list(dict.fromkeys(word for word in kept if word not in _STOP_WORDS))
+
+
+def rank_catalog_entries(
+    query: str,
+    integration: str,
+    entries: List[ToolCatalogEntry],
+) -> List[GatewaySearchResult]:
+    """Rank one catalog's tools by the query words they share, best first.
+
+    A query word found in the tool key scores 2, one found only in the description
+    scores 1. A tool must match at least one word that is not a verb, so a query that
+    shares only ``get`` with a catalog answers nothing. Only tools scoring at least
+    half the best score are kept, at most ``_MAX_RANKED_ENTRIES``. Ties keep catalog
+    order.
+    """
+    wanted = [
+        (forms, bool(forms & _VERB_WORDS))
+        for forms in map(_forms, _query_words(query, integration))
+    ]
+    scored: List[Tuple[int, GatewaySearchResult]] = []
+    for entry in entries:
+        if not is_object_schema(entry.input_schema):
+            continue
+        in_key = _words(entry.key.replace("_", " "))
+        in_description = _words(entry.description)
+        hits = [
+            (2 if forms & in_key else 1 if forms & in_description else 0, is_verb)
+            for forms, is_verb in wanted
+        ]
+        if not any(points and not is_verb for points, is_verb in hits):
+            continue
+        scored.append(
+            (
+                sum(points for points, _ in hits),
+                GatewaySearchResult(
+                    integration=integration,
+                    tool=entry.key,
+                    name=_display_name(entry.key),
+                    description=entry.description,
+                    input_schema=entry.input_schema,
+                ),
+            )
+        )
+    if not scored:
+        return []
+    best = max(score for score, _ in scored)
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    kept = [result for score, result in scored if 2 * score >= best]
+    return kept[:_MAX_RANKED_ENTRIES]
+
+
+def _display_name(tool_key: str) -> str:
+    return tool_key.replace("_", " ").capitalize()
 
 
 def is_object_schema(schema: Optional[Dict]) -> bool:
