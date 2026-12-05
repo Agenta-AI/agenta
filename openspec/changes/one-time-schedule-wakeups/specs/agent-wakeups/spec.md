@@ -152,7 +152,7 @@ The public schedule list and query routes SHALL return only recurring (cron) sch
 
 #### Scenario: Cancel without EDIT_TRIGGERS
 - **WHEN** the run authority has `RUN_SESSIONS` but not `EDIT_TRIGGERS`, and the agent calls `remove_schedule` with a wake-up's `schedule_id`
-- **THEN** the call is refused and the wake-up stays; after it fires into a busy session, the person can remove it from the session queue while it is still pending
+- **THEN** the call is refused and the wake-up stays; after it fires, the person can remove it from the session queue only while it is still pending (a busy session, or the hold rule)
 
 #### Scenario: Resume a failed wake-up
 - **WHEN** a person or `resume_schedule` resumes a paused wake-up
