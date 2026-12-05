@@ -8,6 +8,9 @@ permission checker, and bounded handler unwrapping.
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from functools import partial
 from typing import Any, Dict, List, Optional
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -722,18 +725,49 @@ async def test_auth_enabled_with_failing_permission_checker_fails_closed(monkeyp
     call_next.assert_not_awaited()
 
 
-@pytest.mark.asyncio
-async def test_local_sdk_run_without_a_server_runs_code(monkeypatch):
-    # A script that runs an evaluation with the SDK serves no requests: there is no
-    # caller to check, so the code evaluator runs on the user's own machine.
-    monkeypatch.setattr(auth_module, "_AUTH_ENABLED", True)
-    monkeypatch.setattr(auth_module, "_SERVES_REQUESTS", False)
+_LOCAL_SDK_SCRIPT = """
+import asyncio
+import agenta
+from agenta.sdk.engines.running.handlers import code_v0
+from agenta.sdk.middlewares.routing import auth
+from agenta.sdk.middlewares.running.resolver import _enforce_code_execution_permission
 
-    await resolver_module._enforce_code_execution_permission(
+assert auth._AUTH_ENABLED
+assert not auth._SERVES_REQUESTS
+asyncio.run(
+    _enforce_code_execution_permission(
         handler=code_v0,
         uri="agenta:custom:code:v0",
         hydrated_from_pinned_reference=False,
     )
+)
+print("ok")
+"""
+
+
+def test_local_sdk_run_without_a_server_runs_code():
+    # A script that imports the SDK and runs an evaluation serves no requests: there
+    # is no caller to check, so the code evaluator runs on the user's own machine.
+    # A fresh process, because `import agenta` must not mark it as a server.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("AGENTA_SERVICE")}
+    result = subprocess.run(
+        [sys.executable, "-c", _LOCAL_SDK_SCRIPT],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip().endswith("ok")
+
+
+def test_a_served_request_marks_the_process_as_a_server(services_harness, monkeypatch):
+    monkeypatch.setattr(auth_module, "_SERVES_REQUESTS", False)
+    client, _platform = services_harness
+
+    client.get("/code/v0/inspect", headers={"Authorization": "ApiKey viewer-key"})
+
+    assert auth_module._SERVES_REQUESTS is True
 
 
 # ---------------------------------------------------------------------------

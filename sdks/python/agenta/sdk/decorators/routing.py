@@ -44,7 +44,7 @@ from agenta.sdk.agents.adapters.vercel.sse import (
     vercel_sse_stream as _vercel_sse_stream,
 )
 from agenta.sdk.middlewares.routing.cors import CORSMiddleware
-from agenta.sdk.middlewares.routing.auth import AuthMiddleware, mark_serves_requests
+from agenta.sdk.middlewares.routing.auth import AuthMiddleware
 from agenta.sdk.middlewares.routing.otel import OTelMiddleware
 from agenta.sdk.middlewares.running.vault import invalidate_secrets_cache
 from agenta.sdk.engines.tracing.server import RouteSpanNameMiddleware
@@ -90,7 +90,6 @@ def create_app(**kwargs: Any) -> FastAPI:
 
     app = FastAPI(**kwargs)
 
-    mark_serves_requests()
     app.add_middleware(CORSMiddleware)
     app.add_middleware(AuthMiddleware)
     app.add_middleware(OTelMiddleware)

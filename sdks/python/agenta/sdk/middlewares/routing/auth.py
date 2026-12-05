@@ -85,16 +85,11 @@ _ALWAYS_ALLOW_LIST = [
 
 _cache = TTLLRUCache()
 
-# True once this process builds an app with `create_app`, so it serves HTTP requests.
-# Then every code run must come through `AuthMiddleware` and carry its permission
-# checker. A process that only runs workflows locally (the SDK in a user's script)
-# never sets it.
+# True once `AuthMiddleware` handles a request, so this process serves HTTP. Then every
+# code run must come through `AuthMiddleware` and carry its permission checker. A
+# process that only runs workflows locally (the SDK in a user's script) never sets it.
+# `import agenta` builds a default app, so building an app is not the signal.
 _SERVES_REQUESTS = False
-
-
-def mark_serves_requests() -> None:
-    global _SERVES_REQUESTS
-    _SERVES_REQUESTS = True
 
 
 class DenyResponse(JSONResponse):
@@ -508,6 +503,9 @@ class AuthMiddleware(BaseHTTPMiddleware):
         self.scope_id = ag.DEFAULT_AGENTA_SINGLETON_INSTANCE.scope_id
 
     async def dispatch(self, request: Request, call_next: Callable):
+        global _SERVES_REQUESTS
+        _SERVES_REQUESTS = True
+
         try:
             if _strip_service_prefix(request.url.path) in _ALWAYS_ALLOW_LIST:
                 request.state.auth = {}
