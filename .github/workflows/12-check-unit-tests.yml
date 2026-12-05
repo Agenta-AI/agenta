@@ -639,6 +639,7 @@ jobs:
       AGENTA_API_URL: http://localhost:8000
       # Throwaway values for a stack that lives only inside this job.
       AGENTA_AUTH_KEY: ci-integration-auth-key
+      AGENTA_CRYPT_KEY: ci-integration-crypt-key
       AGENTA_SERVICES_INTERNAL_KEY: ci-integration-services-internal-key
       POSTGRES_URI_CORE: postgresql+asyncpg://username:password@localhost:5432/agenta_oss_core
       POSTGRES_URI_TRACING: postgresql+asyncpg://username:password@localhost:5432/agenta_oss_tracing

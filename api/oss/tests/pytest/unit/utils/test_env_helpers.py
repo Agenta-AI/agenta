@@ -157,4 +157,3 @@ def test_unset_auth_and_crypt_keys_do_not_default_to_placeholder():
         check=False,
     )
     assert result.returncode == 0, result.stderr or result.stdout
-

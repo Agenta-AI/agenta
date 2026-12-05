@@ -253,6 +253,7 @@ def _configured_secret_key() -> Optional[str]:
         return None
     return _SECRET_KEY
 
+
 # A grant ADDS one capability to an otherwise general-purpose token, instead of
 # confining that token to a narrower use. The runtime's credential must stay
 # general-purpose (it authenticates workflows, tools, and vault reads alike), so the

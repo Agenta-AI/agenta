@@ -269,7 +269,9 @@ async def test_verify_access_token_accepts_matching_real_key_and_rejects_mismatc
 
     non_ascii_request = _request()
     with pytest.raises(UnauthorizedException):
-        await auth.verify_access_token(request=non_ascii_request, access_token="cl\u00e9")
+        await auth.verify_access_token(
+            request=non_ascii_request, access_token="cl\u00e9"
+        )
     assert not getattr(non_ascii_request.state, "admin", False)
 
 
@@ -300,9 +302,7 @@ async def test_verify_secret_token_rejects_token_signed_with_placeholder_or_empt
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("bad_key", ["", "   ", "replace-me", " replace-me "])
-async def test_sign_secret_token_refuses_placeholder_or_empty_key(
-    monkeypatch, bad_key
-):
+async def test_sign_secret_token_refuses_placeholder_or_empty_key(monkeypatch, bad_key):
     monkeypatch.setattr(auth, "_SECRET_KEY", bad_key)
 
     with pytest.raises(InternalServerErrorException):
@@ -312,4 +312,3 @@ async def test_sign_secret_token_refuses_placeholder_or_empty_key(
             organization_id=O,
             envelope=envelope_for_claims(user_id=U, project_id=P, organization_id=O),
         )
-
