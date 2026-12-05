@@ -2025,7 +2025,11 @@
         "termDeliveries": "f69b1725bd4a",
         "termChannelDestinations": "c9d9b1b0ebdc",
         "termChannelMessages": "da18ea0f2de9",
-        "termChannelMessage": "9c298a0fa3e1"
+        "termChannelMessage": "9c298a0fa3e1",
+        "setWakeupAtDone": "3969a902f974",
+        "setWakeupAtRunning": "34b747f4343a",
+        "setWakeupDone": "d547a29a3f3e",
+        "setWakeupRunning": "986b76c541a6"
     },
     "chat.turnActivity": {
         "waiting": "9f760ab20739",
@@ -2580,7 +2584,9 @@
         "readSessionName": "cbc363899418",
         "readSessionDescription": "ff202c8e8269",
         "readSessionSpansName": "9fc689ce07c5",
-        "readSessionSpansDescription": "2053c0f864ce"
+        "readSessionSpansDescription": "2053c0f864ce",
+        "setWakeupName": "d547a29a3f3e",
+        "setWakeupDescription": "9ee275367b80"
     },
     "entityUi.catalogAppCard": {
         "connected": "22965568d22a",

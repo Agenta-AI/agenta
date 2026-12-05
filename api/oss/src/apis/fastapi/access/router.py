@@ -108,7 +108,7 @@ async def _check_resource_access(
 
 
 _RUNTIME_KEY_HEADER = "x-agenta-runtime-key"
-# The placeholder `env.py` falls back to when nothing is configured.
+# The public placeholder shipped in example env files.
 _UNCONFIGURED_KEY = "replace-me"
 
 
