@@ -67,9 +67,19 @@ export const isBase64 = (value: string): boolean => {
 }
 
 /**
+ * Read a `charset` parameter from a `data:` URI header, when it is a plain token
+ * (for example, `data:text/plain;charset=utf-16le;base64,...` -> `utf-16le`).
+ */
+const extractDataUriCharset = (header: string): string | undefined => {
+    const match = /;\s*charset\s*=\s*"?([a-z0-9._:-]+)"?\s*(?:;|$)/i.exec(header)
+    return match ? match[1].toLowerCase() : undefined
+}
+
+/**
  * Convert a `data:…;base64,…` URI to a blob object-URL.
  * Allowlisted inert MIME types keep their normalized type; all other types
- * fall back to `application/octet-stream`.
+ * fall back to `application/octet-stream`. Allowlisted `text/*` types keep a
+ * declared charset, so the browser decodes the text correctly.
  * Returns the original string when conversion fails or the input is not base64.
  */
 export const dataUriToObjectUrl = (dataUri: string): string => {
@@ -78,8 +88,11 @@ export const dataUriToObjectUrl = (dataUri: string): string => {
         const commaIndex = dataUri.indexOf(",")
         if (commaIndex === -1) return dataUri
 
-        const declaredMimeType = extractDataUriMimeType(dataUri)
-        const safeMimeType = resolveSafeAttachmentMimeType(declaredMimeType)
+        const safeMimeType = resolveSafeAttachmentMimeType(extractDataUriMimeType(dataUri))
+        const charset = safeMimeType.startsWith("text/")
+            ? extractDataUriCharset(dataUri.slice(0, commaIndex))
+            : undefined
+        const blobType = charset ? `${safeMimeType};charset=${charset}` : safeMimeType
         const base64 = dataUri.slice(commaIndex + 1)
         const byteCharacters = atob(base64)
         const byteNumbers = new Array(byteCharacters.length)
@@ -87,7 +100,7 @@ export const dataUriToObjectUrl = (dataUri: string): string => {
             byteNumbers[i] = byteCharacters.charCodeAt(i)
         }
         const byteArray = new Uint8Array(byteNumbers)
-        const blob = new Blob([byteArray], {type: safeMimeType})
+        const blob = new Blob([byteArray], {type: blobType})
         return URL.createObjectURL(blob)
     } catch (error) {
         console.error("Unable to create preview URL from data URI", error)

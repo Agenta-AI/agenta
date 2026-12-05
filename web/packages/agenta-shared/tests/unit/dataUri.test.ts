@@ -1,15 +1,17 @@
 import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {
-    FALLBACK_ATTACHMENT_MIME_TYPE,
-    SAFE_ATTACHMENT_MIME_TYPES,
     dataUriToObjectUrl,
     extractDataUriMimeType,
     isBase64,
     isSafeAttachmentMimeType,
-    resolveSafeAttachmentMimeType,
     sanitizeDataWithBlobUrls,
 } from "../../src/utils"
+import {
+    FALLBACK_ATTACHMENT_MIME_TYPE,
+    SAFE_ATTACHMENT_MIME_TYPES,
+    resolveSafeAttachmentMimeType,
+} from "../../src/utils/dataUri"
 
 const PAYLOAD_BASE64 = Buffer.from("sample payload").toString("base64")
 
@@ -119,7 +121,10 @@ describe("dataUriToObjectUrl", () => {
         ["application/json", "application/json"],
         ["IMAGE/PNG", "image/png"],
         ["Application/PDF", "application/pdf"],
-        ["text/plain;charset=utf-8", "text/plain"],
+        ["text/plain;charset=utf-8", "text/plain;charset=utf-8"],
+        ["TEXT/PLAIN; Charset=UTF-16LE", "text/plain;charset=utf-16le"],
+        ['text/plain;charset="iso-8859-1"', "text/plain;charset=iso-8859-1"],
+        ["text/plain;charset=<bad>", "text/plain"],
         ["application/json; charset=UTF-8", "application/json"],
     ])("preserves allowlisted MIME type %s as %s", (declaredType, expectedType) => {
         const {url, blob} = createUrlCapturingBlob(`data:${declaredType};base64,${PAYLOAD_BASE64}`)

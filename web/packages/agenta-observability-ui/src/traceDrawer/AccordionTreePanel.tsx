@@ -636,9 +636,7 @@ const AccordionTreePanel = ({
                     </span>
                     <div className="flex flex-wrap gap-2">
                         {(fileAttachments || [])?.map((file, index) => {
-                            const isInlineAllowed = isSafeAttachmentMimeType(
-                                file.mimeType ?? file.format,
-                            )
+                            const isInlineAllowed = isSafeAttachmentMimeType(file.mimeType)
                             return (
                                 <a
                                     key={`${file.data}-${index}`}
