@@ -605,15 +605,6 @@ def session_tools_guidance(tool_names: Sequence[str]) -> Optional[str]:
 
 WAKEUP_TOOL = "set_wakeup"
 
-WAKEUP_GUIDANCE = """\
-## Wake-ups
-
-To come back to a task later, such as checking whether a pull request merged, call
-`set_wakeup`. Its `text` is the instruction for your next turn and must stand alone: say
-what to check and what to do, with every name, id and link it needs. The tool does not pause
-this turn, so end the turn after you set it. Set one wake-up for the time the answer is
-likely ready. Never poll with a chain of short wake-ups."""
-
 
 def is_placeholder_agent_name(name: Optional[str]) -> bool:
     """Say whether an agent display name is still the seeded placeholder.
@@ -712,6 +703,5 @@ def compose_platform_instructions(
         gateway_guidance(gateway_accounts_by_integration),
         channel_guidance(tool_names),
         session_tools_guidance(tool_names),
-        WAKEUP_GUIDANCE if has_wakeup else None,
     ]
     return "\n\n".join(section for section in sections if section)
