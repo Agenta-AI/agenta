@@ -780,7 +780,11 @@ class ChannelsService:
             return None
 
         if existing.channel == "bridge":
-            validate_bridge_delivery_url(connection.data)
+            stored = existing.data if isinstance(existing.data, dict) else {}
+            edited = connection.data if isinstance(connection.data, dict) else {}
+            # Resending the stored URL (a rename, a deactivation) is not a change.
+            if edited.get("delivery_url") != stored.get("delivery_url"):
+                validate_bridge_delivery_url(connection.data)
 
         connection = _layer_connection_edit(existing=existing, edit=connection)
 

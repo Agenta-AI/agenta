@@ -303,7 +303,7 @@ async def test_post_message_does_not_follow_redirects():
         )
 
     transport = _RecordingTransport(handler=_redirect)
-    # Even an injected client with follow_redirects=True must be hardened.
+    # The adapter adopts only the transport of an injected client.
     adapter = BridgeAdapter(
         http_client=httpx.AsyncClient(transport=transport, follow_redirects=True)
     )
@@ -678,4 +678,22 @@ async def test_rotating_credentials_while_replacing_a_legacy_delivery_url():
 
     assert edited is not None
     assert edited.data["delivery_url"] == "https://bridge2.public.example/deliver"
+    dao.edit_connection.assert_awaited_once()
+
+
+async def test_resending_the_stored_delivery_url_on_rename_is_allowed():
+    existing = _connection(delivery_url="http://127.0.0.1:9000/legacy")
+    service, dao, _vault = _service_with_mocks(existing=existing)
+
+    edited = await service.edit_connection(
+        project_id=uuid4(),
+        user_id=uuid4(),
+        connection=ChannelConnectionEdit(
+            id=existing.id,
+            slug="renamed-bridge",
+            data=dict(existing.data),
+        ),
+    )
+
+    assert edited is not None
     dao.edit_connection.assert_awaited_once()
