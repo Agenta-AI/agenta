@@ -1589,8 +1589,9 @@ class TriggersDAO(TriggersDAOInterface):
                 ).scalar_one_or_none()
                 if live is None:
                     continue
-                # Still claimed on the locked rows: a fire that wrote its own
-                # outcome meanwhile keeps it, and its schedule stays as it left it.
+                # Still claimed, and by the same old claim, on the locked rows: a
+                # fire that wrote its own outcome, or a retry that re-claimed the
+                # row, meanwhile keeps it, and its schedule stays as it left it.
                 dispatched = (
                     await session.execute(
                         update(TriggerDeliveryDBE)
@@ -1599,6 +1600,11 @@ class TriggersDAO(TriggersDAOInterface):
                             TriggerDeliveryDBE.id == delivery_id,
                             TriggerDeliveryDBE.status["code"].astext
                             == TRIGGER_DELIVERY_CLAIMED_STATUS_CODE,
+                            func.coalesce(
+                                TriggerDeliveryDBE.updated_at,
+                                TriggerDeliveryDBE.created_at,
+                            )
+                            < first_fired_before,
                         )
                         .values(
                             status=Status(code="202", message="dispatched").model_dump(

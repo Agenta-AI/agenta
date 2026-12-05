@@ -759,6 +759,12 @@ class TestDao:
         delivery_sql = _sql(capture.statements[2])
         assert delivery_sql.startswith("UPDATE trigger_deliveries")
         assert "102" in _params(capture.statements[2])
+        # Only the same old claim: a retry that re-claimed the row meanwhile has a
+        # fresh `updated_at` and keeps it.
+        assert (
+            "coalesce(trigger_deliveries.updated_at, trigger_deliveries.created_at) "
+            "< %(coalesce_1)s" in delivery_sql
+        )
         # No schedule delete follows: the fire's own outcome stays.
         assert len(capture.statements) == 3
         assert completed == []
