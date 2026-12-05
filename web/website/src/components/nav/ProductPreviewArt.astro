@@ -1,0 +1,124 @@
+---
+// Preview art for the Product menu, one per product page.
+interface Props { item: string }
+const { item } = Astro.props;
+
+const bg = (color: string, stroke: string) =>
+  `background-color:${color};background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18'%3E%3Cpath d='M7 7l4 4M11 7l-4 4' stroke='%23${stroke}' stroke-width='1'/%3E%3C/svg%3E")`;
+const night = bg("var(--art-night)", "2A2222") + ";color:var(--paper-100)";
+const yellow = bg("var(--yellow-400)", "E2E24A") + ";color:var(--ink-900)";
+const wine = bg("var(--art-wine)", "6E1A19") + ";color:var(--paper-100)";
+const grey = bg("var(--lp-surface-6)", "C9C9C9") + ";color:var(--lp-text)";
+const check = `<svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.2l2.3 2.3 4.7-5"></path></svg>`;
+const fan = `<svg viewBox="0 0 64 124" aria-hidden="true"><path d="M0 62 C 30 62, 30 14, 60 14"></path><path d="M0 62 C 30 62, 30 62, 60 62"></path><path d="M0 62 C 30 62, 30 110, 60 110"></path><circle cx="60" cy="14" r="2.5"></circle><circle cx="60" cy="62" r="2.5"></circle><circle cx="60" cy="110" r="2.5"></circle></svg>`;
+---
+
+{item === "builder" && (
+  <div class="sb" style={yellow}><div class="art"><div class="chat">
+    <span class="p white">Draft a follow-up after each sales call</span>
+    <span class="p dark ans">Done. I connected Gmail and HubSpot and tested it on your last call.</span>
+    <span class="p y"><span class="gl" set:html={check} />Agent ready</span>
+  </div></div></div>
+)}
+{item === "managed" && (
+  <div class="sb" style={night}><div class="art"><div class="two">
+    <span class="p two-top"><span class="gl"><i class="d"></i></span>Stateful sessions</span>
+    <div class="two-core"><p class="cap">Your agent</p><span class="p y"><span class="gl"><i class="l"></i></span>Harness</span></div>
+    <span class="p two-bot"><span class="gl"><i class="d"></i></span>Human approvals</span>
+    <p class="cap two-cap">Managed runtime</p>
+  </div></div></div>
+)}
+{item === "automations" && (
+  <div class="sb" style={grey}><div class="art"><div class="steps">
+    <p class="cap">Every Monday · 9:00</p>
+    <div class="srow"><span class="gl" set:html={check} /><span>Read last week's tickets</span></div>
+    <div class="srow"><span class="gl" set:html={check} /><span>Found 3 trends</span></div>
+    <div class="srow last"><span class="p y"><span class="gl"><i class="d"></i></span>Report posted</span></div>
+  </div></div></div>
+)}
+{item === "integrations" && (
+  <div class="sb" style={night}><div class="art"><div class="flow">
+    <div class="src"><span class="p dark">Agent</span></div>
+    <Fragment set:html={fan} />
+    <div class="outs">
+      <div style="top:-3px"><span class="p y"><span class="gl"><i class="l"></i></span>HubSpot</span></div>
+      <div style="top:45px"><span class="p white"><span class="gl"><i class="l"></i></span>Notion</span></div>
+      <div style="top:93px"><span class="p white"><span class="gl"><i class="l"></i></span>MCP server</span></div>
+    </div>
+  </div></div></div>
+)}
+{item === "models" && (
+  <div class="sb" style={grey}><div class="art"><div class="col">
+    <p class="cap">Model</p>
+    <span class="p y"><span class="gl"><i class="d"></i></span>Your ChatGPT plan<em>connected</em></span>
+    <span class="p white"><span class="gl"><i class="d"></i></span>Claude plan<em>connected</em></span>
+    <span class="p ghost"><span class="gl"><i class="r"></i></span>Ollama<em>local</em></span>
+  </div></div></div>
+)}
+{item === "workspace" && (
+  <div class="sb" style={yellow}><div class="art"><div class="stack">
+    <div class="card hot" style="--i:0"><p class="cap">Shared with Sales</p><p>Weekly pipeline review</p></div>
+    <div class="card" style="--i:1"><p class="cap">Running</p><p>Research: Acme Retail</p></div>
+    <div class="card" style="--i:2"><p class="cap">Done</p><p>Q4 board deck</p></div>
+  </div></div></div>
+)}
+{item === "channels" && (
+  <div class="sb" style={wine}><div class="art"><div class="flow">
+    <div class="src"><span class="p dark">Agent</span></div>
+    <Fragment set:html={fan} />
+    <div class="outs">
+      <div style="top:-3px"><span class="p y"><span class="gl"><i class="l"></i></span>Slack</span></div>
+      <div style="top:45px"><span class="p white"><span class="gl"><i class="l"></i></span>WhatsApp</span></div>
+      <div style="top:93px"><span class="p white"><span class="gl"><i class="l"></i></span>Your website</span></div>
+    </div>
+  </div></div></div>
+)}
+{item === "security" && (
+  <div class="sb" style={night}><div class="art"><div class="chat">
+    <span class="p white">Send the offer to 12 leads?</span>
+    <span class="p dark ans">Waiting for approval from Sara.</span>
+    <span class="p y"><span class="gl" set:html={check} />Approve</span>
+  </div></div></div>
+)}
+{item === "selfhost" && (
+  <div class="sb" style={grey}><div class="art"><div class="steps">
+    <p class="cap">Self-host · MIT</p>
+    <div class="srow"><span class="gl" set:html={check} /><span>Docker Compose or Helm</span></div>
+    <div class="srow"><span class="gl" set:html={check} /><span>Data stays on your servers</span></div>
+    <div class="srow last"><span class="p y"><span class="gl"><i class="d"></i></span>Agenta is running</span></div>
+  </div></div></div>
+)}
+{item === "orchestration" && (
+  <div class="sb" style={night}><div class="art"><div class="flow">
+    <div class="src"><span class="p dark">Lead agent</span></div>
+    <Fragment set:html={fan} />
+    <div class="outs">
+      <div style="top:-3px"><span class="p y"><span class="gl"><i class="l"></i></span>Research agent</span></div>
+      <div style="top:45px"><span class="p white"><span class="gl"><i class="l"></i></span>Writer agent</span></div>
+      <div style="top:93px"><span class="p white"><span class="gl"><i class="l"></i></span>Reviewer agent</span></div>
+    </div>
+  </div></div></div>
+)}
+{item === "mcp" && (
+  <div class="sb" style={wine}><div class="art"><div class="col">
+    <p class="cap">MCP gateway</p>
+    <span class="p y"><span class="gl"><i class="d"></i></span>GitHub MCP<em>team</em></span>
+    <span class="p white"><span class="gl"><i class="d"></i></span>Linear MCP<em>team</em></span>
+    <span class="p ghost"><span class="gl"><i class="r"></i></span>Sara's Gmail<em>personal</em></span>
+  </div></div></div>
+)}
+{item === "tracing" && (
+  <div class="sb" style={grey}><div class="art"><div class="steps">
+    <p class="cap">Run · 42s · $0.08</p>
+    <div class="srow"><span class="gl" set:html={check} /><span>search_tickets · 1.2s</span></div>
+    <div class="srow"><span class="gl" set:html={check} /><span>hubspot.get_deal · 0.4s</span></div>
+    <div class="srow last"><span class="p y"><span class="gl"><i class="d"></i></span>Reply drafted</span></div>
+  </div></div></div>
+)}
+{item === "evaluation" && (
+  <div class="sb" style={yellow}><div class="art"><div class="cmp">
+    <div class="sheet sm ghostsheet"><p class="cap">Version 3</p><p class="big">71%</p></div>
+    <div class="sheet sm front"><p class="cap">Version 4</p><p class="big">89%</p></div>
+    <div class="mv"><span class="p y"><span class="gl"><i class="l"></i></span>40 test cases</span></div>
+  </div></div></div>
+)}

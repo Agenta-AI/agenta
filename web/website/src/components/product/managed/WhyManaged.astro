@@ -1,0 +1,59 @@
+---
+// "Why a managed runtime": the Without / With cards of the Agent builder page
+// (product.css: .pp-vs, .pp-step, .pp-arr), here four pairs side by side. The two
+// cards share the grid's rows (subgrid), so each pair lines up across the arrows.
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import { icon, withCode } from "./icons";
+import { WITHOUT_LABEL, WITHOUT_WITH, WITH_LABEL } from "../../../lib/productManagedAgents";
+
+const cross = icon("cross", 11);
+const check = icon("check", 12);
+const arrow = icon("arrow", 12);
+---
+
+<section class="nsec pm-why" data-screen-label="Why a managed runtime">
+  <header class="nhd">
+    <Badge>Why a managed runtime</Badge>
+    <h2>Building a demo agent takes an hour. Running one for a team takes months of plumbing.</h2>
+    <p class="pp-sub">
+      A coding agent on your laptop stalls the moment work needs to survive disconnects, pause
+      for approval, or serve ten teammates safely.
+    </p>
+  </header>
+  <div class="pm-vs-g">
+    <div class="ncard pp-vs pm-vs-c">
+      <div class="ch2">
+        <b><span class="pm-vs-ic" set:html={icon("sandbox", 13)} />{WITHOUT_LABEL}</b>
+      </div>
+      <ul class="pm-vs-l">
+        {
+          WITHOUT_WITH.map(([without]) => (
+            <li class="pp-step no">
+              <span class="pm-vs-x" set:html={cross} />
+              <b set:html={withCode(without)} />
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+    <div class="pm-vs-arrows" aria-hidden="true">
+      {WITHOUT_WITH.map(() => <span class="pp-arr" set:html={arrow} />)}
+    </div>
+    <div class="ncard pp-vs on pm-vs-c">
+      <div class="ch2">
+        <b><span class="pm-vs-ic y"><Mark name="agenta" size={12} /></span>{WITH_LABEL}</b>
+      </div>
+      <ul class="pm-vs-l">
+        {
+          WITHOUT_WITH.map(([, withIt]) => (
+            <li class="pp-step yes">
+              <span class="pp-ck" set:html={check} />
+              <b set:html={withCode(withIt)} />
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </div>
+</section>

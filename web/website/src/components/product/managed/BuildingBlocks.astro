@@ -1,0 +1,215 @@
+---
+// "Open building blocks": the light landing grid (control.css: .nsec, .nhd, .ngrid,
+// .nc, .ntx, .ncard), two by two, each cell with a small mock of the agent's parts.
+// Provider marks are the hero app's (hero-app/llmIcons.jsx, rendered on the server).
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import { icon } from "./icons";
+import {
+  AnthropicIcon,
+  BedrockIcon,
+  GeminiIcon,
+  OpenAiIcon,
+  VertexIcon,
+} from "../../hero-app/llmIcons.jsx";
+
+interface Props {
+  stars: string;
+}
+const { stars } = Astro.props;
+
+const arrow = icon("arrow", 12);
+const check = icon("check", 11);
+const harnesses = [
+  { mark: "pi", label: "Pi", sub: "default, all providers", on: true },
+  { mark: "claude", label: "Claude Code", sub: "Claude models + Pro/Max" },
+  { mark: "chatgpt", label: "Codex", sub: "OpenAI models" },
+] as const;
+const providers = [
+  ["OpenAI", OpenAiIcon],
+  ["Anthropic", AnthropicIcon],
+  ["Gemini", GeminiIcon],
+  ["Bedrock", BedrockIcon],
+  ["Vertex", VertexIcon],
+] as const;
+const skills = ["order-review", "pdf-brief", "pr-checklist"];
+const json = ["instructions", "harness", "llm", "skills", "mcps", "sandbox"];
+const revisions = [
+  ["v14", "active"],
+  ["v13", ""],
+  ["v12", ""],
+];
+---
+
+<section class="nsec pm-blocks" data-screen-label="Open building blocks">
+  <header class="nhd">
+    <Badge>Open building blocks</Badge>
+    <h2>Switch harnesses, models, and skills without rebuilding</h2>
+    <p class="pp-sub">
+      Every agent is made of open parts and saved as one versioned JSON definition. Keep full
+      ownership as models and harnesses change.
+    </p>
+  </header>
+  <div class="ngrid">
+    <div class="nc">
+      <div class="ntx">
+        <b>Choose your harness: Claude Code, Codex, or Pi</b>
+        <p>
+          Pick the harness that fits the job and switch in one configuration change. Your
+          <code>AGENTS.md</code> instructions, skills, drives, tools, and permissions move with the
+          agent.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="ncard">
+          <div class="ch2"><b>Harness</b></div>
+          <div class="apb">
+            <div class="pp-rows">
+              {
+                harnesses.map((h) => (
+                  <div class:list={["pp-row", "pp-row2", "on" in h && h.on && "on"]}>
+                    <span class="pp-ic"><Mark name={h.mark} size={14} /></span>
+                    <div class="pp-row-l">
+                      <b>{h.label}</b>
+                      <span>{h.sub}</span>
+                    </div>
+                    {"on" in h && h.on && <span class="pp-ck" set:html={check} />}
+                  </div>
+                ))
+              }
+            </div>
+          </div>
+          <div class="pm-attach">
+            <span class="pp-chip"><span set:html={icon("instructions", 13)} /><code>AGENTS.md</code></span>
+            <span class="pp-chip"><span set:html={icon("skills", 13)} />3 skills</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Your Claude or ChatGPT plan, or any model</b>
+        <p>
+          Run agents on your Claude Pro or Max plan, your ChatGPT subscription, 13+ API providers,
+          Bedrock, Vertex, OpenAI-compatible endpoints, or local Ollama models.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="ncard">
+          <div class="pp-cap">Subscriptions</div>
+          <div class="pp-rows">
+            <div class="pp-row pp-row2 on">
+              <span class="pp-ic"><Mark name="claude" size={14} /></span>
+              <div class="pp-row-l"><b>Claude Pro/Max</b></div>
+              <span class="pp-ck" set:html={check} />
+            </div>
+            <div class="pp-row pp-row2">
+              <span class="pp-ic"><Mark name="chatgpt" size={14} /></span>
+              <div class="pp-row-l"><b>ChatGPT plan</b></div>
+            </div>
+          </div>
+          <div class="pp-cap">API providers</div>
+          <div class="pp-chips pm-prov">
+            {
+              providers.map(([name, Logo]) => (
+                <span class="pp-chip">
+                  <span class="pm-logo"><Logo /></span>
+                  {name}
+                </span>
+              ))
+            }
+          </div>
+          <div class="pp-rows pm-local">
+            <div class="pp-row pp-row2">
+              <span class="pp-ic"><Mark name="ollama" size={14} /></span>
+              <div class="pp-row-l"><b>Ollama / custom endpoint</b></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Versioned skills and AGENTS.md</b>
+        <p>
+          Import <code>SKILL.md</code> folders from GitHub and share one skill across many agents.
+          Your <code>AGENTS.md</code> instructions and skills are versioned on every save, and you
+          can roll back any change.
+        </p>
+      </div>
+      <div class="pp-vis">
+        <div class="ncard pm-skills-c">
+          <div class="ch2">
+            <b class="pm-gh"><Mark name="github" size={13} />imported from GitHub</b>
+            <span class="pp-tag">referenced by 4 agents</span>
+          </div>
+          <div class="apb">
+            <div class="pm-skills">
+              <span class="pm-agentsmd">
+                <span set:html={icon("instructions", 13)} />
+                AGENTS.md
+                <i class="pp-tag y">v14 active</i>
+                <i class="pp-tag">v13</i>
+                <i class="pp-tag">v12</i>
+              </span>
+              {
+                skills.map((s) => (
+                  <span>
+                    <span set:html={icon("skills", 13)} />
+                    {s}
+                  </span>
+                ))
+              }
+            </div>
+          </div>
+          <div class="pm-attach">
+            <span class="pp-tag pm-exec">executable_files: off</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Schedules, triggers, JSON API, and MIT self-hosting</b>
+        <p>
+          Run agents on cron schedules or app events, invoke stored or inline JSON definitions over
+          HTTP with full version history, or self-host the MIT open-source stack ({stars} GitHub
+          stars, SOC 2 Type II on Cloud) via Docker Compose or Helm.
+        </p>
+        <span class="pm-links">
+          <a class="pm-more" href="/product/automations">See AI Automations <Fragment set:html={arrow} /></a>
+          <a class="pm-more" href="/product/self-host">See Self-host <Fragment set:html={arrow} /></a>
+        </span>
+      </div>
+      <div class="pp-vis">
+        <div class="ncard">
+          <div class="ch2"><b><code class="pm-code-t">parameters.agent</code></b></div>
+          <div class="pm-def">
+            <pre class="pm-json"><code>{"{"}{json.map((k, i) => <Fragment>{"\n  "}<span class="k">"{k}"</span>: <span class="v">…</span>{i < json.length - 1 ? "," : ""}</Fragment>)}{"\n}"}</code></pre>
+            <ol class="pm-revs">
+              {
+                revisions.map(([v, state]) => (
+                  <li class:list={[state && "on"]}>
+                    <b>{v}</b>
+                    {state && <span>{state}</span>}
+                  </li>
+                ))
+              }
+            </ol>
+          </div>
+          <div class="pm-api">
+            <code>POST /services/agent/v0/invoke</code>
+          </div>
+          <div class="pm-trig">
+            <span class="pp-chip"><span set:html={icon("schedules", 13)} />Mon 07:00 UTC</span>
+            <span class="pp-chip"><Mark name="hubspot" size={13} />HubSpot deal won</span>
+            <span class="pp-chip"><Mark name="docker" size={13} />Docker Compose or Helm<span class="pp-tag y">MIT</span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

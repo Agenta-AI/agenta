@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CaretLeft, CaretRight } from "./ph.jsx";
 import HeroApp from "./HeroApp.jsx";
 
-const STEPS = [
+const LANDING_STEPS = [
   { preset: "build", title: "Build", ms: 6860 },
   { preset: "work", title: "Work", ms: 4000 },
   { preset: "deploy", title: "Deploy", ms: 4000 },
@@ -28,7 +28,7 @@ const useReducedMotion = () => {
   return reduced;
 };
 
-export default function HeroTour() {
+export default function HeroTour({ steps: STEPS = LANDING_STEPS }) {
   const [step, setStep] = useState(0);
   const [prev, setPrev] = useState(null);
   const reduced = useReducedMotion();

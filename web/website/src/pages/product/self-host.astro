@@ -1,0 +1,48 @@
+---
+import Site from "../../layouts/Site.astro";
+import "../../styles/landing/tokens.css";
+import "../../styles/landing/base.css";
+import "../../styles/landing/control.css";
+import SelfHostHero from "../../components/product/selfhost/SelfHostHero.astro";
+import ProofStrip from "../../components/product/selfhost/ProofStrip.astro";
+import WhySelfHost from "../../components/product/selfhost/WhySelfHost.astro";
+import WhoRunsIt from "../../components/product/selfhost/WhoRunsIt.astro";
+import HowItRuns from "../../components/product/selfhost/HowItRuns.astro";
+import Editions from "../../components/product/selfhost/Editions.astro";
+import Community from "../../components/product/selfhost/Community.astro";
+import SelfHostFaq from "../../components/product/selfhost/SelfHostFaq.astro";
+import { getGitHubStats } from "../../lib/githubStats";
+import { getLatestReleases } from "../../lib/latestReleases";
+import { GITHUB_REPO, SELF_HOST_DOCS } from "../../lib/productSelfHost";
+import "../../styles/landing/responsive.css";
+import "../../styles/product/product.css";
+import "../../styles/product/selfhost.css";
+
+const { stars, contributors } = await getGitHubStats();
+const releases = getLatestReleases(6);
+---
+
+<Site
+  cta={{
+    eyebrow: "Get started",
+    title: "Self-host Agenta on your servers today.",
+    body: "MIT licensed and ready for Docker Compose or Kubernetes. Deploy on your infrastructure, or try Agenta Cloud free.",
+    primaryLabel: "Read self-hosting docs",
+    primaryHref: SELF_HOST_DOCS,
+    secondaryLabel: "Explore on GitHub",
+    secondaryHref: GITHUB_REPO,
+  }}
+  title="Self-Hosted AI Agent Platform (MIT Open Source) | Agenta"
+  description="Self-host Agenta on your servers with Docker Compose or Kubernetes Helm. MIT licensed, 5k GitHub stars, full product features, your models and your data."
+>
+  <div class="lp pp sh">
+    <SelfHostHero stars={stars} />
+    <ProofStrip stars={stars} contributors={contributors} />
+    <WhySelfHost />
+    <WhoRunsIt />
+    <HowItRuns />
+    <Editions />
+    <Community stars={stars} contributors={contributors} releases={releases} />
+    <SelfHostFaq />
+  </div>
+</Site>
