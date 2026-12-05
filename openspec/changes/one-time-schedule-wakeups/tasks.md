@@ -34,7 +34,7 @@ Base: `release/v0.133.2`. Parentheses name the spec requirement or the design de
 
 - [x] 4.1 Add `set_wakeup` to `SHIPPED_TOOL_NAMES` (`web/packages/agenta-shared/src/shippedTools.ts`); the SDK parity test checks it.
 - [x] 4.2 Add the tool's name and description to the build kit descriptors and the chat tool display ("Set a wake-up for 16:12"), with i18n strings.
-- [ ] 4.3 Regenerate the API client so `PendingInputKind` has `wakeup`. Check that the queue dock shows a `wakeup` row as a read-only server input that the person can remove.
+- [x] 4.3 Regenerate the API client so `PendingInputKind` has `wakeup`. Check that the queue dock shows a `wakeup` row as a read-only server input that the person can remove.
 - [x] 4.4 Run `pnpm lint-fix` in `web`.
 
 ## 5. Tests
@@ -54,4 +54,4 @@ API unit tests use the existing fakes in `api/oss/tests/pytest/unit/triggers/`. 
 - [x] 5.11 Retry window: repeated 500s keep the schedule active for one hour from the first delivery, then the stale pass pauses it with a final failed delivery; a wake-up fired three hours late still gets its first attempt; a crash between delivery and schedule writes cannot happen (one transaction); an input stored before a failure in the workflow dispatch is sent again with the same content in a later minute, and the fire succeeds without a 400.
 - [x] 5.12 Handler: a retried call returns the first `schedule_id`; a configured agent targeting a session outside its agent rule gets `agent_not_allowed`; the calling session is accepted.
 - [ ] 5.13 SDK: the op is in the catalog with a closed schema; the instructions paragraph renders only with the tool.
-- [ ] 5.14 Run `ruff format` and `ruff check --fix` in `api` and `sdks/python`, then `py-run-tests` in both.
+- [x] 5.14 Run `ruff format` and `ruff check --fix` in `api` and `sdks/python`, then `py-run-tests` in both.
