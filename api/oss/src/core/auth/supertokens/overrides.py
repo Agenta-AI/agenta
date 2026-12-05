@@ -25,6 +25,7 @@ from supertokens_python.recipe.thirdparty.recipe_implementation import (
     find_and_create_provider_instance,
 )
 from supertokens_python.asyncio import (
+    delete_user as delete_supertokens_user,
     list_users_by_account_info,
     get_user as get_user_from_supertokens,
 )
@@ -35,6 +36,7 @@ from supertokens_python.recipe.passwordless.interfaces import (
     ConsumeCodeOkResult,
 )
 from supertokens_python.recipe.emailpassword.interfaces import (
+    EmailAlreadyExistsError,
     RecipeInterface as EmailPasswordRecipeInterface,
     APIInterface as EmailPasswordAPIInterface,
     APIOptions as EmailPasswordAPIOptions,
@@ -143,11 +145,151 @@ def _merge_session_identities(
     return session_identities or ([method] if method else [])
 
 
-async def _create_account(email: str, uid: str) -> bool:
+class AccountAlreadyExistsError(Exception):
+    """Raised when a sign-up flow requires a new account but one already exists."""
+
+
+def _thirdparty_method_name(third_party_id: str) -> str:
+    if third_party_id.startswith("sso:"):
+        return third_party_id
+    if third_party_id == "google":
+        return "social:google"
+    if third_party_id == "github":
+        return "social:github"
+    return f"social:{third_party_id}"
+
+
+def _has_emailpassword_login_method(st_users: List[Any]) -> bool:
+    return any(
+        getattr(lm, "recipe_id", None) == "emailpassword"
+        for user in st_users
+        for lm in (getattr(user, "login_methods", None) or [])
+    )
+
+
+def _has_matching_thirdparty_login(
+    st_users: List[Any],
+    *,
+    third_party_id: str,
+    third_party_user_id: str,
+) -> bool:
+    for user in st_users:
+        for lm in getattr(user, "login_methods", None) or []:
+            if getattr(lm, "recipe_id", None) != "thirdparty":
+                continue
+            tp = getattr(lm, "third_party", None)
+            if (
+                tp is not None
+                and getattr(tp, "id", None) == third_party_id
+                and getattr(tp, "user_id", None) == third_party_user_id
+            ):
+                return True
+    return False
+
+
+def _has_only_unverified_emailpassword(
+    existing_st_users: List[Any],
+    existing_identities: List[Any],
+) -> bool:
+    """True when the existing account has an unverified email/password login
+    and no verified login method."""
+    login_methods = [
+        lm
+        for user in existing_st_users
+        for lm in (getattr(user, "login_methods", None) or [])
+    ]
+    if login_methods:
+        has_unverified_ep = any(
+            getattr(lm, "recipe_id", None) == "emailpassword"
+            and not getattr(lm, "verified", False)
+            for lm in login_methods
+        )
+        if not has_unverified_ep:
+            return False
+
+        has_verified_login = any(
+            getattr(lm, "recipe_id", None) == "passwordless"
+            or bool(getattr(lm, "verified", False))
+            for lm in login_methods
+        )
+        return not has_verified_login
+
+    identity_methods = {
+        getattr(identity, "method", None) for identity in existing_identities
+    }
+    identity_methods.discard(None)
+    return identity_methods == {"email:password"}
+
+
+def _is_supertokens_email_verified(st_user: Any, email: str) -> bool:
+    for lm in getattr(st_user, "login_methods", None) or []:
+        parsed = parse_auth_info(getattr(lm, "email", None))
+        if parsed is None or parsed.email != email:
+            continue
+        if getattr(lm, "verified", False):
+            return True
+    return False
+
+
+async def _is_session_for_same_agenta_user(
+    session: Optional[Any],
+    email: str,
+    existing_agenta_user: Optional[Any] = None,
+) -> bool:
+    """Return True only when `session` is an active session belonging to the
+    same user as `email` (and `existing_agenta_user`, if one exists)."""
+    if session is None:
+        return False
+
+    try:
+        session_user_id = session.get_user_id()
+    except Exception:
+        return False
+
+    if not session_user_id:
+        return False
+
+    session_st_user = await get_user_from_supertokens(session_user_id)
+    if session_st_user is None or not getattr(session_st_user, "emails", None):
+        return False
+
+    normalized_target = parse_auth_info(email)
+    if normalized_target is None:
+        return False
+
+    matched_session_email: Optional[str] = None
+    for candidate in session_st_user.emails:
+        parsed = parse_auth_info(candidate)
+        if parsed is not None and parsed.email == normalized_target.email:
+            matched_session_email = parsed.email
+            break
+
+    if matched_session_email is None:
+        return False
+
+    if existing_agenta_user is not None:
+        session_agenta_user = await get_user_with_email(email=matched_session_email)
+        if session_agenta_user is None or str(session_agenta_user.id) != str(
+            existing_agenta_user.id
+        ):
+            return False
+
+    return True
+
+
+async def _create_account(
+    email: str,
+    uid: str,
+    *,
+    allow_existing: bool = True,
+    email_verified: bool = False,
+) -> bool:
     """
     Create the internal user and related entities if missing.
 
-    This is idempotent: if a user already exists, it returns early.
+    When `allow_existing` is True, an existing user returns False.
+    When `allow_existing` is False (unauthenticated sign-up), an existing user
+    raises AccountAlreadyExistsError instead of silently attaching to it.
 
     Returns:
         True if a new user was created, False if user already existed.
@@ -156,9 +298,17 @@ async def _create_account(email: str, uid: str) -> bool:
     assert auth_info is not None
 
     log.info("[AUTH] _create_account start", email=auth_info.email, uid=uid)
-    # Check if user already exists (idempotent - skip if adding new auth method)
     existing_user = await get_user_with_email(email=auth_info.email)
     if existing_user is not None:
+        if not allow_existing:
+            log.warning(
+                "[AUTH] _create_account refusing existing user on sign-up",
+                email_domain=_get_email_domain(auth_info.email),
+                uid=uid,
+            )
+            raise AccountAlreadyExistsError(
+                "An account already exists for this email."
+            )
         log.info(
             "[AUTH] _create_account skip existing user",
             email=auth_info.email,
@@ -174,7 +324,7 @@ async def _create_account(email: str, uid: str) -> bool:
     # Both editions: create_accounts creates the user and, when the
     # allowlist permits, a personal organization. Users not allowed to
     # create an organization sign in org-less and join via invitation.
-    user = await create_accounts(payload)
+    user = await create_accounts(payload, email_verified=email_verified)
 
     posthog = await _load_posthog()
     if posthog is not None:
@@ -464,11 +614,7 @@ def override_emailpassword_apis(
         api_options: EmailPasswordAPIOptions,
         user_context: Dict[str, Any],
     ):
-        email = (
-            form_fields[0].value
-            if form_fields and form_fields[0].id == "email"
-            else None
-        )
+        email = next((f.value for f in form_fields if f.id == "email"), None)
         _log_auth_attempt(
             auth_method="emailpassword",
             api_name="sign_up_post",
@@ -486,38 +632,31 @@ def override_emailpassword_apis(
             auth_flow="emailpassword_sign_up",
         )
 
-        # FLOW 1: Sign in (redirect existing users with emailpassword credential)
-        auth_info = await ensure_auth_info_not_blocked(
-            parse_auth_info(form_fields[0].value)
-        )
+        auth_info = await ensure_auth_info_not_blocked(parse_auth_info(email))
         assert auth_info is not None
+
         user_info_from_st = await list_users_by_account_info(
-            tenant_id="public", account_info=AccountInfo(email=auth_info.email)
+            tenant_id=tenant_id, account_info=AccountInfo(email=auth_info.email)
         )
+        existing_agenta_user = await get_user_with_email(email=auth_info.email)
 
-        # Check if user has an emailpassword login method
-        has_emailpassword_method = False
-        for user in user_info_from_st:
-            for lm in user.login_methods:
-                if lm.recipe_id == "emailpassword":
-                    has_emailpassword_method = True
-                    break
-            if has_emailpassword_method:
-                break
+        if _has_emailpassword_login_method(user_info_from_st):
+            return EmailAlreadyExistsError()
 
-        # Only redirect to sign_in if user has emailpassword credential
-        # This allows users who signed up via OAuth to add email/password
-        if has_emailpassword_method:
-            return await sign_in_post(
-                form_fields,
-                tenant_id,
-                session,
-                should_try_linking_with_session_user,
-                api_options,
-                user_context,
+        if user_info_from_st or existing_agenta_user is not None:
+            can_link = await _is_session_for_same_agenta_user(
+                session=session,
+                email=auth_info.email,
+                existing_agenta_user=existing_agenta_user,
             )
+            if not can_link:
+                log.warning(
+                    "[AUTH] Refusing unauthenticated emailpassword sign-up for existing user",
+                    email_domain=_get_email_domain(auth_info.email),
+                )
+                return EmailAlreadyExistsError()
 
-        # FLOW 2: Create SuperTokens user
+        # Create SuperTokens emailpassword credential
         response = await og_sign_up_post(
             form_fields,
             tenant_id,
@@ -757,6 +896,72 @@ def override_thirdparty_functions(
             )
             return SignInUpNotAllowed("Access Denied.")
 
+        method = _thirdparty_method_name(third_party_id)
+
+        existing_agenta_user = await get_user_with_email(email=auth_info.email)
+        existing_st_users = await list_users_by_account_info(
+            tenant_id=tenant_id,
+            account_info=AccountInfo(email=auth_info.email),
+        )
+
+        is_returning_same_provider = _has_matching_thirdparty_login(
+            existing_st_users,
+            third_party_id=third_party_id,
+            third_party_user_id=third_party_user_id,
+        )
+        if not is_returning_same_provider and existing_agenta_user is not None:
+            existing_identity = await identities_dao.get_by_method_subject(
+                method=method,
+                subject=third_party_user_id,
+            )
+            if existing_identity is not None and str(existing_identity.user_id) == str(
+                existing_agenta_user.id
+            ):
+                is_returning_same_provider = True
+
+        # Do not link an unverified third-party email onto an existing account.
+        if not is_verified and (existing_agenta_user is not None or existing_st_users):
+            if not is_returning_same_provider:
+                log.warning(
+                    "[AUTH] Refusing unverified third-party sign-in for existing user",
+                    third_party_id=third_party_id,
+                    email_domain=_get_email_domain(auth_info.email),
+                )
+                return SignInUpNotAllowed(
+                    "Cannot sign in with an unverified email for an existing account."
+                )
+
+        # Do not silently merge a verified third-party login onto an account whose
+        # only login is an unverified email/password credential unless the caller
+        # already holds a signed-in session for that same account.
+        if (
+            is_verified
+            and not is_returning_same_provider
+            and (existing_agenta_user is not None or existing_st_users)
+        ):
+            existing_identities = (
+                await identities_dao.list_by_user(existing_agenta_user.id)
+                if existing_agenta_user is not None
+                else []
+            )
+            if _has_only_unverified_emailpassword(
+                existing_st_users, existing_identities
+            ):
+                same_session = await _is_session_for_same_agenta_user(
+                    session=session,
+                    email=auth_info.email,
+                    existing_agenta_user=existing_agenta_user,
+                )
+                if not same_session:
+                    log.warning(
+                        "[AUTH] Refusing third-party sign-in link to unverified emailpassword account",
+                        third_party_id=third_party_id,
+                        email_domain=_get_email_domain(auth_info.email),
+                    )
+                    return SignInUpNotAllowed(
+                        "An account with this email already exists with an unverified password login. Sign in with your existing method or contact an administrator."
+                    )
+
         internal_user = None
         # Call original implementation
         result = await original_sign_in_up(
@@ -772,19 +977,33 @@ def override_thirdparty_functions(
             user_context=user_context,
         )
 
-        # Determine method string based on third_party_id
-        if third_party_id.startswith("sso:"):
-            # Format: sso:{organization_slug}:{provider_slug}
-            method = third_party_id
-        elif third_party_id == "google":
-            method = "social:google"
-        elif third_party_id == "github":
-            method = "social:github"
-        else:
-            method = f"social:{third_party_id}"
+        if not isinstance(result, SignInUpOkResult):
+            return result
 
-        # Create internal user account first (idempotent - skips if exists)
-        is_new_user = await _create_account(auth_info.email, result.user.id)
+        # Create internal user account first
+        try:
+            is_new_user = await _create_account(
+                auth_info.email,
+                result.user.id,
+                allow_existing=bool(is_verified or is_returning_same_provider),
+                email_verified=bool(is_verified),
+            )
+        except AccountAlreadyExistsError:
+            if getattr(result, "created_new_recipe_user", False):
+                try:
+                    await delete_supertokens_user(
+                        result.recipe_user_id.get_as_string(),
+                        remove_all_linked_accounts=False,
+                    )
+                except Exception:
+                    log.error(
+                        "[AUTH] Failed to clean up SuperTokens user after refused third-party sign-in",
+                        uid=result.user.id,
+                        exc_info=True,
+                    )
+            return SignInUpNotAllowed(
+                "Cannot sign in with an unverified email for an existing account."
+            )
         user_context["is_new_user"] = is_new_user
 
         # Create or update user_identity
@@ -812,12 +1031,13 @@ def override_thirdparty_functions(
         session_identities = _merge_session_identities(session, method)
         user_context["session_identities"] = session_identities
 
-        # Enforce domain-based policies (auto-join, domains-only)
-        if internal_user:
+        # Enforce domain-based policies (auto-join, domains-only) only when email is verified
+        if internal_user and is_verified:
             try:
                 await auth_service.enforce_domain_policies(
                     email=auth_info.email,
                     user_id=internal_user.id,
+                    email_verified=True,
                 )
             except Exception:
                 log.error("[AUTH] Error enforcing domain policies", exc_info=True)
@@ -939,7 +1159,9 @@ def override_passwordless_functions(
         if user_context.get("admin_managed"):
             is_new_user = False
         else:
-            is_new_user = await _create_account(auth_info.email, user_id_str)
+            is_new_user = await _create_account(
+                auth_info.email, user_id_str, email_verified=True
+            )
         user_context["is_new_user"] = is_new_user
 
         # Create or update user_identity
@@ -974,6 +1196,7 @@ def override_passwordless_functions(
                 await auth_service.enforce_domain_policies(
                     email=auth_info.email,
                     user_id=internal_user.id,
+                    email_verified=True,
                 )
             except Exception:
                 log.error("[AUTH] Error enforcing domain policies", exc_info=True)
@@ -1025,13 +1248,16 @@ def override_emailpassword_functions(
 
         # Method for email/password
         method = "email:password"
+        email_verified = _is_supertokens_email_verified(result.user, auth_info.email)
 
         # Check if internal user exists (sign_in can be called for new users too)
         existing_user = await get_user_with_email(auth_info.email)
 
         # If no internal user, create one (this can happen when ST user exists but internal doesn't)
         if not existing_user:
-            is_new_user = await _create_account(auth_info.email, result.user.id)
+            is_new_user = await _create_account(
+                auth_info.email, result.user.id, email_verified=email_verified
+            )
             user_context["is_new_user"] = is_new_user
         else:
             user_context["is_new_user"] = False
@@ -1062,12 +1288,13 @@ def override_emailpassword_functions(
         session_identities = _merge_session_identities(session, method)
         user_context["session_identities"] = session_identities
 
-        # Enforce domain-based policies (auto-join, domains-only)
-        if internal_user:
+        # Enforce domain-based policies only when email ownership has been verified
+        if internal_user and email_verified:
             try:
                 await auth_service.enforce_domain_policies(
                     email=auth_info.email,
                     user_id=internal_user.id,
+                    email_verified=True,
                 )
             except Exception:
                 log.error("[AUTH] Error enforcing domain policies", exc_info=True)
@@ -1084,11 +1311,38 @@ def override_emailpassword_functions(
     ) -> Union[EmailPasswordSignUpOkResult, Any]:
         """
         Override sign_up to:
-        1. Create user_identity record for email:password after successful signup
-        2. Populate session with user_identities array
+        1. Refuse attaching an email/password credential to an existing user without a matching session
+        2. Create user_identity record for email:password after successful signup
+        3. Populate session with user_identities array
         """
         auth_info = await ensure_auth_info_not_blocked(parse_auth_info(email))
         assert auth_info is not None
+
+        is_admin_managed = bool(user_context.get("admin_managed"))
+        linking_existing_user = False
+
+        if not is_admin_managed:
+            existing_st_users = await list_users_by_account_info(
+                tenant_id=tenant_id,
+                account_info=AccountInfo(email=auth_info.email),
+            )
+            existing_agenta_user = await get_user_with_email(email=auth_info.email)
+
+            if _has_emailpassword_login_method(existing_st_users):
+                return EmailAlreadyExistsError()
+
+            if existing_st_users or existing_agenta_user is not None:
+                linking_existing_user = await _is_session_for_same_agenta_user(
+                    session=session,
+                    email=auth_info.email,
+                    existing_agenta_user=existing_agenta_user,
+                )
+                if not linking_existing_user:
+                    log.warning(
+                        "[AUTH] Refusing recipe-level emailpassword sign-up for existing user",
+                        email_domain=_get_email_domain(auth_info.email),
+                    )
+                    return EmailAlreadyExistsError()
 
         # Call original implementation
         result = await original_sign_up(
@@ -1111,10 +1365,30 @@ def override_emailpassword_functions(
         # skip _create_account: the admin caller has already provisioned the
         # internal user, org membership, project, and api-key. Running the
         # invitation/bootstrap branch here would 401 the alias signup.
-        if user_context.get("admin_managed"):
-            is_new_user = False
-        else:
-            is_new_user = await _create_account(auth_info.email, result.user.id)
+        try:
+            if is_admin_managed:
+                is_new_user = False
+            else:
+                is_new_user = await _create_account(
+                    auth_info.email,
+                    result.user.id,
+                    allow_existing=linking_existing_user,
+                    email_verified=False,
+                )
+        except AccountAlreadyExistsError:
+            try:
+                await delete_supertokens_user(
+                    result.recipe_user_id.get_as_string(),
+                    remove_all_linked_accounts=False,
+                )
+            except Exception:
+                log.error(
+                    "[AUTH] Failed to clean up SuperTokens user after refused emailpassword sign-up",
+                    uid=result.user.id,
+                    exc_info=True,
+                )
+            return EmailAlreadyExistsError()
+
         user_context["is_new_user"] = is_new_user
 
         # Create or update user_identity
@@ -1143,15 +1417,7 @@ def override_emailpassword_functions(
         session_identities = _merge_session_identities(session, method)
         user_context["session_identities"] = session_identities
 
-        # Enforce domain-based policies (auto-join, domains-only)
-        if internal_user:
-            try:
-                await auth_service.enforce_domain_policies(
-                    email=auth_info.email,
-                    user_id=internal_user.id,
-                )
-            except Exception:
-                log.error("[AUTH] Error enforcing domain policies", exc_info=True)
+        # Do not run domain auto-join on unverified email/password sign-up.
 
         return result
 

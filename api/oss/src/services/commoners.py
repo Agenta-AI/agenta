@@ -262,6 +262,8 @@ async def _instance_has_room_for_an_organization(user_id) -> bool:
 async def create_accounts(
     payload: dict,
     organization_name: Optional[str] = None,
+    *,
+    email_verified: bool = False,
 ) -> UserDB:
     """Create a user account and, when allowed, a personal organization.
 
@@ -340,18 +342,20 @@ async def create_accounts(
 
         log.info("[scopes] User [%s] authenticated", user.id)
 
-        from oss.src.core.auth.service import AuthService
+        if email_verified:
+            from oss.src.core.auth.service import AuthService
 
-        try:
-            await AuthService().enforce_domain_policies(
-                email=email,
-                user_id=user.id,
-            )
-        except Exception:
-            log.error(
-                "Error enforcing domain policies after signup",
-                exc_info=True,
-            )
+            try:
+                await AuthService().enforce_domain_policies(
+                    email=email,
+                    user_id=user.id,
+                    email_verified=True,
+                )
+            except Exception:
+                log.error(
+                    "Error enforcing domain policies after signup",
+                    exc_info=True,
+                )
 
         try:
             # Adds the contact to Loops for marketing emails.
