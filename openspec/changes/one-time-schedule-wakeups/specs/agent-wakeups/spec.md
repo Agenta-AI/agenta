@@ -80,8 +80,8 @@ At the first tick with `run_at` at or before now, the server SHALL read the targ
 - **THEN** the agent check reads the run as the channel binding's own channel turn, and the turn starts (or waits in the queue and starts at promotion) with the private agent
 
 #### Scenario: Schedule run outside the binding's own channel session
-- **WHEN** a `schedule` run of a channel binding targets another binding's channel session or a session that no channel names, or a `schedule` run of another principal targets the channel session
-- **THEN** the checks give the same answer as before: a private agent is refused
+- **WHEN** a `schedule` run of a channel binding targets another binding's channel session or a session that no channel names, or a `schedule` run of another principal that is not the agent's human owner targets the channel session
+- **THEN** the checks give the same answer as before: the private agent is refused
 
 #### Scenario: Idle session
 - **WHEN** a wake-up fires and session S runs no turn
