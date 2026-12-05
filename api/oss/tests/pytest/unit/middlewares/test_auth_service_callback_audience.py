@@ -126,9 +126,7 @@ def api_client(monkeypatch):
     monkeypatch.setattr(
         access_router_module, "get_access_service", lambda: _AllowingAccess()
     )
-    monkeypatch.setattr(
-        access_router_module, "_check_resource_access", _allow_resource
-    )
+    monkeypatch.setattr(access_router_module, "_check_resource_access", _allow_resource)
 
     app = FastAPI()
     app.middleware("http")(auth.auth_middleware)
