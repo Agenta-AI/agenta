@@ -83,6 +83,7 @@ from oss.src.core.channels.types import (
     ChannelThreadNotFound,
 )
 from oss.src.core.channels import people
+from oss.src.core.channels.adapters.bridge.adapter import validate_bridge_delivery_url
 from oss.src.core.channels.utils import (
     compose_external_key,
     evaluate_grant_effect,
@@ -208,6 +209,9 @@ class ChannelsService:
         capabilities = await adapter.fetch_capabilities(connection=None)
 
         _check_setup_field_patterns(capabilities=capabilities, connection=connection)
+
+        if connection.channel == "bridge":
+            validate_bridge_delivery_url(connection.data)
 
         # Only we can issue a bridge credential -- no platform does. When the
         # caller supplied none, mint one here rather than leaving the
@@ -485,6 +489,9 @@ class ChannelsService:
 
         adapter = self.adapter_registry.get(connection.channel)
         capabilities = await adapter.fetch_capabilities(connection=None)
+
+        if connection.channel == "bridge":
+            validate_bridge_delivery_url(connection.data)
 
         discovered = await adapter.verify_connection(
             connection=connection,
@@ -771,6 +778,9 @@ class ChannelsService:
         )
         if existing is None:
             return None
+
+        if existing.channel == "bridge":
+            validate_bridge_delivery_url(connection.data)
 
         connection = _layer_connection_edit(existing=existing, edit=connection)
 

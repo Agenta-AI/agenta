@@ -21,6 +21,7 @@ from oss.src.core.channels.adapters.normalise import normalise_capabilities
 from oss.src.core.channels.dtos import (
     ChannelCapabilities,
     ChannelConnection,
+    ChannelConnectionCreate,
     ChannelIdentity,
     ChannelInboundEvent,
     ChannelKeyGrain,
@@ -29,7 +30,17 @@ from oss.src.core.channels.dtos import (
     ChannelSetupIdentity,
     ChannelSpaceCandidate,
 )
-from oss.src.core.channels.types import ChannelSignatureInvalid
+from oss.src.core.channels.types import (
+    ChannelSetupFieldInvalid,
+    ChannelSignatureInvalid,
+)
+from oss.src.core.gateways.egress import (
+    EgressRefusedError,
+    egress_client,
+    harden_pooled_client,
+    open_egress,
+    validate_egress_url_format,
+)
 
 _DELIVER_TIMEOUT_SECONDS = 10.0
 
@@ -55,8 +66,35 @@ def _bridge_url(connection: ChannelConnection) -> str:
     data = connection.data if isinstance(connection.data, dict) else {}
     url = data.get("delivery_url")
     if not url:
-        raise BridgeDeliveryFailed(reason="connection has no delivery_url")
+        raise BridgeDeliveryFailed(
+            reason="connection has no delivery_url", refused=True
+        )
     return url
+
+
+def validate_bridge_delivery_url(data: Optional[Dict[str, Any]]) -> None:
+    """Validate `data["delivery_url"]` at save time under the gateway egress
+    policy (`validate_egress_url_format`), matching what `BridgeAdapter._deliver`
+    enforces via `open_egress` at send time. Raises `ChannelSetupFieldInvalid`."""
+    if not isinstance(data, dict) or "delivery_url" not in data:
+        return
+    url = data.get("delivery_url")
+    if url is None:
+        return
+    if not isinstance(url, str):
+        raise ChannelSetupFieldInvalid(
+            channel="bridge",
+            field="delivery_url",
+            message="connection.data.delivery_url is invalid: URL must be a string.",
+        )
+    try:
+        validate_egress_url_format(url, label="URL")
+    except ValueError as exc:
+        raise ChannelSetupFieldInvalid(
+            channel="bridge",
+            field="delivery_url",
+            message=f"connection.data.delivery_url is invalid: {exc}",
+        ) from exc
 
 
 def _declared_source(connection: ChannelConnection) -> str:
@@ -79,7 +117,9 @@ class BridgeAdapter(ChannelAdapterInterface):
     channel = "bridge"
 
     def __init__(self, *, http_client: Optional[httpx.AsyncClient] = None) -> None:
-        self._client = http_client or httpx.AsyncClient()
+        self._client = harden_pooled_client(
+            http_client if http_client is not None else egress_client()
+        )
 
     # --- declaration --- #
 
@@ -124,6 +164,15 @@ class BridgeAdapter(ChannelAdapterInterface):
             "the connection's credentials to mint a new one."
         )
         return ChannelSetupDoc(format="text", content=content)
+
+    async def verify_connection(
+        self,
+        *,
+        connection: ChannelConnectionCreate,
+        credentials: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        validate_bridge_delivery_url(connection.data)
+        return {}
 
     # --- ingress --- #
 
@@ -241,12 +290,26 @@ class BridgeAdapter(ChannelAdapterInterface):
         )
         body = json.dumps(command).encode("utf-8")
         headers = sign_outbound(secret=_bridge_secret(connection), body=body)
+        url = _bridge_url(connection)
+
+        try:
+            target = await open_egress(
+                url,
+                above_caller={**headers, "content-type": "application/json"},
+            )
+        except EgressRefusedError as exc:
+            raise BridgeDeliveryFailed(
+                reason=exc.relay_detail,
+                refused=not exc.saturated and not exc.unresolvable,
+            ) from exc
 
         response = await self._client.post(
-            _bridge_url(connection),
+            target.url,
             content=body,
-            headers={**headers, "content-type": "application/json"},
+            headers=target.headers,
             timeout=_DELIVER_TIMEOUT_SECONDS,
+            extensions=target.extensions,
+            follow_redirects=False,
         )
         response.raise_for_status()
 
