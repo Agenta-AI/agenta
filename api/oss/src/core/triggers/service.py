@@ -2051,12 +2051,12 @@ class TriggersService:
         schedule_id: UUID,
         run_at: datetime,
         session_id: str,
-        message: str,
+        text: str,
         set_by: TriggerScheduleSetBy,
         run_envelope: RunEnvelope,
     ) -> TriggerSchedule:
         """Create a visible one-time wake-up schedule with the given id that sends
-        `message` into the existing session `session_id` at `run_at` (rounded up to the
+        `text` into the existing session `session_id` at `run_at` (rounded up to the
         minute), as an input of kind `wakeup`. The stored request has no references:
         the fire takes them from the target session and puts the prefix line in front
         of the message. It runs with `run_envelope` as `create_session_schedule` does.
@@ -2073,7 +2073,7 @@ class TriggersService:
                 content={
                     "session_id": session_id,
                     "data": {
-                        "inputs": {"messages": [{"role": "user", "content": message}]}
+                        "inputs": {"messages": [{"role": "user", "content": text}]}
                     },
                 },
                 set_by=set_by,

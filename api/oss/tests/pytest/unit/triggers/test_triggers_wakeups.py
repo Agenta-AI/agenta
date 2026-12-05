@@ -465,8 +465,9 @@ class TestRoutesHideWakeupsOfUnreadableSessions:
         assert e.value.status_code == 404
         service.delete_schedule.assert_not_awaited()
 
-    async def test_a_caller_who_may_not_read_the_session_cannot_pause_it(
-        self, monkeypatch
+    @pytest.mark.parametrize("route", ["stop_schedule", "start_schedule"])
+    async def test_a_caller_who_may_not_read_the_session_cannot_pause_or_resume_it(
+        self, monkeypatch, route
     ):
         from fastapi import HTTPException
 
@@ -474,7 +475,7 @@ class TestRoutesHideWakeupsOfUnreadableSessions:
         router, service, request = _router_for(schedule, monkeypatch, may_view=False)
 
         with pytest.raises(HTTPException) as e:
-            await router.stop_schedule(request, schedule_id=schedule.id)
+            await getattr(router, route)(request, schedule_id=schedule.id)
 
         assert e.value.status_code == 404
         service.set_schedule_active.assert_not_awaited()

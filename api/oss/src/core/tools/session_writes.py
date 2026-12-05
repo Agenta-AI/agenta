@@ -857,7 +857,8 @@ async def message_target(
     app (`RUN_SESSIONS`), whoever started it. A hidden session reads as unknown; a
     session the person may see but not run answers `session_not_writable`. A turn
     that answers a message of the target may not message it back: its ending already
-    goes there."""
+    goes there. `set_wakeup` passes `check_turn_origin=False`: a later wake-up does
+    not compete with that ending."""
     stream = await _visible_stream(
         services, caller=caller, project_id=project_id, session_id=session_id
     )
@@ -2340,7 +2341,7 @@ async def set_wakeup(
         schedule_id=schedule_id,
         run_at=run_at,
         session_id=session_id,
-        message=text,
+        text=text,
         set_by=await _wakeup_set_by(services, caller=caller, project_id=project_id),
         # The calling turn's authority and sender; the triggers service sets the
         # origin `schedule` and the schedule id.

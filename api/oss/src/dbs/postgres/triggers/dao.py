@@ -1553,9 +1553,10 @@ class TriggersDAO(TriggersDAOInterface):
                         TriggerDeliveryDBE.schedule_id == schedule.id,
                     )
                     .values(
-                        # Final: the schedule is paused, so nothing claims it again.
+                        # The usual failed code; the pause, not the code, stops a
+                        # new claim.
                         status=Status(
-                            code="500",
+                            code=TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE,
                             message="failed",
                         ).model_dump(mode="json", exclude_none=True),
                         data=cast(
