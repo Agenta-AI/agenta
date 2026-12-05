@@ -35,7 +35,7 @@ dependencies = [
     "orjson>=3,<4",
     "python-jsonpath>=2,<3",
     "daytona>=0.197,<0.198",
-    "RestrictedPython>=8.3,<9",
+    "RestrictedPython>=8.4,<9",
 ]
 
 [project.optional-dependencies]
