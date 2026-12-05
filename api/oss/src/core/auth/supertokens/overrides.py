@@ -220,9 +220,14 @@ def _has_only_unverified_emailpassword(
         if not has_unverified_ep:
             return False
 
+        # An org SSO login passed the verified-domain check when it was added,
+        # even when its identity provider sent no email_verified claim.
         has_verified_login = any(
             getattr(lm, "recipe_id", None) == "passwordless"
             or bool(getattr(lm, "verified", False))
+            or str(
+                getattr(getattr(lm, "third_party", None), "id", None) or ""
+            ).startswith("sso:")
             for lm in login_methods
         )
         return not has_verified_login
@@ -624,7 +629,6 @@ def override_emailpassword_apis(
         )
 
         # The recipe `sign_up` override refuses an email that already has a user.
-        # Create SuperTokens emailpassword credential
         response = await og_sign_up_post(
             form_fields,
             tenant_id,
@@ -913,7 +917,11 @@ def override_thirdparty_functions(
             is_returning_same_provider = True
 
         # Do not link an unverified third-party email onto an existing account.
-        if not email_proven and (existing_agenta_user is not None or existing_st_users):
+        found_existing_account = existing_agenta_user is not None or bool(
+            existing_st_users
+        )
+
+        if not email_proven and found_existing_account:
             if not is_returning_same_provider:
                 log.warning(
                     "[AUTH] Refusing unverified third-party sign-in for existing user",
@@ -925,11 +933,7 @@ def override_thirdparty_functions(
         # Do not silently merge a verified third-party login onto an account whose
         # only login is an unverified email/password credential unless the caller
         # already holds a signed-in session for that same account.
-        if (
-            email_proven
-            and not is_returning_same_provider
-            and (existing_agenta_user is not None or existing_st_users)
-        ):
+        if email_proven and not is_returning_same_provider and found_existing_account:
             existing_identities = (
                 await identities_dao.list_by_user(existing_agenta_user.id)
                 if existing_agenta_user is not None
@@ -973,7 +977,10 @@ def override_thirdparty_functions(
             is_new_user = await _create_account(
                 auth_info.email,
                 result.user.id,
-                allow_existing=email_proven or is_returning_same_provider,
+                # Reuse only an account the checks above saw and accepted. An
+                # account created after them (a concurrent sign-up) is refused.
+                allow_existing=is_returning_same_provider
+                or (email_proven and found_existing_account),
                 email_verified=email_proven,
             )
         except AccountAlreadyExistsError:
@@ -1321,6 +1328,9 @@ def override_emailpassword_functions(
                 return EmailAlreadyExistsError()
 
             if existing_st_users or existing_agenta_user is not None:
+                # The browser does not send shouldTryLinkingWithSessionUser, so
+                # SuperTokens passes a session here only to API callers that ask
+                # for linking. No page adds a password to a signed-in account yet.
                 linking_existing_user = await _session_has_email(
                     session, auth_info.email
                 )
@@ -1404,7 +1414,7 @@ def override_emailpassword_functions(
         session_identities = _merge_session_identities(session, method)
         user_context["session_identities"] = session_identities
 
-        # Do not run domain auto-join on unverified email/password sign-up.
+        # No domain auto-join here: a password sign-up does not prove the email.
 
         return result
 

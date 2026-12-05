@@ -1315,3 +1315,103 @@ async def test_create_accounts_refuses_while_another_creation_holds_the_lock(
         )
 
     get_user.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_thirdparty_verified_refuses_account_created_after_the_checks(
+    monkeypatch,
+):
+    _patch_common_auth_guards(monkeypatch)
+    email = "new-verified@example.com"
+    impl, og_sign_in_up = _tp_recipe_impl(
+        st_uid="st-google-new", email=email, is_verified=True
+    )
+
+    monkeypatch.setattr(overrides, "get_user_with_email", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        overrides, "list_users_by_account_info", AsyncMock(return_value=[])
+    )
+    # A concurrent password sign-up creates the user before the lock.
+    create_accounts_mock = AsyncMock(side_effect=commoners.AccountAlreadyExistsError())
+    monkeypatch.setattr(overrides, "create_accounts", create_accounts_mock)
+    delete_st_user = AsyncMock()
+    monkeypatch.setattr(overrides, "delete_supertokens_user", delete_st_user)
+    monkeypatch.setattr(overrides, "identities_dao", _tp_identities())
+
+    result = await impl.sign_in_up(
+        third_party_id="google",
+        third_party_user_id="tp-sub-1",
+        email=email,
+        is_verified=True,
+        oauth_tokens={},
+        raw_user_info_from_provider={},
+        session=None,
+        should_try_linking_with_session_user=None,
+        tenant_id="public",
+        user_context={},
+    )
+
+    assert isinstance(result, SignInUpNotAllowed)
+    assert create_accounts_mock.await_args.kwargs["allow_existing"] is False
+    delete_st_user.assert_awaited_once_with(
+        "st-google-new", remove_all_linked_accounts=False
+    )
+
+
+@pytest.mark.asyncio
+async def test_thirdparty_verified_links_user_with_password_and_org_sso(monkeypatch):
+    _patch_common_auth_guards(monkeypatch)
+    email = "member@corp.com"
+    impl, og_sign_in_up = _tp_recipe_impl(
+        email=email, third_party_user_id="google-member", is_verified=True
+    )
+    user = SimpleNamespace(id=uuid4(), email=email)
+    pw_and_sso_st_users = [
+        _st_user(
+            "st-pw",
+            email,
+            [_st_login_method(recipe_id="emailpassword", email=email)],
+        ),
+        _st_user(
+            "st-sso",
+            email,
+            [
+                _st_login_method(
+                    recipe_id="thirdparty",
+                    email=email,
+                    verified=False,
+                    third_party_id="sso:corp:entra",
+                    third_party_user_id="entra-sub",
+                )
+            ],
+        ),
+    ]
+
+    monkeypatch.setattr(overrides, "get_user_with_email", AsyncMock(return_value=user))
+    monkeypatch.setattr(
+        overrides,
+        "list_users_by_account_info",
+        AsyncMock(return_value=pw_and_sso_st_users),
+    )
+    monkeypatch.setattr(
+        overrides,
+        "identities_dao",
+        _tp_identities(methods=("email:password", "sso:corp:entra")),
+    )
+    monkeypatch.setattr(overrides.auth_service, "enforce_domain_policies", AsyncMock())
+
+    result = await impl.sign_in_up(
+        third_party_id="google",
+        third_party_user_id="google-member",
+        email=email,
+        is_verified=True,
+        oauth_tokens={},
+        raw_user_info_from_provider={},
+        session=None,
+        should_try_linking_with_session_user=None,
+        tenant_id="public",
+        user_context={},
+    )
+
+    assert isinstance(result, SignInUpOkResult)
+    og_sign_in_up.assert_awaited_once()
