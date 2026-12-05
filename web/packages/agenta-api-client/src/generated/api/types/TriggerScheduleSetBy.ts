@@ -2,9 +2,10 @@
 
 /**
  * The agent that set a wake-up. `agent_name` is a copy taken at create, so the
- * prefix line keeps the name the agent had then.
+ * prefix line keeps the name the agent had then. It is None when the agent has no
+ * stored name, and the prefix line then names no agent.
  */
 export interface TriggerScheduleSetBy {
     agent_id?: (string | null) | undefined;
-    agent_name: string;
+    agent_name?: (string | null) | undefined;
 }

@@ -25,6 +25,7 @@ from oss.src.core.access.service import AccessService, get_access_service
 from oss.src.core.tools.dtos import AgentError
 from oss.src.core.shared.dtos import Status
 from oss.src.core.triggers.dtos import (
+    SCHEDULE_INPUT_KEY_PREFIX,
     TRIGGER_CONTEXT_FIELDS,
     SUBSCRIPTION_CONTEXT_FIELDS,
     TriggerDeliveryCreate,
@@ -344,7 +345,7 @@ class TriggersDispatcher:
         session_id = schedule.data.session_id
         session_input = schedule.data.session_input
         is_wakeup = schedule_is_wakeup(schedule)
-        idempotency_key = f"ag:schedule:{event_id}"
+        idempotency_key = f"{SCHEDULE_INPUT_KEY_PREFIX}{event_id}"
         user_id = schedule.created_by_id
         delivery_id = uuid_compat.uuid7()
         delivery_data = TriggerDeliveryData(

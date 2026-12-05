@@ -132,6 +132,35 @@ class TestPrefix:
             "UTC, sent at 2026-12-05 16:12 UTC]"
         )
 
+    @pytest.mark.parametrize("agent_name", [None, ""])
+    def test_the_prefix_line_names_no_agent_without_a_stored_name(self, agent_name):
+        assert wakeup_prefix(
+            agent_name=agent_name, set_at=_SET_AT, sent_at=_RUN_AT
+        ) == (
+            "[Scheduled wake-up, set at 2026-12-05 14:12 UTC, sent at 2026-12-05 "
+            "16:12 UTC]"
+        )
+
+    def test_the_content_of_a_wakeup_without_an_agent_name_shows_no_id(self):
+        agent_id = uuid4()
+        session_input = _wakeup_input().model_copy(
+            update={"set_by": TriggerScheduleSetBy(agent_id=agent_id)}
+        )
+
+        content = wakeup_content(
+            session_input=session_input,
+            references=None,
+            set_at=_SET_AT,
+            sent_at=_RUN_AT,
+        )
+
+        [message] = content["data"]["inputs"]["messages"]
+        assert message["content"] == (
+            "[Scheduled wake-up, set at 2026-12-05 14:12 UTC, sent at 2026-12-05 "
+            "16:12 UTC]\nCheck if PR 8901 merged."
+        )
+        assert str(agent_id) not in message["content"]
+
     def test_the_content_keeps_the_message_and_adds_the_references(self):
         session_input = _wakeup_input()
         references = {"workflow": {"id": str(uuid4())}}
@@ -499,6 +528,7 @@ class TestStalePass:
     def _dao(self):
         dao = MagicMock()
         dao.purge_stale_hidden_schedules = AsyncMock(return_value=[])
+        dao.complete_delivered_stale_wakeups = AsyncMock(return_value=[])
         dao.pause_stale_wakeup_schedules = AsyncMock(return_value=[])
         dao.fetch_due_one_time_schedules = AsyncMock(return_value=[])
         return dao
@@ -515,6 +545,37 @@ class TestStalePass:
         assert before <= kwargs["first_fired_before"] <= after
         assert kwargs["error"] == "The wake-up failed for one hour and was paused."
         dao.purge_stale_hidden_schedules.assert_awaited_once()
+
+    async def test_wakeups_whose_input_is_stored_are_completed_before_the_pause(
+        self,
+    ):
+        dao = self._dao()
+        order = []
+        dao.complete_delivered_stale_wakeups = AsyncMock(
+            side_effect=lambda **_: order.append("complete") or []
+        )
+        dao.pause_stale_wakeup_schedules = AsyncMock(
+            side_effect=lambda **_: order.append("pause") or []
+        )
+        service = _service(dao)
+        before = datetime.now(timezone.utc) - timedelta(hours=1)
+
+        assert await service._refresh_one_time_schedules(timestamp=_RUN_AT)
+
+        after = datetime.now(timezone.utc) - timedelta(hours=1)
+        assert order == ["complete", "pause"]
+        kwargs = dao.complete_delivered_stale_wakeups.await_args.kwargs
+        assert before <= kwargs["first_fired_before"] <= after
+
+    async def test_a_completion_failure_reports_failure_and_runs_the_pause(self):
+        # The pause leaves out the wake-ups whose input is stored, so they stay
+        # active and claimed, and a later tick completes them.
+        dao = self._dao()
+        dao.complete_delivered_stale_wakeups = AsyncMock(side_effect=RuntimeError("db"))
+        service = _service(dao)
+
+        assert not await service._refresh_one_time_schedules(timestamp=_RUN_AT)
+        dao.pause_stale_wakeup_schedules.assert_awaited_once()
 
     async def test_a_pause_failure_reports_failure_and_still_fires(self):
         dao = self._dao()
@@ -630,3 +691,90 @@ class TestDao:
         # In the stale select and again on the updated row, so a fire that completed
         # while the sweep waited keeps its delivery outcome.
         assert sql.count("trigger_schedules.deleted_at IS NULL") == 2
+
+    async def test_the_stale_pass_completes_a_claimed_wakeup_whose_input_is_stored(
+        self,
+    ):
+        project_id, schedule_id, delivery_id = uuid4(), uuid4(), uuid4()
+
+        class _Delivered(_Capture):
+            async def execute(self, statement):
+                self.statements.append(statement)
+                return SimpleNamespace(
+                    all=lambda: [(project_id, schedule_id, delivery_id)],
+                    scalar_one_or_none=lambda: None,
+                )
+
+        capture = _Delivered()
+        completed = await TriggersDAO(
+            engine=_engine(capture)
+        ).complete_delivered_stale_wakeups(first_fired_before=_RUN_AT, limit=10)
+
+        select_sql = _sql(capture.statements[0])
+        assert select_sql.startswith("SELECT")
+        assert _is_wakeup(capture.statements[0])
+        # The last claim is old, not only the first attempt: a live retry re-claims
+        # the row and sets `updated_at`, so it is never completed under it.
+        assert (
+            "coalesce(trigger_deliveries.updated_at, trigger_deliveries.created_at) "
+            "< %(coalesce_1)s" in select_sql
+        )
+        assert "102" in _params(capture.statements[0])
+        assert "FROM session_inputs" in select_sql
+        assert (
+            "session_inputs.idempotency_key = concat(%(concat_1)s, "
+            "trigger_deliveries.event_id)" in select_sql
+        )
+        assert "ag:schedule:" in _params(capture.statements[0])
+        # The schedule row is locked first, while it is not deleted; the row was
+        # gone here, so its delivery is left as it is.
+        lock_sql = _sql(capture.statements[1])
+        assert lock_sql.startswith("SELECT trigger_schedules.id")
+        assert "trigger_schedules.deleted_at IS NULL" in lock_sql
+        assert lock_sql.endswith("FOR UPDATE")
+        assert len(capture.statements) == 2
+        assert completed == []
+
+    async def test_the_stale_completion_leaves_a_delivery_that_is_no_longer_claimed(
+        self,
+    ):
+        project_id, schedule_id, delivery_id = uuid4(), uuid4(), uuid4()
+
+        class _FireCompleted(_Capture):
+            async def execute(self, statement):
+                self.statements.append(statement)
+                # The schedule is live; the delivery is no longer claimed.
+                return SimpleNamespace(
+                    all=lambda: [(project_id, schedule_id, delivery_id)],
+                    scalar_one_or_none=lambda: (
+                        schedule_id if len(self.statements) == 2 else None
+                    ),
+                )
+
+        capture = _FireCompleted()
+        completed = await TriggersDAO(
+            engine=_engine(capture)
+        ).complete_delivered_stale_wakeups(first_fired_before=_RUN_AT, limit=10)
+
+        delivery_sql = _sql(capture.statements[2])
+        assert delivery_sql.startswith("UPDATE trigger_deliveries")
+        assert "102" in _params(capture.statements[2])
+        # Only the same old claim: a retry that re-claimed the row meanwhile has a
+        # fresh `updated_at` and keeps it.
+        assert (
+            "coalesce(trigger_deliveries.updated_at, trigger_deliveries.created_at) "
+            "< %(coalesce_1)s" in delivery_sql
+        )
+        # No schedule delete follows: the fire's own outcome stays.
+        assert len(capture.statements) == 3
+        assert completed == []
+
+    async def test_the_stale_pause_skips_a_wakeup_whose_input_is_stored(self):
+        capture = _Rows()
+        await TriggersDAO(engine=_engine(capture)).pause_stale_wakeup_schedules(
+            first_fired_before=_RUN_AT, limit=10, error="failed"
+        )
+        sql = _sql(capture.statements[0])
+        assert "NOT ((trigger_deliveries.status ->> %(status_1)s) = " in sql
+        # Correlated to the schedule of the sweep, not a second scan of it.
+        assert "FROM session_inputs \nWHERE" in sql

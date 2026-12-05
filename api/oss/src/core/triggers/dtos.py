@@ -41,6 +41,13 @@ TRIGGER_MAX_RETRIES = 5
 # they can never disagree on what counts as retryable.
 TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE = "500"
 
+# The status of a delivery that a fire claimed and has not completed yet.
+TRIGGER_DELIVERY_CLAIMED_STATUS_CODE = "102"
+
+# The prefix of the queue key of the input that a schedule's fire stores in its
+# session: `ag:schedule:<event id>`.
+SCHEDULE_INPUT_KEY_PREFIX = "ag:schedule:"
+
 
 # ---------------------------------------------------------------------------
 # Trigger Enums
@@ -331,10 +338,11 @@ class TriggerScheduleFlags(BaseModel):
 
 class TriggerScheduleSetBy(BaseModel):
     """The agent that set a wake-up. `agent_name` is a copy taken at create, so the
-    prefix line keeps the name the agent had then."""
+    prefix line keeps the name the agent had then. It is None when the agent has no
+    stored name, and the prefix line then names no agent."""
 
     agent_id: Optional[UUID] = None
-    agent_name: str
+    agent_name: Optional[str] = None
 
 
 class TriggerScheduleSessionInput(BaseModel):

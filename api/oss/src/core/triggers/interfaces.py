@@ -526,6 +526,14 @@ class TriggersDAOInterface(ABC):
     ) -> None: ...
 
     @abstractmethod
+    async def complete_delivered_stale_wakeups(
+        self,
+        *,
+        first_fired_before: datetime,
+        limit: int,
+    ) -> List[Tuple[UUID, TriggerSchedule]]: ...
+
+    @abstractmethod
     async def pause_stale_wakeup_schedules(
         self,
         *,

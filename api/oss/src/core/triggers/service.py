@@ -2349,6 +2349,29 @@ class TriggersService:
         for project_id, schedule in stale:
             log_hidden_schedule_purged(project_id=project_id, schedule=schedule)
 
+        # Before the pause: a fire that stored its input and stopped before it wrote
+        # its outcome delivered the wake-up, so it is completed, not paused.
+        try:
+            delivered = await self.dao.complete_delivered_stale_wakeups(
+                first_fired_before=datetime.now(timezone.utc)
+                - _ONE_TIME_SCHEDULE_FIRE_WINDOW,
+                limit=limit,
+            )
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            failures += 1
+            delivered = []
+            log.error(
+                f"[SCHEDULE] Error completing delivered stale wake-up schedules: {e}",
+                exc_info=True,
+            )
+        for project_id, schedule in delivered:
+            log.info(
+                "[SCHEDULE] Completed delivered stale wake-up schedule",
+                schedule_id=str(schedule.id),
+                project_id=str(project_id),
+                session_id=schedule.data.session_id,
+            )
+
         try:
             paused = await self.dao.pause_stale_wakeup_schedules(
                 first_fired_before=datetime.now(timezone.utc)
