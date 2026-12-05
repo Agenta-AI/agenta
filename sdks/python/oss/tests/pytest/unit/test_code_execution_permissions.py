@@ -184,7 +184,9 @@ def services_harness(monkeypatch):
     monkeypatch.setattr(auth_module, "_AUTH_ENABLED", True)
     monkeypatch.setattr(auth_module, "_CACHE_ENABLED", False)
     monkeypatch.setattr(auth_module, "_cache", TTLLRUCache())
-    monkeypatch.setattr(vault_module, "get_secrets", AsyncMock(return_value=([], [], [])))
+    monkeypatch.setattr(
+        vault_module, "get_secrets", AsyncMock(return_value=([], [], []))
+    )
     monkeypatch.setattr(ag.DEFAULT_AGENTA_SINGLETON_INSTANCE, "host", "http://api.test")
 
     fake_async_api = MagicMock()
@@ -387,9 +389,7 @@ def test_viewer_request_body_revision_script_returns_403(services_harness, path)
             json={
                 # Even pairing a pinned reference with a request-body revision must be refused.
                 "references": {
-                    "evaluator_revision": {
-                        "id": "01900000-0000-7000-8000-000000000001"
-                    }
+                    "evaluator_revision": {"id": "01900000-0000-7000-8000-000000000001"}
                 },
                 "data": {
                     "revision": {
@@ -723,7 +723,10 @@ def test_bounded_handler_unwrap_terminates_on_mocks_and_cycles():
     assert _is_code_execution_handler(a) is False
 
     # Deep partial chain.
-    deep: Any = lambda: None
+    def _noop() -> None:
+        return None
+
+    deep: Any = _noop
     for _ in range(50):
         deep = partial(deep)
     assert _is_code_execution_handler(deep) is False

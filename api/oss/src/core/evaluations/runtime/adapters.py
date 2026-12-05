@@ -159,8 +159,7 @@ def _ensure_pinned_code_evaluator_references(
     ):
         target_key = "application_revision"
     elif any(
-        k in references
-        for k in ("workflow", "workflow_variant", "workflow_revision")
+        k in references for k in ("workflow", "workflow_variant", "workflow_revision")
     ):
         target_key = "workflow_revision"
     elif _read_field(request.step, "type") == "annotation":

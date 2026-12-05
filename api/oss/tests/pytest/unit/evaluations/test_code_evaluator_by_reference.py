@@ -268,9 +268,7 @@ async def test_invoke_workflow_preserves_by_reference_wire_payload_for_pinned_co
     assert posted[0]["url"] == "http://services.test/code/v0/invoke"
     assert "revision" not in posted[0]["payload"].get("data", {})
     assert "parameters" not in posted[0]["payload"].get("data", {})
-    assert (
-        posted[0]["payload"]["references"]["evaluator_revision"]["id"] == revision_id
-    )
+    assert posted[0]["payload"]["references"]["evaluator_revision"]["id"] == revision_id
 
 
 async def test_invoke_workflow_does_not_strip_revision_for_unpinned_code_request():
