@@ -310,16 +310,24 @@ async def create_accounts(
         if allow_existing:
             return user
         # Another request is creating an account for this email. Wait for its
-        # row, so a parallel request of the same sign-in reuses it. If no row
-        # shows up in time, refuse: an unknown account must never be reused.
+        # row, so a parallel request of the same sign-in reuses it, or for the
+        # lock, when that request ended without a row. If neither happens in
+        # time (or the lock store is down), refuse: an account this request
+        # cannot check must never be reused.
         for _ in range(_LOCK_WAIT_ATTEMPTS):
             if user is not None:
                 break
             await asyncio.sleep(_LOCK_WAIT_SECONDS)
+            lock_owner = await acquire_lock(namespace="account-creation", key=email)
+            if lock_owner:
+                break
             user = await db_manager.get_user_with_email(email=email)
-        if not _created_for_login(user, payload["uid"]):
-            raise AccountAlreadyExistsError("An account already exists for this email.")
-        return user
+        if not lock_owner:
+            if not _created_for_login(user, payload["uid"]):
+                raise AccountAlreadyExistsError(
+                    "An account already exists for this email."
+                )
+            return user
 
     log.info("[scopes] account creation lock acquired")
 
@@ -336,6 +344,14 @@ async def create_accounts(
 
         if user is None:
             user = await create_new_user(user_dict)
+            # create_new_user returns the row of a parallel insert for the same
+            # email. Treat only a row of this login as new, and refuse another.
+            if not _created_for_login(user, payload["uid"]):
+                user_is_new = False
+                if not allow_existing:
+                    raise AccountAlreadyExistsError(
+                        "An account already exists for this email."
+                    )
             log.info("[scopes] User [%s] created", user.id)
 
         user_organizations = await db_manager.get_user_organizations(str(user.id))

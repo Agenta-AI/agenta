@@ -1487,3 +1487,115 @@ async def test_create_accounts_refuses_other_login_after_waiting(monkeypatch):
         await commoners.create_accounts(
             {"uid": "st-new", "email": other.email}, allow_existing=False
         )
+
+
+def test_unverified_password_check_ignores_logins_for_other_emails():
+    email = "owner@company.com"
+    st_user = SimpleNamespace(
+        login_methods=[
+            _st_login_method(recipe_id="emailpassword", email=email),
+            _st_login_method(
+                recipe_id="passwordless", email="other@company.com", verified=True
+            ),
+        ]
+    )
+
+    assert overrides._has_only_unverified_emailpassword([st_user], [], email)
+
+
+@pytest.mark.asyncio
+async def test_thirdparty_refuses_when_the_approved_account_changed(monkeypatch):
+    _patch_common_auth_guards(monkeypatch)
+    email = "changed@company.com"
+    impl, og_sign_in_up = _tp_recipe_impl(
+        st_uid="st-google-changed", email=email, is_verified=True
+    )
+    approved = SimpleNamespace(id=uuid4(), email=email)
+    replacement = SimpleNamespace(id=uuid4(), email=email)
+    otp_st_user = _st_user(
+        "st-otp",
+        email,
+        [_st_login_method(recipe_id="passwordless", email=email, verified=True)],
+    )
+
+    # Checks see the approved account; after sign-in another row holds the email.
+    monkeypatch.setattr(
+        overrides,
+        "get_user_with_email",
+        AsyncMock(side_effect=[approved, approved, replacement]),
+    )
+    monkeypatch.setattr(
+        overrides, "list_users_by_account_info", AsyncMock(return_value=[otp_st_user])
+    )
+    monkeypatch.setattr(
+        overrides, "identities_dao", _tp_identities(methods=("email:otp",))
+    )
+    delete_st_user = AsyncMock()
+    monkeypatch.setattr(overrides, "delete_supertokens_user", delete_st_user)
+
+    result = await impl.sign_in_up(
+        third_party_id="google",
+        third_party_user_id="tp-sub-1",
+        email=email,
+        is_verified=True,
+        oauth_tokens={},
+        raw_user_info_from_provider={},
+        session=None,
+        should_try_linking_with_session_user=None,
+        tenant_id="public",
+        user_context={},
+    )
+
+    assert isinstance(result, SignInUpNotAllowed)
+    delete_st_user.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_create_accounts_refuses_parallel_insert_of_another_login(monkeypatch):
+    other = SimpleNamespace(id=uuid4(), uid="st-other", email="insert@example.com")
+    monkeypatch.setattr(commoners, "acquire_lock", AsyncMock(return_value="lock"))
+    monkeypatch.setattr(commoners, "release_lock", AsyncMock(return_value=True))
+    monkeypatch.setattr(
+        commoners.db_manager, "get_user_with_email", AsyncMock(return_value=None)
+    )
+    # create_new_user returns the row a parallel insert wrote first.
+    monkeypatch.setattr(commoners, "create_new_user", AsyncMock(return_value=other))
+    delete = AsyncMock()
+    monkeypatch.setattr(commoners, "delete_user", delete)
+
+    with pytest.raises(commoners.AccountAlreadyExistsError):
+        await commoners.create_accounts(
+            {"uid": "st-new", "email": other.email}, allow_existing=False
+        )
+
+    delete.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_create_accounts_takes_the_lock_when_the_holder_left_no_row(
+    monkeypatch,
+):
+    created = SimpleNamespace(id=uuid4(), uid="st-new", email="free@example.com")
+    monkeypatch.setattr(
+        commoners, "acquire_lock", AsyncMock(side_effect=[None, "lock"])
+    )
+    monkeypatch.setattr(commoners, "release_lock", AsyncMock(return_value=True))
+    monkeypatch.setattr(commoners.asyncio, "sleep", AsyncMock())
+    monkeypatch.setattr(
+        commoners.db_manager, "get_user_with_email", AsyncMock(return_value=None)
+    )
+    create_user = AsyncMock(return_value=created)
+    monkeypatch.setattr(commoners, "create_new_user", create_user)
+    monkeypatch.setattr(
+        commoners.db_manager, "get_user_organizations", AsyncMock(return_value=["o"])
+    )
+    monkeypatch.setattr(
+        "oss.src.utils.emailing.add_contact", AsyncMock(return_value=None)
+    )
+
+    result = await commoners.create_accounts(
+        {"uid": "st-new", "email": created.email}, allow_existing=False
+    )
+
+    assert result is created
+    create_user.assert_awaited_once()

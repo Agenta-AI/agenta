@@ -203,13 +203,15 @@ def _is_only_matching_thirdparty_login(
 def _has_only_unverified_emailpassword(
     existing_st_users: List[Any],
     existing_identities: List[Any],
+    email: str,
 ) -> bool:
     """True when the existing account has an unverified email/password login
-    and no verified login method."""
+    and no verified login method for `email`."""
     login_methods = [
         lm
         for user in existing_st_users
         for lm in (getattr(user, "login_methods", None) or [])
+        if _login_method_has_email(lm, email)
     ]
     if login_methods:
         has_unverified_ep = any(
@@ -237,6 +239,11 @@ def _has_only_unverified_emailpassword(
     }
     identity_methods.discard(None)
     return identity_methods == {"email:password"}
+
+
+def _login_method_has_email(login_method: Any, email: str) -> bool:
+    parsed = parse_auth_info(getattr(login_method, "email", None))
+    return parsed is not None and parsed.email == email
 
 
 def _is_supertokens_email_verified(st_user: Any, email: str) -> bool:
@@ -918,7 +925,8 @@ def override_thirdparty_functions(
             account_info=AccountInfo(email=auth_info.email),
         )
 
-        is_returning_same_provider = False
+        # Bound: an Agenta identity links this provider login to the account.
+        is_bound_to_account = False
         if existing_agenta_user is not None:
             existing_identity = await identities_dao.get_by_method_subject(
                 method=method,
@@ -927,8 +935,9 @@ def override_thirdparty_functions(
             if existing_identity is not None and str(existing_identity.user_id) == str(
                 existing_agenta_user.id
             ):
-                is_returning_same_provider = True
+                is_bound_to_account = True
 
+        is_returning_same_provider = is_bound_to_account
         if not is_returning_same_provider and _is_only_matching_thirdparty_login(
             existing_st_users,
             third_party_id=third_party_id,
@@ -960,7 +969,7 @@ def override_thirdparty_functions(
                 else []
             )
             if _has_only_unverified_emailpassword(
-                existing_st_users, existing_identities
+                existing_st_users, existing_identities, auth_info.email
             ):
                 same_session = await _session_has_email(
                     session or user_context.get(_SIGNED_IN_SESSION_KEY),
@@ -973,6 +982,15 @@ def override_thirdparty_functions(
                         email_domain=_get_email_domain(auth_info.email),
                     )
                     return SignInUpNotAllowed(_EXISTING_ACCOUNT_MESSAGE)
+
+        # The one existing account this sign-in may join: bound to this login,
+        # or found for a proven email that passed the checks above. Without
+        # one, account creation reuses only a row of this same login.
+        approved_user = (
+            existing_agenta_user
+            if is_bound_to_account or (email_proven and existing_agenta_user)
+            else None
+        )
 
         internal_user = None
         # Call original implementation
@@ -997,12 +1015,16 @@ def override_thirdparty_functions(
             is_new_user = await _create_account(
                 auth_info.email,
                 result.user.id,
-                # Reuse only an account the checks above saw and accepted. An
-                # account created after them (a concurrent sign-up) is refused.
-                allow_existing=is_returning_same_provider
-                or (email_proven and found_existing_account),
+                allow_existing=approved_user is not None,
                 email_verified=email_proven,
             )
+            # The account must still be the one the checks approved.
+            if approved_user is not None:
+                current_user = await get_user_with_email(email=auth_info.email)
+                if current_user is None or str(current_user.id) != str(
+                    approved_user.id
+                ):
+                    raise AccountAlreadyExistsError("The account changed.")
         except AccountAlreadyExistsError:
             if getattr(result, "created_new_recipe_user", False):
                 await _remove_refused_login(result.recipe_user_id, result.user.id)
