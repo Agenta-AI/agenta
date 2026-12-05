@@ -4,12 +4,22 @@
  * Walks an arbitrary payload, converts embedded base64 data URIs to object URLs,
  * and collects the file/image attachments it found along the way.
  */
-import {dataUriToObjectUrl, isBase64} from "./dataUri"
+import {
+    dataUriToObjectUrl,
+    extractDataUriMimeType,
+    isBase64,
+    resolveSafeAttachmentMimeType,
+} from "./dataUri"
 
 export interface FileAttachment {
     filename: string
     data: string
     format?: string
+    /**
+     * Effective MIME type derived from the payload's data URI header when present
+     * (normalized through the inert-type allowlist), or from `format` otherwise.
+     */
+    mimeType?: string
     size?: number | string
 }
 
@@ -114,6 +124,12 @@ export const sanitizeDataWithBlobUrls = <T = unknown>(
             return node.map((item) => walk(item))
         }
         if (node && typeof node === "object") {
+            const rawNode = node as UnknownRecord
+            const rawFileData = rawNode.file_data ?? rawNode.fileData
+            const rawFileId = rawNode.file_id ?? rawNode.fileId
+            const rawDataCandidate =
+                typeof rawFileId === "string" && rawFileId ? rawFileId : rawFileData
+
             const cloned: UnknownRecord = {}
             Object.entries(node).forEach(([key, value]) => {
                 const sanitized = walk(value)
@@ -128,11 +144,21 @@ export const sanitizeDataWithBlobUrls = <T = unknown>(
             if (typeof dataCandidate === "string" && dataCandidate.length) {
                 const shouldConvert = isBase64(dataCandidate)
                 const resolved = shouldConvert ? getOrCreateBlobUrl(dataCandidate) : dataCandidate
+                const declaredFormat = asOptionalString(format)
+                const rawMimeType =
+                    typeof rawDataCandidate === "string" && /^data:/i.test(rawDataCandidate)
+                        ? extractDataUriMimeType(rawDataCandidate)
+                        : undefined
+                const effectiveMimeType =
+                    rawMimeType !== undefined
+                        ? resolveSafeAttachmentMimeType(rawMimeType)
+                        : declaredFormat
                 if (!seenFileData.has(resolved)) {
                     seenFileData.add(resolved)
                     fileAttachments.push({
                         filename: asOptionalString(filename) || "Document",
-                        format: asOptionalString(format),
+                        format: declaredFormat,
+                        mimeType: effectiveMimeType,
                         size: asOptionalSize(size),
                         data: resolved,
                     })

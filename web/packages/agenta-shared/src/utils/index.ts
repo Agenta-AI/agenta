@@ -192,7 +192,16 @@ export {formatCount, pluralize} from "./pluralize"
 export {generateId} from "./generateId"
 
 // Data URI / Base64 / URL detection utilities
-export {dataUriToObjectUrl, isBase64, isUrl} from "./dataUri"
+export {
+    FALLBACK_ATTACHMENT_MIME_TYPE,
+    SAFE_ATTACHMENT_MIME_TYPES,
+    dataUriToObjectUrl,
+    extractDataUriMimeType,
+    isBase64,
+    isSafeAttachmentMimeType,
+    isUrl,
+    resolveSafeAttachmentMimeType,
+} from "./dataUri"
 export {sanitizeDataWithBlobUrls, type FileAttachment} from "./attachments"
 export {downloadBlob, downloadCsv, downloadText} from "./download"
 

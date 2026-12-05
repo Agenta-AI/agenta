@@ -195,7 +195,16 @@ export {pluralize, formatCount} from "./utils"
 export {generateId} from "./utils"
 
 // Data URI / Base64 / URL detection utilities
-export {isBase64, dataUriToObjectUrl, isUrl} from "./utils"
+export {
+    FALLBACK_ATTACHMENT_MIME_TYPE,
+    SAFE_ATTACHMENT_MIME_TYPES,
+    isBase64,
+    dataUriToObjectUrl,
+    extractDataUriMimeType,
+    isSafeAttachmentMimeType,
+    isUrl,
+    resolveSafeAttachmentMimeType,
+} from "./utils"
 
 // Value extraction utilities (strip enhanced wrappers / metadata)
 export {stripAgentaMetadataDeep, stripEmptyCollectionsDeep, stripEnhancedWrappers} from "./utils"
