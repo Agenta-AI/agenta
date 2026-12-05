@@ -263,6 +263,10 @@ class AccountAlreadyExistsError(Exception):
     """Raised when a sign-up needs a new account but one already exists."""
 
 
+def _created_for_login(user: Optional[UserDB], uid: str) -> bool:
+    return user is not None and str(user.uid) == str(uid)
+
+
 async def create_accounts(
     payload: dict,
     organization_name: Optional[str] = None,
@@ -273,8 +277,10 @@ async def create_accounts(
     """Create a user account and, when allowed, a personal organization.
 
     With `allow_existing=False`, an existing user for the email raises
-    AccountAlreadyExistsError. The check runs under the account-creation lock,
-    so a user created by a concurrent sign-up is refused too.
+    AccountAlreadyExistsError, unless that user was created for this same
+    SuperTokens login (`uid`), for example by a parallel request of the same
+    sign-in. The check runs under the account-creation lock, so a user created
+    by a concurrent sign-up is refused too.
 
     Subscription-backed org creation and the Loops marketing contact come from
     the `ee` code, called inside the org-creation flow and below.
@@ -295,9 +301,9 @@ async def create_accounts(
 
     if not lock_owner:
         log.info("[scopes] account creation lock already taken")
-        if not allow_existing:
-            raise AccountAlreadyExistsError("An account already exists for this email.")
         user = await db_manager.get_user_with_email(email=email)
+        if not allow_existing and not _created_for_login(user, payload["uid"]):
+            raise AccountAlreadyExistsError("An account already exists for this email.")
         return user
 
     log.info("[scopes] account creation lock acquired")
@@ -306,7 +312,11 @@ async def create_accounts(
         user = await db_manager.get_user_with_email(email=email)
         user_is_new = user is None
 
-        if not user_is_new and not allow_existing:
+        if (
+            not user_is_new
+            and not allow_existing
+            and not _created_for_login(user, payload["uid"])
+        ):
             raise AccountAlreadyExistsError("An account already exists for this email.")
 
         if user is None:

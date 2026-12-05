@@ -279,6 +279,26 @@ async def _session_has_email(session: Optional[Any], email: str) -> bool:
     return False
 
 
+async def _remove_refused_login(recipe_user_id: RecipeUserId, uid: str) -> None:
+    """Delete the SuperTokens login of a refused sign-up, so it cannot sign in
+    later. Retries a few times, because a login left behind still signs in."""
+    for attempt in range(3):
+        try:
+            await delete_supertokens_user(
+                recipe_user_id.get_as_string(),
+                remove_all_linked_accounts=False,
+            )
+            return
+        except Exception:
+            if attempt < 2:
+                await asyncio.sleep(0.2 * (attempt + 1))
+    log.error(
+        "[AUTH] Failed to remove the SuperTokens login of a refused sign-up",
+        uid=uid,
+        recipe_user_id=recipe_user_id.get_as_string(),
+    )
+
+
 async def _create_account(
     email: str,
     uid: str,
@@ -985,17 +1005,7 @@ def override_thirdparty_functions(
             )
         except AccountAlreadyExistsError:
             if getattr(result, "created_new_recipe_user", False):
-                try:
-                    await delete_supertokens_user(
-                        result.recipe_user_id.get_as_string(),
-                        remove_all_linked_accounts=False,
-                    )
-                except Exception:
-                    log.error(
-                        "[AUTH] Failed to clean up SuperTokens user after refused third-party sign-in",
-                        uid=result.user.id,
-                        exc_info=True,
-                    )
+                await _remove_refused_login(result.recipe_user_id, result.user.id)
             return SignInUpNotAllowed(_EXISTING_ACCOUNT_MESSAGE)
         user_context["is_new_user"] = is_new_user
 
@@ -1373,17 +1383,7 @@ def override_emailpassword_functions(
                     email_verified=False,
                 )
         except AccountAlreadyExistsError:
-            try:
-                await delete_supertokens_user(
-                    result.recipe_user_id.get_as_string(),
-                    remove_all_linked_accounts=False,
-                )
-            except Exception:
-                log.error(
-                    "[AUTH] Failed to clean up SuperTokens user after refused emailpassword sign-up",
-                    uid=result.user.id,
-                    exc_info=True,
-                )
+            await _remove_refused_login(result.recipe_user_id, result.user.id)
             return EmailAlreadyExistsError()
 
         user_context["is_new_user"] = is_new_user

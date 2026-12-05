@@ -1282,7 +1282,7 @@ async def test_thirdparty_api_loads_browser_session_for_the_recipe(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_create_accounts_refuses_existing_user_under_lock(monkeypatch):
-    user = SimpleNamespace(id=uuid4(), email="taken@example.com")
+    user = SimpleNamespace(id=uuid4(), uid="st-other", email="taken@example.com")
     release = AsyncMock(return_value=True)
     monkeypatch.setattr(commoners, "acquire_lock", AsyncMock(return_value="lock"))
     monkeypatch.setattr(commoners, "release_lock", release)
@@ -1306,15 +1306,48 @@ async def test_create_accounts_refuses_while_another_creation_holds_the_lock(
     monkeypatch,
 ):
     monkeypatch.setattr(commoners, "acquire_lock", AsyncMock(return_value=None))
-    get_user = AsyncMock()
-    monkeypatch.setattr(commoners.db_manager, "get_user_with_email", get_user)
+    monkeypatch.setattr(
+        commoners.db_manager, "get_user_with_email", AsyncMock(return_value=None)
+    )
 
     with pytest.raises(commoners.AccountAlreadyExistsError):
         await commoners.create_accounts(
             {"uid": "uid-new", "email": "busy@example.com"}, allow_existing=False
         )
 
-    get_user.assert_not_awaited()
+
+@pytest.mark.asyncio
+async def test_create_accounts_reuses_user_created_for_the_same_login(monkeypatch):
+    # Two parallel requests of one sign-in share one SuperTokens login (uid).
+    user = SimpleNamespace(id=uuid4(), uid="st-same", email="same@example.com")
+    monkeypatch.setattr(commoners, "acquire_lock", AsyncMock(return_value="lock"))
+    monkeypatch.setattr(commoners, "release_lock", AsyncMock(return_value=True))
+    monkeypatch.setattr(
+        commoners.db_manager, "get_user_with_email", AsyncMock(return_value=user)
+    )
+    monkeypatch.setattr(
+        commoners.db_manager, "get_user_organizations", AsyncMock(return_value=["o"])
+    )
+    monkeypatch.setattr(
+        "oss.src.utils.emailing.add_contact", AsyncMock(return_value=None)
+    )
+
+    result = await commoners.create_accounts(
+        {"uid": "st-same", "email": user.email}, allow_existing=False
+    )
+
+    assert result is user
+
+
+@pytest.mark.asyncio
+async def test_refused_login_removal_retries_before_giving_up(monkeypatch):
+    delete_st_user = AsyncMock(side_effect=[RuntimeError("core down"), None])
+    monkeypatch.setattr(overrides, "delete_supertokens_user", delete_st_user)
+    monkeypatch.setattr(overrides.asyncio, "sleep", AsyncMock())
+
+    await overrides._remove_refused_login(RecipeUserId("st-refused"), "st-refused")
+
+    assert delete_st_user.await_count == 2
 
 
 @pytest.mark.asyncio
