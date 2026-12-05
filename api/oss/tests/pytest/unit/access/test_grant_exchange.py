@@ -512,6 +512,25 @@ async def test_service_callback_token_keeps_its_audience_through_the_exchange(ex
 
 
 @pytest.mark.asyncio
+async def test_service_callback_token_may_check_edit_evaluators(exchange):
+    run, _ = exchange
+
+    body = _body(
+        await run(
+            "edit_evaluators",
+            resource_type="service",
+            carried_audience=SERVICE_CALLBACK_TOKEN_AUDIENCE,
+            credential_kind="run_credential",
+        )
+    )
+
+    assert body["effect"] == "allow"
+    claims = _claims(body["credentials"])
+    assert claims["aud"] == SERVICE_CALLBACK_TOKEN_AUDIENCE
+    assert "grants" not in claims
+
+
+@pytest.mark.asyncio
 async def test_service_callback_token_never_receives_grants_even_with_runtime_key(
     exchange,
 ):

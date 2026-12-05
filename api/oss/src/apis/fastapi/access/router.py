@@ -157,6 +157,12 @@ def _run_credential_grants(request: Request, *, action: Optional[str]) -> List[s
     ]
 
 
+# What a service-callback credential may ask about: its run permission, and whether its
+# principal may edit evaluators (a service asks before it runs code sent in a request).
+# The answer mints a credential with the same audience and no grants.
+_SERVICE_CALLBACK_ACTIONS = frozenset({"run_service", "edit_evaluators"})
+
+
 class AccessRouter:
     def __init__(
         self, *, workflows_service: Optional["WorkflowsService"] = None
@@ -290,7 +296,7 @@ class AccessRouter:
             if caller_audience is not None:
                 if (
                     caller_audience != SERVICE_CALLBACK_TOKEN_AUDIENCE
-                    or action != "run_service"
+                    or action not in _SERVICE_CALLBACK_ACTIONS
                     or resource_type != "service"
                 ):
                     log.warn("Audience-bound credential check denied")

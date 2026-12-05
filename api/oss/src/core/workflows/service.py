@@ -5365,13 +5365,16 @@ class WorkflowsService:
         if (
             not caller_supplied_config
             and caller_had_pinned_ref
+            and self._is_platform_service_url(service_url)
             and revision_data is not None
             and is_code_execution_uri(revision_data.uri)
             and isinstance(payload.get("data"), dict)
         ):
             # Keep stored code evaluators by-reference on the wire so the services
             # container fetches the pinned revision itself instead of treating the
-            # API-embedded revision as untrusted inline code.
+            # API-embedded revision as untrusted inline code. Only for the platform
+            # services: a service at another URL gets a callback credential that cannot
+            # read revisions, so it keeps the configuration inline.
             payload["data"].pop("revision", None)
             payload["data"].pop("parameters", None)
 

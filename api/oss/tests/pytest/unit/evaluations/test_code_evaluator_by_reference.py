@@ -220,13 +220,18 @@ async def test_non_code_evaluator_keeps_inline_revision_and_parameters():
     assert sent.data.parameters == {"correct_answer_key": "answer"}
 
 
-async def test_invoke_workflow_preserves_by_reference_wire_payload_for_pinned_code():
+@pytest.mark.parametrize("platform", [True, False], ids=["platform", "external"])
+async def test_invoke_workflow_preserves_by_reference_wire_payload_for_pinned_code(
+    platform,
+):
     """`_prepare_invoke` embeds `data.revision` locally to derive `service_url`;
     `invoke_workflow` must strip it back off the wire payload for pinned code
     evaluators so the services container hydrates the stored revision itself.
+    A service at another URL cannot read revisions, so it keeps the revision inline.
     """
     svc = WorkflowsService.__new__(WorkflowsService)
     svc._resume_pending_session_continuation = AsyncMock(return_value=False)
+    svc._is_platform_service_url = lambda url: platform
 
     async def _fake_prepare_invoke(*, request, **kwargs):
         request.data = request.data or WorkflowRequestData()
@@ -266,9 +271,12 @@ async def test_invoke_workflow_preserves_by_reference_wire_payload_for_pinned_co
     assert result.status.code == 200
     assert len(posted) == 1
     assert posted[0]["url"] == "http://services.test/code/v0/invoke"
-    assert "revision" not in posted[0]["payload"].get("data", {})
-    assert "parameters" not in posted[0]["payload"].get("data", {})
     assert posted[0]["payload"]["references"]["evaluator_revision"]["id"] == revision_id
+    if platform:
+        assert "revision" not in posted[0]["payload"].get("data", {})
+        assert "parameters" not in posted[0]["payload"].get("data", {})
+    else:
+        assert "revision" in posted[0]["payload"]["data"]
 
 
 async def test_invoke_workflow_does_not_strip_revision_for_unpinned_code_request():
