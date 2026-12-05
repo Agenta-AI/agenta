@@ -89,6 +89,8 @@ const nextConfig: NextConfig = {
             legacy("/auth/callback/:rest*", "/m/auth/callback/:rest*"),
             legacy("/auth/reset-password", "/m/auth/reset-password"),
             legacy("/favicon.ico", "/m/assets/favicon.ico"),
+            legacy("/apple-touch-icon.png", "/m/assets/apple-touch-icon.png"),
+            legacy("/manifest.webmanifest", "/m/manifest.webmanifest"),
             legacy("/assets/:path*", "/m/assets/:path*"),
             legacy("/robots.txt", "/m/robots.txt"),
             // Any other root path goes to `proxy.ts`, which owns the desktop-to-`/m` mapping.
@@ -107,6 +109,22 @@ const nextConfig: NextConfig = {
                 // so this matches /m/__env.js.
                 source: "/__env.js",
                 headers: [{key: "Cache-Control", value: "no-store, must-revalidate"}],
+            },
+            {
+                // Service worker updates must always revalidate against the server.
+                source: "/sw.js",
+                headers: [
+                    {key: "Cache-Control", value: "no-cache, no-store, must-revalidate"},
+                    {key: "Content-Type", value: "application/javascript; charset=utf-8"},
+                    {key: "Service-Worker-Allowed", value: "/"},
+                ],
+            },
+            {
+                source: "/manifest.webmanifest",
+                headers: [
+                    {key: "Content-Type", value: "application/manifest+json; charset=utf-8"},
+                    {key: "Cache-Control", value: "public, max-age=3600"},
+                ],
             },
         ]
     },
