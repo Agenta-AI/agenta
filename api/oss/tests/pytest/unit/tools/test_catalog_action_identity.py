@@ -304,7 +304,7 @@ async def test_a_second_call_is_served_from_the_cache(monkeypatch):
     # One write, holding the whole catalog under its own namespace and its own key.
     # The router's per-page tools:catalog:* entries are a different cache.
     assert len(writes) == 1
-    assert writes[0]["namespace"] == "tools:catalog:all"
+    assert writes[0]["namespace"] == "tools:catalog:all:v2"
     assert writes[0]["key"] == dict(
         provider="composio", integration="github", toolkit_version="latest"
     )
@@ -327,6 +327,7 @@ async def test_the_cached_entry_holds_versioned_execution_identity(monkeypatch):
         "provider_action_id",
         "read_only",
         "input_schema",
+        "description",
     }
     assert writes[0]["value"] == entries
 
