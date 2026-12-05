@@ -78,6 +78,7 @@ from oss.src.core.triggers.utils import (
     WebhookSecretResolver,
     purge_hidden_schedule,
     log_hidden_schedule_purged,
+    schedule_is_wakeup,
 )
 from oss.src.core.shared.dtos import Reference, Windowing
 from oss.src.core.shared.exceptions import EntityCreationConflict
@@ -2040,6 +2041,8 @@ class TriggersService:
         )
         if schedule is None:
             raise ValueError("The schedule with this id is gone.")
+        if not schedule.flags.is_hidden:
+            raise ValueError("The schedule with this id is not a session schedule.")
         return schedule
 
     async def create_wakeup(
@@ -2094,6 +2097,8 @@ class TriggersService:
         )
         if schedule is None:
             raise ValueError("The schedule with this id is gone.")
+        if not schedule_is_wakeup(schedule):
+            raise ValueError("The schedule with this id is not a wake-up.")
         return schedule
 
     async def count_scheduled_wakeups(
@@ -2310,12 +2315,11 @@ class TriggersService:
 
         `timestamp` is the tick time. Due means `run_at` at or before the earlier of
         the tick and the server's own time, so a tick sent far ahead fires nothing
-        early. The DAO leaves out
-        schedules that already have a delivery for their event id
-        `<schedule id>:<run_at in ISO form>`, unless that delivery is retryable. A
-        schedule still waiting in the task queue has no delivery yet, so a later tick
-        queues it again; if two tasks carry the same event id, the dispatcher's
-        delivery claim lets one fire.
+        early. The DAO leaves out schedules that already have a delivery for their
+        event id `<schedule id>:<run_at in ISO form>`, unless that delivery is
+        retryable. A schedule still waiting in the task queue has no delivery yet, so a
+        later tick queues it again; if two tasks carry the same event id, the
+        dispatcher's delivery claim lets one fire.
 
         First it removes the hidden schedules, and pauses the wake-up schedules, whose
         first fire attempt is older than `_ONE_TIME_SCHEDULE_FIRE_WINDOW`: a fire that

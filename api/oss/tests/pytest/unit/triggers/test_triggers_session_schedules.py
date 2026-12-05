@@ -219,7 +219,14 @@ class TestCreateSessionSchedule:
 
     @pytest.mark.parametrize(
         "case",
-        ["other_project", "other_session", "no_agent", "on_busy", "visible_id"],
+        [
+            "other_project",
+            "other_session",
+            "no_agent",
+            "on_busy",
+            "visible_id",
+            "gone_id",
+        ],
     )
     async def test_refuses(self, case):
         project_id = uuid4()
@@ -233,9 +240,15 @@ class TestCreateSessionSchedule:
             session_input = _session_input(references={})
         if case == "on_busy":
             session_input.content["on_busy"] = "queue"
+        # `visible_id`: a visible schedule (a wake-up) already has this id.
+        # `gone_id`: the row with this id is gone again.
+        stored = {
+            "visible_id": MagicMock(flags=TriggerScheduleFlags(is_hidden=False)),
+            "gone_id": None,
+        }
         dao = MagicMock(
             create_schedule_if_absent=AsyncMock(
-                return_value=None if case == "visible_id" else MagicMock()
+                return_value=stored.get(case, MagicMock())
             )
         )
 
@@ -250,7 +263,7 @@ class TestCreateSessionSchedule:
                 session_input=session_input,
                 run_envelope=envelope,
             )
-        if case != "visible_id":
+        if case not in stored:
             dao.create_schedule_if_absent.assert_not_awaited()
 
 

@@ -304,6 +304,20 @@ class TestFire:
         assert completed["data"].error == "The target session is gone."
         assert completed["is_admitted"] is False
 
+    async def test_a_target_with_no_agent_fails_and_pauses_the_schedule(self):
+        project_id = uuid4()
+        target = _target()
+        target.references = []
+        world = _dispatcher(target=target)
+
+        await _fire(world, _wakeup(project_id), project_id)
+
+        world.starts.enqueue_session_input.assert_not_awaited()
+        completed = _completed(world)
+        assert completed["status"].code == "400"
+        assert completed["data"].error == "The target session has no agent to run."
+        assert completed["is_admitted"] is False
+
     async def test_lost_access_fails_and_pauses_the_schedule(self):
         project_id = uuid4()
         denied = AdmissionDenied(
@@ -594,14 +608,15 @@ class TestDao:
             is_admitted=is_admitted,
         )
 
-        delivery, schedule = (_sql(s) for s in capture.statements)
+        # The schedule row first, the lock order of the stale pass.
+        schedule, delivery = (_sql(s) for s in capture.statements)
         assert commits == [2]
-        assert delivery.startswith("UPDATE trigger_deliveries")
         assert schedule.startswith("UPDATE trigger_schedules")
-        assert _is_wakeup(capture.statements[1])
+        assert delivery.startswith("UPDATE trigger_deliveries")
+        assert _is_wakeup(capture.statements[0])
         assert "trigger_schedules.deleted_at IS NULL" in schedule
         assert ("deleted_at=%(deleted_at)s" in schedule) == is_admitted
-        assert ("wakeup_failed" in str(_params(capture.statements[1]))) != is_admitted
+        assert ("wakeup_failed" in str(_params(capture.statements[0]))) != is_admitted
 
     async def test_the_stale_pass_pauses_active_wakeups_with_an_old_delivery(self):
         capture = _Rows()

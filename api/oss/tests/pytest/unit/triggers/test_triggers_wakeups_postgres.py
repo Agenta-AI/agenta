@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import update
 
 from oss.tests.pytest.utils.principals import any_principal
 
@@ -30,11 +31,13 @@ from oss.src.core.triggers.dtos import (
 from oss.src.dbs.postgres.gateway.connections.dbes import ConnectionDBE  # noqa: F401
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 from oss.src.dbs.postgres.triggers.dao import TriggersDAO
+from oss.src.dbs.postgres.triggers.dbes import TriggerDeliveryDBE
 
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
 _RUN_AT = datetime(2001, 1, 1, 10, 30, tzinfo=timezone.utc)
+_FIRST_ATTEMPT = datetime(2001, 1, 1, 10, 31, tzinfo=timezone.utc)
 
 
 async def _wakeup(dao, *, project_id, user_id, session_id="target-session"):
@@ -78,6 +81,16 @@ async def _claim(dao, *, project_id, user_id, schedule):
         data=TriggerDeliveryData(session_id=schedule.data.session_id),
     )
     return delivery_id
+
+
+async def _backdate(delivery_id, *, created_at):
+    async with get_transactions_engine().session() as session:
+        await session.execute(
+            update(TriggerDeliveryDBE)
+            .where(TriggerDeliveryDBE.id == delivery_id)
+            .values(created_at=created_at)
+        )
+        await session.commit()
 
 
 async def _delivery(dao, *, project_id, schedule_id):
@@ -198,12 +211,17 @@ async def test_the_stale_pass_pauses_a_wakeup_whose_first_attempt_is_old(
     project_id = trigger_scope["project_id"]
     user_id = trigger_scope["user_id"]
     fired = await _wakeup(dao, project_id=project_id, user_id=user_id)
-    await _claim(dao, project_id=project_id, user_id=user_id, schedule=fired)
+    delivery_id = await _claim(
+        dao, project_id=project_id, user_id=user_id, schedule=fired
+    )
     never_fired = await _wakeup(dao, project_id=project_id, user_id=user_id)
+    # The sweep reads every project, so this test's delivery is backdated and the
+    # cutoffs stay in the past: other projects' recent wake-ups are never touched.
+    await _backdate(delivery_id, created_at=_FIRST_ATTEMPT)
 
     assert (
         await dao.pause_stale_wakeup_schedules(
-            first_fired_before=datetime(2001, 1, 1, tzinfo=timezone.utc),
+            first_fired_before=_FIRST_ATTEMPT,
             limit=100,
             error="x",
         )
@@ -211,7 +229,7 @@ async def test_the_stale_pass_pauses_a_wakeup_whose_first_attempt_is_old(
     )
 
     paused = await dao.pause_stale_wakeup_schedules(
-        first_fired_before=datetime.now(timezone.utc) + timedelta(minutes=1),
+        first_fired_before=_FIRST_ATTEMPT + timedelta(minutes=1),
         limit=100000,
         error="The wake-up failed for one hour and was paused.",
     )
@@ -225,7 +243,7 @@ async def test_the_stale_pass_pauses_a_wakeup_whose_first_attempt_is_old(
     assert delivery.data.error == "The wake-up failed for one hour and was paused."
     # Paused, so no second pass picks it again.
     again = await dao.pause_stale_wakeup_schedules(
-        first_fired_before=datetime.now(timezone.utc) + timedelta(minutes=1),
+        first_fired_before=_FIRST_ATTEMPT + timedelta(minutes=1),
         limit=100000,
         error="x",
     )

@@ -492,7 +492,8 @@ class TriggersDispatcher:
         schedule: TriggerSchedule,
         idempotency_key: str,
     ) -> Optional[Dict[str, Any]]:
-        """The request of a wake-up fire, or None when its target session is gone."""
+        """The request of a wake-up fire, or None when its target session is gone.
+        A target with no agent references raises `ValueError`: no retry can run it."""
         session_id = schedule.data.session_id
         target = await self.session_streams_dao.get_by_session_id_including_archived(
             project_id=project_id, session_id=session_id
@@ -510,9 +511,12 @@ class TriggersDispatcher:
         )
         if stored is not None:
             return stored.content
+        references = keyed_references(target.references)
+        if not references:
+            raise ValueError("The target session has no agent to run.")
         return wakeup_content(
             session_input=schedule.data.session_input,
-            references=keyed_references(target.references),
+            references=references,
             set_at=schedule.created_at,
             sent_at=datetime.now(timezone.utc),
         )

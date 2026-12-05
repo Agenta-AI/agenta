@@ -30,6 +30,14 @@ from oss.tests.pytest.unit.sessions.test_session_input_enqueue import (
 _KEY = "ag:schedule:wakeup-1:2026-12-05T16:12:00+00:00"
 
 
+@pytest.fixture(autouse=True)
+def _turn_limit_of_twenty(monkeypatch):
+    """The hold tests count to the default, whatever the environment sets."""
+    from oss.src.utils.env import env
+
+    monkeypatch.setattr(env.agenta.sessions, "turns_without_person_limit", 20)
+
+
 def _wakeup_content():
     return wakeup_content(
         session_input=TriggerScheduleSessionInput(

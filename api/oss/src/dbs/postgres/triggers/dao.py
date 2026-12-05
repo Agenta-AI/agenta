@@ -1498,9 +1498,11 @@ class TriggersDAO(TriggersDAOInterface):
             TriggerScheduleDBE.deleted_at.is_(None),
             _schedule_is_wakeup(),
         )
+        # The schedule row first, then the delivery row: the order of
+        # `pause_stale_wakeup_schedules`, so the two never wait on each other.
         async with self.engine.session() as session:
-            await session.execute(delivery_stmt)
             await session.execute(schedule_stmt)
+            await session.execute(delivery_stmt)
             await session.commit()
 
     async def pause_stale_wakeup_schedules(
