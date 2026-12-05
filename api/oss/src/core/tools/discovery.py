@@ -143,7 +143,7 @@ def translate_runtime_search(
                 GatewaySearchResult(
                     integration=integration_key,
                     tool=tool_key,
-                    name=tool_key.replace("_", " ").capitalize(),
+                    name=_display_name(tool_key),
                     description=schema.description if schema else None,
                     input_schema=input_schema,
                 )
@@ -161,10 +161,13 @@ _STOP_WORDS = frozenset(
 
 # Verbs that most tool keys start with. They help order the tools a query matches, but
 # a tool that matches only these words does not answer the query.
-_ACTION_WORDS = frozenset(
+_VERB_WORDS = frozenset(
     "add create delete fetch find get list read remove retrieve search set show "
     "update".split()
 )
+
+# Each result carries its full input schema, so a broad match stays small.
+_MAX_RANKED_ENTRIES = 10
 
 
 def _forms(word: str) -> Set[str]:
@@ -211,50 +214,55 @@ def _query_words(query: str, integration: str) -> List[str]:
 
 def rank_catalog_entries(
     query: str,
-    catalogs: Dict[str, List[ToolCatalogEntry]],
+    integration: str,
+    entries: List[ToolCatalogEntry],
 ) -> List[GatewaySearchResult]:
-    """Rank catalog tools by the query words they share, best first.
+    """Rank one catalog's tools by the query words they share, best first.
 
     A query word found in the tool key scores 2, one found only in the description
-    scores 1. A tool must match at least one word that is not an action word, so a
-    query that shares only ``get`` with a catalog answers nothing. Only tools scoring
-    at least half the best score are kept. Ties keep catalog order.
+    scores 1. A tool must match at least one word that is not a verb, so a query that
+    shares only ``get`` with a catalog answers nothing. Only tools scoring at least
+    half the best score are kept, at most ``_MAX_RANKED_ENTRIES``. Ties keep catalog
+    order.
     """
+    wanted = [
+        (forms, bool(forms & _VERB_WORDS))
+        for forms in map(_forms, _query_words(query, integration))
+    ]
     scored: List[Tuple[int, GatewaySearchResult]] = []
-    for integration, entries in catalogs.items():
-        wanted = [
-            (_forms(word), word in _ACTION_WORDS)
-            for word in _query_words(query, integration)
+    for entry in entries:
+        if not is_object_schema(entry.input_schema):
+            continue
+        in_key = _words(entry.key.replace("_", " "))
+        in_description = _words(entry.description)
+        hits = [
+            (2 if forms & in_key else 1 if forms & in_description else 0, is_verb)
+            for forms, is_verb in wanted
         ]
-        for entry in entries:
-            if not is_object_schema(entry.input_schema):
-                continue
-            in_key = _words(entry.key.replace("_", " "))
-            in_description = _words(entry.description)
-            hits = [
-                (2 if forms & in_key else 1 if forms & in_description else 0, action)
-                for forms, action in wanted
-            ]
-            if not any(points and not action for points, action in hits):
-                continue
-            score = sum(points for points, _ in hits)
-            scored.append(
-                (
-                    score,
-                    GatewaySearchResult(
-                        integration=integration,
-                        tool=entry.key,
-                        name=entry.key.replace("_", " ").capitalize(),
-                        description=entry.description,
-                        input_schema=entry.input_schema,
-                    ),
-                )
+        if not any(points and not is_verb for points, is_verb in hits):
+            continue
+        scored.append(
+            (
+                sum(points for points, _ in hits),
+                GatewaySearchResult(
+                    integration=integration,
+                    tool=entry.key,
+                    name=_display_name(entry.key),
+                    description=entry.description,
+                    input_schema=entry.input_schema,
+                ),
             )
+        )
     if not scored:
         return []
     best = max(score for score, _ in scored)
     scored.sort(key=lambda pair: pair[0], reverse=True)
-    return [result for score, result in scored if 2 * score >= best]
+    kept = [result for score, result in scored if 2 * score >= best]
+    return kept[:_MAX_RANKED_ENTRIES]
+
+
+def _display_name(tool_key: str) -> str:
+    return tool_key.replace("_", " ").capitalize()
 
 
 def is_object_schema(schema: Optional[Dict]) -> bool:
