@@ -26,7 +26,7 @@ Code read on branch `release/v0.133.2`. Today:
 **The tick fires one-time schedules late rather than never.**
 
 - `refresh_schedules` fires cron schedules, then calls `_refresh_one_time_schedules` (`service.py:2100-2192`, `2221-2299`).
-- The one-time pass fires every active schedule with `run_at` at or before the tick. The event id is `<schedule id>:<run_at in ISO form>`. The DAO leaves out a schedule that already has a delivery for that event id, unless the delivery is retryable (`api/oss/src/dbs/postgres/triggers/dao.py:1221-1272`). At most `env.triggers.one_time_schedules_max_per_tick` fire per tick (`api/oss/src/utils/env.py:2488-2496`).
+- The one-time pass fires every active schedule with `run_at` at or before the tick time, so a `run_at` of 15:49 fires at the 15:49 tick. The cron pass instead checks the minute that just ended (the tick time minus the interval) with `croniter.match`; `refresh_schedules` adds the interval back before the one-time pass. The event id is `<schedule id>:<run_at in ISO form>`. The DAO leaves out a schedule that already has a delivery for that event id, unless the delivery is retryable (`api/oss/src/dbs/postgres/triggers/dao.py:1221-1272`). At most `env.triggers.one_time_schedules_max_per_tick` fire per tick (`api/oss/src/utils/env.py:2488-2496`).
 - A hidden schedule whose first fire attempt is more than one hour old is purged (`service.py:97-99`, `dao.py:1369-1407`).
 
 **The dispatcher already sends a schedule's input into an existing session.**

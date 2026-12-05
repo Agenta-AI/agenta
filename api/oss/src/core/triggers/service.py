@@ -2268,7 +2268,12 @@ class TriggersService:
                     exc_info=True,
                 )
 
-        one_time_ok = await self._refresh_one_time_schedules(timestamp=timestamp)
+        # `timestamp` is the minute that just ended (the tick time minus the
+        # interval), which is right for `croniter.match`. A one-time schedule is due
+        # at the tick time itself, so a `run_at` of 15:49 fires at the 15:49 tick.
+        one_time_ok = await self._refresh_one_time_schedules(
+            timestamp=timestamp + timedelta(minutes=interval)
+        )
 
         # Report failure if any schedule dropped, so the cron/admin caller can
         # surface a non-200 instead of seeing a false success.
@@ -2303,8 +2308,9 @@ class TriggersService:
     async def _refresh_one_time_schedules(self, *, timestamp: datetime) -> bool:
         """Fire every due one-time schedule once: late rather than never.
 
-        Due means `run_at` at or before the earlier of the tick and the server's own
-        time, so a tick sent far ahead fires nothing early. The DAO leaves out
+        `timestamp` is the tick time. Due means `run_at` at or before the earlier of
+        the tick and the server's own time, so a tick sent far ahead fires nothing
+        early. The DAO leaves out
         schedules that already have a delivery for their event id
         `<schedule id>:<run_at in ISO form>`, unless that delivery is retryable. A
         schedule still waiting in the task queue has no delivery yet, so a later tick
