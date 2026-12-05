@@ -61,7 +61,7 @@ async def test_a_hidden_schedule_is_out_of_every_public_read(trigger_scope):
         flags=TriggerScheduleFlags(is_active=True, is_hidden=True),
     )
 
-    hidden = await dao.create_hidden_schedule(
+    hidden = await dao.create_schedule_if_absent(
         project_id=project_id,
         user_id=user_id,
         schedule_id=schedule_id,
@@ -72,7 +72,7 @@ async def test_a_hidden_schedule_is_out_of_every_public_read(trigger_scope):
     assert hidden.id == schedule_id
     assert hidden.run_envelope == envelope
     assert hidden.principal == principal
-    repeat = await dao.create_hidden_schedule(
+    repeat = await dao.create_schedule_if_absent(
         project_id=project_id,
         user_id=user_id,
         schedule_id=schedule_id,
@@ -175,7 +175,7 @@ async def test_the_hard_delete_never_removes_a_visible_schedule(trigger_scope):
 async def _hidden(dao, *, project_id, user_id):
     schedule_id = uuid4()
     principal = any_principal()
-    return await dao.create_hidden_schedule(
+    return await dao.create_schedule_if_absent(
         project_id=project_id,
         user_id=user_id,
         schedule_id=schedule_id,

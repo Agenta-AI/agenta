@@ -114,6 +114,8 @@ class ChannelSpaceDiscoverRequest(BaseModel):
     input is the connection to ask."""
 
     connection_id: UUID
+    # Only the places the bot is a member of, without listing the whole workspace.
+    member_only: bool = False
 
 
 class AgentaConversationItem(BaseModel):

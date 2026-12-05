@@ -188,6 +188,9 @@ def warn_deprecated_env_vars():
         )
 
 
+_PLACEHOLDER_KEY = "replace-me"
+
+
 def validate_platform_runtime_key():
     """Stop startup when nothing can read a write-only secret.
 
@@ -199,7 +202,7 @@ def validate_platform_runtime_key():
     the cause has to be said where an operator will see it.
     """
     runtime_key = (env.agenta.services_internal_key or "").strip()
-    if runtime_key and runtime_key != "replace-me":
+    if runtime_key and runtime_key != _PLACEHOLDER_KEY:
         return
 
     raise RuntimeError(
@@ -218,6 +221,27 @@ def validate_required_env_vars():
     Uses the resolved values from the structured env object (not raw os.getenv),
     so defaults/fallbacks defined in config classes are honored.
     """
+    invalid_keys = []
+    auth_key = (env.agenta.auth_key or "").strip()
+    if not auth_key or auth_key == _PLACEHOLDER_KEY:
+        invalid_keys.append("AGENTA_AUTH_KEY")
+
+    crypt_key = (env.agenta.crypt_key or "").strip()
+    if not crypt_key or crypt_key == _PLACEHOLDER_KEY:
+        invalid_keys.append("AGENTA_CRYPT_KEY")
+
+    if invalid_keys:
+        names = " and ".join(invalid_keys)
+        verb = "is" if len(invalid_keys) == 1 else "are"
+        noun = "value" if len(invalid_keys) == 1 else "distinct values"
+        raise RuntimeError(
+            f"{names} {verb} required and must not use the placeholder (`{_PLACEHOLDER_KEY}`). "
+            "AGENTA_AUTH_KEY protects admin endpoints and signs internal tokens; "
+            "AGENTA_CRYPT_KEY encrypts stored secrets. "
+            f"Set {names} to strong {noun} before starting Agenta, "
+            "for example generated with `openssl rand -hex 32`."
+        )
+
     required = {
         "AGENTA_API_URL": env.agenta.api_url,
         "AGENTA_AUTH_KEY": env.agenta.auth_key,

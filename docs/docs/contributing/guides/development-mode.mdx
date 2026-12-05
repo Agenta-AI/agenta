@@ -25,10 +25,12 @@ Copy the example env file:
 cp hosting/docker-compose/oss/env.oss.dev.example hosting/docker-compose/oss/.env.oss.dev
 ```
 
-The dev stack reads this file. Set `AGENTA_SERVICES_INTERNAL_KEY` in it first. The example file sets it to `replace-me`, and the API refuses to start with that value. Create a value and replace `replace-me` with it:
+The dev stack reads this file. Set `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, and `AGENTA_SERVICES_INTERNAL_KEY` in it first. The example file sets all three to `replace-me`, and the API refuses to start while any of them is unset or still `replace-me`. Generate one distinct value per key and replace each `replace-me` with it:
 
 ```bash
-openssl rand -hex 32
+openssl rand -hex 32  # AGENTA_AUTH_KEY
+openssl rand -hex 32  # AGENTA_CRYPT_KEY
+openssl rand -hex 32  # AGENTA_SERVICES_INTERNAL_KEY
 ```
 
 If you are running locally, the other defaults are fine. If you are running on a remote server, open `.env.oss.dev` and replace `localhost` with your server's address in the three URL variables (`AGENTA_WEB_URL`, `AGENTA_API_URL`, and `AGENTA_SERVICES_URL`).

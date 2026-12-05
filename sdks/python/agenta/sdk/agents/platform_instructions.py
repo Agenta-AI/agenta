@@ -334,7 +334,12 @@ or break the session.
 - `apt`, `sudo`, Docker, and a GPU. The box has none of them.
 - Plugins and extensions. Use the platform tools and your connected integrations.
 - Subagents and background jobs. Do the work in the main turn.
-- Cron, timers, and waiting in the background. Use a trigger in your configuration.
+- Cron, timers, and waiting in the background. Use a trigger in your configuration"""
+
+_TIMERS_WITH_WAKEUP = ", or `set_wakeup` to continue a conversation later."
+_TIMERS_WITHOUT_WAKEUP = "."
+
+_TAIL_BEFORE_MEMORY_AFTER_TIMERS = """
 - Your harness's own memory. """
 
 _MEMORY_WITH_AGENT_DRIVE = (
@@ -347,7 +352,7 @@ _TAIL_END = """\
 - Creating a skill by writing into a skills folder. Skills live in your configuration."""
 
 
-def _platform_base(*, has_agent_drive: bool) -> str:
+def _platform_base(*, has_agent_drive: bool, has_wakeup: bool) -> str:
     return "".join(
         (
             _HEAD_BEFORE_SCRATCH,
@@ -361,6 +366,8 @@ def _platform_base(*, has_agent_drive: bool) -> str:
             _TAIL_BEFORE_CLONE,
             _CLONE_WITH_AGENT_DRIVE if has_agent_drive else _CLONE_WITHOUT_AGENT_DRIVE,
             _TAIL_BEFORE_MEMORY,
+            _TIMERS_WITH_WAKEUP if has_wakeup else _TIMERS_WITHOUT_WAKEUP,
+            _TAIL_BEFORE_MEMORY_AFTER_TIMERS,
             _MEMORY_WITH_AGENT_DRIVE
             if has_agent_drive
             else _MEMORY_WITHOUT_AGENT_DRIVE,
@@ -369,8 +376,10 @@ def _platform_base(*, has_agent_drive: bool) -> str:
     )
 
 
-AGENTA_PLATFORM_BASE = _platform_base(has_agent_drive=True)
-AGENTA_PLATFORM_BASE_WITHOUT_AGENT_DRIVE = _platform_base(has_agent_drive=False)
+AGENTA_PLATFORM_BASE = _platform_base(has_agent_drive=True, has_wakeup=False)
+AGENTA_PLATFORM_BASE_WITHOUT_AGENT_DRIVE = _platform_base(
+    has_agent_drive=False, has_wakeup=False
+)
 
 # Added after the platform text when the configuration attaches drives other than the home
 # drive. The runner's environment notes name each drive with its access.
@@ -594,6 +603,18 @@ def session_tools_guidance(tool_names: Sequence[str]) -> Optional[str]:
     return "## Other sessions\n\n" + "\n".join(lines)
 
 
+WAKEUP_TOOL = "set_wakeup"
+
+WAKEUP_GUIDANCE = """\
+## Wake-ups
+
+To come back to a task later, such as checking whether a pull request merged, call
+`set_wakeup`. Its `text` is the instruction for your next turn and must stand alone: say
+what to check and what to do, with every name, id and link it needs. The tool does not pause
+this turn, so end the turn after you set it. Set one wake-up for the time the answer is
+likely ready. Never poll with a chain of short wake-ups."""
+
+
 def is_placeholder_agent_name(name: Optional[str]) -> bool:
     """Say whether an agent display name is still the seeded placeholder.
 
@@ -682,15 +703,15 @@ def compose_platform_instructions(
     """
     has_home_drive = drives is None or home_drive is not None
     has_other_drive = any(drive.slug != home_drive for drive in drives or ())
+    has_wakeup = WAKEUP_TOOL in tool_names
     sections = [
-        AGENTA_PLATFORM_BASE
-        if has_home_drive
-        else AGENTA_PLATFORM_BASE_WITHOUT_AGENT_DRIVE,
+        _platform_base(has_agent_drive=has_home_drive, has_wakeup=has_wakeup),
         DRIVES_GUIDANCE if has_other_drive else None,
         AGENTA_CONFIG_SECTIONS if CONFIG_COMMIT_TOOL in tool_names else None,
         credential_guidance(credential_environment_names),
         gateway_guidance(gateway_accounts_by_integration),
         channel_guidance(tool_names),
         session_tools_guidance(tool_names),
+        WAKEUP_GUIDANCE if has_wakeup else None,
     ]
     return "\n\n".join(section for section in sections if section)

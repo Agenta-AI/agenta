@@ -92,6 +92,8 @@
     "startSessionDescription": "Inicia uma nova sessão de um agente com uma primeira mensagem. A nova sessão roda sozinha.",
     "sendSessionMessageName": "Enviar uma mensagem para uma sessão",
     "sendSessionMessageDescription": "Envia uma mensagem para uma sessão que este agente iniciou.",
+    "setWakeupName": "Definir um despertar",
+    "setWakeupDescription": "Envia uma mensagem para este chat, ou para outra sessão, em um horário definido.",
     "waitForSessionsName": "Aguardar sessões",
     "waitForSessionsDescription": "Aguarda até que as sessões que este agente iniciou terminem o turno.",
     "cancelSessionName": "Cancelar o turno de uma sessão",
