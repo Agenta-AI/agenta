@@ -609,7 +609,7 @@ WAKEUP_GUIDANCE = """\
 ## Wake-ups
 
 To come back to a task later, such as checking whether a pull request merged, call
-`set_wakeup`. The message is the instruction for your next turn and must stand alone: say
+`set_wakeup`. Its `text` is the instruction for your next turn and must stand alone: say
 what to check and what to do, with every name, id and link it needs. The tool does not pause
 this turn, so end the turn after you set it. Set one wake-up for the time the answer is
 likely ready. Never poll with a chain of short wake-ups."""

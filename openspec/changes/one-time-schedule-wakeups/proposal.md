@@ -13,7 +13,7 @@ This change gives the agent a tool for a one-time wake-up. When the wake-up fire
 
 ## What Changes
 
-- A new agent tool, `set_wakeup`. Its arguments are `run_in` (a duration such as `30m`, `2h` or `1d`) or `run_at` (an ISO 8601 time), `message`, and an optional `session_id`. The default target is the session the agent runs in. The target can be any session of the project that the person behind the agent may run.
+- A new agent tool, `set_wakeup`. Its arguments are `run_in` (a duration such as `30m`, `2h` or `1d`) or `run_at` (an ISO 8601 time), `text`, and an optional `session_id`. The default target is the session the agent runs in. The target can be any session of the project that the person behind the agent may run.
 - The server stores a wake-up as a visible, one-time schedule that targets a session. It reuses the existing fields `data.run_at`, `data.session_id` and `data.session_input`. It adds one small block, `data.session_input.set_by`, that names the agent that set the wake-up.
 - A new queued-input kind, `wakeup`. The existing rule for server inputs then applies: a wake-up waits for a person after 20 turns in a row that no person sent.
 - At fire time, the dispatcher reads the target session row. It takes the agent references from that row, puts a prefix line in front of the message, and queues the message into the session.

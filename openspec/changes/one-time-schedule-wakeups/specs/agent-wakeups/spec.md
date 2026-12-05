@@ -1,15 +1,19 @@
 ## ADDED Requirements
 
 ### Requirement: Agent sets a wake-up
-The `set_wakeup` tool SHALL store one active, visible, one-time schedule that sends `message` into the target session at the given time, and SHALL answer `schedule_id`, `session_id`, `run_at` and the line "Cancel it with `remove_schedule` and this `schedule_id`." A retried call with the same tool call id SHALL create no second schedule and SHALL answer the first result.
+The `set_wakeup` tool SHALL store one active, visible, one-time schedule that sends `text` into the target session at the given time, and SHALL answer `schedule_id`, `session_id`, `run_at` and a `note` with the line "Cancel it with `remove_schedule` and this `schedule_id`." A retried call with the same tool call id SHALL create no second schedule and SHALL answer the first result, even when its time has passed.
 
 #### Scenario: Wake-up in the calling session
-- **WHEN** an agent in session S calls `set_wakeup` with `run_in: "2h"` and a message, and no `session_id`
+- **WHEN** an agent in session S calls `set_wakeup` with `run_in: "2h"` and a `text`, and no `session_id`
 - **THEN** one schedule exists with `data.session_id` S, `data.session_input.kind` `wakeup`, and `run_at` two hours from now, rounded up to the minute
 
 #### Scenario: Retried call
 - **WHEN** the runner sends the same call twice with the same tool call id
 - **THEN** one schedule exists, and both calls answer the same `schedule_id`
+
+#### Scenario: Retried call after the time passed
+- **WHEN** the runner sends a call with `run_at` again with the same tool call id, after that `run_at` passed
+- **THEN** the call answers the first result, not `wakeup_time_invalid`
 
 ### Requirement: Time arguments
 The tool SHALL take exactly one of `run_in` and `run_at`. `run_in` SHALL be a whole number with one unit `m`, `h` or `d`, from 1 minute to 30 days. `run_at` SHALL be an ISO 8601 time with an offset, after now and at most 30 days ahead. Any other value SHALL answer `wakeup_time_invalid` with a `next_step` that shows a valid example.
@@ -151,7 +155,7 @@ The public schedule list and query routes SHALL return only recurring (cron) sch
 - **THEN** the route refuses it with "A one-time schedule cannot be resumed. Set a new one.", and the schedule stays paused
 
 ### Requirement: Platform instructions
-When a run has the `set_wakeup` tool, its platform instructions SHALL include a short paragraph: the message is the instruction for the next turn and must stand alone; the tool does not pause the current turn; and the agent must not poll with a chain of short wake-ups.
+When a run has the `set_wakeup` tool, its platform instructions SHALL include a short paragraph: the `text` is the instruction for the next turn and must stand alone; the tool does not pause the current turn; and the agent must not poll with a chain of short wake-ups.
 
 #### Scenario: Tool present
 - **WHEN** an agent's `agenta_tools` entry lists `set_wakeup`
@@ -160,3 +164,14 @@ When a run has the `set_wakeup` tool, its platform instructions SHALL include a 
 #### Scenario: Tool absent
 - **WHEN** the agent does not have the tool
 - **THEN** the paragraph is not rendered
+
+### Requirement: A wake-up is hidden from callers who may not read its session
+A wake-up schedule holds text from its target session. The schedule routes that read or change one schedule by id (fetch, edit, delete, stop and start) SHALL answer 404 "Trigger schedule not found" when the target session is one the caller may not read (`VIEW_SESSIONS`).
+
+#### Scenario: Private session
+- **WHEN** a project member with `VIEW_TRIGGERS` fetches a wake-up schedule whose target session is private to another person
+- **THEN** the route answers 404, and the response holds no text of the wake-up
+
+#### Scenario: Member who may read the session
+- **WHEN** a person who may read the target session fetches the wake-up schedule
+- **THEN** the route returns the schedule

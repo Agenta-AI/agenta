@@ -152,15 +152,15 @@ def test_set_wakeup_is_a_handler_write_keyed_by_the_tool_call_id():
 def test_set_wakeup_has_a_closed_schema_with_the_design_fields():
     schema = _schema("set_wakeup")
     assert schema["additionalProperties"] is False
-    assert set(schema["properties"]) == {"run_in", "run_at", "message", "session_id"}
-    assert schema["required"] == ["message"]
-    assert schema["properties"]["message"]["maxLength"] == 8000
-    jsonschema.validate({"run_in": "2h", "message": "Check PR 8901."}, schema)
+    assert set(schema["properties"]) == {"run_in", "run_at", "text", "session_id"}
+    assert schema["required"] == ["text"]
+    assert schema["properties"]["text"]["maxLength"] == 8000
+    jsonschema.validate({"run_in": "2h", "text": "Check PR 8901."}, schema)
     for extra in ({"tool_call_id": "t"}, {"caller_session_id": "s"}):
         with pytest.raises(jsonschema.ValidationError):
-            jsonschema.validate({"run_in": "2h", "message": "x", **extra}, schema)
+            jsonschema.validate({"run_in": "2h", "text": "x", **extra}, schema)
     with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate({"run_in": "2h", "message": "x" * 8001}, schema)
+        jsonschema.validate({"run_in": "2h", "text": "x" * 8001}, schema)
 
 
 def test_set_wakeup_description_ends_with_the_cancel_line():

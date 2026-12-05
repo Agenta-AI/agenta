@@ -93,7 +93,7 @@ async def _set(world, caller, **arguments):  # noqa: F811
     for stream in world.store.streams.values():
         if not hasattr(stream, "archived_at"):
             stream.archived_at = None
-    arguments.setdefault("message", "Check if PR 8901 merged.")
+    arguments.setdefault("text", "Check if PR 8901 merged.")
     arguments.setdefault("tool_call_id", "call-1")
     return await _call(world, "set_wakeup", caller, **arguments)
 
@@ -243,6 +243,20 @@ async def test_a_retried_call_answers_the_first_schedule(wake):
 
 
 @pytest.mark.asyncio
+async def test_a_retry_after_run_at_passed_answers_the_first_schedule(wake):
+    caller, _ = wake.calling(agent=None)
+    run_at = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
+    first = await _set(wake, caller, run_at=run_at)
+    past = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat()
+
+    retry = await _set(wake, caller, run_at=past)
+
+    assert first.ok and retry.ok
+    assert retry.content == first.content
+    assert len(wake.wakeups.creates) == 1
+
+
+@pytest.mark.asyncio
 async def test_another_tool_call_sets_another_wakeup(wake):
     caller, _ = wake.calling(agent=None)
     await _set(wake, caller, run_in="2h", tool_call_id="a")
@@ -251,9 +265,9 @@ async def test_another_tool_call_sets_another_wakeup(wake):
 
 
 @pytest.mark.asyncio
-async def test_an_empty_message_is_refused(wake):
+async def test_an_empty_text_is_refused(wake):
     caller, _ = wake.calling(agent=None)
-    result = await _set(wake, caller, run_in="1h", message=" ")
+    result = await _set(wake, caller, run_in="1h", text=" ")
     assert _error(result)["code"] == "invalid_arguments"
     assert wake.wakeups.rows == {}
 

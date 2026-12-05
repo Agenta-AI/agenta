@@ -417,6 +417,69 @@ class TestResume:
         assert edit.flags.is_active is False
 
 
+def _router_for(schedule, monkeypatch, *, may_view):
+    from oss.src.apis.fastapi.sharing.utils import ResourceCheck
+    from oss.src.apis.fastapi.triggers.router import TriggersRouter
+
+    monkeypatch.setattr(
+        "oss.src.apis.fastapi.triggers.router.check_action_access",
+        AsyncMock(return_value=True),
+    )
+    monkeypatch.setattr(
+        "oss.src.apis.fastapi.sharing.utils.check_resource",
+        AsyncMock(
+            return_value=ResourceCheck.ALLOWED if may_view else ResourceCheck.HIDDEN
+        ),
+    )
+    service = MagicMock()
+    service.fetch_schedule_including_deleted = AsyncMock(return_value=schedule)
+    service.delete_schedule = AsyncMock(return_value=True)
+    service.set_schedule_active = AsyncMock(return_value=schedule)
+    request = SimpleNamespace(
+        state=SimpleNamespace(project_id=str(uuid4()), user_id=str(uuid4()))
+    )
+    return TriggersRouter(triggers_service=service), service, request
+
+
+class TestRoutesHideWakeupsOfUnreadableSessions:
+    async def test_a_reader_of_the_session_fetches_the_wakeup(self, monkeypatch):
+        schedule = _wakeup(uuid4())
+        router, _, request = _router_for(schedule, monkeypatch, may_view=True)
+
+        response = await router.fetch_schedule(request, schedule_id=schedule.id)
+
+        assert response.schedule is schedule
+
+    @pytest.mark.parametrize("route", ["fetch_schedule", "delete_schedule"])
+    async def test_a_caller_who_may_not_read_the_session_gets_404(
+        self, monkeypatch, route
+    ):
+        from fastapi import HTTPException
+
+        schedule = _wakeup(uuid4())
+        router, service, request = _router_for(schedule, monkeypatch, may_view=False)
+
+        with pytest.raises(HTTPException) as e:
+            await getattr(router, route)(request, schedule_id=schedule.id)
+
+        assert e.value.status_code == 404
+        service.delete_schedule.assert_not_awaited()
+
+    async def test_a_caller_who_may_not_read_the_session_cannot_pause_it(
+        self, monkeypatch
+    ):
+        from fastapi import HTTPException
+
+        schedule = _wakeup(uuid4())
+        router, service, request = _router_for(schedule, monkeypatch, may_view=False)
+
+        with pytest.raises(HTTPException) as e:
+            await router.stop_schedule(request, schedule_id=schedule.id)
+
+        assert e.value.status_code == 404
+        service.set_schedule_active.assert_not_awaited()
+
+
 class TestStalePass:
     def _dao(self):
         dao = MagicMock()

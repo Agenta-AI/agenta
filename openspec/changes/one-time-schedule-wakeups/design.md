@@ -158,6 +158,8 @@ Problem: the existing session schedules are hidden (`flags.is_hidden`). A hidden
 
 Choice: **visible**. The rule in the dispatcher becomes: a hidden session schedule is purged after the fire, as today; a wake-up schedule (`_schedule_is_wakeup()`) is deleted (soft delete) after an admitted fire and paused after a failed fire. Every wake-up schedule is visible, and the public routes refuse `session_id`, so no other visible session schedule exists.
 
+A wake-up holds text from its target session, and that session can be private. So the routes that read or change one schedule by id answer 404 when the caller may not read the target session (`VIEW_SESSIONS`), the same answer as for an unknown id. Deliveries hold no wake-up text, so the delivery routes need no such check.
+
 The delivery outcome and the schedule change (delete or pause) are written in one database transaction, by one DAO function (`complete_wakeup_fire`). If they were two commits, a crash between them would leave an active schedule that holds a limit slot, and nothing would repair it.
 
 ### D8. Keep one-time schedules out of the public lists
@@ -236,7 +238,7 @@ The 30-day bound is a constant, not a setting. It stops a typo such as the year 
 
 Problem: a retried tool call must not create a second wake-up.
 
-Choice: the schedule id is derived from the project, the calling session, the calling execution and the `tool_call_id`, like `send_key` (`session_writes.py:1472`). The handler reads that id first. When the row exists, it returns the first result and skips the limit check. When it does not, it checks the limits and inserts with "do nothing on conflict", as `create_hidden_schedule` does (`dao.py:1295-1339`). That DAO function is renamed `create_schedule_if_absent`, which says what it does. It takes the flags as given instead of forcing `is_hidden`, and its read after the insert drops the hidden-only filter (`_schedule_is_hidden()`), so it also returns a visible schedule.
+Choice: the schedule id is derived from the project, the calling session, the calling execution and the `tool_call_id`, like `send_key` (`session_writes.py:1472`). The handler reads that id first. When the row exists, it returns the first result and skips the time check and the limit check, so a retry after `run_at` still answers the first result. When it does not, it checks the limits and inserts with "do nothing on conflict", as `create_hidden_schedule` does (`dao.py:1295-1339`). That DAO function is renamed `create_schedule_if_absent`, which says what it does. It takes the flags as given instead of forcing `is_hidden`, and its read after the insert drops the hidden-only filter (`_schedule_is_hidden()`), so it also returns a visible schedule.
 
 ### D14. The tool is off by default
 
@@ -273,13 +275,13 @@ Each new or reused field, classified by what it is, who sets it, and when it cha
 | --- | --- | --- | --- | --- |
 | Tool `run_in` | input (when) | model | per call | Relative time; the server turns it into `run_at`. |
 | Tool `run_at` | input (when) | model | per call | Absolute time, for "at 9:00 tomorrow". Exactly one of `run_in` and `run_at`. |
-| Tool `message` | input (data) | model | per call | The instruction for the next turn. 1 to 8000 characters. |
+| Tool `text` | input (data) | model | per call | The instruction for the next turn. 1 to 8000 characters. Same name as in `start_session` and `send_session_message`. |
 | Tool `session_id` | routing | model, default from the run credential | per call | Same name and schema as in `send_session_message`. |
 | Tool `tool_call_id` | context (idempotency) | runner binding `$ctx.tool.call_id` | per call | Hidden from the model, as in the other session writes. |
 | `data.run_at` | config (timing) | server | per schedule | Existing column. |
 | `data.session_id` | routing | server | per schedule | Existing. The target session. |
 | `data.session_input.kind` | protocol context | server | per schedule | `wakeup`. Also the queued row's kind. |
-| `data.session_input.content` | input (data) | server, from `message` | per schedule | The request without `references`. |
+| `data.session_input.content` | input (data) | server, from `text` | per schedule | The request without `references`. |
 | `data.session_input.set_by.agent_id` | metadata (provenance) | server, from the run credential | per schedule | Stable identity for a later badge. |
 | `data.session_input.set_by.agent_name` | metadata (provenance) | server, copied at create | per schedule | Shown in the prefix line. |
 | `data.event_key` | metadata (label) | server | per schedule | `wakeup`. Recorded on each delivery. |
@@ -289,7 +291,7 @@ Each new or reused field, classified by what it is, who sets it, and when it cha
 
 `set_by` sits under `session_input` because it describes the input's author, next to the input's kind and content. `set_by` is not called `sender`, because `RunEnvelope.sender` already means the person or external key a run acts for.
 
-The tool result is `{"schedule_id": ..., "session_id": ..., "run_at": ...}`. Refusals use the agent error envelope (`code`, `message`, `retryable`, `next_step`, `details`): the existing `session_not_found`, `session_not_writable` and `agent_not_allowed`, and three new codes: `wakeup_time_invalid`, `session_wakeup_limit_reached` and `project_wakeup_limit_reached`. None is retryable. Each limit code has `details.limit`, like `child_session_limit_reached` in `session_writes.py`. The op description and the result both say: "Cancel it with `remove_schedule` and this `schedule_id`."
+The tool result is `{"schedule_id": ..., "session_id": ..., "run_at": ..., "note": ...}`. Refusals use the agent error envelope (`code`, `message`, `retryable`, `next_step`, `details`): the existing `session_not_found`, `session_not_writable` and `agent_not_allowed`, and three new codes: `wakeup_time_invalid`, `session_wakeup_limit_reached` and `project_wakeup_limit_reached`. None is retryable. Each limit code has `details.limit`, like `child_session_limit_reached` in `session_writes.py`. The op description and the result (`note`) both say: "Cancel it with `remove_schedule` and this `schedule_id`."
 
 ## Risks / Trade-offs
 

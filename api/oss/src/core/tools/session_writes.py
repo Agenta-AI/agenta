@@ -195,7 +195,7 @@ _START_FIELDS = (
 _SEND_FIELDS = ("session_id", "text", "wait_ms", "update_after_minutes", "tool_call_id")
 _WAIT_FIELDS = ("session_ids", "wait_ms")
 _CANCEL_FIELDS = ("session_id",)
-_WAKEUP_FIELDS = ("run_in", "run_at", "message", "session_id", "tool_call_id")
+_WAKEUP_FIELDS = ("run_in", "run_at", "text", "session_id", "tool_call_id")
 
 WAKEUP_TIME_INVALID = "wakeup_time_invalid"
 SESSION_WAKEUP_LIMIT_REACHED = "session_wakeup_limit_reached"
@@ -850,6 +850,7 @@ async def message_target(
     caller: SessionCaller,
     project_id: UUID,
     session_id: str,
+    check_turn_origin: bool = True,
 ) -> MessageTarget:
     """The one check of `send_session_message`: the run authority, that is the person
     behind the calling turn, may send to the session as that person could send in the
@@ -861,7 +862,11 @@ async def message_target(
         services, caller=caller, project_id=project_id, session_id=session_id
     )
     context = caller.envelope.context
-    if context.origin == RunOrigin.CALLING_SESSION and context.origin_id == session_id:
+    if (
+        check_turn_origin
+        and context.origin == RunOrigin.CALLING_SESSION
+        and context.origin_id == session_id
+    ):
         raise _session_is_turn_origin(session_id)
     if not await caller_may(
         caller, session_id=session_id, action=Permission.RUN_SESSIONS
@@ -2161,19 +2166,19 @@ def wakeup_run_at(arguments: Dict[str, Any], *, now: datetime) -> datetime:
     return when
 
 
-def _wakeup_message(arguments: Dict[str, Any]) -> str:
-    message = arguments.get("message")
-    if not isinstance(message, str) or not message.strip():
+def _wakeup_text(arguments: Dict[str, Any]) -> str:
+    text = arguments.get("text")
+    if not isinstance(text, str) or not text.strip():
         raise _ArgumentsRefused(
-            "`message` is required: the instruction for the turn the wake-up starts.",
-            next_step="Send `message` as a non-empty string.",
+            "`text` is required: the instruction for the turn the wake-up starts.",
+            next_step="Send `text` as a non-empty string.",
         )
-    if len(message) > WAKEUP_MESSAGE_MAX_CHARS:
+    if len(text) > WAKEUP_MESSAGE_MAX_CHARS:
         raise _ArgumentsRefused(
-            f"`message` is longer than {WAKEUP_MESSAGE_MAX_CHARS} characters.",
-            next_step="Send a shorter `message`, or put the long part in a file.",
+            f"`text` is longer than {WAKEUP_MESSAGE_MAX_CHARS} characters.",
+            next_step="Send a shorter `text`, or put the long part in a file.",
         )
-    return message
+    return text
 
 
 def wakeup_schedule_id(
@@ -2207,27 +2212,19 @@ async def wakeup_target(
         if calling.stream.archived_at is not None:
             raise _session_not_found(session_id)
         return calling.stream
-    stream = await _visible_stream(
-        services, caller=caller, project_id=project_id, session_id=session_id
-    )
-    if stream.archived_at is not None:
-        raise _session_not_found(session_id)
-    if not await caller_may(
-        caller, session_id=session_id, action=Permission.RUN_SESSIONS
-    ):
-        raise _session_not_writable(session_id)
-    await _check_target_agent(
-        services,
+    target = await message_target(
+        services=services,
         caller=caller,
         project_id=project_id,
-        calling=calling,
-        target=MessageTarget(
-            stream=stream,
-            is_child=stream.calling_session is not None
-            and stream.calling_session.id == caller.run_session_id,
-        ),
+        session_id=session_id,
+        check_turn_origin=False,
     )
-    return stream
+    if target.stream.archived_at is not None:
+        raise _session_not_found(session_id)
+    await _check_target_agent(
+        services, caller=caller, project_id=project_id, calling=calling, target=target
+    )
+    return target.stream
 
 
 async def _check_wakeup_limits(
@@ -2295,7 +2292,7 @@ async def set_wakeup(
     user_id: UUID,
     arguments: Any,
 ) -> PlatformHandlerResult:
-    """Store one visible one-time schedule that sends `message` into the target session
+    """Store one visible one-time schedule that sends `text` into the target session
     (the calling session by default) at the given time. A retried call with the same
     tool call id answers the first schedule and creates nothing."""
     try:
@@ -2303,8 +2300,7 @@ async def set_wakeup(
         parsed = _parse_arguments(arguments)
         _refuse_unknown_arguments(parsed, _WAKEUP_FIELDS, tool="set_wakeup")
         tool_call_id = _tool_call_id(parsed)
-        message = _wakeup_message(parsed)
-        run_at = wakeup_run_at(parsed, now=datetime.now(timezone.utc))
+        text = _wakeup_text(parsed)
         session_id = (
             _session_id_value(parsed["session_id"])
             if parsed.get("session_id") is not None
@@ -2324,6 +2320,7 @@ async def set_wakeup(
         )
         if earlier is not None:
             return PlatformHandlerResult(content=_wakeup_result(earlier))
+        run_at = wakeup_run_at(parsed, now=datetime.now(timezone.utc))
         await wakeup_target(
             services,
             caller=caller,
@@ -2343,7 +2340,7 @@ async def set_wakeup(
         schedule_id=schedule_id,
         run_at=run_at,
         session_id=session_id,
-        message=message,
+        message=text,
         set_by=await _wakeup_set_by(services, caller=caller, project_id=project_id),
         # The calling turn's authority and sender; the triggers service sets the
         # origin `schedule` and the schedule id.

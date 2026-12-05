@@ -2957,7 +2957,7 @@ _CANCEL_SESSION_INPUT_SCHEMA: Dict[str, Any] = {
     },
 }
 
-_SET_WAKEUP_DESCRIPTION = """Set a one-time wake-up: at a later time, `message` arrives as a new message in a chat
+_SET_WAKEUP_DESCRIPTION = """Set a one-time wake-up: at a later time, `text` arrives as a new message in a chat
 session, and the agent of that session continues the conversation with its full history.
 The default session is this one. `session_id` names another session of this project that
 the person you act for could send to. For a configured agent, that other session must run
@@ -2969,7 +2969,7 @@ Give exactly one of `run_in` and `run_at`. `run_in` is a whole number and one un
 such as `2026-12-06T09:00:00+01:00`, at most 30 days ahead. The time is rounded up to the
 whole minute.
 
-The message is the instruction for your next turn. Write it so that it stands alone: say
+The text is the instruction for your next turn. Write it so that it stands alone: say
 what to check and what to do, with every name, id and link it needs. When it arrives, a
 line in front of it says that it is a wake-up and which agent set it. When the session runs
 a turn at that time, the message waits in its queue.
@@ -2977,13 +2977,13 @@ a turn at that time, the message waits in its queue.
 This tool does not pause this turn. Set one wake-up for the time the answer is likely
 ready. Never poll with a chain of short wake-ups.
 
-The result is JSON with `schedule_id`, `session_id` and `run_at`. Cancel it with
+The result is JSON with `schedule_id`, `session_id`, `run_at` and `note`. Cancel it with
 `remove_schedule` and this `schedule_id`."""
 
 _SET_WAKEUP_INPUT_SCHEMA: Dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["message"],
+    "required": ["text"],
     "properties": {
         "run_in": {
             "type": "string",
@@ -2995,7 +2995,7 @@ _SET_WAKEUP_INPUT_SCHEMA: Dict[str, Any] = {
             "maxLength": 64,
             "description": "When: an ISO 8601 time with an offset, such as `2026-12-06T09:00:00Z`.",
         },
-        "message": {
+        "text": {
             "type": "string",
             "minLength": 1,
             "maxLength": 8000,
