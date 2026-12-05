@@ -1,15 +1,16 @@
 """
-Unit tests for the RestrictedRunner (default custom-code evaluator sandbox) and
-the runner registry.
+Unit tests for the RestrictedRunner (opt-in in-process custom-code evaluator
+runner) and the runner registry.
 
 The RestrictedRunner executes evaluator code in-process via RestrictedPython.
-These tests assert two things:
+It is not an isolation boundary; Daytona is used when untrusted users can author
+evaluators. These tests assert two things:
 
 1. Functionality — normal evaluators run and the v1/v2 interfaces both work,
-   allowlisted pure-stdlib imports (e.g. math) are available.
-2. Security — host-reaching imports and the classic attribute-gadget escape are
-   blocked (they raise instead of executing), which is the whole point of making
-   this the default.
+   allowlisted pure-stdlib imports (e.g. math, json, re, collections) are
+   available.
+2. Security — host-reaching imports, module-object attribute traversal, and
+   attribute-gadget escapes are blocked (they raise instead of executing).
 
 The runner re-raises any failure as one of SyntaxError / ImportError / KeyError /
 RuntimeError, so "blocked" is asserted against that union rather than a single
@@ -17,11 +18,18 @@ type (RestrictedPython rejects some escapes at compile time and others at run
 time, and we want the test to hold regardless of which path fires).
 """
 
+from types import SimpleNamespace
+
 import pytest
 
+from agenta.sdk.engines.running.runners import registry
 from agenta.sdk.engines.running.runners.local import LocalRunner
 from agenta.sdk.engines.running.runners.registry import get_runner
-from agenta.sdk.engines.running.runners.restricted import RestrictedRunner
+from agenta.sdk.engines.running.runners.restricted import (
+    RestrictedRunner,
+    _build_restricted_globals,
+    _guarded_getattr,
+)
 
 
 # Errors that all count as "the sandbox blocked this".
@@ -99,6 +107,64 @@ class TestRestrictedRunnerFunctionality:
         )
         assert run_v2(self.runner, code) == 1.0
 
+    def test_allowed_modules_legitimate_uses(self):
+        code = (
+            "import math\n"
+            "import json\n"
+            "import re\n"
+            "import random\n"
+            "import string\n"
+            "import collections\n"
+            "import itertools\n"
+            "import functools\n"
+            "def evaluate(inputs, output, trace):\n"
+            "    parsed = json.loads(output)\n"
+            "    matched = re.compile(r'^[a-z]+$').match(parsed['word'])\n"
+            "    counts = collections.Counter(parsed['word'])\n"
+            "    grouped = collections.defaultdict(list)\n"
+            "    grouped['a'].append(counts['a'])\n"
+            "    chained = list(itertools.islice(itertools.chain([1, 2], [3, 4]), 3))\n"
+            "    total = functools.reduce(lambda a, b: a + b, chained)\n"
+            "    rng = random.Random(42)\n"
+            "    picked = rng.randint(1, 1)\n"
+            "    tpl = string.Template('$k').substitute(k='ok')\n"
+            "    ok = (\n"
+            "        matched is not None\n"
+            "        and grouped['a'] == [3]\n"
+            "        and grouped['missing'] == []\n"
+            "        and total == 6\n"
+            "        and picked == 1\n"
+            "        and tpl == 'ok'\n"
+            "        and math.isclose(math.sqrt(4.0), 2.0)\n"
+            "        and 'a' in string.ascii_lowercase\n"
+            "    )\n"
+            "    return 1.0 if ok else 0.0\n"
+        )
+        assert run_v2(self.runner, code, output='{"word": "abaca"}') == 1.0
+
+    def test_from_import_allowed_functions_and_classes(self):
+        code = (
+            "from math import sqrt\n"
+            "from json import loads, dumps\n"
+            "from re import compile as re_compile\n"
+            "from collections import Counter, defaultdict\n"
+            "from itertools import chain\n"
+            "from functools import reduce\n"
+            "def evaluate(inputs, output, trace):\n"
+            "    data = loads(dumps({'vals': [1, 2, 3]}))\n"
+            "    c = Counter(chain(data['vals'], [3]))\n"
+            "    d = defaultdict(int, {'sum': reduce(lambda a, b: a + b, data['vals'])})\n"
+            "    ok = (\n"
+            "        sqrt(9.0) == 3.0\n"
+            "        and c[3] == 2\n"
+            "        and d['sum'] == 6\n"
+            "        and d['missing'] == 0\n"
+            "        and re_compile(r'\\d+').match('42') is not None\n"
+            "    )\n"
+            "    return 1.0 if ok else 0.0\n"
+        )
+        assert run_v2(self.runner, code) == 1.0
+
     def test_non_python_runtime_rejected(self):
         with pytest.raises(ValueError):
             self.runner.run(
@@ -173,6 +239,102 @@ class TestRestrictedRunnerSecurity:
         with pytest.raises(BLOCKED):
             run_v2(self.runner, code)
 
+    def test_blocks_module_traversal_re_enum_sys(self):
+        code = (
+            "import re\n"
+            "def evaluate(inputs, output, trace):\n"
+            "    pid = re.enum.sys.modules['os'].getpid()\n"
+            "    return 1.0 if pid > 0 else 0.0\n"
+        )
+        with pytest.raises(BLOCKED):
+            run_v2(self.runner, code)
+
+    def test_blocks_module_traversal_json_codecs_sys(self):
+        code = (
+            "import json\n"
+            "def evaluate(inputs, output, trace):\n"
+            "    pid = json.codecs.sys.modules['os'].getpid()\n"
+            "    return 1.0 if pid > 0 else 0.0\n"
+        )
+        with pytest.raises(BLOCKED):
+            run_v2(self.runner, code)
+
+    def test_blocks_module_traversal_collections_abc_sys(self):
+        code = (
+            "import collections\n"
+            "def evaluate(inputs, output, trace):\n"
+            "    pid = collections.abc.sys.modules['os'].getpid()\n"
+            "    return 1.0 if pid > 0 else 0.0\n"
+        )
+        with pytest.raises(BLOCKED):
+            run_v2(self.runner, code)
+
+    @pytest.mark.parametrize(
+        "import_stmt",
+        [
+            "from re import enum",
+            "from json import codecs",
+            "from collections import abc",
+            "from json import decoder",
+            "from json import encoder",
+            "from json import scanner",
+            "from re import copyreg",
+            "from re import functools",
+        ],
+    )
+    def test_blocks_from_import_module_attributes(self, import_stmt):
+        code = f"{import_stmt}\ndef evaluate(inputs, output, trace):\n    return 1.0\n"
+        with pytest.raises(BLOCKED):
+            run_v2(self.runner, code)
+
+    @pytest.mark.parametrize(
+        "import_stmt",
+        [
+            "from collections.abc import sys",
+            "import collections.abc as abc",
+            "from json.tool import sys",
+            "from json import tool",
+            "from string import Formatter",
+        ],
+    )
+    def test_blocks_dotted_and_restricted_from_imports(self, import_stmt):
+        code = f"{import_stmt}\ndef evaluate(inputs, output, trace):\n    return 1.0\n"
+        with pytest.raises(BLOCKED):
+            run_v2(self.runner, code)
+
+    @pytest.mark.parametrize(
+        "expr",
+        [
+            "getattr(re, 'enum')",
+            "vars(re)",
+            "dir(re)",
+            "re.__dict__",
+        ],
+    )
+    def test_blocks_introspection_routes_to_modules(self, expr):
+        code = (
+            "import re\n"
+            "def evaluate(inputs, output, trace):\n"
+            f"    _ = {expr}\n"
+            "    return 1.0\n"
+        )
+        with pytest.raises(BLOCKED):
+            run_v2(self.runner, code)
+
+    @pytest.mark.parametrize("attr_name", ["sys", "os", "builtins", "importlib"])
+    def test_blocks_host_module_attr_names_defense_in_depth(self, attr_name):
+        obj = SimpleNamespace(**{attr_name: "not-a-module"})
+        with pytest.raises(AttributeError):
+            _guarded_getattr(obj, attr_name)
+
+    def test_restricted_builtins_hide_unguarded_introspection(self):
+        env = _build_restricted_globals()
+        builtins = env["__builtins__"]
+        assert env["_getattr_"] is _guarded_getattr
+        assert builtins["_getattr_"] is _guarded_getattr
+        for forbidden in ("getattr", "vars", "dir", "globals", "locals"):
+            assert forbidden not in builtins
+
 
 # ---------------------------------------------------------------------------
 # 3. Registry selection
@@ -214,3 +376,20 @@ class TestGetRunner:
         monkeypatch.setenv("AGENTA_SERVICES_CODE_SANDBOX_RUNNER", "nope")
         with pytest.raises(ValueError):
             get_runner()
+
+    def test_daytona_import_error_does_not_recommend_restricted(self, monkeypatch):
+        self._clear(monkeypatch)
+        monkeypatch.setenv("AGENTA_SERVICES_CODE_SANDBOX_RUNNER", "daytona")
+
+        def _missing_daytona():
+            raise ImportError("No module named 'daytona'")
+
+        monkeypatch.setattr(registry, "_get_daytona_runner", _missing_daytona)
+
+        with pytest.raises(ValueError) as exc_info:
+            get_runner()
+
+        msg = str(exc_info.value)
+        assert "daytona" in msg.lower()
+        assert "not isolation boundaries" in msg
+        assert "AGENTA_SERVICES_CODE_SANDBOX_RUNNER=restricted" not in msg
