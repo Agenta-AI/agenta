@@ -45,7 +45,7 @@
     "pi-coding-agent-pi-ai": "npm:@earendil-works/pi-ai@1.7.0",
     "proper-lockfile": "4.1.2",
     "sandbox-agent": "0.4.2",
-    "tar": "7.5.21",
+    "tar": "7.5.24",
     "undici": "8.12.4"
   },
   "devDependencies": {
@@ -84,20 +84,22 @@
       "axios": "1.20.0",
       "body-parser@<2.4.0": "2.4.0",
       "brace-expansion": "5.0.12",
+      "cross-spawn@>=7 <7.1.0": "7.1.0",
       "fast-uri": "3.1.9",
-      "fast-xml-parser@>=5 <5.12.0": "5.12.0",
+      "fast-xml-parser@>=5 <5.12.1": "5.12.1",
       "follow-redirects": "1.16.2",
       "hono": "4.13.16",
       "ip-address": "10.7.4",
-      "minimatch@>=7 <11.0.7": "11.0.7",
+      "minimatch@>=7 <11.0.8": "11.0.8",
       "postcss": "8.5.23",
       "protobufjs": "7.6.5",
       "proxy-addr@<2.0.8": "^2.0.8",
       "qs@<6.16.0": "^6.16.0",
       "shell-quote@<1.11.0": "^1.11.0",
       "source-map-js@<1.2.2": "^1.2.2",
-      "tar": "7.5.21",
+      "tar": "7.5.24",
       "undici": "8.12.4",
+      "ws@>=8 <8.23.0": "8.23.0",
       "zod@<4.6.6": "4.6.6"
     }
   }
