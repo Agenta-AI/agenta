@@ -543,6 +543,8 @@ describe("several accounts of one integration", () => {
         expect(accountNameFromConnection("Gmail (Sales Team)")).toBe("sales-team")
         expect(accountNameFromConnection("My Gmail")).toBe("my-gmail")
         expect(accountNameFromConnection("()")).toBe("")
+        expect(accountNameFromConnection("Work --")).toBe("work")
+        expect(accountNameFromConnection(`a${"-".repeat(100_000)}b`)).toBe("a")
         expect(uniqueAccountName("gmail", ["gmail"])).toBe("gmail-2")
         expect(uniqueAccountName("gmail", ["gmail", "gmail-2"])).toBe("gmail-3")
         // Two connections both named "Gmail" get two names.
