@@ -77,7 +77,7 @@ An item that is not of a kind a project may add (a tool that is not `gateway_con
 #### Scenario: An integration that runs without approval is refused
 
 - **WHEN** a commit adds a `gateway_connection` entry with `policy.permissions.default: "allow"`
-- **THEN** the commit is refused with reason `permission`
+- **THEN** the commit is refused with reason `permission_not_allowed`
 
 ### Requirement: A project removes its own items
 

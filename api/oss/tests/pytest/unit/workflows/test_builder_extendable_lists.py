@@ -338,6 +338,35 @@ async def test_a_stored_skill_sent_twice_is_a_duplicate(service, store, skills):
 
 
 @pytest.mark.asyncio
+async def test_a_stored_skill_and_a_new_reference_to_it_are_a_duplicate(
+    service, store, skills
+):
+    """The stored reference names the skill by one slug, the new one by another."""
+    project_id = uuid4()
+    first = await _commit(
+        service, project_id, _full_commit({"skills": [SKILL]}, CODE.id)
+    )
+    skills["timetable-alias"] = "timetable-rules"
+    alias = {"@ag.embed": {"@ag.references": {"workflow": {"slug": "timetable-alias"}}}}
+
+    with pytest.raises(StaticItemNotAllowedError) as caught:
+        await _commit(
+            service,
+            project_id,
+            _full_commit({"skills": [SKILL, alias]}, first.revision.id),
+        )
+
+    assert caught.value.to_detail()["details"]["reason"] == "duplicate"
+
+
+@pytest.mark.asyncio
+async def test_a_skill_reference_without_references_names_no_skill(service):
+    entry = {"@ag.embed": {"@ag.references": {}}}
+
+    assert await service._project_skill_name(project_id=uuid4(), entry=entry) is None
+
+
+@pytest.mark.asyncio
 async def test_a_new_skill_that_does_not_resolve_is_refused(service, store, skills):
     project_id = uuid4()
     skills.clear()

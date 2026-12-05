@@ -4203,7 +4203,11 @@ class WorkflowsService:
                 continue
             key = item_key(collection, entry)
             if entry in stored:
-                pass
+                if kind == "skill_reference":
+                    # Only for the duplicate check: a stored skill archived since stays.
+                    key = await self._project_skill_name(
+                        project_id=project_id, entry=entry
+                    )
             elif kind == "gateway_connection":
                 try:
                     tool = GatewayConnectionToolConfig.model_validate(entry)
@@ -4265,7 +4269,7 @@ class WorkflowsService:
         """The name of the skill an ``@ag.embed`` entry references in this project, or None
         when it does not resolve to a skill."""
         embeds = find_object_embeds({"skill": entry})
-        if len(embeds) != 1:
+        if len(embeds) != 1 or not embeds[0].references:
             return None
         resolve = create_universal_resolver(
             project_id=project_id,
