@@ -60,8 +60,8 @@ log = get_module_logger(__name__)
 
 _SLACK_API_BASE = "https://slack.com/api"
 
-# conversations.list page size. Slack caps a page at 1000; 200 keeps responses small.
-_LISTING_PAGE_SIZE = 200
+# Slack's maximum page size: each page is one Tier 2 call, so fewer pages load faster.
+_LISTING_PAGE_SIZE = 1000
 
 # Default page size for backfill; clamped further to the install's own rate
 # tier at fetch time.
@@ -71,6 +71,9 @@ _DEFAULT_BACKFILL_LIMIT = int(os.getenv("AGENTA_CHANNELS_BACKFILL_LIMIT") or 50)
 _PEOPLE_PAGE_SIZE = 200
 # users.list is a slow rate tier: a rate-limited page is tried this many times.
 _RATE_LIMIT_ATTEMPTS = 5
+# A person waits on the channel listing, so it gives up much sooner than a background read.
+_LISTING_RATE_LIMIT_ATTEMPTS = 3
+_LISTING_MAX_WAIT_SECONDS = 10
 
 # Downloading a file is one long GET, not a quick API call.
 _MEDIA_TIMEOUT_SECONDS = 30.0
@@ -704,9 +707,7 @@ class SlackAdapter(ChannelAdapterInterface):
             }
             if cursor:
                 params["cursor"] = cursor
-            response = await self._call(
-                connection, "conversations.list", params, as_query=True
-            )
+            response = await self._list_page(connection, "conversations.list", params)
             for entry in response.get("channels", []):
                 candidates.append(
                     ChannelSpaceCandidate(
@@ -742,9 +743,7 @@ class SlackAdapter(ChannelAdapterInterface):
             }
             if cursor:
                 params["cursor"] = cursor
-            response = await self._call(
-                connection, "users.conversations", params, as_query=True
-            )
+            response = await self._list_page(connection, "users.conversations", params)
             for entry in response.get("channels", []):
                 if entry.get("is_im") or entry.get("is_mpim"):
                     continue
@@ -810,16 +809,42 @@ class SlackAdapter(ChannelAdapterInterface):
         return _person_from_member(member, source="email_lookup")
 
     async def _call_waiting_on_rate_limit(
-        self, connection: ChannelConnection, method: str, params: Dict[str, Any]
+        self,
+        connection: ChannelConnection,
+        method: str,
+        params: Dict[str, Any],
+        *,
+        attempts: int = _RATE_LIMIT_ATTEMPTS,
+        max_wait: int = 60,
     ) -> Dict[str, Any]:
-        for attempt in range(_RATE_LIMIT_ATTEMPTS):
+        for attempt in range(attempts):
             try:
                 return await self._call(connection, method, params, as_query=True)
             except _SlackApiError as e:
-                if e.error != "ratelimited" or attempt == _RATE_LIMIT_ATTEMPTS - 1:
+                if e.error != "ratelimited" or attempt == attempts - 1:
                     raise
-                await asyncio.sleep(min(e.retry_after or 5, 60))
+                await asyncio.sleep(min(e.retry_after or 5, max_wait))
         raise RuntimeError("unreachable")
+
+    async def _list_page(
+        self, connection: ChannelConnection, method: str, params: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """One page of a channel listing. A rate limit waits and retries the
+        same cursor, so the pages already read are kept."""
+        try:
+            return await self._call_waiting_on_rate_limit(
+                connection,
+                method,
+                params,
+                attempts=_LISTING_RATE_LIMIT_ATTEMPTS,
+                max_wait=_LISTING_MAX_WAIT_SECONDS,
+            )
+        except _SlackApiError as e:
+            if e.error == "ratelimited":
+                raise ChannelRateLimited(
+                    channel=self.channel, retry_after=e.retry_after
+                ) from e
+            raise
 
     async def join_space(
         self, *, connection: ChannelConnection, locator: Dict[str, Any]

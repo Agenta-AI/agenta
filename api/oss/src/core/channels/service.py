@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 from sqlalchemy.exc import IntegrityError
 
 from oss.src.core.channels.dtos import (
+    ChannelSpaceMembership,
     channel_agent_references,
     ChannelAgent,
     ChannelAgentCreate,
@@ -69,6 +70,7 @@ from oss.src.core.access.service import invalidate_principals_after_write
 from oss.src.core.channels.fill import select_forwardfill_range
 from oss.src.core.channels.interfaces import ChannelsDAOInterface
 from oss.src.core.channels.types import (
+    ChannelNotSupported,
     ChannelAgentNotFound,
     ChannelConnectionIdentityConflict,
     ChannelConnectionNotFound,
@@ -1751,8 +1753,11 @@ class ChannelsService:
         *,
         project_id: UUID,
         connection_id: UUID,
+        member_only: bool = False,
     ) -> List[ChannelSpaceCandidate]:
-        """Ask the adapter which places the app can see. Persists nothing."""
+        """Ask the adapter which places the app can see. Persists nothing.
+        `member_only` asks only for the places the bot is in, which skips
+        paging the whole workspace."""
 
         connection = await self.fetch_connection(
             project_id=project_id,
@@ -1762,7 +1767,21 @@ class ChannelsService:
             raise ChannelConnectionNotFound(connection_id=connection_id)
 
         adapter = self.adapter_registry.get(connection.channel)
-        candidates = await adapter.discover_spaces(connection=connection)
+        candidates = None
+        if member_only:
+            try:
+                candidates = await adapter.list_member_spaces(connection=connection)
+            except ChannelNotSupported:
+                # Only Slack reports places the bot is not in; elsewhere discovery is the bot's own list.
+                candidates = [
+                    candidate
+                    for candidate in await adapter.discover_spaces(
+                        connection=connection
+                    )
+                    if candidate.membership in (None, ChannelSpaceMembership.MEMBER)
+                ]
+        if candidates is None:
+            candidates = await adapter.discover_spaces(connection=connection)
 
         configured = await self.channels_dao.query_spaces(
             project_id=project_id,

@@ -61,3 +61,54 @@ async def test_list_member_spaces_skips_group_dms():
 async def test_telegram_has_no_member_listing():
     with pytest.raises(ChannelNotSupported):
         await TelegramAdapter().list_member_spaces(connection=_connection())
+
+
+async def test_a_rate_limit_waits_and_retries_the_same_page(monkeypatch):
+    import oss.src.core.channels.adapters.slack.adapter as slack_adapter
+
+    waits = []
+
+    async def _record_wait(seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr(slack_adapter.asyncio, "sleep", _record_wait)
+    adapter, workspace, transport = make_adapter_and_workspace()
+    for index in range(3):
+        workspace.add_channel(id=f"C{index}", name=f"chan-{index}", is_member=True)
+    transport.force_error(
+        "users.conversations",
+        error="ratelimited",
+        status_code=429,
+        headers={"Retry-After": "2"},
+    )
+
+    spaces = await adapter.list_member_spaces(connection=_connection())
+
+    assert len(spaces) == 3
+    assert waits == [2]
+    first, retry = transport.requests[:2]
+    assert first.url.params == retry.url.params
+
+
+async def test_a_listing_that_stays_rate_limited_raises_rate_limited(monkeypatch):
+    import oss.src.core.channels.adapters.slack.adapter as slack_adapter
+    from oss.src.core.channels.types import ChannelRateLimited
+
+    async def _no_wait(_seconds):
+        return None
+
+    monkeypatch.setattr(slack_adapter.asyncio, "sleep", _no_wait)
+    adapter, _workspace, transport = make_adapter_and_workspace()
+    for _ in range(slack_adapter._LISTING_RATE_LIMIT_ATTEMPTS):
+        transport.force_error(
+            "conversations.list",
+            error="ratelimited",
+            status_code=429,
+            headers={"Retry-After": "40"},
+        )
+
+    with pytest.raises(ChannelRateLimited) as raised:
+        await adapter.discover_spaces(connection=_connection())
+
+    assert raised.value.retry_after == 40
+    assert len(transport.requests) == slack_adapter._LISTING_RATE_LIMIT_ATTEMPTS

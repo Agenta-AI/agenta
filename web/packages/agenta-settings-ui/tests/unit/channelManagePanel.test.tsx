@@ -417,6 +417,47 @@ it("keeps a channel that failed to add checked for a retry", async () => {
     expect(checked.map((row) => row.textContent)).toEqual(["#opsIn channel"])
 })
 
+it("names an unnamed channel from the bot's own channel list", async () => {
+    const listSpaces = vi
+        .fn()
+        .mockResolvedValue([
+            {id: "s1", kind: "topic", name: "C123", externalId: "C123", unnamed: true},
+        ])
+    const discoverSpaces = vi.fn(async () => [
+        {...candidate("#support"), externalLocator: {channel: "C123"}},
+    ])
+    await render({listSpaces, discoverSpaces}, {platform: "slack", kind: "custom"})
+    expect(discoverSpaces).toHaveBeenCalledWith("connection", {memberOnly: true})
+})
+
+it("shows the last channel list at once when the picker opens again", async () => {
+    let finish: (value: ReturnType<typeof candidate>[]) => void = () => {}
+    const discoverSpaces = vi
+        .fn()
+        .mockResolvedValueOnce([candidate("#support")])
+        .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+    await render({discoverSpaces}, {platform: "slack", kind: "custom"})
+    const open = () =>
+        act(async () =>
+            (
+                container.querySelector('[data-testid="channels-add-space"]') as HTMLButtonElement
+            ).click(),
+        )
+    const rows = () =>
+        [...container.querySelectorAll('[data-testid="channels-space-candidate"]')].map(
+            (row) => row.textContent,
+        )
+    await open()
+    const cancel = [...container.querySelectorAll("button")].find(
+        (button) => button.textContent === "Cancel",
+    ) as HTMLButtonElement
+    await act(async () => cancel.click())
+    await open()
+    expect(rows()).toEqual(["#supportIn channel"])
+    await act(async () => finish([candidate("#support"), candidate("#ops")]))
+    expect(rows()).toEqual(["#supportIn channel", "#opsIn channel"])
+})
+
 function person(id: string) {
     return {id, name: null, email: null}
 }

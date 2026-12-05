@@ -41,6 +41,8 @@ const t = createT(channelsActionsCatalog, channelsLabelsCatalog, channelsTeamsCa
 
 export type Scope = {queryParams: {project_id: string}} | undefined
 
+const MEMBER_CACHE_MS = 60_000
+
 /**
  * The subset of the generated `ChannelsClient` this module calls.
  *
@@ -560,9 +562,12 @@ export const buildAgentChannelsActions = ({
             .filter((space): space is ChannelSpace => space !== null)
     }
 
-    const discoverSpaces = async (connectionId: string): Promise<ChannelSpaceCandidate[]> => {
+    const fetchCandidates = async (
+        connectionId: string,
+        memberOnly: boolean,
+    ): Promise<ChannelSpaceCandidate[]> => {
         const res = await client
-            .discoverChannelSpaces({connection_id: connectionId}, scope())
+            .discoverChannelSpaces({connection_id: connectionId, member_only: memberOnly}, scope())
             .catch(rethrow(t("channels.actions.discoverSpacesFailed")))
         return asArray(asRecord(res).candidates).map((row) => ({
             kind: asSpaceKind(row.kind),
@@ -575,6 +580,20 @@ export const buildAgentChannelsActions = ({
             externalKey: asString(row.external_key),
         }))
     }
+
+    // The bot's channels change only when a channel is added, so reopening the settings reuses them.
+    const memberCache = new Map<string, {at: number; value: Promise<ChannelSpaceCandidate[]>}>()
+    const memberSpaces = (connectionId: string): Promise<ChannelSpaceCandidate[]> => {
+        const hit = memberCache.get(connectionId)
+        if (hit && Date.now() - hit.at < MEMBER_CACHE_MS) return hit.value
+        const value = fetchCandidates(connectionId, true)
+        memberCache.set(connectionId, {at: Date.now(), value})
+        value.catch(() => memberCache.delete(connectionId))
+        return value
+    }
+
+    const discoverSpaces = (connectionId: string, options?: {memberOnly?: boolean}) =>
+        options?.memberOnly ? memberSpaces(connectionId) : fetchCandidates(connectionId, false)
 
     const addSpace = async (
         connectionId: string,
@@ -595,6 +614,7 @@ export const buildAgentChannelsActions = ({
                 scope(),
             )
             .catch(rethrow(t("channels.actions.addSpaceFailed")))
+            .finally(() => memberCache.delete(connectionId))
     }
 
     /** This agent's grants: the rules that say where it answers. */
@@ -770,8 +790,8 @@ export const buildAgentChannelsActions = ({
         connectionId: string,
     ): Promise<ChannelReadableChannel[]> => {
         if (platform === "slack") {
-            return (await discoverSpaces(connectionId)).flatMap((candidate) =>
-                candidate.membership === "member" && candidate.externalKey
+            return (await memberSpaces(connectionId)).flatMap((candidate) =>
+                candidate.externalKey
                     ? [
                           {
                               key: candidate.externalKey,

@@ -249,7 +249,8 @@ export const ChannelManagePanel = ({
         // A place first seen through a message has no stored name; discovery knows it.
         if (!listed.some((space) => space.unnamed)) return
         try {
-            const discovered = await actions.discoverSpaces(connectionId)
+            // Every place listed here is one the bot is in, so its own channel list has the names.
+            const discovered = await actions.discoverSpaces(connectionId, {memberOnly: true})
             setSpaces(nameSpacesFrom(listed, discovered))
         } catch {
             /* keep the stand-in names */
@@ -294,6 +295,7 @@ export const ChannelManagePanel = ({
     // --- the picker behind "Add channel" --------------------------------------- //
     const [pickerOpen, setPickerOpen] = useState(false)
     const [candidates, setCandidates] = useState<ChannelSpaceCandidate[] | null>(null)
+    useEffect(() => setCandidates(null), [connectionId])
     const [pickerError, setPickerError] = useState<string | null>(null)
     const [pickerQuery, setPickerQuery] = useState("")
     // The candidates checked to add, by key, so a reloaded list keeps them checked.
@@ -303,14 +305,14 @@ export const ChannelManagePanel = ({
     const openPicker = async () => {
         if (!connectionId) return
         setPickerOpen(true)
-        setCandidates(null)
         setPickerError(null)
         setPickerQuery("")
         setPicked([])
+        // The last list shows at once; the fresh one replaces it, since a large workspace is slow to list.
         try {
             setCandidates(await actions.discoverSpaces(connectionId))
         } catch (e) {
-            setCandidates([])
+            setCandidates((current) => current ?? [])
             setPickerError(errorMessage(e, t("channels.actions.discoverSpacesFailed")))
         }
     }
