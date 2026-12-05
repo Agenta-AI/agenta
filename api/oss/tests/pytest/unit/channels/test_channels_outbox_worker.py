@@ -4,12 +4,16 @@ contract-suite fixture plays the adapter so this suite exercises the exact
 same collaborator a real adapter is held to."""
 
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from typing import Dict, List
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import asyncio
 
 import pytest
+from fakeredis.aioredis import FakeRedis
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from oss.src.core.channels.adapters.registry import ChannelAdapterRegistry
 from oss.src.core.channels.dtos import (
@@ -32,6 +36,7 @@ from oss.src.core.sessions.records.service import RecordsService
 from oss.src.core.sessions.turns.dtos import HarnessKind, SessionTurn
 from oss.src.core.sessions.turns.interfaces import SessionTurnsDAOInterface
 from oss.src.core.sessions.turns.service import SessionTurnsService
+from oss.src.tasks.asyncio.channels import outbox as outbox_module
 from oss.src.tasks.asyncio.channels.outbox import (
     ChannelsOutboxStreamWorker,
     ChannelsOutboxWorker,
@@ -2168,10 +2173,10 @@ async def test_a_late_progress_edit_never_overwrites_the_final_answer():
 
 
 class TestChannelsOutboxRedelivery:
-    def _stream_worker(self, worker):
+    def _stream_worker(self, worker, redis_client=None):
         return ChannelsOutboxStreamWorker(
             outbox=worker,
-            redis_client=None,
+            redis_client=redis_client,
             stream_name="streams:sessions",
             consumer_group="worker-sessions-channels-outbox",
         )
@@ -2182,13 +2187,72 @@ class TestChannelsOutboxRedelivery:
         assert stream_worker.reclaim_pending is True
         assert stream_worker.reclaim_min_idle_ms == 30_000
         assert stream_worker.max_deliveries == 5
-        # Asked only for an entry over its delivery count. The bound is the
-        # entry's age: a fresh entry keeps retrying, an old one is dropped.
-        import time as time_module
 
-        fresh_id = f"{int(time_module.time() * 1000) - 60_000}-0".encode()
-        assert stream_worker.is_permanent_failure(fresh_id, {b"data": b"{}"}) is False
-        assert stream_worker.is_permanent_failure(b"1-0", {b"data": b"{}"}) is True
+    async def _stage_reclaim_batch(self, worker, redis):
+        consumer = self._stream_worker(worker, redis_client=redis)
+        consumer.reclaim_min_idle_ms = 0
+        await consumer.create_consumer_group()
+        seconds, microseconds = await redis.time()
+        now_ms = seconds * 1000 + microseconds // 1000
+        stale = await redis.xadd(
+            consumer.stream_name, {b"data": b"old"}, id=f"{now_ms - 601_000}-0"
+        )
+        fresh = await redis.xadd(
+            consumer.stream_name, {b"data": b"new"}, id=f"{now_ms - 60_000}-0"
+        )
+        await redis.xreadgroup(
+            groupname=consumer.consumer_group,
+            consumername="previous",
+            streams={consumer.stream_name: ">"},
+        )
+        return consumer, (seconds, microseconds), stale, fresh
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("worker_skew", "max_deliveries"),
+        [pytest.param(-600, 1, id="behind"), pytest.param(600, 5, id="ahead")],
+    )
+    async def test_redis_clock_controls_the_outbox_retry_window(
+        self, worker, monkeypatch, worker_skew, max_deliveries
+    ):
+        async with FakeRedis() as redis:
+            consumer, redis_time, stale, fresh = await self._stage_reclaim_batch(
+                worker, redis
+            )
+            monkeypatch.setattr(
+                outbox_module,
+                "time",
+                SimpleNamespace(time=lambda: redis_time[0] + worker_skew),
+                raising=False,
+            )
+            consumer.max_deliveries = max_deliveries
+            redis_clock = AsyncMock(return_value=redis_time)
+            monkeypatch.setattr(redis, "time", redis_clock)
+
+            batch = await consumer.reclaim_batch()
+
+            assert [msg_id for msg_id, _ in batch] == [fresh]
+            assert await redis.xrange(consumer.stream_name, min=stale, max=stale) == []
+            assert consumer.dropped_messages == 1
+            redis_clock.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_redis_clock_failure_leaves_reclaimed_entries_pending(
+        self, worker, monkeypatch
+    ):
+        async with FakeRedis() as redis:
+            consumer, _, _, _ = await self._stage_reclaim_batch(worker, redis)
+            monkeypatch.setattr(
+                redis,
+                "time",
+                AsyncMock(side_effect=RedisConnectionError("clock unavailable")),
+            )
+
+            assert await consumer.reclaim_batch() == []
+            assert (
+                await redis.xpending(consumer.stream_name, consumer.consumer_group)
+            )["pending"] == 2
+            assert consumer.dropped_messages == 0
 
     @pytest.mark.asyncio
     async def test_a_failed_post_is_redelivered_and_the_retry_sends_it(
@@ -2297,11 +2361,9 @@ class TestChannelsOutboxRedelivery:
         turn_started among them would post a "Thinking…" nobody resolves.
         Anything past the retry window is acknowledged and logged instead."""
 
-        import time as time_module
-
         from oss.src.tasks.asyncio.shared.consumer import StreamConsumer
 
-        now_ms = int(time_module.time() * 1000)
+        now_ms = 1_800_000_000_000
         fresh_id = f"{now_ms - 60_000}-0".encode()
         stale_id = f"{now_ms - 15 * 24 * 3600 * 1000}-0".encode()
         payload = {
@@ -2317,7 +2379,8 @@ class TestChannelsOutboxRedelivery:
             return [(stale_id, payload), (fresh_id, payload)]
 
         monkeypatch.setattr(StreamConsumer, "reclaim_batch", _reclaimed)
-        stream_worker = self._stream_worker(worker)
+        redis = SimpleNamespace(time=AsyncMock(return_value=(now_ms // 1000, 0)))
+        stream_worker = self._stream_worker(worker, redis_client=redis)
         acked: List[bytes] = []
 
         async def _ack(message_ids):
