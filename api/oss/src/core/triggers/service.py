@@ -26,6 +26,7 @@ from oss.src.core.gateway.catalog.service import CatalogService
 from oss.src.core.gateway.connections.service import ConnectionsService
 from oss.src.core.sessions.executions.dtos import SessionExecutionSettlement
 from oss.src.core.sessions.executions.interfaces import SessionExecutionsDAOInterface
+from oss.src.core.sessions.inputs.dtos import PendingInputKind
 from oss.src.core.git.types import RetrieveRefsInconsistent, RetrieveRefsInsufficient
 from oss.src.core.triggers.dtos import (
     DiscoveredTriggerAlternative,
@@ -57,6 +58,7 @@ from oss.src.core.triggers.dtos import (
     TriggerScheduleFlags,
     TriggerScheduleQuery,
     TriggerScheduleSessionInput,
+    TriggerScheduleSetBy,
     TriggerSubscription,
     TriggerSubscriptionCreate,
     TriggerSubscriptionEdit,
@@ -93,10 +95,27 @@ _ENQUEUE_TIMEOUT_SECONDS = 5.0
 _ONE_TIME_RUN_AT_FORMAT = "%Y-%m-%dT%H:%M:%S+00:00"
 
 
-# A hidden schedule whose first fire attempt is older than this is removed with its
-# deliveries. It caps the retries of a fire that keeps failing with a retryable error,
-# and removes a schedule whose fire enqueued its input but stopped before the delete.
-_HIDDEN_SCHEDULE_FIRE_WINDOW = timedelta(hours=1)
+# Bounds the retries of every one-time schedule that server code creates, from its
+# first fire attempt: after it, a hidden schedule is removed with its deliveries (this
+# also removes one whose fire enqueued its input but stopped before the delete), and a
+# wake-up schedule is paused with a final failed delivery.
+_ONE_TIME_SCHEDULE_FIRE_WINDOW = timedelta(hours=1)
+
+WAKEUP_EVENT_KEY = "wakeup"
+_WAKEUP_STALE_ERROR = "The wake-up failed for one hour and was paused."
+
+
+def _schedule_envelope(run_envelope: RunEnvelope, *, schedule_id: UUID) -> RunEnvelope:
+    """The stored envelope of a schedule that server code creates: the authority and
+    sender of `run_envelope`, origin `schedule` with the schedule id, no approval."""
+    return run_envelope.model_copy(
+        update={
+            "context": RunContext(
+                origin=RunOrigin.SCHEDULE, origin_id=str(schedule_id)
+            ),
+            "approved_by": None,
+        }
+    )
 
 
 def _one_time_run_at_text(run_at: datetime) -> str:
@@ -1999,14 +2018,7 @@ class TriggersService:
         if request.on_busy is not None:
             raise ValueError("The session input's request must not carry on_busy.")
 
-        envelope = run_envelope.model_copy(
-            update={
-                "context": RunContext(
-                    origin=RunOrigin.SCHEDULE, origin_id=str(schedule_id)
-                ),
-                "approved_by": None,
-            }
-        )
+        envelope = _schedule_envelope(run_envelope, schedule_id=schedule_id)
         data = TriggerScheduleData(
             event_key=event_key,
             run_at=run_at,
@@ -2015,7 +2027,7 @@ class TriggersService:
         )
         self._normalize_timing(data)
 
-        schedule = await self.dao.create_hidden_schedule(
+        schedule = await self.dao.create_schedule_if_absent(
             project_id=project_id,
             user_id=user_id,
             schedule_id=schedule_id,
@@ -2027,8 +2039,72 @@ class TriggersService:
             run_envelope=envelope,
         )
         if schedule is None:
-            raise ValueError("The schedule id names a schedule that is not hidden.")
+            raise ValueError("The schedule with this id is gone.")
         return schedule
+
+    async def create_wakeup(
+        self,
+        *,
+        project_id: UUID,
+        user_id: UUID,
+        #
+        schedule_id: UUID,
+        run_at: datetime,
+        session_id: str,
+        message: str,
+        set_by: TriggerScheduleSetBy,
+        run_envelope: RunEnvelope,
+    ) -> TriggerSchedule:
+        """Create a visible one-time wake-up schedule with the given id that sends
+        `message` into the existing session `session_id` at `run_at` (rounded up to the
+        minute), as an input of kind `wakeup`. The stored request has no references:
+        the fire takes them from the target session and puts the prefix line in front
+        of the message. It runs with `run_envelope` as `create_session_schedule` does.
+        A repeat with the same id creates nothing and returns the first schedule."""
+        if run_envelope.authority.project_id != project_id:
+            raise ValueError("The run envelope belongs to another project.")
+        envelope = _schedule_envelope(run_envelope, schedule_id=schedule_id)
+        data = TriggerScheduleData(
+            event_key=WAKEUP_EVENT_KEY,
+            run_at=run_at,
+            session_id=session_id,
+            session_input=TriggerScheduleSessionInput(
+                kind=PendingInputKind.wakeup,
+                content={
+                    "session_id": session_id,
+                    "data": {
+                        "inputs": {"messages": [{"role": "user", "content": message}]}
+                    },
+                },
+                set_by=set_by,
+            ),
+        )
+        self._normalize_timing(data)
+
+        schedule = await self.dao.create_schedule_if_absent(
+            project_id=project_id,
+            user_id=user_id,
+            schedule_id=schedule_id,
+            schedule=TriggerScheduleCreate(
+                data=data,
+                flags=TriggerScheduleFlags(is_active=True, is_hidden=False),
+            ),
+            principal=envelope.authority.principal,
+            run_envelope=envelope,
+        )
+        if schedule is None:
+            raise ValueError("The schedule with this id is gone.")
+        return schedule
+
+    async def count_scheduled_wakeups(
+        self,
+        *,
+        project_id: UUID,
+        session_id: Optional[str] = None,
+    ) -> int:
+        return await self.dao.count_scheduled_wakeups(
+            project_id=project_id, session_id=session_id
+        )
 
     async def purge_session_schedule(
         self,
@@ -2061,6 +2137,12 @@ class TriggersService:
         )
         if existing is None:
             raise ScheduleNotFoundError(schedule_id=str(schedule_id))
+
+        if is_active and existing.data.run_at is not None:
+            raise TriggerScheduleInvalid(
+                message="A one-time schedule cannot be resumed. Set a new one.",
+                reason="one-time schedule",
+            )
 
         end = existing.data.end_time
         if is_active and end is not None and datetime.now(timezone.utc) >= end:
@@ -2229,10 +2311,11 @@ class TriggersService:
         queues it again; if two tasks carry the same event id, the dispatcher's
         delivery claim lets one fire.
 
-        First it removes the hidden schedules whose first fire attempt is older than
-        `_HIDDEN_SCHEDULE_FIRE_WINDOW`: a fire that keeps failing with a retryable
-        error stops, and a fire that stopped after its enqueue and before its delete
-        leaves no row behind. A hidden schedule that never fired stays.
+        First it removes the hidden schedules, and pauses the wake-up schedules, whose
+        first fire attempt is older than `_ONE_TIME_SCHEDULE_FIRE_WINDOW`: a fire that
+        keeps failing with a retryable error stops, and a hidden fire that stopped
+        after its enqueue and before its delete leaves no row behind. A schedule that
+        never fired stays.
         """
         due_by = min(
             self._align_to_minute_utc(timestamp),
@@ -2244,7 +2327,7 @@ class TriggersService:
         try:
             stale = await self.dao.purge_stale_hidden_schedules(
                 first_fired_before=datetime.now(timezone.utc)
-                - _HIDDEN_SCHEDULE_FIRE_WINDOW,
+                - _ONE_TIME_SCHEDULE_FIRE_WINDOW,
                 limit=limit,
             )
         except Exception as e:  # pylint: disable=broad-exception-caught
@@ -2255,6 +2338,27 @@ class TriggersService:
             )
         for project_id, schedule in stale:
             log_hidden_schedule_purged(project_id=project_id, schedule=schedule)
+
+        try:
+            paused = await self.dao.pause_stale_wakeup_schedules(
+                first_fired_before=datetime.now(timezone.utc)
+                - _ONE_TIME_SCHEDULE_FIRE_WINDOW,
+                limit=limit,
+                error=_WAKEUP_STALE_ERROR,
+            )
+        except Exception as e:  # pylint: disable=broad-exception-caught
+            failures += 1
+            paused = []
+            log.error(
+                f"[SCHEDULE] Error pausing stale wake-up schedules: {e}", exc_info=True
+            )
+        for project_id, schedule in paused:
+            log.info(
+                "[SCHEDULE] Paused stale wake-up schedule",
+                schedule_id=str(schedule.id),
+                project_id=str(project_id),
+                session_id=schedule.data.session_id,
+            )
 
         try:
             schedules = await self.dao.fetch_due_one_time_schedules(

@@ -2495,6 +2495,17 @@ class TriggersConfig(BaseModel):
         or 2000
     )
 
+    # The most scheduled wake-ups (`set_wakeup`: active, not deleted) for one target
+    # session, and for one project. A guard against runaway use, checked without a lock.
+    wakeups_max_per_session: int = (
+        _parse_optional_positive_int_env("AGENTA_TRIGGERS_WAKEUPS_MAX_PER_SESSION")
+        or 20
+    )
+    wakeups_max_per_project: int = (
+        _parse_optional_positive_int_env("AGENTA_TRIGGERS_WAKEUPS_MAX_PER_PROJECT")
+        or 500
+    )
+
 
 # ---------------------------------------------------------------------------
 # Wallets

@@ -186,7 +186,7 @@ class TestCreateSessionSchedule:
         user_id = uuid4()
         schedule_id = uuid4()
         envelope = _envelope(project_id=project_id, approved=True)
-        dao = MagicMock(create_hidden_schedule=AsyncMock(return_value=MagicMock()))
+        dao = MagicMock(create_schedule_if_absent=AsyncMock(return_value=MagicMock()))
 
         await _service(dao).create_session_schedule(
             project_id=project_id,
@@ -199,7 +199,7 @@ class TestCreateSessionSchedule:
             run_envelope=envelope,
         )
 
-        kwargs = dao.create_hidden_schedule.await_args.kwargs
+        kwargs = dao.create_schedule_if_absent.await_args.kwargs
         assert kwargs["project_id"] == project_id
         assert kwargs["user_id"] == user_id
         assert kwargs["schedule_id"] == schedule_id
@@ -234,7 +234,7 @@ class TestCreateSessionSchedule:
         if case == "on_busy":
             session_input.content["on_busy"] = "queue"
         dao = MagicMock(
-            create_hidden_schedule=AsyncMock(
+            create_schedule_if_absent=AsyncMock(
                 return_value=None if case == "visible_id" else MagicMock()
             )
         )
@@ -251,7 +251,7 @@ class TestCreateSessionSchedule:
                 run_envelope=envelope,
             )
         if case != "visible_id":
-            dao.create_hidden_schedule.assert_not_awaited()
+            dao.create_schedule_if_absent.assert_not_awaited()
 
 
 class TestDeleteSessionSchedule:
