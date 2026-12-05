@@ -15,31 +15,49 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrade-and-migrate/multi-org-migration).
 :::
 
-## Upgrading: placeholder `AGENTA_AUTH_KEY` and `AGENTA_CRYPT_KEY` are refused at startup {#upgrading-placeholder-auth-and-crypt-keys}
+## Upgrading to 0.133.2: `AGENTA_AUTH_KEY` and `AGENTA_CRYPT_KEY` are required {#upgrading-placeholder-auth-and-crypt-keys}
 
-The API and worker processes no longer fall back to `replace-me` for `AGENTA_AUTH_KEY` or `AGENTA_CRYPT_KEY`, and they refuse to start while either variable is unset, blank, or set to `replace-me`. Deployments that already configure non-placeholder values for both keys are unaffected.
+From this release, the API, the workers and the cron jobs do not start while `AGENTA_AUTH_KEY` or `AGENTA_CRYPT_KEY` is unset, blank, or `replace-me`. If you already set your own values for both keys, you don't need to do anything.
 
-If your deployment still uses `replace-me` (or omits either variable), update both keys before recreating containers:
+If either key is unset or `replace-me`, follow these steps before you upgrade.
 
-### `AGENTA_AUTH_KEY`
+1. Back up the core database, for example with `pg_dump` of `agenta_oss_core` (or `agenta_ee_core` for the Enterprise edition).
+2. Generate a new value with `openssl rand -hex 32` for each key that is unset or `replace-me`. Keep a key that already has your own value.
+3. If `AGENTA_CRYPT_KEY` changes, re-encrypt the stored secrets. Skip this step when only `AGENTA_AUTH_KEY` changes.
+   1. Stop the API and cron containers. Wait until the workers finish the pending webhook deliveries, because queued deliveries are encrypted with the old key and fail after the change. Then stop the workers and the services containers.
+   2. Run the following in `psql` against the core database. If you never set `AGENTA_CRYPT_KEY`, the old key is `replace-me`.
 
-Generate a new value with `openssl rand -hex 32`, set `AGENTA_AUTH_KEY` in your `.env` file (or Kubernetes Secret), and recreate the API, worker, and cron services so every service shares the new key.
+      ```sql
+      \set ON_ERROR_STOP on
+      \set old_key 'replace-me'
+      \set new_key '<NEW_AGENTA_CRYPT_KEY>'
+      BEGIN;
+      LOCK TABLE secrets IN ACCESS EXCLUSIVE MODE;
+      UPDATE secrets
+         SET data = pgp_sym_encrypt(pgp_sym_decrypt(data, :'old_key'), :'new_key')
+       WHERE data IS NOT NULL;
+      SELECT count(*) AS stored, count(pgp_sym_decrypt(data, :'new_key')) AS readable
+        FROM secrets WHERE data IS NOT NULL;
+      ```
 
-Changing `AGENTA_AUTH_KEY` is safe at any time. It invalidates:
+   3. If `stored` and `readable` are equal, run `COMMIT;`. Otherwise run `ROLLBACK;`. If the `UPDATE` fails with `Wrong key or corrupt data`, some rows use another key. Run `ROLLBACK;`. Your data stays unchanged.
+4. Set `AGENTA_AUTH_KEY` and `AGENTA_CRYPT_KEY` to the new values in your `.env` file (or your Kubernetes Secret). Recreate all containers (API, workers, cron and services), so that they all use the same values.
+5. If `AGENTA_CRYPT_KEY` changed, clear the cached entries that were encrypted with the old key. They are in the volatile Redis (`redis-volatile` in Docker Compose). Do not clear the durable Redis, which holds the queues.
 
-- Active short-lived internal `Secret` tokens (default lifetime 15 minutes, used by in-flight agent runs and internal service hops). Active runs that hold an older token receive `401` until they re-acquire a credential or are restarted.
-- Any external script or automation calling `/admin/` endpoints with the old `Authorization: Access <AGENTA_AUTH_KEY>` value. Update those callers to use the new key.
+   ```bash
+   for ns in effective_secrets webhooks composio:triggers; do
+     docker compose exec -T redis-volatile redis-cli --scan --pattern "cache:*:${ns}:*" \
+       | xargs -r docker compose exec -T redis-volatile redis-cli del
+   done
+   ```
 
-### `AGENTA_CRYPT_KEY`
+   Then restart the agent runs that were running and start again any OAuth connection that was not finished.
+6. If a script calls the `/admin/` endpoints with `Authorization: Access <AGENTA_AUTH_KEY>`, update it to use the new `AGENTA_AUTH_KEY`.
 
-`AGENTA_CRYPT_KEY` encrypts and keys the following data:
+After the upgrade, keep `AGENTA_CRYPT_KEY` stable. A later change needs the same re-encryption step.
 
-- **Stored secrets in PostgreSQL (`secrets.data`)**, encrypted with `pgcrypto` (`pgp_sym_encrypt`): model provider API keys, custom secrets, subscription provider logins, OAuth grants, MCP tokens, channel secrets, SSO provider configurations, and webhook signing secrets.
-- **Enterprise account tombstones (`account_tombstones.email_hash`)**: one-way HMAC-SHA256 hashes keyed by `AGENTA_CRYPT_KEY`. Changing the key cannot re-key existing hashes and restarts the signup-credit cooldown window for previously deleted accounts.
-- **Cached and short-lived tokens**: Redis cache entries for webhook subscriptions and the Composio trigger webhook secret (encrypted with Fernet derived from `AGENTA_CRYPT_KEY`), plus in-flight OAuth `state` parameters and HTML app folder-scope tokens (30-minute lifetime).
-
-:::warning Changing `AGENTA_CRYPT_KEY` makes already-stored secrets unreadable
-Agenta does not currently include an automated key-rotation command for `secrets.data`. If an existing deployment stored secrets while `AGENTA_CRYPT_KEY` was unset or `replace-me`, changing `AGENTA_CRYPT_KEY` makes those rows undecryptable. Take a database backup before upgrading. After setting a new `AGENTA_CRYPT_KEY` (generated with `openssl rand -hex 32`), recreate the stack, flush stale webhook and trigger cache entries in Redis if needed, and re-enter any stored secrets in Settings.
+:::note
+In the Enterprise edition, `AGENTA_CRYPT_KEY` also keys the hashes of deleted accounts. These hashes cannot be re-keyed. After a change of the key, the signup credit wait period starts again for accounts that were deleted before the change.
 :::
 
 ## Upgrading to 0.133.0: the LLM gateway is on by default {#upgrading-to-0133-0}

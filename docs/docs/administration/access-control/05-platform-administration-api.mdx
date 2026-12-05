@@ -15,7 +15,8 @@ Admin endpoints are protected by a shared secret key. Before using the API, set 
 
 ```bash
 # In your deployment environment (e.g. docker-compose, Kubernetes, .env)
-AGENTA_AUTH_KEY=your-secure-secret-key
+# Use the output of: openssl rand -hex 32
+AGENTA_AUTH_KEY=<output of openssl rand -hex 32>
 ```
 
 :::warning
