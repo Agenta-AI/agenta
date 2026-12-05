@@ -533,6 +533,32 @@ it("keeps a channel added from the kept list marked when an older listing arrive
     expect(rows()).toEqual(["#opsIn channel"])
 })
 
+it("drops a checked channel that the refreshed picker list no longer has", async () => {
+    let finish: (value: ReturnType<typeof candidate>[]) => void = () => {}
+    const discoverSpaces = vi
+        .fn()
+        .mockResolvedValueOnce([candidate("#support"), candidate("#ops")])
+        .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+    await render({discoverSpaces}, {platform: "slack", kind: "custom"})
+    const open = () =>
+        act(async () =>
+            (
+                container.querySelector('[data-testid="channels-add-space"]') as HTMLButtonElement
+            ).click(),
+        )
+    await open()
+    const cancel = [...container.querySelectorAll("button")].find(
+        (button) => button.textContent === "Cancel",
+    ) as HTMLButtonElement
+    await act(async () => cancel.click())
+    await open()
+    const boxes = container.querySelectorAll('[data-testid="channels-space-candidate"] input')
+    await act(async () => (boxes[1] as HTMLInputElement).click())
+    await act(async () => finish([candidate("#support")]))
+    const add = container.querySelector('[data-testid="channels-space-add"]') as HTMLButtonElement
+    expect(add.disabled).toBe(true)
+})
+
 function person(id: string) {
     return {id, name: null, email: null}
 }

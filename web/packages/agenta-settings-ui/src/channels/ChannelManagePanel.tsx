@@ -313,7 +313,11 @@ export const ChannelManagePanel = ({
         const run = ++listingRun.current
         try {
             const fresh = await actions.discoverSpaces(connectionId)
-            if (run === listingRun.current) setCandidates(fresh)
+            if (run !== listingRun.current) return
+            setCandidates(fresh)
+            // A channel checked in the kept list may be gone or added in the fresh one.
+            const open = new Set(fresh.filter((c) => !c.isConfigured).map(candidateKey))
+            setPicked((current) => current.filter((key) => open.has(key)))
         } catch (e) {
             if (run !== listingRun.current) return
             setCandidates((current) => current ?? [])
@@ -350,7 +354,7 @@ export const ChannelManagePanel = ({
         setAdding(false)
         // The kept list shows on the next open, so it must not offer these again.
         const added = chosen.map(candidateKey).filter((key) => !failed.includes(key))
-        if (added.length) listingRun.current++
+        listingRun.current++
         setCandidates(
             (current) =>
                 current?.map((c) =>

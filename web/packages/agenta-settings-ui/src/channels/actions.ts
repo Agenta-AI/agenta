@@ -588,7 +588,10 @@ export const buildAgentChannelsActions = ({
         if (hit && Date.now() - hit.at < MEMBER_CACHE_MS) return hit.value
         const value = fetchCandidates(connectionId, true)
         memberCache.set(connectionId, {at: Date.now(), value})
-        value.catch(() => memberCache.delete(connectionId))
+        value.catch(() => {
+            // A newer lookup may own the entry by now; only this request's own failure clears it.
+            if (memberCache.get(connectionId)?.value === value) memberCache.delete(connectionId)
+        })
         return value
     }
 
