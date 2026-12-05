@@ -355,6 +355,36 @@ const describeSendSessionMessage = (_input: unknown, output: unknown): ToolActiv
     })
 }
 
+/** The local time a wake-up runs, with the date when it is not today. */
+const wakeupTime = (runAt: string | undefined): string | null => {
+    const date = runAt ? new Date(runAt) : null
+    if (!date || Number.isNaN(date.getTime())) return null
+    const today = date.toDateString() === new Date().toDateString()
+    return new Intl.DateTimeFormat(getActiveLanguage(), {
+        ...(today ? {} : {month: "short", day: "numeric"}),
+        hour: "2-digit",
+        minute: "2-digit",
+    }).format(date)
+}
+
+/** The time comes from `run_at` in the call, else from the result (a `run_in` call). */
+const describeSetWakeup = (input: unknown, output: unknown): ToolActivity => {
+    const time = wakeupTime(
+        (isRecord(input) && stringAt(input.run_at)) || stringAt(toolOutputRecord(output)?.run_at),
+    )
+    return withFailure(
+        time
+            ? {
+                  running: tNow("chat.toolActivity.setWakeupAtRunning", {time}),
+                  done: tNow("chat.toolActivity.setWakeupAtDone", {time}),
+              }
+            : {
+                  running: tNow("chat.toolActivity.setWakeupRunning"),
+                  done: tNow("chat.toolActivity.setWakeupDone"),
+              },
+    )
+}
+
 const describeWaitForSessions = (input: unknown): ToolActivity => {
     const ids = isRecord(input) && Array.isArray(input.session_ids) ? input.session_ids : []
     const count = Math.max(ids.length, 1)
@@ -442,6 +472,7 @@ const DEFAULT_TOOL_DISPLAY: Record<string, DefaultEntry> = {
     },
     start_session: {icon: "agent", describe: describeStartSession, agentRef: startSessionAgentRef},
     send_session_message: {describe: describeSendSessionMessage},
+    set_wakeup: {describe: describeSetWakeup},
     wait_for_sessions: {describe: describeWaitForSessions},
     cancel_session: {describe: describeCancelSession},
     read_session: {describe: describeReadSession},
@@ -509,6 +540,7 @@ const PLATFORM_ICONS: Record<string, ActivityIcon> = {
     read_config: "config",
     rename_agent: "rename",
     rename_session: "rename",
+    set_wakeup: "schedule",
     test_run: "test",
     test_subscription: "test",
 }

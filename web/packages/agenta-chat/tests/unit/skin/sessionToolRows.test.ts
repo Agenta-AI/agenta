@@ -117,3 +117,35 @@ describe("session tool rows", () => {
         }
     })
 })
+
+describe("set_wakeup row", () => {
+    const local = (iso: string) =>
+        new Intl.DateTimeFormat("en", {hour: "2-digit", minute: "2-digit"}).format(new Date(iso))
+
+    it("shows the local time of run_at from the call", () => {
+        const runAt = new Date()
+        runAt.setHours(16, 12, 0, 0)
+        const display = resolveToolDisplay(WRAPPED("set_wakeup"), {
+            run_at: runAt.toISOString(),
+            message: "Check the build",
+        })
+        expect(display.activity.done).toBe(`Set a wake-up for ${local(runAt.toISOString())}`)
+        expect(display.icon).toBe("schedule")
+    })
+
+    it("reads the time from the result for a run_in call, and has none before it", () => {
+        const runAt = new Date()
+        runAt.setHours(9, 30, 0, 0)
+        const input = {run_in: "2h", message: "Check the build"}
+        expect(resolveToolDisplay(WRAPPED("set_wakeup"), input).activity.running).toBe(
+            "Setting a wake-up",
+        )
+        const done = resolveToolDisplay(
+            WRAPPED("set_wakeup"),
+            input,
+            undefined,
+            JSON.stringify({schedule_id: "x", run_at: runAt.toISOString()}),
+        )
+        expect(done.activity.done).toBe(`Set a wake-up for ${local(runAt.toISOString())}`)
+    })
+})

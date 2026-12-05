@@ -32,10 +32,10 @@ Base: `release/v0.133.2`. Parentheses name the spec requirement or the design de
 
 ## 4. Web (parallel with section 2)
 
-- [ ] 4.1 Add `set_wakeup` to `SHIPPED_TOOL_NAMES` (`web/packages/agenta-shared/src/shippedTools.ts`); the SDK parity test checks it.
-- [ ] 4.2 Add the tool's name and description to the build kit descriptors and the chat tool display ("Set a wake-up for 16:12"), with i18n strings.
+- [x] 4.1 Add `set_wakeup` to `SHIPPED_TOOL_NAMES` (`web/packages/agenta-shared/src/shippedTools.ts`); the SDK parity test checks it.
+- [x] 4.2 Add the tool's name and description to the build kit descriptors and the chat tool display ("Set a wake-up for 16:12"), with i18n strings.
 - [ ] 4.3 Regenerate the API client so `PendingInputKind` has `wakeup`. Check that the queue dock shows a `wakeup` row as a read-only server input that the person can remove.
-- [ ] 4.4 Run `pnpm lint-fix` in `web`.
+- [x] 4.4 Run `pnpm lint-fix` in `web`.
 
 ## 5. Tests
 
