@@ -1306,6 +1306,7 @@ async def test_create_accounts_refuses_while_another_creation_holds_the_lock(
     monkeypatch,
 ):
     monkeypatch.setattr(commoners, "acquire_lock", AsyncMock(return_value=None))
+    monkeypatch.setattr(commoners.asyncio, "sleep", AsyncMock())
     monkeypatch.setattr(
         commoners.db_manager, "get_user_with_email", AsyncMock(return_value=None)
     )
@@ -1448,3 +1449,41 @@ async def test_thirdparty_verified_links_user_with_password_and_org_sso(monkeypa
 
     assert isinstance(result, SignInUpOkResult)
     og_sign_in_up.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_create_accounts_waits_for_a_parallel_request_of_the_same_login(
+    monkeypatch,
+):
+    # The parallel request holds the lock and has not written the row yet.
+    user = SimpleNamespace(id=uuid4(), uid="st-same", email="wait@example.com")
+    monkeypatch.setattr(commoners, "acquire_lock", AsyncMock(return_value=None))
+    monkeypatch.setattr(commoners.asyncio, "sleep", AsyncMock())
+    monkeypatch.setattr(
+        commoners.db_manager,
+        "get_user_with_email",
+        AsyncMock(side_effect=[None, None, user]),
+    )
+
+    result = await commoners.create_accounts(
+        {"uid": "st-same", "email": user.email}, allow_existing=False
+    )
+
+    assert result is user
+
+
+@pytest.mark.asyncio
+async def test_create_accounts_refuses_other_login_after_waiting(monkeypatch):
+    other = SimpleNamespace(id=uuid4(), uid="st-owner", email="wait@example.com")
+    monkeypatch.setattr(commoners, "acquire_lock", AsyncMock(return_value=None))
+    monkeypatch.setattr(commoners.asyncio, "sleep", AsyncMock())
+    monkeypatch.setattr(
+        commoners.db_manager,
+        "get_user_with_email",
+        AsyncMock(side_effect=[None, other]),
+    )
+
+    with pytest.raises(commoners.AccountAlreadyExistsError):
+        await commoners.create_accounts(
+            {"uid": "st-new", "email": other.email}, allow_existing=False
+        )

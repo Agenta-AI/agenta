@@ -1,3 +1,4 @@
+import asyncio
 from typing import Optional
 from uuid import UUID
 
@@ -263,6 +264,10 @@ class AccountAlreadyExistsError(Exception):
     """Raised when a sign-up needs a new account but one already exists."""
 
 
+_LOCK_WAIT_ATTEMPTS = 20
+_LOCK_WAIT_SECONDS = 0.25
+
+
 def _created_for_login(user: Optional[UserDB], uid: str) -> bool:
     return user is not None and str(user.uid) == str(uid)
 
@@ -302,7 +307,17 @@ async def create_accounts(
     if not lock_owner:
         log.info("[scopes] account creation lock already taken")
         user = await db_manager.get_user_with_email(email=email)
-        if not allow_existing and not _created_for_login(user, payload["uid"]):
+        if allow_existing:
+            return user
+        # Another request is creating an account for this email. Wait for its
+        # row, so a parallel request of the same sign-in reuses it. If no row
+        # shows up in time, refuse: an unknown account must never be reused.
+        for _ in range(_LOCK_WAIT_ATTEMPTS):
+            if user is not None:
+                break
+            await asyncio.sleep(_LOCK_WAIT_SECONDS)
+            user = await db_manager.get_user_with_email(email=email)
+        if not _created_for_login(user, payload["uid"]):
             raise AccountAlreadyExistsError("An account already exists for this email.")
         return user
 
