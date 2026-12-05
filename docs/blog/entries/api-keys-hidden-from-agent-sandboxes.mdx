@@ -22,7 +22,7 @@ If you self-host, it applies to agents running in a Daytona sandbox, and your Da
 
 An agent is not ordinary application code. It writes code and runs it, it installs packages, and it downloads things you did not choose. Until now, the API key it used to call the model was an ordinary environment variable in the same sandbox, readable by all of that. A prompt injection that persuaded an agent to print its environment printed your key.
 
-That is no longer the case on [Daytona](/self-host/agent-execution/daytona) sandboxes.
+That is no longer the case on [Daytona](/self-host/agents/daytona) sandboxes.
 
 ## How it works
 
@@ -63,6 +63,6 @@ The runner never quietly falls back to sending keys as plaintext. Silently doing
 
 There is nothing to turn on. If you use Agenta Cloud, it is already in effect.
 
-- [Configuration reference](/self-host/configuration#hiding-api-keys-from-the-sandbox) has the full setting, the cleanup guarantee behind the `process_local` mode, and the upgrade note.
-- [Run agents in a cloud sandbox (Daytona)](/self-host/agent-execution/daytona) covers the Daytona setup.
-- [Sandbox isolation and security](/self-host/agent-execution/sandbox-isolation-and-security) covers what each sandbox type isolates.
+- [Configuration reference](/self-host/reference/configuration#hiding-api-keys-from-the-sandbox) has the full setting, the cleanup guarantee behind the `process_local` mode, and the upgrade note.
+- [Run agents in a cloud sandbox (Daytona)](/self-host/agents/daytona) covers the Daytona setup.
+- [Sandbox isolation and security](/self-host/concepts/sandbox-isolation-and-security) covers what each sandbox type isolates.

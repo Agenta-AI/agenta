@@ -37,6 +37,7 @@ from oss.src.core.sharing.admission import CHILD_RUN_BOUNDARY
 from oss.src.core.sharing.dtos import AccessPolicy, SessionRole, Visibility
 from oss.src.core.sharing.types import AdmissionDenied
 from oss.src.core.tools import session_writes as writes
+from oss.src.core.tools.gate import GateReader, resolve_gate
 from oss.src.core.tools.platform_handlers import (
     CANCEL_SESSION_CALL_REF,
     PLATFORM_TOOL_HANDLERS,
@@ -532,14 +533,19 @@ def world(monkeypatch) -> _World:
     return world
 
 
-def _call(world, name, caller, **arguments):
+def _call(world, name, caller, _waits=None, **arguments):
     return getattr(writes, name)(
         world.services,
         caller=caller,
         project_id=world.project_id,
         user_id=caller.envelope.authority.principal.id,
         arguments=arguments,
+        **(_waits or {}),
     )
+
+
+# A harness whose tool call limit is above every wait (Claude Code and Pi on the runner).
+_LONG_LIMIT = {"call_budget_ms": 1_800_000}
 
 
 def _error(result):
@@ -1754,6 +1760,7 @@ async def test_a_wait_returns_one_block_per_session_when_one_ends(world):
         world,
         "wait_for_sessions",
         caller,
+        _LONG_LIMIT,
         session_ids=[globex.session_id, initech.session_id],
     )
 
@@ -2288,6 +2295,7 @@ async def test_the_short_wait_fits_in_what_the_call_has_left(world):
         world,
         "start_session",
         caller,
+        _LONG_LIMIT,
         agent="market-research",
         text="Go",
         wait_ms=60_000,
@@ -2296,6 +2304,20 @@ async def test_the_short_wait_fits_in_what_the_call_has_left(world):
     assert result.ok
     # 75 s limit, less the 5 s reserve and the 30 s used: 40 s of short wait.
     assert world.clock.now == pytest.approx(70)
+
+    # The same start from a harness with the default 60 s limit: 25 s of short wait.
+    world.clock.now = 0.0
+    result = await _call(
+        world,
+        "start_session",
+        caller,
+        agent="market-research",
+        text="Go again",
+        wait_ms=60_000,
+        tool_call_id="t2",
+    )
+    assert result.ok
+    assert world.clock.now == pytest.approx(55)
 
 
 @pytest.mark.asyncio
@@ -2435,3 +2457,216 @@ async def test_a_queued_send_whose_turn_already_ended_removes_its_schedule(world
     )
     assert result.ok
     assert world.triggers.purged == [world.triggers.created[0]["schedule_id"]]
+
+
+# -- the caller's tool call limit and a caller that went away -----------------------------
+
+
+def test_the_callers_limit_comes_from_the_runner_header():
+    assert writes.caller_budget_ms({}) == writes.CALLER_BUDGET_DEFAULT_MS
+    assert writes.caller_budget_ms(None) == writes.CALLER_BUDGET_DEFAULT_MS
+    assert (
+        writes.caller_budget_ms({writes.TOOL_CALL_BUDGET_HEADER: "1800000"})
+        == 1_800_000
+    )
+    assert (
+        writes.caller_budget_ms({writes.TOOL_CALL_BUDGET_HEADER: "soon"})
+        == writes.CALLER_BUDGET_DEFAULT_MS
+    )
+    assert writes.caller_budget_ms({writes.TOOL_CALL_BUDGET_HEADER: "5"}) == 5
+
+
+@pytest.mark.asyncio
+async def test_a_long_wait_answers_inside_the_default_limit(world):
+    """Without the runner's header the wait fits in the 60 s that Claude Code and Codex
+    allow, and answers `running` rather than an answer that nobody reads."""
+    research = world.workflows.add("market-research")
+    caller, _ = world.calling(agent=research)
+    child = world.child(caller, agent=research, is_running=True)
+    result = await _call(
+        world,
+        "wait_for_sessions",
+        caller,
+        session_ids=[child.session_id],
+        wait_ms=300000,
+    )
+    assert _lines(result.content)["status"] == "running"
+    assert world.clock.now == pytest.approx(55.0)
+
+
+@pytest.mark.asyncio
+async def test_a_long_wait_answers_inside_the_named_limit(world):
+    research = world.workflows.add("market-research")
+    caller, _ = world.calling(agent=research)
+    child = world.child(caller, agent=research, is_running=True)
+    result = await _call(
+        world,
+        "wait_for_sessions",
+        caller,
+        {"call_budget_ms": 30_000},
+        session_ids=[child.session_id],
+        wait_ms=300000,
+    )
+    assert _lines(result.content)["status"] == "running"
+    assert world.clock.now == pytest.approx(25.0)
+
+
+@pytest.mark.asyncio
+async def test_a_long_limit_keeps_the_whole_wait(world):
+    research = world.workflows.add("market-research")
+    caller, _ = world.calling(agent=research)
+    child = world.child(caller, agent=research, is_running=True)
+    await _call(
+        world,
+        "wait_for_sessions",
+        caller,
+        _LONG_LIMIT,
+        session_ids=[child.session_id],
+        wait_ms=300000,
+    )
+    assert world.clock.now == pytest.approx(300.0)
+
+
+@pytest.mark.asyncio
+async def test_the_short_wait_answers_inside_the_callers_limit(world):
+    research = world.workflows.add("market-research")
+    caller, _ = world.calling(agent=research)
+    result = await _call(
+        world,
+        "start_session",
+        caller,
+        {"call_budget_ms": 30_000},
+        agent="market-research",
+        text="Go",
+        wait_ms=60000,
+        tool_call_id="t",
+    )
+    assert _lines(result.content)["status"] == "running"
+    assert world.clock.now == pytest.approx(25.0)
+
+
+@pytest.mark.asyncio
+async def test_a_wait_whose_caller_left_leaves_the_update_in_the_queue(world):
+    """The harness gave up, or the turn stopped, and the runner closed the request. The
+    update that arrives then stays pending, so it starts the calling session's next turn
+    instead of being removed and returned to nobody."""
+    research = world.workflows.add("market-research")
+    caller, _ = world.calling(agent=research)
+    child = world.child(caller, agent=research, is_running=True)
+    gone = {"now": False}
+
+    def arrive(now):
+        if now >= 3 and not gone["now"]:
+            # The update and the disconnect land in the same second.
+            child.flags.is_running = False
+            world.update_row(caller, child.session_id, status=ChildTurnStatus.completed)
+            gone["now"] = True
+
+    async def is_disconnected():
+        return gone["now"]
+
+    world.clock.on_sleep = arrive
+    result = await _call(
+        world,
+        "wait_for_sessions",
+        caller,
+        {**_LONG_LIMIT, "is_disconnected": is_disconnected},
+        session_ids=[child.session_id],
+        wait_ms=300000,
+    )
+    assert result.content == ""
+    assert world.clock.now == pytest.approx(3.0)
+    assert world.store.inputs["s-calling"][0].state == PendingInputState.pending
+
+
+@pytest.mark.asyncio
+async def test_a_failed_disconnect_check_reads_as_a_caller_that_is_there(world):
+    research = world.workflows.add("market-research")
+    caller, _ = world.calling(agent=research)
+    child = world.child(caller, agent=research, is_running=True)
+
+    def arrive(now):
+        if now >= 3 and not world.store.inputs.get("s-calling"):
+            child.flags.is_running = False
+            world.update_row(caller, child.session_id, status=ChildTurnStatus.completed)
+
+    async def is_disconnected():
+        raise RuntimeError("no transport")
+
+    world.clock.on_sleep = arrive
+    result = await _call(
+        world,
+        "wait_for_sessions",
+        caller,
+        {**_LONG_LIMIT, "is_disconnected": is_disconnected},
+        session_ids=[child.session_id],
+    )
+    assert _lines(result.content)["status"] == "completed"
+    assert world.store.inputs["s-calling"][0].state == PendingInputState.removed
+
+
+# -- the gate and the handler pick the same agent ----------------------------------------
+
+
+@pytest.mark.parametrize("names_shared", [False, True])
+async def test_the_gate_answers_for_the_agent_that_start_session_starts(
+    world, names_shared
+):
+    """`resolve_gate` and `start_session` resolve `agent` in the same world. The gate's
+    answer is the permission of the agent that the handler really starts, and a target
+    the handler refuses (a display name, one agent's or two agents') gets `ask`."""
+    echo = world.workflows.add("echo-bot-a6d227b6")
+    other = world.workflows.add("echo-bot-0f1e2d3c")
+    echo.name = "echo-bot"
+    if names_shared:
+        other.name = "echo-bot"
+    chief = world.workflows.add(
+        "chief-of-staff",
+        tools=[
+            {"type": "reference", "slug": echo.slug},
+            {"type": "reference", "slug": other.slug, "permission": "ask"},
+        ],
+    )
+    caller, execution_id = world.calling(agent=chief)
+    reader = GateReader(streams_dao=world.store, workflows_service=world.workflows)
+    # The runner's spec: `start_session: allow`, with the entries' permissions by slug.
+    targets = {other.slug: "ask"}
+    expected = {echo.id: "allow", other.id: "ask"}
+
+    for index, agent in enumerate(
+        [echo.slug, str(echo.id), other.slug, str(other.id), "echo-bot", "Echo bot"]
+    ):
+        result = await _call(
+            world,
+            "start_session",
+            caller,
+            agent=agent,
+            text="Go",
+            wait_ms=0,
+            tool_call_id=f"t{index}",
+        )
+        gate = await resolve_gate(
+            caller=caller,
+            project_id=world.project_id,
+            arguments={
+                "call_ref": START_SESSION_CALL_REF,
+                "arguments": {"agent": agent, "text": "Go"},
+                "execution_id": execution_id,
+                "configured_permission": "allow",
+                "target_permissions": targets,
+            },
+            reader=reader,
+        )
+        if result.ok:
+            started = world.starts.starts[-1]["workflow_id"]
+            assert gate.permission == expected[started], agent
+        else:
+            assert _error(result)["code"] == "agent_not_found", agent
+            assert gate.permission == "ask", agent
+    # The slugs and the ids started; the display names did not.
+    assert [start["workflow_id"] for start in world.starts.starts] == [
+        echo.id,
+        echo.id,
+        other.id,
+        other.id,
+    ]

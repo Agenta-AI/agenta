@@ -36,7 +36,7 @@ import {
     useState,
 } from "react"
 
-import {Lock} from "@phosphor-icons/react"
+import {LockSimple} from "@phosphor-icons/react"
 
 import {IconTile} from "../../composed/layout/icon-tile"
 import {cn} from "../../foundation/utils/cn"
@@ -457,13 +457,16 @@ export function ConfigAccordionSection({
                                 <TooltipProvider>
                                     <Tooltip>
                                         <TooltipTrigger asChild>
-                                            <Lock size={14} className="text-[var(--ag-zinc-5)]" />
+                                            <LockSimple
+                                                size={14}
+                                                className="text-[var(--ag-zinc-5)]"
+                                            />
                                         </TooltipTrigger>
                                         <TooltipContent>{lockedReason}</TooltipContent>
                                     </Tooltip>
                                 </TooltipProvider>
                             ) : (
-                                <Lock size={14} className="text-[var(--ag-zinc-5)]" />
+                                <LockSimple size={14} className="text-[var(--ag-zinc-5)]" />
                             )
                         ) : opensDrawer ? (
                             canvas && drawerAffordance === "triangle" ? (

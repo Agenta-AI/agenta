@@ -1,6 +1,6 @@
 {
-    "createDrive": "Criar drive",
-    "searchDrives": "Pesquisar drives",
+    "createDrive": "Criar volume",
+    "searchDrives": "Pesquisar volumes",
     "visibility": "Visibilidade",
     "all": "Todos",
     "private": "Privado",
@@ -8,8 +8,8 @@
     "usedBy": "Usado por",
     "createdBy": "Criado por",
     "moreAgents": "+{{count}}",
-    "driveActions": "Ações do drive",
-    "emptyTitle": "Nenhum drive ainda",
-    "emptyBody": "Crie um drive para guardar arquivos que vários agentes usam.",
-    "loadFailed": "Não foi possível carregar os drives"
+    "driveActions": "Ações do volume",
+    "emptyTitle": "Nenhum volume ainda",
+    "emptyBody": "Crie um volume para guardar arquivos que vários agentes usam.",
+    "loadFailed": "Não foi possível carregar os volumes"
 }

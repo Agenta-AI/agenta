@@ -3,12 +3,12 @@ import type {ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import agentsList from "@agenta/i18n/catalogs/agents.list"
-import {useMediaQuery} from "@agenta/ui/hooks"
 import {
     LIST_COLUMN_WIDTH,
     ListTable,
     type ListTableColumn,
     type ListTableView,
+    useListTableFits,
 } from "@agenta/ui/list-table"
 
 import {AgentCardBody} from "./AgentCardBody"
@@ -56,9 +56,8 @@ const columnsFor = (narrow: boolean, t: Translate): ListTableColumn[] => {
     return narrow ? [agent, lastActive, actions] : [agent, owner, lastActive, actions]
 }
 
-/** Tailwind's `sm`. Below it Created by goes; the minima then fit a 375px screen — 76px is
+/** Narrower than this, Created by goes; the minima then fit a 375px screen — 76px is
  * what the "Last active" header needs to stay on one line beside a "15d ago" cell. */
-const WIDE_QUERY = "(min-width: 640px)"
 const WIDE_MIN_WIDTH = 400
 const NARROW_MIN_WIDTH = 300
 
@@ -85,11 +84,11 @@ export const AgentListTable = ({
     actions: AgentRowActions
     empty: ReactNode
 }) => {
-    // Picks the COLUMN SET, not a `display` value: header and body read one array. Asked as
-    // "wide?" because the shared hook starts false before it reads the viewport, and a phone
-    // is the common case here — the wide-first paint was visible.
+    // Picks the COLUMN SET, not a `display` value: header and body read one array. Measured on
+    // the table, not the window: an open right pane narrows it too.
     const t = useT(agentsList)
-    const narrow = !useMediaQuery(WIDE_QUERY)
+    const {ref: tableRef, fits} = useListTableFits(WIDE_MIN_WIDTH)
+    const narrow = !fits
 
     const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
     const toggleGroup = useCallback(
@@ -104,6 +103,7 @@ export const AgentListTable = ({
 
     return (
         <ListTable
+            ref={tableRef}
             columns={columnsFor(narrow, t)}
             minWidth={narrow ? NARROW_MIN_WIDTH : WIDE_MIN_WIDTH}
             view={view}

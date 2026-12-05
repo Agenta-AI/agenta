@@ -15,6 +15,7 @@ import {
 import {createRoot, type Root} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
+import {isReadOnlySkill} from "../../src/DrillInView/SchemaControls/agentTemplate/agentConfigScope"
 import {skillsSection} from "../../src/DrillInView/SchemaControls/agentTemplate/sections/SkillsSection"
 import {skillAddView} from "../../src/DrillInView/SchemaControls/agentTemplate/views/skillAddView"
 
@@ -195,6 +196,7 @@ describe("Skills section remove", () => {
             openSkillItem: () => undefined,
             removeItem: removeItem as never,
             closeEditor: () => undefined,
+            readOnlySkill: (skill: unknown) => isReadOnlySkill(skill, null),
             skillStatusFor: () => undefined,
         })
         if (!section) throw new Error("no section")
@@ -211,6 +213,7 @@ describe("Skills section remove", () => {
             openSkillItem: () => undefined,
             removeItem: () => undefined,
             closeEditor: () => undefined,
+            readOnlySkill: (skill: unknown) => isReadOnlySkill(skill, null),
             skillStatusFor: () => undefined,
         })
         expect(section && section.summary).toBe("None")
@@ -227,6 +230,7 @@ describe("Skills section remove", () => {
             openSkillItem: () => undefined,
             removeItem: () => undefined,
             closeEditor: () => undefined,
+            readOnlySkill: (skill: unknown) => isReadOnlySkill(skill, null),
             skillStatusFor: () => undefined,
         })
         if (!section) throw new Error("no section")

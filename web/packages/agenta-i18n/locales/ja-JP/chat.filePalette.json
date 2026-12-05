@@ -1,5 +1,5 @@
 {
-    "acrossDrive": "ドライブ全体",
+    "acrossDrive": "ボリューム全体",
     "agent": "エージェント",
     "back": "戻る",
     "dismiss": "閉じる",
@@ -8,7 +8,7 @@
     "items": "{{count}} 件",
     "listing": "一覧を取得中…",
     "navigate": "移動",
-    "noFiles": "このドライブにはまだファイルがありません",
+    "noFiles": "このボリュームにはまだファイルがありません",
     "noMatch": "「{{query}}」に一致するファイルまたはフォルダーはありません",
     "open": "開く",
     "openFolder": "フォルダーを開く",

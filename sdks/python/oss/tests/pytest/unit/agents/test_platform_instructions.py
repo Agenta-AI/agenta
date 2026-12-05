@@ -40,7 +40,7 @@ def test_config_sections_appear_only_when_the_run_can_commit():
 
 def test_per_run_guidance_follows_the_static_text():
     text = compose_platform_instructions(
-        ["github", "slack"], ["GITHUB_TOKEN"], [CONFIG_COMMIT_TOOL]
+        {"github": [], "slack": []}, ["GITHUB_TOKEN"], [CONFIG_COMMIT_TOOL]
     )
     assert text.index("## Task, or a change to you?") < text.index(
         "## Configured credential variables"
@@ -229,6 +229,22 @@ def test_only_unnamed_resources_get_naming_actions(agent_name, session_name):
         assert 'This session is named "Q3 notes". Do not rename it.' in block
 
 
+@pytest.mark.parametrize("tool_names", [["start_session"], ["rename_session"], []])
+@pytest.mark.parametrize("agent_slug", ["qa-spawn-a22093df", None, "  "])
+def test_the_slug_line_needs_start_session_and_a_known_slug(tool_names, agent_slug):
+    """A model that starts a session of itself passed its display name, which the start
+    refuses and the approval gate cannot resolve, so the person saw a card although the
+    configuration said allow. The slug line names the value that works."""
+    block = session_context_guidance(
+        SessionContext(agent_name="qa-spawn", agent_slug=agent_slug, first_turn=True),
+        tool_names,
+    )
+    expected = 'Your agent slug is "qa-spawn-a22093df". The `agent` argument'
+    shown = "start_session" in tool_names and agent_slug == "qa-spawn-a22093df"
+    assert (expected in block) == shown
+    assert 'Your name is "qa-spawn". Keep it.' in block
+
+
 def test_an_unknown_turn_position_renders_no_turn_line():
     block = session_context_guidance(
         SessionContext(agent_name="Changelog writer", session_name=None)
@@ -320,3 +336,5 @@ def test_other_drives_add_the_drives_paragraph():
     assert "](drives/price-lists/prices.csv)" in text
     # "shared" names a visibility, never a writable drive.
     assert "shared" not in DRIVES_GUIDANCE
+    # The app shows drives as volumes; the model says "volume" to the person.
+    assert 'say "volume"' in DRIVES_GUIDANCE

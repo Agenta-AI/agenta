@@ -81,7 +81,7 @@
     "fullScreen": "Tela cheia",
     "privateAgent": "Só você pode ver e usar no Agenta.",
     "noAccess": "Você não pode abrir este item. Ele foi excluído, ou você não tem mais acesso a ele.",
-    "drives": "Drives",
+    "drives": "Volumes",
     "sessions": "Sessões",
     "noSessions": "Este agente ainda não tem sessões.",
     "sessionsFailed": "Não foi possível carregar as sessões.",

@@ -31,7 +31,7 @@ import {
     Button,
     SkeletonBlock,
 } from "@agenta/ui/ui"
-import {UsersIcon} from "@phosphor-icons/react"
+import {UsersThreeIcon} from "@phosphor-icons/react"
 
 import {AgentTransferForm} from "./AgentTransferForm"
 import {agentSharingCopy as copy} from "./copy"
@@ -295,7 +295,7 @@ export const AgentPrivacyPanel = ({
                     {/* A two-line row's 32 px Mark, 12 px to its text (CONS-01). */}
                     <div className="flex h-row-double items-center gap-3">
                         <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
-                            <UsersIcon size={16} aria-hidden />
+                            <UsersThreeIcon size={16} aria-hidden />
                         </span>
                         <div className="flex min-w-0 flex-1 flex-col">
                             <span className="text-label">{copy.cardProject}</span>

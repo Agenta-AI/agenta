@@ -1,7 +1,7 @@
 {
     "couldNotReachStore": "Não foi possível acessar o armazenamento de arquivos",
     "noStoreConfigured": "Esta implantação pode não ter um armazenamento de arquivos configurado.",
-    "driveEmpty": "Este drive está vazio",
+    "driveEmpty": "Este volume está vazio",
     "createdOnFirstRun": "Criado na primeira execução da conversa.",
     "agentFilesLandHere": "Os arquivos que o agente mantém entre conversas ficam aqui.",
     "searching": "Pesquisando…",
@@ -69,5 +69,7 @@
     "uploadedName": "{{name}} enviado",
     "uploadedFiles": "{{number}} arquivos enviados",
     "showingHiddenFiles": "{{label}} · mostrando arquivos ocultos",
-    "showingGitignoredFiles": "{{label}} · mostrando arquivos ignorados pelo git"
+    "showingGitignoredFiles": "{{label}} · mostrando arquivos ignorados pelo git",
+    "filter": "Filtrar",
+    "new": "Novo"
 }

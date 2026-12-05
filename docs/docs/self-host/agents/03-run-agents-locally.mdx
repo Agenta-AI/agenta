@@ -2,19 +2,18 @@
 title: "Run agents locally"
 sidebar_label: "Local runs"
 description: "Run agents inside the runner container: enable the provider, give the harness a credential, and smoke test the deployment."
-slug: /self-host/agent-execution/run-agents-locally
 sidebar_position: 3
 ---
 
 A local run executes the agent inside the runner container, on the machine that runs your
 deployment. It needs no cloud account, and it is the only provider that can authenticate a harness
 with your own Pi, Claude, or ChatGPT subscription. Local runs are not isolated from each other; see
-[Sandbox isolation and security](/self-host/agent-execution/sandbox-isolation-and-security) before
+[Sandbox isolation and security](/self-host/concepts/sandbox-isolation-and-security) before
 you open the deployment to other people.
 
 This page sets local runs up on an existing deployment. Every variable is set on the `runner`
 service. Defaults and validation rules are in the
-[runner reference](/self-host/configuration#agent-runner).
+[runner reference](/self-host/reference/configuration#agent-runner).
 
 ## Before you start
 
@@ -46,7 +45,7 @@ A local run authenticates the harness in one of two ways:
 - **A model API key**, which Agenta resolves for each run from the keys configured in the studio.
   This is the default and needs no runner configuration.
 - **Your own subscription**, mounted into the runner container. See
-  [Use your own subscription](/self-host/use-your-own-subscription).
+  [Use your own subscription](/self-host/agents/use-your-own-subscription).
 
 ## 3. Smoke test
 
@@ -58,7 +57,7 @@ runner providers enabled=[local] default=local
 
 The harness process starts inside the runner container. Later turns reuse the pooled session until
 it expires; see
-[warm sessions and scale](/self-host/configuration#warm-sessions-and-scale).
+[warm sessions and scale](/self-host/reference/configuration#warm-sessions-and-scale).
 
 ## Troubleshooting
 
@@ -74,7 +73,7 @@ runner.
 **Cause:** The subscription mount is missing, or `PI_CODING_AGENT_DIR` / `CLAUDE_CONFIG_DIR` /
 `CODEX_HOME` does not point at it.
 
-**Solution:** See [Use your own subscription](/self-host/use-your-own-subscription).
+**Solution:** See [Use your own subscription](/self-host/agents/use-your-own-subscription).
 
 ### The runner container does not start: `error gathering device information while adding custom device "/dev/fuse"`
 
@@ -120,11 +119,11 @@ Autopilot refuses the `SYS_ADMIN` capability and a hostPath mount of `/dev/fuse`
 never starts with them. Set `agentRunner.fuse.enabled: false`. Local sandboxes still run, but
 working directories do not persist across turns. If agents need them to persist, run sandboxes on
 the Daytona provider. See
-[GKE Autopilot: turn off the FUSE mount](/self-host/guides/kubernetes-production#gke-autopilot-turn-off-the-fuse-mount).
+[GKE Autopilot: turn off the FUSE mount](/self-host/deploy/kubernetes-production#gke-autopilot-turn-off-the-fuse-mount).
 :::
 
 ## Next
 
-- [Customize the agent runtime](/self-host/agent-execution/customize-the-agent-runtime) adds tools,
+- [Customize the agent runtime](/self-host/agents/customize-the-agent-runtime) adds tools,
   folders, or container resources to local runs.
-- [Run agents in a cloud sandbox (Daytona)](/self-host/agent-execution/daytona) isolates each run.
+- [Run agents in a cloud sandbox (Daytona)](/self-host/agents/daytona) isolates each run.

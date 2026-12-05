@@ -4,6 +4,7 @@ import {createT, useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
 import skillsListCatalog from "@agenta/i18n/catalogs/skills.list"
 import {SimpleTooltip} from "@agenta/ui/composed"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -14,10 +15,9 @@ import {
 } from "@agenta/ui/ui"
 import {
     Archive,
-    ArrowsClockwise,
+    ArrowClockwise,
+    ArrowCounterClockwise,
     ArrowSquareOut,
-    ArrowUUpLeft,
-    DotsThree,
     DownloadSimple,
 } from "@phosphor-icons/react"
 
@@ -67,7 +67,7 @@ export const SkillActionsMenu = ({
                                 variant="ghost"
                                 aria-label={t("skills.list.skillActions")}
                             >
-                                <DotsThree aria-hidden />
+                                <DotsIcon aria-hidden />
                             </Button>
                         </DropdownMenuTrigger>
                     </span>
@@ -79,7 +79,7 @@ export const SkillActionsMenu = ({
                     </DropdownMenuItem>
                     {row.origin === "imported" ? (
                         <DropdownMenuItem onSelect={() => void check([row.id])}>
-                            <ArrowsClockwise aria-hidden />
+                            <ArrowClockwise aria-hidden />
                             {t("skills.list.checkForUpdates")}
                         </DropdownMenuItem>
                     ) : null}
@@ -92,7 +92,7 @@ export const SkillActionsMenu = ({
                     <DropdownMenuSeparator />
                     {row.archived ? (
                         <DropdownMenuItem onSelect={() => void restore(row.id)}>
-                            <ArrowUUpLeft aria-hidden />
+                            <ArrowCounterClockwise aria-hidden />
                             {t("skills.list.restore")}
                         </DropdownMenuItem>
                     ) : (

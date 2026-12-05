@@ -12,6 +12,7 @@ import {createT, useT, type CatalogKey} from "@agenta/i18n"
 import buildKitCatalog from "@agenta/i18n/catalogs/entityUi.buildKit"
 import {useAtomValue} from "jotai"
 
+import {useAgentConfigScope} from "./agentConfigScope"
 import {describeBuildKitPlatformTool} from "./buildKitDescriptors"
 import {buildKitToolOptions} from "./BuildKitSection"
 import {PermissionDrawerBody, type PermissionPresetOption} from "./IntegrationPermissionList"
@@ -86,9 +87,21 @@ export interface AgentaToolsSectionProps {
     access: Record<string, "read" | "write">
     /** A read-only view (a phone): the permissions show as text. */
     readOnly?: boolean
+    /** Each tool is "allow" or "ask"; none can be turned off (the builder's own tools). */
+    fixed?: boolean
 }
 
-export function AgentaToolsSection({tools, onChange, access, readOnly}: AgentaToolsSectionProps) {
+/** The tool values when no tool can be turned off. */
+const fixedToolOptions = buildKitToolOptions.filter((option) => option.value !== "deny")
+const fixedPresets = presets.filter((option) => option.value !== "deny_all")
+
+export function AgentaToolsSection({
+    tools,
+    onChange,
+    access,
+    readOnly,
+    fixed = false,
+}: AgentaToolsSectionProps) {
     const t = useT(buildKitCatalog)
     const rows = Object.entries(access).map(([op, kind]) => {
         const {name, description} = describeBuildKitPlatformTool(op)
@@ -116,7 +129,7 @@ export function AgentaToolsSection({tools, onChange, access, readOnly}: AgentaTo
                 onChange(next)
             }}
             presets={{
-                options: presets,
+                options: fixed ? fixedPresets : presets,
                 value: preset,
                 overrideCount: 0,
                 onPick: (value) => {
@@ -130,7 +143,7 @@ export function AgentaToolsSection({tools, onChange, access, readOnly}: AgentaTo
                 },
             }}
             valuesAsText={readOnly}
-            toolOptions={buildKitToolOptions}
+            toolOptions={fixed ? fixedToolOptions : buildKitToolOptions}
             writeLabel={t("entityUi.buildKit.writeGroup")}
             readOnlyLabel={t("entityUi.buildKit.readOnlyGroup")}
         />
@@ -162,19 +175,32 @@ export function useAgentaToolsData(config: Record<string, unknown>, revisionId: 
             ),
         [overlay, buildKit],
     )
-    const access = accessQuery.data
-    const status: "loading" | "error" | "none" | "ready" = accessQuery.isError
-        ? "error"
-        : accessQuery.isPending && accessQuery.fetchStatus === "fetching"
-          ? "loading"
-          : !access || Object.keys(access).length === 0
-            ? "none"
-            : "ready"
     const tools = useMemo(
         () => readAgentaTools(Array.isArray(config.tools) ? config.tools : []) ?? {},
         [config.tools],
     )
-    return {status, access: access ?? {}, tools, buildKitOps, retry: accessQuery.refetch}
+    // The builder's list is its own entry: its builder-only tools are not in the deployment's
+    // list, and none can be added. The deployment's list still says which ones only read.
+    const fixed = useAgentConfigScope()?.agentaToolsFixed ?? false
+    const deployed = accessQuery.data
+    const access = useMemo(
+        () =>
+            fixed
+                ? Object.fromEntries(
+                      Object.keys(tools).map((op) => [op, deployed?.[op] ?? "write"] as const),
+                  )
+                : deployed,
+        [fixed, tools, deployed],
+    )
+    const status: "loading" | "error" | "none" | "ready" =
+        !fixed && accessQuery.isError
+            ? "error"
+            : accessQuery.isPending && accessQuery.fetchStatus === "fetching"
+              ? "loading"
+              : !access || Object.keys(access).length === 0
+                ? "none"
+                : "ready"
+    return {status, access: access ?? {}, tools, fixed, buildKitOps, retry: accessQuery.refetch}
 }
 
 /** The agent's `agenta_tools` entry with `next` written into its tool list. */

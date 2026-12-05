@@ -2,7 +2,7 @@ import * as React from "react"
 
 import {useT} from "@agenta/i18n"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import {CheckCircle, Info, WarningCircle, XCircle, X} from "@phosphor-icons/react"
+import {CheckCircle, Info, Warning, WarningCircle, X} from "@phosphor-icons/react"
 
 import {cn} from "../../foundation/utils/cn"
 
@@ -55,8 +55,8 @@ const notificationIconColor: Record<NotificationType, string> = {
 
 const notificationDefaultIcon: Record<NotificationType, React.ReactNode> = {
     success: <CheckCircle weight="fill" className="size-4" />,
-    error: <XCircle weight="fill" className="size-4" />,
-    warning: <WarningCircle weight="fill" className="size-4" />,
+    error: <WarningCircle weight="fill" className="size-4" />,
+    warning: <Warning weight="fill" className="size-4" />,
     info: <Info weight="fill" className="size-4" />,
 }
 

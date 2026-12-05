@@ -82,7 +82,7 @@
     "fullScreen": "Full screen",
     "privateAgent": "Only you can see and use it in Agenta.",
     "noAccess": "You cannot open this item. It was deleted, or you no longer have access to it.",
-    "drives": "Drives",
+    "drives": "Volumes",
     "sessions": "Sessions",
     "noSessions": "This agent has no sessions yet.",
     "sessionsFailed": "The sessions could not be loaded.",

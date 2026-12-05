@@ -81,7 +81,7 @@
     "fullScreen": "Vollbild",
     "privateAgent": "Nur du kannst ihn in Agenta sehen und nutzen.",
     "noAccess": "Du kannst dieses Element nicht öffnen. Es wurde gelöscht, oder du hast keinen Zugriff mehr.",
-    "drives": "Drives",
+    "drives": "Volumes",
     "sessions": "Sessions",
     "noSessions": "Dieser Agent hat noch keine Sessions.",
     "sessionsFailed": "Die Sessions konnten nicht geladen werden.",

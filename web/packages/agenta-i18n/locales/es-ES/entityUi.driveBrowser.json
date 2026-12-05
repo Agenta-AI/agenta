@@ -1,7 +1,7 @@
 {
     "couldNotReachStore": "No se ha podido acceder al almacén de archivos",
     "noStoreConfigured": "Puede que esta instalación no tenga configurado un almacén de archivos.",
-    "driveEmpty": "Esta unidad está vacía",
+    "driveEmpty": "Este volumen está vacío",
     "createdOnFirstRun": "Se crea en la primera ejecución de la conversación.",
     "agentFilesLandHere": "Aquí llegan los archivos que el agente conserva entre conversaciones.",
     "searching": "Buscando…",
@@ -69,5 +69,7 @@
     "uploadedName": "Se ha subido {{name}}",
     "uploadedFiles": "Se han subido {{number}} archivos",
     "showingHiddenFiles": "{{label}} · se muestran los archivos ocultos",
-    "showingGitignoredFiles": "{{label}} · se muestran los archivos ignorados por git"
+    "showingGitignoredFiles": "{{label}} · se muestran los archivos ignorados por git",
+    "filter": "Filtrar",
+    "new": "Nuevo"
 }

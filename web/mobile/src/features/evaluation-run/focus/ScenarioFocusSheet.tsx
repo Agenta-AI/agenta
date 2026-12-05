@@ -137,7 +137,8 @@ const ScenarioFocusContent = ({
 /** The Annotate panel's width at `lg` and up, and the bounds of a drag (the queue panel's). */
 const PANEL_WIDTH = 380
 const PANEL_MIN = 320
-const PANEL_MAX = 560
+/** The list keeps `fillMin` beside the panel, so that room is the real limit. */
+const PANEL_MAX = 2400
 /** The panel width the user dragged to, kept per browser. */
 const PANEL_WIDTH_KEY = "agenta:evaluation-run:annotate-panel-width"
 /** Tailwind's `lg`: the panel sits beside the drawer content from here up. */

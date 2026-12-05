@@ -57,7 +57,7 @@ export const ConfigurationHeader = ({
     )
     if (!panel.phone)
         // The pane header: the session bar's 48 px, the tab text on the pane's 16 px line.
-        return tabRow(paneBack, () => void panel.close())
+        return tabRow(paneBack)
     if (phoneSection)
         return (
             <PhoneScreenHeader

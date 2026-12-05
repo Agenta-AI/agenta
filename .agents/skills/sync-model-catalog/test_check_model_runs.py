@@ -507,6 +507,55 @@ def test_run_case_reports_a_route_that_is_not_set_up(monkeypatch):
     assert "not set up" in result["reason"]
 
 
+def not_settable(model: str, valid: str) -> dict:
+    """The coded error frame of the runner's `ModelNotSettableError`, as the gate keeps it."""
+    text = (
+        f"Agent run failed: model '{model}' is not available on this run (Session "
+        f"'83dcafad-cca2-4ef6-8d29-396b7ea37496:pi_core' does not support value '{model}' "
+        f"for category 'model' (configId='model'). Allowed values: {valid}). "
+        f"Valid models for this harness: {valid}."
+    )
+    frame = json.dumps(
+        {
+            "type": "data-agent-error",
+            "data": {"code": "agent_run_failed", "errorText": text},
+        }
+    )
+    return dict(
+        errors=[frame[:300]], error_codes=["agent_run_failed"], error_texts=[text]
+    )
+
+
+def test_run_case_reports_a_direct_case_without_a_runner_key_as_not_run(monkeypatch):
+    valid = (
+        "anthropic/claude-sonnet-5-5, openai/gpt-6.1-terra, openai-codex/gpt-6.1-terra"
+    )
+    stub_run(
+        monkeypatch,
+        journey(False, "s1", **not_settable("gemini/gemini-3.8-flash", valid)),
+        journey(False, "s2", **not_settable("gemini/gemini-3.8-flash", valid)),
+    )
+    result = cmr.run_case(
+        cmr.parse_case("pi_core,gemini,gemini/gemini-3.8-flash,direct"), CATALOG
+    )
+    assert (result["status"], result["reason"]) == (
+        "not_run",
+        "runner has no key for gemini",
+    )
+
+
+def test_a_refused_model_of_a_provider_the_runner_has_is_still_a_failure():
+    case = cmr.parse_case("pi_core,gemini,gemini/gemini-9-typo,direct")
+    turn = not_settable("gemini/gemini-9-typo", "gemini/gemini-3.8-flash, openai/gpt-6")
+    assert cmr.runner_has_no_key(case, [journey(False, "s1", **turn)]) is None
+
+
+def test_runner_has_no_key_reads_only_the_direct_route():
+    case = cmr.parse_case("pi_core,gemini,gemini/gemini-3.8-flash,gateway")
+    turn = not_settable("gemini/gemini-3.8-flash", "openai/gpt-6")
+    assert cmr.runner_has_no_key(case, [journey(False, "s1", **turn)]) is None
+
+
 def test_run_case_sends_no_run_for_a_misfit_route(monkeypatch):
     monkeypatch.setattr(
         cmr.qa_product, "j1_chat", lambda cell: pytest.fail("sent a run")

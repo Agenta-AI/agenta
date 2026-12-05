@@ -83,6 +83,8 @@ export interface SidebarConfig {
     scrollChildren?: boolean
     /** Scrolled near the end of a `scrollChildren` group — load the next page. */
     onReachEnd?: () => void
+    /** Also call `onReachEnd` while the rows do not fill the group, so the first pages fill it. */
+    fillHeight?: boolean
     /** Workflow categories that support this item. Omit to support every category. */
     workflowCategories?: readonly SidebarWorkflowCategory[]
 }
@@ -111,6 +113,8 @@ export interface SidebarArrange {
     hidden: SidebarConfig[]
     onArrange: (visible: string[], hidden: string[]) => void
     onReset: () => void
+    /** Opens the host's "Edit sidebar" dialog; absent, the More menu has no such row. */
+    onEdit?: () => void
 }
 
 export interface SidebarSection {

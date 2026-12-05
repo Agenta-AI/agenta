@@ -60,7 +60,7 @@ import {
     Spinner,
 } from "@agenta/ui/ui"
 import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
-import {Archive, ArrowUUpLeft, Plus} from "@phosphor-icons/react"
+import {Archive, ArrowCounterClockwise, Plus} from "@phosphor-icons/react"
 import {useQuery} from "@tanstack/react-query"
 import {useAtomValue} from "jotai"
 import Link from "next/link"
@@ -443,7 +443,7 @@ const RegistrySkillEditor = ({
                         {archiveBusy ? (
                             <Spinner size="small" />
                         ) : (
-                            <ArrowUUpLeft aria-hidden size={14} />
+                            <ArrowCounterClockwise aria-hidden size={14} />
                         )}
                         {t("skills.gallery.restore")}
                     </Button>

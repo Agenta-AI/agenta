@@ -1,6 +1,5 @@
 ---
 title: Dynamic Access Controls
-slug: /self-host/dynamic-access-controls
 sidebar_label: Access Controls
 description: Override the built-in plans, entitlements, and role catalogs at runtime via environment variables.
 ---
@@ -15,7 +14,7 @@ The variables on this page (plans, entitlements, roles) are **Enterprise-only**.
 The simpler sign-up and organization-creation controls
 (`AGENTA_ACCESS_ALLOWED_DOMAINS`, `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS`, and the
 block lists) work in **both editions**; they are covered in
-[Restrict Sign-ups and Organization Creation](/self-host/guides/restrict-organization-creation).
+[Restrict Sign-ups and Organization Creation](/self-host/access-control/restrict-organization-creation).
 
 This page documents the **access** layer:
 
@@ -140,7 +139,7 @@ per-user daily reads set `limit` via env override.
 ### Example — `self_hosted_enterprise` (the plan of an enterprise license key)
 
 Without Stripe, the plan of every organization comes from the
-[license key](/self-host/configuration#license): the key's plan,
+[license key](/self-host/reference/configuration#license): the key's plan,
 or `self_hosted_community` when there is no valid key.
 `self_hosted_enterprise` is the plan of an enterprise license key, and the
 canonical shape to use as a starting point for any further customization
@@ -406,7 +405,7 @@ the slugs in the effective plan map.
 
 Without Stripe, this setting has no effect on the plan an organization runs
 on: the plan comes from the
-[license key](/self-host/configuration#license). The API logs a
+[license key](/self-host/reference/configuration#license). The API logs a
 warning at startup when it is set. No env setting (this one,
 `AGENTA_ACCESS_PLANS` or `AGENTA_ACCESS_DEFAULT_PLAN_OVERLAY`) can turn on
 an enterprise feature of `self_hosted_community` or `self_hosted_registered`.

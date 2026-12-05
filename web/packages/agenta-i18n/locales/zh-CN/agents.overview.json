@@ -15,7 +15,7 @@
     "configLoadError": "无法加载此 Agent 的配置。",
     "configTitle": "配置",
     "descriptionUpdateFailed": "无法更新此 Agent 的描述",
-    "driveEmpty": "此 Agent 还没有云盘。",
+    "driveEmpty": "此 Agent 还没有存储卷。",
     "edit": "编辑",
     "filesLoadError": "无法加载文件。",
     "filesTitle": "文件",

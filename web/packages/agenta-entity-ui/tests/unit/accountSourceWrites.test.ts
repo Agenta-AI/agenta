@@ -12,7 +12,7 @@ import {
 import {
     buildGatewayConnectionEntry,
     parseGatewayConnection,
-    setGatewayConnectionAccount,
+    setGatewayConnectionSource,
     setGatewayConnectionPermissions,
 } from "../../src/DrillInView/SchemaControls/toolUtils"
 
@@ -25,7 +25,7 @@ const projectEntry = {
 
 describe("Composio entry account", () => {
     it("each person: writes account_source user and drops the slug", () => {
-        const [entry] = setGatewayConnectionAccount([projectEntry], target, {
+        const [entry] = setGatewayConnectionSource([projectEntry], target, {
             accountSource: "user",
         }) as [Record<string, Record<string, unknown>>]
         expect(entry.connection).toEqual({
@@ -38,8 +38,8 @@ describe("Composio entry account", () => {
     })
 
     it("a project connection: writes its slug and drops account_source", () => {
-        const user = setGatewayConnectionAccount([projectEntry], target, {accountSource: "user"})
-        const [entry] = setGatewayConnectionAccount(user, target, {
+        const user = setGatewayConnectionSource([projectEntry], target, {accountSource: "user"})
+        const [entry] = setGatewayConnectionSource(user, target, {
             accountSource: "agent",
             slug: "gmail-support",
         }) as [Record<string, Record<string, unknown>>]
@@ -51,7 +51,7 @@ describe("Composio entry account", () => {
     })
 
     it("parses a user entry with no slug, and keeps it user through a permission edit", () => {
-        const user = setGatewayConnectionAccount([projectEntry], target, {accountSource: "user"})
+        const user = setGatewayConnectionSource([projectEntry], target, {accountSource: "user"})
         expect(parseGatewayConnection(user[0])).toMatchObject({
             connection: "",
             accountSource: "user",
@@ -86,7 +86,7 @@ describe("Composio entry account", () => {
     it("leaves tools alone when the integration has no entry", () => {
         const tools = [projectEntry]
         expect(
-            setGatewayConnectionAccount(
+            setGatewayConnectionSource(
                 tools,
                 {provider: "composio", integration: "x"},
                 {

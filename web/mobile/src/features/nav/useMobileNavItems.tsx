@@ -24,7 +24,12 @@ import {
     sidebarSessionsNeedNextPageAtomFamily,
     SIDEBAR_UNBOUNDED,
     sidebarSessionsListAtomFamily,
+    sidebarSessionFiltersAtomFamily,
+    sidebarSessionRunningIdsAtomFamily,
+    setSidebarSessionAgentHeadingLimit,
     setSidebarSessionFilterDefaults,
+    toggleSidebarSessionTreeAtomFamily,
+    useSidebarSessionTreeState,
     withEntityGroups,
     type SessionSidebarRef,
     type SidebarConfig,
@@ -35,7 +40,9 @@ import {
 import {buildReleaseNavItems, SessionFilterMenu, UPDATE_SIZE_COLOR} from "@agenta/navigation-ui"
 import {sessionRoutePath} from "@agenta/sessions/link"
 import {
+    SESSION_TREE_GEOMETRY,
     SessionRowActions,
+    SessionTreeRowFrame,
     useSessionActions,
     useSessionRowChrome,
     type SessionActionTarget,
@@ -96,6 +103,9 @@ export const MOBILE_NAV_SCOPE_ID = "mobile-main"
 // By agent, not the shared flat default: the rail's "+" lives on agent headings, and a heading
 // that is a date or a status names no agent to start a session with. Reset comes back here.
 setSidebarSessionFilterDefaults(MOBILE_NAV_SCOPE_ID, {groupBy: "agent"})
+// With the tree on, the limit counts sessions before the tree is built (`groupMaxItems` then
+// never cuts): the open session keeps its place and its parents come with it.
+setSidebarSessionAgentHeadingLimit(MOBILE_NAV_SCOPE_ID, AGENT_SECTION_SESSION_LIMIT)
 
 /**
  * Mobile's registration over the SHARED machinery: same gated sessions source, same
@@ -233,45 +243,33 @@ export interface MobileNavItems {
     defaultHidden: ReadonlySet<string>
 }
 
-export const useMobileNavItems = (projectURL: string): MobileNavItems => {
+/** The session on screen: a session page's id, or a Builder chat's. */
+const openSessionId = (query: Record<string, string | string[] | undefined>): string | null => {
+    if (typeof query.session_id === "string") return query.session_id
+    return Array.isArray(query.chat) ? (query.chat[0] ?? null) : null
+}
+
+/** The main sidebar's pages, as `useMobileNavItems` lists them, without the Sessions group. */
+export interface MobileNavPages {
+    /** The pages the user arranges, in their default order. */
+    pages: SidebarConfig[]
+    /** The pages that start in "More". */
+    defaultHidden: ReadonlySet<string>
+    /** The Developer Mode pages, which Edit sidebar lists under their own heading. */
+    developerKeys: ReadonlySet<string>
+}
+
+export const useMobileNavPages = (projectURL: string): MobileNavPages => {
     const t = useT(navigationCatalog)
     const tBuilder = useT(builderPageCatalog)
-    // Sessions this client created ride the shared local seam until the server lists them.
-    useSyncLocalSessionRefs(MOBILE_NAV_SCOPE_ID)
-    const rawSource = useAtomValue(mobileSessionsEntity.activeSourceAtom)
-    const loadMoreSessions = useSetAtom(loadMoreSidebarSessionsAtomFamily(MOBILE_NAV_SCOPE_ID))
-    // Each agent section shows 4 rows, so the rail can be too short to scroll while agents with
-    // older sessions are still on later pages: ask for the next page without a scroll.
-    const needNextPage = useAtomValue(sidebarSessionsNeedNextPageAtomFamily(MOBILE_NAV_SCOPE_ID))
-    // Read so the effect runs again after each page, also when a page came from the cache and
-    // the answer stayed true.
-    const sessionPages = useAtomValue(sidebarSessionPageCountAtomFamily(MOBILE_NAV_SCOPE_ID))
-    useEffect(() => {
-        if (needNextPage) loadMoreSessions()
-    }, [needNextPage, sessionPages, loadMoreSessions])
-    const groups = useAtomValue(sidebarSessionGroupsAtomFamily(MOBILE_NAV_SCOPE_ID))
-    // MEMOIZED, and load-bearing: `withEntityGroups` spreads into a new object, so an unmemoized
-    // call changes identity on every render — which busts the memo below, re-buckets every row,
-    // and hands `NavMenu` a new items array that defeats its own memo.
-    const source = useMemo(() => withEntityGroups(rawSource, groups), [rawSource, groups])
     const developerViews = useEnabledDeveloperViews()
     const developerMode = useAtomValue(betaDeveloperModeActiveAtom)
-    const wrapSession = useRailSessionRowWrapper(projectURL)
-    const wrapSessionRow = useCallback(
-        (ref: SidebarEntityRef, node: ReactNode) => {
-            const session = ref as SessionSidebarRef
-            const status = sessionStatusMark(sessionMarkOf(session))
-            return wrapSession(session, node, status)
-        },
-        [wrapSession],
-    )
-
     const developerSlots = useMemo(
         () => developerNavSlots(projectURL, developerViews, developerMode, t),
         [developerMode, developerViews, projectURL, t],
     )
 
-    const {pages, defaultHidden} = useMemo(() => {
+    return useMemo(() => {
         const developerRows = [...developerSlots.afterHome, ...developerSlots.afterSessions]
         const list: SidebarConfig[] = [
             {
@@ -325,9 +323,60 @@ export const useMobileNavItems = (projectURL: string): MobileNavItems => {
             },
             ...developerRows,
         ]
-        const hidden = new Set(["mobile-templates", ...developerRows.map((row) => row.key)])
-        return {pages: list, defaultHidden: hidden}
+        const developerKeys = new Set(developerRows.map((row) => row.key))
+        const hidden = new Set(["mobile-templates", ...developerKeys])
+        return {pages: list, defaultHidden: hidden, developerKeys}
     }, [developerSlots, projectURL, t, tBuilder])
+}
+
+export const useMobileNavItems = (projectURL: string): MobileNavItems => {
+    const t = useT(navigationCatalog)
+    // Sessions this client created ride the shared local seam until the server lists them.
+    useSyncLocalSessionRefs(MOBILE_NAV_SCOPE_ID)
+    const rawSource = useAtomValue(mobileSessionsEntity.activeSourceAtom)
+    const loadMoreSessions = useSetAtom(loadMoreSidebarSessionsAtomFamily(MOBILE_NAV_SCOPE_ID))
+    // Each agent section shows 4 rows, so the rail can be too short to scroll while agents with
+    // older sessions are still on later pages: ask for the next page without a scroll.
+    const needNextPage = useAtomValue(sidebarSessionsNeedNextPageAtomFamily(MOBILE_NAV_SCOPE_ID))
+    // Read so the effect runs again after each page, also when a page came from the cache and
+    // the answer stayed true.
+    const sessionPages = useAtomValue(sidebarSessionPageCountAtomFamily(MOBILE_NAV_SCOPE_ID))
+    useEffect(() => {
+        if (needNextPage) loadMoreSessions()
+    }, [needNextPage, sessionPages, loadMoreSessions])
+    const groups = useAtomValue(sidebarSessionGroupsAtomFamily(MOBILE_NAV_SCOPE_ID))
+    // MEMOIZED, and load-bearing: `withEntityGroups` spreads into a new object, so an unmemoized
+    // call changes identity on every render — which busts the memo below, re-buckets every row,
+    // and hands `NavMenu` a new items array that defeats its own memo.
+    const source = useMemo(() => withEntityGroups(rawSource, groups), [rawSource, groups])
+    const wrapSession = useRailSessionRowWrapper(projectURL)
+    const treeOn = useAtomValue(sidebarSessionFiltersAtomFamily(MOBILE_NAV_SCOPE_ID)).childSessions
+    const router = useRouter()
+    useSidebarSessionTreeState(MOBILE_NAV_SCOPE_ID, {
+        runningIds: useAtomValue(sidebarSessionRunningIdsAtomFamily(MOBILE_NAV_SCOPE_ID)),
+        enabled: treeOn,
+        focusId: openSessionId(router.query),
+    })
+    const toggleTree = useSetAtom(toggleSidebarSessionTreeAtomFamily(MOBILE_NAV_SCOPE_ID))
+    const wrapSessionRow = useCallback(
+        (ref: SidebarEntityRef, node: ReactNode) => {
+            const session = ref as SessionSidebarRef
+            const status = sessionStatusMark(sessionMarkOf(session))
+            const inner = wrapSession(session, node, status)
+            if (!session.tree) return inner
+            return createElement(SessionTreeRowFrame, {
+                row: session.tree,
+                geometry: SESSION_TREE_GEOMETRY.rail,
+                onToggle: toggleTree,
+                // Clear of the status mark and the kebab that float over the row's right edge.
+                toggleClassName: "mr-6",
+                children: inner,
+            })
+        },
+        [toggleTree, wrapSession],
+    )
+
+    const {pages, defaultHidden} = useMobileNavPages(projectURL)
 
     const sessions = useMemo<SidebarConfig>(
         () => ({

@@ -8,7 +8,7 @@ import {getSettingsSidebarIcon} from "@agenta/settings"
 import {StatusIndicator} from "@agenta/ui/components/presentational"
 import {ListTable, type ListTableColumn} from "@agenta/ui/list-table"
 import {Button} from "@agenta/ui/ui"
-import {PencilSimpleLine, Plus, Trash} from "@phosphor-icons/react"
+import {PencilSimple, Plus, Trash} from "@phosphor-icons/react"
 
 import {hoverableRow} from "../shared/hoverableRow"
 import {SettingsEmpty} from "../shared/SettingsEmpty"
@@ -162,7 +162,7 @@ export const SsoProvidersSection = ({
                                     {
                                         key: "edit",
                                         label: t("settings.access.editProvider"),
-                                        icon: <PencilSimpleLine size={14} />,
+                                        icon: <PencilSimple size={14} />,
                                         hidden: !onEdit,
                                         onClick: () => onEdit?.(record),
                                     },

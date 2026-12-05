@@ -1,0 +1,101 @@
+---
+slug: /guides/create-an-automation
+title: "Create an automation"
+sidebar_label: "Create an automation"
+description: "Run an agent on a schedule or whenever something happens in an app you connect, then check what each run did."
+---
+
+```mdx-code-block
+import { Stream } from "@cloudflare/stream-react";
+```
+
+An automation runs an agent without anyone typing in the chat. It starts in one of two ways:
+
+- **On a schedule.** For example, every weekday at 9:00.
+- **When something happens in an app you have connected.** For example, when a new issue is opened in GitHub.
+
+To learn how automations work, see [Automations](/concepts/automations).
+
+## Get the agent ready
+
+An automation cannot answer the agent's questions, so the agent has to know the job before it runs.
+
+Open the agent and describe the job in the chat: what to do and where to find the information. The agent writes this into its own instructions and adds the tools it needs.
+
+## Create the automation
+
+Go to `Sidebar > Automations` and click `New automation`.
+
+<Stream controls autoplay muted loop src="f32acd7ba24a22793626d625f83498fb" height="400px" />
+
+### 1. Give it a name
+
+Type a name, or leave it empty. An empty name is filled in from the schedule and the agent, for example `Weekdays at 09:00 UTC — Support digest`.
+
+### 2. Pick the agent
+
+Under `Agent`, choose the agent you prepared.
+
+### 3. Choose when it runs
+
+Click `Runs when` and choose one of the two options at the top:
+
+- `On a schedule` runs the agent at the times you set.
+- `When something happens` runs the agent each time a chosen event happens in a connected app.
+
+#### On a schedule
+
+A new automation runs every weekday at 9:00 UTC. To change it, choose a `Cadence`:
+
+- `Hourly`: every 1 to 12 hours, at the minute you pick.
+- `Daily`: every day, at the times you pick.
+- `Weekly`: on the weekdays you pick, at the times you pick.
+- `Monthly`: on the days of the month you pick, at the times you pick.
+- `Cron`: a cron expression, for schedules the other options cannot express.
+
+:::note
+Times are in UTC, not your local time. In summer, 9:00 UTC is 11:00 in Berlin and 5:00 in New York.
+:::
+
+<Stream controls autoplay muted loop src="28e50ba6169b9c9a3c0773826e9c9843" height="400px" />
+
+#### When something happens
+
+The panel lists the apps you have connected. An automation can only watch one of these apps.
+
+To add an app, click `Connect another app…`, search for the app, click it, and click `Connect`. When the connection is done, open `Runs when` again. The app is now in the list.
+
+Click the app, then click the event to watch, such as "issue opened". Some events need details before they can run, such as which repository to watch. Fill them in and click `Done`.
+
+<Stream controls autoplay muted loop src="f0fcbe8b948279df7a7816c684e34707" height="400px" />
+
+### 4. Write the message
+
+Under `Instruction`, write the message the agent receives on every run, as you would type it in the chat. Say what to do and where to put the result. For example:
+
+> Summarize support tickets from the previous day and post the digest to #ops.
+
+### 5. Create it
+
+Click `Create automation`. The automation's page opens, and the automation appears in `Sidebar > Automations`.
+
+To test it now, click `Run now` at the top of the automation's page. The run starts in a new session and uses the saved automation, so save your changes first. Then click `See all runs` to open `Run history` and read what the agent did.
+
+## Check the automation's history
+
+Agenta saves every run with the full conversation the agent had. To see them, open the automation from `Sidebar > Automations` and click `See all runs` under `History`.
+
+## Resume a paused automation
+
+An automation is paused when the person or service account it runs as can no longer run it, or when its agent is archived. The automation's `Run history` says why it was paused.
+
+1. Open the automation from `Sidebar > Automations`, change a field such as its name, and save it as an active member of the project, or with the key of an active service account. `Save` stays off until something changes. The automation now runs as whoever saved it.
+2. Switch the automation on with the `On` / `Off` switch at the top of its page.
+
+To delete an automation, open its `...` menu at the top of its page and click `Delete`.
+
+Unarchiving an agent does not switch its automations back on. Switch each one on.
+
+## Related
+
+- [Automations](/concepts/automations) explains how to prepare an agent for work that runs without anyone in the chat.

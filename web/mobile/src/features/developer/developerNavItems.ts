@@ -2,12 +2,12 @@ import {createElement} from "react"
 
 import type {SidebarConfig} from "@agenta/navigation"
 import {
-    ChatCircleTextIcon,
     CodeIcon,
     DatabaseIcon,
     FlaskIcon,
     GavelIcon,
     ListChecksIcon,
+    TextboxIcon,
     type Icon,
 } from "@phosphor-icons/react"
 
@@ -85,7 +85,7 @@ const DEVELOPER_RAIL_ROWS: readonly DeveloperRailRow[] = [
         viewId: "prompts",
         title: "navigation.items.prompts",
         // Not SquaresFour (Templates) or ChatCircle (Live chat).
-        icon: ChatCircleTextIcon,
+        icon: TextboxIcon,
         placement: "lead",
     },
     {

@@ -1,35 +1,31 @@
 import type {ComponentType, ReactNode} from "react"
 
 import {IntegrationTile} from "@agenta/entity-ui/clientTools"
+import {IconTile} from "@agenta/ui/composed"
 import {CollapseCaret} from "@agenta/ui/ui"
 import {
     Brain,
     Browser,
-    ChartLine,
+    CalendarBlank,
     CheckCircle,
     CircleNotch,
-    Clock,
-    ClockCountdown,
     Cube,
-    DotsThree,
     FileText,
     FolderOpen,
     GitCommit,
     Globe,
     HardDrives,
+    Hourglass,
     Info,
-    Key,
     Lightning,
     ListChecks,
     MagicWand,
     MagnifyingGlass,
     Note,
-    NotePencil,
     Package,
     PencilSimple,
-    PlayCircle,
+    Play,
     Plugs,
-    PlugsConnected,
     Prohibit,
     Question,
     Robot,
@@ -37,7 +33,7 @@ import {
     ShieldCheck,
     SlidersHorizontal,
     TerminalWindow,
-    TreeStructure,
+    Vault,
     type IconProps,
     WarningCircle,
 } from "@phosphor-icons/react"
@@ -51,21 +47,21 @@ const KIND_GLYPHS: Record<ActivityIcon, Icon> = {
     brain: Brain,
     terminal: TerminalWindow,
     "file-read": FileText,
-    "file-write": NotePencil,
+    "file-write": PencilSimple,
     "file-list": FolderOpen,
     "file-search": MagnifyingGlass,
     "web-search": Globe,
     "web-fetch": Browser,
-    subtask: TreeStructure,
+    subtask: Robot,
     agent: Robot,
     "task-list": ListChecks,
     commit: GitCommit,
     config: SlidersHorizontal,
     rename: PencilSimple,
-    test: PlayCircle,
-    schedule: Clock,
+    test: Play,
+    schedule: CalendarBlank,
     trigger: Lightning,
-    runs: ChartLine,
+    runs: Play,
     annotation: Note,
     deliveries: Package,
     "tool-search": MagicWand,
@@ -74,8 +70,8 @@ const KIND_GLYPHS: Record<ActivityIcon, Icon> = {
     mcp: HardDrives,
     platform: Cube,
     ask: Question,
-    connect: PlugsConnected,
-    secret: Key,
+    connect: Plugs,
+    secret: Vault,
 }
 
 /** The step's own state; it replaces the kind glyph until the step settles. */
@@ -92,13 +88,13 @@ export type ActivityState =
     | "failed"
 
 const STATE_GLYPHS: Record<Exclude<ActivityState, "idle">, Icon> = {
-    queued: DotsThree,
+    queued: Hourglass,
     running: CircleNotch,
     awaiting: ShieldCheck,
     approved: CheckCircle,
     denied: Prohibit,
     responded: SealQuestion,
-    deferred: ClockCountdown,
+    deferred: Hourglass,
     "not-handled": Info,
     failed: WarningCircle,
 }
@@ -144,7 +140,7 @@ export const ActivityNode = ({
             className={`relative z-10 flex size-6 shrink-0 items-center justify-center rounded-round border border-border-muted bg-background ${tone}`}
         >
             {showLogo ? (
-                <IntegrationTile label={appLabel ?? ""} logo={logo} size={16} />
+                <IntegrationTile label={appLabel ?? ""} logo={logo} size={12} />
             ) : (
                 <Glyph
                     size={14}
@@ -189,12 +185,12 @@ export const StepCaret = ({open}: {open: boolean}) => <CollapseCaret open={open}
 /** What the run is parked on: an approval, or one of the asks a client tool makes. */
 export type WaitingKind = "approval" | ActivityIcon
 
-/** The node slot beside the collapsed line while parked on the reader, wearing what it waits for. */
+/** The node slot beside the collapsed line while parked on the reader: a Mark of what it waits for. */
 export const WaitingGlyph = ({kind = "approval"}: {kind?: WaitingKind}) => {
     const Glyph = kind === "approval" ? ShieldCheck : KIND_GLYPHS[kind]
     return (
-        <span aria-hidden className="flex size-6 shrink-0 items-center justify-center">
-            <Glyph size={14} />
-        </span>
+        <IconTile aria-hidden size={20}>
+            <Glyph />
+        </IconTile>
     )
 }

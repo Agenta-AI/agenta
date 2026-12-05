@@ -46,6 +46,7 @@ import {useConversationRole} from "./conversationRole"
 import {sendRefusalRejections} from "./sessionReadOnly"
 import {useComposerPrefill} from "./useComposerPrefill"
 import {useManageModelProviders} from "./useManageModelProviders"
+import {useModelPanelPlacement} from "./useModelPanelPlacement"
 
 // Loaded on the first "Manage model providers" that the pane cannot take.
 const ProvidersDrawer = dynamic(
@@ -183,6 +184,12 @@ export const Composer = ({
         }, [richInputRef]),
     })
     const openModelPicker = slash.openModelPicker
+    const pickerAnchorRef = useRef<HTMLDivElement>(null)
+    const modelPlacement = useModelPanelPlacement(
+        slash.picker === "model",
+        pickerAnchorRef,
+        Boolean(hasTurns),
+    )
     // Focus can only return AFTER the picker unmounts — a focus() in the handler is undone when
     // the still-focused panel leaves the DOM.
     const hadPickerRef = useRef(slash.picker)
@@ -413,7 +420,7 @@ export const Composer = ({
                                 : describeAccepted(attachments.limits)
                         }
                     />
-                    <div className="relative">
+                    <div ref={pickerAnchorRef} className="relative">
                         <AnimatePresence initial={false}>
                             {slash.picker === "permissions" ? (
                                 <motion.div
@@ -442,8 +449,11 @@ export const Composer = ({
                                     initial="initial"
                                     animate="animate"
                                     exit="exit"
-                                    // A normal popover over the model button, not the composer's width.
-                                    className="absolute bottom-full right-0 z-50 mb-2 w-popover-lg max-w-full"
+                                    // A normal popover at the model button, not the composer's width.
+                                    className={cn(
+                                        "absolute right-0 z-50 w-popover-lg max-w-full",
+                                        modelPlacement.down ? "top-full mt-2" : "bottom-full mb-2",
+                                    )}
                                 >
                                     {/* A pick writes the agent config; auto-save commits it. */}
                                     <ComposerModelPanel
@@ -459,6 +469,7 @@ export const Composer = ({
                                                 : undefined
                                         }
                                         triggerRef={modelButtonRef}
+                                        maxHeight={modelPlacement.maxHeight}
                                     />
                                 </motion.div>
                             ) : null}

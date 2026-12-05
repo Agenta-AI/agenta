@@ -34,13 +34,22 @@ vi.mock("@agenta/ui/hooks", () => ({useMediaQuery: () => true}))
 vi.mock("@agenta/ui/list-table", async (importOriginal) => ({
     LIST_COLUMN_WIDTH: (await importOriginal<typeof import("@agenta/ui/list-table")>())
         .LIST_COLUMN_WIDTH,
+    // jsdom measures every box as 0 px wide; this page is checked at a desktop width.
+    useListTableFits: () => ({ref: () => undefined, fits: true}),
     ListTable: (props: {columns: {key: string}[]; groupActions: (run: unknown) => unknown}) => {
         captured.columns = props.columns
         captured.groupActions = props.groupActions
         return null
     },
 }))
-vi.mock("@agenta/sessions-ui", () => ({SessionListLoadMore: () => null}))
+vi.mock("@agenta/sessions-ui", () => ({
+    SessionListLoadMore: () => null,
+    // A flat tree: every row a root, in list order.
+    useSessionTree: ({items}: {items: unknown[]}) => ({
+        rows: items.map((item) => ({item, depth: 0})),
+        toggle: () => undefined,
+    }),
+}))
 vi.mock("@/features/sessions/useProjectHasSessions", () => ({
     useProjectHasSessions: () => ({pending: false}),
 }))

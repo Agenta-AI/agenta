@@ -13,6 +13,7 @@ overrides:
   axios: 1.20.0
   body-parser@<2.4.0: 2.4.0
   brace-expansion: 5.0.12
+  cross-spawn@>=7.0.0 <7.1.0: 7.1.0
   fast-uri: 3.1.9
   fast-xml-parser@>=5 <5.12.0: 5.12.0
   follow-redirects: 1.16.2
@@ -25,7 +26,7 @@ overrides:
   qs@<6.16.0: ^6.16.0
   shell-quote@<1.11.0: ^1.11.0
   source-map-js@<1.2.2: ^1.2.2
-  tar: 7.5.21
+  tar: 7.5.24
   undici: 8.12.4
   zod@<4.6.6: 4.6.6
 
@@ -43,7 +44,7 @@ patchedDependencies:
     hash: f9deb01a2d67a755607fe78552ef0dbfe7242e93d3c8e30bdc7b6fb0140d37f0
     path: patches/pi-acp@0.0.29.patch
   sandbox-agent@0.4.2:
-    hash: c21b5c3a0aadb5a6875eb4a6b56c30a706033f43c8d1ab4a6cfcd38d9718a934
+    hash: d4d0c486c8044de070b627310a72d74f3f3a409a715f5287b8e65aec495c954d
     path: patches/sandbox-agent@0.4.2.patch
 
 importers:
@@ -109,10 +110,10 @@ importers:
         version: 4.1.2
       sandbox-agent:
         specifier: 0.4.2
-        version: 0.4.2(patch_hash=c21b5c3a0aadb5a6875eb4a6b56c30a706033f43c8d1ab4a6cfcd38d9718a934)(@daytona/sdk@0.198.0(ws@8.21.0))(zod@4.6.7)
+        version: 0.4.2(patch_hash=d4d0c486c8044de070b627310a72d74f3f3a409a715f5287b8e65aec495c954d)(@daytona/sdk@0.198.0(ws@8.21.0))(zod@4.6.7)
       tar:
-        specifier: 7.5.21
-        version: 7.5.21
+        specifier: 7.5.24
+        version: 7.5.24
       undici:
         specifier: 8.12.4
         version: 8.12.4
@@ -1557,8 +1558,8 @@ packages:
     resolution: {integrity: sha512-tJtZBBHA6vjIAaF6EnIaq6laBBP9aq/Y3ouVJjEfoHbRBcHBAHYcMh/w8LDrk2PvIMMq8gmopa5D4V8RmbrxGw==}
     engines: {node: '>= 0.10'}
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.0:
+    resolution: {integrity: sha512-/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw==}
     engines: {node: '>= 8'}
 
   data-uri-to-buffer@4.0.1:
@@ -2483,8 +2484,8 @@ packages:
     resolution: {integrity: sha512-qpCAvRl9stuOHveKsn7HncJRvv501qIacKzQlO/+Lwxc9+0q2wLyv4Dfvt80/DPn2pqOBsJdDiogXGR9+OvwRw==}
     engines: {node: '>=8'}
 
-  tar@7.5.21:
-    resolution: {integrity: sha512-XdhtCvlMywwxpCW8YEq3lOXBJpUPTR2OHHcwLPO3HwsJqOHa2Ok/oJ7ruGzp+JrKoRPVCzJwAdEjqLW/vNRPHA==}
+  tar@7.5.24:
+    resolution: {integrity: sha512-to/OxuCk5DeVONcjjODT7aeoRq5NIPPlfPc0tNML+wLlnf6u5BcJz97Uukv3pT3jzorkFhUevylkAiBr+ZmV2w==}
     engines: {node: '>=18'}
 
   tinybench@2.9.0:
@@ -3314,7 +3315,7 @@ snapshots:
       pathe: 2.0.3
       shell-quote: 1.12.0
       socket.io-client: 4.8.3
-      tar: 7.5.21
+      tar: 7.5.24
     transitivePeerDependencies:
       - bufferutil
       - debug
@@ -3407,7 +3408,7 @@ snapshots:
       '@silvia-odwyer/photon-node': 0.3.4
       brace-expansion: 5.0.12
       chalk: 6.0.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.0
       diff: 8.0.4
       highlight.js: 10.7.3
       hosted-git-info: 9.0.3
@@ -3435,7 +3436,7 @@ snapshots:
 
   '@earendil-works/pi-mcp@1.7.0':
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.0
 
   '@earendil-works/pi-schema@1.7.0': {}
 
@@ -3621,7 +3622,7 @@ snapshots:
       ajv-formats: 3.0.1(ajv@8.20.0)
       content-type: 1.0.5
       cors: 2.8.6
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.0
       eventsource: 3.0.7
       eventsource-parser: 3.1.1
       express: 5.3.0
@@ -4454,7 +4455,7 @@ snapshots:
       object-assign: 4.1.1
       vary: 1.1.2
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.0:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -5224,7 +5225,7 @@ snapshots:
 
   safer-buffer@2.1.2: {}
 
-  sandbox-agent@0.4.2(patch_hash=c21b5c3a0aadb5a6875eb4a6b56c30a706033f43c8d1ab4a6cfcd38d9718a934)(@daytona/sdk@0.198.0(ws@8.21.0))(zod@4.6.7):
+  sandbox-agent@0.4.2(patch_hash=d4d0c486c8044de070b627310a72d74f3f3a409a715f5287b8e65aec495c954d)(@daytona/sdk@0.198.0(ws@8.21.0))(zod@4.6.7):
     dependencies:
       '@sandbox-agent/cli-shared': 0.4.2
       acp-http-client: 0.4.2(patch_hash=78e130b2c7d83f75eee145fc54627ebd8d1b6f59a1b1bd13f8860e33bc43b062)(zod@4.6.7)
@@ -5363,7 +5364,7 @@ snapshots:
     dependencies:
       has-flag: 4.0.0
 
-  tar@7.5.21:
+  tar@7.5.24:
     dependencies:
       '@isaacs/fs-minipass': 4.0.1
       chownr: 3.0.0

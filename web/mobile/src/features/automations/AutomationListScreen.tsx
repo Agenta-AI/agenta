@@ -1,4 +1,4 @@
-import {useCallback, useMemo, useState} from "react"
+import {useCallback, useMemo, useState, type ReactNode} from "react"
 
 import {
     agentLabel,
@@ -16,29 +16,32 @@ import {
 } from "@agenta/automation-ui"
 import {AgentChip} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
+import agentPagesPageCatalog from "@agenta/i18n/catalogs/agentPages.page"
+import agentSidebarCatalog from "@agenta/i18n/catalogs/agentSidebar"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
 import {LoadError} from "@agenta/ui/components/presentational"
 import {PageToolbar} from "@agenta/ui/composed"
 import {useFilterMenuView} from "@agenta/ui/filter-menu"
-import {useMediaQuery} from "@agenta/ui/hooks"
 import {
     LIST_COLUMN_WIDTH,
     ListTable,
     ListTableNameCell,
     ListTableViewToggle,
     type ListTableColumn,
+    useListTableFits,
 } from "@agenta/ui/list-table"
 import {Button} from "@agenta/ui/ui"
 import {Plus} from "@phosphor-icons/react"
 import {useRouter} from "next/router"
 
+import {AgentBuilderButton} from "../agent-pages/AgentBuilderButton"
 import {AskBuilder} from "../builder/AskBuilder"
 import type {BuilderSubject} from "../builder/pageContext"
 import {usePublishPickOptions} from "../builder/pickOptions"
 import {useBindProjectContext} from "../context/useBindProjectContext"
 import {FeatureOnboarding} from "../education/FeatureOnboarding"
 import {HowThisWorksButton} from "../education/HowThisWorksButton"
-import {PageLayout} from "../page-layout/PageLayout"
+import {PageLayout, type PageLayoutProps} from "../page-layout/PageLayout"
 
 import {AutomationActionsMenu} from "./AutomationActionsMenu"
 import {AutomationAgentStarters} from "./AutomationAgentStarters"
@@ -51,9 +54,18 @@ import {AutomationStatusMark} from "./AutomationStatusMark"
 
 type ScreenText = ReturnType<typeof useT<[typeof automationsScreensCatalog]>>
 
-const wideColumns = (t: ScreenText): ListTableColumn[] => [
+// One agent's page has no Agent column: every row runs that agent.
+const wideColumns = (t: ScreenText, oneAgent: boolean): ListTableColumn[] => [
     nameColumn(t),
-    {key: "agent", label: t("automations.screens.columnAgent"), width: LIST_COLUMN_WIDTH.name},
+    ...(oneAgent
+        ? []
+        : [
+              {
+                  key: "agent",
+                  label: t("automations.screens.columnAgent"),
+                  width: LIST_COLUMN_WIDTH.name,
+              },
+          ]),
     {
         key: "status",
         label: t("automations.screens.columnStatus"),
@@ -87,12 +99,25 @@ const actionsColumn = (t: ScreenText): ListTableColumn => ({
     width: LIST_COLUMN_WIDTH.actions,
 })
 
-/** The sessions table's line, so the two nav entries slim down at the same width. */
-const WIDE_QUERY = "(min-width: 640px)"
+/** Narrower than this, the list keeps the name and the last run only. */
 const WIDE_MIN_WIDTH = 690
 const NARROW_MIN_WIDTH = 300
 
 const ASK_SUBJECT: BuilderSubject = {kind: "automations"}
+
+const stayOnList = () => undefined
+
+/** One agent's page opens an automation and New as views over the list, not as pages. */
+export interface AgentAutomationsPage {
+    openAutomation: (automation: Automation, openRuns?: boolean) => void
+    /** Absent until the agent's revision loads. */
+    newAutomation?: () => void
+    /** Puts the list inside the page's view stack. */
+    wrapBody: (body: ReactNode) => ReactNode
+    /** While a view is open: no head or toolbar, and the view fills the page. */
+    viewsOpen: boolean
+    screen?: PageLayoutProps["screen"]
+}
 
 /**
  * The shared `ListTable` rather than the `DataTable`: this table needs `minmax()`/`fr` columns,
@@ -101,12 +126,18 @@ const ASK_SUBJECT: BuilderSubject = {kind: "automations"}
 export const AutomationListScreen = ({
     workspaceId,
     projectId,
+    agentId,
+    agentPage,
 }: {
     workspaceId: string
     projectId: string
+    /** One agent's Automations page: only its automations, and new ones run it. */
+    agentId?: string
+    agentPage?: AgentAutomationsPage
 }) => {
     useBindProjectContext(projectId)
     const t = useT(automationsScreensCatalog)
+    const tAgent = useT(agentSidebarCatalog, agentPagesPageCatalog)
     useAutomationText()
     const router = useRouter()
     const base = `/w/${workspaceId}/p/${projectId}`
@@ -114,7 +145,7 @@ export const AutomationListScreen = ({
     // Grouping and the view mode are how a reader chose to read the list; the filters are a
     // question they were asking at the time, so only the first two survive a reload.
     const [view, setView] = useFilterMenuView<AutomationListView>({
-        key: "agenta:automations:view",
+        key: agentId ? "agenta:agent-automations:view" : "agenta:automations:view",
         fallback: DEFAULT_AUTOMATION_LIST_VIEW,
         persist: ["group", "mode"],
     })
@@ -122,9 +153,11 @@ export const AutomationListScreen = ({
         (mode: AutomationListView["mode"]) => setView({...view, mode}),
         [setView, view],
     )
+    // The table's own width, not the window's: an open right pane narrows it too.
+    const {ref: tableRef, fits} = useListTableFits(WIDE_MIN_WIDTH)
+    const narrow = !fits
     // Group headings carry a chevron, so it has to do something: collapsed keys, not a flag per
     // group, because the groups themselves come and go as the view changes.
-    const narrow = !useMediaQuery(WIDE_QUERY)
     const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
     const toggleGroup = useCallback(
         (key: string) =>
@@ -136,13 +169,24 @@ export const AutomationListScreen = ({
         [],
     )
     // The rows label from the same names the search matched on, so the two can never disagree.
-    const {automations, isLoading, error, refetch, agentNames, agentsReady} = useAutomations(search)
+    const all = useAutomations(search)
+    const {error, refetch, agentNames, agentsReady} = all
+    // A binding still resolving has no agent yet, so one agent's list waits for it.
+    const isLoading = all.isLoading || (Boolean(agentId) && !agentsReady)
+    const automations = useMemo(
+        () =>
+            agentId
+                ? all.automations.filter((automation) => automation.agentId === agentId)
+                : all.automations,
+        [agentId, all.automations],
+    )
     usePublishPickOptions(
         useMemo(
             () => automations.map((automation) => ({id: automation.id, name: automation.name})),
             [automations],
         ),
         isLoading,
+        Boolean(error),
     )
 
     // The menu's Agent row offers the same roster the rows label from, named the same way.
@@ -184,7 +228,8 @@ export const AutomationListScreen = ({
 
         return (
             <ListTable
-                columns={narrow ? narrowColumns(t) : wideColumns(t)}
+                ref={tableRef}
+                columns={narrow ? narrowColumns(t) : wideColumns(t, Boolean(agentId))}
                 minWidth={narrow ? NARROW_MIN_WIDTH : WIDE_MIN_WIDTH}
                 view={view.mode}
                 // A card holds a status line, a cadence and an agent; narrower than this the
@@ -197,7 +242,11 @@ export const AutomationListScreen = ({
                     rows: group.automations,
                 }))}
                 rowKey={(automation) => automation.id}
-                onOpenRow={(automation) => void router.push(`${base}/automations/${automation.id}`)}
+                onOpenRow={(automation) =>
+                    agentPage
+                        ? agentPage.openAutomation(automation)
+                        : void router.push(`${base}/automations/${automation.id}`)
+                }
                 collapsedKeys={collapsed}
                 onToggleGroup={toggleGroup}
                 showGroupCount
@@ -223,7 +272,7 @@ export const AutomationListScreen = ({
                 renderCard={(automation) => (
                     <AutomationCardBody
                         automation={automation}
-                        agentName={agentName(automation)}
+                        agentName={agentId ? null : agentName(automation)}
                         base={base}
                     />
                 )}
@@ -241,7 +290,7 @@ export const AutomationListScreen = ({
                                 meta={runsWhen}
                             />
 
-                            {narrow ? null : name ? (
+                            {narrow || agentId ? null : name ? (
                                 <span className="flex min-w-0 items-center gap-1.5">
                                     {/* The agent's own mark, not a generic robot — a column of
                                         identical icons identifies nothing. Same tile the agent
@@ -278,6 +327,13 @@ export const AutomationListScreen = ({
                                     automation={automation}
                                     base={base}
                                     surface="list"
+                                    // One agent's page keeps the list: a delete stays here.
+                                    onLeave={agentPage ? stayOnList : undefined}
+                                    onOpenRuns={
+                                        agentPage
+                                            ? () => agentPage.openAutomation(automation, true)
+                                            : undefined
+                                    }
                                 />
                             </span>
                         </>
@@ -292,10 +348,21 @@ export const AutomationListScreen = ({
             <PageLayout
                 workspaceId={workspaceId}
                 projectId={projectId}
-                title={t("automations.screens.pageTitle")}
-                description={t("automations.screens.pageDescription")}
+                title={
+                    agentId
+                        ? tAgent("agentSidebar.automations")
+                        : t("automations.screens.pageTitle")
+                }
+                description={
+                    agentId
+                        ? tAgent("agentPages.page.automationsDescription")
+                        : t("automations.screens.pageDescription")
+                }
+                screen={agentPage?.screen}
+                fillBody={agentPage?.viewsOpen}
+                headClassName={agentPage?.viewsOpen ? "hidden" : undefined}
                 toolbar={
-                    projectEmpty ? undefined : (
+                    projectEmpty || agentPage?.viewsOpen ? undefined : (
                         <PageToolbar
                             search={search}
                             onSearchChange={setSearch}
@@ -304,7 +371,7 @@ export const AutomationListScreen = ({
                                 <AutomationFilterMenu
                                     view={view}
                                     onChange={setView}
-                                    agents={agents}
+                                    agents={agentId ? undefined : agents}
                                 />
                             }
                             end={<ListTableViewToggle value={view.mode} onChange={setMode} />}
@@ -317,24 +384,40 @@ export const AutomationListScreen = ({
                         {projectEmpty ? null : (
                             <HowThisWorksButton guide="automations" className="max-lg:hidden" />
                         )}
-                        <AskBuilder
-                            subject={ASK_SUBJECT}
-                            workspaceId={workspaceId}
-                            projectId={projectId}
-                        />
-                        <Button onClick={() => void router.push(`${base}/automations/new`)}>
+                        {agentId ? (
+                            <AgentBuilderButton />
+                        ) : (
+                            <AskBuilder
+                                subject={ASK_SUBJECT}
+                                workspaceId={workspaceId}
+                                projectId={projectId}
+                            />
+                        )}
+                        <Button
+                            onClick={() =>
+                                agentPage?.newAutomation
+                                    ? agentPage.newAutomation()
+                                    : void router.push({
+                                          pathname: `${base}/automations/new`,
+                                          query: agentId ? {agent: agentId} : undefined,
+                                      })
+                            }
+                        >
                             <Plus />
                             {t("automations.screens.newAutomation")}
                         </Button>
                     </>
                 }
             >
-                {projectEmpty ? (
-                    <FeatureOnboarding guideKey="automations" base={base}>
-                        <AutomationAgentStarters base={base} />
-                    </FeatureOnboarding>
-                ) : (
-                    body
+                {(agentPage?.wrapBody ?? ((node: ReactNode) => node))(
+                    projectEmpty ? (
+                        <FeatureOnboarding guideKey="automations" base={base}>
+                            {/* One agent's page has no agent to pick; New automation is in the title row. */}
+                            {agentId ? <></> : <AutomationAgentStarters base={base} />}
+                        </FeatureOnboarding>
+                    ) : (
+                        body
+                    ),
                 )}
             </PageLayout>
         </>

@@ -33,6 +33,8 @@ The service supports Pi, Claude Code, and Codex harnesses; local and Daytona san
 
 ## Minimal inline request
 
+The request needs an API key. To call as yourself, create a personal key in **Settings > Personal API keys**. For a CI job or an integration, use a service account key. See [API keys and service accounts](/administration/access-control/api-keys-and-service-accounts).
+
 ```bash
 curl -N -X POST \
   "$AGENTA_HOST/services/agent/v0/invoke?project_id=$PROJECT_ID" \
@@ -61,3 +63,9 @@ Harness built-ins are always active and are not listed in `tools`. Store the ret
 ## Data location
 
 Agenta Cloud has US and EU hosts. The chosen host determines where prompts, configurations, traces, files, and secrets are stored. Self-hosted deployments use the infrastructure you configure. See [Data regions](/administration/security/data-regions) and [Privacy](/administration/security/privacy).
+
+## Next
+
+- [Quickstart](/reference/agents/quickstart) runs a stored agent and reads its stream.
+- [Invoke an agent](/reference/agents/invoke-an-agent) documents the full HTTP contract.
+- [API keys and service accounts](/administration/access-control/api-keys-and-service-accounts) explains which key to use.

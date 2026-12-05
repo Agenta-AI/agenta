@@ -147,6 +147,8 @@ beforeEach(() => {
         addEventListener: noop,
         removeEventListener: noop,
     })) as unknown as typeof window.matchMedia
+    // The table picks its columns from its own width, and jsdom reports 0 px: a desktop table.
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1200)
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:test")
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(noop)
 })

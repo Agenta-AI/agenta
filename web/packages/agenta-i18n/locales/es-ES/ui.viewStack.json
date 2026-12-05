@@ -7,6 +7,7 @@
     "saveChanges": "Guardar cambios",
     "saveFailed": "No se pudo guardar el cambio. Vuelve a intentarlo.",
     "saving": "Guardando…",
-    "widen": "Ensanchar el panel",
+    "expandFull": "Ampliar a página completa",
+    "exitFull": "Salir de página completa",
     "unsavedChanges": "Tienes cambios sin guardar"
 }

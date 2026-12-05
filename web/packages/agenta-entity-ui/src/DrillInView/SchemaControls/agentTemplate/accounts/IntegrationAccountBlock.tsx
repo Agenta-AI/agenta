@@ -14,7 +14,7 @@ import accountsCatalog from "@agenta/i18n/catalogs/entityUi.accounts"
 import accountSwitchCatalog from "@agenta/i18n/catalogs/entityUi.accountSwitch"
 import {ChoiceSwitch} from "@agenta/ui/composed"
 import {Button} from "@agenta/ui/ui"
-import {AppWindow, Users, Warning} from "@phosphor-icons/react"
+import {User, UsersThree, Warning} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import {useOwnerWord} from "../../../../accounts/OwnerField"
@@ -26,7 +26,7 @@ import {
     type ItemAccountContext,
 } from "../../../../accounts/useItemAccount"
 import type {
-    GatewayConnectionAccount,
+    GatewayConnectionSource,
     GatewayConnectionTarget,
     ParsedGatewayConnection,
 } from "../../toolUtils"
@@ -48,7 +48,12 @@ export interface IntegrationAccountBlockProps {
     target: GatewayConnectionTarget
     entry: ParsedGatewayConnection
     context: ItemAccountContext
-    onChange: (account: GatewayConnectionAccount) => void
+    onChange: (source: GatewayConnectionSource) => void
+    /**
+     * The integration's other entries (its other accounts). Their connections are not offered,
+     * and while one of them is per-person this entry cannot become per-person too.
+     */
+    siblings?: readonly ParsedGatewayConnection[]
     /** Opens the connect view for this app: `"user"` for the viewer's own, `"project"` shared. */
     onConnect: (owner: "user" | "project") => void
     disabled?: boolean
@@ -61,6 +66,7 @@ export function IntegrationAccountBlock({
     onChange,
     onConnect,
     disabled,
+    siblings = [],
 }: IntegrationAccountBlockProps) {
     const t = useT(accountSwitchCatalog, accountsCatalog)
     // The Settings Owner words, so "whose account" reads the same everywhere.
@@ -80,10 +86,16 @@ export function IntegrationAccountBlock({
             ),
         [connections, target.integration, target.provider],
     )
-    const shared = useMemo(
-        () => sharedAccountOptions(projectConnections, entry),
-        [projectConnections, entry],
+    const usedBySiblings = useMemo(
+        () => siblings.map((sibling) => sibling.connection).filter(Boolean),
+        [siblings],
     )
+    const shared = useMemo(
+        () => sharedAccountOptions(projectConnections, entry, usedBySiblings),
+        [projectConnections, entry, usedBySiblings],
+    )
+    // An integration holds at most one per-person entry.
+    const personalTaken = siblings.some((sibling) => sibling.accountSource === USER_ACCOUNT_SOURCE)
 
     // One project account, already the agent's: nothing to pick, so the picker stays hidden.
     const onlySharedPicked = shared.length === 1 && shared[0].slug === entry.connection
@@ -101,7 +113,7 @@ export function IntegrationAccountBlock({
                     label={t("entityUi.accounts.owner")}
                     note={t("entityUi.accountSwitch.chooseWhose", {name})}
                 />
-                {showAccountSwitch(access, entry) ? (
+                {showAccountSwitch(access, entry) && !(personalTaken && !eachPerson) ? (
                     <ChoiceSwitch
                         value={eachPerson ? USER_ACCOUNT_SOURCE : "agent"}
                         choices={[
@@ -157,7 +169,7 @@ export function IntegrationAccountBlock({
                         }
                         aria-label={t("entityUi.accountSwitch.sharedAccount")}
                         disabled={disabled}
-                        icon={<AppWindow size={14} />}
+                        icon={<UsersThree size={14} />}
                     />
                 </div>
             )}
@@ -235,7 +247,7 @@ function YourAccount({
                         })),
                 ]}
                 connectLabel={t("entityUi.accounts.connectAnother", {name})}
-                icon={<Users size={14} />}
+                icon={<User size={14} />}
                 onChange={(value) => void pick(value)}
                 aria-label={t("entityUi.accountSwitch.yourAccount")}
                 disabled={choice.busy || loading || failed}

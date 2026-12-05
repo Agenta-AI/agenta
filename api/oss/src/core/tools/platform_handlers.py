@@ -961,6 +961,7 @@ async def _commit_as_agent(
         InvalidAgentConnectionError,
         InvalidAgentHarnessError,
         InvalidAgentInstructionsError,
+        AgentaToolNotAllowedError,
         StaticWorkflowReadOnly,
         StaticWorkflowSlug,
     )
@@ -984,6 +985,7 @@ async def _commit_as_agent(
         InvalidAgentConnectionError,
         InvalidAgentHarnessError,
         InvalidAgentInstructionsError,
+        AgentaToolNotAllowedError,
         RevisionConflictError,
     ) as e:
         raise _Refusal(AgentError(**e.to_detail())) from e
@@ -2014,6 +2016,7 @@ async def handle_create_agent(
         InvalidAgentConnectionError,
         InvalidAgentHarnessError,
         InvalidAgentInstructionsError,
+        AgentaToolNotAllowedError,
     )
 
     if workflows_service is None:
@@ -2121,6 +2124,7 @@ async def handle_create_agent(
             InvalidAgentConnectionError,
             InvalidAgentHarnessError,
             InvalidAgentInstructionsError,
+            AgentaToolNotAllowedError,
         ) as e:
             raise _Refusal(_create_refusal(AgentError(**e.to_detail()))) from e
         except NonEmbeddableWorkflowReferenceError as e:
@@ -3349,10 +3353,11 @@ STEP_MESSAGE_MAX_CHARS = 8_000
 STEP_INPUT_MAX_CHARS = 4_096
 STEP_OUTPUT_MAX_CHARS = 16_384
 # The runner cuts a tool result at 100 KB for the model (`services/runner/src/tools/
-# callback.ts`). A rendered read, its header and every field included, stays below this, so
-# the cursor it returns points at the first step or span left out and nothing is lost to
-# the runner's cut.
-SESSION_READ_BUDGET_BYTES = 80_000
+# callback.ts`), and the harnesses cut lower: Claude Code moves an MCP result above about
+# 25,000 tokens out of the conversation. A rendered read, its header and every field
+# included, stays below this, so one page fits in one tool result, and the cursor it returns
+# points at the first step or span left out and nothing is lost to a cut.
+SESSION_READ_BUDGET_BYTES = 40_000
 # Room for the lines that are set after the page is cut (`cursor`, `has_more_steps`).
 _PAGE_LINES_RESERVE_BYTES = 1_024
 
@@ -4601,6 +4606,11 @@ WAIT_FOR_SESSIONS_TIMEOUT_MS = 660_000
 CANCEL_SESSION_TIMEOUT_MS = 15_000
 
 
+_WAITING_SESSION_WRITES = frozenset(
+    {"start_session", "send_session_message", "wait_for_sessions"}
+)
+
+
 def _session_write_handler(name: str) -> PlatformToolHandler:
     async def handler(
         *,
@@ -4613,17 +4623,29 @@ def _session_write_handler(name: str) -> PlatformToolHandler:
         timeout_ms: int = SESSION_READ_DEFAULT_TIMEOUT_MS,
         session_caller: SessionCaller,
         session_writes: Optional[SessionWriteServices] = None,
+        is_disconnected: Optional[Callable[[], Awaitable[bool]]] = None,
     ) -> PlatformHandlerResult:
         from oss.src.core.tools import session_writes as writes  # noqa: PLC0415
 
         if session_writes is None:
             raise PlatformToolHandlerRefused(f"{name} is unavailable.")
+        # The ops that wait answer inside the calling harness's tool call limit and stop
+        # when the caller closes the request (see `wait_for_updates`).
+        waits = (
+            {
+                "call_budget_ms": writes.caller_budget_ms(headers),
+                "is_disconnected": is_disconnected,
+            }
+            if name in _WAITING_SESSION_WRITES
+            else {}
+        )
         return await getattr(writes, name)(
             session_writes,
             caller=session_caller,
             project_id=project_id,
             user_id=user_id,
             arguments=arguments,
+            **waits,
         )
 
     handler.__name__ = f"handle_{name}"
@@ -4667,6 +4689,9 @@ class PlatformToolHandlerRegistration:
     # The session writes and the builder's trigger creates take the router's
     # `SessionWriteServices` as `session_writes`.
     needs_session_writes: bool = False
+    # The session writes that wait take the router's check for a caller that closed the
+    # request as `is_disconnected`, so a wait stops and consumes nothing.
+    needs_disconnect_check: bool = False
 
 
 PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
@@ -4897,6 +4922,7 @@ PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
         elevated_permission=Permission.RUN_SESSIONS,
         needs_session_caller=True,
         needs_session_writes=True,
+        needs_disconnect_check=True,
     ),
     SEND_SESSION_MESSAGE_CALL_REF: PlatformToolHandlerRegistration(
         call_ref=SEND_SESSION_MESSAGE_CALL_REF,
@@ -4905,6 +4931,7 @@ PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
         elevated_permission=Permission.RUN_SESSIONS,
         needs_session_caller=True,
         needs_session_writes=True,
+        needs_disconnect_check=True,
     ),
     WAIT_FOR_SESSIONS_CALL_REF: PlatformToolHandlerRegistration(
         call_ref=WAIT_FOR_SESSIONS_CALL_REF,
@@ -4913,6 +4940,7 @@ PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
         elevated_permission=Permission.VIEW_SESSIONS,
         needs_session_caller=True,
         needs_session_writes=True,
+        needs_disconnect_check=True,
     ),
     CANCEL_SESSION_CALL_REF: PlatformToolHandlerRegistration(
         call_ref=CANCEL_SESSION_CALL_REF,
@@ -4990,6 +5018,7 @@ async def dispatch_platform_tool_handler(
     sessions_service: Optional[SessionsService] = None,
     gate_reader: Optional[GateReader] = None,
     session_writes: Optional[SessionWriteServices] = None,
+    is_disconnected: Optional[Callable[[], Awaitable[bool]]] = None,
 ) -> PlatformHandlerResult:
     registration = PLATFORM_TOOL_HANDLERS.get(call_ref)
     if registration is None:
@@ -5025,6 +5054,8 @@ async def dispatch_platform_tool_handler(
         extra["gate_reader"] = gate_reader
     if registration.needs_session_writes:
         extra["session_writes"] = session_writes
+    if registration.needs_disconnect_check:
+        extra["is_disconnected"] = is_disconnected
     return await registration.handler(
         arguments=arguments,
         headers=headers,

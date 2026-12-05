@@ -7,6 +7,7 @@
  */
 import {
     NO_COMMIT_DIFF_TEXT,
+    parseGatewayConnectionItemKey,
     parseGatewayToolName,
     scalarKeyLabel,
 } from "@agenta/entities/workflow/commitDiff"
@@ -120,13 +121,22 @@ const MODEL_FIELDS: Record<string, Parameters<typeof t>[0]> = {
     effort: "chat.changeCard.fieldReasoning",
 }
 
-/** The integration a `tools` entry is: its key `gateway_connection:{provider}:{integration}`. */
-const integrationOf = (key: string | undefined, value: unknown): string | undefined => {
-    if (key?.startsWith("gateway_connection:")) return key.split(":")[2] || undefined
+/**
+ * The integration a `tools` entry is, and its account when it names one: its key
+ * `gateway_connection:{provider}:{integration}`, plus `:{account}` for one of several accounts.
+ */
+const gatewayEntryOf = (
+    key: string | undefined,
+    value: unknown,
+): {integration: string; account?: string} | undefined => {
+    if (key?.startsWith("gateway_connection:"))
+        return parseGatewayConnectionItemKey(key) ?? undefined
     const entry = asRecord(value)
-    return entry?.type === "gateway_connection" && typeof entry.integration === "string"
-        ? entry.integration
-        : undefined
+    if (entry?.type !== "gateway_connection" || typeof entry.integration !== "string")
+        return undefined
+    return typeof entry.account === "string" && entry.account
+        ? {integration: entry.integration, account: entry.account}
+        : {integration: entry.integration}
 }
 
 const locateSkill = (rest: unknown[], key: string | undefined): Location => {
@@ -266,12 +276,19 @@ export const locateTarget = (
             }
         }
         case "tools": {
-            const integration = integrationOf(key, value)
+            const target = gatewayEntryOf(key, value)
+            const integration = target?.integration
             const permission = permissionField(strings, integration)
             const section: ApprovalChangeSection = integration ? "integrations" : "tools"
-            const name = integration
+            const appName = integration
                 ? (parseGatewayToolName(`tools__gateway__${integration}__x`).source ??
                   titleCase(integration))
+                : undefined
+            // "Gmail · work" for one of several accounts, as the Integrations list names it.
+            const name = appName
+                ? target?.account
+                    ? `${appName} · ${target.account}`
+                    : appName
                 : key
             return {
                 ...base,

@@ -241,7 +241,7 @@ Agenta가 도움이 되었다면 저장소에 스타를 눌러 주시고, 무엇
 ## 기여자 ✨
 
 <!-- ALL-CONTRIBUTORS-BADGE:START - Do not remove or modify this section -->
-[![All Contributors](https://img.shields.io/badge/all_contributors-111-orange.svg?style=flat-square)](#contributors-)
+[![All Contributors](https://img.shields.io/badge/all_contributors-113-orange.svg?style=flat-square)](#contributors-)
 <!-- ALL-CONTRIBUTORS-BADGE:END -->
 
 멋진 기여자 여러분께 감사드립니다([이모지 안내](https://allcontributors.org/docs/en/emoji-key)):
@@ -394,6 +394,9 @@ Agenta가 도움이 되었다면 저장소에 스타를 눌러 주시고, 무엇
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/DivyamTalwar"><img src="https://avatars.githubusercontent.com/u/194859478?v=4&size=100" width="100px" height="100px" alt="Divyam Talwar"/><br /><sub><b>Divyam Talwar</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=DivyamTalwar" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://asishkumar.com"><img src="https://avatars.githubusercontent.com/u/87874775?v=4&size=100" width="100px" height="100px" alt="Asish Kumar"/><br /><sub><b>Asish Kumar</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=officialasishkumar" title="Code">💻</a></td>
       <td align="center" valign="top" width="14.28%"><a href="https://github.com/Bharani010"><img src="https://avatars.githubusercontent.com/u/159679943?v=4&size=100" width="100px" height="100px" alt="Sai Bharani Veerepalli"/><br /><sub><b>Sai Bharani Veerepalli</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=Bharani010" title="Code">💻</a></td>
+    </tr>
+    <tr>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/rahulsjha"><img src="https://avatars.githubusercontent.com/u/132360698?v=4&size=100" width="100px" height="100px" alt="Rahul"/><br /><sub><b>Rahul</b></sub></a><br /><a href="https://github.com/Agenta-AI/agenta/commits?author=rahulsjha" title="Code">💻</a></td>
     </tr>
   </tbody>
 </table>

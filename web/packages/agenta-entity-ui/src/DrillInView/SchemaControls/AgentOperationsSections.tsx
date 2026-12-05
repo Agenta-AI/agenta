@@ -148,9 +148,22 @@ export function AgentOperationsSections({
     return (
         <>
             {/* On a phone the list is the whole screen: its white sheet runs down to the button. */}
-            <section className={phone ? "flex grow flex-col" : "flex flex-col"}>
+            {/* The empty list grows to the pane's height, so its EmptyState sits in the center. */}
+            <section
+                className={
+                    phone
+                        ? "flex grow flex-col"
+                        : "flex flex-col has-[[data-automations-empty]]:grow"
+                }
+            >
                 {/* No header bar: the tab already names the list. */}
-                <div className={phone ? `${sectionsBodyClass} grow` : sectionsBodyClass}>
+                <div
+                    className={
+                        phone
+                            ? `${sectionsBodyClass} grow`
+                            : `${sectionsBodyClass} flex flex-col has-[[data-automations-empty]]:grow`
+                    }
+                >
                     <TriggerManagementSection
                         entityId={revisionId}
                         disabled={disabled}

@@ -45,7 +45,7 @@
     "pi-coding-agent-pi-ai": "npm:@earendil-works/pi-ai@1.7.0",
     "proper-lockfile": "4.1.2",
     "sandbox-agent": "0.4.2",
-    "tar": "7.5.21",
+    "tar": "7.5.24",
     "undici": "8.12.4"
   },
   "devDependencies": {
@@ -84,6 +84,7 @@
       "axios": "1.20.0",
       "body-parser@<2.4.0": "2.4.0",
       "brace-expansion": "5.0.12",
+      "cross-spawn@>=7.0.0 <7.1.0": "7.1.0",
       "fast-uri": "3.1.9",
       "fast-xml-parser@>=5 <5.12.0": "5.12.0",
       "follow-redirects": "1.16.2",
@@ -96,7 +97,7 @@
       "qs@<6.16.0": "^6.16.0",
       "shell-quote@<1.11.0": "^1.11.0",
       "source-map-js@<1.2.2": "^1.2.2",
-      "tar": "7.5.21",
+      "tar": "7.5.24",
       "undici": "8.12.4",
       "zod@<4.6.6": "4.6.6"
     }

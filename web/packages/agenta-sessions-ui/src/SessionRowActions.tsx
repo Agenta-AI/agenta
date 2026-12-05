@@ -15,6 +15,7 @@ import {
 import {useT} from "@agenta/i18n"
 import sessionsRowsCatalog from "@agenta/i18n/catalogs/sessions.rows"
 import {SimpleTooltip} from "@agenta/ui/composed"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -23,7 +24,6 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {DotsThreeIcon} from "@phosphor-icons/react"
 import {useRouter} from "next/router"
 
 import InlineRenameInput from "./InlineRenameInput"
@@ -268,13 +268,13 @@ const SessionRowActions = ({
                     {link}
                 </span>
                 {status ? (
-                    <span className="pointer-events-none flex w-4 shrink-0 items-center justify-center transition-opacity pointer-coarse:hidden pointer-fine:absolute pointer-fine:right-1 pointer-fine:top-1/2 pointer-fine:w-6 pointer-fine:-translate-y-1/2 pointer-fine:group-hover/row:opacity-0 pointer-fine:group-has-[button:focus-visible]/row:opacity-0 pointer-fine:group-has-[[data-open]]/row:opacity-0">
+                    <span className="pointer-events-none flex w-4 shrink-0 items-center justify-center transition-opacity pointer-coarse:hidden pointer-fine:absolute pointer-fine:right-0.5 pointer-fine:top-1/2 pointer-fine:w-6 pointer-fine:-translate-y-1/2 pointer-fine:group-hover/row:opacity-0 pointer-fine:group-has-[button:focus-visible]/row:opacity-0 pointer-fine:group-has-[[data-open]]/row:opacity-0">
                         {status}
                     </span>
                 ) : null}
                 <span
-                    // -mr-1 leaves the kebab 4px from the row edge, as pointer-fine's right-1 does.
-                    className="relative z-[1] -mr-1 flex h-6 w-6 shrink-0 items-center justify-center pointer-fine:absolute pointer-fine:right-1 pointer-fine:top-1/2 pointer-fine:mr-0 pointer-fine:-translate-y-1/2"
+                    // 2px from the row edge, so its glyph ends 16px from the rail edge, like the row text.
+                    className="relative z-[1] -mr-1.5 flex h-6 w-6 shrink-0 items-center justify-center pointer-fine:absolute pointer-fine:right-0.5 pointer-fine:top-1/2 pointer-fine:mr-0 pointer-fine:-translate-y-1/2"
                     onClick={swallow}
                 >
                     {armed ? (
@@ -295,7 +295,7 @@ const SessionRowActions = ({
                                             data-open={open || undefined}
                                             className={KEBAB_CLASS}
                                         >
-                                            <DotsThreeIcon />
+                                            <DotsIcon />
                                         </Button>
                                     </DropdownMenuTrigger>
                                 </span>
@@ -349,7 +349,7 @@ const SessionRowActions = ({
                                         if (event.key === "Enter" || event.key === " ") arm()
                                     }}
                                 >
-                                    <DotsThreeIcon />
+                                    <DotsIcon />
                                 </Button>
                             </span>
                         </SimpleTooltip>

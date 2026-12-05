@@ -3,9 +3,14 @@
     "couldNotIdentifyRun": "停止する実行を特定できませんでした。もう一度お試しください。",
     "couldNotLoadEarlier": "このセッションの過去のメッセージを読み込めませんでした。",
     "couldNotStopRun": "実行を停止できませんでした。まだ実行中の可能性があります。",
+    "peekApproval": "承認を待っています",
+    "peekChildApproval": "別のセッションが承認を必要としています",
+    "peekQuestion": "あなたへの質問があります",
+    "peekSecret": "シークレットが必要です",
+    "peekSetup": "アカウントの設定が必要です",
     "rewindAnyway": "それでも巻き戻す",
-    "rewindBody": "{{tools}} はすでに実行されています。巻き戻すとここから会話を再実行しますが、実行済みの処理は元に戻りません。",
-    "rewindTitle": "すでに実行されたツールより前に巻き戻しますか？",
+    "rewindBody": "巻き戻すと、この時点より後のメッセージが削除されます。エージェントがすでに行った操作は元に戻りません：{{tools}}。",
+    "rewindTitle": "このチャットを巻き戻しますか？",
     "runAlreadyFinished": "その実行はすでに終了しています。セッションは現在、別の処理を実行中です。",
     "tryAgain": "もう一度試す"
 }

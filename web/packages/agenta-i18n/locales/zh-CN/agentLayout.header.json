@@ -7,6 +7,7 @@
     "history": "历史记录",
     "loadFailed": "无法加载会话",
     "newSession": "新会话",
+    "noSessions": "此 Agent 还没有会话。",
     "rename": "重命名",
     "retry": "重试",
     "sessions": "会话",

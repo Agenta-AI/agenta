@@ -36,6 +36,7 @@ import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens
 import triggersCatalog from "@agenta/i18n/catalogs/entityUi.triggers"
 import {simulatedAgentRunAtomFamily} from "@agenta/shared/state"
 import {message} from "@agenta/ui/app-message"
+import {EmptyState, IconTile} from "@agenta/ui/composed"
 import {
     AlertDialog,
     AlertDialogCancel,
@@ -49,26 +50,22 @@ import {
     DropdownMenuSeparator,
 } from "@agenta/ui/ui"
 import {
-    ArrowsClockwise,
+    ArrowClockwise,
     ClockCounterClockwise,
     Lightning,
+    LinkBreak,
     Pause,
-    PencilSimpleLine,
+    PencilSimple,
     Play,
     Trash,
-    XCircle,
 } from "@phosphor-icons/react"
 import {useSetAtom} from "jotai"
 
 import {SectionLoadError} from "../../agent/SectionLoadError"
 
-import {
-    AddTriggerDropdown,
-    useAddAutomation,
-    type OnAddAutomation,
-} from "./triggerManagement/AddTriggerDropdown"
+import {AddTriggerDropdown, type OnAddAutomation} from "./triggerManagement/AddTriggerDropdown"
 import {AppTriggerProviderGroups} from "./triggerManagement/AppTriggerProviderGroups"
-import {EmptyListRow, RowSkeleton} from "./triggerManagement/rowParts"
+import {RowSkeleton} from "./triggerManagement/rowParts"
 import {ScheduleTriggerRow} from "./triggerManagement/ScheduleTriggerRow"
 import {useAgentTriggers} from "./triggerManagement/useAgentTriggers"
 import {useAutomationDelete} from "./triggerManagement/useAutomationDelete"
@@ -130,7 +127,6 @@ export function TriggerManagementSection({
     flat = false,
     onAdd,
 }: TriggerManagementSectionProps) {
-    const addAutomation = useAddAutomation(entityId, onAdd)
     const t = useT(triggersCatalog, automationsPanelCatalog, automationsScreensCatalog)
     const {scopedSubscriptions, scopedSchedules} = useAgentTriggers(entityId)
     // The same cached lists `useAgentTriggers` reads: a failed or pending read must not show
@@ -285,7 +281,7 @@ export function TriggerManagementSection({
                 <>
                     {runHistoryItem({kind: "subscription", id})}
                     <DropdownMenuItem onSelect={() => openSubscription(id)}>
-                        <PencilSimpleLine size={16} />
+                        <PencilSimple size={16} />
                         {tNow("entityUi.triggers.edit")}
                     </DropdownMenuItem>
                     {toggleItem(
@@ -302,7 +298,7 @@ export function TriggerManagementSection({
                             }
                         }}
                     >
-                        <ArrowsClockwise size={16} />
+                        <ArrowClockwise size={16} />
                         {tNow("entityUi.triggers.refresh")}
                     </DropdownMenuItem>
                     <DropdownMenuItem
@@ -315,7 +311,7 @@ export function TriggerManagementSection({
                             }
                         }}
                     >
-                        <XCircle size={16} />
+                        <LinkBreak size={16} />
                         {tNow("entityUi.triggers.revoke")}
                     </DropdownMenuItem>
                     {deleteItem(record.name ?? "", async () => {
@@ -351,7 +347,7 @@ export function TriggerManagementSection({
                     </DropdownMenuItem>
                     {runHistoryItem({kind: "schedule", id})}
                     <DropdownMenuItem onSelect={() => openSchedule(id)}>
-                        <PencilSimpleLine size={16} />
+                        <PencilSimple size={16} />
                         {tNow("entityUi.triggers.edit")}
                     </DropdownMenuItem>
                     {toggleItem(
@@ -429,12 +425,27 @@ export function TriggerManagementSection({
     )
     const flatList = flat && !phone
     const count = scopedSchedules.length + scopedSubscriptions.length
+    // The empty panel is one centered EmptyState that holds the one "Add" (STATE-01, ACT-01).
+    const flatEmpty = flatList && count === 0 && !loading && !loadFailed
 
     return (
         <div
-            className={`flex flex-col ${phone ? "" : flatList ? "pb-3 pt-3" : "gap-2.5 pb-3 pt-2.5"}`}
+            className={`flex flex-col ${phone ? "" : flatList ? "pb-3 pt-3" : "gap-2.5 pb-3 pt-2.5"} ${flatEmpty ? "grow" : ""}`}
         >
-            {flatList ? (
+            {flatEmpty ? (
+                <EmptyState
+                    data-automations-empty=""
+                    image={
+                        <IconTile size={40}>
+                            <Lightning />
+                        </IconTile>
+                    }
+                    title={t("entityUi.triggers.noAutomations")}
+                    description={t("automations.panel.automationsHint")}
+                >
+                    {disabled ? null : <AddTriggerDropdown entityId={entityId} onAdd={onAdd} />}
+                </EmptyState>
+            ) : flatList ? (
                 // One list (the panel): the heading with one "Add", then every automation as a
                 // flat row. The row's Mark tells the kind: a clock, or the app's logo.
                 <section className="flex flex-col gap-1" aria-busy={loading || undefined}>
@@ -451,19 +462,12 @@ export function TriggerManagementSection({
                     <div data-flat-rows className="-mx-2.25 flex flex-col gap-2">
                         {scheduleRows}
                         {scopedSubscriptions.length > 0 ? appGroups : null}
-                        {count > 0 ? null : loading ? (
+                        {count === 0 && loading ? (
                             <>
                                 <RowSkeleton />
                                 <RowSkeleton />
                             </>
-                        ) : loadFailed ? null : (
-                            <EmptyListRow
-                                icon={<Lightning />}
-                                title={t("entityUi.triggers.noAutomations")}
-                                line={t("automations.panel.automationsHint")}
-                                onAdd={disabled ? undefined : addAutomation}
-                            />
-                        )}
+                        ) : null}
                     </div>
                 </section>
             ) : (

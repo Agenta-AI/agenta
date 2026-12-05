@@ -92,8 +92,12 @@ group by job:
 `gatewayPolicy` is runner authorization policy, not harness configuration. The service keeps
 it on neutral `SessionConfig`, passes it through `Backend.create_session`, and
 `request_to_wire` emits it at the top level. Harness-specific templates never carry it; they
-receive only integration names for model guidance. The runner treats a missing integration or
-tool in a present policy as denied.
+receive only integration and account names for model guidance. The runner treats a missing
+integration or tool in a present policy as denied. The `integrations` map is keyed by an opaque
+policy key: the integration, or `<integration>:<account>` for an account entry, which also
+carries `integration` and `account`. The runner reads an entry's integration from its
+`integration` field, else from its key, and never splits the key
+(`docs/design/composio-tools-rework/contracts.md` section 5).
 
 `runContext` is the run's own context (its trace + workflow identity), filled by the service in
 `app.py` from `run_context()` (`tracing.py`) and refreshed each turn. It has two consumers. A

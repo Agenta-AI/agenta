@@ -2,7 +2,7 @@ import type {ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import uiTableCatalog from "@agenta/i18n/catalogs/ui.table"
-import {SlidersHorizontal} from "@phosphor-icons/react"
+import {Gear} from "@phosphor-icons/react"
 
 import {Button} from "../../../primitives/button"
 import {
@@ -65,7 +65,7 @@ export const TableDisplayMenu = ({
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
                 <Button size="sm" variant="outline">
-                    <SlidersHorizontal aria-hidden />
+                    <Gear aria-hidden />
                     {t("ui.table.display")}
                 </Button>
             </DropdownMenuTrigger>

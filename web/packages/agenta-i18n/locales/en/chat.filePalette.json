@@ -1,5 +1,5 @@
 {
-    "acrossDrive": "across the drive",
+    "acrossDrive": "across the volume",
     "agent": "Agent",
     "back": "back",
     "dismiss": "dismiss",
@@ -8,7 +8,7 @@
     "items": "{{count}} items",
     "listing": "listing…",
     "navigate": "navigate",
-    "noFiles": "No files in this drive yet",
+    "noFiles": "No files in this volume yet",
     "noMatch": "No file or folder matches “{{query}}”",
     "open": "open",
     "openFolder": "open folder",

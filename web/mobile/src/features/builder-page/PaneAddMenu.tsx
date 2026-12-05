@@ -2,10 +2,11 @@ import {useState} from "react"
 
 import {AgentPickerPanel} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
+import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {Button, MENU_ITEM, Popover, PopoverContent, PopoverTrigger} from "@agenta/ui/ui"
-import {CaretRight, Folder, Gear, Plus, Robot} from "@phosphor-icons/react"
+import {CaretRight, Folder, Gear, Plus, Robot, SlidersHorizontal} from "@phosphor-icons/react"
 
 import {cn} from "@/lib/utils"
 
@@ -24,12 +25,15 @@ export const PaneAddMenu = ({
     onOpenAgent,
     onOpenFiles,
     onOpenSettings,
+    onOpenConfiguration,
 }: {
     onOpenAgent: (agent: AgentRef) => void
     onOpenFiles: () => void
     onOpenSettings: () => void
+    /** The builder's own configuration. */
+    onOpenConfiguration: () => void
 }) => {
-    const t = useT(builderPageCatalog)
+    const t = useT(builderPageCatalog, agentLayoutHeaderCatalog)
     const agentRefOf = useAgentRefOf()
     const [open, setOpen] = useState(false)
     const [view, setView] = useState<"menu" | "agents">("menu")
@@ -115,6 +119,18 @@ export const PaneAddMenu = ({
                             <Gear aria-hidden />
                             <span className="min-w-0 flex-1 truncate">
                                 {t("builder.page.kindSettings")}
+                            </span>
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            type="button"
+                            role="menuitem"
+                            className={ROW}
+                            onClick={() => run(onOpenConfiguration)}
+                        >
+                            <SlidersHorizontal aria-hidden />
+                            <span className="min-w-0 flex-1 truncate">
+                                {t("agentLayout.header.configuration")}
                             </span>
                         </Button>
                     </div>

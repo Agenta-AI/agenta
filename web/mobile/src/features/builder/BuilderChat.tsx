@@ -19,7 +19,6 @@ import {BuilderChatContext} from "../chat/builderChat"
 import {ConversationRoleContext} from "../chat/conversationRole"
 import {LiveConversation} from "../chat/LiveConversation"
 import {pageSessionIdAtom} from "../chat/pageSessionId"
-import {isPrivateToViewer} from "../chat/privateSession"
 import {ChatLoading} from "../chat/states/ChatStates"
 import {ChatUnreachable} from "../chat/states/ChatUnreachable"
 import {TestSessionCardsContext, type TestSessionCards} from "../chat/testSessionCards"
@@ -72,6 +71,7 @@ export const BuilderChat = ({
     projectId,
     userId,
     onClose,
+    showClose = true,
     expand,
     phone = false,
     autoFocus = false,
@@ -250,7 +250,11 @@ export const BuilderChat = ({
     if (builder.isPending || !builderSessionId) body = <ChatLoading />
     else if (!builderRevisionId)
         body = (
-            <ChatUnreachable onRetry={() => void builder.refetch()} retrying={builder.isFetching} />
+            <ChatUnreachable
+                onRetry={() => void builder.refetch()}
+                retrying={builder.isFetching}
+                quiet
+            />
         )
     else
         body = (
@@ -268,14 +272,11 @@ export const BuilderChat = ({
                     sessionTurnId={liveStream?.turn_id}
                     stoppingTurnId={liveStream?.stopping_turn_id}
                     sharedReader={Boolean(liveStream?.capabilities?.shared_reader)}
-                    privateSession={isPrivateToViewer(header.data)}
                     beforeSend={beforeSend}
                     inputRef={inputRef}
                     hideSlashCommands
                     composerPlaceholder={t("builder.panel.placeholder")}
-                    composerHeaderExtra={
-                        <ContextChip projectId={projectId} subject={subject} phone={phone} />
-                    }
+                    composerHeaderExtra={<ContextChip projectId={projectId} subject={subject} />}
                     emptyState={<NewChatIntro subject={subject} phone={phone} />}
                     // New chat group in the middle (S07), at the top on a phone (M04).
                     newChatLayout={phone ? "top" : "middle"}
@@ -336,6 +337,7 @@ export const BuilderChat = ({
                         : null
                 }
                 onClose={onClose}
+                showClose={showClose}
                 expand={expand}
                 phone={phone}
                 backTitle={onSessionPage ? tPhone("agentLayout.phone.session") : undefined}
@@ -349,6 +351,7 @@ export const BuilderChat = ({
                         subject.kind === "agent" ? undefined : tAsk("builder.ask.noChatsYet")
                     }
                     onOpen={show}
+                    onNewChat={() => show(newBuilderSessionId())}
                     phone={phone}
                 />
             ) : null}

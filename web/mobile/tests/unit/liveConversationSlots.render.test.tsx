@@ -20,6 +20,8 @@ const calls = vi.hoisted(() => ({
     steerRespond: vi.fn(),
     sendPendingTask: vi.fn(),
     rewind: vi.fn(),
+    // Stable across renders, as the real hook's send is.
+    send: vi.fn(),
 }))
 const dialog = vi.hoisted(() => ({confirm: vi.fn()}))
 const modelSetup = vi.hoisted(() => ({blocked: false, loading: false, canFix: false}))
@@ -71,7 +73,7 @@ vi.mock("@agenta/chat/hooks", () => ({
         beginEdit: vi.fn(),
         cancelEdit: vi.fn(() => ""),
         revalidate: vi.fn(),
-        send: vi.fn(),
+        send: calls.send,
         stop: vi.fn(),
         voidPendingResume: vi.fn(),
         interactionChanged: vi.fn(),
@@ -93,6 +95,9 @@ vi.mock("@agenta/chat/hooks", () => ({
     }),
     useConnectionDock: ({enabled}: {enabled: boolean}) => ({
         open: enabled,
+        stack: enabled ? [{toolCallId: "connect-1"}] : [],
+        bringForward: vi.fn(),
+        shortcutsEnabled: true,
         settlingIds: new Set(),
         settle: calls.sendToolOutput,
         dismiss: vi.fn(),
@@ -114,6 +119,7 @@ vi.mock("@agenta/chat/components", () => ({
     ConnectionFocusProvider: ({children}: {children: ReactNode}) => children,
     ConnectionWarningStrip: () => null,
     ConnectionDock: () => <div data-testid="connection-dock" />,
+    ConnectionPeek: () => null,
     ElicitationDock: () => <div data-testid="elicitation-dock" />,
     QueuedMessagesDock: ({
         onRemove,
@@ -153,6 +159,7 @@ vi.mock("@agenta/chat/model", () => ({
     isSessionTurnStopping: () => false,
     deriveRemoteTurnPresentation: () => ({showActivity: false}),
 }))
+vi.mock("@agenta/chat/skin", () => ({resolveToolDisplay: (name: string) => ({label: name})}))
 vi.mock("@agenta/chat/assets", () => ({
     latestTurnId: () => null,
     resolveStopExecution: vi.fn(),
@@ -202,10 +209,6 @@ vi.mock("@/features/chat/usePersonalSetupStep", () => ({
     usePersonalSetupStep: () => ({open: false, items: [], pendingKeys: new Set()}),
 }))
 vi.mock("@agenta/shared/utils", () => ({isOnScreen: () => true, isOverlayOpen: () => false}))
-// The builder's approval choices load the entities package, which needs the real utils.
-vi.mock("@/features/chat/useBuilderApprovalChoices", () => ({
-    useBuilderApprovalChoices: () => ({alwaysApprove: undefined, autoApprove: undefined}),
-}))
 vi.mock("@agenta/ui/app-message", () => ({
     message: {warning: vi.fn()},
     modal: dialog,

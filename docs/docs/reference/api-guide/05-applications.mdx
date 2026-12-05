@@ -60,7 +60,7 @@ curl -X POST "https://$AGENTA_HOST/services/completion/v0/invoke" \
             {"role": "system", "content": "You are an expert in geography."},
             {"role": "user", "content": "What is the capital of {{country}}?"}
           ],
-          "llm_config": {"model": "gpt-4o-mini"}
+          "llm_config": {"model": "gpt-5.6-luna"}
         }
       }
     }
@@ -144,7 +144,7 @@ curl -X POST "$AGENTA_HOST/api/simple/applications/" \
               {"role": "system", "content": "You are an expert in geography."},
               {"role": "user", "content": "What is the capital of {{country}}?"}
             ],
-            "llm_config": {"model": "gpt-4o-mini"}
+            "llm_config": {"model": "gpt-5.6-luna"}
           }
         }
       }
@@ -171,7 +171,7 @@ curl -X POST "$AGENTA_HOST/api/applications/revisions/commit" \
               {"role": "system", "content": "Answer only geography questions. Refuse everything else."},
               {"role": "user", "content": "What is the capital of {{country}}?"}
             ],
-            "llm_config": {"model": "gpt-4o-mini"}
+            "llm_config": {"model": "gpt-5.6-luna"}
           }
         }
       }

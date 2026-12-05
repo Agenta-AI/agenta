@@ -1,5 +1,6 @@
 {
     "analyticsDescription": "Cost, runs and success rate of this agent.",
+    "automationsDescription": "When this agent runs on its own: on a schedule, or when something happens in an app.",
     "configurationDescription": "What the agent runs on, what it can use, and who can see it.",
     "sessionsDescription": "Every conversation people and automations have had with this agent."
 }

@@ -15,7 +15,7 @@
     "configLoadError": "Couldn't load this agent's configuration.",
     "configTitle": "Configuration",
     "descriptionUpdateFailed": "Couldn't update this agent's description",
-    "driveEmpty": "This agent has no drive yet.",
+    "driveEmpty": "This agent has no volume yet.",
     "edit": "Edit",
     "filesLoadError": "Couldn't load files.",
     "filesTitle": "Files",

@@ -3,9 +3,14 @@
     "couldNotIdentifyRun": "Não foi possível identificar a execução a parar. Tente de novo.",
     "couldNotLoadEarlier": "Não foi possível carregar as mensagens anteriores desta sessão.",
     "couldNotStopRun": "Não foi possível parar a execução. Ela pode ainda estar em andamento.",
+    "peekApproval": "Aguardando sua aprovação",
+    "peekChildApproval": "Outra sessão precisa da sua aprovação",
+    "peekQuestion": "Uma pergunta para você",
+    "peekSecret": "É necessário um segredo",
+    "peekSetup": "Suas contas precisam de configuração",
     "rewindAnyway": "Voltar mesmo assim",
-    "rewindBody": "{{tools}} já foi executado. Voltar executa a conversa de novo a partir daqui, mas NÃO desfaz isso.",
-    "rewindTitle": "Voltar além de uma ferramenta que já foi executada?",
+    "rewindBody": "Voltar remove as mensagens depois deste ponto. Isso não desfaz o que o agente já fez: {{tools}}.",
+    "rewindTitle": "Voltar esta conversa?",
     "runAlreadyFinished": "Essa execução já tinha terminado. A sessão está executando outra coisa agora.",
     "tryAgain": "Tentar de novo"
 }

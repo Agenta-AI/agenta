@@ -13,7 +13,7 @@ import {AGENT_NEEDS_SETUP_CODE, AGENT_NEEDS_SETUP_MESSAGE} from "@agenta/entitie
 import {agentNeedsSetupTitle, modelNeedsSetupMessage} from "@agenta/entity-ui/needs-setup"
 import {createT} from "@agenta/i18n"
 import chatMobileRunErrorCatalog from "@agenta/i18n/catalogs/chat.mobileRunError"
-import {Coins, CreditCard, Key, SignIn} from "@phosphor-icons/react"
+import {Coins, Key, Receipt, SignIn} from "@phosphor-icons/react"
 
 import {proseClassName} from "./AssistantMarkdown"
 import {formatRunError} from "./runError"
@@ -105,7 +105,7 @@ export const describeRunFailure = ({
         target: {kind: "buy-credits"},
     }
     const seePlans = (description: string): RunErrorRecoveryAction => ({
-        icon: CreditCard,
+        icon: Receipt,
         title: tNow("chat.mobileRunError.comparePlans"),
         description,
         cta: tNow("chat.mobileRunError.seePlans"),

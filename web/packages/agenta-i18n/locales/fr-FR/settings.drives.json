@@ -1,6 +1,6 @@
 {
-    "createDrive": "Créer un lecteur",
-    "searchDrives": "Rechercher des lecteurs",
+    "createDrive": "Créer un volume",
+    "searchDrives": "Rechercher des volumes",
     "visibility": "Visibilité",
     "all": "Tous",
     "private": "Privé",
@@ -8,8 +8,8 @@
     "usedBy": "Utilisé par",
     "createdBy": "Créé par",
     "moreAgents": "+{{count}}",
-    "driveActions": "Actions du lecteur",
-    "emptyTitle": "Aucun lecteur pour l’instant",
-    "emptyBody": "Créez un lecteur pour conserver les fichiers que plusieurs agents utilisent.",
-    "loadFailed": "Impossible de charger les lecteurs"
+    "driveActions": "Actions du volume",
+    "emptyTitle": "Aucun volume pour l’instant",
+    "emptyBody": "Créez un volume pour conserver les fichiers que plusieurs agents utilisent.",
+    "loadFailed": "Impossible de charger les volumes"
 }

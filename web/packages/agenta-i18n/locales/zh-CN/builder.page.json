@@ -81,7 +81,7 @@
     "fullScreen": "全屏",
     "privateAgent": "只有你可以在 Agenta 中查看和使用它。",
     "noAccess": "你无法打开此项目。它已被删除，或你已不再有访问权限。",
-    "drives": "云盘",
+    "drives": "存储卷",
     "sessions": "会话",
     "noSessions": "这个 Agent 还没有会话。",
     "sessionsFailed": "无法加载会话。",

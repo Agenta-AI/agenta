@@ -6,7 +6,6 @@
     "cancel": "Annuler",
     "addName": "Ajouter {{name}}",
     "added": "Ajoutée",
-    "use": "Utiliser",
     "connectName": "Connecter {{name}}",
     "connect": "Connecter",
     "searchApps": "Rechercher des applications...",
@@ -41,5 +40,10 @@
     "needsSignInAgain": "Reconnexion nécessaire",
     "whatAgentsCanDo": "Ce que les agents peuvent faire",
     "appsUnavailable": "Impossible de charger la liste des applications",
-    "appsUnavailableDetail": "Le serveur n'a pas répondu, donc Toutes les applications est vide. Vos applications connectées fonctionnent toujours."
+    "appsUnavailableDetail": "Le serveur n'a pas répondu, donc Toutes les applications est vide. Vos applications connectées fonctionnent toujours.",
+    "onThisAgent": "Sur cet agent",
+    "addAccount": "Ajouter le compte",
+    "addAsAnotherAccount": "Ajouter comme autre compte",
+    "addAsAnotherAccountNamed": "Ajouter {{name}} comme autre compte",
+    "addedAs": "comme {{account}}"
 }

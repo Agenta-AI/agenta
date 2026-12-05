@@ -35,6 +35,11 @@ class Folder(Identifier, Slug, Lifecycle, Header, Metadata):
 
 
 class FolderCreate(Slug, Header, Metadata):
+    slug: str = Field(
+        ...,
+        description="URL-safe slug. Required: the server builds the folder's path from it.",
+    )
+
     kind: Optional[FolderKind] = Field(
         default=None,
         description="Resource family the folder organizes. Defaults to `applications` when omitted.",

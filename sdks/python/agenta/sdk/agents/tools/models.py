@@ -226,6 +226,9 @@ class GatewayToolConfig(ToolConfigBase):
         )
 
 
+GATEWAY_ACCOUNT_PATTERN = r"^[a-z0-9][a-z0-9_-]{0,31}$"
+
+
 class GatewayConnectionRef(BaseModel):
     """The shared project connection a gateway entry points at.
 
@@ -299,10 +302,17 @@ class GatewayConnectionToolConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     type: Literal["gateway_connection"] = "gateway_connection"
+    # The author's name for this entry, which the model passes as `run_tool.account`. Required
+    # on every entry of an integration that has several (see `coerce_tool_configs`).
+    account: Optional[str] = Field(
+        default=None,
+        pattern=GATEWAY_ACCOUNT_PATTERN,
+        exclude_if=lambda value: value is None,
+    )
     connection: GatewayConnectionRef
-    # Defaulted, not required. The commit path does not validate an entry against this
-    # model, so an entry written without ``policy`` must mean "inherit the runner policy"
-    # rather than fail the run at parse time.
+    # Defaulted, not required. A delta commit parses the entry at the commit gate; other
+    # writes do not, so an entry written without ``policy`` must mean "inherit the runner
+    # policy" rather than fail the run at parse time.
     policy: GatewayConnectionPolicy = Field(default_factory=GatewayConnectionPolicy)
 
 
@@ -333,6 +343,33 @@ AGENTA_TOOLS: tuple = (
     "list_sessions",
     "read_session",
     "read_session_spans",
+)
+# The builder's Agenta tools beyond ``AGENTA_TOOLS``. The resolver expands them for any
+# agent. The API refuses a commit of another agent whose ``agenta_tools`` entry names one,
+# except the ops that are also in the playground build kit (the API's
+# ``DEFAULT_BUILD_KIT_OPS``), which every playground agent already runs. Only the drive
+# handlers refuse another agent at run time.
+ADDITIONAL_BUILDER_AGENT_TOOLS: tuple = (
+    "list_agents",
+    "read_agent_config",
+    "create_agent",
+    "edit_agent_config",
+    "list_connections",
+    "discover_tools",
+    "update_schedule",
+    "update_subscription",
+    "search_skills",
+    "read_skill",
+    "update_skill",
+    "list_agent_drives",
+    "read_drive",
+    "list_drives",
+    "create_drive",
+    "write_drive",
+    "write_agent_file",
+    "create_agent_schedule",
+    "create_agent_subscription",
+    "suggest_next_steps",
 )
 # What a new agent's entry holds. The defaults live in the saved entry, never in the resolver.
 DEFAULT_AGENTA_TOOLS: Dict[str, Literal["allow", "ask"]] = {
@@ -380,6 +417,15 @@ class ResolvedGatewayIntegration(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    # Set only on an account entry, whose policy key is ``<integration>:<account>``. An entry
+    # without an account is keyed by its integration and leaves both out, so its wire shape
+    # stays the same.
+    integration: Optional[str] = Field(
+        default=None, min_length=1, exclude_if=lambda value: value is None
+    )
+    account: Optional[str] = Field(
+        default=None, min_length=1, exclude_if=lambda value: value is None
+    )
     provider: str = Field(min_length=1)
     # The project connection's slug; None for a ``user`` integration, whose account the
     # run's own claim names.
@@ -417,7 +463,17 @@ class ResolvedGatewayPolicy(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    # Keyed by an opaque policy key: the integration, or ``<integration>:<account>``.
     integrations: Dict[str, ResolvedGatewayIntegration] = Field(default_factory=dict)
+
+    def accounts_by_integration(self) -> Dict[str, List[str]]:
+        """Each integration once, with its sorted account names (empty when none is named)."""
+        accounts: Dict[str, List[str]] = {}
+        for key, entry in self.integrations.items():
+            names = accounts.setdefault(entry.integration or key, [])
+            if entry.account:
+                names.append(entry.account)
+        return {name: sorted(names) for name, names in sorted(accounts.items())}
 
     def to_wire(self) -> Dict[str, Any]:
         """Serialize to the camelCase wire shape.

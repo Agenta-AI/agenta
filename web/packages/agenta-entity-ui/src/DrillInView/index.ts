@@ -269,13 +269,10 @@ export {
     normalizeMessages,
     denormalizeMessages,
     getOptionsFromSchema,
-    findGrantableTool,
-    withToolPermission,
-    gateRulePattern,
-    readHarnessAllowList,
-    findGrantableHarnessTool,
-    withHarnessToolAllow,
-    PLATFORM_OPS,
+    findGrantTarget,
+    grantTargetAllowed,
+    grantTargetKey,
+    withGrantTargetAllowed,
     // Model / harness write-through + row presentation, shared with the chat composer's `/` palette.
     withModel,
     withHarnessKind,
@@ -355,9 +352,9 @@ export type {
     ObjectSchemaControlProps,
     SchemaPropertyRendererProps,
     FieldsDetectionContextValue,
-    GrantableTool,
-    ToolPermission,
-    GrantableHarnessTool,
+    ApprovalGateRef,
+    GrantTarget,
+    McpToolRef,
     ModelPatch,
     ModelOptionGroup,
     VaultModelSource,
@@ -388,6 +385,7 @@ export type {
     TriggerManagementSectionProps,
     TriggerOwnerRef,
 } from "./SchemaControls/TriggerManagementSection"
+export {useAddAutomation} from "./SchemaControls/triggerManagement/AddTriggerDropdown"
 export {TriggerRow} from "./SchemaControls/triggerManagement/TriggerRow"
 export {SubscriptionChildRow} from "./SchemaControls/triggerManagement/SubscriptionChildRow"
 export {TriggerActionsMenu} from "./SchemaControls/triggerManagement/TriggerActionsMenu"
@@ -491,6 +489,8 @@ export {
     type SectionMarks,
 } from "./SchemaControls/sectionMarks"
 export type {AgentEditor} from "./SchemaControls/agentTemplate/useAgentConfigWriter"
+export {BUILDER_CONFIG_SCOPE} from "./SchemaControls/agentTemplate/agentConfigScope"
+export type {AgentConfigScope} from "./SchemaControls/agentTemplate/agentConfigScope"
 
 // Agent config panel — presentational siblings of the AgentTemplateControl container (the
 // control itself stays code-split behind SchemaPropertyRenderer's lazy import). Prop-driven,

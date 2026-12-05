@@ -56,6 +56,11 @@ describe("parseTabParam", () => {
     it("reads each kind and refuses anything else", () => {
         expect(parseTabParam("agent:abc")).toEqual({kind: "agent", id: "abc"})
         expect(parseTabParam("automation:s-1")).toEqual({kind: "automation", id: "s-1"})
+        // The builder's own Configuration tab.
+        expect(parseTabParam("configuration:builder")).toEqual({
+            kind: "configuration",
+            id: "builder",
+        })
         expect(parseTabParam("agent:")).toBeNull()
         expect(parseTabParam("thing:abc")).toBeNull()
         expect(parseTabParam(["agent:abc"])).toBeNull()
@@ -164,7 +169,7 @@ describe("builder layout storage", () => {
     it("keeps the width, the hidden state and full screen, and clamps the width", () => {
         writeBuilderPaneLayout({width: 5000, hidden: true, fullScreen: false, following: true})
         expect(readBuilderPaneLayout()).toEqual({
-            width: 1100,
+            width: 2400,
             hidden: true,
             fullScreen: false,
             following: true,

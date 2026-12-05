@@ -8,7 +8,20 @@
  * prop the app supplies, never an antd import here (eslint-enforced, see eslint.config.mjs).
  */
 export {SessionRow, type SessionRowProps} from "./SessionRow"
-export {SessionCardList, type SessionCardListProps} from "./SessionCardList"
+export {SESSION_MENU_TREE_LIST, SessionCardList, type SessionCardListProps} from "./SessionCardList"
+export {
+    SESSION_TREE_GEOMETRY,
+    SessionTreeGuides,
+    sessionTreeIndent,
+    type SessionTreeGeometry,
+} from "./SessionTreeGuides"
+export {
+    SessionTreeRowFrame,
+    useSessionTreeStartedBy,
+    type SessionTreeFrameRow,
+} from "./SessionTreeRowFrame"
+export {SessionTreeToggle} from "./SessionTreeToggle"
+export {useSessionTree, type SessionTree, type UseSessionTreeArgs} from "./useSessionTree"
 export {SessionAgentName} from "./SessionAgentName"
 export {SessionPinButton} from "./SessionPinButton"
 export {SessionStatusIcon} from "./SessionStatusIcon"

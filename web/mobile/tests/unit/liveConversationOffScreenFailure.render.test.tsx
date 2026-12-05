@@ -145,6 +145,7 @@ vi.mock("@agenta/chat/model", () => ({
     isSessionTurnStopping: () => false,
     deriveRemoteTurnPresentation: () => ({showActivity: false}),
 }))
+vi.mock("@agenta/chat/skin", () => ({resolveToolDisplay: (name: string) => ({label: name})}))
 vi.mock("@agenta/chat/assets", () => ({
     latestTurnId: () => null,
     resolveStopExecution: vi.fn(),
@@ -187,10 +188,6 @@ vi.mock("@/features/chat/usePersonalSetupStep", () => ({
     usePersonalSetupStep: () => ({open: false, items: [], pendingKeys: new Set()}),
 }))
 vi.mock("@agenta/shared/utils", () => ({isOnScreen: () => true, isOverlayOpen: () => false}))
-// The builder's approval choices load the entities package, which needs the real utils.
-vi.mock("@/features/chat/useBuilderApprovalChoices", () => ({
-    useBuilderApprovalChoices: () => ({alwaysApprove: undefined, autoApprove: undefined}),
-}))
 vi.mock("@agenta/ui/app-message", () => ({
     message: {warning: vi.fn()},
     modal: dialog,

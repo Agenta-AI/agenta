@@ -31,7 +31,7 @@ import {
     AlertDialogTitle,
     Button,
 } from "@agenta/ui/ui"
-import {Archive, ArrowUUpLeft, Plus} from "@phosphor-icons/react"
+import {Archive, ArrowCounterClockwise, Plus} from "@phosphor-icons/react"
 import {useAtom, useAtomValue, useSetAtom} from "jotai"
 import {useRouter} from "next/router"
 
@@ -136,6 +136,7 @@ export const SkillListScreen = ({
     usePublishPickOptions(
         useMemo(() => rows.map((row) => ({id: row.id, name: row.title})), [rows]),
         query.isPending,
+        query.isError,
     )
     // The group headings are text, so the groups are cut again when the language changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -321,7 +322,7 @@ export const SkillListScreen = ({
                                     loading={bulkPending}
                                     onClick={() => void runBulk(restoreMany)}
                                 >
-                                    {bulkPending ? null : <ArrowUUpLeft aria-hidden />}
+                                    {bulkPending ? null : <ArrowCounterClockwise aria-hidden />}
                                     {t("skills.list.restore")}
                                 </LoadingButton>
                             ) : (

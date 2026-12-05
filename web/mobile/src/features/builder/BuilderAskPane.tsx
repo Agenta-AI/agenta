@@ -1,3 +1,5 @@
+import {useCallback, useMemo, useState} from "react"
+
 import {useT} from "@agenta/i18n"
 import builderAskCatalog from "@agenta/i18n/catalogs/builder.ask"
 import {RightPane} from "@agenta/ui/composed"
@@ -34,10 +36,18 @@ export const BuilderAskPane = ({
 }) => {
     const t = useT(builderAskCatalog)
     const compact = useWindowMatch(COMPACT_WINDOW_QUERY)
+    const [full, setFull] = useState(false)
+    // Every close resets it, also one the page makes (another pane, another subject).
+    if (!open && full) setFull(false)
+    // Stable, so the memoized panel renders only for its own changes.
+    const close = useCallback(() => onOpenChange(false), [onOpenChange])
+    const toggleFull = useCallback(() => setFull((current) => !current), [])
+    const expand = useMemo(() => ({full, onToggle: toggleFull}), [full, toggleFull])
     return (
         <RightPane
             open={open}
             onOpenChange={onOpenChange}
+            full={full && !compact}
             title={t("builder.ask.pane")}
             headless
             // The composer takes the focus itself once it shows (FORM-03).
@@ -47,8 +57,10 @@ export const BuilderAskPane = ({
                 subject={subject}
                 workspaceId={workspaceId}
                 projectId={projectId}
-                onClose={() => onOpenChange(false)}
+                onClose={close}
                 phone={compact}
+                // A phone pane already covers the screen.
+                expand={compact ? undefined : expand}
                 autoFocus={autoFocus}
             />
         </RightPane>

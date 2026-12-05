@@ -10,6 +10,7 @@ export {downloadCsv, listTableToCsv} from "./csv"
 export {formatListDateTime} from "./formatListDateTime"
 export {LIST_CARD_MIN_WIDTH, LIST_COLUMN_WIDTH} from "./types"
 export {useListTableColumnVisibility} from "./useListTableColumnVisibility"
+export {useListTableFits} from "./useListTableFits"
 export type {
     ListTableColumn,
     ListTableCsvColumn,

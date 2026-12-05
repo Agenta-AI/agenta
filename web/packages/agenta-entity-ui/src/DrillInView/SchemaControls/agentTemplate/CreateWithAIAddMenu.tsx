@@ -12,7 +12,6 @@ import {useT} from "@agenta/i18n"
 import configItemsCatalog from "@agenta/i18n/catalogs/entityUi.configItems"
 import {composerPrefillRequestAtom} from "@agenta/shared/state"
 import {BuilderIcon} from "@agenta/ui/agent-icon"
-import {IconTile} from "@agenta/ui/composed"
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -21,7 +20,6 @@ import {
 } from "@agenta/ui/ui"
 import {useSetAtom} from "jotai"
 
-import {CatalogListRow} from "./CatalogListRow"
 import {SectionAddButton} from "./SectionAddButton"
 
 /** One manual row of the menu: an icon, a name, a hint. */
@@ -156,38 +154,5 @@ export function CreateWithAIAddMenu({
                 {aiLast ? aiRow : null}
             </DropdownMenuContent>
         </DropdownMenu>
-    )
-}
-
-/** "Create with AI" as the first row of an add list (ROW-03): fills the composer, then leaves. */
-export function CreateWithAIRow({
-    starterPrompt,
-    onDone,
-}: {
-    starterPrompt: string
-    onDone: () => void
-}) {
-    const t = useT(configItemsCatalog)
-    const requestPrefill = useSetAtom(composerPrefillRequestAtom)
-    const title = t("entityUi.configItems.createWithAi")
-    return (
-        <CatalogListRow
-            variant="canvas"
-            actionLabel={title}
-            onClick={() => {
-                requestPrefill({id: Date.now(), text: starterPrompt})
-                onDone()
-            }}
-            leading={
-                <IconTile size={32} tone="neutral" aria-hidden>
-                    <BuilderIcon size={16} />
-                </IconTile>
-            }
-            title={title}
-        >
-            <span className="truncate text-meta text-muted-foreground">
-                {t("entityUi.configItems.createWithAiHint")}
-            </span>
-        </CatalogListRow>
     )
 }
