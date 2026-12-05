@@ -1,5 +1,5 @@
-"""The four session write ops: `start_session`, `send_session_message`,
-`wait_for_sessions` and `cancel_session`.
+"""The session write ops: `start_session`, `send_session_message`,
+`wait_for_sessions`, `cancel_session` and `set_wakeup`.
 
 The calling agent and the calling session come from the run credential only. The only
 binding is the tool call id of a start or a send, which keys a retried call; the model
@@ -139,4 +139,52 @@ def test_the_platform_instructions_carry_the_guidance_only_with_the_tools():
     )
     assert "## Other sessions" not in compose_platform_instructions(
         [], tool_names=["list_agents"]
+    )
+
+
+def test_set_wakeup_is_a_handler_write_keyed_by_the_tool_call_id():
+    spec = get_platform_op("set_wakeup")
+    assert spec.handler == "tools.agenta.set_wakeup"
+    assert spec.read_only is False
+    assert spec.context_bindings == {"tool_call_id": "$ctx.tool.call_id"}
+
+
+def test_set_wakeup_has_a_closed_schema_with_the_design_fields():
+    schema = _schema("set_wakeup")
+    assert schema["additionalProperties"] is False
+    assert set(schema["properties"]) == {"run_in", "run_at", "message", "session_id"}
+    assert schema["required"] == ["message"]
+    assert schema["properties"]["message"]["maxLength"] == 8000
+    jsonschema.validate({"run_in": "2h", "message": "Check PR 8901."}, schema)
+    for extra in ({"tool_call_id": "t"}, {"caller_session_id": "s"}):
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate({"run_in": "2h", "message": "x", **extra}, schema)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate({"run_in": "2h", "message": "x" * 8001}, schema)
+
+
+def test_set_wakeup_description_ends_with_the_cancel_line():
+    description = " ".join(get_platform_op("set_wakeup").description.split())
+    assert description.endswith(
+        "Cancel it with `remove_schedule` and this `schedule_id`."
+    )
+    assert "does not pause this turn" in description
+    assert "Never poll with a chain of short wake-ups" in description
+    assert "—" not in description
+
+
+def test_the_wakeup_guidance_renders_only_with_the_tool():
+    without = compose_platform_instructions([], tool_names=["start_session"])
+    assert "## Wake-ups" not in without
+    assert "set_wakeup" not in without
+    assert "Use a trigger in your configuration.\n" in without
+
+    with_tool = compose_platform_instructions([], tool_names=["set_wakeup"])
+    assert "## Wake-ups" in with_tool
+    assert "must stand alone" in with_tool
+    assert "does not pause" in with_tool
+    assert "Never poll with a chain of short wake-ups" in with_tool
+    assert (
+        "Use a trigger in your configuration, or `set_wakeup` to continue a "
+        "conversation later." in with_tool
     )
