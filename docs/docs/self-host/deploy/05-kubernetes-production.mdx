@@ -1,11 +1,10 @@
 ---
 title: Prepare a Kubernetes Deployment for Production
-slug: /self-host/guides/kubernetes-production
 sidebar_label: Kubernetes in production
 description: 'Make an Agenta Helm deployment survive a node going away, roll out without dropping requests, and run on a managed Kubernetes service. Covers replicas, PodDisruptionBudgets, topology spread, rollout settings, GKE, and GKE Autopilot.'
 ---
 
-[Deploy on Kubernetes](/self-host/guides/deploy-to-kubernetes) gets a working release into your
+[Deploy on Kubernetes](/self-host/deploy/deploy-to-kubernetes) gets a working release into your
 cluster. This page covers what you change before other people depend on it.
 
 The sections below are independent. Read the ones that describe your cluster.
@@ -27,7 +26,7 @@ setting in this section does that.
 ```yaml
 api:
   replicas: 2
-web:
+webMobile:
   replicas: 2
 services:
   replicas: 2
@@ -36,7 +35,7 @@ services:
 Two replicas are enough for the chart to add a PodDisruptionBudget and topology spread constraints
 to that workload. Both are described in the next step.
 
-`replicas` works on `api`, `web`, `webMobile`, `services`, `workerStreams`, `workerQueues` and
+`replicas` works on `api`, `webMobile`, `services`, `workerStreams`, `workerQueues` and
 `supertokens`.
 
 :::warning Do not give the agent runner two replicas
@@ -91,7 +90,7 @@ Four limits apply:
 - The bundled PostgreSQL gets a `maxUnavailable: 1` budget from the Bitnami subchart, over a single
   primary. That is the deferral case above. Use a managed database if the deployment must survive
   the loss of the database node. See
-  [External PostgreSQL](/self-host/guides/deploy-to-kubernetes#external-postgresql).
+  [External PostgreSQL](/self-host/deploy/deploy-to-kubernetes#external-postgresql).
 
 ### Step 3: decide what to do about the single-pod data stores
 
@@ -207,7 +206,6 @@ These are the chart's defaults. A key you set replaces the default for that work
 |---|---|---|---|
 | `api` | `RollingUpdate`, `maxUnavailable: 0`, `maxSurge: 1` | 60 | exec `sleep 10` |
 | `services` | `RollingUpdate`, `maxUnavailable: 0`, `maxSurge: 1` | 60 | exec `sleep 10` |
-| `web` | `RollingUpdate`, `maxUnavailable: 0`, `maxSurge: 1` | 60 | exec `sleep 10` |
 | `webMobile` | `RollingUpdate`, `maxUnavailable: 0`, `maxSurge: 1` | 60 | exec `sleep 10` |
 | `workerStreams` | `RollingUpdate`, `maxUnavailable: 0`, `maxSurge: 1` | 120 | none |
 | `workerQueues` | `RollingUpdate`, `maxUnavailable: 0`, `maxSurge: 1` | 120 | none |
@@ -218,7 +216,7 @@ These are the chart's defaults. A key you set replaces the default for that work
 | `redisDurable` | none (a StatefulSet has no `spec.strategy`) | none | none |
 | `store.seaweedfs` | none (a StatefulSet has no `spec.strategy`) | none | none |
 
-Every workload that takes public traffic (`api`, `services`, `web`, `webMobile`) already has all
+Every workload that takes public traffic (`api`, `services`, `webMobile`) already has all
 three, so you do not need to set them. To change one, set the key on that workload. For example, a
 longer drain for the API:
 
@@ -385,7 +383,7 @@ treats `/api` as an exact path, so a request to `/api/...` does not reach the AP
 
 The GKE load balancer cannot rewrite a path. It forwards `/api` and `/services` verbatim. Both
 backends accept their own prefix, so nothing has to strip it. See
-[Path handling](/self-host/guides/deploy-to-kubernetes#path-prefix-stripping). Keep the mobile path
+[Path handling](/self-host/deploy/deploy-to-kubernetes#path-prefix-stripping). Keep the mobile path
 at `/m`, because the mobile image is built with that basePath.
 
 ### Set the NEG annotation on every routed Service
@@ -400,13 +398,13 @@ api:
     annotations:
       cloud.google.com/neg: '{"ingress": true}'
       cloud.google.com/backend-config: '{"default": "agenta-api"}'
-web:
+webMobile:
   service:
     annotations:
       cloud.google.com/neg: '{"ingress": true}'
 ```
 
-`webMobile.service.annotations` and `services.service.annotations` work the same way. The
+`services.service.annotations` works the same way. The
 BackendConfig objects are yours to create. Put them in `extraObjects` if you want the release to
 own them.
 
@@ -436,7 +434,7 @@ agentRunner:
         key: api-key
 ```
 
-[Run agents in a cloud sandbox (Daytona)](/self-host/agent-execution/daytona) covers the Daytona
+[Run agents in a cloud sandbox (Daytona)](/self-host/agents/daytona) covers the Daytona
 account and the snapshot.
 
 ## GKE Autopilot: stop the autoscaler from evicting API pods

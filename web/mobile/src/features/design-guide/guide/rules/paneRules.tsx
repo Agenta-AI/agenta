@@ -1,8 +1,8 @@
+import {DotsIcon} from "@agenta/ui/icons"
 import {Button} from "@agenta/ui/ui"
 import {
     ArrowUpIcon,
     CaretLeftIcon,
-    DotsThreeIcon,
     HouseIcon,
     PaperclipIcon,
     PlusIcon,
@@ -205,7 +205,7 @@ export const paneRules: RuleExample[] = [
                         Ask anything
                     </div>
                     <div className="flex justify-around border-t border-border-muted py-2 text-muted-foreground">
-                        <HouseIcon /> <RobotIcon /> <DotsThreeIcon />
+                        <HouseIcon /> <RobotIcon /> <DotsIcon />
                     </div>
                 </div>
             ),
@@ -223,7 +223,7 @@ export const paneRules: RuleExample[] = [
                         </Button>
                         <span className="flex-1 truncate text-label">Weekly report</span>
                         <Button variant="ghost" size="icon" aria-label="More">
-                            <DotsThreeIcon />
+                            <DotsIcon />
                         </Button>
                     </div>
                     <div className={body}>
@@ -248,7 +248,7 @@ export const paneRules: RuleExample[] = [
                             <span className="text-label">Weekly report</span>
                         </div>
                         <Button variant="outline" aria-label="More" style={{width: 44, height: 44}}>
-                            <DotsThreeIcon size={20} />
+                            <DotsIcon />
                         </Button>
                     </div>
                     <div className={body}>

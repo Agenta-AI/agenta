@@ -494,6 +494,49 @@ def test_compose_unset_names_only_compose_variables_that_are_set(tmp_path, monke
     }
 
 
+def test_compose_unset_keeps_home_and_the_shell_variables():
+    compose = {"HOME", "PATH", "USER", "AGENTA_API_KEY", "PI_CODING_AGENT_DIR"}
+    environ = {"HOME", "PATH", "USER", "AGENTA_API_KEY", "LANG"}
+
+    assert daily_state.compose_unset_names(compose, environ) == ["AGENTA_API_KEY"]
+
+
+def test_compose_unset_keeps_home_that_the_real_compose_files_read():
+    compose = daily_state.compose_variables(daily_state.REPO_ROOT)
+
+    assert "HOME" in compose
+    assert "HOME" not in daily_state.compose_unset_names(compose, {"HOME", "PATH"})
+
+
+def test_deploy_mode_recreates_the_runner_when_the_branch_leaves_it_alone():
+    mode = daily_state.deploy_mode(
+        ["sdks/python/agenta/sdk/agents/data/models.json", "services/runner.md"]
+    )
+
+    assert mode == {
+        "runner": "recreate",
+        "runsh_runner": "--recreate runner",
+        "disk_gb_needed": 3,
+        "runner_files": [],
+    }
+
+
+def test_deploy_mode_rebuilds_the_runner_for_a_catalog_change():
+    mode = daily_state.deploy_mode(
+        [
+            "services/runner/config/pi-models.generated.json",
+            "sdks/python/agenta/sdk/agents/data/models.json",
+        ]
+    )
+
+    assert mode == {
+        "runner": "rebuild",
+        "runsh_runner": "--rebuild runner",
+        "disk_gb_needed": 12,
+        "runner_files": ["services/runner/config/pi-models.generated.json"],
+    }
+
+
 def result(status, model="openai/gpt-6-luna"):
     return {
         "case": {

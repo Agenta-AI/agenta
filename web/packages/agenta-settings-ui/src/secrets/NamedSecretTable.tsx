@@ -28,7 +28,7 @@ import {
     type ListTableGroup,
 } from "@agenta/ui/list-table"
 import {Button} from "@agenta/ui/ui"
-import {PencilSimpleLine, Plus, Trash, Vault} from "@phosphor-icons/react"
+import {PencilSimple, Plus, Trash, Vault} from "@phosphor-icons/react"
 import {atom, useAtomValue} from "jotai"
 
 import {SettingsPageActions} from "../SettingsPageShell"
@@ -318,7 +318,7 @@ export const NamedSecretTable = ({
                                     {
                                         key: "edit",
                                         label: t("common.edit"),
-                                        icon: <PencilSimpleLine size={14} />,
+                                        icon: <PencilSimple size={14} />,
                                         hidden: !openSecret,
                                         onClick: () => openSecret?.(record),
                                     },

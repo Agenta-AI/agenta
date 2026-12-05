@@ -227,18 +227,28 @@ async def test_search_tools_names_the_connected_integrations(fake_http, connecti
     assert "Connected integrations" not in run.description
 
 
-def test_derived_specs_are_identical_for_any_integration_set():
-    """The stability guarantee itself: the two derived tools are byte-identical whether the
-    agent has zero, one, or many integrations, so only the FIRST connection (which adds the
-    tools) can change session config."""
+def test_derived_specs_change_only_for_an_agent_with_accounts():
+    """The two derived tools do not name integrations, so only the FIRST connection (which
+    adds the tools) and the first ``account`` (which adds ``run_tool.account``) change
+    session config. ``search_tools`` never changes."""
     from agenta.sdk.agents.platform.gateway import _derived_tool_specs
 
-    none = _derived_tool_specs([])
-    many = _derived_tool_specs(["github", "slack", "linear"])
+    plain = {s.name: s.model_dump() for s in _derived_tool_specs(with_account=False)}
+    named = {s.name: s.model_dump() for s in _derived_tool_specs(with_account=True)}
 
-    assert [s.model_dump() for s in none] == [s.model_dump() for s in many]
-    search = next(s for s in none if s.name == "search_tools")
-    assert search.description.endswith("Never invent an integration name.")
+    assert plain["search_tools"] == named["search_tools"]
+    assert plain["search_tools"]["description"].endswith(
+        "Never invent an integration name."
+    )
+    assert "account" not in plain["run_tool"]["input_schema"]["properties"]
+    assert named["run_tool"]["input_schema"]["properties"]["account"] == {
+        "type": "string"
+    }
+    assert named["run_tool"]["input_schema"]["required"] == [
+        "integration",
+        "tool",
+        "arguments",
+    ]
 
 
 async def test_agent_wide_mode_reaches_the_compiler(fake_http, connection):

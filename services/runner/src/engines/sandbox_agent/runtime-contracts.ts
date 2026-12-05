@@ -32,7 +32,7 @@ import { probeCapabilities } from "./capabilities.ts";
 import { awaitCredentialSubstitution } from "./credential-preflight.ts";
 import { createToolCallCorrelationIndex } from "./client-tools.ts";
 import { buildDaemonEnv, resolveDaemonBinary } from "./daemon.ts";
-import { createCookieFetch, prepareDaytonaPiAssets } from "./daytona.ts";
+import { createDaytonaFetch, prepareDaytonaPiAssets } from "./daytona.ts";
 import { applyCodexMode } from "./codex-mode.ts";
 import { applyModel } from "./model.ts";
 import {
@@ -143,7 +143,7 @@ export interface SandboxAgentDeps extends BuildRunPlanDeps {
   buildDaemonEnv?: typeof buildDaemonEnv;
   resolveDaemonBinary?: typeof resolveDaemonBinary;
   buildSandboxProvider?: typeof buildSandboxProvider;
-  createCookieFetch?: typeof createCookieFetch;
+  createDaytonaFetch?: typeof createDaytonaFetch;
   createAcpFetch?: typeof createAcpFetch;
   prepareWorkspace?: typeof prepareWorkspace;
   prepareDaytonaPiAssets?: typeof prepareDaytonaPiAssets;
@@ -195,7 +195,10 @@ export const RUN_LIMIT_TRIPPED = Symbol("run-limit-tripped");
 export interface CurrentTurn {
   run: ReturnType<typeof createSandboxAgentOtel>;
   pause: PendingApprovalPauseController;
-  toolRelay?: { ready?: Promise<void>; stop: () => Promise<void> };
+  toolRelay?: {
+    ready?: Promise<void>;
+    stop: (opts?: { abortInFlight?: boolean }) => Promise<void>;
+  };
   /** Route a session/update for the active turn (suppress + handleUpdate + pause re-sweep). */
   handleUpdate: (update: unknown) => void;
   /** Route a permission reverse-RPC for the active turn (built by attachPermissionResponder). */

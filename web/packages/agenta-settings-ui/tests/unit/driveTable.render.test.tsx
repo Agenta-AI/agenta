@@ -93,7 +93,7 @@ const show = (props: Partial<Parameters<typeof DriveTable>[0]> = {}) => {
 
 const openRowMenu = (name: string) => {
     const row = screen.getByText(name).closest('[role="button"]') as HTMLElement
-    const kebab = within(row).getByRole("button", {name: "Drive actions"})
+    const kebab = within(row).getByRole("button", {name: "Volume actions"})
     act(() => {
         fireEvent.pointerDown(kebab, {bubbles: true, button: 0, ctrlKey: false})
     })
@@ -137,7 +137,7 @@ describe("DriveTable", () => {
 
     it("shows a viewer Open only, and no Create drive", () => {
         show({onCreate: undefined, onEdit: undefined, onArchive: undefined})
-        expect(screen.queryByRole("button", {name: /Create drive/})).toBeNull()
+        expect(screen.queryByRole("button", {name: /Create volume/})).toBeNull()
         openRowMenu("Price lists")
         expect(menuItems()).toEqual(["Open"])
     })

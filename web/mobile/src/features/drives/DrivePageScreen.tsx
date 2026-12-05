@@ -1,6 +1,7 @@
 import {useCallback, useMemo, useState} from "react"
 
 import {driveMountsQueryFamily, useMountDrive} from "@agenta/entities/drive"
+import {sessionMountsQueryFamily} from "@agenta/entities/session"
 import {
     DriveExplorerSkeleton,
     DriveLinkContext,
@@ -18,6 +19,7 @@ import {
     parseDriveParam,
     readQueryParam,
     replaceQueryParam,
+    SESSION_QUERY_PARAM,
     shareUrlWithQueryParam,
 } from "@agenta/shared/utils"
 import {LoadError} from "@agenta/ui/components/presentational"
@@ -46,7 +48,8 @@ const driveParam = ({path, isFolder}: DriveLinkItem) => formatDriveParam({path, 
 
 /**
  * One drive in the file viewer, as a page under Settings > Drives. The selection is mirrored in
- * `?drive=`: read once when the page opens, written on each selection.
+ * `?drive=`: read once when the page opens, written on each selection. A session's drive also
+ * carries `?session_id=`, which the mounts lookup needs to find it.
  */
 export const DrivePageScreen = ({
     workspaceId,
@@ -65,7 +68,13 @@ export const DrivePageScreen = ({
     const canEdit = useProjectPermission(projectId, "edit_mounts")
     const drivesHref = drivesUrl({workspaceId, projectId})
 
-    const query = useAtomValue(driveMountsQueryFamily(driveSlug))
+    // A session's drive is listed only with its session, so its link names the session too.
+    const sessionId = router.query[SESSION_QUERY_PARAM]
+    const query = useAtomValue(
+        typeof sessionId === "string" && sessionId
+            ? sessionMountsQueryFamily(sessionId)
+            : driveMountsQueryFamily(driveSlug),
+    )
     const mount = query.data?.find((item) => item.slug === driveSlug) ?? null
     const drive = useMountDrive(mount)
 

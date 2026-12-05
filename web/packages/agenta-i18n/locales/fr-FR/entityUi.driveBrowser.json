@@ -1,7 +1,7 @@
 {
     "couldNotReachStore": "Impossible d’accéder au stockage de fichiers",
     "noStoreConfigured": "Ce déploiement n’a peut-être aucun stockage de fichiers configuré.",
-    "driveEmpty": "Ce lecteur est vide",
+    "driveEmpty": "Ce volume est vide",
     "createdOnFirstRun": "Créé lors de la première exécution de la conversation.",
     "agentFilesLandHere": "Les fichiers que l’agent conserve d’une conversation à l’autre arrivent ici.",
     "searching": "Recherche…",
@@ -69,5 +69,7 @@
     "uploadedName": "{{name}} téléversé",
     "uploadedFiles": "{{number}} fichiers téléversés",
     "showingHiddenFiles": "{{label}} · fichiers masqués affichés",
-    "showingGitignoredFiles": "{{label}} · fichiers ignorés par git affichés"
+    "showingGitignoredFiles": "{{label}} · fichiers ignorés par git affichés",
+    "filter": "Filtrer",
+    "new": "Nouveau"
 }

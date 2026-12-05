@@ -6,6 +6,7 @@ import {createT, useT} from "@agenta/i18n"
 import automationsPanelCatalog from "@agenta/i18n/catalogs/automations.panel"
 import automationsScreensCatalog from "@agenta/i18n/catalogs/automations.screens"
 import {message} from "@agenta/ui/app-message"
+import {DotsIcon} from "@agenta/ui/icons"
 import {
     AlertDialog,
     AlertDialogCancel,
@@ -21,7 +22,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {ClockCounterClockwise, DotsThree, Pause, Play, Trash} from "@phosphor-icons/react"
+import {ClockCounterClockwise, Pause, Play, Trash} from "@phosphor-icons/react"
 import {useRouter} from "next/router"
 
 import {useAutomationRunNow} from "./useAutomationRunNow"
@@ -37,6 +38,7 @@ export const AutomationActionsMenu = ({
     automation,
     base,
     onLeave,
+    onOpenRuns,
     surface = "detail",
 }: {
     automation: Automation
@@ -48,6 +50,8 @@ export const AutomationActionsMenu = ({
      * asking about its draft would be asking about a row that no longer exists.
      */
     onLeave?: (url: string) => void
+    /** Opens the run history in place; absent, it is the automation's own page. */
+    onOpenRuns?: () => void
 }) => {
     const t = useT(automationsScreensCatalog, automationsPanelCatalog)
     const router = useRouter()
@@ -95,13 +99,7 @@ export const AutomationActionsMenu = ({
                         variant="ghost"
                         aria-label={t("automations.screens.actionsAria")}
                     >
-                        {/* Bigger than the box would give it: three small dots read smaller than
-                            a glyph that fills its box, so matching by measurement mismatches by
-                            eye. */}
-                        <DotsThree
-                            aria-hidden
-                            className={surface === "list" ? "size-3.5" : "size-4"}
-                        />
+                        <DotsIcon aria-hidden />
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-popover-sm">
@@ -113,9 +111,13 @@ export const AutomationActionsMenu = ({
                             </DropdownMenuItem>
                             <DropdownMenuItem
                                 onSelect={() =>
-                                    void router
-                                        .push(`${base}/automations/${automation.id}?view=runs`)
-                                        .catch(() => undefined)
+                                    onOpenRuns
+                                        ? onOpenRuns()
+                                        : void router
+                                              .push(
+                                                  `${base}/automations/${automation.id}?view=runs`,
+                                              )
+                                              .catch(() => undefined)
                                 }
                             >
                                 <ClockCounterClockwise aria-hidden size={14} />

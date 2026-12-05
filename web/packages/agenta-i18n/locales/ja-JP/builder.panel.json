@@ -1,7 +1,6 @@
 {
     "newChat": "新しいチャット",
     "close": "ビルダーを閉じる",
-    "openInBuilder": "ビルダーで開く",
     "expandFull": "ページ全体に広げる",
     "exitFull": "ページ全体表示を終了",
     "chatHistory": "チャット履歴",
@@ -17,6 +16,7 @@
     "untitledChat": "無題のチャット",
     "noChatsYet": "このエージェントのチャットはまだありません。",
     "noChatMatches": "検索に一致するチャットはありません。",
+    "historyEmptyLine": "ここで始めたチャットがこの一覧に表示されます。",
     "listFailed": "チャットを読み込めませんでした。",
     "tryAgain": "再試行",
     "ageMinutes": "{{value}}分",

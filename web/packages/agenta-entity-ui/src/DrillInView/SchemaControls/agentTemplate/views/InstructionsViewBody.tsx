@@ -21,7 +21,7 @@ const instructionsOf = (agent: Record<string, unknown>): Record<string, unknown>
  * Edits a copy of AGENTS.md. Save applies it to the agent configuration; auto-save then saves the
  * version. Cancel drops the copy.
  */
-const InstructionsViewBody = ({params, target}: ViewProps<InstructionsViewParams>) => {
+const InstructionsViewBody = ({target}: ViewProps<InstructionsViewParams>) => {
     const t = useT(instructionsViewCatalog, configItemsCatalog)
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
     // The text the view opened with. A builder save meanwhile does not reset the person's edits.
@@ -33,7 +33,7 @@ const InstructionsViewBody = ({params, target}: ViewProps<InstructionsViewParams
     // Read only (a Viewer, or a phone) shows the text with no editor toolbar.
     const showToolbar = !writer.readOnly
     const headerSlot = useViewHeaderSlot()
-    useViewTitle(params.file)
+    useViewTitle(t("entityUi.instructionsView.title"))
     useViewForm({
         dirty: draft !== original,
         valid: !writer.readOnly,

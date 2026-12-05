@@ -2,16 +2,19 @@
 title: "Use your own subscription"
 sidebar_label: "Use your own subscription"
 description: "Run local agents with your own Pi, Claude Code, or ChatGPT/Codex login instead of a managed API key, on a trusted single-operator deployment."
-slug: /self-host/use-your-own-subscription
 sidebar_position: 1
 ---
+
+```mdx-code-block
+import Image from "@theme/IdealImage";
+```
 
 By default, Agenta runs agents with a model API key it resolves for each run. You can instead run
 agents with your own harness subscription: a Pi login, a Claude Code login, or a ChatGPT/Codex
 login.
 
 A subscription authenticates the harness through a directory mounted into the runner container, so
-it works only with [local runs](/self-host/agent-execution/run-agents-locally). Agenta never
+it works only with [local runs](/self-host/agents/run-agents-locally). Agenta never
 uploads the login to a Daytona sandbox, and a Daytona run cannot use one.
 
 This tutorial mounts your login into the runner container and runs an agent that uses it.
@@ -19,14 +22,14 @@ This tutorial mounts your login into the runner container and runs an agent that
 :::tip Claude Pro or Max: paste a token instead
 For Claude, the simpler option is to paste a token from `claude setup-token` in
 `Settings > AI providers`. It needs no mount, works with local and Daytona runs, and works on
-Agenta Cloud too. See [Connect a Claude subscription](/guides/connect-a-claude-subscription).
+Agenta Cloud too. See [Connect a Claude or ChatGPT subscription](/guides/connect-a-claude-subscription).
 :::
 
 :::warning This is for a single trusted operator
 One personal subscription serves one operator, not every user of a shared deployment. Every local
 run can read the files mounted into the runner container, including this login. Use this only on a
 deployment you run for yourself. See
-[Sandbox isolation and security](/self-host/agent-execution/sandbox-isolation-and-security).
+[Sandbox isolation and security](/self-host/concepts/sandbox-isolation-and-security).
 :::
 
 ## Before you start
@@ -152,13 +155,24 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
   --env-file hosting/docker-compose/oss/.env.oss.gh up -d --remove-orphans runner
 ```
 
-## 4. Run a self-managed agent
+## 4. Pick the subscription on the agent
 
-In the studio, run an agent and choose the self-managed credential option (use your own login)
-for the matching harness. The run authenticates with your mounted subscription instead of a
-managed key.
+A subscription is picked the same way as any other model, so there is no separate credential step.
 
-When you select the subscription option, the credential card checks the runner and reports what it
+Open the `Model` section in the agent's `Configuration` column and click the model combobox. Mounted subscriptions appear in the picker's left column alongside your API-key connections, each tagged `Subscription`. Click the one whose login you mounted, then click a model row under the harness that login belongs to. That sets the model, the harness, and the subscription in one go.
+
+<Image
+  style={{ display: "block", margin: "24px 0" }}
+  img={require("/images/agents/agenta-model-picker-wide.png")}
+  alt="The model picker with a Claude subscription connection selected and tagged Subscription, and its Sonnet, Haiku and Fable models listed under the Claude Code harness heading"
+  loading="lazy"
+/>
+
+If the subscription is not listed, open `Manage model providers` at the foot of the picker and look under `Subscriptions`. See [Choose a harness and model](/guides/choose-a-harness-and-model).
+
+The login lives in the runner container, so the agent has to run there. Open `Advanced`, then `Execution environment`, and set `Sandbox` to `Local`. A Daytona sandbox never receives the login and cannot authenticate with it.
+
+When you select the subscription, the credential card checks the runner and reports what it
 finds for the selected harness:
 
 | Message | Meaning |
@@ -181,7 +195,7 @@ steps 2 and 3.
 
 ## Next
 
-- [Run agents locally](/self-host/agent-execution/run-agents-locally) configures the provider these
+- [Run agents locally](/self-host/agents/run-agents-locally) configures the provider these
   runs use.
-- [Sandbox isolation and security](/self-host/agent-execution/sandbox-isolation-and-security) covers
+- [Sandbox isolation and security](/self-host/concepts/sandbox-isolation-and-security) covers
   what else can read the mounted login.

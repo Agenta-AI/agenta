@@ -65,6 +65,7 @@ import {
     DriveHeaderMenuItems,
     type DriveHeaderProps,
     DrivePartialError,
+    DriveViewOptionItems,
 } from "./DriveHeader"
 import {
     type DriveItemWriteActions,
@@ -668,12 +669,16 @@ export function DriveExplorer({
     // The preview's comment mode, keyed by the open file; the toolbar's Comment toggle shares it.
     const commentKey = selectedPath == null ? null : `${selectedMount?.id ?? ""}:${selectedPath}`
     let headerInToolbar = false
+    let filtersInToolbar = false
     // On a phone the one row spans the tree and the content, as row 1 does elsewhere.
     let phoneRow: ReactNode = null
     let body: ReactNode
-    if (drive.errored && drive.fileCount === 0) {
+    // A loaded root listing outranks the drive's count: the count can be slow, capped or failed.
+    const rootLoaded = Boolean(drive.mount) && !lazyTree.rootLoading
+    const rootHasEntries = rootLoaded && tree.length > 0
+    if (drive.errored && drive.fileCount === 0 && !rootHasEntries) {
         body = <DriveErrorState drive={drive} />
-    } else if (drive.isLoading || (drive.mount && lazyTree.rootLoading)) {
+    } else if ((drive.isLoading && !rootLoaded) || (drive.mount && lazyTree.rootLoading)) {
         // The right pane will be a FILE preview if we're opening onto a file, else the browse GRID.
         // Nothing is loaded yet, so the name is all we have to go on.
         const target = initialPath ?? persistedSelection
@@ -689,7 +694,13 @@ export function DriveExplorer({
                 phone={headerInToolbar}
             />
         )
-    } else if (drive.fileCount === 0 && !drive.otherDrives?.length && !browseEmpty) {
+    } else if (
+        !drive.isLoading &&
+        drive.fileCount === 0 &&
+        !rootHasEntries &&
+        !drive.otherDrives?.length &&
+        !browseEmpty
+    ) {
         body = <DriveEmptyState scope={scope} />
     } else {
         // The folder's verbs — row 2's ⋯ and the blank-space right-click menu share them.
@@ -736,6 +747,7 @@ export function DriveExplorer({
                   menu: <DriveHeaderMenuItems {...headerProps} />,
               }
             : undefined
+        filtersInToolbar = Boolean(chrome && selectedIsFolder && !phoneRowParts)
         // Row 2 follows the selection.
         const contentHeader = !chrome ? null : selectedIsFolder ? (
             <DriveToolbar
@@ -747,6 +759,8 @@ export function DriveExplorer({
                 {...folderMenu}
                 phone={phoneRowParts}
                 headerSlot={headerSlot}
+                // A phone's ⋯ menu already lists the filters with row 1's controls.
+                filters={filtersInToolbar ? <DriveViewOptionItems {...headerProps} /> : undefined}
             />
         ) : editableMarkdown ? (
             <DriveToolbar
@@ -974,6 +988,7 @@ export function DriveExplorer({
                         <DriveHeader
                             {...headerProps}
                             toolsRef={touch ? undefined : setHeaderToolsEl}
+                            filtersInToolbar={filtersInToolbar}
                         />
                     )}
                     <input

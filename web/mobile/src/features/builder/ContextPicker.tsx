@@ -15,7 +15,7 @@ import {
     PopoverContent,
     PopoverTrigger,
 } from "@agenta/ui/ui"
-import {ListBullets} from "@phosphor-icons/react"
+import {Asterisk} from "@phosphor-icons/react"
 import {useAtomValue} from "jotai"
 
 import type {BuilderItemKind, BuilderListKind} from "./pageContext"
@@ -59,9 +59,18 @@ export const ContextPicker = ({
                     <CommandInput placeholder={t(pick.search)} aria-label={t(pick.search)} />
                     <CommandList>
                         {offered?.loading && options.length === 0 ? (
+                            // The menu's own row height (STATE-02).
                             <div className="p-1">
-                                <SkeletonRows count={3} />
+                                <SkeletonRows
+                                    count={3}
+                                    className="gap-0"
+                                    rowClassName="h-8 rounded-md"
+                                />
                             </div>
+                        ) : offered?.failed && options.length === 0 ? (
+                            <p className="m-0 px-2 py-3 text-meta text-muted-foreground">
+                                {t("builder.ask.listFailed")}
+                            </p>
                         ) : (
                             <>
                                 <CommandEmpty>
@@ -90,7 +99,7 @@ export const ContextPicker = ({
                                 <CommandSeparator />
                                 <CommandGroup>
                                     <CommandItem onSelect={() => choose(null)}>
-                                        <ListBullets aria-hidden />
+                                        <Asterisk aria-hidden />
                                         {t("builder.ask.askAboutAll")}
                                     </CommandItem>
                                 </CommandGroup>

@@ -22,7 +22,7 @@ user cannot author or shadow it, and the code version never comes from Postgres.
 values of an entry's editable fields are read from the project's tables.
 """
 
-from typing import Any, Callable, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple, Union
 from uuid import UUID, uuid5, NAMESPACE_DNS
 
 from agenta.sdk.agents.adapters.agenta_builtins import (
@@ -69,6 +69,11 @@ from oss.src.core.workflows.dtos import (
     WorkflowRevisionFlags,
 )
 from oss.src.core.workflows.interfaces import StaticWorkflowProvider
+from oss.src.core.workflows.static_editable import (
+    MERGE_MODES,
+    MergeMode,
+    check_code_items,
+)
 from oss.src.core.workflows.types import (
     STATIC_SLUG_PREFIX,
     is_static_workflow_slug,
@@ -474,10 +479,19 @@ _STATIC_WORKFLOWS: Dict[str, Dict[str, Any]] = {
     BUILDER_AGENT_SLUG: {
         "kind": "agent",
         "embeddable": False,
-        # The fields a project may commit for itself; the rest stays in code. Paths start at
-        # the root of revision `data`. Not `harness.permissions`: those rules decide which
-        # builder tools may run.
-        "editable": ["parameters.agent.llm", "parameters.agent.harness.kind"],
+        # The fields a project may commit for itself, each with its merge mode (see
+        # `static_editable`); the rest stays in code. Paths start at the root of revision
+        # `data`. Not `harness.permissions`: those rules decide which builder tools may run.
+        # Secrets still need `EDIT_SECRET` on the commit.
+        "editable": {
+            "parameters.agent.llm": "replace",
+            "parameters.agent.harness.kind": "replace",
+            "parameters.agent.tools": "extend",
+            "parameters.agent.tools.agenta_tools.tools": "override",
+            "parameters.agent.mcps": "extend",
+            "parameters.agent.skills": "extend",
+            "parameters.agent.sandbox.credentials": "extend",
+        },
         "latest": "v1",
         "versions": {"v1": builder_agent_revision},
     },
@@ -530,7 +544,7 @@ def _revision_uuid(*, slug: str, version: str) -> UUID:
 
 class StaticWorkflowCatalog(StaticWorkflowProvider):
     """Code-defined catalogue of static workflows keyed by reserved slug. An entry is
-    read-only unless it lists ``editable`` paths."""
+    read-only unless it maps ``editable`` paths to merge modes."""
 
     def __init__(
         self,
@@ -538,6 +552,7 @@ class StaticWorkflowCatalog(StaticWorkflowProvider):
         catalog: Optional[Dict[str, Dict[str, Any]]] = None,
     ) -> None:
         self._catalog = catalog if catalog is not None else _STATIC_WORKFLOWS
+        self._checked_versions: Set[Tuple[str, str]] = set()
         self._validate_catalog()
         self._index_by_id = self._build_id_index()
 
@@ -589,45 +604,66 @@ class StaticWorkflowCatalog(StaticWorkflowProvider):
 
     @staticmethod
     def _validate_editable(*, slug: str, editable: Any) -> None:
-        """An ``editable`` list holds distinct dotted paths under ``parameters``, and no path
-        sits inside another (a commit could then write one through the other)."""
+        """An ``editable`` map holds distinct dotted paths under ``parameters``, each with a
+        merge mode. No path sits inside another (a commit could then write one through the
+        other), except an ``override`` path inside an item of an ``extend`` list. The code
+        items of the ``extend`` lists are checked when a version is first built."""
         if editable is None:
             return
-        if not isinstance(editable, list) or not editable:
+        if not isinstance(editable, dict) or not editable:
             raise ValueError(
-                f"Static workflow {slug!r} editable must be a non-empty list of paths."
+                f"Static workflow {slug!r} editable must be a non-empty map of paths."
             )
-        paths = []
-        for path in editable:
+        paths = {}
+        for path, mode in editable.items():
             segments = path.split(".") if isinstance(path, str) else []
             if len(segments) < 2 or segments[0] != "parameters" or not all(segments):
                 raise ValueError(
                     f"Static workflow {slug!r} editable path {path!r} must be a dotted "
                     "path under 'parameters'."
                 )
-            paths.append(tuple(segments))
-        for path in paths:
-            for other in paths:
-                if path != other and other[: len(path)] == path:
-                    raise ValueError(
-                        f"Static workflow {slug!r} editable path {'.'.join(other)!r} "
-                        f"sits inside {'.'.join(path)!r}."
-                    )
-        if len(set(paths)) != len(paths):
-            raise ValueError(f"Static workflow {slug!r} editable paths repeat.")
+            if mode not in MERGE_MODES:
+                raise ValueError(
+                    f"Static workflow {slug!r} editable path {path!r} has merge mode "
+                    f"{mode!r}, not one of {list(MERGE_MODES)}."
+                )
+            paths[tuple(segments)] = mode
+        for path, mode in paths.items():
+            inside = [
+                other
+                for other in paths
+                if other != path and path[: len(other)] == other
+            ]
+            # An override names one item of its list: <list path>.<item key>.<inner path>.
+            allowed = (
+                mode == "override"
+                and len(inside) == 1
+                and paths[inside[0]] == "extend"
+                and len(path) > len(inside[0]) + 1
+            )
+            if mode == "override" and not allowed:
+                raise ValueError(
+                    f"Static workflow {slug!r} override path {'.'.join(path)!r} must sit "
+                    "inside an item of an extend path."
+                )
+            if inside and not allowed:
+                raise ValueError(
+                    f"Static workflow {slug!r} editable path {'.'.join(path)!r} "
+                    f"sits inside {'.'.join(inside[0])!r}."
+                )
 
     def editable_paths(
         self,
         *,
         id: Optional[UUID] = None,
         slug: Optional[str] = None,
-    ) -> List[str]:
+    ) -> Dict[str, MergeMode]:
         resolved_slug = slug
         if id is not None:
             match = self._index_by_id.get(id)
             resolved_slug = match[0] if match is not None else None
         entry = self._catalog.get(resolved_slug) if resolved_slug else None
-        return list((entry or {}).get("editable") or [])
+        return dict((entry or {}).get("editable") or {})
 
     def list_slugs(self) -> List[str]:
         """Every reserved slug in the catalogue, in declaration order.
@@ -733,6 +769,15 @@ class StaticWorkflowCatalog(StaticWorkflowProvider):
         # A snippet (skill) keeps only uri + parameters; for runnable static workflows this is a
         # no-op. Flags are inferred: is_skill from the uri, is_static from the (reserved) slug.
         data = normalize_snippet_data(declared.data)
+        editable = self._catalog[slug].get("editable")
+        if editable and (slug, version) not in self._checked_versions:
+            # Here and not at construction, so a lazy version stays lazy.
+            check_code_items(
+                slug=slug,
+                data=data.model_dump(mode="json", exclude_none=True),
+                editable=editable,
+            )
+            self._checked_versions.add((slug, version))
         flags = infer_flags_from_data(data=data, slug=slug)
 
         # Take the declared content (name / description / data) and stamp the structural fields

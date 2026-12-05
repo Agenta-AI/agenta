@@ -57,6 +57,7 @@ export const agentMcpSection = ({
                     onClick={openAddMcpServer}
                 />
             ) : undefined,
+        docsHref: "https://docs.agenta.ai/guides/add-an-mcp-server",
         emptyAction:
             !disabled && openAddMcpServer
                 ? {label: t("entityUi.agentTemplate.addMcpServer"), onClick: openAddMcpServer}

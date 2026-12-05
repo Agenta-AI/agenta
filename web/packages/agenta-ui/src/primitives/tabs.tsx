@@ -66,8 +66,7 @@ function Tabs({className, ...props}: React.ComponentProps<typeof TabsPrimitive.R
 }
 
 /**
- * The line variant's underline: one 2px bar at the list's bottom edge that slides to the active
- * tab (MOTION-01), as the Segmented thumb does. It sits on whatever line the list's bottom meets.
+ * The line variant's underline: a 2px bar under the active label that slides between tabs.
  */
 function TabsIndicator() {
     const ref = React.useRef<HTMLSpanElement>(null)
@@ -83,7 +82,12 @@ function TabsIndicator() {
             const active = list.querySelector<HTMLElement>(
                 '[data-slot="tabs-trigger"][data-state="active"]',
             )
-            setBox(active ? {left: active.offsetLeft, width: active.offsetWidth} : null)
+            if (!active) return setBox(null)
+            // The bar spans the label, so it lines up with the content line (ALIGN-01).
+            const s = getComputedStyle(active)
+            const start = parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth)
+            const end = parseFloat(s.paddingRight) + parseFloat(s.borderRightWidth)
+            setBox({left: active.offsetLeft + start, width: active.offsetWidth - start - end})
         }
         measure()
         const mutations = new MutationObserver(measure)

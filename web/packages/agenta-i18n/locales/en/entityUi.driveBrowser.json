@@ -1,7 +1,7 @@
 {
     "couldNotReachStore": "Couldn't reach the file store",
     "noStoreConfigured": "This deployment may have no file store configured.",
-    "driveEmpty": "This drive is empty",
+    "driveEmpty": "This volume is empty",
     "createdOnFirstRun": "Created on the conversation's first run.",
     "agentFilesLandHere": "Files the agent keeps across conversations land here.",
     "searching": "Searching…",
@@ -67,5 +67,7 @@
     "uploadedName": "Uploaded {{name}}",
     "uploadedFiles": "Uploaded {{number}} files",
     "showingHiddenFiles": "{{label}} · showing hidden files",
-    "showingGitignoredFiles": "{{label}} · showing git-ignored files"
+    "showingGitignoredFiles": "{{label}} · showing git-ignored files",
+    "filter": "Filter",
+    "new": "New"
 }

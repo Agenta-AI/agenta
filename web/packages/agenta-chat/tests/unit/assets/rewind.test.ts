@@ -27,6 +27,26 @@ describe("sideEffectingToolsInRange", () => {
         expect(sideEffectingToolsInRange(messages)).toEqual([])
     })
 
+    it("ignores tools named for reading, also under an MCP wrapper", () => {
+        const messages = [
+            toolMessage("m1", "mcp__agenta-tools__list_schedules", "output-available"),
+            toolMessage("m2", "read_agent_config", "output-available"),
+            toolMessage("m3", "mcp__agenta-tools__rename_session", "output-available"),
+        ]
+        expect(sideEffectingToolsInRange(messages)).toEqual(["mcp__agenta-tools__rename_session"])
+    })
+
+    it("keeps a reading verb that also writes", () => {
+        const messages = [
+            toolMessage("m1", "find_and_replace", "output-available"),
+            toolMessage("m2", "get_or_create_issue", "output-available"),
+        ]
+        expect(sideEffectingToolsInRange(messages)).toEqual([
+            "find_and_replace",
+            "get_or_create_issue",
+        ])
+    })
+
     it("ignores tool calls that never ran (still pending, denied, or errored)", () => {
         const messages = [
             toolMessage("m1", "send_email", "input-available"),

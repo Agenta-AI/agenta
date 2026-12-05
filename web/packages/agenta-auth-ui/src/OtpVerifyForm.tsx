@@ -7,7 +7,7 @@ import {Button, Spinner} from "@agenta/ui/ui"
 import {
     ArrowClockwise,
     ArrowLeft,
-    ArrowUpRight,
+    ArrowSquareOut,
     CheckCircle,
     PaperPlaneTilt,
     Tray,
@@ -257,7 +257,7 @@ export const OtpVerifyForm = ({
                             {t("auth.otpVerify.sentTo", {email})}
                         </span>
                     </span>
-                    <ArrowUpRight size={15} className="mt-0.5 flex-none text-muted-foreground" />
+                    <ArrowSquareOut size={15} className="mt-0.5 flex-none text-muted-foreground" />
                 </a>
             ) : null}
         </div>

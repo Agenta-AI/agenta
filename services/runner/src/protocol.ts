@@ -809,6 +809,13 @@ export interface GatewayToolPolicy {
 
 /** One configured integration inside `gatewayPolicy`: its routing plus its tool table. */
 export interface GatewayIntegrationPolicy {
+  /**
+   * The entry's integration. Present on an account entry, whose key is `<integration>:<account>`;
+   * absent otherwise, and then the key is the integration. Never split the key.
+   */
+  integration?: string | null;
+  /** The author's name for this entry, present only when the entry has `account`. */
+  account?: string | null;
   provider: string;
   /** Absent (null on the wire) for a "user" integration. */
   connection?: string | null;
@@ -818,7 +825,7 @@ export interface GatewayIntegrationPolicy {
   tools: Record<string, GatewayToolPolicy>;
 }
 
-/** The private compiled gateway policy, keyed by integration. */
+/** The private compiled gateway policy, keyed by integration or `<integration>:<account>`. */
 export interface GatewayPolicy {
   integrations: Record<string, GatewayIntegrationPolicy>;
 }

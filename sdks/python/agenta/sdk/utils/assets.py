@@ -70,6 +70,7 @@ supported_llm_models = {
         "gemini/gemini-2.5-pro",
         "gemini/gemini-2.5-flash",
         "gemini/gemini-2.5-flash-lite",
+        "gemini/gemini-3.8-flash",
     ],
     "groq": [
         "groq/openai/gpt-oss-120b",
@@ -141,21 +142,20 @@ supported_llm_models = {
         "gpt-3.5-turbo-1106",
         "gpt-3.5-turbo",
     ],
-    # OpenRouter's 10 most-used tool-capable text models as of 2026-11-20, from
-    # GET /api/v1/models?sort=most-popular&supported_parameters=tools&output_modalities=text.
-    # Every id below except tencent/hy4-flash is also a key in Pi's vendored OpenRouter catalog
-    # (drop the "openrouter/" prefix); pi-ai 1.5.2 predates hy4-flash.
+    # Set by audit_provider_models.py on 2026-12-04: the 10 most used OpenRouter models with
+    # tools that the Pi catalog lists, from GET
+    # /api/v1/models?sort=most-popular&supported_parameters=tools&output_modalities=text.
     "openrouter": [
         "openrouter/tencent/hy4-flash",
         "openrouter/deepseek/deepseek-v4.1-flash-1017",
         "openrouter/deepseek/deepseek-v4.1-flash",
-        "openrouter/tencent/hy4",
         "openrouter/z-ai/glm-5.3-flash",
-        "openrouter/openai/gpt-6-luna",
         "openrouter/anthropic/claude-opus-5.5",
-        "openrouter/stepfun/step-5-preview",
-        "openrouter/xiaomi/mimo-v2.6-flash",
+        "openrouter/openai/gpt-6-luna",
         "openrouter/minimax/minimax-m3.1-flash",
+        "openrouter/moonshotai/kimi-k3.1-pro",
+        "openrouter/google/gemini-4-neon",
+        "openrouter/z-ai/glm-5.3",
     ],
     # NOTE: provider kind must match Secrets API enums ("perplexityai").
     # Models remain "perplexity/..." but the provider key is used to match secrets.

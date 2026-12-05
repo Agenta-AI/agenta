@@ -13,7 +13,12 @@ import {humanizeActionKey} from "@agenta/shared/utils"
 import {CaretRight} from "@phosphor-icons/react"
 
 import {ProviderLogo} from "../sectionGroups"
-import {integrationRowIndices, isHarnessBuiltinTool, type IntegrationRow} from "../toolUtils"
+import {
+    integrationRowIndices,
+    integrationRowLabel,
+    isHarnessBuiltinTool,
+    type IntegrationRow,
+} from "../toolUtils"
 
 import {
     describeSubagent,
@@ -147,8 +152,11 @@ function IntegrationListRow({
     // Selected-integration metadata must not come from the searchable browse query: typing in the
     // open catalog changes that query's pages and would make existing rows lose their logos.
     const {integration} = useToolIntegrationDetail(row.integration)
-    const name =
-        integration?.name || humanizeActionKey(row.integration) || t("entityUi.configItems.other")
+    // "Gmail · work" for one of several accounts, as the row's own view titles it.
+    const name = integrationRowLabel(
+        integration?.name || humanizeActionKey(row.integration) || t("entityUi.configItems.other"),
+        row.account,
+    )
     const indices = useMemo(() => integrationRowIndices(row), [row])
     const status = useMemo(
         () => rollupRowStatus(tools, indices, statusFor),
@@ -233,7 +241,7 @@ export function ToolManagementList({
         >
             {integrationRows.map((row) => (
                 <IntegrationListRow
-                    key={`${row.provider}:${row.integration}`}
+                    key={`${row.provider}:${row.integration}:${row.account ?? ""}`}
                     row={row}
                     tools={tools}
                     onOpen={() => onOpenIntegration?.(row)}

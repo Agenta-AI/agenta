@@ -1036,6 +1036,7 @@ object field. An object segment {"list": L, "key": K} names one entry of list L 
 stands in place of L's name. Keyed lists: skills, mcps, tools (by name; a
 gateway_connection entry has no name and is keyed
 gateway_connection:{provider}:{integration}, e.g. "gateway_connection:composio:github",
+or gateway_connection:{provider}:{integration}:{account} when it has an account,
 and the agenta_tools entry is keyed agenta_tools), files (by path).
 
     ["parameters","agent",{"list":"skills","key":"release-qa"},
@@ -2801,7 +2802,8 @@ start it again.
 same form and the same rule."""
 
 _CHILD_TIMING_NOTE = """`wait_ms` is how long this call waits for the child's turn to end or pause (0 to 60000,
-default 20000). If the turn is still running then, the result says `status: running`;
+default 20000). The call always answers inside your tool call limit, so it can stop
+waiting sooner. If the turn is still running then, the result says `status: running`;
 call `wait_for_sessions`, do other work, or end your turn. When the child's turn ends or
 pauses later, a child update starts your next turn. `update_after_minutes` (1 to 360,
 default 30) sends you one update that says the child still runs, if it still runs then."""
@@ -2810,11 +2812,12 @@ _START_SESSION_DESCRIPTION = f"""Start a new child session: another session, of 
 `text` as its first message. It runs on its own, with its own sandbox, and the person can
 open it and reply in it.
 
-`agent` is the slug or id of the agent. An agent may start its own agent and the agents
-that its configuration names as Subagents. The Builder may start any agent that the
-person can run, but not itself. `name` names the new session. A child session can start
-sessions of its own, down to a limit of levels below the session that a person started.
-Past that limit the call is refused: then do the work yourself.
+`agent` is the slug or id of the agent, not its display name. An agent may start its
+own agent and the agents that its configuration names as Subagents. The Builder may
+start any agent that the person can run, but not itself. `name` names the new session.
+A child session can start sessions of its own, down to a limit of levels below the
+session that a person started. Past that limit the call is refused: then do the work
+yourself.
 
 {_CHILD_TIMING_NOTE}
 
@@ -2841,7 +2844,10 @@ last message goes back to it.
 {_CHILD_RESULT_NOTE}"""
 
 _WAIT_FOR_SESSIONS_DESCRIPTION = f"""Wait until one of the named sessions ends or pauses the turn that you started in it, or
-until `wait_ms` passes (1000 to 600000, default 300000).
+until `wait_ms` passes (1000 to 600000, default 300000). The call always answers inside
+your tool call limit, so it can return sooner than `wait_ms`, with `status: running` for a
+child that still works. Then call `wait_for_sessions` again, or end your turn: when the
+child's turn ends or pauses, a child update starts your next turn. Nothing is lost either way.
 
 `session_ids` lists 1 to 10 sessions that you started or sent a message to. Any other
 session that you can see is accepted too, but it gives only its current `status`,
@@ -2886,7 +2892,7 @@ _START_SESSION_INPUT_SCHEMA: Dict[str, Any] = {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "The agent to start: its `slug` or `id`.",
+            "description": "The agent to start: its `slug` or `id`, not its display name.",
         },
         "text": _CHILD_TEXT_SCHEMA,
         "name": {

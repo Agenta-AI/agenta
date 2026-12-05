@@ -1,5 +1,6 @@
 import {UserAuthorLabel} from "@agenta/entities/shared/user"
 import type {Testset} from "@agenta/entities/testset"
+import {DotsVerticalIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -8,7 +9,7 @@ import {
     DropdownMenuTrigger,
     Spinner,
 } from "@agenta/ui/ui"
-import {ArrowCounterClockwise, DotsThreeVertical, Eye, Hash} from "@phosphor-icons/react"
+import {ArrowCounterClockwise, Eye, Hash} from "@phosphor-icons/react"
 
 import {formatTestsetDate} from "../list/formatTestsetDate"
 
@@ -93,7 +94,7 @@ export const ArchivedTestsetRowCells = ({
                                 variant="ghost"
                                 aria-label="Test set actions"
                             >
-                                <DotsThreeVertical aria-hidden className="size-3.5" />
+                                <DotsVerticalIcon aria-hidden />
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-60">

@@ -26,5 +26,5 @@
     "startSessionName": "Nom de la session",
     "steerHint": "Refusez cette étape et dites à l’agent quoi faire à la place. Votre note est exécutée comme message suivant.",
     "steerPlaceholder": "p. ex. écris sur staging, pas sur la production, ou demande tout autre chose",
-    "writeAgentFile": "Écrire le fichier {{path}} dans le lecteur de l’agent {{agent}}. Si le fichier existe, il est remplacé."
+    "writeAgentFile": "Écrire le fichier {{path}} dans le volume de l’agent {{agent}}. Si le fichier existe, il est remplacé."
 }

@@ -26,5 +26,5 @@
     "startSessionName": "Session name",
     "steerHint": "Deny this step and tell the agent what to do instead — your note runs as the next message.",
     "steerPlaceholder": "For example: write to staging, not prod. Or ask for something else.",
-    "writeAgentFile": "Write the file {{path}} in the drive of the agent {{agent}}. If the file exists, this replaces it."
+    "writeAgentFile": "Write the file {{path}} in the volume of the agent {{agent}}. If the file exists, this replaces it."
 }

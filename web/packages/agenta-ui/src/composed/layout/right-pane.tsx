@@ -30,7 +30,8 @@ import {Sheet, SheetContent, SheetTitle} from "../../primitives/sheet"
 
 /** `panel-side` is the narrowest the pane goes. */
 const MIN_WIDTH = 320
-const MAX_WIDTH = 560
+/** The content keeps `CONTENT_MIN`, so that room is the real limit on a large screen. */
+const MAX_WIDTH = 2400
 /** The content beside a docked pane keeps at least `content-sm`. */
 const CONTENT_MIN = 560
 const KEY_STEP = 16
@@ -67,6 +68,7 @@ interface RightPaneContextValue {
     activeId: string | null
     claim: (id: string, close: () => void) => void
     release: (id: string) => void
+    setFull: (id: string, full: boolean) => void
 }
 
 const RightPaneContext = React.createContext<RightPaneContextValue | null>(null)
@@ -109,10 +111,15 @@ export function RightPaneHost({children}: {children: React.ReactNode}) {
         activeRef.current = null
         setActive(null)
     }, [])
+    // The pane that fills the row; it counts only while it is the active one.
+    const [fullId, setFullId] = React.useState<string | null>(null)
+    const setFull = React.useCallback((id: string, full: boolean) => {
+        setFullId((current) => (full ? id : current === id ? null : current))
+    }, [])
     const activeId = active?.id ?? null
     const value = React.useMemo(
-        () => ({slot, docked, activeId, claim, release}),
-        [slot, docked, activeId, claim, release],
+        () => ({slot, docked, activeId, claim, release, setFull}),
+        [slot, docked, activeId, claim, release, setFull],
     )
 
     // The widest the pane may go here: the content keeps `content-sm`.
@@ -164,31 +171,44 @@ export function RightPaneHost({children}: {children: React.ReactNode}) {
     }
 
     const shown = docked && Boolean(activeId)
+    const full = shown && fullId === activeId && rowWidth > 0
+    const slide =
+        "transition-[width] duration-[var(--duration-base)] ease-[var(--ease-out)] motion-reduce:transition-none"
 
     return (
         <RightPaneContext.Provider value={value}>
-            <div ref={row} className="flex h-full min-w-0">
-                <div className="min-w-0 flex-1">{children}</div>
-                {/* Width 0 when shut, so the content beside it gives the room back as it slides.
-                    Not clipped itself, so the resize handle can straddle the edge. */}
+            <div ref={row} className="relative flex h-full min-w-0">
+                {/* Full, the pane covers the page, which keeps its layout and scroll underneath. */}
+                <div className="isolate min-w-0 flex-1" inert={full}>
+                    {children}
+                </div>
+                {/* Width 0 when shut, so the content gives the room back; only the inner frame
+                    clips, so the resize handle can straddle the edge. */}
                 <div
                     style={{width: shown ? shownWidth : 0}}
                     className={cn(
                         "relative h-full shrink-0",
                         docked ? "block" : "hidden",
-                        !resizing &&
-                            "transition-[width] duration-[var(--duration-base)] ease-[var(--ease-out)] motion-reduce:transition-none",
+                        !resizing && slide,
                     )}
                 >
-                    <div className="h-full w-full overflow-hidden">
+                    <div
+                        style={{width: full ? rowWidth : "100%"}}
+                        className={cn(
+                            "absolute inset-y-0 right-0 z-sticky flex justify-end overflow-hidden",
+                            !resizing && slide,
+                        )}
+                    >
                         <div
                             ref={setSlot}
                             data-slot="right-pane-slot"
-                            style={{width: shownWidth}}
-                            className="flex h-full flex-col border-0 border-l border-solid border-border-muted bg-muted"
+                            data-full={full || undefined}
+                            // Grows with the frame on expand; the pane width again at once on the way back.
+                            style={{width: full ? "100%" : shownWidth}}
+                            className="flex h-full shrink-0 flex-col border-0 border-l border-solid border-border-muted bg-background"
                         />
                     </div>
-                    {shown ? (
+                    {shown && !full ? (
                         <div
                             role="separator"
                             aria-orientation="vertical"
@@ -296,6 +316,8 @@ export interface RightPaneProps {
     focusOnOpen?: boolean
     /** The content draws its own header (Back or Close included); `title` only names the pane. */
     headless?: boolean
+    /** Fills the page instead of sitting beside it; the content offers the toggle. */
+    full?: boolean
 }
 
 /** Fills the right pane from anywhere under the host. Renders nothing while closed. */
@@ -307,6 +329,7 @@ export function RightPane({
     children,
     focusOnOpen = true,
     headless = false,
+    full = false,
 }: RightPaneProps) {
     const host = React.useContext(RightPaneContext)
     const id = React.useId()
@@ -316,6 +339,7 @@ export function RightPane({
     onOpenChangeRef.current = onOpenChange
     const claim = host?.claim
     const release = host?.release
+    const setFull = host?.setFull
     // One node for the content, created on the client: it moves between the docked and overlay
     // frames, so the content is never remounted when the window crosses the breakpoint.
     const [node] = React.useState(() => {
@@ -330,6 +354,12 @@ export function RightPane({
         claim(id, () => onOpenChangeRef.current(false))
         return () => release(id)
     }, [open, claim, release, id])
+
+    React.useEffect(() => {
+        if (!open || !setFull) return
+        setFull(id, full)
+        return () => setFull(id, false)
+    }, [open, full, setFull, id])
 
     // The closing pane keeps its content through the slide, then lets it go.
     const [lingering, setLingering] = React.useState(false)
@@ -447,7 +477,12 @@ export function RightPane({
                     className={
                         compact
                             ? "inset-0 w-full max-w-none rounded-none"
-                            : "w-panel-side max-w-none bg-muted"
+                            : cn(
+                                  // Clips the content to the floating sheet's rounded corners.
+                                  "max-w-none overflow-hidden bg-background",
+                                  // Full, it floats 8px in from each edge; `sm:` beats the kit's `sm:max-w-sm`.
+                                  full ? "w-[calc(100%-1rem)] sm:max-w-none" : "w-panel-side",
+                              )
                     }
                 >
                     <SheetTitle className="sr-only">{title}</SheetTitle>

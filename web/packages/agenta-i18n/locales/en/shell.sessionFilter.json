@@ -20,5 +20,6 @@
     "type": "Type",
     "searchDescription": "Search this project's sessions.",
     "searchHint": "Type to search this project's sessions.",
-    "noSessionsMatch": "No sessions match. Try another word."
+    "noSessionsMatch": "No sessions match. Try another word.",
+    "showChildSessions": "Show sessions created by other sessions"
 }

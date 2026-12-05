@@ -6,7 +6,6 @@
     "cancel": "Cancelar",
     "addName": "Adicionar {{name}}",
     "added": "Adicionada",
-    "use": "Usar",
     "connectName": "Conectar {{name}}",
     "connect": "Conectar",
     "searchApps": "Pesquisar apps...",
@@ -41,5 +40,10 @@
     "needsSignInAgain": "Precisa entrar de novo",
     "whatAgentsCanDo": "O que os agentes podem fazer",
     "appsUnavailable": "Não foi possível carregar a lista de apps",
-    "appsUnavailableDetail": "O servidor não respondeu, então Todos os apps está vazio. Seus apps conectados continuam funcionando."
+    "appsUnavailableDetail": "O servidor não respondeu, então Todos os apps está vazio. Seus apps conectados continuam funcionando.",
+    "onThisAgent": "Neste agente",
+    "addAccount": "Adicionar conta",
+    "addAsAnotherAccount": "Adicionar como outra conta",
+    "addAsAnotherAccountNamed": "Adicionar {{name}} como outra conta",
+    "addedAs": "como {{account}}"
 }

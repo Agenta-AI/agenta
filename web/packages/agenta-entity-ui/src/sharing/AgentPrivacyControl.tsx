@@ -5,7 +5,12 @@ import sharingCatalog from "@agenta/i18n/catalogs/entityUi.sharing"
 import {personName} from "@agenta/sessions-ui/sharing"
 import {LoadingButton} from "@agenta/ui/composed"
 import {Button, Popover, PopoverContent, PopoverTrigger, SkeletonBlock} from "@agenta/ui/ui"
-import {CaretDownIcon, LockSimpleIcon, UsersIcon, WarningCircleIcon} from "@phosphor-icons/react"
+import {
+    CaretDownIcon,
+    LockSimpleIcon,
+    UsersThreeIcon,
+    WarningCircleIcon,
+} from "@phosphor-icons/react"
 
 import {AgentPrivacyDialog, type AgentPrivacyProps} from "./AgentPrivacyDialog"
 import {agentSharingCopy as copy} from "./copy"
@@ -67,7 +72,7 @@ export const AgentPrivacyControl = (props: AgentPrivacyControlProps) => {
                                 {shownPrivate ? (
                                     <LockSimpleIcon size={12} aria-hidden />
                                 ) : (
-                                    <UsersIcon size={12} aria-hidden />
+                                    <UsersThreeIcon size={12} aria-hidden />
                                 )}
                                 {shownPrivate ? copy.triggerPrivate : copy.triggerShared}
                             </span>

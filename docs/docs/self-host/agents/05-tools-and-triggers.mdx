@@ -2,7 +2,6 @@
 title: "App tools and triggers"
 sidebar_label: "App tools and triggers"
 description: "What an agent can connect to on a self-hosted deployment: which tools and triggers work out of the box, which need Composio, and why code tools are disabled."
-slug: /self-host/app-tools-and-triggers
 sidebar_position: 5
 ---
 
@@ -116,7 +115,7 @@ server's hostname in `AGENTA_MCP_GATEWAY_HOST_ALLOWLIST`. On 0.119.0 this check 
 **`gateway_insecure_endpoint`** during a run. Unrelated to the MCP server's address. It means your
 own Agenta deployment is reached over plain HTTP at a non-loopback address, so Agenta will not send
 the run its gateway credential. See
-[Reaching the gateway over plain HTTP](/self-host/configuration#agenta-gateways).
+[Reaching the gateway over plain HTTP](/self-host/reference/configuration#agenta-gateways).
 
 ## App tools and event triggers need Composio
 
@@ -146,7 +145,7 @@ docker compose -f hosting/docker-compose/oss/docker-compose.gh.yml \
   --env-file hosting/docker-compose/oss/.env.oss.gh up -d --remove-orphans
 ```
 
-See [Configuration](/self-host/configuration#composio) for the full list of Composio variables.
+See [Configuration](/self-host/reference/configuration#composio) for the full list of Composio variables.
 
 ## Code tools are disabled
 

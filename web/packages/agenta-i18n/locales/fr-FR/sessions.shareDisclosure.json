@@ -2,7 +2,7 @@
     "back": "Retour",
     "bodyAgent": "Tout le monde dans {{project}} pourra exécuter cet agent et lui faire utiliser ses comptes connectés : {{accounts}}.",
     "bodyAgentNoAccounts": "Tout le monde dans {{project}} pourra voir et exécuter cet agent.",
-    "bodyAgentNoAccountsDrive": "Tout le monde dans {{project}} pourra voir et exécuter cet agent, et ouvrir les fichiers de son lecteur.",
+    "bodyAgentNoAccountsDrive": "Tout le monde dans {{project}} pourra voir et exécuter cet agent, et ouvrir les fichiers de son volume.",
     "bodySession": "Elles verront tout dans ce chat, et toute personne pouvant envoyer peut faire utiliser à l’agent ses comptes connectés : {{accounts}}.",
     "bodySessionNoAccounts": "Elles verront tout dans ce chat.",
     "cancel": "Annuler",

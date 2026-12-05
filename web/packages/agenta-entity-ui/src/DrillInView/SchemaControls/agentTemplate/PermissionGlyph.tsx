@@ -11,7 +11,7 @@
 import {
     Bell,
     CheckCircle,
-    PencilSimpleLine,
+    PencilSimple,
     Prohibit,
     Robot,
     SlidersHorizontal,
@@ -23,8 +23,8 @@ import type {GatewayPermission} from "../toolUtils"
 const GLYPHS = {
     always_ask: Bell,
     ask: Bell,
-    ask_writes: PencilSimpleLine,
-    allow_reads: PencilSimpleLine,
+    ask_writes: PencilSimple,
+    allow_reads: PencilSimple,
     // The robot, not the pencil the "ask for write and delete" preset carries. The two shared it
     // while the preset's saved value WAS the absence of a policy; decision 45 gave the preset a
     // shape of its own, so "the agent decides" and "reads run, writes ask" are now two answers and

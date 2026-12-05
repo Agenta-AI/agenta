@@ -22,6 +22,7 @@ import {liveChatOpenAtom} from "../support/crispChat"
 
 import {MenuIcon} from "./MenuIcon"
 import {useRailScope} from "./railScope"
+import {editSidebarOpenAtom} from "./sidebarSections"
 
 /**
  * The drawer is never collapsed. `sidebarCollapsedAtom` is persisted per origin, which `/m`
@@ -62,6 +63,11 @@ export const NavDrawer = ({
     useEffect(() => {
         if (paletteOpen) setOpen(false)
     }, [paletteOpen])
+    // Same for Edit sidebar, whose dialog would open under this sheet.
+    const editSidebarOpen = useAtomValue(editSidebarOpenAtom)
+    useEffect(() => {
+        if (editSidebarOpen) setOpen(false)
+    }, [editSidebarOpen])
     // Same for the live chat: this modal sheet would make Crisp's window inert.
     const liveChatOpen = useAtomValue(liveChatOpenAtom)
     useEffect(() => {

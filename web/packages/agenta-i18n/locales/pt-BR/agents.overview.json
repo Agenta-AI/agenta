@@ -15,7 +15,7 @@
     "configLoadError": "Não foi possível carregar a configuração deste agente.",
     "configTitle": "Configuração",
     "descriptionUpdateFailed": "Não foi possível atualizar a descrição deste agente",
-    "driveEmpty": "Este agente ainda não tem unidade.",
+    "driveEmpty": "Este agente ainda não tem volume.",
     "edit": "Editar",
     "filesLoadError": "Não foi possível carregar os arquivos.",
     "filesTitle": "Arquivos",

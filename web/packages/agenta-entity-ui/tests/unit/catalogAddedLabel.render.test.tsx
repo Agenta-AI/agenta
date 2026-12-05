@@ -67,13 +67,6 @@ const addedLabel = () =>
         (node) => (node.textContent ?? "").trim() === "Added" && !node.querySelector("span"),
     )
 
-const expectDeclaredToken = (label: Element | undefined, where: string) => {
-    expect(label, `no Added label on ${where}`).toBeDefined()
-    // The panel row draws it in the secondary text color, as canvas F02 f4 does.
-    expect(label!.className, where).toContain("text-muted-foreground")
-    expect(label!.className, where).not.toContain("--ag-colorSuccessText")
-}
-
 beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
     host = document.createElement("div")
@@ -89,7 +82,7 @@ afterEach(async () => {
 })
 
 describe("the Added label on the catalog drawers", () => {
-    it("is painted with a declared token on the integrations catalog", async () => {
+    it("moves a working connection to the On this agent group, with no Added label", async () => {
         await mount(
             createElement(IntegrationCatalog, {
                 onConnect: vi.fn(),
@@ -105,12 +98,16 @@ describe("the Added label on the catalog drawers", () => {
                         },
                     ],
                     onAddIntegration: vi.fn(),
+                    onAddAccount: vi.fn(),
                     onAddPersonalIntegration: vi.fn(),
                 },
             }),
         )
 
-        expectDeclaredToken(addedLabel(), "the integrations catalog")
+        // The group heading says it is added, so the row repeats no label.
+        expect(document.body.textContent).toContain("On this agent")
+        expect(addedLabel()).toBeUndefined()
+        expect(document.body.innerHTML).not.toContain("--ag-colorSuccessText")
     })
 
     it("is not drawn on a pending connection, which shows its Pending tag instead", async () => {
@@ -132,6 +129,7 @@ describe("the Added label on the catalog drawers", () => {
                             },
                         ],
                         onAddIntegration: vi.fn(),
+                        onAddAccount: vi.fn(),
                         onAddPersonalIntegration: vi.fn(),
                     },
                 }),

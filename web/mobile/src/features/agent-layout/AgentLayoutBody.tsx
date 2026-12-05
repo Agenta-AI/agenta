@@ -89,14 +89,13 @@ export const AgentLayoutBody = ({
     const panelKey = panelStateKey(user?.id ?? "anonymous", projectId)
     const [state, setState] = useAtom(agentPanelStateAtomFamily(panelKey))
     const phone = !useMediaQuery(`(min-width: ${PHONE_BELOW}px)`)
-    // Files, Configuration and Builder share this one width, drag and widen.
-    const {pushWidth, mode, width, resize, wide, setWide, full, setFull} = usePanelSize({
+    // Files, Configuration and Builder share this one width, drag and full page.
+    const {pushWidth, mode, width, resize, full, setFull} = usePanelSize({
         phone,
         storedWidth: state.width,
         storeWidth: (next) => setState({width: next}),
     })
-    // The widen belongs to one session: another session opens at the stored width.
-    useEffect(() => setWide(false), [sessionId, setWide])
+    // The full page belongs to one session: another session opens at the stored width.
     useEffect(() => setFull(false), [sessionId, setFull])
 
     // Files keeps its production open state and URL sync; the panel follows it.
@@ -178,15 +177,15 @@ export const AgentLayoutBody = ({
     useEffect(() => {
         if (files.open && !filesWasOpen.current) {
             setState({content: "files"})
-            setWide(false)
+            setFull(false)
             giveBack()
         }
         if (!files.open && filesWasOpen.current && stored === "files") {
             setState({content: null})
-            setWide(false)
+            setFull(false)
         }
         filesWasOpen.current = files.open
-    }, [files.open, stored, setState, setWide, giveBack])
+    }, [files.open, stored, setState, setFull, giveBack])
 
     const setContent = useCallback(
         (next: PanelContent | null) => {
@@ -201,9 +200,9 @@ export const AgentLayoutBody = ({
                 files.close()
             }
             setState({content: next})
-            setWide(false)
+            setFull(false)
         },
-        [files, setState, setWide, putAside, sessionId],
+        [files, setState, setFull, putAside, sessionId],
     )
 
     // The panel takes the focus when it opens, so Escape reaches it.
@@ -311,17 +310,13 @@ export const AgentLayoutBody = ({
             close,
             configTab: state.configTab,
             setConfigTab: (configTab) => setState({configTab}),
-            wide,
-            setWide,
+            full,
+            setFull,
             phone,
             available,
         }),
-        [content, toggle, close, state.configTab, setState, wide, setWide, phone, available],
+        [content, toggle, close, state.configTab, setState, full, setFull, phone, available],
     )
-    // Only the builder fills the page; leaving it or the session gives the page back.
-    useEffect(() => {
-        if (content !== "builder") setFull(false)
-    }, [content, setFull])
     const closeBuilder = useCallback(() => void close(), [close])
     const toggleFull = useCallback(() => setFull((was) => !was), [setFull])
 
@@ -373,10 +368,10 @@ export const AgentLayoutBody = ({
                                 // An X like the other pane contents on desktop; the phone
                                 // header's back on a phone.
                                 closeControl={phone ? "none" : "panel"}
-                                // Expand is the panel's widen, as in a wide Configuration view.
-                                expanded={!phone && wide}
-                                // A phone has no wider pane.
-                                onToggleExpand={phone ? undefined : () => setWide(!wide)}
+                                // Expand fills the page, as Configuration and Builder do.
+                                expanded={!phone && full}
+                                // On a phone the panel already covers the page.
+                                onToggleExpand={phone ? undefined : toggleFull}
                                 readOnly={phone}
                                 touch={phone}
                             />
@@ -409,6 +404,8 @@ export const AgentLayoutBody = ({
                         workspaceId={workspaceId}
                         projectId={projectId}
                         onClose={closeBuilder}
+                        // The session header's Builder icon closes it, as Files and Configuration.
+                        showClose={false}
                         phone={api.phone}
                         expand={api.phone ? undefined : {full, onToggle: toggleFull}}
                     />

@@ -1,5 +1,5 @@
 /**
- * The Drives section of the agent configuration and "Attach a drive": the home row, a read-only
+ * The Drives section of the agent configuration and "Attach a volume": the home row, a read-only
  * row, a drive that is not available, the 8-drive limit, and the draft `drives` after an attach,
  * an access change and a remove, also for a configuration without a `drives` list.
  */
@@ -151,7 +151,7 @@ const openAttach = async (params: {slug?: string}) => {
         </ViewStackHost>,
     )
     await click(byText("open"))
-    await findByText("here:Attach a drive")
+    await findByText("here:Attach a volume")
 }
 const button = (label: string) =>
     [...document.querySelectorAll("button")].find((b) => b.textContent === label)
@@ -248,7 +248,7 @@ describe("Drives section rows", () => {
         await click(host.querySelector('[role="button"]'))
         expect(openAttach).toHaveBeenCalledWith("price-lists")
         await click(host.querySelector('[aria-label="Remove Price lists"]'))
-        await findByText("The drive stays in the project.")
+        await findByText("The volume stays in the project.")
         await click(button("Remove"))
         expect(removeDrive).toHaveBeenCalledWith("price-lists")
     })
@@ -284,15 +284,15 @@ describe("Drives section rows", () => {
         expect(section.phoneAction).toBeUndefined()
         await mount(<>{section.extra}</>)
         expect(
-            host.querySelector<HTMLButtonElement>('[aria-label="Attach a drive"]')?.disabled,
+            host.querySelector<HTMLButtonElement>('[aria-label="Attach a volume"]')?.disabled,
         ).toBe(true)
     })
 })
 
-describe("Attach a drive", () => {
+describe("Attach a volume", () => {
     it("lists the shared drives the agent does not list yet, and Create new drive", async () => {
         await openAttach({})
-        expect(await options()).toEqual(["research-notesShared", "Create new drive"])
+        expect(await options()).toEqual(["research-notesShared", "Create new volume"])
     })
 
     it("also lists private drives for a private agent", async () => {
@@ -301,7 +301,7 @@ describe("Attach a drive", () => {
         expect(await options()).toEqual([
             "research-notesShared",
             "launch-notesPrivate",
-            "Create new drive",
+            "Create new volume",
         ])
     })
 

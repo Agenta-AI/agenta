@@ -15,9 +15,11 @@ export interface BuilderPanelProps {
     projectId: string
     /** Closes the pane: Close on a wide window, the back arrow on a phone. */
     onClose: () => void
+    /** Draws Close on a wide window; off where the page's own icon closes the pane. */
+    showClose?: boolean
     /** The builder covers the screen: the phone header with its back arrow (M04 to M06). */
     phone?: boolean
-    /** The header's expand fills the page with the pane; without it, it opens the builder page. */
+    /** The header's expand fills the page with the pane; a phone has none. */
     expand?: {full: boolean; onToggle: () => void}
     /** The composer takes the focus once it shows (an open from Ask Builder). */
     autoFocus?: boolean

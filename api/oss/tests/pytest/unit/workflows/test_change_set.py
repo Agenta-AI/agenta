@@ -14,6 +14,7 @@ import copy
 
 import pytest
 
+from oss.src.core.workflows.service import _validate_persisted_shape
 from oss.src.core.workflows.change_set import (
     AGENT_COMMIT_SCOPE,
     OTHER_AGENT_COMMIT_SCOPE,
@@ -3544,8 +3545,9 @@ class TestGatewayConnectionItemIdentity:
     `item_key_undefined` — "'add_item' cannot derive a key for the new 'tools' entry".
     `_tool_name` had no branch for the type, and the entry has no `name` BY DESIGN: it
     is the integration, not one action. Its identity is the connection it routes
-    through, and `coerce_tool_configs` admits at most one entry per integration, so
-    provider plus integration is unique within the list.
+    through: provider plus integration, plus `account` when the entry has one.
+    `coerce_tool_configs` admits one entry without `account` per integration, or several
+    entries each with a distinct `account`, so the key is unique within the list.
     """
 
     KEY = "gateway_connection:composio:googledrive"
@@ -3698,6 +3700,119 @@ class TestGatewayConnectionItemIdentity:
             if t.get("type") == "gateway_connection"
         }
         assert keys == {self.KEY, "gateway_connection:composio:gmail"}
+
+    def account(self, account, slug, integration="gmail"):
+        value = self.entry(integration=integration, slug=slug)
+        value["account"] = account
+        return value
+
+    def test_an_entry_with_an_account_adds_it_to_the_key(self):
+        assert (
+            item_key("tools", self.account("work", "gmail-main-7mx"))
+            == "gateway_connection:composio:gmail:work"
+        )
+        assert item_key("tools", self.entry()) == self.KEY
+
+    def test_a_second_account_is_added_and_each_is_addressed_by_its_own_key(self):
+        base = apply(
+            ops(
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["tools"],
+                    "value": self.account("work", "gmail-main-7mx"),
+                },
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["tools"],
+                    "value": self.account("personal", "gmail-secondary-xyz"),
+                },
+            )
+        )
+        swapped = self.account("work", "gmail-other-1ab")
+
+        tree = apply(
+            ops(
+                {
+                    "operation": "replace_item",
+                    "target": AGENT
+                    + [
+                        {
+                            "list": "tools",
+                            "key": "gateway_connection:composio:gmail:work",
+                        }
+                    ],
+                    "value": swapped,
+                }
+            ),
+            base=base,
+        )
+
+        slugs = {
+            t["account"]: t["connection"]["slug"]
+            for t in tree["parameters"]["agent"]["tools"]
+            if t.get("type") == "gateway_connection"
+        }
+        assert slugs == {"work": "gmail-other-1ab", "personal": "gmail-secondary-xyz"}
+
+    def valid(self, value):
+        """The class fixture's policy is not one the SDK accepts; the commit gate parses it."""
+        return {**value, "policy": {"permissions": {"default": "allow", "tools": {}}}}
+
+    def test_an_account_beside_an_entry_without_one_fails_the_commit_gate(self):
+        """The engine adds it; the commit gate runs the SDK's list rules and refuses it."""
+        base = apply(
+            ops(
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["tools"],
+                    "value": self.valid(
+                        self.entry(integration="gmail", slug="gmail-main-7mx")
+                    ),
+                }
+            )
+        )
+        for value, message in (
+            (
+                self.valid(self.account("personal", "gmail-secondary-xyz")),
+                "needs an `account`",
+            ),
+            (
+                self.valid(self.account("Work", "gmail-secondary-xyz")),
+                "string_pattern_mismatch",
+            ),
+        ):
+            error = failure(
+                ops(
+                    {
+                        "operation": "add_item",
+                        "target": AGENT + ["tools"],
+                        "value": value,
+                    }
+                ),
+                base=base,
+                validate=_validate_persisted_shape,
+            )
+            assert error.reason == Reason.FINAL_VALIDATION_FAILED
+            assert message in error.message
+
+    def test_two_accounts_on_one_connection_fail_the_commit_gate(self):
+        error = failure(
+            ops(
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["tools"],
+                    "value": self.valid(self.account("work", "gmail-main-7mx")),
+                },
+                {
+                    "operation": "add_item",
+                    "target": AGENT + ["tools"],
+                    "value": self.valid(self.account("personal", "gmail-main-7mx")),
+                },
+            ),
+            validate=_validate_persisted_shape,
+        )
+        assert error.reason == Reason.FINAL_VALIDATION_FAILED
+        assert "Duplicate connection 'gmail-main-7mx'" in error.message
 
     def test_an_entry_with_no_connection_identity_is_still_refused(self):
         """Fail closed: without provider AND integration there is no key to address."""
@@ -3867,3 +3982,36 @@ class TestSharedNextStepsNameNoTool:
         # They are shared by `commit_revision`, `edit_agent_config` and `create_agent`, so a
         # tool name here would send two of them to the wrong agent.
         assert not [step for step in NEXT_STEPS.values() if "read_config" in step]
+
+
+# --------------------------------------------------------------------------------------
+# Credentials are keyed by the variable they set
+# --------------------------------------------------------------------------------------
+
+
+def _credential(name):
+    return {"secret": {"slug": "token"}, "binding": {"type": "env", "name": name}}
+
+
+def test_a_credential_is_keyed_by_its_binding_name():
+    assert item_key("credentials", _credential("GITHUB_TOKEN")) == "GITHUB_TOKEN"
+    assert item_key("credentials", {"secret": {"slug": "token"}}) is None
+
+
+def test_a_credential_is_addressed_by_its_binding_name():
+    base = base_config()
+    base["parameters"]["agent"]["sandbox"] = {
+        "credentials": [_credential("A_TOKEN"), _credential("B_TOKEN")]
+    }
+    target = [
+        "parameters",
+        "agent",
+        "sandbox",
+        {"list": "credentials", "key": "A_TOKEN"},
+    ]
+
+    result = apply(ops({"operation": "remove_item", "target": target}), base)
+
+    assert result["parameters"]["agent"]["sandbox"]["credentials"] == [
+        _credential("B_TOKEN")
+    ]

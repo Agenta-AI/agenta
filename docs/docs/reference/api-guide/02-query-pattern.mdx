@@ -118,7 +118,7 @@ curl -X POST "$AGENTA_HOST/api/applications/query" \
 }
 ```
 
-A self-hosted deployment can change both numbers with `AGENTA_API_TRACING_QUERY_DEFAULT_LIMIT` and `AGENTA_API_TRACING_QUERY_MAX_LIMIT` (see the [configuration reference](/self-host/configuration)).
+A self-hosted deployment can change both numbers with `AGENTA_API_TRACING_QUERY_DEFAULT_LIMIT` and `AGENTA_API_TRACING_QUERY_MAX_LIMIT` (see the [configuration reference](/self-host/reference/configuration)).
 
 With `focus: "trace"`, a trace whose matching spans fall on both sides of a page boundary can appear on two pages. Deduplicate by `trace_id`.
 

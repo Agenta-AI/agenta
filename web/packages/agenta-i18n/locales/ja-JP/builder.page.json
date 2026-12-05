@@ -81,7 +81,7 @@
     "fullScreen": "全画面",
     "privateAgent": "Agenta であなただけが表示して使用できます。",
     "noAccess": "この項目を開けません。削除されたか、アクセス権がなくなりました。",
-    "drives": "ドライブ",
+    "drives": "ボリューム",
     "sessions": "セッション",
     "noSessions": "このエージェントにはまだセッションがありません。",
     "sessionsFailed": "セッションを読み込めませんでした。",

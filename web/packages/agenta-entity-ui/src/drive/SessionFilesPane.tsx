@@ -112,7 +112,7 @@ export function SessionFilesPane({
     onSelectionChange?: (item: DriveLinkItem) => void
     /** Who closes the pane: row 1's "»" (the desktop), or the host (`"none"` — `/m`, where the
      * panel icon shows the open state and flips it, and a phone header has the back arrow). */
-    /** `panel`: an X that closes the right pane, like its other contents. */
+    /** `panel`: the right pane's header, with no X; the host's icon closes it. */
     closeControl?: "collapse" | "none" | "panel"
     expanded?: boolean
     onToggleExpand?: () => void
@@ -188,7 +188,7 @@ export function SessionFilesPane({
     const fallbackChrome = useMemo(
         () => ({
             phone: touch && closeControl === "none",
-            actions: (canExpand ? 1 : 0) + 2 + (closeControl === "none" ? 0 : 1),
+            actions: (canExpand ? 1 : 0) + 2 + (closeControl === "collapse" ? 1 : 0),
         }),
         [touch, closeControl, canExpand],
     )
@@ -204,7 +204,11 @@ export function SessionFilesPane({
                     folderHint={quickLook?.folder ? initialPath : null}
                     onSelectionChange={onSelectionChange}
                     chrome
-                    onClose={closeControl === "none" && !expanded ? undefined : close}
+                    onClose={
+                        closeControl === "panel" || (closeControl === "none" && !expanded)
+                            ? undefined
+                            : close
+                    }
                     expanded={expanded}
                     onToggleExpand={onToggleExpand}
                     expandPlacement="before-options"

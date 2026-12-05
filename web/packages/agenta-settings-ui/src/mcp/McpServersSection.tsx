@@ -55,11 +55,11 @@ import {
 import {useIsPhone} from "@agenta/ui/phone"
 import {Button} from "@agenta/ui/ui"
 import {
-    ArrowsClockwise,
+    ArrowClockwise,
     CheckCircle,
     LinkBreak,
     MagnifyingGlass,
-    PencilSimpleLine,
+    PencilSimple,
     Plus,
     SignIn,
     SignOut,
@@ -588,7 +588,7 @@ export default function McpServersSection({
                                 {
                                     key: "reconnect",
                                     label: t("common.reconnect"),
-                                    icon: <ArrowsClockwise size={14} />,
+                                    icon: <ArrowClockwise size={14} />,
                                     hidden: readOnly,
                                     onClick: () => openReconnect(record),
                                 },
@@ -602,7 +602,7 @@ export default function McpServersSection({
                                 {
                                     key: "rename",
                                     label: t("common.rename"),
-                                    icon: <PencilSimpleLine size={14} />,
+                                    icon: <PencilSimple size={14} />,
                                     deferred: true,
                                     hidden: readOnly,
                                     onClick: () => setRenamingKey(rowKey(record)),

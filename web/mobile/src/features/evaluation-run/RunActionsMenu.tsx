@@ -1,4 +1,5 @@
 import type {RunHeader} from "@agenta/entities/evaluationRun"
+import {DotsVerticalIcon} from "@agenta/ui/icons"
 import {
     Button,
     DropdownMenu,
@@ -6,7 +7,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
-import {DotsThreeVertical, PencilSimple} from "@phosphor-icons/react"
+import {PencilSimple} from "@phosphor-icons/react"
 
 import {useRunEditDialog} from "./useRunEditDialog"
 
@@ -32,7 +33,7 @@ export const RunActionsMenu = ({
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <Button type="button" size="icon-sm" variant="ghost" aria-label="Run actions">
-                        <DotsThreeVertical aria-hidden size={18} />
+                        <DotsVerticalIcon aria-hidden />
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start">

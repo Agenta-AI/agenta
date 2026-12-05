@@ -1,6 +1,6 @@
 {
-    "createDrive": "Laufwerk erstellen",
-    "searchDrives": "Laufwerke durchsuchen",
+    "createDrive": "Volume erstellen",
+    "searchDrives": "Volumes durchsuchen",
     "visibility": "Sichtbarkeit",
     "all": "Alle",
     "private": "Privat",
@@ -8,8 +8,8 @@
     "usedBy": "Verwendet von",
     "createdBy": "Erstellt von",
     "moreAgents": "+{{count}}",
-    "driveActions": "Laufwerksaktionen",
-    "emptyTitle": "Noch keine Laufwerke",
-    "emptyBody": "Erstelle ein Laufwerk für Dateien, die mehrere Agenten verwenden.",
-    "loadFailed": "Laufwerke konnten nicht geladen werden"
+    "driveActions": "Volume-Aktionen",
+    "emptyTitle": "Noch keine Volumes",
+    "emptyBody": "Erstelle ein Volume für Dateien, die mehrere Agenten verwenden.",
+    "loadFailed": "Volumes konnten nicht geladen werden"
 }

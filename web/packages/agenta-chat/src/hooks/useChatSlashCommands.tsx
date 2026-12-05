@@ -16,7 +16,6 @@ import {
     permissionPolicyOptionsForSchema,
     permissionPolicySchema,
     DEFAULT_PERMISSION_POLICY,
-    PLATFORM_OPS,
     providerForModel,
     vaultPickedProviderFamily,
     readAgentItems,
@@ -37,11 +36,11 @@ import {parseGatewayTool} from "@agenta/entity-ui/tool-utils"
 import {createT, useT} from "@agenta/i18n"
 import chatSlashCommandsCatalog from "@agenta/i18n/catalogs/chat.slashCommands"
 import providerListCatalog from "@agenta/i18n/catalogs/entityUi.providerList"
-import {CLIENT_TOOL_NAMES} from "@agenta/shared/clientTools"
+import {SHIPPED_TOOL_NAMES} from "@agenta/shared/shippedTools"
 import {draftConfigChangeSignalAtom} from "@agenta/shared/state"
 import {skillDisplayName} from "@agenta/shared/utils"
 // Same icons the config panel gives these sections (AgentTemplateControl / itemKinds).
-import {ChatCircleDots, Cpu, Compass, HardDrives, ShieldCheck, Wrench} from "@phosphor-icons/react"
+import {Compass, Cpu, HardDrives, Plus, ShieldCheck, Wrench} from "@phosphor-icons/react"
 import {useAtomValue, useSetAtom} from "jotai"
 
 /** Which picker the palette drilled into, or null when the palette is just a list. */
@@ -369,7 +368,7 @@ export function useChatSlashCommands({
                       key: "new",
                       label: "/new",
                       description: t("chat.slashCommands.newDescription"),
-                      icon: <ChatCircleDots size={14} />,
+                      icon: <Plus size={14} />,
                       kind: "action" as const,
                       onSelect: () => onNewSession(),
                   }
@@ -384,12 +383,12 @@ export function useChatSlashCommands({
         /**
          * Platform ops (`commit_revision`, `list_connections`, schedules) and browser-fulfilled
          * client tools are runtime plumbing the agent drives itself — never something a user hints
-         * at. Same sets that keep them off the approval card's auto-allow.
+         * at.
          */
         const isPlumbing = (tool: unknown, token: string | undefined) => {
             const type = (tool as Record<string, unknown> | null)?.type
             if (type === "platform") return true
-            return !!token && (PLATFORM_OPS.has(token) || CLIENT_TOOL_NAMES.has(token))
+            return !!token && SHIPPED_TOOL_NAMES.has(token)
         }
 
         const toolItems = compact([

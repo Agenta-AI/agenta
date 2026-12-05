@@ -22,7 +22,8 @@ export const DEFAULT_BUILDER_PANE_LAYOUT: BuilderPaneLayout = {
     following: true,
 }
 export const PANE_MIN_WIDTH = 360
-export const PANE_MAX_WIDTH = 1100
+/** The chat keeps its minimum beside the pane, so that room is the real limit on a large screen. */
+export const PANE_MAX_WIDTH = 2400
 
 export const readBuilderPaneLayout = (): BuilderPaneLayout => {
     try {

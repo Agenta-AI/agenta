@@ -130,7 +130,9 @@ const createSettingsNavScope = (workspaceId: string, projectId: string): Sidebar
             // Collapsed, the switcher stacks them above itself.
             trailing={
                 <span
-                    className={collapsed ? "flex flex-col items-center gap-1" : "flex items-center"}
+                    className={
+                        collapsed ? "flex flex-col items-center gap-1" : "flex items-center gap-1"
+                    }
                 >
                     <SupportActions projectId={projectId} />
                 </span>

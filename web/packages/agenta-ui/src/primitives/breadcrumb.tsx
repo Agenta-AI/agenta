@@ -2,10 +2,10 @@ import * as React from "react"
 
 import {useT} from "@agenta/i18n"
 import uiControlsCatalog from "@agenta/i18n/catalogs/ui.controls"
-import {DotsThreeIcon} from "@phosphor-icons/react"
 import {Slot} from "@radix-ui/react-slot"
 
 import {cn} from "../foundation/utils/cn"
+import {DotsIcon} from "../icons/dots-icons"
 
 /**
  * Breadcrumb — a presentational @agenta/ui re-skin of antd `Breadcrumb`, built from the
@@ -137,17 +137,15 @@ function BreadcrumbEllipsis({className, ...props}: React.ComponentProps<"span">)
             data-slot="breadcrumb-ellipsis"
             role="presentation"
             aria-hidden="true"
-            // antd renders an icon crumb top-aligned in the 22px row (icon top 2 / centerY 8),
-            // NOT centered. h-5.5 keeps the item from being centre-shifted by the list;
-            // items-start + [&>svg]:mt-0.5 (2px = the size-4→size-3 inset) puts the 12px icon at
-            // top 2 to match antd. w-4 = antd's size-4 box width.
+            // The dots are the shared 16px bold DotsIcon (ICON-01 exception), centred in the
+            // 22px row. w-4 is the icon's own width.
             className={cn(
-                "inline-flex h-5.5 w-4 items-start justify-center text-muted-foreground [&>svg]:mt-0.5",
+                "inline-flex h-5.5 w-4 items-center justify-center text-muted-foreground",
                 className,
             )}
             {...props}
         >
-            <DotsThreeIcon className="size-3" />
+            <DotsIcon />
             <span className="sr-only">{t("ui.controls.more")}</span>
         </span>
     )
