@@ -12,7 +12,7 @@ from oss.src.middlewares.auth import (
     request_run_envelope,
     sign_secret_token,
 )
-from oss.src.utils.env import env
+from oss.src.utils.env import env, is_unconfigured_key
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.context import get_auth_context, get_auth_scope
 from oss.src.utils.exceptions import intercept_exceptions
@@ -106,8 +106,6 @@ async def _check_resource_access(
 
 
 _RUNTIME_KEY_HEADER = "x-agenta-runtime-key"
-# The public placeholder shipped in example env files.
-_UNCONFIGURED_KEY = "replace-me"
 
 
 def _is_platform_runtime(request: Request) -> bool:
@@ -124,11 +122,10 @@ def _is_platform_runtime(request: Request) -> bool:
         return False
 
     expected = env.agenta.services_internal_key
-    # A deployment that configured nothing keeps the well-known placeholder, which anyone
-    # could send. Treat it as "no runtime configured" rather than as a secret: such a
+    # An unset, blank or placeholder key means "no runtime configured": such a
     # deployment issues no grant at all, which costs it only the ability to run against
     # write-only secrets — off by default — and never hands the ability to a stranger.
-    if not expected or expected == _UNCONFIGURED_KEY:
+    if is_unconfigured_key(expected):
         return False
 
     return compare_digest(presented.encode("utf-8"), expected.encode("utf-8"))

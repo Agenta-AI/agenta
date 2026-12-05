@@ -16,7 +16,7 @@ from jwt import encode, decode, DecodeError, ExpiredSignatureError, InvalidToken
 from supertokens_python.recipe.session.exceptions import TryRefreshTokenError
 from supertokens_python.asyncio import get_user as get_supertokens_user_by_id
 
-from oss.src.utils.env import env
+from oss.src.utils.env import env, is_unconfigured_key
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.caching import get_cache, set_cache
 from oss.src.utils.context import (
@@ -238,7 +238,6 @@ _INVITATION_POLICY_ENDPOINT_IDENTIFIERS = (
     "/invite",
 )
 
-_PLACEHOLDER_KEY = "replace-me"
 _SECRET_KEY = env.agenta.auth_key
 _SECRET_EXP = 15 * 60  # 15 minutes
 # Signer and verifier can be different replicas with drifting clocks, and `iat` makes PyJWT
@@ -248,8 +247,7 @@ _SECRET_LEEWAY = 30  # seconds
 
 def _configured_secret_key() -> Optional[str]:
     """Return the configured auth key, or None when unset or still the placeholder."""
-    key = (_SECRET_KEY or "").strip()
-    if not key or key == _PLACEHOLDER_KEY:
+    if is_unconfigured_key(_SECRET_KEY):
         return None
     return _SECRET_KEY
 
