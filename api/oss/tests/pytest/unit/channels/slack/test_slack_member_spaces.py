@@ -104,11 +104,37 @@ async def test_a_listing_that_stays_rate_limited_raises_rate_limited(monkeypatch
             "conversations.list",
             error="ratelimited",
             status_code=429,
-            headers={"Retry-After": "40"},
+            headers={"Retry-After": "2"},
         )
 
     with pytest.raises(ChannelRateLimited) as raised:
         await adapter.discover_spaces(connection=_connection())
 
-    assert raised.value.retry_after == 40
+    assert raised.value.retry_after == 2
     assert len(transport.requests) == slack_adapter._LISTING_RATE_LIMIT_ATTEMPTS
+
+
+async def test_a_long_rate_limit_fails_at_once_without_retrying(monkeypatch):
+    import oss.src.core.channels.adapters.slack.adapter as slack_adapter
+    from oss.src.core.channels.types import ChannelRateLimited
+
+    waits = []
+
+    async def _record_wait(seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr(slack_adapter.asyncio, "sleep", _record_wait)
+    adapter, _workspace, transport = make_adapter_and_workspace()
+    transport.force_error(
+        "conversations.list",
+        error="ratelimited",
+        status_code=429,
+        headers={"Retry-After": "40"},
+    )
+
+    with pytest.raises(ChannelRateLimited) as raised:
+        await adapter.discover_spaces(connection=_connection())
+
+    assert raised.value.retry_after == 40
+    assert waits == []
+    assert len(transport.requests) == 1

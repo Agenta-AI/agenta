@@ -809,42 +809,39 @@ class SlackAdapter(ChannelAdapterInterface):
         return _person_from_member(member, source="email_lookup")
 
     async def _call_waiting_on_rate_limit(
-        self,
-        connection: ChannelConnection,
-        method: str,
-        params: Dict[str, Any],
-        *,
-        attempts: int = _RATE_LIMIT_ATTEMPTS,
-        max_wait: int = 60,
+        self, connection: ChannelConnection, method: str, params: Dict[str, Any]
     ) -> Dict[str, Any]:
-        for attempt in range(attempts):
+        for attempt in range(_RATE_LIMIT_ATTEMPTS):
             try:
                 return await self._call(connection, method, params, as_query=True)
             except _SlackApiError as e:
-                if e.error != "ratelimited" or attempt == attempts - 1:
+                if e.error != "ratelimited" or attempt == _RATE_LIMIT_ATTEMPTS - 1:
                     raise
-                await asyncio.sleep(min(e.retry_after or 5, max_wait))
+                await asyncio.sleep(min(e.retry_after or 5, 60))
         raise RuntimeError("unreachable")
 
     async def _list_page(
         self, connection: ChannelConnection, method: str, params: Dict[str, Any]
     ) -> Dict[str, Any]:
-        """One page of a channel listing. A rate limit waits and retries the
-        same cursor, so the pages already read are kept."""
-        try:
-            return await self._call_waiting_on_rate_limit(
-                connection,
-                method,
-                params,
-                attempts=_LISTING_RATE_LIMIT_ATTEMPTS,
-                max_wait=_LISTING_MAX_WAIT_SECONDS,
-            )
-        except _SlackApiError as e:
-            if e.error == "ratelimited":
-                raise ChannelRateLimited(
-                    channel=self.channel, retry_after=e.retry_after
-                ) from e
-            raise
+        """One page of a channel listing. A short rate limit waits and retries
+        the same cursor, so the pages already read are kept. A long one fails
+        at once, since a retry before it ends cannot succeed."""
+        for attempt in range(_LISTING_RATE_LIMIT_ATTEMPTS):
+            try:
+                return await self._call(connection, method, params, as_query=True)
+            except _SlackApiError as e:
+                if not (e.status_code == 429 or e.error == "ratelimited"):
+                    raise
+                wait = e.retry_after or 5
+                if (
+                    attempt == _LISTING_RATE_LIMIT_ATTEMPTS - 1
+                    or wait > _LISTING_MAX_WAIT_SECONDS
+                ):
+                    raise ChannelRateLimited(
+                        channel=self.channel, retry_after=e.retry_after
+                    ) from e
+                await asyncio.sleep(wait)
+        raise RuntimeError("unreachable")
 
     async def join_space(
         self, *, connection: ChannelConnection, locator: Dict[str, Any]

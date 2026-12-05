@@ -295,12 +295,13 @@ export const ChannelManagePanel = ({
     // --- the picker behind "Add channel" --------------------------------------- //
     const [pickerOpen, setPickerOpen] = useState(false)
     const [candidates, setCandidates] = useState<ChannelSpaceCandidate[] | null>(null)
-    useEffect(() => setCandidates(null), [connectionId])
     const [pickerError, setPickerError] = useState<string | null>(null)
     const [pickerQuery, setPickerQuery] = useState("")
     // The candidates checked to add, by key, so a reloaded list keeps them checked.
     const [picked, setPicked] = useState<string[]>([])
     const [adding, setAdding] = useState(false)
+    // The kept list belongs to one connection.
+    useEffect(() => setCandidates(null), [connectionId])
 
     const openPicker = async () => {
         if (!connectionId) return
@@ -344,6 +345,14 @@ export const ChannelManagePanel = ({
             }
         }
         setAdding(false)
+        // The kept list shows on the next open, so it must not offer these again.
+        const added = chosen.map(candidateKey).filter((key) => !failed.includes(key))
+        setCandidates(
+            (current) =>
+                current?.map((c) =>
+                    added.includes(candidateKey(c)) ? {...c, isConfigured: true} : c,
+                ) ?? current,
+        )
         await loadSpaces()
         if (failed.length) {
             // Keep the ones that failed checked, so a retry adds only those.

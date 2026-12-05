@@ -428,6 +428,40 @@ it("names an unnamed channel from the bot's own channel list", async () => {
     ])
     await render({listSpaces, discoverSpaces}, {platform: "slack", kind: "custom"})
     expect(discoverSpaces).toHaveBeenCalledWith("connection", {memberOnly: true})
+    const names = [...container.querySelectorAll('[data-testid="channels-space"]')].map(
+        (row) => row.textContent,
+    )
+    expect(names.some((name) => name?.includes("#support"))).toBe(true)
+})
+
+it("does not offer a just-added channel while the picker list refreshes", async () => {
+    const addSpace = vi.fn(async () => {})
+    const discoverSpaces = vi
+        .fn()
+        .mockResolvedValueOnce([candidate("#support"), candidate("#ops")])
+        .mockImplementationOnce(() => new Promise(() => {}))
+    await render({addSpace, discoverSpaces}, {platform: "slack", kind: "custom"})
+    const open = () =>
+        act(async () =>
+            (
+                container.querySelector('[data-testid="channels-add-space"]') as HTMLButtonElement
+            ).click(),
+        )
+    await open()
+    const support = container.querySelector(
+        '[data-testid="channels-space-candidate"] input',
+    ) as HTMLInputElement
+    await act(async () => support.click())
+    await act(async () =>
+        (
+            container.querySelector('[data-testid="channels-space-add"]') as HTMLButtonElement
+        ).click(),
+    )
+    await open()
+    const rows = [...container.querySelectorAll('[data-testid="channels-space-candidate"]')].map(
+        (row) => row.textContent,
+    )
+    expect(rows).toEqual(["#opsIn channel"])
 })
 
 it("shows the last channel list at once when the picker opens again", async () => {

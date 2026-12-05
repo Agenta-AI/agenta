@@ -2187,10 +2187,7 @@ class TestDiscoveryMarksConfiguredSpaces:
     async def test_member_only_falls_back_to_discovery_where_membership_cannot_be_listed(
         self,
     ):
-        from oss.src.core.channels.dtos import (
-            ChannelSpaceCandidate,
-            ChannelSpaceMembership,
-        )
+        from oss.src.core.channels.dtos import ChannelSpaceCandidate
         from oss.src.core.channels.types import ChannelNotSupported
 
         adapter = WellBehavedFakeAdapter()
@@ -2204,13 +2201,7 @@ class TestDiscoveryMarksConfiguredSpaces:
                 ChannelSpaceCandidate(
                     kind=ChannelSpaceKind.GROUP,
                     external_locator={"chat": "1"},
-                    display_name="unknown membership",
-                ),
-                ChannelSpaceCandidate(
-                    kind=ChannelSpaceKind.TOPIC,
-                    external_locator={"chat": "2"},
-                    display_name="not in",
-                    membership=ChannelSpaceMembership.JOINABLE,
+                    display_name="team chat",
                 ),
             ]
         )
@@ -2220,7 +2211,7 @@ class TestDiscoveryMarksConfiguredSpaces:
             project_id=uuid4(), connection_id=uuid4(), member_only=True
         )
 
-        assert [c.display_name for c in candidates] == ["unknown membership"]
+        assert [c.display_name for c in candidates] == ["team chat"]
 
 
 # --- context since the last turn -------------------------------------------- #

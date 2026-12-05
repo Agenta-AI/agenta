@@ -9,7 +9,6 @@ from uuid import UUID, uuid4
 from sqlalchemy.exc import IntegrityError
 
 from oss.src.core.channels.dtos import (
-    ChannelSpaceMembership,
     channel_agent_references,
     ChannelAgent,
     ChannelAgentCreate,
@@ -1767,20 +1766,13 @@ class ChannelsService:
             raise ChannelConnectionNotFound(connection_id=connection_id)
 
         adapter = self.adapter_registry.get(connection.channel)
-        candidates = None
         if member_only:
             try:
                 candidates = await adapter.list_member_spaces(connection=connection)
             except ChannelNotSupported:
-                # Only Slack reports places the bot is not in; elsewhere discovery is the bot's own list.
-                candidates = [
-                    candidate
-                    for candidate in await adapter.discover_spaces(
-                        connection=connection
-                    )
-                    if candidate.membership in (None, ChannelSpaceMembership.MEMBER)
-                ]
-        if candidates is None:
+                # A platform that cannot list memberships (Telegram) lists what it sees.
+                candidates = await adapter.discover_spaces(connection=connection)
+        else:
             candidates = await adapter.discover_spaces(connection=connection)
 
         configured = await self.channels_dao.query_spaces(
