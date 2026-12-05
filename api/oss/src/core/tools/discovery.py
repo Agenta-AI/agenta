@@ -190,12 +190,23 @@ def _query_words(query: str, integration: str) -> List[str]:
     """
     words = _WORD.findall(query.lower())
     name = integration.lower().replace("_", "")
-    for size in (1, 2, 3):
-        for start in range(len(words) - size + 1):
-            if "".join(words[start : start + size]) == name:
-                words = words[:start] + words[start + size :]
-                break
-    return list(dict.fromkeys(word for word in words if word not in _STOP_WORDS))
+    kept: List[str] = []
+    start = 0
+    while start < len(words):
+        size = next(
+            (
+                size
+                for size in (1, 2, 3)
+                if "".join(words[start : start + size]) == name
+            ),
+            0,
+        )
+        if size:
+            start += size
+        else:
+            kept.append(words[start])
+            start += 1
+    return list(dict.fromkeys(word for word in kept if word not in _STOP_WORDS))
 
 
 def rank_catalog_entries(
