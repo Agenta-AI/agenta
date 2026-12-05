@@ -895,3 +895,118 @@ async def test_the_fallback_ignores_the_words_that_name_the_integration(monkeypa
     assert tools[0] == "GET_TOP_STORIES"
     assert "GET_ITEM" not in tools
     assert "GET_USER" not in tools
+
+
+async def test_a_singular_query_word_meets_a_plural_tool_key(monkeypatch):
+    provider = _provider_ranking_only_news_api()
+    router = _router(monkeypatch, provider)
+
+    content = await _search(
+        router,
+        _search_call(
+            query="top story",
+            integration="hackernews",
+            toolkit_versions={"hackernews": PINNED},
+        ),
+    )
+
+    assert content["results"][0]["tool"] == "GET_TOP_STORIES"
+
+
+async def test_a_tool_below_half_the_best_score_is_left_out(monkeypatch):
+    """GET_TOP_STORIES scores 6; the other story tools share only "stories" (2)."""
+    provider = _provider_ranking_only_news_api()
+    router = _router(monkeypatch, provider)
+
+    content = await _search(
+        router,
+        _search_call(
+            query="top stories front page",
+            integration="hackernews",
+            toolkit_versions={"hackernews": PINNED},
+        ),
+    )
+
+    assert [r["tool"] for r in content["results"]] == ["GET_TOP_STORIES"]
+
+
+def _with_extra_tools(*extra: ToolCatalogAction) -> FakeSearchProvider:
+    provider = _provider_ranking_only_news_api()
+    provider.catalog = [*_hackernews_catalog(), *extra]
+    return provider
+
+
+async def test_a_matching_tool_without_an_object_schema_is_left_out(monkeypatch):
+    provider = _with_extra_tools(
+        ToolCatalogAction(
+            key="GET_TOP_COMMENTS",
+            name="Get top comments",
+            description="The top comments.",
+            provider_action_id="HACKERNEWS_GET_TOP_COMMENTS",
+            input_schema=None,
+        )
+    )
+    router = _router(monkeypatch, provider)
+
+    content = await _search(
+        router,
+        _search_call(
+            query="top comments",
+            integration="hackernews",
+            toolkit_versions={"hackernews": PINNED},
+        ),
+    )
+
+    assert "GET_TOP_COMMENTS" not in [r["tool"] for r in content["results"]]
+
+
+async def test_an_inflected_verb_does_not_answer_alone(monkeypatch):
+    """The query word "updates" is the verb "update", so it cannot match alone."""
+    provider = _with_extra_tools(
+        ToolCatalogAction(
+            key="UPDATE_USER",
+            name="Update user",
+            description="Update a user.",
+            provider_action_id="HACKERNEWS_UPDATE_USER",
+            input_schema=_object_schema(),
+        )
+    )
+    router = _router(monkeypatch, provider)
+
+    content = await _search(
+        router,
+        _search_call(
+            query="weather updates",
+            integration="hackernews",
+            toolkit_versions={"hackernews": PINNED},
+        ),
+    )
+
+    assert content["results"] == []
+
+
+async def test_a_broad_match_returns_at_most_ten_tools(monkeypatch):
+    provider = _with_extra_tools(
+        *(
+            ToolCatalogAction(
+                key=f"GET_STORY_{n}",
+                name=f"Get story {n}",
+                description="One story.",
+                provider_action_id=f"HACKERNEWS_GET_STORY_{n}",
+                input_schema=_object_schema(),
+            )
+            for n in range(12)
+        )
+    )
+    router = _router(monkeypatch, provider)
+
+    content = await _search(
+        router,
+        _search_call(
+            query="story",
+            integration="hackernews",
+            toolkit_versions={"hackernews": PINNED},
+        ),
+    )
+
+    assert len(content["results"]) == 10

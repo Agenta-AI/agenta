@@ -322,6 +322,14 @@ class ComposioCatalogClient:
         items_raw: List[Dict[str, Any]] = (
             data.get("items", []) if isinstance(data, dict) else data
         )
+        if not isinstance(items_raw, list) or not all(
+            isinstance(item, dict) for item in items_raw
+        ):
+            raise AdapterError(
+                provider_key="composio",
+                operation="list_actions",
+                detail="unexpected catalog response shape",
+            )
         next_cursor: Optional[str] = (
             data.get("next_cursor") if isinstance(data, dict) else None
         )
