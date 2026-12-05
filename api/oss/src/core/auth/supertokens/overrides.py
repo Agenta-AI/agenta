@@ -167,24 +167,33 @@ def _has_emailpassword_login_method(st_users: List[Any]) -> bool:
     )
 
 
-def _has_matching_thirdparty_login(
+def _is_only_matching_thirdparty_login(
     st_users: List[Any],
     *,
     third_party_id: str,
     third_party_user_id: str,
 ) -> bool:
-    for user in st_users:
-        for lm in getattr(user, "login_methods", None) or []:
-            if getattr(lm, "recipe_id", None) != "thirdparty":
-                continue
-            tp = getattr(lm, "third_party", None)
-            if (
-                tp is not None
-                and getattr(tp, "id", None) == third_party_id
-                and getattr(tp, "user_id", None) == third_party_user_id
-            ):
-                return True
-    return False
+    """True when SuperTokens has at least one login method for this email and every
+    login method is this exact (third_party_id, third_party_user_id) credential."""
+    login_methods = [
+        lm
+        for user in st_users
+        for lm in (getattr(user, "login_methods", None) or [])
+    ]
+    if not login_methods:
+        return False
+
+    for lm in login_methods:
+        if getattr(lm, "recipe_id", None) != "thirdparty":
+            return False
+        tp = getattr(lm, "third_party", None)
+        if (
+            tp is None
+            or getattr(tp, "id", None) != third_party_id
+            or getattr(tp, "user_id", None) != third_party_user_id
+        ):
+            return False
+    return True
 
 
 def _has_only_unverified_emailpassword(
@@ -638,7 +647,11 @@ def override_emailpassword_apis(
         user_info_from_st = await list_users_by_account_info(
             tenant_id=tenant_id, account_info=AccountInfo(email=auth_info.email)
         )
-        existing_agenta_user = await get_user_with_email(email=auth_info.email)
+        existing_agenta_user = (
+            await get_user_with_email(email=auth_info.email)
+            if "@" in auth_info.email
+            else None
+        )
 
         if _has_emailpassword_login_method(user_info_from_st):
             return EmailAlreadyExistsError()
@@ -904,12 +917,8 @@ def override_thirdparty_functions(
             account_info=AccountInfo(email=auth_info.email),
         )
 
-        is_returning_same_provider = _has_matching_thirdparty_login(
-            existing_st_users,
-            third_party_id=third_party_id,
-            third_party_user_id=third_party_user_id,
-        )
-        if not is_returning_same_provider and existing_agenta_user is not None:
+        is_returning_same_provider = False
+        if existing_agenta_user is not None:
             existing_identity = await identities_dao.get_by_method_subject(
                 method=method,
                 subject=third_party_user_id,
@@ -918,6 +927,13 @@ def override_thirdparty_functions(
                 existing_agenta_user.id
             ):
                 is_returning_same_provider = True
+
+        if not is_returning_same_provider and _is_only_matching_thirdparty_login(
+            existing_st_users,
+            third_party_id=third_party_id,
+            third_party_user_id=third_party_user_id,
+        ):
+            is_returning_same_provider = True
 
         # Do not link an unverified third-party email onto an existing account.
         if not is_verified and (existing_agenta_user is not None or existing_st_users):
@@ -1326,7 +1342,11 @@ def override_emailpassword_functions(
                 tenant_id=tenant_id,
                 account_info=AccountInfo(email=auth_info.email),
             )
-            existing_agenta_user = await get_user_with_email(email=auth_info.email)
+            existing_agenta_user = (
+                await get_user_with_email(email=auth_info.email)
+                if "@" in auth_info.email
+                else None
+            )
 
             if _has_emailpassword_login_method(existing_st_users):
                 return EmailAlreadyExistsError()

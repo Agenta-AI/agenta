@@ -1128,3 +1128,117 @@ async def test_enforce_domain_policies_allows_auto_join_for_verified_email(monke
         must_be_absent=True,
         actor_user_id=user_id,
     )
+
+
+@pytest.mark.asyncio
+async def test_signup_post_refuses_existing_emailpassword_user(monkeypatch):
+    _patch_common_auth_guards(monkeypatch)
+    impl, og_sign_up_post, og_sign_in_post = _ep_api_impl()
+
+    email = "existing-pw@example.com"
+    existing_st_user = _st_user(
+        "st-pw-1",
+        email,
+        [_st_login_method(recipe_id="emailpassword", email=email, verified=False)],
+    )
+    existing_agenta_user = SimpleNamespace(id=uuid4(), email=email)
+
+    monkeypatch.setattr(
+        overrides,
+        "list_users_by_account_info",
+        AsyncMock(return_value=[existing_st_user]),
+    )
+    monkeypatch.setattr(
+        overrides,
+        "get_user_with_email",
+        AsyncMock(return_value=existing_agenta_user),
+    )
+
+    result = await impl.sign_up_post(
+        form_fields=[
+            FormField(id="email", value=email),
+            FormField(id="password", value="SomePass123!"),
+        ],
+        tenant_id="public",
+        session=None,
+        should_try_linking_with_session_user=None,
+        api_options=_api_options(),
+        user_context={},
+    )
+
+    assert isinstance(result, EmailAlreadyExistsError)
+    og_sign_up_post.assert_not_awaited()
+    og_sign_in_post.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_thirdparty_unverified_refused_when_other_st_login_exists(monkeypatch):
+    _patch_common_auth_guards(monkeypatch)
+    email = "victim@example.com"
+    impl, og_sign_in_up = _tp_recipe_impl(
+        email=email,
+        third_party_id="github",
+        third_party_user_id="attacker-gh",
+        is_verified=False,
+    )
+    existing_agenta_user = SimpleNamespace(id=uuid4(), email=email)
+    google_st_user = _st_user(
+        "st-google",
+        email,
+        [
+            _st_login_method(
+                recipe_id="thirdparty",
+                email=email,
+                verified=True,
+                third_party_id="google",
+                third_party_user_id="victim-google",
+            )
+        ],
+    )
+    unlinked_gh_st_user = _st_user(
+        "st-gh-unlinked",
+        email,
+        [
+            _st_login_method(
+                recipe_id="thirdparty",
+                email=email,
+                verified=False,
+                third_party_id="github",
+                third_party_user_id="attacker-gh",
+            )
+        ],
+    )
+
+    monkeypatch.setattr(
+        overrides, "get_user_with_email", AsyncMock(return_value=existing_agenta_user)
+    )
+    monkeypatch.setattr(
+        overrides,
+        "list_users_by_account_info",
+        AsyncMock(return_value=[google_st_user, unlinked_gh_st_user]),
+    )
+    monkeypatch.setattr(
+        overrides,
+        "identities_dao",
+        SimpleNamespace(
+            get_by_method_subject=AsyncMock(return_value=None),
+            create=AsyncMock(),
+            list_by_user=AsyncMock(return_value=[]),
+        ),
+    )
+
+    result = await impl.sign_in_up(
+        third_party_id="github",
+        third_party_user_id="attacker-gh",
+        email=email,
+        is_verified=False,
+        oauth_tokens={},
+        raw_user_info_from_provider={},
+        session=None,
+        should_try_linking_with_session_user=None,
+        tenant_id="public",
+        user_context={},
+    )
+
+    assert isinstance(result, SignInUpNotAllowed)
+    og_sign_in_up.assert_not_awaited()
