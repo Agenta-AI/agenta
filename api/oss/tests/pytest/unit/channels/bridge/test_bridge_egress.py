@@ -377,16 +377,36 @@ async def test_post_message_does_not_store_or_replay_cookies():
     assert "cookie" not in {k.lower() for k in transport.requests[1].headers.keys()}
 
 
-async def test_default_and_injected_clients_are_hardened():
-    default_adapter = BridgeAdapter()
-    assert default_adapter._client.follow_redirects is False
-    assert isinstance(default_adapter._client.cookies.jar, NoCookieJar)
+async def test_each_delivery_opens_its_own_hardened_client(monkeypatch):
+    """Pinned URLs name the checked address, so a shared pool would reuse one
+    host's TLS connection for another host on the same address."""
+    from oss.src.core.channels.adapters.bridge import adapter as bridge_adapter
 
-    injected = httpx.AsyncClient(follow_redirects=True)
-    injected_adapter = BridgeAdapter(http_client=injected)
-    assert injected_adapter._client is injected
-    assert injected.follow_redirects is False
-    assert isinstance(injected.cookies.jar, NoCookieJar)
+    opened: List[httpx.AsyncClient] = []
+    real_egress_client = bridge_adapter.egress_client
+
+    def _recording_egress_client(**kwargs):
+        client = real_egress_client(**kwargs)
+        opened.append(client)
+        return client
+
+    monkeypatch.setattr(bridge_adapter, "egress_client", _recording_egress_client)
+    adapter, transport = _adapter_with_recorder()
+
+    for host in ("one.example", "two.example"):
+        await adapter.post_message(
+            connection=_connection(delivery_url=f"https://{host}/deliver"),
+            locator={"chat_id": "grp_1"},
+            content=[{"type": "text", "text": "hi"}],
+            idempotency_key=uuid4(),
+        )
+
+    assert len(transport.requests) == 2
+    assert len(opened) == 2 and opened[0] is not opened[1]
+    for client in opened:
+        assert client.follow_redirects is False
+        assert isinstance(client.cookies.jar, NoCookieJar)
+        assert client.is_closed
 
 
 @pytest.mark.parametrize(

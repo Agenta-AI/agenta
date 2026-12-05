@@ -37,7 +37,6 @@ from oss.src.core.channels.types import (
 from oss.src.core.gateways.egress import (
     EgressRefusedError,
     egress_client,
-    harden_pooled_client,
     open_egress,
     validate_egress_url_format,
 )
@@ -128,10 +127,13 @@ class BridgeAdapter(ChannelAdapterInterface):
     channel = "bridge"
 
     def __init__(self, *, http_client: Optional[httpx.AsyncClient] = None) -> None:
-        self._client = (
-            harden_pooled_client(http_client)
-            if http_client is not None
-            else egress_client()
+        # A caller (every test) passes a client to install its transport. Only
+        # the transport is adopted. Each delivery opens its own client: the
+        # pinned URL names the checked address, and a pool keyed on that address
+        # would reuse one bridge host's TLS connection for another host that
+        # resolves to the same address.
+        self._transport: Optional[httpx.AsyncBaseTransport] = getattr(
+            http_client, "_transport", None
         )
 
     # --- declaration --- #
@@ -307,16 +309,19 @@ class BridgeAdapter(ChannelAdapterInterface):
                 retryable=exc.saturated or exc.unresolvable,
             ) from exc
 
-        response = await self._client.post(
-            target.url,
-            content=body,
-            headers=target.headers,
-            timeout=_DELIVER_TIMEOUT_SECONDS,
-            extensions=target.extensions,
-        )
-        response.raise_for_status()
+        async with egress_client(
+            timeout=_DELIVER_TIMEOUT_SECONDS, transport=self._transport
+        ) as client:
+            response = await client.post(
+                target.url,
+                content=body,
+                headers=target.headers,
+                extensions=target.extensions,
+            )
+            response.raise_for_status()
+            payload = response.json()
 
-        return read_delivery_response(response.json())
+        return read_delivery_response(payload)
 
 
 def build_bridge_create_document(*, request_url: str, secret: str) -> ChannelSetupDoc:
