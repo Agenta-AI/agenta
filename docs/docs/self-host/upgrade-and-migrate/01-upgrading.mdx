@@ -15,6 +15,33 @@ Agenta follows semantic versioning with new releases every week. Stay updated by
 The multi-organization release flips OSS from invite-only to open signup. If your instance is reachable beyond a trusted network, set `AGENTA_ACCESS_ALLOWED_OWNER_EMAILS` (and optionally `AGENTA_ACCESS_ALLOWED_DOMAINS`) before upgrading. See [Migrate to Multi-Organization OSS](/self-host/upgrade-and-migrate/multi-org-migration).
 :::
 
+## Upgrading: placeholder `AGENTA_AUTH_KEY` and `AGENTA_CRYPT_KEY` are refused at startup {#upgrading-placeholder-auth-and-crypt-keys}
+
+The API and worker processes no longer fall back to `replace-me` for `AGENTA_AUTH_KEY` or `AGENTA_CRYPT_KEY`, and they refuse to start while either variable is unset, blank, or set to `replace-me`. Deployments that already configure non-placeholder values for both keys are unaffected.
+
+If your deployment still uses `replace-me` (or omits either variable), update both keys before recreating containers:
+
+### `AGENTA_AUTH_KEY`
+
+Generate a new value with `openssl rand -hex 32`, set `AGENTA_AUTH_KEY` in your `.env` file (or Kubernetes Secret), and recreate the API, worker, and cron services so every service shares the new key.
+
+Changing `AGENTA_AUTH_KEY` is safe at any time. It invalidates:
+
+- Active short-lived internal `Secret` tokens (default lifetime 15 minutes, used by in-flight agent runs and internal service hops). Active runs that hold an older token receive `401` until they re-acquire a credential or are restarted.
+- Any external script or automation calling `/admin/` endpoints with the old `Authorization: Access <AGENTA_AUTH_KEY>` value. Update those callers to use the new key.
+
+### `AGENTA_CRYPT_KEY`
+
+`AGENTA_CRYPT_KEY` encrypts and keys the following data:
+
+- **Stored secrets in PostgreSQL (`secrets.data`)**, encrypted with `pgcrypto` (`pgp_sym_encrypt`): model provider API keys, custom secrets, subscription provider logins, OAuth grants, MCP tokens, channel secrets, SSO provider configurations, and webhook signing secrets.
+- **Enterprise account tombstones (`account_tombstones.email_hash`)**: one-way HMAC-SHA256 hashes keyed by `AGENTA_CRYPT_KEY`. Changing the key cannot re-key existing hashes and restarts the signup-credit cooldown window for previously deleted accounts.
+- **Cached and short-lived tokens**: Redis cache entries for webhook subscriptions and the Composio trigger webhook secret (encrypted with Fernet derived from `AGENTA_CRYPT_KEY`), plus in-flight OAuth `state` parameters and HTML app folder-scope tokens (30-minute lifetime).
+
+:::warning Changing `AGENTA_CRYPT_KEY` makes already-stored secrets unreadable
+Agenta does not currently include an automated key-rotation command for `secrets.data`. If an existing deployment stored secrets while `AGENTA_CRYPT_KEY` was unset or `replace-me`, changing `AGENTA_CRYPT_KEY` makes those rows undecryptable. Take a database backup before upgrading. After setting a new `AGENTA_CRYPT_KEY` (generated with `openssl rand -hex 32`), recreate the stack, flush stale webhook and trigger cache entries in Redis if needed, and re-enter any stored secrets in Settings.
+:::
+
 ## Upgrading to 0.133.0: the LLM gateway is on by default {#upgrading-to-0133-0}
 
 From this release, agent model calls go through the LLM gateway by default. The provider key stays in the API and never reaches the sandbox. The classic prompt playground and the completion and chat apps do not use the gateway and do not change.

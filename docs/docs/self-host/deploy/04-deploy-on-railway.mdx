@@ -176,9 +176,9 @@ These environment variables control the deployment scripts. All have sensible de
 
 | Variable | Default | Description |
 |---|---|---|
-| `AGENTA_AUTH_KEY` | placeholder | Authentication key (set for production) |
-| `AGENTA_CRYPT_KEY` | placeholder | Encryption key (set for production) |
-| `AGENTA_SERVICES_INTERNAL_KEY` | placeholder | Proves the Services container is the platform runtime, so a run can read write-only secret values (set for production; no fallback to `AGENTA_AUTH_KEY`) |
+| `AGENTA_AUTH_KEY` | placeholder | Required authentication key (API refuses to start while unset or `replace-me`) |
+| `AGENTA_CRYPT_KEY` | placeholder | Required encryption key for stored secrets (API refuses to start while unset or `replace-me`) |
+| `AGENTA_SERVICES_INTERNAL_KEY` | placeholder | Proves the Services container is the platform runtime, so a run can read write-only secret values (required; no fallback to `AGENTA_AUTH_KEY`) |
 
 ### Optional Integrations
 
