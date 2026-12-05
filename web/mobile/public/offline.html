@@ -3,26 +3,42 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" content="#f8f6f4" media="(prefers-color-scheme: light)" />
-        <meta name="theme-color" content="#151412" media="(prefers-color-scheme: dark)" />
+        <meta name="theme-color" content="#f8f6f4" />
+        <script>
+            // Same theme rule as the app document: the saved "agenta-theme" wins, "system" follows the OS.
+            ;(function () {
+                try {
+                    var r = localStorage.getItem("agenta-theme")
+                    var m = r ? (r.charAt(0) === '"' ? JSON.parse(r) : r) : "system"
+                    var d =
+                        m === "dark" ||
+                        (m === "system" &&
+                            window.matchMedia("(prefers-color-scheme: dark)").matches)
+                    if (d) {
+                        document.documentElement.classList.add("dark")
+                        var t = document.querySelector('meta[name="theme-color"]')
+                        if (t) t.setAttribute("content", "#151412")
+                    }
+                } catch (e) {}
+            })()
+        </script>
         <title>Agenta - Offline</title>
         <style>
             :root {
-                color-scheme: light dark;
+                color-scheme: light;
                 --bg: #fefdfc;
                 --fg: #1f1e1c;
                 --muted: #605d59;
                 --btn-bg: #1f1e1c;
                 --btn-fg: #fefdfc;
             }
-            @media (prefers-color-scheme: dark) {
-                :root {
-                    --bg: #0f0e0d;
-                    --fg: #eeecea;
-                    --muted: #9a9893;
-                    --btn-bg: #eeecea;
-                    --btn-fg: #0f0e0d;
-                }
+            :root.dark {
+                color-scheme: dark;
+                --bg: #0f0e0d;
+                --fg: #eeecea;
+                --muted: #9a9893;
+                --btn-bg: #eeecea;
+                --btn-fg: #0f0e0d;
             }
             * {
                 box-sizing: border-box;

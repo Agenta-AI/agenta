@@ -78,7 +78,7 @@ describe("PWA assets and manifest", () => {
         expect(codeOnly).toContain('request.mode !== "navigate"')
         expect(codeOnly).toContain('"/m/offline.html"')
         expect(codeOnly).toContain('url.pathname === "/m"')
-        expect(codeOnly).toContain('"/m/embed/"')
+        expect(codeOnly).toContain("/^\\/m\\/embed(\\/|$)/")
         expect(codeOnly).not.toContain("__env.js")
         expect(codeOnly).not.toContain("/api/")
     })

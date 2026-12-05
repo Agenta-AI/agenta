@@ -40,7 +40,8 @@ self.addEventListener("fetch", (event) => {
     const url = new URL(request.url)
     if (url.origin !== self.location.origin) return
     const isAppPath = url.pathname === "/m" || url.pathname.startsWith("/m/")
-    if (!isAppPath || url.pathname.startsWith("/m/embed/")) return
+    // The embed widget keeps the browser's own error page, same segment rule as isEmbedPath.
+    if (!isAppPath || /^\/m\/embed(\/|$)/.test(url.pathname)) return
 
     event.respondWith(
         fetch(request).catch(async () => {
