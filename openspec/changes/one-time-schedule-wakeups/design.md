@@ -134,7 +134,7 @@ Choice: **A**. The existing one-time pass already fires every schedule with `run
 
 Choice: at most **20 scheduled wake-ups for each target session and 500 for each project**. Two settings in `TriggersConfig`: `wakeups_max_per_session` (`AGENTA_TRIGGERS_WAKEUPS_MAX_PER_SESSION`) and `wakeups_max_per_project` (`AGENTA_TRIGGERS_WAKEUPS_MAX_PER_PROJECT`). A scheduled wake-up is a wake-up schedule that is active and not deleted. A paused (failed) wake-up does not count.
 
-The count runs before the insert, without a lock. Two calls at the same moment can pass the check together and go one over the limit. This is acceptable for a guard against runaway use.
+The count runs before the insert, without a lock. Calls at the same moment can pass the check together, and each one adds a wake-up, so N concurrent calls can go up to N - 1 over the limit. This is acceptable for a guard against runaway use.
 
 ### D6. Reuse the existing one-time session schedule
 

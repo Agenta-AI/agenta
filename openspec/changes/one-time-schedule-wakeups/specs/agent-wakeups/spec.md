@@ -50,7 +50,7 @@ The tool SHALL accept as target the calling session, or another session of the p
 - **THEN** the call answers `session_not_found`
 
 ### Requirement: Scheduled wake-up limits
-The server SHALL refuse a new wake-up with `session_wakeup_limit_reached` when the target session already has `env.triggers.wakeups_max_per_session` (default 20) scheduled wake-ups, and with `project_wakeup_limit_reached` when the project has `env.triggers.wakeups_max_per_project` (default 500). Each code SHALL carry `details.limit`. A scheduled wake-up is active and not deleted.
+The server SHALL refuse a new wake-up with `session_wakeup_limit_reached` when the target session already has `env.triggers.wakeups_max_per_session` (default 20) scheduled wake-ups, and with `project_wakeup_limit_reached` when the project has `env.triggers.wakeups_max_per_project` (default 500). Each code SHALL carry `details.limit`. A scheduled wake-up is active and not deleted. The limit is best effort: the count runs before the insert without a lock, so calls at the same moment can each pass the check and go over the limit by up to the number of those calls minus one (design D5).
 
 #### Scenario: Session limit
 - **WHEN** session S has 20 scheduled wake-ups and an agent sets one more for S
@@ -147,8 +147,12 @@ The public schedule list and query routes SHALL return only recurring (cron) sch
 - **THEN** the response holds only the recurring schedules, and the list shows them
 
 #### Scenario: Cancel by id
-- **WHEN** the agent calls `remove_schedule` with a scheduled wake-up's `schedule_id`
+- **WHEN** the agent calls `remove_schedule` with a scheduled wake-up's `schedule_id`, and the run authority has `EDIT_TRIGGERS`
 - **THEN** the wake-up schedule is deleted (soft delete) and does not fire
+
+#### Scenario: Cancel without EDIT_TRIGGERS
+- **WHEN** the run authority has `RUN_SESSIONS` but not `EDIT_TRIGGERS`, and the agent calls `remove_schedule` with a wake-up's `schedule_id`
+- **THEN** the call is refused and the wake-up stays; the person can remove the wake-up from the session queue after it fires
 
 #### Scenario: Resume a failed wake-up
 - **WHEN** a person or `resume_schedule` resumes a paused wake-up
