@@ -913,8 +913,8 @@ class AgentaConfig(BaseModel):
     # reach it, but that comes from the Host header, which the caller sets.
     app_origins: list[str] = _load_csv_env_list("AGENTA_APP_ORIGINS")
 
-    auth_key: str = os.getenv("AGENTA_AUTH_KEY") or "replace-me"
-    crypt_key: str = os.getenv("AGENTA_CRYPT_KEY") or "replace-me"
+    auth_key: str = os.getenv("AGENTA_AUTH_KEY") or ""
+    crypt_key: str = os.getenv("AGENTA_CRYPT_KEY") or ""
     # Shared secret that proves a caller IS the platform runtime (the workflow service),
     # as opposed to a browser or an ApiKey holder reaching the same public route. Only a
     # caller holding it can be issued a credential that reads write-only secret values.
