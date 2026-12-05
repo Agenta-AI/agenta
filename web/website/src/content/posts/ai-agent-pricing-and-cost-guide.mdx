@@ -1,0 +1,354 @@
+---
+slug: "ai-agent-pricing-and-cost-guide"
+title: "AI Agent Pricing and Cost Guide: Credits, Seats, Models, and Total Cost Compared (2026)"
+description: "Break down the 5 cost layers of running AI agents across seats, model tokens, credits, sandboxes, and self-hosting, with real workload math across 7 platforms."
+category: "Article"
+date: 2026-04-21
+readingTime: "18 min read"
+heroImage: "/blog/ai-agent-pricing-and-cost-guide/hero.webp"
+ogImage: "/blog/ai-agent-pricing-and-cost-guide/hero.webp"
+author: "mahmoud-mabrouk"
+featured: false
+tags:
+  - "AI Agents"
+  - "AI Pricing"
+  - "AI Coworkers"
+  - "Open Source AI"
+  - "LLM Operations"
+faq:
+  - question: "How much does an AI agent cost per month in 2026?"
+    answer: "Total monthly cost depends on the pricing model and team size. Self-hosted open-source platforms like Agenta and n8n Community Edition have a $0 software license cost, leaving only your cloud VM ($20 to $100/month) and direct LLM API or subscription spend. On managed cloud plans, flat-workspace platforms like Agenta Cloud Starter ($29/month) and Business ($299/month) include unlimited team seats and charge only for active runtime and included models, whereas per-seat platforms like Dust (€24 to €120/seat/month), Langdock (€23.20 to €109/seat/month plus API tokens), and Lindy ($49.99/user/month) scale linearly with employee headcount."
+  - question: "What is the difference between credit-based, seat-based, and runtime-based AI agent pricing?"
+    answer: "Seat-based pricing charges a fixed monthly fee for every employee added to the workspace, regardless of how many tasks they run. Credit-based pricing converts your monthly subscription into a proprietary unit (such as Actions, Flex Credits, or compute credits) that is deducted per model token, tool call, or orchestration step. Runtime-based pricing with unlimited seats, used by Agenta Cloud, charges $0 per user seat and deducts credits only for active Linux sandbox execution time (~50 credits/hour) and optional hosted model tokens."
+  - question: "Why do multi-step AI agents consume more tokens than standard chatbot prompts?"
+    answer: "A standard chat prompt sends one input and receives one output. An autonomous AI agent loops through 10 to 30+ tool-calling turns per task: searching the web, reading files, running Python or bash commands in a sandbox, inspecting output, and revising its work. Each turn resends the accumulated conversation context, multiplying input tokens unless the agent harness uses prompt caching (which discounts cached input tokens by up to 90%) and offloads reference documents into persistent shared agent files."
+  - question: "Does bringing my own OpenAI or Anthropic API key (BYOK) eliminate platform credit charges?"
+    answer: "It depends on the vendor's billing architecture. On Agenta Cloud, connecting your own model API key or an existing Claude Pro/Max or ChatGPT subscription drops model credit consumption to zero (0% platform orchestration fee), so you only use ~3 runtime credits for a 3-minute sandboxed task. On n8n, BYOK also carries a 0% LLM markup and counts only as 1 workflow execution. By contrast, Gumloop still deducts 1 credit per tool call, 5 credits per active VM minute, and an 8% to 16% orchestration fee on BYOK runs, and Relevance AI still deducts 1 Action per step."
+  - question: "How much does it cost to give an AI agent its own Linux computer and browser sandbox?"
+    answer: "On Agenta Cloud, a standard isolated sandbox (2 vCPUs and 4 GiB of memory running Claude Code, Codex, or Pi inside a Daytona container) costs about 50 credits per hour of active execution, which equals roughly $0.50 per hour or $0.025 for a 3-minute task. On Gumloop, background Linux VM compute is billed at 5 credits per session-minute ($0.025/minute on Pro, or $1.50/hour) alongside tool-call and orchestration fees. If you self-host Agenta under the MIT License, sandbox compute costs only your underlying cloud server compute."
+  - question: "When is self-hosting an open-source AI agent platform more cost-effective than cloud SaaS?"
+    answer: "Self-hosting becomes significantly more cost-effective in two scenarios: first, when rolling out AI coworkers across 25 to 200+ employees where per-seat SaaS plans would cost $1,000 to $10,000+ per month; and second, when your organization requires enterprise security controls such as SSO, RBAC, and private VPC data residency. Because Agenta includes RBAC and SSO in its free MIT-licensed open-source edition, teams avoid both per-seat multiplication and five-figure enterprise gating fees."
+---
+
+Comparing **AI agent pricing** across vendor pricing pages often feels like comparing five incompatible currencies. One platform quotes **$29 per month for the entire company**, another quotes **€24 to $49.99 per user seat**, a third sells **20,000 credits**, a fourth meters **workflow executions**, and a fifth splits your bill between **Actions** and **Vendor Credits**.
+
+Headline tier prices rarely tell you what a workload will actually cost at the end of the month. The real cost of running AI agents in production is determined by how a platform bills across **five underlying layers**:
+
+1. **Workspace and seat access:** Whether adding 40 teammates in Slack or a web portal multiplies your base subscription by 40 or costs $0 extra.
+2. **Model inference:** How multi-turn tool loops accumulate input and output tokens, whether prompt caching is active, and whether you can connect existing **Claude Pro/Max** or **ChatGPT** subscriptions or bring your own API keys (BYOK).
+3. **Platform orchestration and action fees:** Whether the vendor adds an 8% to 16% orchestration fee, per-connector step credits, or per-task multipliers on top of LLM inference.
+4. **Sandbox compute and file storage:** What it costs to give an agent an isolated Linux computer, headless browser, and persistent shared agent files.
+5. **Hosting, security gates, and maintenance:** Whether SSO, RBAC, and private-cloud deployment require an enterprise contract or ship free in an open-source edition.
+
+Below, we break down all five cost layers, verify the current 2026 pricing formulas of seven widely used AI agent platforms (**Agenta**, **Dust**, **Langdock**, **Lindy**, **Gumloop**, **n8n**, and **Relevance AI**), and run the exact same three team workloads through each pricing model so you can compare total monthly cost side by side.
+
+## The 5 AI agent pricing models compared at a glance
+
+| Platform                                    | Pricing model archetype                       | Entry paid tier & seat rules                                                                     | What is metered per run                                                                                     | BYOK & subscription login policy                                                                      | Open-source & self-hosting                                                                              |
+| :------------------------------------------ | :-------------------------------------------- | :----------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------ |
+| **[Agenta](https://agenta.ai)**             | Unlimited-seat runtime + MIT open source      | **Starter $29/mo** (2,900 credits) or **Business $299/mo** (32,000 credits); **unlimited users** | Included model tokens + active sandbox runtime (**~50 credits/hr**); **0 extra credits** per tool call      | **0% model markup** on BYOK or existing Claude Pro/Max & ChatGPT logins (runtime only: ~3 cr / 3 min) | **[MIT License](https://opensource.org/license/mit)**; **$0 forever** self-hosted (includes SSO & RBAC) |
+| **[Dust](https://dust.tt)**                 | Per-seat + credit bundle                      | **Business Pro €24/seat/mo** annual; **Max €120/seat/mo** annual                                 | Programmatic LLM token consumption drawn from **8,000 credits/seat/mo** (Pro) or **40,000/seat/mo** (Max)   | Managed models draw from seat credit pool; custom enterprise setups require custom contract           | Source code on GitHub, but positioned and operated as managed cloud SaaS                                |
+| **[Langdock](https://www.langdock.com)**    | Per-seat license + pass-through API or Max    | **Core €23.20/user/mo** annual (**€99/user/mo Max**); **Work €31.20/user/mo** annual             | **Core/Work:** 100% of LLM tokens billed to your own API keys; **Workflows add-on:** **€449/mo** (40k runs) | **0% markup** on BYOK on Core/Work plans (you pay seat fee + raw provider API bill)                   | Proprietary cloud SaaS (EU multi-tenant or Enterprise dedicated cloud)                                  |
+| **[Lindy](https://www.lindy.ai)**           | Per-active-user seat + task credit pool       | **Team $49.99/active user/mo** (5,000 credits/mo added to shared pool; $10 per 1,000 top-up)     | Task complexity bands: **2 to 250 cr** (everyday), **250 to 1,000 cr** (deep work), **1,000 to 2,500 cr**   | No BYOK discount; all tasks draw from the workspace credit pool                                       | Proprietary cloud SaaS                                                                                  |
+| **[Gumloop](https://www.gumloop.com)**      | Unlimited-seat multi-part credit meter        | **Pro $37/mo** (20,000 credits, unlimited seats, 5 concurrent runs)                              | **4 simultaneous meters:** model tokens + **1 cr/tool call** + **5 cr/min VM compute** + **8% fee**         | Removes model token credits, but still charges tool calls, **5 cr/min VM**, and **8% to 16% fee**     | Proprietary cloud SaaS (Enterprise VPC option)                                                          |
+| **[n8n](https://n8n.io)**                   | Per-workflow-execution tiers + fair-code      | **Cloud Starter €20/mo** annual (2,500 executions); **Pro €50/mo** (10k); **Business €667/mo**   | **1 execution per workflow run**, regardless of how many internal steps or code nodes execute               | **0% LLM markup**; you connect your own OpenAI/Anthropic/Gemini keys and pay providers directly       | **[Sustainable Use License](https://docs.n8n.io/sustainable-use-license/)**; free internal self-hosting |
+| **[Relevance AI](https://relevanceai.com)** | Dual meter (Actions + Vendor Credits) & seats | **Pro $19/mo** annual (**2 Build Users, 1 project**, 2.5k Actions); **Team $234/mo** (5 users)   | **1 Action per tool/agent step** ($80 per 1,000 top-up) + **Vendor Credits** for managed LLM tokens         | Skips Vendor Credits when using your own API key, but **every step still consumes Actions**           | Proprietary cloud SaaS                                                                                  |
+
+## The 5 cost layers of running an AI agent workload
+
+When an engineering or operations team budgets for an AI agent deployment, looking only at the monthly SaaS tier or only at raw API token prices misses up to 75% of the actual spend. Every production agent workload stacks five distinct cost layers.
+
+![The 5 cost layers of a production AI agent workload and single-task cost anatomy](/blog/ai-agent-pricing-and-cost-guide/ai-agent-workload-cost-stack.webp)
+
+### Layer 1: Workspace and seat access
+
+The first question that shapes your total bill is **who touches the agent**:
+
+- **Builder-only vs. company-wide access:** In traditional workflow tools, only two or three automation engineers log in to build flows. In modern **AI coworker platforms**, the goal is the opposite: marketing managers, customer support reps, sales leads, product managers, and executives interact with agents every day inside **Slack**, **Microsoft Teams**, **Telegram**, **WhatsApp**, a shared web workspace, or an **embedded website widget**.
+- **The per-seat multiplier:** If a platform charges **€23.20 to $49.99 per user per month** (`Dust`, `Langdock`, `Lindy`), rolling out a Slack coworker to a 60-person company immediately locks in **$1,400 to $3,000/month in seat fees** before a single scheduled task runs.
+- **Seat-capped entry tiers:** Other platforms advertise a low entry price (`Relevance AI Pro` at $19/month annual) but cap that tier at **2 Build Users and 1 project**, requiring an upgrade to the **$234/month annual ($349/month monthly) Team tier** as soon as a third builder or second project joins.
+- **Unlimited-seat workspaces:** Platforms built for cross-functional adoption decouple headcount from billing. [Agenta Cloud](https://agenta.ai/pricing) includes **unlimited team members and unlimited projects** on its **$29/month Starter** and **$299/month Business** plans with no per-seat price, and [Gumloop Pro](https://www.gumloop.com/pricing) ($37/month) and [n8n Cloud](https://n8n.io/pricing/) (€20/month annual) also allow unlimited workspace users on paid plans.
+
+### Layer 2: Model inference (tokens, context caching, and subscription logins)
+
+Unlike a single-turn chat completion, an autonomous agent executes an iterative perception-action loop. To complete a 3-minute competitive research report or triage a support bug, an agent harness typically performs **10 to 30+ tool calls**: running web searches, reading files, executing Python or bash scripts, and verifying output.
+
+Three mechanics govern what that loop costs at the model layer:
+
+1. **Context accumulation across turns:** On turn 1, the agent reads its instructions and user prompt (~3,000 tokens). By turn 15, after reading web pages and tool outputs, the conversation history can reach 35,000+ input tokens and 28,500+ output and reasoning tokens.
+2. **Prompt caching discounts:** Modern coding and execution harnesses (such as [Claude Code](https://code.claude.com/docs/en/overview), [Codex](https://developers.openai.com/codex/cli), and [Pi](https://shittycodingagent.ai/)) leverage provider prompt caching so unchanged prefix tokens are billed at roughly **10% of the standard input rate**. For example, in [Agenta's published billing rates](https://agenta.ai/docs/administration/billing/plans-and-credits), Gemini 3.7 Flash costs about **90 credits per 1M input tokens**, drops to **9 credits per 1M cached input tokens**, and costs **450 credits per 1M output tokens**.
+3. **Connecting existing Claude Pro/Max or ChatGPT subscriptions vs. API tokens:** Many teams already pay for individual or team subscriptions to Claude or ChatGPT. On platforms like Agenta that let you authenticate with your existing **Claude Pro/Max** or **ChatGPT** subscription (or plug in a direct API key from OpenAI, Anthropic, or Google), **model inference uses 0 platform credits**.
+
+### Layer 3: Platform orchestration and action markups
+
+The third layer is the surcharge a platform adds for coordinating the agent's steps. Vendors implement this in three different ways:
+
+- **Multi-part credit formulas with percentage fees:** On [Gumloop](https://docs.gumloop.com/core-concepts/credits), a single run is metered across four variables simultaneously: model tokens, **1 credit per node/tool call**, **5 credits per minute of active VM compute**, and an **8% orchestration fee** on all model and tool credits (rising to **16%** on legacy plans). Even if you supply your own OpenAI or Anthropic API key (BYOK), Gumloop still charges the per-node credits, VM compute credits, and the 8% to 16% orchestration fee.
+- **Step-based Action meters:** On [Relevance AI](https://relevanceai.com/pricing), every step an agent or tool executes consumes **Actions**, while managed LLM tokens consume a second balance called **Vendor Credits**. Plugging in your own API key removes Vendor Credit spend, but every step still burns Actions (with top-ups priced at **$80 per 1,000 Actions**, or $0.08 per step).
+- **Bundled complexity bands:** On [Lindy](https://www.lindy.ai/pricing), credits are deducted by task size rather than raw token math: **2 to 250 credits** ($0.02 to $2.50) for everyday tasks like replying to an email, **250 to 1,000 credits** ($2.50 to $10.00) for deep work like a competitor research report, and **1,000 to 2,500 credits** ($10.00 to $25.00) for large multi-system builds.
+- **Zero-markup BYOK and flat execution counters:** On [Agenta](https://agenta.ai/docs/administration/billing/plans-and-credits) and [n8n](https://n8n.io/pricing/), bringing your own model credentials incurs a **0% platform orchestration fee** and **0 extra credits per tool call**.
+
+### Layer 4: Sandbox compute and persistent file storage
+
+Prompt-only chatbots can only call pre-wired REST APIs. Real AI coworkers need their own isolated Linux computer and browser so they can clone Git repositories, run Python data scripts, render headless Playwright screenshots, and store durable work across sessions.
+
+- **Active container runtime billing:** On **Agenta Cloud**, every agent runs inside an isolated [Daytona](https://www.daytona.io/) Linux sandbox (standard size: **2 vCPUs and 4 GiB RAM**) with its own browser, temporary session workspace, and **persistent shared agent files** that survive across sessions without expiring. Runtime is counted by the second at **about 50 credits per hour** (~$0.50/hour at the standard $10 per 1,000 credit rate), which works out to **~2.5 to 3 credits (~$0.03) for a 3-minute research task**.
+- **Per-minute VM surcharges and file expiration:** On **Gumloop**, spinning up a Linux VM for an agent costs **5 credits per session-minute** (300 credits/hour, or **$1.50/hour** on the Pro rate), and files saved to shared storage automatically delete after **14 days of inactivity**.
+
+### Layer 5: Hosting, governance gates, and maintenance overhead
+
+For teams beyond 20 people or operating in regulated industries, two final cost drivers often dwarf model spend:
+
+1. **The SSO and RBAC enterprise tax:** On most proprietary SaaS platforms, single sign-on (SAML/OIDC SSO), role-based access control (RBAC), and audit logs are locked behind custom Enterprise contracts (`Dust`, `Langdock`, `Gumloop`, `Relevance AI`) or €667/month tiers (`n8n Business`). By contrast, [Agenta](https://github.com/Agenta-AI/agenta) is released under the permissive **[MIT License](https://opensource.org/license/mit)** and includes **RBAC and SSO directly in the free self-hosted open-source edition** (as well as on the $299/month Cloud Business plan).
+2. **Engineering maintenance vs. plain-language iteration:** When agents are built in code-only Python frameworks or 50-node visual spaghetti graphs, every prompt tweak or workflow adjustment requires an engineering ticket. When non-technical teammates in marketing, support, sales, and operations can refine instructions and **reusable skills** in plain language inside a shared workspace, engineering maintenance hours drop sharply.
+
+## How 7 leading AI agent platforms price their plans in 2026
+
+To see how these five layers work in practice, here is the verified pricing structure for seven widely evaluated platforms.
+
+### 1. Agenta: unlimited-seat runtime pricing + free MIT open-source self-hosting
+
+[Agenta](https://agenta.ai) is an MIT-licensed, open-source platform for building and operating AI coworkers and automations. Instead of locking teams into brittle node flowcharts or charging per employee seat, Agenta pairs **plain-language agent instructions and reusable skills** with real coding agent harnesses (**[Claude Code](https://code.claude.com/docs/en/overview)**, **[Codex](https://developers.openai.com/codex/cli)**, and **[Pi](https://shittycodingagent.ai/)**) running inside isolated Linux sandboxes.
+
+![Agenta workspace showing plain-language AI coworker configuration, reusable skills, integrations, and sandbox terminal](/blog/ai-agent-pricing-and-cost-guide/agenta.webp)
+_Agenta lets non-technical and engineering teams configure AI coworkers in plain language, attach reusable skills and 1,000+ integrations, and pay only when agents run._
+
+#### How Agenta pricing works
+
+According to [Agenta's pricing page](https://agenta.ai/pricing) and [Plans and credits documentation](https://agenta.ai/docs/administration/billing/plans-and-credits), teams can run Agenta in two modes:
+
+- **Self-Hosted Open Source ($0 forever):** Deploy via Docker Compose or Kubernetes under the **[MIT License](https://opensource.org/license/mit)**. Self-hosted deployments have **no platform plans, no credits, no seat limits, and no usage caps**, and include **SSO and RBAC** out of the box. You pay only your cloud infrastructure provider and your model provider.
+- **Agenta Cloud (unlimited seats on every paid plan):**
+  - **Hobby ($0 forever):** Includes **500 bonus signup credits** (valid 12 months), **75 free daily credits** on up to 10 days a month (up to 750 credits/month), 2 concurrent tasks, 30-minute maximum task length, 1 project, and 2 team members.
+  - **Starter ($29/month):** Includes **2,900 monthly credits** plus the 75 daily free credits (up to 3,650 total credits/month), **unlimited team members with no per-seat price**, **unlimited projects**, **unlimited schedules and event triggers**, 20 concurrent tasks, and a 4-hour maximum task length.
+  - **Business ($299/month):** Includes **32,000 monthly credits** plus the 75 daily free credits, **unlimited team members**, 50 concurrent tasks, an 11-hour maximum task length, **SSO and RBAC**, a SOC 2 Type II report, and priority support in a private Slack channel.
+  - **Credit top-ups (Starter and Business):** $10 for 1,000 credits, $25 for 2,500 credits, or $100 for 10,000 credits ($0.01 per credit, valid for 12 months).
+
+#### What a task actually costs on Agenta Cloud
+
+Credits on Agenta Cloud pay for only two things: **Agenta's included models** and **active sandbox runtime** (~50 credits/hour on a standard 2 vCPU, 4 GiB container):
+
+- **Short summary of a page or email thread (with Gemini 3.7 Flash):** ~3 credits (~$0.03)
+- **Full 3-minute multi-step research report (reading ~35,000 tokens, writing ~28,500 tokens, 3 minutes sandbox runtime with Gemini 3.7 Flash):** ~18 credits (~$0.18). On Starter ($29/month), 2,900 monthly credits cover **about 160 full research reports**, and the 75 daily credits cover about 4 more per active day.
+- **The exact same 3-minute research report using your own API key or ChatGPT/Claude subscription:** **~3 credits (~$0.03)** because model inference uses zero Agenta credits.
+- **Multi-surface deployment included:** Every plan lets you run agents in the web workspace, publish them to **Slack**, **WhatsApp**, **Telegram**, **Discord**, or **Microsoft Teams**, or embed them on any website or product via `Publish > Embed` ([website chat widget, iframe, or `@agenta/embed-react`](https://agenta.ai/docs/guides/embed-an-agent)) without paying extra seats for teammates or website visitors.
+
+### 2. Dust: per-seat subscription bundled with per-user model credits
+
+[Dust](https://dust.tt) is a collaborative cloud workspace for building internal company assistants backed by synced knowledge from Notion, Slack, Google Drive, and GitHub.
+
+![Dust platform interface showing internal company agents and connected knowledge sources](/blog/ai-agent-pricing-and-cost-guide/dust.webp)
+_Dust bundles managed frontier models and knowledge-base connectors into a per-seat monthly subscription._
+
+#### How Dust pricing works
+
+On [Dust's pricing page](https://dust.tt/home/pricing), billing scales per employee seat:
+
+- **Free trial / Free tier:** Includes **500 lifetime credits** to test the workspace, capped at 5 messages per day without a credit card.
+- **Business Pro:** **€24/seat/month billed annually** (or €29/seat/month billed monthly; **$29/user/month** in USD with a 3-user minimum). Each seat includes **8,000 model credits per month** (equivalent to roughly $20/user/month in programmatic LLM token usage under Dust's fair-use policy), unlimited custom agents, and workspace knowledge connections.
+- **Max:** **€120/seat/month billed annually** (or €140/seat/month billed monthly), expanding the allowance to **40,000 model credits per seat per month** for heavy power users.
+- **Enterprise:** Custom contract starting around **100+ seats** with SAML SSO, SCIM provisioning, custom model allocations, and dedicated support.
+
+#### Cost watchouts
+
+Dust is straightforward to budget when every employee uses AI heavily every day, because model tokens are bundled into the seat price. However, if you want 60 employees to have occasional access to a shared Slack agent, paying €24/seat/month forces a **€1,440/month ($1,740/month USD)** baseline even if half the team only asks three questions a week.
+
+### 3. Langdock: per-seat governance license + pass-through API billing (or Max flat rate)
+
+[Langdock](https://www.langdock.com) is an EU-hosted, GDPR-focused enterprise AI workspace that gives employees a unified chat interface, assistants, and integrations across multiple LLM providers.
+
+![Langdock workspace showing multi-model enterprise chat and assistant configuration](/blog/ai-agent-pricing-and-cost-guide/langdock.webp)
+_Langdock separates its per-user governance and workspace license from underlying LLM API token consumption._
+
+#### How Langdock pricing works
+
+According to [Langdock's pricing page](https://www.langdock.com/pricing), teams choose between two seat architectures plus an optional automation add-on:
+
+- **Core:** **€23.20/user/month billed annually** (or €29/user/month monthly; minimum 10 users on standard billing) when **bringing your own LLM API keys (BYOK)**, where 100% of token spend is billed directly by OpenAI, Anthropic, or Google. Alternatively, **Core Max** costs **€99/user/month** with unlimited model usage included.
+- **Work:** **€31.20/user/month billed annually** (or €39/user/month monthly) with BYOK, or **€109/user/month** on Work Max with unlimited model usage included, adding deeper integration actions and knowledge sync.
+- **Workflows Business add-on:** Automating background agent runs adds a separate workspace fee of **€449/month billed annually** (or €499/month monthly) for **40,000 workflow runs per month**, plus your underlying model API token costs.
+- **Enterprise:** Custom pricing for SAML SSO, SCIM directory sync, audit logs, and dedicated cloud deployments.
+
+#### Cost watchouts
+
+Langdock adds **0% markup** on BYOK model tokens on its Core and Work plans, which is transparent for raw token spend. However, combining a per-seat license (€23.20 to €31.20/user/month), a separate **€449/month Workflows add-on**, and raw API token bills creates three separate line items as soon as you pair employee chat with scheduled background agents.
+
+### 4. Lindy: per-active-user seats combined with task-complexity credit bands
+
+[Lindy](https://www.lindy.ai) is a cloud assistant platform focused on executive inbox triage, calendar scheduling, meeting recording, and voice calls.
+
+![Lindy interface showing automated inbox, meeting, and business assistant templates](/blog/ai-agent-pricing-and-cost-guide/lindy.webp)
+_Lindy combines a per-active-user monthly fee with pooled credits that deplete based on task complexity._
+
+#### How Lindy pricing works
+
+On [Lindy's current pricing page](https://www.lindy.ai/pricing):
+
+- **Team plan:** **$49.99 per active user/month** (after a 7-day free trial, with Legacy Plus plans at $29.99/user/month annual). Each paid seat adds **5,000 credits/month** into a shared workspace pool. Additional credits cost **$10 per 1,000 credits** ($0.01 per credit).
+- **Task credit consumption bands:** Instead of billing strictly by raw token count, Lindy categorizes runs into three credit bands:
+  - **Everyday asks** (drafting an email reply, scheduling a meeting, updating a CRM field): **2 to 250 credits** ($0.02 to $2.50 per task).
+  - **Deep work** (generating a multi-step competitor research report, prepping a full sales pipeline review): **250 to 1,000 credits** ($2.50 to $10.00 per task).
+  - **Big builds** (spinning up a full landing page or multi-agent workflow): **1,000 to 2,500 credits** ($10.00 to $25.00 per task).
+
+#### Cost watchouts
+
+Because Lindy charges **both** per active user ($49.99/user/month) **and** up to 250 to 1,000 credits for a deep research report, running 300 deep research tasks in a month can consume **75,000 to 300,000 credits** ($750 to $3,000 in credit usage alone) on top of seat fees.
+
+### 5. Gumloop: unlimited seats with a 4-part credit meter and BYOK orchestration fee
+
+[Gumloop](https://www.gumloop.com) is a cloud automation and agent studio that combines a visual node-based Flow canvas with a four-tab Agent Builder for web scraping, SEO, and GTM operations.
+
+![Gumloop visual workflow canvas and agent builder interface](/blog/ai-agent-pricing-and-cost-guide/gumloop.webp)
+_Gumloop includes unlimited workspace seats on paid tiers, but meters four separate credit components on every run._
+
+#### How Gumloop pricing works
+
+According to [Gumloop's pricing page](https://www.gumloop.com/pricing) and [credits documentation](https://docs.gumloop.com/core-concepts/credits):
+
+- **Free / Trial:** 14-day trial with 2,000 credits (credit card required).
+- **Pro:** **$37/month** starting at **20,000 credits/month** (`1 credit = $0.00185` at the base tier, or roughly `$0.005` on standard credit packs), **unlimited workspace seats**, and 5 concurrent runs. Higher credit sliders scale up to $244+/month for 75,000+ credits.
+- **Enterprise:** Custom annual contract for VPC deployment, RBAC, SSO, and audit logs.
+- **The 4-part credit formula:** Every Gumloop agent or flow run deducts from four meters at the same time:
+  1. **Model credits:** Dollar token cost divided by your plan's credit rate.
+  2. **Node and tool call credits:** **1 credit per tool/node call** (and 10 to 30+ credits for premium scraping or enrichment nodes).
+  3. **VM compute credits:** **5 credits per session-minute** whenever an agent spins up a background Linux VM to run bash or Python scripts.
+  4. **Orchestration fee:** An **8% surcharge** on all model and tool credits (or **16%** on legacy plans).
+
+#### Cost watchouts
+
+Even when you connect your own Anthropic or OpenAI API key (BYOK), Gumloop still deducts **1 credit per tool call**, **5 credits per active VM minute**, and the **8% to 16% orchestration fee**.
+
+### 6. n8n: flat per-execution workflow tiers + fair-code self-hosting
+
+[n8n](https://n8n.io) is a node-and-wire workflow automation platform widely used by technical operations teams and backend engineers to connect APIs, webhooks, and AI agent chains.
+
+![n8n visual node-and-wire workflow canvas with AI Agent node and sub-nodes](/blog/ai-agent-pricing-and-cost-guide/n8n.webp)
+_n8n bills by completed workflow execution rather than individual steps or user seats, while leaving LLM token billing to your own API keys._
+
+#### How n8n pricing works
+
+On [n8n's pricing page](https://n8n.io/pricing/):
+
+- **Self-Hosted Community Edition ($0):** Free for internal company use under the [fair-code](https://faircode.io/) **[Sustainable Use License](https://docs.n8n.io/sustainable-use-license/)** (which prohibits offering hosted n8n as a commercial managed service to external clients without an Enterprise license).
+- **n8n Cloud plans (all include unlimited users and unlimited steps per execution):**
+  - **Starter:** **€20/month billed annually** (€24/month monthly) for **2,500 workflow executions/month** and 5 concurrent executions.
+  - **Pro:** **€50/month billed annually** (€60/month monthly) for **10,000 workflow executions/month** and 20 concurrent executions.
+  - **Business:** **€667/month billed annually** (€800/month monthly) for **40,000 workflow executions/month**, adding SAML SSO, LDAP, Git version control, and multiple environments.
+- **Model inference billed separately:** n8n does not bundle LLM tokens. You plug in your own OpenAI, Anthropic, or Gemini API keys and pay the model provider directly with **0% n8n markup**.
+
+#### Cost watchouts
+
+For a 30-step webhook pipeline, n8n's flat per-execution billing is highly economical because all 30 steps count as **1 execution**. The main cost jump occurs when your organization needs **SSO, RBAC, or Git environments** (which jumps from €50/month Pro to **€667/month Business** on Cloud) or when non-technical teammates need to build and iterate on conversational coworkers without debugging JSON node payloads.
+
+### 7. Relevance AI: dual Action + Vendor Credit meters with builder seat caps
+
+[Relevance AI](https://relevanceai.com) is a low-code multi-agent builder designed for GTM, outbound BDR, and CRM enrichment teams.
+
+![Relevance AI multi-agent workforce canvas and tool configuration](/blog/ai-agent-pricing-and-cost-guide/relevance-ai.webp)
+_Relevance AI separates platform execution into Actions while metering managed LLM calls through Vendor Credits._
+
+#### How Relevance AI pricing works
+
+According to [Relevance AI's pricing page](https://relevanceai.com/pricing):
+
+- **Pro:** **$19/month billed annually** ($29/month monthly), which includes **2,500 Actions/month**, **2 Build Users**, and **1 project**.
+- **Team:** **$234/month billed annually** ($349/month monthly), which includes **7,000 Actions/month**, **5 Build Users**, **45 End Users**, and **5 projects**.
+- **Action top-ups:** Additional Actions cost **$80 per 1,000 Actions** ($0.08 per Action).
+- **Vendor Credits (LLM inference):** Managed LLM calls draw from a separate Vendor Credits balance (or you can connect your own API keys via BYOK to skip Vendor Credits while still consuming Actions on every step).
+
+#### Cost watchouts
+
+Because each tool execution or agent step consumes an Action, a 10-step research agent run consumes **10 Actions**. Running 300 10-step tasks consumes **3,000 Actions**, exceeding the Pro plan's 2,500-Action allowance, and adding a third builder forces an immediate jump from $19/month to **$234/month annual ($349/month monthly)**.
+
+## Same workload, different bill: 3 real-world monthly cost comparisons
+
+The clearest way to evaluate AI agent pricing is to hold the workload constant and calculate the total monthly bill (including base subscription, seat fees, model inference, orchestration markups, and sandbox compute) across each model.
+
+![How the 5 AI agent pricing models compare across 3 real team workloads](/blog/ai-agent-pricing-and-cost-guide/ai-agent-pricing-models-compared.webp)
+
+### Scenario A: 15-person product & marketing team (300 research tasks/month)
+
+- **Team & surfaces:** **15 teammates** collaborating with shared agents in Slack and the web workspace (4 builders, 11 regular users).
+- **Monthly workload:** **300 multi-step research and content tasks** per month (~3 minutes of sandbox execution, ~35,000 input tokens, and ~28,500 output tokens per task) plus **30 daily scheduled digest runs**.
+- **Raw model API benchmark (Gemini 3.7 Flash / Claude Haiku + Sonnet mix):** Roughly **$45 to $55/month** in direct API token spend across all 330 runs.
+
+| Platform & plan required                                   | Base & seat subscription                               | Model, credit, & runtime overages                                                                                              | Estimated total monthly cost |
+| :--------------------------------------------------------- | :----------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------- | :--------------------------- |
+| **Agenta (Self-Hosted MIT + BYOK)**                        | **$0** software license + ~$25/mo cloud VM             | ~$48 direct LLM API spend (or **$0** extra using existing team Claude/ChatGPT logins)                                          | **~$25 to $73/mo**           |
+| **Agenta Cloud Starter (Included Models)**                 | **$29/mo flat** (unlimited seats, 2,900 + 750 credits) | 300 tasks x 18 cr + 30 digests x 3 cr = **5,490 credits** (~$20 in extra credit packs beyond the ~3,650 included credits)      | **~$49/mo**                  |
+| **Agenta Cloud Starter (BYOK / Subscription Login)**       | **$29/mo flat** (unlimited seats, 2,900 + 750 credits) | 330 runs x ~3 runtime credits = **~990 credits** (covered 100% by Starter plan) + ~$48 direct API (or $0 with existing logins) | **$29 to $77/mo**            |
+| **n8n Cloud Starter + BYOK**                               | **~$22/mo** (€20/mo annual, unlimited users)           | 330 executions covered by 2,500 allowance + ~$48 direct LLM API spend (no built-in persistent Linux sandbox or web embed)      | **~$70/mo**                  |
+| **Gumloop Pro (Included Models)**                          | **$37/mo** (unlimited seats, 20,000 credits)           | 330 runs with 12 tool calls + 3 min VM (15 cr/run) + tokens + 8% fee = **~19,500 credits** (fits just inside 20k allowance)    | **$37 to $62/mo**            |
+| **Relevance AI Team (required for 4 builders / 15 users)** | **$234/mo annual** ($349/mo monthly)                   | 330 runs x 10 steps = 3,300 Actions (covered by 7,000 Team allowance) + ~$48 Vendor Credits / BYOK                             | **$282/mo** ($397 monthly)   |
+| **Dust Business Pro (15 seats)**                           | **~$435/mo** (15 seats x €24/seat/mo annual)           | Model usage covered by 8,000 credits/seat/mo allowance                                                                         | **~$435/mo**                 |
+| **Langdock Core (15 seats) + Workflows Add-on + BYOK**     | **~$380/mo** (15 seats x €23.20) + **~$490/mo** add-on | ~$48 direct LLM API spend                                                                                                      | **~$918/mo**                 |
+| **Lindy Team (15 active seats + Deep Work task credits)**  | **~$750/mo** (15 seats x $49.99/user/mo)               | 300 deep research reports @ ~400 cr each = **120,000 credits** (45,000 credits over the 75,000 pool = **+$450** top-up)        | **~$1,200/mo**               |
+
+### Scenario B: 60-person company-wide AI coworker rollout (with SSO & RBAC)
+
+- **Team & surfaces:** **60 employees** across engineering, product, marketing, sales, and customer support using Slack and web coworkers, plus an embedded website docs assistant.
+- **Governance requirements:** **SSO (SAML/OIDC)** and **role-based access control (RBAC)**.
+- **Monthly workload:** **2,500 interactive and scheduled tasks/month** (averaging 2 minutes of sandbox runtime and ~40,000 tokens per task).
+
+| Platform & plan required                               | Base, seats, & SSO/RBAC tier                             | Model, credit, & runtime spend                                                                                       | Estimated total monthly cost |
+| :----------------------------------------------------- | :------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------- | :--------------------------- |
+| **Agenta (Self-Hosted MIT + BYOK)**                    | **$0** software license (**SSO & RBAC included free**)   | ~$80/mo cloud VM + ~$220 direct LLM API spend (with prompt caching)                                                  | **~$300/mo**                 |
+| **Agenta Cloud Business (Unlimited Seats + SSO/RBAC)** | **$299/mo flat** (60 seats = $0 extra; 32,000 credits)   | With BYOK: 2,500 runs x ~2 runtime cr = **5,000 credits** (covered by 32k pool) + ~$220 direct API (or ~$419 all-in) | **$419 to $519/mo**          |
+| **n8n Cloud Business (required for SSO/RBAC)**         | **~$730/mo** (€667/mo annual for 40,000 executions)      | + ~$220 direct LLM API spend                                                                                         | **~$950/mo**                 |
+| **Dust (60 seats with SSO)**                           | **~$1,740 to $2,500+/mo** (60 seats x €24 to Enterprise) | Bundled into per-seat credit allowance                                                                               | **~$1,740 to $2,500+/mo**    |
+| **Langdock (60 seats + Workflows + Enterprise SSO)**   | **~$1,900+/mo** seats + **~$490/mo** Workflows add-on    | + ~$220 direct LLM API spend                                                                                         | **~$2,610+/mo**              |
+| **Lindy (60 active users)**                            | **~$3,000/mo** (60 seats x $49.99/user/mo)               | 300,000 pooled credits covers mixed everyday/deep workload                                                           | **~$3,000+/mo**              |
+
+### Scenario C: High-volume technical & ops automation (10,000 runs + 40 hours sandbox compute)
+
+- **Team & surfaces:** **25 team members** running **10,000 event-triggered and scheduled runs/month** (such as PR triage, SEO/data pipelines, and customer ticket enrichment), including **40 total hours of active Linux sandbox execution** (Python data scripts, Git operations, and headless browser checks).
+- **How the math diverges:**
+  - **Agenta Cloud Business ($299/month) + BYOK:** 40 hours of active Linux sandbox runtime uses **2,000 credits** (`40 hrs x 50 credits/hr`), leaving **30,000 monthly credits untouched** on the $299/month Business plan. You pay **$299/month** to Agenta plus your direct model API spend (or **$0** to Agenta if self-hosted under the MIT License).
+  - **n8n Cloud Pro (€50/month annual) + External Sandbox + BYOK:** 10,000 workflow runs fit inside n8n Cloud Pro (~$55/month), plus ~$40/month for an external Daytona/Docker runner VM and your direct LLM API spend (~$95/month platform + compute before tokens).
+  - **Gumloop (Credit Slider + BYOK):** 40 hours (2,400 minutes) of active Linux VM compute alone consumes **12,000 credits** (`2,400 min x 5 credits/min`), and 10,000 runs averaging 8 tool nodes each consume **80,000 node credits** plus the **8% orchestration fee** (~99,360 credits before model tokens, requiring a **~$250 to $350/month** credit tier on top of your own API key bill).
+  - **Relevance AI Team ($234/month annual) + Action Overages:** 10,000 runs averaging 8 steps each consume **80,000 Actions**. Because the Team plan includes 7,000 Actions, the remaining 73,000 Actions at $80 per 1,000 top-up add **$5,840/month in Action overages** unless negotiated under a custom Enterprise contract.
+
+## 5 architectural levers that cut AI agent costs without lowering quality
+
+Regardless of which platform you choose, the way you structure your agents has a dramatic impact on your monthly bill. Here are the five highest-leverage optimizations used by production teams:
+
+1. **Decouple employee seats from execution volume:** Never pay $30 to $50 per seat for teammates who simply interact with an agent inside Slack, Telegram, or an internal web portal. Deploy on an unlimited-seat workspace like [Agenta](https://agenta.ai/pricing) or expose your agent via **Slack channels** and **website embeds** (`Publish > Embed`) so all 100 employees can collaborate with the coworker at $0 marginal seat cost.
+2. **Use BYOK or existing Claude Pro/Max and ChatGPT subscriptions with 0% markup:** If your developers or analysts already have Claude Pro/Max or ChatGPT subscriptions, or if your company has committed cloud credits with AWS Bedrock, Google Vertex, OpenAI, or Anthropic, connect those credentials to a platform that charges **0% model orchestration markup**. On Agenta Cloud, that single switch reduces a 3-minute research report from ~18 credits to **~3 runtime credits**.
+3. **Store company context in persistent shared agent files instead of giant system prompts:** Stuffing a 40,000-token style guide, product catalog, and competitive matrix into an agent's system prompt bills those 40,000 tokens on every single turn of every conversation. Instead, store reference documents in **persistent shared agent files** (like Agenta's shared AI Drive). Files on disk cost **zero tokens** until an agent selectively reads the exact section a task requires.
+4. **Package deterministic work into reusable skills and sandbox scripts:** Asking an LLM to parse a 5,000-row CSV, deduplicate URLs, or validate JSON formatting token-by-token is slow and expensive. When your agent runs on a real coding harness (`Claude Code`, `Codex`, or `Pi`) inside a Linux sandbox, you can give it a **reusable skill** with a 30-line Python script. The script processes the 5,000 rows in 0.4 seconds for fractions of a cent in container runtime instead of burning 150,000 output tokens.
+5. **Route high-frequency background schedules to fast models with prompt caching:** Use fast, cache-friendly models (such as Gemini 3.7 Flash or Claude Haiku) for scheduled triage, monitoring, and data extraction, and reserve frontier reasoning models (such as Claude Opus or OpenAI o-series/GPT-5) for final synthesis and complex code or strategy work.
+
+## How to choose the right AI agent pricing model for your team
+
+- **Choose [Agenta](https://agenta.ai) if:** You want **AI coworkers and automations** that non-technical teammates (in marketing, operations, support, sales, and agencies) and engineers can configure in plain language, backed by real coding agent harnesses (**Claude Code, Codex, and Pi**), isolated Linux sandboxes, persistent shared agent files, and multi-surface deployment (Slack, Telegram, WhatsApp, and embeddable web chat widgets). Start for **$0 on Hobby**, scale to **$29/month on Starter** or **$299/month on Business** with **unlimited users and 0% BYOK model markup**, or self-host for **$0 forever under the MIT License** with SSO and RBAC included.
+- **Choose [n8n](https://n8n.io) if:** Your technical operations or backend team wants a visual node-and-wire canvas for deterministic, multi-step webhook pipelines where every run counts as **1 flat execution** and you bring your own LLM API keys.
+- **Choose [Dust](https://dust.tt) or [Langdock](https://www.langdock.com) if:** Your primary goal is rolling out a managed employee knowledge chat portal where every licensed seat receives a predictable monthly model budget (Dust) or GDPR-focused multi-model chat governance (Langdock).
+- **Choose [Gumloop](https://www.gumloop.com), [Relevance AI](https://relevanceai.com), or [Lindy](https://www.lindy.ai) if:** You prefer a specialized SaaS builder for visual web-scraping flows (Gumloop), multi-agent outbound GTM tools (Relevance AI), or template-driven executive inbox and meeting assistants (Lindy), and your task volume fits cleanly inside their monthly credit and Action pools.
+
+For deeper comparisons as you plan your stack, read our guides to the [best open-source AI agent platforms](/blog/best-open-source-ai-agent-platforms), [AI coworker platforms for business](/blog/ai-coworker-platforms-for-business), [building vs. buying an internal AI agent platform](/blog/internal-ai-agent-platform-build-vs-buy), [AI agent sandboxes compared](/blog/ai-agent-sandboxes-compared), [Gumloop vs. n8n](/blog/gumloop-vs-n8n), and [Langdock vs. Dust](/blog/langdock-vs-dust).
+
+## Frequently asked questions
+
+### How much does an AI agent cost per month in 2026?
+
+Total monthly cost depends on the pricing model and team size. Self-hosted open-source platforms like Agenta and n8n Community Edition have a $0 software license cost, leaving only your cloud VM ($20 to $100/month) and direct LLM API or subscription spend. On managed cloud plans, flat-workspace platforms like Agenta Cloud Starter ($29/month) and Business ($299/month) include unlimited team seats and charge only for active runtime and included models, whereas per-seat platforms like Dust (€24 to €120/seat/month), Langdock (€23.20 to €109/seat/month plus API tokens), and Lindy ($49.99/user/month) scale linearly with employee headcount.
+
+### What is the difference between credit-based, seat-based, and runtime-based AI agent pricing?
+
+Seat-based pricing charges a fixed monthly fee for every employee added to the workspace, regardless of how many tasks they run. Credit-based pricing converts your monthly subscription into a proprietary unit (such as Actions, Flex Credits, or compute credits) that is deducted per model token, tool call, or orchestration step. Runtime-based pricing with unlimited seats, used by Agenta Cloud, charges $0 per user seat and deducts credits only for active Linux sandbox execution time (~50 credits/hour) and optional hosted model tokens.
+
+### Why do multi-step AI agents consume more tokens than standard chatbot prompts?
+
+A standard chat prompt sends one input and receives one output. An autonomous AI agent loops through 10 to 30+ tool-calling turns per task: searching the web, reading files, running Python or bash commands in a sandbox, inspecting output, and revising its work. Each turn resends the accumulated conversation context, multiplying input tokens unless the agent harness uses prompt caching (which discounts cached input tokens by up to 90%) and offloads reference documents into persistent shared agent files.
+
+### Does bringing my own OpenAI or Anthropic API key (BYOK) eliminate platform credit charges?
+
+It depends on the vendor's billing architecture. On Agenta Cloud, connecting your own model API key or an existing Claude Pro/Max or ChatGPT subscription drops model credit consumption to zero (0% platform orchestration fee), so you only use ~3 runtime credits for a 3-minute sandboxed task. On n8n, BYOK also carries a 0% LLM markup and counts only as 1 workflow execution. By contrast, Gumloop still deducts 1 credit per tool call, 5 credits per active VM minute, and an 8% to 16% orchestration fee on BYOK runs, and Relevance AI still deducts 1 Action per step.
+
+### How much does it cost to give an AI agent its own Linux computer and browser sandbox?
+
+On Agenta Cloud, a standard isolated sandbox (2 vCPUs and 4 GiB of memory running Claude Code, Codex, or Pi inside a Daytona container) costs about 50 credits per hour of active execution, which equals roughly $0.50 per hour or $0.025 for a 3-minute task. On Gumloop, background Linux VM compute is billed at 5 credits per session-minute ($0.025/minute on Pro, or $1.50/hour) alongside tool-call and orchestration fees. If you self-host Agenta under the MIT License, sandbox compute costs only your underlying cloud server compute.
+
+### When is self-hosting an open-source AI agent platform more cost-effective than cloud SaaS?
+
+Self-hosting becomes significantly more cost-effective in two scenarios: first, when rolling out AI coworkers across 25 to 200+ employees where per-seat SaaS plans would cost $1,000 to $10,000+ per month; and second, when your organization requires enterprise security controls such as SSO, RBAC, and private VPC data residency. Because Agenta includes RBAC and SSO in its free MIT-licensed open-source edition, teams avoid both per-seat multiplication and five-figure enterprise gating fees.
