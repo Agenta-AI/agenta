@@ -6,19 +6,27 @@ import { afterEach, describe, it, vi } from "vitest";
 import { DEFAULT_DAYTONA_SNAPSHOT } from "../../src/config/runner-config.ts";
 import {
   DaytonaReconnectTerminalError,
+  DaytonaSandboxNoFuseError,
   daemonStartCommand,
   daytonaWithLifecycle,
+  reconnectDaemonStartCommand,
 } from "../../src/engines/sandbox_agent/daytona-provider.ts";
 import {
+  createdSandboxState,
+  markSandboxCreated,
   resetCreatedSandboxIds,
   sandboxSnapshotOf,
 } from "../../src/engines/sandbox_agent/created-sandboxes.ts";
+
+/** A sandbox process API whose daemon start succeeds, as on a sandbox with `/dev/fuse`. */
+const daemonStarts = () => ({ executeCommand: async () => ({ exitCode: 0, result: "" }) });
 
 function buildProvider(sandbox: Record<string, any>, getError?: unknown) {
   return daytonaWithLifecycle({}, {
     client: {
       get: async () => {
         if (getError) throw getError;
+        sandbox.process ??= daemonStarts();
         return sandbox as any;
       },
     } as any,
@@ -36,6 +44,7 @@ function fakeSandbox(id: string, overrides: Record<string, any> = {}) {
     process: {
       executeCommand: async (command: string) => {
         calls.push(`exec:${command}`);
+        return { exitCode: 0, result: "" };
       },
     },
     getPreviewLink: async (port: number) => {
@@ -245,7 +254,9 @@ describe("Daytona provider snapshot record (capability probe key)", () => {
     const provider = daytonaWithLifecycle(
       { create: { snapshot: "agenta-agent-sandbox-v9" } as any },
       {
-        client: { get: async () => ({ state: "started", snapshot: "agenta-agent-sandbox-v8" }) } as any,
+        client: {
+          get: async () => ({ state: "started", snapshot: "agenta-agent-sandbox-v8", process: daemonStarts() }),
+        } as any,
       },
     );
     await provider.reconnect("sb-parked");
@@ -439,6 +450,40 @@ describe("Daytona provider reconnect handoff", () => {
     }
   });
 
+  it("starts the daemon once, in the reconnect, after the FUSE device check", async () => {
+    const sandbox = fakeSandbox("sb-1", { state: "stopped", start: async () => {} });
+    const provider = daytonaWithLifecycle({}, { client: fakeClient(sandbox) as any });
+
+    await provider.reconnect("sb-1");
+    await provider.ensureServer("sb-1");
+
+    const execs = sandbox.calls.filter((call) => call.startsWith("exec:"));
+    assert.deepEqual(execs, [`exec:${reconnectDaemonStartCommand(3000)}`]);
+    assert.match(execs[0]!, /^exec:\[ -c \/dev\/fuse \] \|\| exit 12; nohup sandbox-agent server/);
+  });
+
+  it("deletes a restarted sandbox without /dev/fuse and fails the reconnect", async () => {
+    for (const deleteFails of [false, true]) {
+      resetCreatedSandboxIds();
+      markSandboxCreated("sb-1");
+      const sandbox = fakeSandbox("sb-1", {
+        state: "stopped",
+        start: async () => {},
+        process: { executeCommand: async () => ({ exitCode: 12, result: "" }) },
+        delete: async () => {
+          sandbox.calls.push("delete");
+          if (deleteFails) throw new Error("Daytona answered 500");
+        },
+      });
+      const provider = daytonaWithLifecycle({}, { client: fakeClient(sandbox) as any });
+
+      await assert.rejects(provider.reconnect("sb-1"), DaytonaSandboxNoFuseError);
+
+      assert.ok(sandbox.calls.includes("delete"), `deleteFails=${deleteFails}: deleted`);
+      assert.equal(createdSandboxState("sb-1"), "deleted", "never reconnected to again");
+    }
+  });
+
   it("fetches the sandbox again for a later daemon start", async () => {
     const sandbox = fakeSandbox("sb-1");
     const client = fakeClient(sandbox);
@@ -520,6 +565,7 @@ describe("Daytona provider reconnect network policy sync", () => {
       client: {
         get: async () => {
           if (getError) throw getError;
+          sandbox.process ??= daemonStarts();
           return sandbox as any;
         },
       } as any,

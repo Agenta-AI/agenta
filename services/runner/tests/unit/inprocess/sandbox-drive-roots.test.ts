@@ -100,6 +100,15 @@ describe("SandboxDrive with drives", () => {
     await expect(drive.ensure(use(fakeSandbox([])))).rejects.toBeInstanceOf(DriveUnreachableError);
   });
 
+  it("asks for a new sandbox when a failed mount comes from a missing FUSE device", async () => {
+    const commands: string[] = [];
+    const { mounter } = fakeMounter(new Set(["/w"]));
+    const drive = new SandboxDrive(roots(), mounter, { cwd: "/w", log: () => {} });
+    await expect(drive.ensure(use(fakeSandbox(commands, "/dev/fuse")))).rejects.toBeInstanceOf(MountLostError);
+    expect(commands).toEqual(["[ -c /dev/fuse ]"]);
+    expect(drive.mountedOn("sbx-1", 1)).toBe(false);
+  });
+
   it("skips a drives/<slug> link that a folder blocks, keeps the mount, and names it in a sentence for the agent", async () => {
     const logs: string[] = [];
     const { mounter } = fakeMounter();
