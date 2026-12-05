@@ -298,7 +298,9 @@ function promptSnippet(spec: ResolvedToolSpec): string {
   const description = (spec.description ?? "").trim();
   if (!description) return `Call ${spec.name}`;
   const flat = description.replace(/\s+/g, " ");
-  const sentenceEnd = flat.search(/[.!?](\s|$)/);
+  // A sentence ends at ".", "!" or "?" before a word that starts a new sentence, so an
+  // abbreviation such as "e.g. customer" does not cut the snippet.
+  const sentenceEnd = flat.search(/[.!?](?=\s+[A-Z0-9`"'(\[]|$)/);
   const sentence = sentenceEnd === -1 ? flat : flat.slice(0, sentenceEnd + 1);
   return sentence.length <= PROMPT_SNIPPET_MAX_CHARS
     ? sentence
