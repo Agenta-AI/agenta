@@ -13,10 +13,12 @@ SKIP_UNSETS="${CONFIGURE_SKIP_UNSETS:-false}"
 
 POSTGRES_REF_NS="${RAILWAY_POSTGRES_REF_NS:-Postgres}"
 REDIS_SERVICE="${RAILWAY_REDIS_SERVICE:-redis}"
-AGENTA_AUTH_KEY="${AGENTA_AUTH_KEY:-replace-me}"
-AGENTA_CRYPT_KEY="${AGENTA_CRYPT_KEY:-replace-me}"
-AGENTA_SERVICES_INTERNAL_KEY="${AGENTA_SERVICES_INTERNAL_KEY:-replace-me}"
-AGENTA_RUNNER_TOKEN="${AGENTA_RUNNER_TOKEN:-replace-me}"
+# No defaults: this script writes these keys into every service, so a default would
+# overwrite the values an environment already has. main() stops when one is missing.
+AGENTA_AUTH_KEY="${AGENTA_AUTH_KEY:-}"
+AGENTA_CRYPT_KEY="${AGENTA_CRYPT_KEY:-}"
+AGENTA_SERVICES_INTERNAL_KEY="${AGENTA_SERVICES_INTERNAL_KEY:-}"
+AGENTA_RUNNER_TOKEN="${AGENTA_RUNNER_TOKEN:-}"
 POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-}"
 AGENTA_STORE_ACCESS_KEY="${AGENTA_STORE_ACCESS_KEY:-}"
 AGENTA_STORE_SECRET_KEY="${AGENTA_STORE_SECRET_KEY:-}"
@@ -340,13 +342,30 @@ clear_healthcheck() {
     printf "Healthcheck cleared for '%s'.\n" "$service"
 }
 
+# Stops before any change when a key is unset, blank or the placeholder `replace-me`.
+# The API and workers refuse to start with such a value, and writing it would replace
+# the value the environment already has. Export the environment's current values
+# (or new ones from `openssl rand -hex 32` for a new environment) and run again.
+require_configured_keys() {
+    local name value missing=""
+    for name in AGENTA_AUTH_KEY AGENTA_CRYPT_KEY AGENTA_SERVICES_INTERNAL_KEY AGENTA_RUNNER_TOKEN; do
+        value="$(printf '%s' "${!name}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+        if [ -z "$value" ] || [ "$value" = "replace-me" ]; then
+            missing="$missing $name"
+        fi
+    done
+    if [ -n "$missing" ]; then
+        printf "ERROR: these keys are unset, blank or 'replace-me':%s\n" "$missing" >&2
+        printf "Export the values the environment already uses (keep AGENTA_CRYPT_KEY unchanged, or stored secrets become unreadable). For a new environment, generate each one with: openssl rand -hex 32\n" >&2
+        exit 1
+    fi
+}
+
 main() {
     require_cmd railway
     require_railway_auth
 
-    if [ "$AGENTA_AUTH_KEY" = "replace-me" ] || [ "$AGENTA_CRYPT_KEY" = "replace-me" ] || [ "$AGENTA_SERVICES_INTERNAL_KEY" = "replace-me" ] || [ "$AGENTA_RUNNER_TOKEN" = "replace-me" ]; then
-        printf "WARNING: Using default placeholder secrets. Set AGENTA_AUTH_KEY, AGENTA_CRYPT_KEY, AGENTA_SERVICES_INTERNAL_KEY and AGENTA_RUNNER_TOKEN for production deployments.\n" >&2
-    fi
+    require_configured_keys
 
     railway_call link --project "$PROJECT_NAME" --environment "$ENV_NAME" --json >/dev/null
 
