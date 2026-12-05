@@ -39,10 +39,11 @@ class AccountTombstonesService:
     ):
         self.tombstones_dao = tombstones_dao
         self.fraud_dao = fraud_dao
-        if env.agenta.crypt_key == "replace-me":
+        crypt_key = (env.agenta.crypt_key or "").strip()
+        if not crypt_key or crypt_key == "replace-me":
             log.warning(
-                "[accounts] AGENTA_CRYPT_KEY is the placeholder; account tombstone "
-                "hashes are keyed by a public value"
+                "[accounts] AGENTA_CRYPT_KEY is unset or the placeholder; account "
+                "tombstone hashes are not keyed by a deployment secret"
             )
 
     async def record_deletion(

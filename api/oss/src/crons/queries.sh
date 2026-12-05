@@ -1,7 +1,11 @@
 #!/bin/sh
 set -eu
 
-AGENTA_AUTH_KEY="${AGENTA_AUTH_KEY:-replace-me}"
+_trimmed_auth_key=$(printf '%s' "${AGENTA_AUTH_KEY:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+if [ -z "${_trimmed_auth_key}" ] || [ "${_trimmed_auth_key}" = "replace-me" ]; then
+    echo "❌ AGENTA_AUTH_KEY is required and must not use the placeholder ('replace-me'). Generate one with: openssl rand -hex 32" >&2
+    exit 1
+fi
 AGENTA_API_INTERNAL_URL="${AGENTA_API_INTERNAL_URL:-http://api:8000}"
 TRIGGER_INTERVAL=$(awk '/queries\.sh/ {split($1, a, "/"); print (a[2] ? a[2] : 1); exit}' /app/crontab)
 NOW_UTC=$(date -u "+%Y-%m-%dT%H:%M:00Z")
