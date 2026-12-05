@@ -3,6 +3,7 @@ from re import compile as re_compile
 from uuid import UUID
 from datetime import datetime, timezone
 import asyncio
+import hmac
 import traceback
 
 from pydantic import ValidationError
@@ -237,11 +238,21 @@ _INVITATION_POLICY_ENDPOINT_IDENTIFIERS = (
     "/invite",
 )
 
+_PLACEHOLDER_KEY = "replace-me"
 _SECRET_KEY = env.agenta.auth_key
 _SECRET_EXP = 15 * 60  # 15 minutes
 # Signer and verifier can be different replicas with drifting clocks, and `iat` makes PyJWT
 # reject a token minted a moment "in the future". Tolerate that much drift on `iat` and `exp`.
 _SECRET_LEEWAY = 30  # seconds
+
+
+def _configured_secret_key() -> Optional[str]:
+    """Return the configured auth key, or None when unset or still the placeholder."""
+    key = (_SECRET_KEY or "").strip()
+    if not key or key == _PLACEHOLDER_KEY:
+        return None
+    return _SECRET_KEY
+
 
 # A grant ADDS one capability to an otherwise general-purpose token, instead of
 # confining that token to a narrower use. The runtime's credential must stay
@@ -798,10 +809,14 @@ async def verify_access_token(
     access_token: str,
 ):
     try:
-        if not _SECRET_KEY:
-            raise InternalServerErrorException()
+        expected = _configured_secret_key()
+        if not expected:
+            raise UnauthorizedException()
 
-        if access_token != _SECRET_KEY:
+        if not isinstance(access_token, str) or not hmac.compare_digest(
+            access_token.encode("utf-8"),
+            expected.encode("utf-8"),
+        ):
             raise UnauthorizedException()
 
         request.state.admin = True
@@ -1511,12 +1526,13 @@ async def verify_secret_token(
     secret_token: str,
 ):
     try:
-        if not _SECRET_KEY:
-            raise InternalServerErrorException()
+        secret_key = _configured_secret_key()
+        if not secret_key:
+            raise UnauthorizedException()
 
         auth_context = decode(
             jwt=secret_token,
-            key=_SECRET_KEY,
+            key=secret_key,
             algorithms=["HS256"],
             leeway=_SECRET_LEEWAY,
             # The audience decides which routes accept the token, so this middleware
@@ -1755,7 +1771,8 @@ async def sign_secret_token(
         raise ValueError("The run envelope names another organization or project.")
 
     try:
-        if not _SECRET_KEY:
+        secret_key = _configured_secret_key()
+        if not secret_key:
             raise InternalServerErrorException()
 
         _issued_at = int(datetime.now(timezone.utc).timestamp())
@@ -1810,7 +1827,7 @@ async def sign_secret_token(
 
         secret_token = encode(
             payload=auth_context,
-            key=_SECRET_KEY,
+            key=secret_key,
             algorithm="HS256",
         )
 

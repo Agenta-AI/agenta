@@ -2,4 +2,5 @@
 
 export interface TriggerScheduleFlags {
     is_active?: boolean | undefined;
+    is_hidden?: boolean | undefined;
 }
