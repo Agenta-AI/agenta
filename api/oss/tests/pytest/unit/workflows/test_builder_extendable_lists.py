@@ -18,6 +18,7 @@ from uuid import uuid4
 
 import pytest
 
+from oss.src.core.embeds.exceptions import EmbedError
 from oss.src.core.workflows.builder_agent import BUILDER_AGENT_SLUG
 from oss.src.core.workflows.static_catalog import StaticWorkflowCatalog
 from oss.src.core.workflows.types import (
@@ -364,6 +365,42 @@ async def test_a_skill_reference_without_references_names_no_skill(service):
     entry = {"@ag.embed": {"@ag.references": {}}}
 
     assert await service._project_skill_name(project_id=uuid4(), entry=entry) is None
+
+
+RULES = {"skill": {"name": "rules"}}
+
+
+def _resolver_answering(monkeypatch, answer):
+    """The embed resolver answers ``answer``, or raises it when it is an exception."""
+
+    async def resolve(_references):
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(
+        "oss.src.core.workflows.service.create_universal_resolver",
+        lambda **_kwargs: resolve,
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("answer", "name"),
+    [
+        ({"flags": {"is_skill": True}, "data": {"parameters": RULES}}, "rules"),
+        ({"flags": {}, "data": {"parameters": RULES}}, None),
+        ({"flags": {"is_skill": True}, "data": {"parameters": {}}}, None),
+        (EmbedError("missing"), None),
+    ],
+    ids=["skill", "not-a-skill", "no-name", "does-not-resolve"],
+)
+async def test_a_skill_reference_names_only_a_skill_of_the_project(
+    service, monkeypatch, answer, name
+):
+    _resolver_answering(monkeypatch, answer)
+
+    assert await service._project_skill_name(project_id=uuid4(), entry=SKILL) == name
 
 
 @pytest.mark.asyncio

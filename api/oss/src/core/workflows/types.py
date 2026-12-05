@@ -212,7 +212,7 @@ _WHY: Dict[StaticItemRefusal, str] = {
 _NEXT_STEPS: Dict[StaticItemRefusal, str] = {
     "not_a_skill": "Reference an existing skill of this project.",
     "own_skill_name": "Rename the skill so its name differs from the builder's own skills.",
-    "duplicate": "Keep one entry per integration and one per MCP server name.",
+    "duplicate": "Keep one entry per integration, per MCP server name and per skill.",
     "invalid": "Fix the entry so it matches the agent configuration schema.",
     "permission_not_allowed": "Set every permission of the item to 'ask' or 'deny'.",
 }

@@ -16,6 +16,7 @@ import {
     presetPermission,
     presetPermissions,
     readIntegrationPreset,
+    startingPermission,
     type IntegrationPreset,
 } from "../../src/DrillInView/SchemaControls/integrationPolicy"
 import type {GatewayConnectionPermissions} from "../../src/DrillInView/SchemaControls/toolUtils"
@@ -173,5 +174,11 @@ describe("a container that limits permissions", () => {
         expect(presetPermission("deny_all")).toBe("deny")
         expect(presetPermission("ask_writes")).toBe("allow_reads")
         expect(presetPermission("custom")).toBeNull()
+    })
+
+    it("starts a new MCP server on ask, since an unset permission may allow", () => {
+        expect(startingPermission("inherit", ["ask", "deny"])).toBe("ask")
+        expect(startingPermission("inherit")).toBe("inherit")
+        expect(startingPermission("inherit", [])).toBe("inherit")
     })
 })

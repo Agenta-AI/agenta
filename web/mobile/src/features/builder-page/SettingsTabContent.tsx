@@ -17,10 +17,7 @@ import {ConfigPane} from "../chat/ConfigPane"
 
 import {SettingsTabRoot, type BuilderSettingsSection} from "./SettingsTabRoot"
 
-/**
- * What a project may change on the builder: its integrations, MCP servers and skill references,
- * each asking first or denied. The builder's own skills are code and stay hidden.
- */
+// A project may add integrations, MCP servers and skills to the builder, each asking or denied.
 const BUILDER_LIMITS: AgentEditorLimits = {
     sections: ["tools", "mcp", "skills"],
     isSkillShown: isEmbedRefSkill,

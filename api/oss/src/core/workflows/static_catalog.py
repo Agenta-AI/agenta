@@ -14,8 +14,8 @@ entry a version is the project's commit, as for any agent, not a catalogue versi
 
 An entry may also map ``extendable`` list paths to the one kind of item a project may add
 there (``gateway_connection``, ``mcp_server`` or ``skill_reference``). A read puts the
-project's items after the entry's own items; a commit stores only the project's items, drops
-own items sent back (matched by key) and refuses any other kind. On the builder every
+project's items after the entry's own items; a commit stores only the project's items and
+drops own items sent back (matched by key) and items of any other kind. On the builder every
 permission of a project item must be ``ask`` or ``deny``, so the code-defined agent never runs
 a project's tool without a person's approval.
 

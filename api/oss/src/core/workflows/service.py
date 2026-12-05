@@ -4184,11 +4184,12 @@ class WorkflowsService:
     ) -> List[Dict[str, Any]]:
         """The project's items of one extendable list in a commit, checked.
 
-        An item that is not of the project's kind is dropped: the read adds the code
-        version of the own items again, and a tab opened before a deploy still sends own
-        items the code no longer has. A stored item sent back unchanged is kept without a
-        new check, so a skill archived since does not block every later commit. A project
-        item that fails a check refuses the whole commit.
+        An own item sent back (matched by key) and an item that is not of the project's
+        kind are dropped: the read adds the code version of the own items again, and a
+        tab opened before a deploy still sends own items the code no longer has. A stored
+        item sent back unchanged is kept without a new check, so a skill archived since
+        does not block every later commit. A project item that fails a check refuses the
+        whole commit.
         """
         if items is _MISSING or items is None:
             return []
@@ -4196,15 +4197,20 @@ class WorkflowsService:
         if not isinstance(items, list):
             raise StaticItemNotAllowedError(field=path, item=None, reason="invalid")
 
+        # Stored skills are resolved only to catch a new reference to one of them.
+        name_stored_skills = kind == "skill_reference" and any(
+            is_project_item(kind, entry) and entry not in stored for entry in items
+        )
         kept: List[Dict[str, Any]] = []
         seen: Set[str] = set()
         for entry in items:
-            if not is_project_item(kind, entry):
-                continue
             key = item_key(collection, entry)
+            if not is_project_item(kind, entry) or (
+                key is not None and key in own_keys
+            ):
+                continue
             if entry in stored:
-                if kind == "skill_reference":
-                    # Only for the duplicate check: a stored skill archived since stays.
+                if name_stored_skills:
                     key = await self._project_skill_name(
                         project_id=project_id, entry=entry
                     )
@@ -4314,7 +4320,7 @@ class WorkflowsService:
         code_parameters = (
             code_revision.data.parameters if code_revision.data else None
         ) or {}
-        own_keys = {
+        own_keys_by_path = {
             path: _own_item_keys(path, _value_at(code_parameters, path.split(".")[1:]))
             for path in lists
         }
@@ -4372,7 +4378,7 @@ class WorkflowsService:
                 path=path,
                 kind=kind,
                 items=_value_at(data, segments),
-                own_keys=own_keys[path],
+                own_keys=own_keys_by_path[path],
                 stored=_stored_list(head_data, segments),
             )
             # An empty list is not stored, so a commit that adds nothing stays no_change.
