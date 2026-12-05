@@ -141,7 +141,7 @@ After the message is queued or started, the server SHALL delete the wake-up sche
 - **THEN** the wake-up gets its first attempt, because the window counts from the first attempt, not from `run_at`
 
 ### Requirement: A stored wake-up input counts as delivered
-When a fire stored the wake-up input in the target session's queue and stopped before it wrote its outcome, the stale pass SHALL complete the fire as admitted: the delivery reads `202 dispatched` and the schedule is deleted (soft delete), in one transaction. It SHALL NOT pause it.
+When a fire stored the wake-up input in the target session's queue and stopped before it wrote its outcome, the stale pass SHALL complete the fire as admitted: the delivery reads `202 dispatched` and the schedule is deleted (soft delete), in one transaction. It SHALL NOT pause it, also when the completion fails; a later tick SHALL complete it.
 
 #### Scenario: Worker stopped after the input was stored
 - **WHEN** a fire stored the wake-up input in the session queue (key `ag:schedule:<event id>`), the worker stopped before the outcome was written, and the delivery is still claimed one hour after the first attempt

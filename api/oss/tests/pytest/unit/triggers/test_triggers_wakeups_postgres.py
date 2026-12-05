@@ -36,11 +36,15 @@ from oss.src.dbs.postgres.sessions.inputs.dbes import SessionInputDBE
 from oss.src.dbs.postgres.triggers.dbes import TriggerDeliveryDBE
 
 
-pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
+pytestmark = [
+    pytest.mark.asyncio,
+    pytest.mark.integration,
+    # The stale-pass tests sweep every project: one worker runs them in turn.
+    pytest.mark.xdist_group("triggers_wakeups_postgres"),
+]
 
 _RUN_AT = datetime(2001, 1, 1, 10, 30, tzinfo=timezone.utc)
 _FIRST_ATTEMPT = datetime(2001, 1, 1, 10, 31, tzinfo=timezone.utc)
-_STORED_INPUT_ATTEMPT = datetime(2002, 1, 1, 10, 31, tzinfo=timezone.utc)
 
 
 async def _wakeup(dao, *, project_id, user_id, session_id="target-session"):
@@ -291,17 +295,22 @@ async def test_the_stale_pass_completes_a_wakeup_whose_input_is_stored(
     # The fire stopped before it stored the input.
     lost = await _wakeup(dao, project_id=project_id, user_id=user_id)
     lost_id = await _claim(dao, project_id=project_id, user_id=user_id, schedule=lost)
-    # Later than the cutoff of the pause test above, which runs at the same time in
-    # another worker and sweeps every project: it never pauses these rows. No other
-    # test stores an input with a schedule key, so this sweep touches only them.
-    await _backdate(delivered_id, created_at=_STORED_INPUT_ATTEMPT)
-    await _backdate(lost_id, created_at=_STORED_INPUT_ATTEMPT)
+    await _backdate(delivered_id, created_at=_FIRST_ATTEMPT)
+    await _backdate(lost_id, created_at=_FIRST_ATTEMPT)
 
+    paused = await dao.pause_stale_wakeup_schedules(
+        first_fired_before=_FIRST_ATTEMPT + timedelta(minutes=1),
+        limit=100000,
+        error="The wake-up failed for one hour and was paused.",
+    )
     completed = await dao.complete_delivered_stale_wakeups(
-        first_fired_before=_STORED_INPUT_ATTEMPT + timedelta(minutes=1),
+        first_fired_before=_FIRST_ATTEMPT + timedelta(minutes=1),
         limit=100000,
     )
 
+    # The pause leaves the delivered wake-up for the completion.
+    assert delivered.id not in {schedule.id for _, schedule in paused}
+    assert lost.id in {schedule.id for _, schedule in paused}
     assert delivered.id in {schedule.id for _, schedule in completed}
     stored = await dao.fetch_schedule_including_deleted(
         project_id=project_id, schedule_id=delivered.id
@@ -315,12 +324,9 @@ async def test_the_stale_pass_completes_a_wakeup_whose_input_is_stored(
         await dao.count_scheduled_wakeups(
             project_id=project_id, session_id=delivered.data.session_id
         )
-        == 1
+        == 0
     )
-    # Without a stored input, the wake-up stays for the pause.
+    # Without a stored input, the wake-up is paused, not completed.
     assert lost.id not in {schedule.id for _, schedule in completed}
-    assert (
-        await dao.fetch_schedule(project_id=project_id, schedule_id=lost.id)
-    ).flags.is_active
     delivery = await _delivery(dao, project_id=project_id, schedule_id=lost.id)
-    assert delivery.status.code == "102"
+    assert delivery.status.code == "500"

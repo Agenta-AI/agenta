@@ -107,6 +107,28 @@ def _schedule_is_wakeup():
     )
 
 
+def _wakeup_fire_stopped_after_store():
+    """A delivery that its fire left claimed, whose input the target session's queue
+    already holds under `ag:schedule:<event id>`: the fire stored the input and stopped
+    before it wrote its outcome, so the wake-up was delivered. Correlated on the
+    schedule and the delivery of the enclosing statement."""
+    return (
+        TriggerDeliveryDBE.status["code"].astext == TRIGGER_DELIVERY_CLAIMED_STATUS_CODE
+    ) & (
+        select(SessionInputDBE.id)
+        .where(
+            SessionInputDBE.project_id == TriggerScheduleDBE.project_id,
+            SessionInputDBE.session_id == TriggerScheduleDBE.data["session_id"].astext,
+            SessionInputDBE.idempotency_key
+            == func.concat(SCHEDULE_INPUT_KEY_PREFIX, TriggerDeliveryDBE.event_id),
+        )
+        # The schedule can sit two levels up (the pause nests it in its own
+        # subquery), where the default correlation does not reach.
+        .correlate_except(SessionInputDBE)
+        .exists()
+    )
+
+
 def _delivery_is_visible():
     """Not a delivery of a hidden schedule."""
     return ~(
@@ -1537,19 +1559,7 @@ class TriggersDAO(TriggersDAOInterface):
                 TriggerScheduleDBE.flags.contains({"is_active": True}),
                 _schedule_is_wakeup(),
                 TriggerDeliveryDBE.created_at < first_fired_before,
-                TriggerDeliveryDBE.status["code"].astext
-                == TRIGGER_DELIVERY_CLAIMED_STATUS_CODE,
-                select(SessionInputDBE.id)
-                .where(
-                    SessionInputDBE.project_id == TriggerScheduleDBE.project_id,
-                    SessionInputDBE.session_id
-                    == TriggerScheduleDBE.data["session_id"].astext,
-                    SessionInputDBE.idempotency_key
-                    == func.concat(
-                        SCHEDULE_INPUT_KEY_PREFIX, TriggerDeliveryDBE.event_id
-                    ),
-                )
-                .exists(),
+                _wakeup_fire_stopped_after_store(),
             )
             .limit(limit)
         )
@@ -1560,13 +1570,47 @@ class TriggersDAO(TriggersDAOInterface):
             # The schedule row first, then the delivery row: the order of
             # `complete_wakeup_fire`, so the two never wait on each other.
             for project_id, schedule_id, delivery_id in rows:
+                live = (
+                    await session.execute(
+                        select(TriggerScheduleDBE.id)
+                        .where(
+                            TriggerScheduleDBE.project_id == project_id,
+                            TriggerScheduleDBE.id == schedule_id,
+                            TriggerScheduleDBE.deleted_at.is_(None),
+                        )
+                        .with_for_update()
+                    )
+                ).scalar_one_or_none()
+                if live is None:
+                    continue
+                # Still claimed on the locked rows: a fire that wrote its own
+                # outcome meanwhile keeps it, and its schedule stays as it left it.
+                dispatched = (
+                    await session.execute(
+                        update(TriggerDeliveryDBE)
+                        .where(
+                            TriggerDeliveryDBE.project_id == project_id,
+                            TriggerDeliveryDBE.id == delivery_id,
+                            TriggerDeliveryDBE.status["code"].astext
+                            == TRIGGER_DELIVERY_CLAIMED_STATUS_CODE,
+                        )
+                        .values(
+                            status=Status(code="202", message="dispatched").model_dump(
+                                mode="json", exclude_none=True
+                            ),
+                            updated_at=now,
+                        )
+                        .returning(TriggerDeliveryDBE.id)
+                    )
+                ).scalar_one_or_none()
+                if dispatched is None:
+                    continue
                 deleted = (
                     await session.execute(
                         update(TriggerScheduleDBE)
                         .where(
                             TriggerScheduleDBE.project_id == project_id,
                             TriggerScheduleDBE.id == schedule_id,
-                            TriggerScheduleDBE.deleted_at.is_(None),
                         )
                         .values(
                             deleted_at=now,
@@ -1576,22 +1620,7 @@ class TriggersDAO(TriggersDAOInterface):
                         )
                         .returning(TriggerScheduleDBE)
                     )
-                ).scalar_one_or_none()
-                if deleted is None:
-                    continue
-                await session.execute(
-                    update(TriggerDeliveryDBE)
-                    .where(
-                        TriggerDeliveryDBE.project_id == project_id,
-                        TriggerDeliveryDBE.id == delivery_id,
-                    )
-                    .values(
-                        status=Status(code="202", message="dispatched").model_dump(
-                            mode="json", exclude_none=True
-                        ),
-                        updated_at=now,
-                    )
-                )
+                ).scalar_one()
                 completed.extend(_map_schedule_rows([deleted]))
             await session.commit()
         return completed
@@ -1606,7 +1635,9 @@ class TriggersDAO(TriggersDAOInterface):
         """Pause, in every project, the active wake-up schedules whose first fire
         attempt (the delivery's `created_at`) is older than `first_fired_before`, at
         most `limit`, and write `error` as the final failed status of their delivery,
-        in one transaction. A wake-up that never fired has no delivery and stays.
+        in one transaction. A wake-up that never fired has no delivery and stays. A
+        wake-up whose fire stored its input and stopped before its outcome was
+        delivered: it is left for `complete_delivered_stale_wakeups`, never paused.
         Returns each paused schedule with its project id."""
         stale = (
             select(TriggerScheduleDBE.project_id, TriggerScheduleDBE.id)
@@ -1619,6 +1650,7 @@ class TriggersDAO(TriggersDAOInterface):
                     TriggerDeliveryDBE.project_id == TriggerScheduleDBE.project_id,
                     TriggerDeliveryDBE.schedule_id == TriggerScheduleDBE.id,
                     TriggerDeliveryDBE.created_at < first_fired_before,
+                    ~_wakeup_fire_stopped_after_store(),
                 )
                 .exists(),
             )
