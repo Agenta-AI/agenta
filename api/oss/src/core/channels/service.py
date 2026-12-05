@@ -69,7 +69,6 @@ from oss.src.core.access.service import invalidate_principals_after_write
 from oss.src.core.channels.fill import select_forwardfill_range
 from oss.src.core.channels.interfaces import ChannelsDAOInterface
 from oss.src.core.channels.types import (
-    ChannelNotSupported,
     ChannelAgentNotFound,
     ChannelConnectionIdentityConflict,
     ChannelConnectionNotFound,
@@ -77,6 +76,7 @@ from oss.src.core.channels.types import (
     ChannelGrantRuleInvalid,
     ChannelInboxEnqueueFailed,
     ChannelLocatorIncomplete,
+    ChannelNotSupported,
     ChannelsError,
     ChannelSetupFieldInvalid,
     ChannelSpaceNotFound,

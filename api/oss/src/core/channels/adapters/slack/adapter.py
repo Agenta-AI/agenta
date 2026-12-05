@@ -71,7 +71,8 @@ _DEFAULT_BACKFILL_LIMIT = int(os.getenv("AGENTA_CHANNELS_BACKFILL_LIMIT") or 50)
 _PEOPLE_PAGE_SIZE = 200
 # users.list is a slow rate tier: a rate-limited page is tried this many times.
 _RATE_LIMIT_ATTEMPTS = 5
-# A person waits on the channel listing, so it gives up much sooner than a background read.
+# A person or an agent tool call waits on a channel listing, so it gives up much sooner
+# than a background read: a rate limit longer than the wait fails at once.
 _LISTING_RATE_LIMIT_ATTEMPTS = 3
 _LISTING_MAX_WAIT_SECONDS = 10
 

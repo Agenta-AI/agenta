@@ -492,6 +492,47 @@ it("shows the last channel list at once when the picker opens again", async () =
     expect(rows()).toEqual(["#supportIn channel", "#opsIn channel"])
 })
 
+it("keeps a channel added from the kept list marked when an older listing arrives late", async () => {
+    const addSpace = vi.fn(async () => {})
+    let finish: (value: ReturnType<typeof candidate>[]) => void = () => {}
+    const discoverSpaces = vi
+        .fn()
+        .mockResolvedValueOnce([candidate("#support"), candidate("#ops")])
+        .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+        .mockImplementation(() => new Promise(() => {}))
+    await render({addSpace, discoverSpaces}, {platform: "slack", kind: "custom"})
+    const open = () =>
+        act(async () =>
+            (
+                container.querySelector('[data-testid="channels-add-space"]') as HTMLButtonElement
+            ).click(),
+        )
+    const rows = () =>
+        [...container.querySelectorAll('[data-testid="channels-space-candidate"]')].map(
+            (row) => row.textContent,
+        )
+    await open()
+    const cancel = [...container.querySelectorAll("button")].find(
+        (button) => button.textContent === "Cancel",
+    ) as HTMLButtonElement
+    await act(async () => cancel.click())
+    // Reopen: the kept list shows while the second listing is still pending.
+    await open()
+    const support = container.querySelector(
+        '[data-testid="channels-space-candidate"] input',
+    ) as HTMLInputElement
+    await act(async () => support.click())
+    await act(async () =>
+        (
+            container.querySelector('[data-testid="channels-space-add"]') as HTMLButtonElement
+        ).click(),
+    )
+    // The listing read before the add arrives after it, still showing #support as new.
+    await act(async () => finish([candidate("#support"), candidate("#ops")]))
+    await open()
+    expect(rows()).toEqual(["#opsIn channel"])
+})
+
 function person(id: string) {
     return {id, name: null, email: null}
 }
