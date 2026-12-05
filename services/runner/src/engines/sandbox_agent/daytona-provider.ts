@@ -483,7 +483,8 @@ export function daytonaWithLifecycle(
           }
           throw new DaytonaSandboxNoFuseError(sandboxId);
         }
-        reconnected.add(sandboxId);
+        // Any other failure leaves the daemon start to `ensureServer`.
+        if (started.exitCode === 0) reconnected.add(sandboxId);
       };
       if (RUNNING_STATES.has(state)) {
         await ready();
@@ -511,8 +512,9 @@ export async function deleteDaytonaSandbox(
 ): Promise<void> {
   try {
     const sandbox = await client.get(sandboxId);
-    // A delete does not wait, so a second delete can find the sandbox still going away.
-    if (stateOf(sandbox) === "destroying" || stateOf(sandbox) === "destroyed") return;
+    // A delete does not wait, so a second delete can find the sandbox already destroyed. One still
+    // `destroying` goes through the delete call, so its Secrets stay until absence is proven.
+    if (stateOf(sandbox) === "destroyed") return;
     await sandbox.delete();
   } catch (error) {
     if (isNotFound(error)) return;
