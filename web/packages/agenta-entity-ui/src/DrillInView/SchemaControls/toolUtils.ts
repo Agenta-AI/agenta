@@ -569,13 +569,18 @@ export function accountNameProblem(
 export function accountNameFromConnection(connectionName: string): string {
     const inParentheses = /\(([^()]*)\)\s*$/.exec(connectionName)?.[1]
     const source = inParentheses?.trim() ? inParentheses : connectionName
-    return source
+    const slug = source
         .toLowerCase()
         .replace(/[^a-z0-9_-]+/g, "-")
         .replace(/^[^a-z0-9]+/, "")
-        .replace(/-+$/, "")
-        .slice(0, 32)
-        .replace(/-+$/, "")
+    return trimTrailingDashes(trimTrailingDashes(slug).slice(0, 32))
+}
+
+// A loop, not `/-+$/`: that pattern backtracks in quadratic time on a long run of dashes.
+function trimTrailingDashes(value: string): string {
+    let end = value.length
+    while (end > 0 && value[end - 1] === "-") end--
+    return value.slice(0, end)
 }
 
 /** `name`, or `name-2`, `name-3`, ... : the first that no entry in `taken` uses. */

@@ -5,6 +5,10 @@ sidebar_label: "Connect a subscription"
 description: "Run agents on your Claude Pro or Max plan, or your ChatGPT Plus or Pro plan, instead of an API key."
 ---
 
+```mdx-code-block
+import Image from "@theme/IdealImage";
+```
+
 Connect your Claude Pro or Max plan to a project, and agents that use the `Claude Code` harness run on that plan instead of an Anthropic API key. You create a token with Claude Code on your own computer and paste it into Agenta. This works on Agenta Cloud and on self-hosted deployments.
 
 To run agents on a ChatGPT Plus or Pro plan, see [Connect a ChatGPT subscription](#connect-a-chatgpt-subscription). On a self-hosted deployment, an agent can also use a login mounted into the runner. See [Use your own subscription](/self-host/agents/use-your-own-subscription).
@@ -35,6 +39,14 @@ A browser window opens. Sign in with your Pro or Max account and approve access.
 2. Under `Subscriptions`, click the `Claude` row. The `Claude` panel opens.
 3. Under `Owner`, choose `Project` (everyone in this project can add it to an agent) or `Organization` (saved once, and you choose which projects can use it).
 4. Paste the token in `Paste the token the command prints`.
+
+   <Image
+     style={{ display: "block", margin: "24px 0" }}
+     img={require("/images/agents/claude-subscription-token-wide.png")}
+     alt="In Settings > AI providers, click the Claude cell and paste the token."
+     loading="lazy"
+   />
+
 5. Click `Connect`.
 
 Agenta checks the token with Claude before it saves it. The button reads `Checking…` while the check runs. When the check passes, the dialog shows `Claude connected`.
