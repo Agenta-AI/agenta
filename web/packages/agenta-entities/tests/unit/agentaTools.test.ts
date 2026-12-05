@@ -44,6 +44,15 @@ describe("withAgentaToolsEntry", () => {
         expect(withAgentaToolsEntry(null)).toBeNull()
     })
 
+    it("leaves a static workflow (the builder) as served", () => {
+        // A static workflow refuses a commit that adds an item it does not own.
+        const builder = {
+            ...revision([{type: "platform", op: "query_workflows"}]),
+            flags: {is_static: true},
+        }
+        expect(withAgentaToolsEntry(builder)).toBe(builder)
+    })
+
     it("does not mutate the revision it was given", () => {
         const loaded = revision([])
         withAgentaToolsEntry(loaded)

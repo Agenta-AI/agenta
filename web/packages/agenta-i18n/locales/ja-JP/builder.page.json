@@ -95,6 +95,7 @@
     "kindApp": "アプリ",
     "kindFiles": "ファイル",
     "kindSettings": "設定",
+    "settingsSharedNote": "ここでの変更は、このプロジェクトの全員の Builder に適用されます。ここで追加したツールは、先に確認するか、拒否のままにする必要があります。",
     "slashNewDescription": "新しいビルダーチャットを開始",
     "changeAgent": "別のエージェントを選ぶ",
     "itemNotShown": "この項目はまだここに表示できません。",

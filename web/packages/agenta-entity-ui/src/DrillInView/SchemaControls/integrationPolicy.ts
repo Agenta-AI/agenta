@@ -146,6 +146,26 @@ export const DEFAULT_INTEGRATION_PERMISSIONS: GatewayConnectionPermissions = {
     tools: {},
 }
 
+/** The `default` a preset saves, or null for Custom. */
+export const presetPermission = (preset: PermissionPresetValue): GatewayPermission | null =>
+    INTEGRATION_PRESETS.find((def) => def.value === preset)?.permission ?? null
+
+/** The permission a new item starts on: `usual` when allowed, else the first allowed one. */
+export const startingPermission = (
+    usual: GatewayPermission,
+    allowed?: readonly GatewayPermission[],
+): GatewayPermission => (!allowed?.length || allowed.includes(usual) ? usual : allowed[0])
+
+/** The policy a new integration is saved with, kept within the permissions it may take. */
+export const defaultIntegrationPermissions = (
+    allowed?: readonly GatewayPermission[],
+): GatewayConnectionPermissions => {
+    const permission = startingPermission(DEFAULT_INTEGRATION_PERMISSIONS.default, allowed)
+    return permission === DEFAULT_INTEGRATION_PERMISSIONS.default
+        ? DEFAULT_INTEGRATION_PERMISSIONS
+        : {default: permission, tools: {}}
+}
+
 /**
  * The permissions a preset saves. Picking a preset CLEARS the per-tool map, which is what returns
  * an integration from Custom to a single rule. Custom is not writable: it is what a non-empty map

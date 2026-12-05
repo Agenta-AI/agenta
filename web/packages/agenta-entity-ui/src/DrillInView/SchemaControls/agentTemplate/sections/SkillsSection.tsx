@@ -33,6 +33,8 @@ export interface SkillsSectionParams {
     removeItem: ConfigItemListProps["removeItem"]
     closeEditor: () => void
     skillStatusFor: ConfigItemListProps["statusFor"]
+    /** Whether a skill shows as a row; absent shows every skill. */
+    isSkillShown?: (skill: unknown) => boolean
 }
 
 /** The agent's skills: inline SKILL.md packages and `@ag.embed` references. */
@@ -48,17 +50,20 @@ export const skillsSection = ({
     removeItem,
     closeEditor,
     skillStatusFor,
-}: SkillsSectionParams): SectionResult =>
-    hasSkills && {
+    isSkillShown,
+}: SkillsSectionParams): SectionResult => {
+    if (!hasSkills) return false
+    const shown = isSkillShown ? skills.filter(isSkillShown) : skills
+    return {
         key: "skills",
         icon: <Compass size={14} />,
         title: fieldTitle("skills", t("entityUi.agentTemplate.skills")),
         // "None" when empty, as the canvas draws the Agent tab.
-        summary: countSummary(skills.length, "skill") || tNow("common.none"),
-        empty: skills.length === 0,
+        summary: countSummary(shown.length, "skill") || tNow("common.none"),
+        empty: shown.length === 0,
         phoneSummary:
             formatList(
-                skills.map((skill) => skillCommandName(skill) ?? describeSkill(skill).name),
+                shown.map((skill) => skillCommandName(skill) ?? describeSkill(skill).name),
             ) || tNow("common.none"),
         indicator: sectionIndicator("skills"),
         extra: !disabled ? (
@@ -85,9 +90,11 @@ export const skillsSection = ({
                 closeEditor={closeEditor}
                 disabled={disabled}
                 skillStatusFor={skillStatusFor}
+                isSkillShown={isSkillShown}
             />
         ),
     }
+}
 
 /** The skill rows; a row's bin asks first (F06 f2). */
 const SkillsList = ({
@@ -97,21 +104,30 @@ const SkillsList = ({
     closeEditor,
     disabled,
     skillStatusFor,
+    isSkillShown,
 }: Pick<
     SkillsSectionParams,
-    "skills" | "openSkillItem" | "removeItem" | "closeEditor" | "disabled" | "skillStatusFor"
+    | "skills"
+    | "openSkillItem"
+    | "removeItem"
+    | "closeEditor"
+    | "disabled"
+    | "skillStatusFor"
+    | "isSkillShown"
 >) => {
     const t = useT(skillNewCatalog)
     const [removing, setRemoving] = useState<{index: number; entry: unknown} | null>(null)
     const entry = removing?.entry as Record<string, unknown> | undefined
     const kind = ITEM_KINDS.skill
-    if (skills.length === 0) {
+    if (!skills.some((skill) => !isSkillShown || isSkillShown(skill))) {
         return disabled ? null : <SectionEmpty>{kind.emptyLabel}</SectionEmpty>
     }
     return (
         <>
             <div className="flex flex-col gap-2">
                 {skills.map((skill, index) => {
+                    // A hidden entry keeps its index, which edit and remove address.
+                    if (isSkillShown && !isSkillShown(skill)) return null
                     const locked = disabled || kind.isReadOnly(skill)
                     return (
                         <ItemRow

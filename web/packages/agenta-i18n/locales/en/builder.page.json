@@ -96,6 +96,7 @@
     "kindApp": "App",
     "kindFiles": "Files",
     "kindSettings": "Settings",
+    "settingsSharedNote": "Changes here apply to the builder for everyone in this project. Tools you add here must ask first or stay denied.",
     "slashNewDescription": "Start a new builder session",
     "changeAgent": "Pick another agent",
     "itemNotShown": "This item cannot be shown here yet.",

@@ -8,10 +8,12 @@ from typing import (
     Awaitable,
     Callable,
     Dict,
+    FrozenSet,
     Optional,
     List,
     Mapping,
     Protocol,
+    Set,
     Tuple,
     Union,
     TYPE_CHECKING,
@@ -69,7 +71,11 @@ from agenta.sdk.agents import (
     validate_has_session_drive,
     validate_home_drive,
 )
+from pydantic import ValidationError
+
 from agenta.sdk.agents.config_errors import ConfigEntryError
+from agenta.sdk.agents.mcp import MCPServerConfig
+from agenta.sdk.agents.tools import GatewayConnectionToolConfig
 from agenta.sdk.agents.dtos import BARE_TEMPLATE_KEYS
 
 from oss.src.core.sessions.watch.interfaces import SessionsWatchPublisherInterface
@@ -172,6 +178,7 @@ from oss.src.core.workflows.change_set import (
     _value_at,
     apply_change_set,
     editable_scope,
+    item_key,
 )
 from oss.src.core.workflows.new_agent import (
     new_agent_revision_data,
@@ -224,7 +231,10 @@ from oss.src.core.workflows.types import (
     InvalidAgentConnectionError,
     InvalidAgentInstructionsError,
     MountLookupMissing,
+    ProjectItemKind,
     StaticFieldNotEditableError,
+    StaticItemNotAllowedError,
+    is_project_item,
     StaticWorkflowReadOnly,
     StaticWorkflowSlug,
     WorkflowServiceUrlMissing,
@@ -1125,12 +1135,22 @@ class WorkflowsService:
             return []
         return self.static_catalog.editable_paths(id=entity_id)
 
+    def static_extendable_lists(
+        self, entity_id: Optional[UUID]
+    ) -> Dict[str, ProjectItemKind]:
+        """The extendable lists of the static workflow ``entity_id`` names, by item kind.
+        Empty for any other id."""
+        if self.static_catalog is None or entity_id is None:
+            return {}
+        return self.static_catalog.extendable_lists(id=entity_id)
+
     def _merge_static_revision(
         self,
         stored: WorkflowRevision,
     ) -> Optional[WorkflowRevision]:
         """A stored revision of a static workflow, read as the code version with the stored
-        editable fields on top. None for a revision of any other workflow.
+        editable fields on top and the stored project items after the code items of each
+        extendable list. None for a revision of any other workflow.
 
         Keyed on the artifact id, never on the revision slug: a stored revision has a random
         slug. The result keeps the reserved slug and the fixed ids, so every reader treats it
@@ -1138,7 +1158,8 @@ class WorkflowsService:
         """
         artifact_id = stored.workflow_id or stored.artifact_id
         paths = self.static_editable_paths(artifact_id)
-        if not paths:
+        lists = self.static_extendable_lists(artifact_id)
+        if not paths and not lists:
             return None
         code = self.static_catalog.retrieve_revision(id=artifact_id)
         if code is None or code.data is None:
@@ -1152,6 +1173,24 @@ class WorkflowsService:
             value = _value_at(stored_parameters, segments)
             if value is not _MISSING:
                 _set_at(parameters, segments, copy.deepcopy(value))
+        for path, kind in lists.items():
+            segments = path.split(".")[1:]
+            added = _value_at(stored_parameters, segments)
+            if not isinstance(added, list):
+                continue
+            own = _value_at(parameters, segments)
+            _set_at(
+                parameters,
+                segments,
+                [
+                    *(own if isinstance(own, list) else []),
+                    *(
+                        copy.deepcopy(item)
+                        for item in added
+                        if is_project_item(kind, item)
+                    ),
+                ],
+            )
 
         return code.model_copy(
             update={
@@ -4133,6 +4172,122 @@ class WorkflowsService:
             self._reject_static_id(variant_id, artifact_id)
         return code
 
+    async def _static_project_items(
+        self,
+        *,
+        project_id: UUID,
+        path: str,
+        kind: ProjectItemKind,
+        items: Any,
+        own_keys: FrozenSet[str],
+        stored: List[Any],
+    ) -> List[Dict[str, Any]]:
+        """The project's items of one extendable list in a commit, checked.
+
+        An item that is not of the project's kind is dropped: the read adds the code
+        version of the own items again, and a tab opened before a deploy still sends own
+        items the code no longer has. A stored item sent back unchanged is kept without a
+        new check, so a skill archived since does not block every later commit. A project
+        item that fails a check refuses the whole commit.
+        """
+        if items is _MISSING or items is None:
+            return []
+        collection = path.split(".")[-1]
+        if not isinstance(items, list):
+            raise StaticItemNotAllowedError(field=path, item=None, reason="invalid")
+
+        kept: List[Dict[str, Any]] = []
+        seen: Set[str] = set()
+        for entry in items:
+            if not is_project_item(kind, entry):
+                continue
+            key = item_key(collection, entry)
+            if entry in stored:
+                if kind == "skill_reference":
+                    # Only for the duplicate check: a stored skill archived since stays.
+                    key = await self._project_skill_name(
+                        project_id=project_id, entry=entry
+                    )
+            elif kind == "gateway_connection":
+                try:
+                    tool = GatewayConnectionToolConfig.model_validate(entry)
+                except ValidationError as e:
+                    raise StaticItemNotAllowedError(
+                        field=path, item=key, reason="invalid"
+                    ) from e
+                permissions = tool.policy.permissions
+                if not _asks_or_denies(
+                    permissions.default, *permissions.tools.values()
+                ):
+                    raise StaticItemNotAllowedError(
+                        field=path, item=key, reason="permission_not_allowed"
+                    )
+            elif kind == "mcp_server":
+                try:
+                    server = MCPServerConfig.model_validate(entry)
+                except ValidationError as e:
+                    raise StaticItemNotAllowedError(
+                        field=path, item=key, reason="invalid"
+                    ) from e
+                policy = server.policy
+                if not _asks_or_denies(
+                    policy.permission,
+                    *policy.tool_permissions.values(),
+                    *(
+                        [policy.new_tool_permission]
+                        if policy.new_tool_permission
+                        else []
+                    ),
+                ):
+                    raise StaticItemNotAllowedError(
+                        field=path, item=key, reason="permission_not_allowed"
+                    )
+            else:
+                key = await self._project_skill_name(project_id=project_id, entry=entry)
+                if key is None:
+                    raise StaticItemNotAllowedError(
+                        field=path, item=None, reason="not_a_skill"
+                    )
+                if key in own_keys:
+                    raise StaticItemNotAllowedError(
+                        field=path, item=key, reason="own_skill_name"
+                    )
+
+            # A stored skill reference has no key here, so the entry itself is compared too.
+            entry_id = json.dumps(entry, sort_keys=True)
+            if entry_id in seen or (key is not None and key in seen):
+                raise StaticItemNotAllowedError(
+                    field=path, item=key, reason="duplicate"
+                )
+            seen.add(entry_id)
+            if key is not None:
+                seen.add(key)
+            kept.append(entry)
+        return kept
+
+    async def _project_skill_name(
+        self, *, project_id: UUID, entry: Dict[str, Any]
+    ) -> Optional[str]:
+        """The name of the skill an ``@ag.embed`` entry references in this project, or None
+        when it does not resolve to a skill."""
+        embeds = find_object_embeds({"skill": entry})
+        if len(embeds) != 1 or not embeds[0].references:
+            return None
+        resolve = create_universal_resolver(
+            project_id=project_id,
+            include_archived=False,
+            workflows_service=self,
+        )
+        try:
+            revision = await resolve(embeds[0].references)
+        except EmbedError:
+            return None
+        if not (revision.get("flags") or {}).get("is_skill"):
+            return None
+        skill = ((revision.get("data") or {}).get("parameters") or {}).get("skill")
+        name = skill.get("name") if isinstance(skill, dict) else None
+        return name if isinstance(name, str) and name else None
+
     async def _commit_static_revision(
         self,
         *,
@@ -4155,6 +4310,14 @@ class WorkflowsService:
         slug is always the server's: the catalogue slug is reserved.
         """
         paths = self.static_editable_paths(code_revision.workflow_id)
+        lists = self.static_extendable_lists(code_revision.workflow_id)
+        code_parameters = (
+            code_revision.data.parameters if code_revision.data else None
+        ) or {}
+        own_keys = {
+            path: _own_item_keys(path, _value_at(code_parameters, path.split(".")[1:]))
+            for path in lists
+        }
         variant_ref = Reference(id=code_revision.workflow_variant_id)
         head = await self.fetch_workflow_revision(
             project_id=project_id,
@@ -4179,6 +4342,7 @@ class WorkflowsService:
                         else {}
                     ),
                     workflow_revision_commit=workflow_revision_commit,
+                    # Project items are added by a full-data commit only.
                     scope_policy=editable_scope([path.split(".") for path in paths]),
                 )
             except ChangeSetError as e:
@@ -4196,6 +4360,24 @@ class WorkflowsService:
             )
 
         stored_data = _editable_fields(data, paths)
+        head_data = (
+            head.data.model_dump(mode="json", exclude_none=True)
+            if has_stored_head and head and head.data
+            else {}
+        )
+        for path, kind in lists.items():
+            segments = path.split(".")
+            items = await self._static_project_items(
+                project_id=project_id,
+                path=path,
+                kind=kind,
+                items=_value_at(data, segments),
+                own_keys=own_keys[path],
+                stored=_stored_list(head_data, segments),
+            )
+            # An empty list is not stored, so a commit that adds nothing stays no_change.
+            if items:
+                _set_at(stored_data, segments, items)
         merged = self._merge_static_revision(
             code_revision.model_copy(
                 update={"data": WorkflowRevisionData(**stored_data)}
@@ -6627,6 +6809,31 @@ def _set_at(tree: Dict[str, Any], path: List[str], value: Any) -> None:
             node[key] = child
         node = child
     node[path[-1]] = value
+
+
+_ASK_OR_DENY = frozenset({"ask", "deny"})
+
+
+def _asks_or_denies(*permissions: Optional[str]) -> bool:
+    """Every permission asks a person or denies. An unset one is refused too: it falls back
+    to the run's default, which may allow."""
+    return all(permission in _ASK_OR_DENY for permission in permissions)
+
+
+def _stored_list(data: Dict[str, Any], segments: List[str]) -> List[Any]:
+    """The list stored at ``segments`` in a revision's data, or an empty list."""
+    value = _value_at(data, segments)
+    return value if isinstance(value, list) else []
+
+
+def _own_item_keys(path: str, items: Any) -> FrozenSet[str]:
+    """The keys of a static workflow's own items in one extendable list."""
+    collection = path.split(".")[-1]
+    if not isinstance(items, list):
+        return frozenset()
+    return frozenset(
+        key for key in (item_key(collection, item) for item in items) if key
+    )
 
 
 def _editable_fields(data: Dict[str, Any], paths: List[str]) -> Dict[str, Any]:

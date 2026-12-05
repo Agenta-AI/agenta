@@ -485,6 +485,8 @@ export type {SkillDownload} from "./SchemaControls/skillDownload"
 
 // The agent a container shows now (revision, edit right); its open agent views follow it.
 export {AgentEditorContext} from "./SchemaControls/agentTemplate/useAgentConfigWriter"
+// A skill that references a project skill (`@ag.embed`), not one written into the agent.
+export {isEmbedRefSkill} from "./SchemaControls/agentTemplate/itemDescriptors"
 export {
     SectionMarksContext,
     type MarkableSectionKey,

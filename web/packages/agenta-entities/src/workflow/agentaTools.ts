@@ -37,9 +37,13 @@ export function writeAgentaTools(tools: unknown[], map: AgentaToolsMap): unknown
 /**
  * An agent saved before Agenta tools existed gets the default entry in its LOADED configuration,
  * so the draft stays clean, nothing is committed on open, and the next save stores it. An
- * existing entry is never changed, even an empty one.
+ * existing entry is never changed, even an empty one. A static workflow (the builder) is
+ * defined in code: its tools are not the project's to add to, so it is left as served.
  */
 export function withAgentaToolsEntry<T>(revision: T): T {
+    if ((revision as {flags?: {is_static?: boolean} | null} | null)?.flags?.is_static) {
+        return revision
+    }
     const data = (revision as {data?: {parameters?: {agent?: unknown}}} | null)?.data
     const agent = data?.parameters?.agent
     if (!isRecord(agent) || readAgentaTools(agent.tools)) return revision

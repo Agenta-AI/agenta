@@ -4,10 +4,10 @@
  * writes plus the derived sets the section needs; subagents are written by their own views
  * (`subagentReference.ts`).
  */
-import {useCallback, useMemo} from "react"
+import {useCallback, useContext, useMemo} from "react"
 
 import {migrateIntegration} from "../gatewayMigration"
-import {DEFAULT_INTEGRATION_PERMISSIONS, mergeToolPermission} from "../integrationPolicy"
+import {defaultIntegrationPermissions, mergeToolPermission} from "../integrationPolicy"
 import {
     buildIntegrationRows,
     findGatewayConnectionIndex,
@@ -22,6 +22,7 @@ import {
 } from "../toolUtils"
 
 import type {ItemKind} from "./itemKinds"
+import {AgentEditorContext} from "./useAgentConfigWriter"
 
 export function useAgentTools({
     config,
@@ -35,6 +36,7 @@ export function useAgentTools({
 }) {
     // Tools live as a flat array on the agent definition (the same tool-object shape the
     // prompt control uses, so the backend resolver parses them identically).
+    const allowedPermissions = useContext(AgentEditorContext)?.allowedPermissions
     const tools = useMemo(
         () => (Array.isArray(config.tools) ? (config.tools as unknown[]) : []),
         [config.tools],
@@ -61,11 +63,12 @@ export function useAgentTools({
                 upsertGatewayConnection(tools, {
                     ...target,
                     connection: connectionSlug,
-                    permissions: existing?.permissions ?? DEFAULT_INTEGRATION_PERMISSIONS,
+                    permissions:
+                        existing?.permissions ?? defaultIntegrationPermissions(allowedPermissions),
                 }),
             )
         },
-        [tools, setTools],
+        [tools, setTools, allowedPermissions],
     )
 
     /** Add an integration that uses each person's own account, or point a configured one at it. */
@@ -78,11 +81,12 @@ export function useAgentTools({
                     ...target,
                     connection: "",
                     accountSource: "user",
-                    permissions: existing?.permissions ?? DEFAULT_INTEGRATION_PERMISSIONS,
+                    permissions:
+                        existing?.permissions ?? defaultIntegrationPermissions(allowedPermissions),
                 }),
             )
         },
-        [tools, setTools],
+        [tools, setTools, allowedPermissions],
     )
 
     /** The drawer's "Account" select: a project connection, or each person's own account. */

@@ -22,6 +22,7 @@ from oss.src.core.workflows.types import (
     InvalidAgentHarnessError,
     InvalidAgentInstructionsError,
     StaticFieldNotEditableError,
+    StaticItemNotAllowedError,
     StaticWorkflowReadOnly,
     StaticWorkflowSlug,
 )
@@ -38,7 +39,12 @@ class StaticWorkflowSlugException(HTTPException):
 class StaticWorkflowCodedException(HTTPException):
     """A static workflow refusal that carries the canonical envelope."""
 
-    def __init__(self, error: StaticFieldNotEditableError | StaticWorkflowReadOnly):
+    def __init__(
+        self,
+        error: StaticFieldNotEditableError
+        | StaticItemNotAllowedError
+        | StaticWorkflowReadOnly,
+    ):
         super().__init__(status_code=400, detail=error.to_detail())
 
 
@@ -84,7 +90,11 @@ def handle_workflow_exceptions():
         async def wrapper(*args, **kwargs):
             try:
                 return await func(*args, **kwargs)
-            except (StaticWorkflowReadOnly, StaticFieldNotEditableError) as e:
+            except (
+                StaticWorkflowReadOnly,
+                StaticFieldNotEditableError,
+                StaticItemNotAllowedError,
+            ) as e:
                 raise StaticWorkflowCodedException(e) from e
             except StaticWorkflowSlug as e:
                 raise StaticWorkflowSlugException(message=e.message) from e

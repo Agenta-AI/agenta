@@ -8,7 +8,7 @@ never raise ``HTTPException`` directly.
 import json
 
 from math import isfinite
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 import httpx
 
@@ -187,6 +187,75 @@ class StaticFieldNotEditableError(Exception):
                 "Change only the fields in `details.editable` and send the commit again."
             ),
             "details": {"field": self.field, "editable": self.editable},
+        }
+
+
+# The kinds of item a project may add to an extendable list of a static workflow.
+ProjectItemKind = Literal["gateway_connection", "mcp_server", "skill_reference"]
+
+StaticItemRefusal = Literal[
+    "not_a_skill",
+    "own_skill_name",
+    "duplicate",
+    "invalid",
+    "permission_not_allowed",
+]
+
+_WHY: Dict[StaticItemRefusal, str] = {
+    "not_a_skill": "it does not reference a skill of this project",
+    "own_skill_name": "the builder already has a skill with this name",
+    "duplicate": "it is already in the list",
+    "invalid": "it does not match the agent configuration schema",
+    "permission_not_allowed": "every permission must be 'ask' or 'deny'",
+}
+
+_NEXT_STEPS: Dict[StaticItemRefusal, str] = {
+    "not_a_skill": "Reference an existing skill of this project.",
+    "own_skill_name": "Rename the skill so its name differs from the builder's own skills.",
+    "duplicate": "Keep one entry per integration and one per MCP server name.",
+    "invalid": "Fix the entry so it matches the agent configuration schema.",
+    "permission_not_allowed": "Set every permission of the item to 'ask' or 'deny'.",
+}
+
+
+def is_project_item(kind: ProjectItemKind, entry: Any) -> bool:
+    """Whether ``entry`` is of the kind a project may add. The builder's own items are all
+    of other kinds, so the kind alone tells a project item from an own item."""
+    if not isinstance(entry, dict):
+        return False
+    if kind == "gateway_connection":
+        return entry.get("type") == "gateway_connection"
+    if kind == "skill_reference":
+        return "@ag.embed" in entry
+    return True
+
+
+class StaticItemNotAllowedError(Exception):
+    """A commit puts an item in an extendable list of a static workflow that a project may
+    not add there. Nothing is stored."""
+
+    code = "static_item_not_allowed"
+
+    def __init__(
+        self, *, field: str, item: Optional[str], reason: StaticItemRefusal
+    ) -> None:
+        self.field = field
+        self.item = item
+        self.reason = reason
+        self.message = (
+            f"The item {item or '(unnamed)'!r} cannot be added to '{field}': "
+            f"{_WHY[reason]}."
+        )
+        super().__init__(self.message)
+
+    def to_detail(self) -> Dict[str, Any]:
+        """The canonical agent-actionable envelope. See `api/AGENTS.md`."""
+        return {
+            "code": self.code,
+            "message": self.message,
+            "retryable": False,
+            "next_step": _NEXT_STEPS[self.reason],
+            "details": {"field": self.field, "item": self.item, "reason": self.reason},
         }
 
 
