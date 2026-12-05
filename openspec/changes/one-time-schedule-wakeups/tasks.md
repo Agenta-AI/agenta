@@ -59,5 +59,5 @@ API unit tests use the existing fakes in `api/oss/tests/pytest/unit/triggers/`. 
 ## 6. Follow-ups from review
 
 - [x] 6.1 Stale pass: complete, not pause, a wake-up whose delivery is still claimed and whose input the session queue holds under `ag:schedule:<event id>` (`complete_delivered_stale_wakeups`, called before `pause_stale_wakeup_schedules`). (D16, "Schedule after the fire")
-- [x] 6.2 Prefix line: `set_by.agent_name` is empty when the agent has no workflow row, and the line then reads `[Scheduled wake-up, set at ..., sent at ...]`. No id is shown. (D3, D9, "Prefix line")
+- [x] 6.2 Prefix line: `set_by.agent_name` comes from the workflow, or from the static catalog for an agent without a workflow row (the Builder). It is empty only when neither has a name, and the line then reads `[Scheduled wake-up, set at ..., sent at ...]`. No id is shown. (D3, D9, "Prefix line")
 - [ ] 6.3 A private agent's wake-up into its own channel session is refused (403): the agent rule accepts a private agent's channel binding only on its own channel turn (origin `installation`), and a wake-up runs with origin `schedule`. Needs a decision on the sharing rules.

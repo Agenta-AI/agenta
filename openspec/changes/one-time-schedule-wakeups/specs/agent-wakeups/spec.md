@@ -92,14 +92,18 @@ At the first tick with `run_at` at or before now, the server SHALL read the targ
 - **THEN** the first tick after the restart fires the wake-up
 
 ### Requirement: Prefix line
-The delivered message SHALL start with one line that names the agent that set the wake-up, the time it was set, and the time it was sent, in UTC, followed by the message text unchanged. When the agent has no stored name, the line SHALL name no agent; it SHALL never show an agent id. The message SHALL be built once, when the wake-up input is first stored; a retry SHALL reuse the stored content.
+The delivered message SHALL start with one line that names the agent that set the wake-up, the time it was set, and the time it was sent, in UTC, followed by the message text unchanged. The name SHALL come from the agent's workflow, or from the static catalog for an agent without a workflow row. When neither has a name, the line SHALL name no agent; it SHALL never show an agent id. The message SHALL be built once, when the wake-up input is first stored; a retry SHALL reuse the stored content.
 
 #### Scenario: Prefix
 - **WHEN** agent "Release helper" set a wake-up at 14:12 UTC and it is sent at 16:12 UTC on 2026-12-05
 - **THEN** the message starts with `[Scheduled wake-up from agent "Release helper", set at 2026-12-05 14:12 UTC, sent at 2026-12-05 16:12 UTC]`
 
-#### Scenario: Prefix of an agent without a stored name
-- **WHEN** an agent whose id has no workflow row in the project set a wake-up at 14:12 UTC and it is sent at 16:12 UTC on 2026-12-05
+#### Scenario: Prefix of a static catalog agent
+- **WHEN** the Builder, which has no workflow row, set a wake-up at 14:12 UTC and it is sent at 16:12 UTC on 2026-12-05
+- **THEN** the message starts with `[Scheduled wake-up from agent "Builder", set at 2026-12-05 14:12 UTC, sent at 2026-12-05 16:12 UTC]`
+
+#### Scenario: Prefix of an agent without a name
+- **WHEN** an agent whose id has no workflow row in the project and no static catalog entry set a wake-up at 14:12 UTC and it is sent at 16:12 UTC on 2026-12-05
 - **THEN** the message starts with `[Scheduled wake-up, set at 2026-12-05 14:12 UTC, sent at 2026-12-05 16:12 UTC]`
 
 ### Requirement: A wake-up fires once

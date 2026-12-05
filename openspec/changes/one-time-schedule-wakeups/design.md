@@ -119,7 +119,7 @@ Choice: **A now, B later.** The line is:
 Check if PR 8901 merged. If yes, post the release note draft here.
 ```
 
-When the agent that set the wake-up has no stored name (its id has no workflow row), the line names no agent and never shows its id:
+When the agent that set the wake-up has no name (no workflow row and no static catalog entry), the line names no agent and never shows its id:
 
 ```text
 [Scheduled wake-up, set at 2026-12-05 14:12 UTC, sent at 2026-12-05 16:12 UTC]
@@ -190,7 +190,7 @@ Problem: D1 wants the references read at fire time, and D4 wants the fire time i
 | Store the agent's name in the schedule's `name` or `meta` | No new field, but a free-text label would drive the message text. |
 | **Store `session_input.set_by = {agent_id, agent_name}`; store `content` without `references`; build the rest at fire** | One small typed block. The dispatcher reads the target row once, for the gone check (D2) and for the references. |
 
-Choice: **the last option**. `content` holds `{session_id, data: {inputs: {messages: [{role: "user", content: <message>}]}}}`. At fire time the dispatcher adds `references` from the target row (the same `keyed_references` call as `send_session_message`) and puts the prefix line in front of the message text. `agent_name` is a copy taken at create time, so a renamed or deleted agent still reads as it was named when it set the wake-up. It is the workflow's name (or slug), and it is empty when the agent has no workflow row; the prefix line then names no agent (D3).
+Choice: **the last option**. `content` holds `{session_id, data: {inputs: {messages: [{role: "user", content: <message>}]}}}`. At fire time the dispatcher adds `references` from the target row (the same `keyed_references` call as `send_session_message`) and puts the prefix line in front of the message text. `agent_name` is a copy taken at create time, so a renamed or deleted agent still reads as it was named when it set the wake-up. It is the workflow's name (or slug). A static catalog agent such as the Builder has no workflow row, so its name comes from the static catalog. It is empty only when neither source has a name; the prefix line then names no agent (D3).
 
 Session references are filled once, so reading them at fire time gives the same value as at create time in nearly all cases. The difference is that the fire time read also covers a target session whose references were not yet filled at create time.
 

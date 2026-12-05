@@ -19,6 +19,10 @@ from oss.src.core.tools.platform_handlers import (
 )
 from oss.src.core.triggers.dtos import TriggerScheduleFlags
 from oss.src.core.triggers.service import TriggersService
+from oss.src.core.workflows.static_catalog import (
+    BUILDER_AGENT_ID,
+    StaticWorkflowCatalog,
+)
 from oss.src.utils.env import env
 
 from oss.tests.pytest.unit.tools.test_session_write_handlers import (  # noqa: F401
@@ -230,9 +234,28 @@ async def test_a_wakeup_in_the_calling_session_is_stored_visible_with_kind_wakeu
 
 
 @pytest.mark.asyncio
-async def test_an_agent_without_a_workflow_row_stores_no_name(wake):
-    # The calling agent's id has no workflow row in the project.
+async def test_a_static_catalog_agent_stores_its_catalog_name(wake):
+    # The Builder has no workflow row; its name comes from the static catalog.
+    wake.workflows.static_catalog = StaticWorkflowCatalog()
     caller, _ = wake.calling(agent=None)
+
+    result = await _set(wake, caller, run_in="2h")
+
+    assert result.ok, result.content
+    [schedule] = wake.wakeups.rows.values()
+    set_by = schedule.data.session_input.set_by
+    assert set_by.agent_id == BUILDER_AGENT_ID
+    assert set_by.agent_name == "Builder"
+
+
+@pytest.mark.asyncio
+async def test_an_agent_without_a_workflow_row_stores_no_name(wake):
+    # The calling agent's id has no workflow row in the project, and it is not in
+    # the static catalog.
+    wake.workflows.static_catalog = StaticWorkflowCatalog()
+    research = wake.workflows.add("market-research")
+    caller, _ = wake.calling(agent=research)
+    wake.workflows.agents.clear()
 
     result = await _set(wake, caller, run_in="2h")
 

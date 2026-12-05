@@ -2269,11 +2269,19 @@ async def _wakeup_set_by(
         if caller.run_agent_id is not None
         else None
     )
-    # No stored name: the prefix line names no agent, never its id.
-    return TriggerScheduleSetBy(
-        agent_id=caller.run_agent_id,
-        agent_name=(workflow.name or workflow.slug) if workflow is not None else None,
-    )
+    if workflow is not None:
+        name = workflow.name or workflow.slug
+    else:
+        # A static catalog agent (the Builder) has no workflow row: its name is in code.
+        catalog = services.workflows_service.static_catalog
+        revision = (
+            catalog.retrieve_revision(id=caller.run_agent_id)
+            if catalog is not None and catalog.is_static_id(caller.run_agent_id)
+            else None
+        )
+        name = revision.name if revision is not None else None
+    # No name from either source: the prefix line names no agent, never its id.
+    return TriggerScheduleSetBy(agent_id=caller.run_agent_id, agent_name=name or None)
 
 
 def _wakeup_result(schedule: TriggerSchedule) -> Dict[str, Any]:
