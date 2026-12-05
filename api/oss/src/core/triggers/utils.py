@@ -248,11 +248,15 @@ def _utc_minute(value: datetime) -> str:
     return value.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
-def wakeup_prefix(*, agent_name: str, set_at: datetime, sent_at: datetime) -> str:
-    return (
-        f'[Scheduled wake-up from agent "{agent_name}", set at {_utc_minute(set_at)}, '
-        f"sent at {_utc_minute(sent_at)}]"
-    )
+def wakeup_prefix(
+    *, agent_name: Optional[str], set_at: datetime, sent_at: datetime
+) -> str:
+    """The first line of a wake-up message. Without a stored agent name it names no
+    agent, so it never shows an id."""
+    times = f"set at {_utc_minute(set_at)}, sent at {_utc_minute(sent_at)}"
+    if agent_name:
+        return f'[Scheduled wake-up from agent "{agent_name}", {times}]'
+    return f"[Scheduled wake-up, {times}]"
 
 
 def wakeup_content(

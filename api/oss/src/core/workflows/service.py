@@ -213,7 +213,7 @@ from oss.src.core.sharing.dtos import (
 )
 from oss.src.core.mounts.agent_drives import fill_agent_drive_keys
 from oss.src.core.mounts.types import is_static_agent_drive_slug
-from oss.src.core.sharing.admission import bind_run_session
+from oss.src.core.sharing.admission import agent_check_context, bind_run_session
 from oss.src.core.sharing.service import (
     get_sharing_service,
     invalidate_sharing_caches,
@@ -2137,6 +2137,7 @@ class WorkflowsService:
         references: Any,
         resolved_revision: Optional[WorkflowRevision] = None,
         admitted_agent_id: Optional[UUID] = None,
+        session_id: Optional[str] = None,
     ) -> Optional[UUID]:
         """The `run_agent_id` claim of a run credential: the agent the API resolved
         itself (the revision it resolved, else the agent `RunAdmission.admit_request`
@@ -2180,7 +2181,8 @@ class WorkflowsService:
             principal=envelope.authority.principal,
             action=Permission.RUN_WORKFLOWS,
             resource=ResourceRef(kind=ResourceKind.AGENT, id=str(artifact_id)),
-            context=envelope.context,
+            # The same context as the run's admission in `session_id`.
+            context=await agent_check_context(envelope=envelope, session_id=session_id),
         )
         if not decision.allowed:
             return None
@@ -5142,6 +5144,7 @@ class WorkflowsService:
             references=getattr(request, "references", None),
             resolved_revision=resolved_revision,
             admitted_agent_id=admitted_agent_id,
+            session_id=request.session_id,
         )
         if run_agent_id is not None:
             # Before the runner signs the run's drives.

@@ -55,3 +55,9 @@ API unit tests use the existing fakes in `api/oss/tests/pytest/unit/triggers/`. 
 - [x] 5.12 Handler: a retried call returns the first `schedule_id`; a configured agent targeting a session outside its agent rule gets `agent_not_allowed`; the calling session is accepted.
 - [x] 5.13 SDK: the op is in the catalog with a closed schema; the platform instructions name `set_wakeup` once, only with the tool, and have no separate wake-up paragraph.
 - [x] 5.14 Run `ruff format` and `ruff check --fix` in `api` and `sdks/python`, then `py-run-tests` in both.
+
+## 6. Follow-ups from review
+
+- [x] 6.1 Stale pass: complete, not pause, a wake-up whose delivery is still claimed and whose input the session queue holds under `ag:schedule:<event id>` (`complete_delivered_stale_wakeups`, called before `pause_stale_wakeup_schedules`). (D16, "Schedule after the fire")
+- [x] 6.2 Prefix line: `set_by.agent_name` comes from the workflow, or from the static catalog for an agent without a workflow row (the Builder). It is empty only when neither has a name, and the line then reads `[Scheduled wake-up, set at ..., sent at ...]`. No id is shown. (D3, D9, "Prefix line")
+- [x] 6.3 A private agent's wake-up into its own channel session is admitted: a `schedule` run of a channel binding in that binding's own channel session is checked as the binding's channel turn for the agent rule (`agent_check_context`), at the admission and at the run credential's `run_agent_id` claim. The drive rule (D2 of the sharing design) reads the same three conditions, with the run credential's `run_session_id` claim as the session, so the woken turn signs the owner's private drives as the channel turn does. One method, `SharingService.is_own_channel_schedule_run`, holds the conditions for both rules. Every other case keeps its answer. (Risks, "Fire into the target session")

@@ -66,6 +66,7 @@ def _service(*, recurring=None, due=None):
         return_value=[(uuid4(), s) for s in (due or [])]
     )
     dao.purge_stale_hidden_schedules = AsyncMock(return_value=[])
+    dao.complete_delivered_stale_wakeups = AsyncMock(return_value=[])
     dao.pause_stale_wakeup_schedules = AsyncMock(return_value=[])
     service = TriggersService(
         adapter_registry=MagicMock(),

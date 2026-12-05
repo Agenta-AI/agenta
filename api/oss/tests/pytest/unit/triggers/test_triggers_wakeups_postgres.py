@@ -3,8 +3,9 @@
 Pins the count of scheduled wake-ups (a paused or deleted one does not count), the
 create that returns a visible schedule and writes nothing on a repeat, the delivery
 outcome with the delete or pause of the schedule in one write, the stale pass that
-pauses a wake-up whose first attempt is old, and the public list that leaves out
-one-time schedules while the read by id still finds them.
+completes a wake-up whose input the session queue holds and pauses any other wake-up
+whose first attempt is old, and the public list that leaves out one-time schedules
+while the read by id still finds them.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -31,10 +32,16 @@ from oss.src.core.triggers.dtos import (
 from oss.src.dbs.postgres.gateway.connections.dbes import ConnectionDBE  # noqa: F401
 from oss.src.dbs.postgres.shared.engine import get_transactions_engine
 from oss.src.dbs.postgres.triggers.dao import TriggersDAO
+from oss.src.dbs.postgres.sessions.inputs.dbes import SessionInputDBE
 from oss.src.dbs.postgres.triggers.dbes import TriggerDeliveryDBE
 
 
-pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
+pytestmark = [
+    pytest.mark.asyncio,
+    pytest.mark.integration,
+    # The stale-pass tests sweep every project: one worker runs them in turn.
+    pytest.mark.xdist_group("triggers_wakeups_postgres"),
+]
 
 _RUN_AT = datetime(2001, 1, 1, 10, 30, tzinfo=timezone.utc)
 _FIRST_ATTEMPT = datetime(2001, 1, 1, 10, 31, tzinfo=timezone.utc)
@@ -248,3 +255,113 @@ async def test_the_stale_pass_pauses_a_wakeup_whose_first_attempt_is_old(
         error="x",
     )
     assert fired.id not in {schedule.id for _, schedule in again}
+
+
+async def _store_input(*, project_id, session_id, event_id):
+    """The input row a fire stores in the session queue before it completes."""
+    async with get_transactions_engine().session() as session:
+        session.add(
+            SessionInputDBE(
+                project_id=project_id,
+                session_id=session_id,
+                content={"session_id": session_id},
+                position=1,
+                state="promoted",
+                policy="queue",
+                kind=PendingInputKind.wakeup.value,
+                idempotency_key=f"ag:schedule:{event_id}",
+                request_fingerprint="0" * 64,
+            )
+        )
+        await session.commit()
+
+
+async def test_the_stale_pass_completes_a_wakeup_whose_input_is_stored(
+    trigger_scope,
+):
+    dao = TriggersDAO(engine=get_transactions_engine())
+    project_id = trigger_scope["project_id"]
+    user_id = trigger_scope["user_id"]
+    # The fire stored the input, then the worker stopped before the outcome.
+    delivered = await _wakeup(dao, project_id=project_id, user_id=user_id)
+    delivered_id = await _claim(
+        dao, project_id=project_id, user_id=user_id, schedule=delivered
+    )
+    await _store_input(
+        project_id=project_id,
+        session_id=delivered.data.session_id,
+        event_id=f"{delivered.id}:2001-01-01T10:30:00+00:00",
+    )
+    # The fire stopped before it stored the input.
+    lost = await _wakeup(dao, project_id=project_id, user_id=user_id)
+    lost_id = await _claim(dao, project_id=project_id, user_id=user_id, schedule=lost)
+    await _backdate(delivered_id, created_at=_FIRST_ATTEMPT)
+    await _backdate(lost_id, created_at=_FIRST_ATTEMPT)
+
+    paused = await dao.pause_stale_wakeup_schedules(
+        first_fired_before=_FIRST_ATTEMPT + timedelta(minutes=1),
+        limit=100000,
+        error="The wake-up failed for one hour and was paused.",
+    )
+    completed = await dao.complete_delivered_stale_wakeups(
+        first_fired_before=_FIRST_ATTEMPT + timedelta(minutes=1),
+        limit=100000,
+    )
+
+    # The pause leaves the delivered wake-up for the completion.
+    assert delivered.id not in {schedule.id for _, schedule in paused}
+    assert lost.id in {schedule.id for _, schedule in paused}
+    assert delivered.id in {schedule.id for _, schedule in completed}
+    stored = await dao.fetch_schedule_including_deleted(
+        project_id=project_id, schedule_id=delivered.id
+    )
+    assert stored.deleted_at is not None
+    assert stored.deleted_by_id == user_id
+    delivery = await _delivery(dao, project_id=project_id, schedule_id=delivered.id)
+    assert delivery.status.code == "202"
+    assert delivery.status.message == "dispatched"
+    assert (
+        await dao.count_scheduled_wakeups(
+            project_id=project_id, session_id=delivered.data.session_id
+        )
+        == 0
+    )
+    # Without a stored input, the wake-up is paused, not completed.
+    assert lost.id not in {schedule.id for _, schedule in completed}
+    delivery = await _delivery(dao, project_id=project_id, schedule_id=lost.id)
+    assert delivery.status.code == "500"
+
+
+async def test_the_stale_pass_leaves_a_wakeup_whose_retry_is_running(trigger_scope):
+    dao = TriggersDAO(engine=get_transactions_engine())
+    project_id = trigger_scope["project_id"]
+    user_id = trigger_scope["user_id"]
+    retrying = await _wakeup(dao, project_id=project_id, user_id=user_id)
+    delivery_id = await _claim(
+        dao, project_id=project_id, user_id=user_id, schedule=retrying
+    )
+    await _store_input(
+        project_id=project_id,
+        session_id=retrying.data.session_id,
+        event_id=f"{retrying.id}:2001-01-01T10:30:00+00:00",
+    )
+    # The first attempt is old, but a retry re-claimed the row just now and still
+    # runs: its own outcome must not be overwritten.
+    async with get_transactions_engine().session() as session:
+        await session.execute(
+            update(TriggerDeliveryDBE)
+            .where(TriggerDeliveryDBE.id == delivery_id)
+            .values(created_at=_FIRST_ATTEMPT, updated_at=datetime.now(timezone.utc))
+        )
+        await session.commit()
+
+    completed = await dao.complete_delivered_stale_wakeups(
+        first_fired_before=_FIRST_ATTEMPT + timedelta(minutes=1), limit=100000
+    )
+
+    assert retrying.id not in {schedule.id for _, schedule in completed}
+    delivery = await _delivery(dao, project_id=project_id, schedule_id=retrying.id)
+    assert delivery.status.code == "102"
+    assert (
+        await dao.fetch_schedule(project_id=project_id, schedule_id=retrying.id)
+    ).flags.is_active

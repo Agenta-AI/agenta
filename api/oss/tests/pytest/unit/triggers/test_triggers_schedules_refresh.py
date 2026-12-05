@@ -53,6 +53,7 @@ def _service(*, schedules=None, seen=False, with_task=True):
     dao.dedup_seen_schedule = AsyncMock(return_value=seen)
     dao.fetch_due_one_time_schedules = AsyncMock(return_value=[])
     dao.purge_stale_hidden_schedules = AsyncMock(return_value=[])
+    dao.complete_delivered_stale_wakeups = AsyncMock(return_value=[])
     dao.pause_stale_wakeup_schedules = AsyncMock(return_value=[])
     service = TriggersService(
         adapter_registry=MagicMock(),

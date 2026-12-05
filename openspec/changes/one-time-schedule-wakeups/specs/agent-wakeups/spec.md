@@ -50,7 +50,7 @@ The tool SHALL accept as target the calling session, or another session of the p
 - **THEN** the call answers `session_not_found`
 
 ### Requirement: Scheduled wake-up limits
-The server SHALL refuse a new wake-up with `session_wakeup_limit_reached` when the target session already has `env.triggers.wakeups_max_per_session` (default 20) scheduled wake-ups, and with `project_wakeup_limit_reached` when the project has `env.triggers.wakeups_max_per_project` (default 500). Each code SHALL carry `details.limit`. A scheduled wake-up is active and not deleted. The limit is best effort: the count runs before the insert without a lock, so calls at the same moment can each pass the check and go over the limit by up to the number of those calls minus one (design D5).
+The server SHALL refuse a new wake-up with `session_wakeup_limit_reached` when the target session already has `env.triggers.wakeups_max_per_session` (default 20) scheduled wake-ups, and with `project_wakeup_limit_reached` when the project has `env.triggers.wakeups_max_per_project` (default 500). Each code SHALL carry `details.limit`. A scheduled wake-up is active and not deleted. The limit is best effort (design D5).
 
 #### Scenario: Session limit
 - **WHEN** session S has 20 scheduled wake-ups and an agent sets one more for S
@@ -64,12 +64,28 @@ The server SHALL refuse a new wake-up with `session_wakeup_limit_reached` when t
 - **WHEN** session S has 20 paused wake-ups and none scheduled
 - **THEN** a new wake-up for S is stored
 
+#### Scenario: Calls at the same moment
+- **WHEN** session S has 19 scheduled wake-ups and N calls set a wake-up for S at the same moment
+- **THEN** each call can pass the count, which runs before the insert without a lock, so S can have up to 19 + N scheduled wake-ups
+
 #### Scenario: Limit from the environment
 - **WHEN** `AGENTA_TRIGGERS_WAKEUPS_MAX_PER_SESSION` is 2 and S has 2 scheduled wake-ups
 - **THEN** a third wake-up for S answers `session_wakeup_limit_reached`
 
 ### Requirement: Fire into the target session
 At the first tick with `run_at` at or before now, the server SHALL read the target session row and, when no wake-up input exists yet for the event, build the request with the agent references from that row; it SHALL put the new or stored request into the session's input queue as kind `wakeup`, with the stored run envelope. `RUN_SESSIONS` and `RUN_WORKFLOWS` SHALL be checked again when the turn starts.
+
+#### Scenario: Private agent in its own channel session
+- **WHEN** a private agent set a wake-up from its channel session, and the wake-up fires into that same session
+- **THEN** the agent check reads the run as the channel binding's own channel turn, and the turn starts (or waits in the queue and starts at promotion) with the private agent
+
+#### Scenario: Schedule run outside the binding's own channel session
+- **WHEN** a `schedule` run of a channel binding targets another binding's channel session or a session that no channel names, or a `schedule` run of another principal that is not the agent's human owner targets the channel session
+- **THEN** the checks give the same answer as before: the private agent is refused, and so are the owner's private drives
+
+#### Scenario: Owner's private drive in its own channel session
+- **WHEN** the woken turn of a private agent in its own channel session signs a private drive of the agent's owner that the agent lists
+- **THEN** the drive rule reads the run as the channel binding's own channel turn, and the drive is signed, as on the channel turn
 
 #### Scenario: Idle session
 - **WHEN** a wake-up fires and session S runs no turn
@@ -88,11 +104,19 @@ At the first tick with `run_at` at or before now, the server SHALL read the targ
 - **THEN** the first tick after the restart fires the wake-up
 
 ### Requirement: Prefix line
-The delivered message SHALL start with one line that names the agent that set the wake-up, the time it was set, and the time it was sent, in UTC, followed by the message text unchanged. The message SHALL be built once, when the wake-up input is first stored; a retry SHALL reuse the stored content.
+The delivered message SHALL start with one line that names the agent that set the wake-up, the time it was set, and the time it was sent, in UTC, followed by the message text unchanged. The name SHALL come from the agent's workflow, or from the static catalog for an agent without a workflow row. When neither has a name, the line SHALL name no agent; it SHALL never show an agent id. The message SHALL be built once, when the wake-up input is first stored; a retry SHALL reuse the stored content.
 
 #### Scenario: Prefix
 - **WHEN** agent "Release helper" set a wake-up at 14:12 UTC and it is sent at 16:12 UTC on 2026-12-05
 - **THEN** the message starts with `[Scheduled wake-up from agent "Release helper", set at 2026-12-05 14:12 UTC, sent at 2026-12-05 16:12 UTC]`
+
+#### Scenario: Prefix of a static catalog agent
+- **WHEN** the Builder, which has no workflow row, set a wake-up at 14:12 UTC and it is sent at 16:12 UTC on 2026-12-05
+- **THEN** the message starts with `[Scheduled wake-up from agent "Builder", set at 2026-12-05 14:12 UTC, sent at 2026-12-05 16:12 UTC]`
+
+#### Scenario: Prefix of an agent without a name
+- **WHEN** an agent whose id has no workflow row in the project and no static catalog entry set a wake-up at 14:12 UTC and it is sent at 16:12 UTC on 2026-12-05
+- **THEN** the message starts with `[Scheduled wake-up, set at 2026-12-05 14:12 UTC, sent at 2026-12-05 16:12 UTC]`
 
 ### Requirement: A wake-up fires once
 The server SHALL admit at most one message for each wake-up, using the event id `<schedule id>:<run_at>`, the delivery claim, and the queue key `ag:schedule:<event id>`.
@@ -131,6 +155,13 @@ After the message is queued or started, the server SHALL delete the wake-up sche
 #### Scenario: Late first attempt after downtime
 - **WHEN** the server was down for three hours past `run_at` and starts again
 - **THEN** the wake-up gets its first attempt, because the window counts from the first attempt, not from `run_at`
+
+### Requirement: A stored wake-up input counts as delivered
+When a fire stored the wake-up input in the target session's queue and stopped before it wrote its outcome, the stale pass SHALL complete the fire as admitted: the delivery reads `202 dispatched` and the schedule is deleted (soft delete), in one transaction. It SHALL NOT pause it, also when the completion fails; a later tick SHALL complete it.
+
+#### Scenario: Worker stopped after the input was stored
+- **WHEN** a fire stored the wake-up input in the session queue (key `ag:schedule:<event id>`), the worker stopped before the outcome was written, and the delivery is still claimed one hour after the first attempt
+- **THEN** the stale pass sets the delivery to `202 dispatched` and deletes the schedule (soft delete), in one transaction, and does not pause it
 
 ### Requirement: Wake-ups wait for a person after a run of agent turns
 A queued input of kind `wakeup` SHALL follow the hold rule for server inputs: it SHALL wait in the queue when no person sent any of the session's last `turns_without_person_limit` turns, or when a person stopped the latest turn.
