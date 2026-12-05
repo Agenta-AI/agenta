@@ -1,4 +1,4 @@
-"""Regression tests for SEC-2026-002 (evaluator code execution permissions).
+"""Tests for the edit permission on code evaluator runs.
 
 Covers all three services entry points (`/code/v0/invoke`,
 `/auto_custom_code_run/v0/invoke`, and `/invoke`), pinned vs unpinned references,
