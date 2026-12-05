@@ -624,6 +624,35 @@ def _caller_supplied_configuration(request: WorkflowInvokeRequest) -> bool:
     return bool(request.data.parameters or request.data.revision)
 
 
+def _retrieval_used_a_pinned_revision(references: Dict[str, Any]) -> bool:
+    """Whether `resolve_references_with_info` looked the revision up by a pinned revision.
+
+    It picks the family the same way: application, then evaluator, then workflow. An
+    environment reference can select the revision instead, so it never counts as pinned,
+    and neither does a pin in a family the lookup does not use.
+    """
+    if any(
+        key in references
+        for key in ("environment", "environment_variant", "environment_revision")
+    ):
+        return False
+
+    if any(
+        key in references
+        for key in ("application", "application_variant", "application_revision")
+    ):
+        family = "application_revision"
+    elif any(
+        key in references
+        for key in ("evaluator", "evaluator_variant", "evaluator_revision")
+    ):
+        family = "evaluator_revision"
+    else:
+        family = "workflow_revision"
+
+    return has_pinned_revision_reference({family: references.get(family)})
+
+
 def _is_code_execution_handler(
     handler: Any,
     uri: Optional[str] = None,
@@ -765,7 +794,7 @@ class ResolverMiddleware:
             )
             _merge_tracing_references(retrieval_references)
             _merge_tracing_selector(retrieval_selector)
-            if hydrated_revision is not None and has_pinned_revision_reference(
+            if hydrated_revision is not None and _retrieval_used_a_pinned_revision(
                 request.references
             ):
                 hydrated_from_pinned_reference = True

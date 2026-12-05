@@ -633,6 +633,52 @@ def test_edit_permission_is_checked_again_after_a_role_change(
     mock_run.assert_not_awaited()
 
 
+@pytest.mark.parametrize(
+    "references",
+    [
+        pytest.param(
+            {
+                "application": {},
+                "evaluator_revision": {"id": "01900000-0000-7000-8000-000000000001"},
+                "environment": {"slug": "production"},
+            },
+            id="unused-pin-with-environment",
+        ),
+        pytest.param(
+            {
+                "evaluator_revision": {"id": "01900000-0000-7000-8000-000000000001"},
+                "environment": {"slug": "production"},
+            },
+            id="pin-with-environment",
+        ),
+        pytest.param(
+            {
+                "application": {"slug": "stored-code-eval"},
+                "evaluator_revision": {"id": "01900000-0000-7000-8000-000000000001"},
+            },
+            id="pin-in-unused-family",
+        ),
+    ],
+)
+def test_pin_that_does_not_drive_the_lookup_does_not_exempt(references):
+    assert resolver_module._retrieval_used_a_pinned_revision(references) is False
+
+
+def test_pin_that_drives_the_lookup_exempts():
+    assert (
+        resolver_module._retrieval_used_a_pinned_revision(
+            {"evaluator_revision": {"id": "01900000-0000-7000-8000-000000000001"}}
+        )
+        is True
+    )
+    assert (
+        resolver_module._retrieval_used_a_pinned_revision(
+            {"evaluator": {"slug": "e"}, "evaluator_revision": {"version": "2"}}
+        )
+        is True
+    )
+
+
 # ---------------------------------------------------------------------------
 # 6. Viewer keeps RUN_SERVICE for non-code workflows
 # ---------------------------------------------------------------------------
