@@ -343,6 +343,7 @@ AGENTA_TOOLS: tuple = (
     "list_sessions",
     "read_session",
     "read_session_spans",
+    "set_wakeup",
 )
 # The builder's Agenta tools beyond ``AGENTA_TOOLS``. The resolver expands them for any
 # agent. The API refuses a commit of another agent whose ``agenta_tools`` entry names one,

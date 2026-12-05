@@ -16,6 +16,7 @@ class PendingInputKind(str, Enum):
 
     message = "message"
     child_update = "child_update"
+    wakeup = "wakeup"
 
 
 class PendingInputState(str, Enum):
