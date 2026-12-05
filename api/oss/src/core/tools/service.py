@@ -129,6 +129,7 @@ _DEFAULT_LIMIT_ALTERNATIVES = 3
 # execution reads them, and they self-correct within the TTL. Versioning them would
 # pin browsing to a run's version, which is the wrong answer for a person looking at
 # what an integration offers now.
+# `v2` is the entry shape (`ToolCatalogEntry.description`), not a toolkit version.
 _CATALOG_CACHE_NAMESPACE = "tools:catalog:all:v2"
 
 # The concrete version the ``latest`` alias of one integration points at. Every
@@ -1111,8 +1112,7 @@ class ToolsService:
 
         Provider search only biases its ranking towards a toolkit, so it can answer with
         neighbouring toolkits alone (``news_api`` for a ``hackernews`` search) and leave
-        nothing after the join. A catalog that cannot be read answers nothing, as the
-        search did before this fallback.
+        nothing after the join. A catalog that cannot be read answers nothing.
         """
         integration_key = integration_key.lower()
         version = toolkit_versions.get(integration_key)
@@ -1132,7 +1132,7 @@ class ToolsService:
                 integration=integration_key,
             )
             return []
-        return rank_catalog_entries(query, {integration_key: catalog})
+        return rank_catalog_entries(query, integration_key, catalog)
 
     async def _pin_search_schemas(
         self,
