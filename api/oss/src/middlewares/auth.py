@@ -295,19 +295,39 @@ def request_is_platform_runtime(request: Request) -> bool:
     return request_has_grant(request, SECRET_RESOLVE_GRANT)
 
 
+# Routes a non-platform workflow service may call back with the invocation credential:
+# permission verification/refresh and OTLP trace export.
+_SERVICE_CALLBACK_PATHS = re_compile(
+    r"^(?:/api)?(?:/access/permissions/check|/otlp/v1/traces)/?$"
+)
+
+
 # An audience CONFINES a token to one set of routes, which is the opposite axis from a
 # grant: a grant widens a general-purpose credential, an audience narrows a purpose-built
-# one. The agent sandbox holds the only audience-bound credential today. It reaches the
-# gateway data plane and nothing else, so code running inside the sandbox cannot spend it
-# on the vault — which is the whole reason the gateway holds the provider key instead of
-# the sandbox.
+# one.
+#
+# "gateway": the agent sandbox's credential. It reaches the gateway data plane and nothing
+# else, so code running inside the sandbox cannot spend it on the vault. That is why the
+# gateway holds the provider key instead of the sandbox.
+#
+# "service-callback": the credential the API sends with an invoke to a workflow or
+# evaluator URL outside AGENTA_SERVICES_URL. That URL is tenant data, so whoever runs it
+# holds the token. It may only check its run permission and export traces, never act as
+# the run's user anywhere else.
 GATEWAY_TOKEN_AUDIENCE = "gateway"
-ALLOWED_SECRET_TOKEN_AUDIENCES = frozenset({GATEWAY_TOKEN_AUDIENCE})
+SERVICE_CALLBACK_TOKEN_AUDIENCE = "service-callback"
+ALLOWED_SECRET_TOKEN_AUDIENCES = frozenset(
+    {
+        GATEWAY_TOKEN_AUDIENCE,
+        SERVICE_CALLBACK_TOKEN_AUDIENCE,
+    }
+)
 
 # Where each audience may be spent. A general-purpose token (no audience) is unaffected;
 # an audience-bound one is refused everywhere its entry is silent about.
 _AUDIENCE_PATHS = {
     GATEWAY_TOKEN_AUDIENCE: _GATEWAY_DATA_PLANE,
+    SERVICE_CALLBACK_TOKEN_AUDIENCE: _SERVICE_CALLBACK_PATHS,
 }
 
 

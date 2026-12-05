@@ -274,7 +274,11 @@ from oss.src.core.embeds.utils import (
     find_string_embeds,
 )
 
-from oss.src.middlewares.auth import SECRET_RESOLVE_GRANT, sign_secret_token
+from oss.src.middlewares.auth import (
+    SECRET_RESOLVE_GRANT,
+    SERVICE_CALLBACK_TOKEN_AUDIENCE,
+    sign_secret_token,
+)
 from oss.src.services.db_manager import get_project_by_id
 
 from agenta.sdk.decorators.running import (
@@ -1680,6 +1684,13 @@ class WorkflowsService:
         if WorkflowsService._is_platform_service_url(service_url):
             return [SECRET_RESOLVE_GRANT]
         return None
+
+    @staticmethod
+    def _service_audience(service_url: Optional[str]) -> Optional[str]:
+        """The audience confining a credential sent to ``service_url``."""
+        if WorkflowsService._is_platform_service_url(service_url):
+            return None
+        return SERVICE_CALLBACK_TOKEN_AUDIENCE
 
     @staticmethod
     async def _open_service(
@@ -5136,25 +5147,32 @@ class WorkflowsService:
                 project_id=project_id, envelope=envelope, artifact_id=run_agent_id
             )
 
+        is_platform_service = self._is_platform_service_url(service_url)
+
         secret_token = await sign_secret_token(
             user_id=str(acting_user_id),
             project_id=str(project_id),
             organization_id=str(project.organization_id),
-            gateway_run_id=gateway_run_id,
+            gateway_run_id=gateway_run_id if is_platform_service else None,
             grants=self._service_grants(service_url),
+            audience=self._service_audience(service_url),
             envelope=envelope,
             # The accounts of the revision's "user" items, for the run person: one read,
-            # and none for a revision without "user" items.
-            run_accounts=await sign_run_accounts(
-                envelope=envelope,
-                items=user_items_of_revision(revision_data),
-                artifact_id=(
-                    resolved_revision.workflow_id
-                    if resolved_revision is not None
-                    else _artifact_id_of_references(
-                        getattr(request, "references", None)
-                    )
-                ),
+            # and none for a revision without "user" items or a non-platform service URL.
+            run_accounts=(
+                await sign_run_accounts(
+                    envelope=envelope,
+                    items=user_items_of_revision(revision_data),
+                    artifact_id=(
+                        resolved_revision.workflow_id
+                        if resolved_revision is not None
+                        else _artifact_id_of_references(
+                            getattr(request, "references", None)
+                        )
+                    ),
+                )
+                if is_platform_service
+                else None
             ),
             run_agent_id=run_agent_id,
             # The session the run belongs to, when the run authority may run it.
