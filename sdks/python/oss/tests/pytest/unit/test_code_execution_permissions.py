@@ -184,7 +184,7 @@ def services_harness(monkeypatch):
     monkeypatch.setattr(auth_module, "_AUTH_ENABLED", True)
     monkeypatch.setattr(auth_module, "_CACHE_ENABLED", False)
     monkeypatch.setattr(auth_module, "_cache", TTLLRUCache())
-    monkeypatch.setattr(vault_module, "get_secrets", AsyncMock(return_value=[]))
+    monkeypatch.setattr(vault_module, "get_secrets", AsyncMock(return_value=([], [], [])))
     monkeypatch.setattr(ag.DEFAULT_AGENTA_SINGLETON_INSTANCE, "host", "http://api.test")
 
     fake_async_api = MagicMock()
