@@ -75,6 +75,14 @@ The server SHALL refuse a new wake-up with `session_wakeup_limit_reached` when t
 ### Requirement: Fire into the target session
 At the first tick with `run_at` at or before now, the server SHALL read the target session row and, when no wake-up input exists yet for the event, build the request with the agent references from that row; it SHALL put the new or stored request into the session's input queue as kind `wakeup`, with the stored run envelope. `RUN_SESSIONS` and `RUN_WORKFLOWS` SHALL be checked again when the turn starts.
 
+#### Scenario: Private agent in its own channel session
+- **WHEN** a private agent set a wake-up from its channel session, and the wake-up fires into that same session
+- **THEN** the agent check reads the run as the channel binding's own channel turn, and the turn starts (or waits in the queue and starts at promotion) with the private agent
+
+#### Scenario: Schedule run outside the binding's own channel session
+- **WHEN** a `schedule` run of a channel binding targets another binding's channel session or a session that no channel names, or a `schedule` run of another principal targets the channel session
+- **THEN** the checks give the same answer as before: a private agent is refused
+
 #### Scenario: Idle session
 - **WHEN** a wake-up fires and session S runs no turn
 - **THEN** a turn starts in S with S's own agent and the full history

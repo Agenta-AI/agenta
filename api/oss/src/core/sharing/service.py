@@ -707,6 +707,21 @@ class SharingService(ResourcePolicyInterface):
         )
         return None if access is None else access.policy
 
+    async def session_channel_binding(
+        self,
+        *,
+        project_id: UUID,
+        session_id: str,
+    ) -> Optional[UUID]:
+        """The channel binding whose channel session this is, through the same cache
+        as every access decision. None for a session that is not a channel session,
+        and when no row exists."""
+
+        access = await self._session_access(
+            project_id=project_id, session_id=session_id
+        )
+        return None if access is None else access.channel_binding_id
+
     async def session_grants(
         self,
         *,
