@@ -367,10 +367,13 @@ const wakeupTime = (runAt: string | undefined): string | null => {
     }).format(date)
 }
 
-/** The time comes from `run_at` in the call, else from the result (a `run_in` call). */
+/** The time comes from the result (the server rounds it up to the minute), else from
+ * `run_at` in the call while it runs. */
 const describeSetWakeup = (input: unknown, output: unknown): ToolActivity => {
     const time = wakeupTime(
-        (isRecord(input) && stringAt(input.run_at)) || stringAt(toolOutputRecord(output)?.run_at),
+        stringAt(toolOutputRecord(output)?.run_at) ||
+            (isRecord(input) && stringAt(input.run_at)) ||
+            undefined,
     )
     return withFailure(
         time

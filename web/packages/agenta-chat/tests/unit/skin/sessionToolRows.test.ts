@@ -127,7 +127,7 @@ describe("set_wakeup row", () => {
         runAt.setHours(16, 12, 0, 0)
         const display = resolveToolDisplay(WRAPPED("set_wakeup"), {
             run_at: runAt.toISOString(),
-            message: "Check the build",
+            text: "Check the build",
         })
         expect(display.activity.done).toBe(`Set a wake-up for ${local(runAt.toISOString())}`)
         expect(display.icon).toBe("schedule")
@@ -136,7 +136,7 @@ describe("set_wakeup row", () => {
     it("reads the time from the result for a run_in call, and has none before it", () => {
         const runAt = new Date()
         runAt.setHours(9, 30, 0, 0)
-        const input = {run_in: "2h", message: "Check the build"}
+        const input = {run_in: "2h", text: "Check the build"}
         expect(resolveToolDisplay(WRAPPED("set_wakeup"), input).activity.running).toBe(
             "Setting a wake-up",
         )
@@ -147,5 +147,19 @@ describe("set_wakeup row", () => {
             JSON.stringify({schedule_id: "x", run_at: runAt.toISOString()}),
         )
         expect(done.activity.done).toBe(`Set a wake-up for ${local(runAt.toISOString())}`)
+    })
+
+    it("shows the rounded time from the result over the time in the call", () => {
+        const asked = new Date()
+        asked.setHours(16, 12, 30, 0)
+        const rounded = new Date(asked)
+        rounded.setHours(16, 13, 0, 0)
+        const done = resolveToolDisplay(
+            WRAPPED("set_wakeup"),
+            {run_at: asked.toISOString(), text: "Check the build"},
+            undefined,
+            JSON.stringify({schedule_id: "x", run_at: rounded.toISOString()}),
+        )
+        expect(done.activity.done).toBe(`Set a wake-up for ${local(rounded.toISOString())}`)
     })
 })
