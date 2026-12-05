@@ -462,9 +462,11 @@ export function daytonaWithLifecycle(
       const ready = async (): Promise<void> => {
         startPreviewLink(sandboxId, sandbox);
         const [started] = await Promise.all([
-          sandbox.process.executeCommand(restartDaemon),
+          // A failed exec leaves the daemon start to `ensureServer`, as before this check.
+          sandbox.process.executeCommand(restartDaemon).catch(() => undefined),
           syncNetworkPolicy(sandbox, sandboxId),
         ]);
+        if (!started) return;
         if (started.exitCode === NO_FUSE_DEVICE_EXIT) {
           // Delete it, so no later turn reconnects to it. The reconnect ladder creates a new
           // sandbox, which has the device. The Secrets wrapper deletes again with its Secrets;
@@ -509,6 +511,8 @@ export async function deleteDaytonaSandbox(
 ): Promise<void> {
   try {
     const sandbox = await client.get(sandboxId);
+    // A delete does not wait, so a second delete can find the sandbox still going away.
+    if (stateOf(sandbox) === "destroying" || stateOf(sandbox) === "destroyed") return;
     await sandbox.delete();
   } catch (error) {
     if (isNotFound(error)) return;

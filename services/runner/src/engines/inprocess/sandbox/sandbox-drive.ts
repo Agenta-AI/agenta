@@ -329,8 +329,8 @@ export class SandboxDrive {
     if (results.some((ok) => !ok)) {
       // Some Daytona machines restart a stopped sandbox without its FUSE device, and no mount can
       // work there. A new sandbox has the device, so the caller replaces this one and tries again.
-      const device = await use.sandbox.run(FUSE_DEVICE_TEST, { timeoutSeconds: 10, ...(signal ? { signal } : {}) });
-      if (device.exitCode !== 0) throw new MountLostError("cannot be made: the sandbox has no FUSE device");
+      const device = await use.sandbox.run(FUSE_DEVICE_TEST, { timeoutSeconds: 10, ...(signal ? { signal } : {}) }).catch(() => undefined);
+      if (device && device.exitCode !== 0) throw new MountLostError("cannot be made: the sandbox has no FUSE device");
       throw withPublicCode(new DriveUnreachableError(`mounted ${results.filter(Boolean).length} of ${results.length} roots`), "runner_error");
     }
     for (const r of roots) {

@@ -484,6 +484,28 @@ describe("Daytona provider reconnect handoff", () => {
     }
   });
 
+  it("leaves the daemon start to ensureServer when the reconnect exec fails", async () => {
+    let execs = 0;
+    const sandbox = fakeSandbox("sb-1", {
+      state: "stopped",
+      start: async () => {},
+      process: {
+        executeCommand: async (command: string) => {
+          execs += 1;
+          if (execs === 1) throw new Error("toolbox 502");
+          sandbox.calls.push(`exec:${command}`);
+          return { exitCode: 0, result: "" };
+        },
+      },
+    });
+    const provider = daytonaWithLifecycle({}, { client: fakeClient(sandbox) as any });
+
+    await provider.reconnect("sb-1");
+    await provider.ensureServer("sb-1");
+
+    assert.deepEqual(sandbox.calls.filter((c) => c.startsWith("exec:")), [`exec:${daemonStartCommand(3000)}`]);
+  });
+
   it("fetches the sandbox again for a later daemon start", async () => {
     const sandbox = fakeSandbox("sb-1");
     const client = fakeClient(sandbox);
@@ -498,6 +520,13 @@ describe("Daytona provider reconnect handoff", () => {
 });
 
 describe("Daytona provider delete", () => {
+  it("treats a sandbox Daytona is already destroying as deleted", async () => {
+    let deletes = 0;
+    const provider = buildProvider({ state: "destroying", delete: async () => { deletes += 1; } });
+    await provider.deleteSandbox("sandbox-1");
+    assert.equal(deletes, 0);
+  });
+
   it("deletes an existing sandbox and treats not found as success", async () => {
     let deletes = 0;
     const provider = buildProvider({ delete: async () => { deletes += 1; } });
