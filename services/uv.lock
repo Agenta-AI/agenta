@@ -64,7 +64,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.12,<3" },
     { name = "python-jsonpath", specifier = ">=2,<3" },
     { name = "pyyaml", specifier = ">=6,<7" },
-    { name = "restrictedpython", specifier = ">=8,<9" },
+    { name = "restrictedpython", specifier = ">=8.3,<9" },
     { name = "structlog", specifier = ">=26,<27" },
 ]
 provides-extras = ["server-tracing"]
