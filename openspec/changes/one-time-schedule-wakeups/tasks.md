@@ -55,3 +55,9 @@ API unit tests use the existing fakes in `api/oss/tests/pytest/unit/triggers/`. 
 - [x] 5.12 Handler: a retried call returns the first `schedule_id`; a configured agent targeting a session outside its agent rule gets `agent_not_allowed`; the calling session is accepted.
 - [x] 5.13 SDK: the op is in the catalog with a closed schema; the instructions paragraph renders only with the tool.
 - [x] 5.14 Run `ruff format` and `ruff check --fix` in `api` and `sdks/python`, then `py-run-tests` in both.
+
+## 6. Follow-ups from review
+
+- [x] 6.1 Stale pass: complete, not pause, a wake-up whose delivery is still claimed and whose input the session queue holds under `ag:schedule:<event id>` (`complete_delivered_stale_wakeups`, called before `pause_stale_wakeup_schedules`). (D16, "Schedule after the fire")
+- [x] 6.2 Prefix line: `set_by.agent_name` is empty when the agent has no workflow row, and the line then reads `[Scheduled wake-up, set at ..., sent at ...]`. No id is shown. (D3, D9, "Prefix line")
+- [ ] 6.3 A private agent's wake-up into its own channel session is refused (403): the agent rule accepts a private agent's channel binding only on its own channel turn (origin `installation`), and a wake-up runs with origin `schedule`. Needs a decision on the sharing rules.

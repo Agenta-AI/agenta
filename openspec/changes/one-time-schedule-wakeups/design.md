@@ -119,6 +119,12 @@ Choice: **A now, B later.** The line is:
 Check if PR 8901 merged. If yes, post the release note draft here.
 ```
 
+When the agent that set the wake-up has no stored name (its id has no workflow row), the line names no agent and never shows its id:
+
+```text
+[Scheduled wake-up, set at 2026-12-05 14:12 UTC, sent at 2026-12-05 16:12 UTC]
+```
+
 "Set at" is the schedule's `created_at`. "Sent at" is the time the wake-up input is first stored in the session queue. A retry does not change it (see D9).
 
 ### D4. What happens when the server was down at the fire time (decided by Mahmoud)
@@ -184,7 +190,7 @@ Problem: D1 wants the references read at fire time, and D4 wants the fire time i
 | Store the agent's name in the schedule's `name` or `meta` | No new field, but a free-text label would drive the message text. |
 | **Store `session_input.set_by = {agent_id, agent_name}`; store `content` without `references`; build the rest at fire** | One small typed block. The dispatcher reads the target row once, for the gone check (D2) and for the references. |
 
-Choice: **the last option**. `content` holds `{session_id, data: {inputs: {messages: [{role: "user", content: <message>}]}}}`. At fire time the dispatcher adds `references` from the target row (the same `keyed_references` call as `send_session_message`) and puts the prefix line in front of the message text. `agent_name` is a copy taken at create time, so a renamed or deleted agent still reads as it was named when it set the wake-up.
+Choice: **the last option**. `content` holds `{session_id, data: {inputs: {messages: [{role: "user", content: <message>}]}}}`. At fire time the dispatcher adds `references` from the target row (the same `keyed_references` call as `send_session_message`) and puts the prefix line in front of the message text. `agent_name` is a copy taken at create time, so a renamed or deleted agent still reads as it was named when it set the wake-up. It is the workflow's name (or slug), and it is empty when the agent has no workflow row; the prefix line then names no agent (D3).
 
 Session references are filled once, so reading them at fire time gives the same value as at create time in nearly all cases. The difference is that the fire time read also covers a target session whose references were not yet filled at create time.
 
@@ -267,6 +273,8 @@ Problem: a 500 (for example the queue store is down) leaves a retryable delivery
 
 Choice: **one hour from the first fire attempt**, the same window as hidden schedules. The constant `_HIDDEN_SCHEDULE_FIRE_WINDOW` is renamed `_ONE_TIME_SCHEDULE_FIRE_WINDOW`, and its comment says that it bounds the retries of every one-time schedule: a hidden one is purged after it, a wake-up is paused. The window is measured from the `created_at` of the wake-up's first delivery row. Inside the window, the schedule stays active and the next tick fires it again with the same event id, so the dedup and the delivery claim still allow only one admitted fire. The stale pass in `_refresh_one_time_schedules` purges stale hidden schedules as today (`purge_stale_hidden_schedules`). A new DAO function beside it, `pause_stale_wakeup_schedules`, handles each stale wake-up schedule: it writes the final delivery status (500, "The wake-up failed for one hour and was paused.") and pauses the schedule, in one transaction.
 
+A fire can store the wake-up input and then stop (the worker is killed) before `complete_wakeup_fire` writes its outcome. The delivery then stays `102 claimed`, and no tick re-claims it, but the message is in the session queue. So the stale pass first calls `complete_delivered_stale_wakeups`: for each active wake-up whose stale delivery is still claimed and whose input exists in `session_inputs` with the key `ag:schedule:<event id>`, it sets the delivery to `202 dispatched` and soft deletes the schedule, in one transaction, as an admitted fire does. Only the other stale wake-ups reach `pause_stale_wakeup_schedules`. A delivery that failed with 500 keeps the pause: its fire saw the error.
+
 ### D17. Interface fields by role
 
 Each new or reused field, classified by what it is, who sets it, and when it changes.
@@ -297,6 +305,7 @@ The tool result is `{"schedule_id": ..., "session_id": ..., "run_at": ..., "note
 
 - **A wake-up from another agent is a prompt the receiving agent did not ask for.** Decision 1 accepts this. The prefix line names the agent. The run authority is still checked twice.
 - **The hold rule can delay a wake-up.** After 20 turns in a row without a person, or after the person pressed Stop, a wake-up waits for the person's next message. This is the intended guard, but an agent that works alone overnight will stop after 20 turns.
+- **A private agent cannot wake itself in its channel session yet.** The agent rule lets a private agent's channel binding run the agent only on its own channel turn (origin `installation`). A wake-up runs with origin `schedule`, so its fire is refused with 403 and the schedule is paused. The existing "still running" session schedule has the same limit. Which stored-work origins may run a private agent in its channel is a decision on the sharing rules (task 6.3).
 - **A queued wake-up that loses access at promotion.** When the session is busy at fire time, the delivery reads "dispatched" and the schedule is deleted. If access is lost before the turn ends, the queue promotion refuses the row, as for any queued message. The delivery does not show that later refusal.
 - **Cancel needs `EDIT_TRIGGERS`.** `remove_schedule` uses the public delete route. A person with `RUN_SESSIONS` but without `EDIT_TRIGGERS` can set a wake-up through the agent but cannot cancel it through the agent. They can remove it from the session queue only after it fires, while it is still pending: when the session is busy, or when the hold rule keeps it waiting. A wake-up that starts at once cannot be removed.
 - **Deliveries of wake-ups are visible to the public delivery query** while their schedules are left out of the lists. A screen that lists all deliveries and looks up each schedule finds no row for them. The `/m` screens query deliveries for one automation at a time, so they are not affected.
