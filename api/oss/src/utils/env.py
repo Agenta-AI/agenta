@@ -865,11 +865,21 @@ class SessionsConfig(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+# The public placeholder the example env files ship with.
+PLACEHOLDER_KEY = "replace-me"
+
+
+def is_unconfigured_key(value: Optional[str]) -> bool:
+    """Whether a key is unset, blank, or still the public placeholder."""
+    key = (value or "").strip()
+    return not key or key == PLACEHOLDER_KEY
+
+
 def _services_internal_key_from_environment() -> str | None:
     """Read the dedicated runtime proof without accepting public placeholders."""
     runtime_key = (os.getenv("AGENTA_SERVICES_INTERNAL_KEY") or "").strip()
 
-    if not runtime_key or runtime_key == "replace-me":
+    if is_unconfigured_key(runtime_key):
         return None
 
     return runtime_key
