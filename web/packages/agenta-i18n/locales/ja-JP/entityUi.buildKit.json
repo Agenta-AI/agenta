@@ -92,6 +92,8 @@
     "startSessionDescription": "最初のメッセージでエージェントの新しいセッションを開始します。新しいセッションは単独で実行されます。",
     "sendSessionMessageName": "セッションにメッセージを送信",
     "sendSessionMessageDescription": "このエージェントが開始したセッション、またはあなた自身がメッセージを送れる別のセッションのうち、このエージェントまたはそのサブエージェントを実行するセッションにメッセージを送信します。",
+    "setWakeupName": "ウェイクアップを設定",
+    "setWakeupDescription": "設定した時刻に、このチャットまたは別のセッションにメッセージを送信します。",
     "waitForSessionsName": "セッションを待機",
     "waitForSessionsDescription": "このエージェントが開始した、またはメッセージを送ったセッションがターンを終えるまで待機します。",
     "cancelSessionName": "セッションのターンをキャンセル",
