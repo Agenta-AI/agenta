@@ -22,6 +22,7 @@ class RunningContext(BaseModel):
     vault_secrets: Optional[list] = None
 
     handler: Optional[Callable] = None
+    check_permission: Optional[Callable] = None
 
     @classmethod
     def get(cls) -> "RunningContext":

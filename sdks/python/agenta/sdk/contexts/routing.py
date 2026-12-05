@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Callable, Optional
 from contextvars import ContextVar, Token
 from contextlib import contextmanager
 
@@ -11,6 +11,7 @@ class RoutingContext(BaseModel):
     local_secrets: Optional[list] = None
     vault_secrets: Optional[list] = None
     mock: Optional[str] = None
+    check_permission: Optional[Callable] = None
 
     @classmethod
     def get(cls) -> "RoutingContext":
