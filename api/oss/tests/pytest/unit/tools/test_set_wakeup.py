@@ -230,6 +230,21 @@ async def test_a_wakeup_in_the_calling_session_is_stored_visible_with_kind_wakeu
 
 
 @pytest.mark.asyncio
+async def test_an_agent_without_a_workflow_row_stores_no_name(wake):
+    # The calling agent's id has no workflow row in the project.
+    caller, _ = wake.calling(agent=None)
+
+    result = await _set(wake, caller, run_in="2h")
+
+    assert result.ok, result.content
+    [schedule] = wake.wakeups.rows.values()
+    set_by = schedule.data.session_input.set_by
+    assert set_by.agent_id == caller.run_agent_id
+    # The prefix line then names no agent; it never shows the id.
+    assert set_by.agent_name is None
+
+
+@pytest.mark.asyncio
 async def test_a_retried_call_answers_the_first_schedule(wake):
     caller, _ = wake.calling(agent=None)
 

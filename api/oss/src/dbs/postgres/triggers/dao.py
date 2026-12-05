@@ -10,6 +10,8 @@ from sqlalchemy.exc import IntegrityError
 from oss.src.core.shared.dtos import Status, Windowing
 from oss.src.core.shared.exceptions import EntityCreationConflict
 from oss.src.core.triggers.dtos import (
+    SCHEDULE_INPUT_KEY_PREFIX,
+    TRIGGER_DELIVERY_CLAIMED_STATUS_CODE,
     TRIGGER_DELIVERY_RETRYABLE_STATUS_CODE,
     TriggerDelivery,
     TriggerDeliveryCreate,
@@ -34,6 +36,7 @@ from oss.src.dbs.postgres.shared.engine import (
     TransactionsEngine,
     get_transactions_engine,
 )
+from oss.src.dbs.postgres.sessions.inputs.dbes import SessionInputDBE
 from oss.src.dbs.postgres.shared.utils import apply_windowing
 from oss.src.dbs.postgres.triggers.dbes import (
     TriggerDeliveryDBE,
@@ -1505,6 +1508,94 @@ class TriggersDAO(TriggersDAOInterface):
             await session.execute(delivery_stmt)
             await session.commit()
 
+    async def complete_delivered_stale_wakeups(
+        self,
+        *,
+        first_fired_before: datetime,
+        limit: int,
+    ) -> List[Tuple[UUID, TriggerSchedule]]:
+        """Complete, in every project, the active wake-up schedules whose fire stored
+        its input in the target session and then stopped before it wrote its outcome:
+        the delivery is still claimed, it was created before `first_fired_before`, and
+        the session queue holds the input with the key `ag:schedule:<event id>`. Each
+        delivery reads dispatched, and each schedule is deleted (soft delete, as its
+        creator), in one transaction, as `complete_wakeup_fire` does for an admitted
+        fire. At most `limit`. Returns each deleted schedule with its project id."""
+        delivered = (
+            select(
+                TriggerScheduleDBE.project_id,
+                TriggerScheduleDBE.id,
+                TriggerDeliveryDBE.id.label("delivery_id"),
+            )
+            .join(
+                TriggerDeliveryDBE,
+                (TriggerDeliveryDBE.project_id == TriggerScheduleDBE.project_id)
+                & (TriggerDeliveryDBE.schedule_id == TriggerScheduleDBE.id),
+            )
+            .where(
+                TriggerScheduleDBE.deleted_at.is_(None),
+                TriggerScheduleDBE.flags.contains({"is_active": True}),
+                _schedule_is_wakeup(),
+                TriggerDeliveryDBE.created_at < first_fired_before,
+                TriggerDeliveryDBE.status["code"].astext
+                == TRIGGER_DELIVERY_CLAIMED_STATUS_CODE,
+                select(SessionInputDBE.id)
+                .where(
+                    SessionInputDBE.project_id == TriggerScheduleDBE.project_id,
+                    SessionInputDBE.session_id
+                    == TriggerScheduleDBE.data["session_id"].astext,
+                    SessionInputDBE.idempotency_key
+                    == func.concat(
+                        SCHEDULE_INPUT_KEY_PREFIX, TriggerDeliveryDBE.event_id
+                    ),
+                )
+                .exists(),
+            )
+            .limit(limit)
+        )
+        now = datetime.now(timezone.utc)
+        completed: List[Tuple[UUID, TriggerSchedule]] = []
+        async with self.engine.session() as session:
+            rows = (await session.execute(delivered)).all()
+            # The schedule row first, then the delivery row: the order of
+            # `complete_wakeup_fire`, so the two never wait on each other.
+            for project_id, schedule_id, delivery_id in rows:
+                deleted = (
+                    await session.execute(
+                        update(TriggerScheduleDBE)
+                        .where(
+                            TriggerScheduleDBE.project_id == project_id,
+                            TriggerScheduleDBE.id == schedule_id,
+                            TriggerScheduleDBE.deleted_at.is_(None),
+                        )
+                        .values(
+                            deleted_at=now,
+                            deleted_by_id=TriggerScheduleDBE.created_by_id,
+                            updated_at=now,
+                            updated_by_id=TriggerScheduleDBE.created_by_id,
+                        )
+                        .returning(TriggerScheduleDBE)
+                    )
+                ).scalar_one_or_none()
+                if deleted is None:
+                    continue
+                await session.execute(
+                    update(TriggerDeliveryDBE)
+                    .where(
+                        TriggerDeliveryDBE.project_id == project_id,
+                        TriggerDeliveryDBE.id == delivery_id,
+                    )
+                    .values(
+                        status=Status(code="202", message="dispatched").model_dump(
+                            mode="json", exclude_none=True
+                        ),
+                        updated_at=now,
+                    )
+                )
+                completed.extend(_map_schedule_rows([deleted]))
+            await session.commit()
+        return completed
+
     async def pause_stale_wakeup_schedules(
         self,
         *,
@@ -1601,9 +1692,9 @@ class TriggersDAO(TriggersDAOInterface):
                 "subscription_id": None,
                 "schedule_id": schedule_id,
                 "event_id": event_id,
-                "status": Status(code="102", message="claimed").model_dump(
-                    mode="json", exclude_none=True
-                ),
+                "status": Status(
+                    code=TRIGGER_DELIVERY_CLAIMED_STATUS_CODE, message="claimed"
+                ).model_dump(mode="json", exclude_none=True),
                 "data": data.model_dump(mode="json", exclude_none=True),
             }
         )

@@ -2269,10 +2269,10 @@ async def _wakeup_set_by(
         if caller.run_agent_id is not None
         else None
     )
-    name = (workflow.name or workflow.slug) if workflow is not None else None
+    # No stored name: the prefix line names no agent, never its id.
     return TriggerScheduleSetBy(
         agent_id=caller.run_agent_id,
-        agent_name=name or str(caller.run_agent_id or "unknown"),
+        agent_name=(workflow.name or workflow.slug) if workflow is not None else None,
     )
 
 
