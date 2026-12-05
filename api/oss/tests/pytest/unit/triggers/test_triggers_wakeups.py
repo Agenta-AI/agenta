@@ -713,7 +713,12 @@ class TestDao:
         select_sql = _sql(capture.statements[0])
         assert select_sql.startswith("SELECT")
         assert _is_wakeup(capture.statements[0])
-        assert "trigger_deliveries.created_at < %(created_at_1)s" in select_sql
+        # The last claim is old, not only the first attempt: a live retry re-claims
+        # the row and sets `updated_at`, so it is never completed under it.
+        assert (
+            "coalesce(trigger_deliveries.updated_at, trigger_deliveries.created_at) "
+            "< %(coalesce_1)s" in select_sql
+        )
         assert "102" in _params(capture.statements[0])
         assert "FROM session_inputs" in select_sql
         assert (

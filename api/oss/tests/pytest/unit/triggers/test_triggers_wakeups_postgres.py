@@ -330,3 +330,38 @@ async def test_the_stale_pass_completes_a_wakeup_whose_input_is_stored(
     assert lost.id not in {schedule.id for _, schedule in completed}
     delivery = await _delivery(dao, project_id=project_id, schedule_id=lost.id)
     assert delivery.status.code == "500"
+
+
+async def test_the_stale_pass_leaves_a_wakeup_whose_retry_is_running(trigger_scope):
+    dao = TriggersDAO(engine=get_transactions_engine())
+    project_id = trigger_scope["project_id"]
+    user_id = trigger_scope["user_id"]
+    retrying = await _wakeup(dao, project_id=project_id, user_id=user_id)
+    delivery_id = await _claim(
+        dao, project_id=project_id, user_id=user_id, schedule=retrying
+    )
+    await _store_input(
+        project_id=project_id,
+        session_id=retrying.data.session_id,
+        event_id=f"{retrying.id}:2001-01-01T10:30:00+00:00",
+    )
+    # The first attempt is old, but a retry re-claimed the row just now and still
+    # runs: its own outcome must not be overwritten.
+    async with get_transactions_engine().session() as session:
+        await session.execute(
+            update(TriggerDeliveryDBE)
+            .where(TriggerDeliveryDBE.id == delivery_id)
+            .values(created_at=_FIRST_ATTEMPT, updated_at=datetime.now(timezone.utc))
+        )
+        await session.commit()
+
+    completed = await dao.complete_delivered_stale_wakeups(
+        first_fired_before=_FIRST_ATTEMPT + timedelta(minutes=1), limit=100000
+    )
+
+    assert retrying.id not in {schedule.id for _, schedule in completed}
+    delivery = await _delivery(dao, project_id=project_id, schedule_id=retrying.id)
+    assert delivery.status.code == "102"
+    assert (
+        await dao.fetch_schedule(project_id=project_id, schedule_id=retrying.id)
+    ).flags.is_active

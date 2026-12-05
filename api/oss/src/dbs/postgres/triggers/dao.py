@@ -1538,8 +1538,9 @@ class TriggersDAO(TriggersDAOInterface):
     ) -> List[Tuple[UUID, TriggerSchedule]]:
         """Complete, in every project, the active wake-up schedules whose fire stored
         its input in the target session and then stopped before it wrote its outcome:
-        the delivery is still claimed, it was created before `first_fired_before`, and
-        the session queue holds the input with the key `ag:schedule:<event id>`. Each
+        the delivery is still claimed, it was created and last claimed before
+        `first_fired_before`, and the session queue holds the input with the key
+        `ag:schedule:<event id>`. Each
         delivery reads dispatched, and each schedule is deleted (soft delete, as its
         creator), in one transaction, as `complete_wakeup_fire` does for an admitted
         fire. At most `limit`. Returns each deleted schedule with its project id."""
@@ -1558,7 +1559,12 @@ class TriggersDAO(TriggersDAOInterface):
                 TriggerScheduleDBE.deleted_at.is_(None),
                 TriggerScheduleDBE.flags.contains({"is_active": True}),
                 _schedule_is_wakeup(),
-                TriggerDeliveryDBE.created_at < first_fired_before,
+                # The claim itself is old too: a retry re-claims the row (and sets
+                # `updated_at`) while it runs, so a live fire is never completed here.
+                func.coalesce(
+                    TriggerDeliveryDBE.updated_at, TriggerDeliveryDBE.created_at
+                )
+                < first_fired_before,
                 _wakeup_fire_stopped_after_store(),
             )
             .limit(limit)
