@@ -461,8 +461,9 @@ class TriggersDAOInterface(ABC):
         limit: int,
     ) -> List[Tuple[UUID, TriggerSchedule]]: ...
 
-    # Schedules that server code creates: hidden from every public read, fired into an
-    # existing session, and removed from the table after the fire.
+    # Schedules that server code creates and fires into an existing session: hidden
+    # ones, removed from the table after the fire, and wake-ups, deleted (soft delete)
+    # or paused after the fire.
 
     @abstractmethod
     async def fetch_schedule_to_fire(
@@ -473,7 +474,7 @@ class TriggersDAOInterface(ABC):
     ) -> Optional[TriggerSchedule]: ...
 
     @abstractmethod
-    async def create_hidden_schedule(
+    async def create_schedule_if_absent(
         self,
         *,
         project_id: UUID,
@@ -499,6 +500,38 @@ class TriggersDAOInterface(ABC):
         *,
         first_fired_before: datetime,
         limit: int,
+    ) -> List[Tuple[UUID, TriggerSchedule]]: ...
+
+    @abstractmethod
+    async def count_scheduled_wakeups(
+        self,
+        *,
+        project_id: UUID,
+        session_id: Optional[str] = None,
+    ) -> int: ...
+
+    @abstractmethod
+    async def complete_wakeup_fire(
+        self,
+        *,
+        project_id: UUID,
+        user_id: Optional[UUID],
+        #
+        delivery_id: UUID,
+        status: Status,
+        data: TriggerDeliveryData,
+        #
+        schedule_id: UUID,
+        is_admitted: bool,
+    ) -> None: ...
+
+    @abstractmethod
+    async def pause_stale_wakeup_schedules(
+        self,
+        *,
+        first_fired_before: datetime,
+        limit: int,
+        error: str,
     ) -> List[Tuple[UUID, TriggerSchedule]]: ...
 
     @abstractmethod

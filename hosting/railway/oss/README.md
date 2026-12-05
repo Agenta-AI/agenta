@@ -214,12 +214,14 @@ content, kept in lockstep by `images/verify-wrappers.sh`).
 
 ### Security Note
 
-The scripts default to compose-like placeholder values for `AGENTA_AUTH_KEY`,
-`AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, `AGENTA_RUNNER_TOKEN`, and
-`POSTGRES_PASSWORD`. This is acceptable for throwaway test projects, but not
-for persistent deployments. `AGENTA_SERVICES_INTERNAL_KEY` has no fallback to
-`AGENTA_AUTH_KEY`; API and Services must receive the same dedicated value.
-For persistent deployments, set a unique value for each credential:
+`configure.sh` (and `upgrade.sh`, which runs it) stops before any change when
+`AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY` or
+`AGENTA_RUNNER_TOKEN` is unset, blank or `replace-me`. For an existing
+environment, export the values it already uses. Keep `AGENTA_CRYPT_KEY`
+unchanged, or the stored secrets become unreadable.
+`AGENTA_SERVICES_INTERNAL_KEY` has no fallback to `AGENTA_AUTH_KEY`; API and
+Services must receive the same dedicated value. For a new environment, set a
+unique value for each credential:
 
 ```bash
 export AGENTA_AUTH_KEY="$(openssl rand -hex 32)"

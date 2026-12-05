@@ -64,8 +64,10 @@ another database name, which is empty, and the install looks as if its data is g
 :::
 
 `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, `AGENTA_SERVICES_INTERNAL_KEY`, and `AGENTA_RUNNER_TOKEN`
-are required secrets: the examples ship them as `replace-me` and you must set a real value for
-each. See [Agent runner](#routing-and-authentication) for the runner token.
+are required secrets: the examples ship them as `replace-me` and you must set a distinct real value
+for each (for example with `openssl rand -hex 32`). The API and workers refuse to start while
+`AGENTA_AUTH_KEY` or `AGENTA_CRYPT_KEY` is unset, blank, or `replace-me`. See
+[Agent runner](#routing-and-authentication) for the runner token.
 
 `AGENTA_APP_ORIGINS` lists every other address your deployment's app answers on, comma separated.
 Set it only when there is more than one. A deployment reachable at a single address needs nothing
