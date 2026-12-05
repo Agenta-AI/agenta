@@ -73,20 +73,10 @@ def _build_services_test_app() -> FastAPI:
 
     @dispatch_app.post("/invoke")
     async def services_invoke(req: Request, request: WorkflowInvokeRequest):
-        auth_state = getattr(req.state, "auth", None) or {}
-        credentials = auth_state.get("credentials")
-        checker = auth_state.get("check_permission")
+        credentials = req.state.auth.get("credentials")
         apply_invoke_prelude(req, request)
         try:
-            routing_ctx = RoutingContext.get()
-            if checker is not None and routing_ctx.check_permission is None:
-                routing_ctx = routing_ctx.model_copy(
-                    update={"check_permission": checker}
-                )
-            with (
-                routing_context_manager(routing_ctx),
-                tracing_context_manager(get_request_tracing_context(req)),
-            ):
+            with tracing_context_manager(get_request_tracing_context(req)):
                 response = await invoke_workflow(
                     request=request,
                     credentials=credentials,
@@ -611,6 +601,35 @@ def test_editor_inline_code_works(services_harness, path, payload):
     assert "edit_evaluators" in actions
 
 
+def test_edit_permission_is_checked_again_after_a_role_change(
+    services_harness, monkeypatch
+):
+    monkeypatch.setattr(auth_module, "_CACHE_ENABLED", True)
+    client, platform = services_harness
+    payload = {
+        "data": {
+            "parameters": {"code": HARMLESS_CODE_V2},
+            "inputs": {},
+            "outputs": "hello",
+        }
+    }
+    headers = {"Authorization": "ApiKey editor-key"}
+
+    first = client.post("/code/v0/invoke", headers=headers, json=payload)
+    assert first.status_code == 200, first.text
+
+    # The member becomes a Viewer: the next inline run is refused at once.
+    platform.allowed_actions["ApiKey editor-key"] = {"run_service"}
+    with patch(
+        "agenta.sdk.engines.running.handlers.run_code_safely",
+        new_callable=AsyncMock,
+    ) as mock_run:
+        second = client.post("/code/v0/invoke", headers=headers, json=payload)
+
+    assert second.status_code == 403, second.text
+    mock_run.assert_not_awaited()
+
+
 # ---------------------------------------------------------------------------
 # 6. Viewer keeps RUN_SERVICE for non-code workflows
 # ---------------------------------------------------------------------------
@@ -644,6 +663,7 @@ def test_viewer_can_still_run_non_code_workflow(services_harness):
 @pytest.mark.asyncio
 async def test_auth_enabled_without_permission_checker_fails_closed(monkeypatch):
     monkeypatch.setattr(auth_module, "_AUTH_ENABLED", True)
+    monkeypatch.setattr(auth_module, "_SERVES_REQUESTS", True)
 
     request = WorkflowInvokeRequest(
         data=WorkflowRequestData(
@@ -700,6 +720,20 @@ async def test_auth_enabled_with_failing_permission_checker_fails_closed(monkeyp
 
     assert exc_info.value.code == 403
     call_next.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_local_sdk_run_without_a_server_runs_code(monkeypatch):
+    # A script that runs an evaluation with the SDK serves no requests: there is no
+    # caller to check, so the code evaluator runs on the user's own machine.
+    monkeypatch.setattr(auth_module, "_AUTH_ENABLED", True)
+    monkeypatch.setattr(auth_module, "_SERVES_REQUESTS", False)
+
+    await resolver_module._enforce_code_execution_permission(
+        handler=code_v0,
+        uri="agenta:custom:code:v0",
+        hydrated_from_pinned_reference=False,
+    )
 
 
 # ---------------------------------------------------------------------------

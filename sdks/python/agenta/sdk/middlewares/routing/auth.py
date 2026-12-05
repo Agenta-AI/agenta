@@ -85,6 +85,17 @@ _ALWAYS_ALLOW_LIST = [
 
 _cache = TTLLRUCache()
 
+# True once this process builds an app with `create_app`, so it serves HTTP requests.
+# Then every code run must come through `AuthMiddleware` and carry its permission
+# checker. A process that only runs workflows locally (the SDK in a user's script)
+# never sets it.
+_SERVES_REQUESTS = False
+
+
+def mark_serves_requests() -> None:
+    global _SERVES_REQUESTS
+    _SERVES_REQUESTS = True
+
 
 class DenyResponse(JSONResponse):
     def __init__(
@@ -444,19 +455,7 @@ async def check_permission(
         params["resource_type"] = resource_type
         params["without_grants"] = "true"
 
-        _hash = dumps(
-            {
-                "kind": "permission_check",
-                "headers": headers,
-                "cookies": cookies,
-                "params": params,
-            },
-            sort_keys=True,
-        )
-
-        if _CACHE_ENABLED and _cache.get(_hash) is True:
-            return True
-
+        # No cache: a role change must take effect on the next code run.
         async with httpx.AsyncClient() as client:
             response = await client.get(
                 f"{host}/api/access/permissions/check",
@@ -470,13 +469,7 @@ async def check_permission(
             return False
 
         auth = response.json()
-        if not isinstance(auth, dict) or auth.get("effect") != "allow":
-            return False
-
-        if _CACHE_ENABLED:
-            _cache.put(_hash, True)
-
-        return True
+        return isinstance(auth, dict) and auth.get("effect") == "allow"
     except Exception as exc:  # pylint: disable=broad-except
         log.warning(
             "Permission check failed closed",
@@ -536,10 +529,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
                     scope_id=self.scope_id,
                 )
 
-            request.state.auth = {
-                "credentials": credentials,
-                "check_permission": _check_permission,
-            }
+            request.state.auth = {"credentials": credentials}
 
             routing_ctx = RoutingContext.get().model_copy(
                 update={"check_permission": _check_permission}

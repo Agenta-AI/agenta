@@ -44,11 +44,10 @@ from agenta.sdk.agents.adapters.vercel.sse import (
     vercel_sse_stream as _vercel_sse_stream,
 )
 from agenta.sdk.middlewares.routing.cors import CORSMiddleware
-from agenta.sdk.middlewares.routing.auth import AuthMiddleware
+from agenta.sdk.middlewares.routing.auth import AuthMiddleware, mark_serves_requests
 from agenta.sdk.middlewares.routing.otel import OTelMiddleware
 from agenta.sdk.middlewares.running.vault import invalidate_secrets_cache
 from agenta.sdk.engines.tracing.server import RouteSpanNameMiddleware
-from agenta.sdk.contexts.routing import RoutingContext, routing_context_manager
 from agenta.sdk.contexts.tracing import TracingContext, tracing_context_manager
 from agenta.sdk.decorators.running import auto_workflow, inspect_workflow, Workflow
 from agenta.sdk.engines.running.errors import ErrorStatus
@@ -91,6 +90,7 @@ def create_app(**kwargs: Any) -> FastAPI:
 
     app = FastAPI(**kwargs)
 
+    mark_serves_requests()
     app.add_middleware(CORSMiddleware)
     app.add_middleware(AuthMiddleware)
     app.add_middleware(OTelMiddleware)
@@ -963,9 +963,7 @@ class route:
         # ------------------------------------------------------------------
 
         async def invoke_endpoint(req: Request, request: WorkflowInvokeRequest):
-            auth_state = getattr(req.state, "auth", None) or {}
-            credentials = auth_state.get("credentials")
-            checker = auth_state.get("check_permission")
+            credentials = req.state.auth.get("credentials")
 
             apply_invoke_prelude(req, request)
 
@@ -976,15 +974,7 @@ class route:
                     )
                     if admission_response is not None:
                         return admission_response
-                routing_ctx = RoutingContext.get()
-                if checker is not None and routing_ctx.check_permission is None:
-                    routing_ctx = routing_ctx.model_copy(
-                        update={"check_permission": checker}
-                    )
-                with (
-                    routing_context_manager(routing_ctx),
-                    tracing_context_manager(get_request_tracing_context(req)),
-                ):
+                with tracing_context_manager(get_request_tracing_context(req)):
                     response = await wf.invoke(
                         request=request,
                         secrets=None,

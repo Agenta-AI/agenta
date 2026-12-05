@@ -683,7 +683,6 @@ def _is_code_execution_handler(
 
 async def _enforce_code_execution_permission(
     *,
-    ctx: RunningContext,
     handler: Any,
     uri: Optional[str],
     hydrated_from_pinned_reference: bool,
@@ -693,8 +692,9 @@ async def _enforce_code_execution_permission(
     Stored code runs with `run_service` only when the service fetched it itself from
     a pinned revision reference (revision id or non-latest version). Inline code
     (`parameters.code` or a request-body `data.revision` carrying `script`) and
-    unpinned references require `edit_evaluators`. Fails closed when auth is enabled
-    and the per-request permission checker is missing or unavailable.
+    unpinned references require `edit_evaluators`. In a process that serves HTTP, fails
+    closed when auth is enabled and the per-request permission checker is missing or
+    unavailable. A local SDK run (no server in the process) has no caller to check.
     """
     if hydrated_from_pinned_reference:
         return
@@ -705,7 +705,9 @@ async def _enforce_code_execution_permission(
     if not auth_module._AUTH_ENABLED:
         return
 
-    checker = ctx.check_permission or RoutingContext.get().check_permission
+    checker = RoutingContext.get().check_permission
+    if checker is None and not auth_module._SERVES_REQUESTS:
+        return
     if not callable(checker):
         raise CodeExecutionPermissionV0Error()
 
@@ -819,7 +821,6 @@ class ResolverMiddleware:
             handler = ctx.handler or await resolve_handler(uri=uri)
 
         await _enforce_code_execution_permission(
-            ctx=ctx,
             handler=handler,
             uri=uri,
             hydrated_from_pinned_reference=hydrated_from_pinned_reference,

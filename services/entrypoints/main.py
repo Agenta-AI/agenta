@@ -135,22 +135,14 @@ services_app = create_app()
 
 @services_app.post("/invoke")
 async def services_invoke(req: Request, request: WorkflowInvokeRequest):
-    auth_state = getattr(req.state, "auth", None) or {}
-    credentials = auth_state.get("credentials")
-    checker = auth_state.get("check_permission")
+    credentials = req.state.auth.get("credentials")
     apply_invoke_prelude(req, request)
     try:
         if not await record_inband_approval_answers(req, request):
             admission_response = await admit_session_input(req, request, credentials)
             if admission_response is not None:
                 return admission_response
-        routing_ctx = RoutingContext.get()
-        if checker is not None and routing_ctx.check_permission is None:
-            routing_ctx = routing_ctx.model_copy(update={"check_permission": checker})
-        with (
-            routing_context_manager(routing_ctx),
-            tracing_context_manager(get_request_tracing_context(req)),
-        ):
+        with tracing_context_manager(get_request_tracing_context(req)):
             response = await invoke_workflow(request=request, credentials=credentials)
         return await handle_invoke_success(req, response)
     except Exception as exception:
