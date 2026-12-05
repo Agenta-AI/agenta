@@ -627,4 +627,6 @@ class TestDao:
         assert sql.startswith("UPDATE trigger_schedules")
         assert _is_wakeup(capture.statements[0])
         assert "trigger_deliveries.created_at < %(created_at_1)s" in sql
-        assert "trigger_schedules.deleted_at IS NULL" in sql
+        # In the stale select and again on the updated row, so a fire that completed
+        # while the sweep waited keeps its delivery outcome.
+        assert sql.count("trigger_schedules.deleted_at IS NULL") == 2

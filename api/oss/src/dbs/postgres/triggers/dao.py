@@ -1540,7 +1540,12 @@ class TriggersDAO(TriggersDAOInterface):
                 project_id=stale.c.project_id,
                 reason=_WAKEUP_PAUSED_REASON,
             )
-            .where(TriggerScheduleDBE.id == stale.c.id)
+            # Checked again on the locked row: a fire that completed meanwhile
+            # deleted the schedule, and its delivery must keep its outcome.
+            .where(
+                TriggerScheduleDBE.id == stale.c.id,
+                TriggerScheduleDBE.deleted_at.is_(None),
+            )
             .returning(TriggerScheduleDBE)
         )
         async with self.engine.session() as session:
