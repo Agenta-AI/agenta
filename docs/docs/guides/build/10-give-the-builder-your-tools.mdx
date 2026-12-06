@@ -1,0 +1,44 @@
+---
+slug: /guides/give-the-builder-your-tools
+title: "Give the builder your tools"
+sidebar_label: "Give the builder your tools"
+description: "Add your project's integrations, MCP servers, skills and volumes to the builder. Each tool you add asks before it runs, or stays denied."
+---
+
+The builder is the agent on the `Builder` page that builds and improves your agents. It comes with its own tools. You can also give it your project's integrations, MCP servers, skills and volumes. For example, add an MCP server with your API docs, or a volume with your style guide, so the builder can read them while it works.
+
+A change here applies to the builder for everyone in the project.
+
+## Open the builder configuration
+
+1. Click `Builder` in the sidebar.
+2. In the right pane, click the plus (`Open an item`), then click `Configuration`.
+
+The pane shows the parts of the builder that a project can change. **Integrations**, **MCP servers**, **Skills** and **Volumes** work like the same sections in an agent's configuration. The builder's own skills and its own volume show read-only, and you cannot remove them.
+
+## Add an integration or an MCP server
+
+1. Click the plus on **Integrations** or **MCP servers**.
+2. Pick the integration or the connection. See [Connect an app](/guides/connect-an-app) and [Add an MCP server](/guides/add-an-mcp-server).
+
+## Add a skill
+
+1. Click the plus on **Skills**. The list shows the skills in your project.
+2. Add the skill.
+
+The builder refuses a skill whose name starts with `builder-`, or a skill it already has. Rename the skill first. To write a new skill, see [Manage skills](/guides/manage-skills).
+
+## Attach a volume
+
+1. Click the plus on **Volumes** (`Attach a volume`).
+2. Pick the volume and its access.
+
+The builder can use only volumes that everyone in the project can see. A private volume is refused. The builder can have up to 8 volumes, and its own volume counts as one. To create a volume, see [Share files between agents](/guides/share-files-between-agents).
+
+## Permissions
+
+Every integration and MCP server you add starts on `Always ask`, so the builder asks before each call. In the item's view, `Default permission` and each tool's permission offer only `Always ask` and `Deny all`. The other values are disabled. An approval card in a builder chat has no `Always auto-approve` box for these tools.
+
+Everyone in the project uses the same builder, so a tool you add runs in their sessions too. If each call needs approval, a person decides whether it runs. For how approvals work, see [Control what an agent can do](/guides/control-what-an-agent-can-do).
+
+Changes save on their own.
