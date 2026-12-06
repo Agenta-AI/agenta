@@ -491,6 +491,7 @@ _STATIC_WORKFLOWS: Dict[str, Dict[str, Any]] = {
             "parameters.agent.mcps": "extend",
             "parameters.agent.skills": "extend",
             "parameters.agent.sandbox.credentials": "extend",
+            "parameters.agent.drives": "extend",
         },
         "latest": "v1",
         "versions": {"v1": builder_agent_revision},

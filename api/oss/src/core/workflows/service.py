@@ -12,6 +12,7 @@ from typing import (
     List,
     Mapping,
     Protocol,
+    Set,
     Tuple,
     Union,
     TYPE_CHECKING,
@@ -224,7 +225,9 @@ from oss.src.core.workflows.static_catalog import (
 )
 from oss.src.core.workflows.static_editable import (
     MergeMode,
+    _list_at,
     check_project_item_key,
+    check_project_items,
     merge_stored,
     new_project_embeds,
     stored_changes,
@@ -245,6 +248,7 @@ from oss.src.core.workflows.types import (
     InvalidAgentInstructionsError,
     MountLookupMissing,
     StaticFieldNotEditableError,
+    StaticItemNotAllowedError,
     StaticWorkflowReadOnly,
     StaticWorkflowSlug,
     WorkflowServiceUrlMissing,
@@ -3417,7 +3421,7 @@ class WorkflowsService:
                 checks.append(check(refs))
         await asyncio.gather(*checks)
 
-    async def _reject_reserved_embed_names(
+    async def _reject_unusable_project_embeds(
         self,
         *,
         project_id: UUID,
@@ -3425,8 +3429,9 @@ class WorkflowsService:
         previous: Dict[str, Any],
         editable: Dict[str, MergeMode],
     ) -> None:
-        """Refuse a new project embed whose resolved name has the reserved prefix: the run
-        uses that name, not the reference. It resolves as the committing caller, through
+        """Refuse a new project embed whose resolved name has the reserved prefix (the run
+        uses that name, not the reference), repeats another item of its list, or, in
+        ``skills``, is not a skill's name. It resolves as the committing caller, through
         the same visibility check as every other resolve, so the refusal never shows content
         the caller may not read. An embed that does not resolve, or that names a workflow
         the caller may not read, is not checked and is stored as sent."""
@@ -3443,10 +3448,31 @@ class WorkflowsService:
                 for _, item in embeds
             )
         )
+        keys_by_path: Dict[str, Set[str]] = {}
         for (path, _), (configuration, _) in zip(embeds, resolved):
-            check_project_item_key(
-                path=path, key=item_key(path.split(".")[-1], configuration["item"])
-            )
+            list_name = path.split(".")[-1]
+            item = configuration["item"]
+            if isinstance(item, dict) and AG_EMBED_KEY in item:
+                continue
+            key = item_key(list_name, item)
+            if key is None:
+                if list_name == "skills":
+                    raise StaticItemNotAllowedError(
+                        field=path, item_key=None, reason="not_a_skill"
+                    )
+                continue
+            check_project_item_key(path=path, key=key)
+            if path not in keys_by_path:
+                keys_by_path[path] = {
+                    other
+                    for entry in _list_at(stored, path)
+                    if (other := item_key(list_name, entry)) is not None
+                }
+            if key in keys_by_path[path]:
+                raise StaticItemNotAllowedError(
+                    field=path, item_key=key, reason="duplicate"
+                )
+            keys_by_path[path].add(key)
 
     def _ref_has_static_id(self, ref: Optional[Reference]) -> bool:
         return (
@@ -4322,12 +4348,26 @@ class WorkflowsService:
             editable=editable,
             full_data=workflow_revision_commit.delta is None,
         )
-        await self._reject_reserved_embed_names(
+        check_project_items(
+            code=code_data,
+            stored=stored_data,
+            previous=previous_data,
+            editable=editable,
+        )
+        await self._reject_unusable_project_embeds(
             project_id=project_id,
             stored=stored_data,
             previous=previous_data,
             editable=editable,
         )
+        # Only the project's drives: the builder's own drive is created at its first run.
+        project_drives = _list_at(stored_data, "parameters.agent.drives")
+        if project_drives:
+            await self.reject_unusable_agent_drives(
+                project_id=project_id,
+                data={"parameters": {"agent": {"drives": project_drives}}},
+                artifact_id=code_revision.workflow_id,
+            )
         merged = self._merge_static_revision(
             code_revision.model_copy(
                 update={"data": WorkflowRevisionData(**stored_data)}

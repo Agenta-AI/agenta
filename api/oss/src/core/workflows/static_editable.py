@@ -17,6 +17,9 @@ owner: a project adds only ``gateway_connection`` entries, and code has none. In
 lists every code item's key starts with a reserved prefix, and a project item's key may not.
 A project item that is an ``@ag.embed`` has the key of the item it resolves to.
 
+A project item appears once in its list, and a project integration or MCP server asks or
+denies every call (`check_project_items`).
+
 A delta commit that touches a code-owned part is refused. A full-data commit ignores the
 code-owned parts it sends, and every tool entry that is not the project's type, because a
 client that read the builder before a release sends the older code content back.
@@ -34,6 +37,7 @@ from oss.src.core.workflows.change_set import (
 from oss.src.core.workflows.types import (
     InvalidAgentConfigurationError,
     StaticItemNameReservedError,
+    StaticItemNotAllowedError,
     StaticItemNotEditableError,
 )
 
@@ -44,12 +48,17 @@ MERGE_MODES: Tuple[str, ...] = ("replace", "override", "extend")
 PROJECT_TOOL_TYPES = frozenset({"gateway_connection"})
 # The key prefix of the builder's code items in the other `extend` lists; the builder is the
 # only static workflow with `extend` fields. Skill names allow no `_`, so not the platform's
-# `__ag__`; a credential's key is an environment variable name.
+# `__ag__`; a credential's key is an environment variable name. A user never creates an
+# `__ag__` drive slug, so the builder's own drives keep theirs.
 BUILDER_ITEM_PREFIXES: Dict[str, str] = {
     "skills": "builder-",
     "mcps": "builder-",
     "credentials": "BUILDER_",
+    "drives": "__ag__",
 }
+# The permissions a project item that runs tools may set: the builder runs for every member,
+# so a project item never runs a tool without a person's approval.
+PROJECT_ITEM_PERMISSIONS = frozenset({"ask", "deny"})
 
 
 def _segments(path: str) -> List[str]:
@@ -333,6 +342,68 @@ def check_project_item_key(*, path: str, key: Optional[str]) -> None:
         raise StaticItemNameReservedError(
             field=path, item_key=key, reserved_prefix=prefix
         )
+
+
+def check_project_items(
+    *,
+    code: Dict[str, Any],
+    stored: Dict[str, Any],
+    previous: Dict[str, Any],
+    editable: Dict[str, MergeMode],
+) -> None:
+    """Refuse a project item of an ``extend`` list that repeats another item of the merged
+    list, or a new or changed integration or MCP server with a permission that is not
+    ``ask`` or ``deny``. An unset permission is refused too: it falls back to the run's
+    default, which may allow. An item ``previous`` holds unchanged passes the permission
+    check, so a stored item keeps saving."""
+    for path, mode in editable.items():
+        if mode != "extend":
+            continue
+        list_name = _segments(path)[-1]
+        code_keys = set(_keyed(list_name, _list_at(code, path)))
+        previous_items = _list_at(previous, path)
+        seen_keys: set = set()
+        seen_embeds: set = set()
+        for item in _list_at(stored, path):
+            key = item_key(list_name, item)
+            if key in code_keys:
+                continue
+            embeds = _embed_identifiers(item)
+            if (key is not None and key in seen_keys) or embeds & seen_embeds:
+                raise StaticItemNotAllowedError(
+                    field=path, item_key=key, reason="duplicate"
+                )
+            if key is not None:
+                seen_keys.add(key)
+            seen_embeds |= embeds
+            if item not in previous_items and not _asks_or_denies(list_name, item):
+                raise StaticItemNotAllowedError(
+                    field=path, item_key=key, reason="permission_not_allowed"
+                )
+
+
+def _asks_or_denies(list_name: str, item: Any) -> bool:
+    """Whether every permission of an integration or MCP server item is ``ask`` or
+    ``deny``; true for an item of any other list."""
+    if not isinstance(item, dict):
+        return True
+    if list_name == "tools":
+        permissions = (item.get("policy") or {}).get("permissions") or {}
+        values = [
+            permissions.get("default"),
+            *(permissions.get("tools") or {}).values(),
+        ]
+    elif list_name == "mcps":
+        policy = item.get("policy") or {}
+        values = [
+            policy.get("permission"),
+            *(policy.get("tool_permissions") or {}).values(),
+        ]
+        if policy.get("new_tool_permission") is not None:
+            values.append(policy["new_tool_permission"])
+    else:
+        return True
+    return all(value in PROJECT_ITEM_PERMISSIONS for value in values)
 
 
 def new_project_embeds(

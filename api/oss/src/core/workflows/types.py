@@ -8,7 +8,7 @@ never raise ``HTTPException`` directly.
 import json
 
 from math import isfinite
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 import httpx
 
@@ -267,6 +267,58 @@ class StaticItemNameReservedError(Exception):
                 "field": self.field,
                 "item_key": self.item_key,
                 "reserved_prefix": self.reserved_prefix,
+            },
+        }
+
+
+StaticItemRefusal = Literal["permission_not_allowed", "duplicate", "not_a_skill"]
+
+_ITEM_REFUSAL_WHY: Dict[StaticItemRefusal, str] = {
+    "permission_not_allowed": "every permission must be 'ask' or 'deny'",
+    "duplicate": "the list already has it",
+    "not_a_skill": "it does not reference a skill",
+}
+
+_ITEM_REFUSAL_NEXT_STEP: Dict[StaticItemRefusal, str] = {
+    "permission_not_allowed": "Set every permission of the item to 'ask' or 'deny', "
+    "then send the commit again.",
+    "duplicate": "Keep one entry per integration, MCP server, skill and drive, then send "
+    "the commit again.",
+    "not_a_skill": "Reference a skill of this project, then send the commit again.",
+}
+
+
+class StaticItemNotAllowedError(Exception):
+    """A project item of a static workflow breaks a rule of its list: an integration or
+    MCP server permission that is not ``ask`` or ``deny`` (the builder runs for every
+    member), an item the list already has, or a skill reference that resolves to no
+    skill."""
+
+    code = "static_item_not_allowed"
+
+    def __init__(
+        self, *, field: str, item_key: Optional[str], reason: StaticItemRefusal
+    ) -> None:
+        self.field = field
+        self.item_key = item_key
+        self.reason = reason
+        self.message = (
+            f"The item {item_key or '(unnamed)'!r} cannot be added to '{field}': "
+            f"{_ITEM_REFUSAL_WHY[reason]}."
+        )
+        super().__init__(self.message)
+
+    def to_detail(self) -> Dict[str, Any]:
+        """The canonical agent-actionable envelope. See `api/AGENTS.md`."""
+        return {
+            "code": self.code,
+            "message": self.message,
+            "retryable": False,
+            "next_step": _ITEM_REFUSAL_NEXT_STEP[self.reason],
+            "details": {
+                "field": self.field,
+                "item_key": self.item_key,
+                "reason": self.reason,
             },
         }
 

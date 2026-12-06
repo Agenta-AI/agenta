@@ -54,6 +54,7 @@ from oss.src.core.workflows.types import (
     InvalidAgentHarnessError,
     StaticFieldNotEditableError,
     StaticItemNameReservedError,
+    StaticItemNotAllowedError,
     StaticItemNotEditableError,
     StaticWorkflowReadOnly,
 )
@@ -74,13 +75,16 @@ LLM = {
 GATEWAY = {
     "type": "gateway_connection",
     "connection": {"provider": "composio", "integration": "github", "slug": "github"},
+    "policy": {"permissions": {"default": "ask", "tools": {}}},
 }
 GATEWAY_KEY = "gateway_connection:composio:github"
 SKILL = {"name": "release-notes", "description": "Write notes.", "body": "Write."}
 MCP = {
     "name": "files",
     "connection": {"type": "http", "url": "https://mcp.example/sse"},
+    "policy": {"permission": "ask"},
 }
+DRIVE = {"slug": "team-notes"}
 CREDENTIAL = {
     "secret": {"slug": "github-token"},
     "binding": {"type": "env", "name": "GITHUB_TOKEN"},
@@ -231,6 +235,7 @@ EDITABLE = {
     "parameters.agent.mcps": "extend",
     "parameters.agent.skills": "extend",
     "parameters.agent.sandbox.credentials": "extend",
+    "parameters.agent.drives": "extend",
 }
 
 
@@ -459,7 +464,7 @@ async def test_a_delta_on_an_editable_field_is_accepted(service, store, target, 
         ["parameters", "agent", "instructions", "agents_md"],
         ["parameters", "agent", "harness", "permissions"],
         ["parameters", "agent", "harness"],
-        ["parameters", "agent", "drives"],
+        ["parameters", "agent", "sandbox"],
     ],
 )
 async def test_a_delta_on_another_field_is_refused(service, store, target):
@@ -664,6 +669,7 @@ TOOLS = ["parameters", "agent", "tools"]
 SKILLS = ["parameters", "agent", "skills"]
 MCPS = ["parameters", "agent", "mcps"]
 CREDENTIALS = ["parameters", "agent", "sandbox", "credentials"]
+DRIVES = ["parameters", "agent", "drives"]
 
 
 def _code_tools(**changes) -> dict:
@@ -2026,3 +2032,230 @@ async def test_an_agent_commit_with_mixed_builder_ids_gets_the_agent_hint(servic
 
     assert caught.value.error.code == "static_workflow_read_only"
     assert caught.value.error.next_step == StaticWorkflowReadOnly.AGENT_NEXT_STEP
+
+
+# ---------------------------------------------------------------------------
+# The rules of a project's items: ask or deny, no repeats, skills only, drives
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("list_path", "item"),
+    [
+        (TOOLS, {**GATEWAY, "policy": {"permissions": {"default": "allow"}}}),
+        (TOOLS, {k: v for k, v in GATEWAY.items() if k != "policy"}),
+        (
+            TOOLS,
+            {
+                **GATEWAY,
+                "policy": {
+                    "permissions": {
+                        "default": "ask",
+                        "tools": {"CREATE_ISSUE": "allow"},
+                    }
+                },
+            },
+        ),
+        (MCPS, {k: v for k, v in MCP.items() if k != "policy"}),
+        (MCPS, {**MCP, "policy": {"permission": "allow"}}),
+        (
+            MCPS,
+            {
+                **MCP,
+                "policy": {"permission": "ask", "tool_permissions": {"read": "allow"}},
+            },
+        ),
+        (
+            MCPS,
+            {**MCP, "policy": {"permission": "deny", "new_tool_permission": "allow"}},
+        ),
+    ],
+)
+async def test_an_integration_or_mcp_server_that_may_allow_is_refused(
+    service, store, list_path, item
+):
+    """The builder runs for every member, so no project item runs a tool unasked. An
+    unset permission falls back to the run's default, which may allow."""
+    project_id = uuid4()
+
+    with pytest.raises(StaticItemNotAllowedError) as caught:
+        await _commit(service, project_id, _delta([_add(list_path, item)], CODE.id))
+
+    detail = caught.value.to_detail()
+    assert detail["code"] == "static_item_not_allowed"
+    assert detail["details"]["reason"] == "permission_not_allowed"
+    assert detail["details"]["field"] == ".".join(list_path)
+    assert project_id not in store.revisions
+
+
+@pytest.mark.asyncio
+async def test_a_stored_item_keeps_saving_after_the_rule(service, store):
+    """An item stored before is not checked again, so a project whose integration was
+    saved before the rule can still change its model."""
+    project_id = uuid4()
+    allowed = {**GATEWAY, "policy": {"permissions": {"default": "allow"}}}
+    first = await _commit(service, project_id, _delta([_add(TOOLS, GATEWAY)], CODE.id))
+    store.revisions[project_id][-1].data["parameters"]["agent"]["tools"] = [allowed]
+
+    outcome = await _commit(
+        service,
+        project_id,
+        _delta(
+            [
+                {
+                    "operation": "set",
+                    "target": ["parameters", "agent", "llm"],
+                    "value": LLM,
+                }
+            ],
+            first.revision.id,
+        ),
+    )
+
+    assert outcome.status == "committed"
+    assert store.revisions[project_id][-1].data["parameters"]["agent"]["tools"] == [
+        allowed
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("list_path", "item"),
+    [(TOOLS, GATEWAY), (SKILLS, SKILL), (MCPS, MCP), (DRIVES, DRIVE)],
+)
+async def test_an_item_the_list_already_has_is_refused(
+    service, store, monkeypatch, list_path, item
+):
+    project_id = uuid4()
+    monkeypatch.setattr(service, "reject_unusable_agent_drives", AsyncMock())
+    added = await _commit(service, project_id, _delta([_add(list_path, item)], CODE.id))
+    data = added.revision.data.model_dump(mode="json", exclude_none=True)
+    node = data
+    for segment in list_path[:-1]:
+        node = node[segment]
+    node[list_path[-1]] = [*node[list_path[-1]], item]
+
+    with pytest.raises(StaticItemNotAllowedError) as caught:
+        await _commit(
+            service,
+            project_id,
+            WorkflowRevisionCommit(
+                workflow_id=CODE.workflow_id,
+                workflow_variant_id=CODE.workflow_variant_id,
+                base_revision_id=added.revision.id,
+                data=data,
+            ),
+        )
+
+    assert caught.value.reason == "duplicate"
+    assert len(store.revisions[project_id]) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["delta", "full"])
+async def test_two_embeds_of_one_skill_are_refused(service, store, registry, mode):
+    notes = _skill_embed("0f9e8d7c6b5a", "release-notes")
+
+    with pytest.raises(StaticItemNotAllowedError) as caught:
+        await _commit(service, uuid4(), _skills_commit(mode, [notes, notes], CODE.id))
+
+    assert caught.value.reason == "duplicate"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["delta", "full"])
+async def test_an_embed_named_like_an_inline_skill_is_refused(
+    service, store, registry, mode
+):
+    """The embed resolves to `release-notes`, the name of the inline skill beside it."""
+    notes = _skill_embed("0f9e8d7c6b5a", "notes")
+
+    with pytest.raises(StaticItemNotAllowedError) as caught:
+        await _commit(service, uuid4(), _skills_commit(mode, [SKILL, notes], CODE.id))
+
+    assert caught.value.reason == "duplicate"
+    assert caught.value.item_key == SKILL["name"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["delta", "full"])
+async def test_an_embed_that_resolves_to_no_skill_is_refused(
+    service, store, registry, monkeypatch, mode
+):
+    monkeypatch.setitem(REGISTRY_SKILLS, "2b3c4d5e6f7a", {"description": "No name."})
+
+    with pytest.raises(StaticItemNotAllowedError) as caught:
+        await _commit(
+            service,
+            uuid4(),
+            _skills_commit(mode, [_skill_embed("2b3c4d5e6f7a", "notes")], CODE.id),
+        )
+
+    assert caught.value.reason == "not_a_skill"
+
+
+@pytest.mark.asyncio
+async def test_a_project_drive_is_checked_stored_and_read_after_the_builders_own(
+    service, store, monkeypatch
+):
+    project_id = uuid4()
+    checked = AsyncMock()
+    monkeypatch.setattr(service, "reject_unusable_agent_drives", checked)
+
+    added = await _commit(service, project_id, _delta([_add(DRIVES, DRIVE)], CODE.id))
+
+    # Only the project's drives: the builder's own drive is created at its first run.
+    checked.assert_awaited_once()
+    assert checked.await_args.kwargs["data"] == {
+        "parameters": {"agent": {"drives": [DRIVE]}}
+    }
+    assert checked.await_args.kwargs["artifact_id"] == CODE.workflow_id
+    assert store.revisions[project_id][-1].data["parameters"]["agent"]["drives"] == [
+        DRIVE
+    ]
+    assert added.revision.data.parameters["agent"]["drives"] == [
+        *CODE.data.parameters["agent"]["drives"],
+        DRIVE,
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_refused_drive_stores_nothing(service, store, monkeypatch):
+    from oss.src.core.workflows.types import AgentDriveNotSharedError
+
+    project_id = uuid4()
+    refusal = AgentDriveNotSharedError(
+        field="drives[0].slug",
+        value="mine",
+        message="The drive 'mine' is private.",
+        next_step="Share the drive first.",
+    )
+    monkeypatch.setattr(
+        service, "reject_unusable_agent_drives", AsyncMock(side_effect=refusal)
+    )
+
+    with pytest.raises(AgentDriveNotSharedError):
+        await _commit(
+            service, project_id, _delta([_add(DRIVES, {"slug": "mine"})], CODE.id)
+        )
+
+    assert project_id not in store.revisions
+
+
+@pytest.mark.asyncio
+async def test_the_builders_own_drive_cannot_be_removed(service, store):
+    (own,) = CODE.data.parameters["agent"]["drives"]
+
+    with pytest.raises(StaticItemNotEditableError):
+        await _commit(service, uuid4(), _delta([_remove(DRIVES, own["slug"])], CODE.id))
+
+
+@pytest.mark.asyncio
+async def test_a_project_drive_with_the_reserved_prefix_is_refused(service, store):
+    with pytest.raises(StaticItemNameReservedError) as caught:
+        await _commit(
+            service, uuid4(), _delta([_add(DRIVES, {"slug": "__ag__mine"})], CODE.id)
+        )
+
+    assert caught.value.reserved_prefix == "__ag__"
