@@ -51,6 +51,11 @@ export const PRESETS = {
     settingsTab: "analytics",
     panel: null,
   },
+  // The Builder page tour (/product/agent-builder): one Builder chat per step.
+  "builder-scope": { page: "builder", rail: "builder", tour: "scope" },
+  "builder-configure": { page: "builder", rail: "builder", tour: "configure" },
+  "builder-test": { page: "builder", rail: "builder", tour: "test" },
+  "builder-maintain": { page: "builder", rail: "builder", tour: "maintain" },
 };
 
 const BASE = {
@@ -150,6 +155,7 @@ export default function HeroApp({ preset = "hero", autoType = false }) {
       ),
     builderBack: () =>
       set((p) => ({
+        tour: null,
         page: "home",
         rail: "main",
         homeTab: null,
@@ -173,7 +179,12 @@ export default function HeroApp({ preset = "hero", autoType = false }) {
   else if (s.page === "agent") main = <AgentPage a={a} s={s} agent={agent} />;
   else if (s.page === "builder")
     main = (
-      <BuilderPageView a={a} agent={agent} autoType={autoType && s.typeBuild} />
+      <BuilderPageView
+        a={a}
+        s={s}
+        agent={agent}
+        autoType={autoType && s.typeBuild}
+      />
     );
   else main = <SessionView a={a} s={s} agent={agent} />;
 

@@ -1,0 +1,550 @@
+/* Shared rules of the product pages (/product/*). Each page wraps its sections in
+   <div class="lp pp ..."> and reuses the landing grid and cards (control.css: .nsec,
+   .nhd, .ngrid, .nc, .ntx, .ncard, .ch2, .acts, .wt). This file holds what more than
+   one product page draws on top of them; each page's own file adds the rest. */
+
+.pp {
+  --pp-good: #2e7d3a;
+  --pp-good-bg: rgba(46, 125, 58, 0.1);
+  --pp-bad: #9f1d1b;
+  --pp-bad-bg: rgba(180, 35, 24, 0.08);
+  --pp-hl: rgba(242, 242, 92, 0.22);
+}
+[data-theme="dark"] .pp {
+  --pp-good: #7fd08a;
+  --pp-good-bg: rgba(127, 208, 138, 0.12);
+  --pp-bad: #ff9a8f;
+  --pp-bad-bg: rgba(255, 138, 128, 0.12);
+  --pp-hl: rgba(242, 242, 92, 0.12);
+}
+
+/* ── section shells ─────────────────────────────────────────── */
+.pp .nhd h2 {
+  max-width: 760px;
+}
+/* Size and color come from the landing rule for .nhd p (base.css). */
+.pp .pp-sub {
+  margin: 0;
+  max-width: 620px;
+  text-wrap: pretty;
+}
+/* The dark band: the paragraph color of the governance cells (control.css .ntx p). */
+html body .lp.pp .ctlx .nhd p {
+  color: rgba(255, 255, 255, 0.62) !important;
+}
+.pp .ntx p {
+  font-size: 14.5px;
+  line-height: 22px;
+  max-width: 480px;
+}
+/* The visual under each cell's text. */
+.pp .pp-vis {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 32px 40px 40px;
+}
+.pp .pp-vis .ncard {
+  font-size: 12.5px;
+}
+
+/* tags: the mono meta chip, yellow and green variants, with an optional dot */
+.pp .pp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: var(--lp-surface-4);
+  font: 500 10.5px / 1 var(--font-mono);
+  color: var(--lp-body);
+  white-space: nowrap;
+}
+.pp .pp-tag.y {
+  background: var(--yellow-400);
+  color: var(--ink-900);
+}
+.pp .pp-tag.ok {
+  background: var(--pp-good-bg);
+  color: var(--pp-good);
+}
+.pp .pp-tag > i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.pp .pp-good {
+  color: var(--pp-good);
+}
+
+/* a caption over a card's rows, and the rows */
+.pp .pp-cap {
+  padding: 12px 14px 4px;
+  font: 500 10.5px / 14px var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--lp-dim);
+}
+.pp .pp-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 12px;
+}
+.pp .apb .pp-rows {
+  padding: 0;
+}
+.pp .pp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--lp-surface-2);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+.pp .pp-row.on {
+  box-shadow: inset 0 0 0 1.5px var(--lp-text);
+  background: var(--lp-surface);
+}
+.pp .pp-row b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 500;
+}
+.pp .pp-row > span {
+  flex: none;
+  font-size: 11px;
+  color: var(--lp-dim);
+}
+.pp .pp-row > span.pp-good {
+  color: var(--pp-good);
+  font-weight: 500;
+}
+
+/* ── CategoryFilter pills (the blog's filter island) ───────── */
+.pp .pp-pills {
+  display: flex;
+  justify-content: center;
+  max-width: 1120px;
+  margin: 0 auto 32px;
+  overflow-x: auto;
+  --cf-off-bg: var(--paper-50);
+  --cf-off-text: var(--ink-600);
+  --cf-off-ring: inset 0 0 0 1px var(--paper-200);
+}
+[data-theme="dark"] .pp .pp-pills {
+  --cf-off-bg: rgba(255, 255, 255, 0.04);
+  --cf-off-text: rgba(255, 255, 255, 0.72);
+  --cf-off-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+/* ── FAQ: the section title on the left, FaqItem rows on the right ── */
+.pp .pp-faq {
+  background: var(--lp-surface-3);
+}
+.pp .pp-faq-in {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 392px) minmax(0, 1fr);
+  gap: 64px;
+  align-items: start;
+}
+
+/* ── phone ──────────────────────────────────────────────────── */
+@media (max-width: 860px) {
+  html body .lp.pp .ngrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pp .ntx {
+    padding: 28px 20px 0;
+  }
+  .pp .pp-vis {
+    padding: 24px 16px 28px;
+  }
+  .pp .pp-pills {
+    justify-content: flex-start;
+  }
+  .pp .pp-faq-in {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+}
+
+/* ── mock rows, icons, checks and chips ───────────────────── */
+.pp .pp-row2 {
+  gap: 10px;
+  min-height: 46px;
+  padding: 8px 10px;
+}
+.pp .pp-row-l {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.pp .pp-row-l b {
+  font-size: 12.5px;
+  line-height: 17px;
+}
+.pp .pp-row-l span {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--lp-dim);
+}
+.pp .pp-row-l span.mono {
+  font: 400 10.5px / 15px var(--font-mono);
+}
+.pp .pp-ic,
+.pp .pp-row > .pp-ic {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 7px;
+  background: var(--lp-surface);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  color: var(--lp-text-2);
+}
+.pp .pp-mask {
+  display: inline-block;
+  flex: none;
+  background: currentColor;
+  -webkit-mask: var(--pp-mask) center / contain no-repeat;
+  mask: var(--pp-mask) center / contain no-repeat;
+}
+.pp .pp-ck {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--pp-good-bg);
+  color: var(--pp-good);
+}
+.pp .pp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pp .pp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px 0 7px;
+  border-radius: 7px;
+  background: var(--lp-surface-2);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--lp-text-2);
+}
+.pp .pp-chip svg {
+  display: block;
+}
+
+/* ── tab panels: CategoryFilter pills over panels that share one grid cell ── */
+.pp .pp-panels {
+  display: grid;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+.pp .pp-panel {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  border-radius: 16px;
+}
+.pp .pp-panel-tx {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 48px;
+}
+.pp .pp-panel-tx h3 {
+  margin: 0;
+  font:
+    400 30px / 1.15 "GT Alpina",
+    serif;
+  letter-spacing: -0.005em;
+  color: var(--lp-text);
+  text-wrap: balance;
+}
+.pp .pp-panel-tx > p {
+  margin: 14px 0 0;
+  font-size: 15px;
+  line-height: 23px;
+  color: var(--lp-mut);
+  text-wrap: pretty;
+}
+.pp .pp-points {
+  list-style: none;
+  margin: 26px 0 0;
+  padding: 22px 0 0;
+  border-top: 1px solid var(--lp-line-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pp .pp-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--lp-text-2);
+}
+.pp .pp-points .pp-ck {
+  margin-top: 1px;
+}
+.pp .pp-panel-stage {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 40px;
+  background: var(--lp-surface-3);
+  box-shadow: inset 1px 0 0 var(--lp-line-soft);
+}
+.pp .pp-panel-card .ch2 > b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pp .pp-panel-card .ch2 {
+  gap: 12px;
+}
+
+/* ── a link under a cell's text in the dark band ───────────── */
+.pp .ctlx .pp-more {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #f7f6f4;
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.28);
+  text-underline-offset: 4px;
+}
+.pp .ctlx .pp-more:hover {
+  text-decoration-color: var(--yellow-400);
+}
+.pp .ctlx .pp-more svg {
+  color: var(--yellow-400);
+}
+
+/* ── node flow: boxes joined by arrows; .hl marks the key node, .iso an isolated run ── */
+.pp .pp-flow {
+  display: flex;
+  align-items: stretch;
+  padding: 18px 14px;
+}
+.pp .pp-node {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 11px 11px;
+  border-radius: 9px;
+  background: var(--lp-surface-2);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+.pp .pp-node b {
+  font-weight: 500;
+}
+.pp .pp-node > span:last-child {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--lp-dim);
+}
+.pp .pp-node-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-bottom: 8px;
+  border-radius: 7px;
+  background: var(--lp-surface);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  color: var(--lp-text-2);
+}
+.pp .pp-node.hl {
+  background: var(--pp-hl);
+  box-shadow: inset 0 0 0 1.5px var(--lp-text);
+}
+.pp .pp-node.hl .pp-node-ic {
+  background: var(--yellow-400);
+  box-shadow: inset 0 0 0 1px var(--yellow-border);
+  color: var(--ink-900);
+}
+.pp .pp-node.iso {
+  outline: 1.5px dashed var(--lp-line-strong);
+  outline-offset: 4px;
+}
+.pp .pp-flow-ln {
+  position: relative;
+  flex: 0 0 22px;
+  align-self: center;
+  height: 1.5px;
+  margin-right: 5px;
+  background: var(--lp-line-strong);
+}
+.pp .pp-flow-ln::after {
+  content: "";
+  position: absolute;
+  right: -5px;
+  top: -3.25px;
+  border-left: 5px solid var(--lp-line-strong);
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+}
+
+/* ── without / with: two cards, the "with" card ringed (.on) ── */
+.pp .pp-vs.on {
+  box-shadow:
+    0 0 0 1.5px var(--lp-text),
+    0 1px 3px rgba(63, 70, 75, 0.1);
+}
+.pp .pp-vs .ch2 {
+  gap: 12px;
+}
+.pp .pp-vs .ch2 b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pp .pp-steps {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px 14px 14px;
+}
+.pp .pp-step {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--lp-surface-2);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+.pp .pp-step b {
+  font-weight: 500;
+}
+.pp .pp-step span {
+  font-size: 11px;
+  color: var(--lp-dim);
+}
+.pp .pp-arr {
+  display: inline-flex;
+  align-items: center;
+  color: var(--lp-dim);
+}
+.pp .pp-okline {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--lp-line-soft);
+  color: var(--pp-good);
+}
+.pp .pp-okline svg {
+  margin-top: 3px;
+}
+
+/* ── shared rows, panels, flows and without / with on smaller screens ── */
+@media (max-width: 1100px) {
+  .pp .pp-panel-tx {
+    padding: 36px;
+  }
+  .pp .pp-panel-stage {
+    padding: 28px;
+  }
+}
+@media (max-width: 860px) {
+  .pp .pp-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pp .pp-panel-tx {
+    padding: 28px 20px;
+  }
+  .pp .pp-panel-tx h3 {
+    font-size: 24px;
+  }
+  .pp .pp-panel-stage {
+    padding: 16px;
+    box-shadow: inset 0 1px 0 var(--lp-line-soft);
+  }
+}
+@media (max-width: 600px) {
+  .pp .pp-flow {
+    flex-direction: column;
+  }
+  .pp .pp-node {
+    flex: none;
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    column-gap: 10px;
+    align-items: center;
+  }
+  .pp .pp-node-ic {
+    grid-row: span 2;
+    margin: 0;
+  }
+  .pp .pp-flow-ln {
+    flex: none;
+    align-self: flex-start;
+    width: 1.5px;
+    height: 16px;
+    margin: 0 0 5px 24px;
+  }
+  .pp .pp-flow-ln::after {
+    right: auto;
+    left: -3.25px;
+    top: auto;
+    bottom: -5px;
+    border-left: 4px solid transparent;
+    border-right: 4px solid transparent;
+    border-top: 5px solid var(--lp-line-strong);
+    border-bottom: 0;
+  }
+}
+@media (max-width: 860px) {
+  .pp .pp-steps {
+    flex-direction: column;
+  }
+  .pp .pp-arr {
+    justify-content: center;
+    transform: rotate(90deg);
+  }
+  .pp .pp-vs .ch2 b {
+    white-space: normal;
+  }
+}

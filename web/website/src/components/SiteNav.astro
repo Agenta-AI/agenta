@@ -3,6 +3,7 @@ import { getCollection } from "astro:content";
 import Button from "./Button.astro";
 import TemplatePreviewArt from "./nav/TemplatePreviewArt.astro";
 import ResourcePreviewArt from "./nav/ResourcePreviewArt.astro";
+import ProductPreviewArt from "./nav/ProductPreviewArt.astro";
 import { templates, templateByKey } from "../lib/templates";
 import { NAV_TEMPLATE_PICKS } from "../lib/landingTemplates";
 import { byDateDesc } from "../lib/blog";
@@ -32,6 +33,56 @@ const templateGroups = NAV_TEMPLATE_PICKS.map((g) => ({
     .map((t) => ({ key: t.key, name: t.name, summary: t.summary, href: `/marketplace/${t.key}` })),
 }));
 const templateItems = templateGroups.flatMap((g) => g.items);
+
+
+// Product menu: one page per product area, in the order of the hero tour.
+type ProductItem = { key: string; label: string; desc: string; href: string };
+const productGroups: { label: string; items: ProductItem[] }[] = [
+  {
+    label: "Build",
+    items: [
+      { key: "builder", label: "Agent builder", desc: "Describe the job. Agenta builds and tests the agent.", href: "/product/agent-builder" },
+      { key: "managed", label: "Managed AI agents", desc: "Run production AI agents without building the runtime.", href: "/product/managed-ai-agents" },
+      { key: "automations", label: "AI automations", desc: "Run agents on a schedule or when something happens.", href: "/product/automations" },
+    ],
+  },
+  {
+    label: "Use and share",
+    items: [
+      { key: "orchestration", label: "Agent orchestration", desc: "Agents hand work to other agents.", href: "/product/orchestration" },
+      { key: "workspace", label: "Team workspace", desc: "Share agents, sessions and files with your team.", href: "/product/team-workspace" },
+      { key: "channels", label: "Channels", desc: "Slack, Discord, Teams, WhatsApp, Telegram and your website.", href: "/product/channels" },
+    ],
+  },
+  {
+    label: "Connect",
+    items: [
+      { key: "mcp", label: "MCP gateway", desc: "Connect an MCP server once and share it with your team.", href: "/product/mcp-gateway" },
+      { key: "integrations", label: "Integrations", desc: "1,000+ apps, from Slack to HubSpot.", href: "/product/integrations" },
+      { key: "models", label: "Models and subscriptions", desc: "Your ChatGPT or Claude plan, or any model.", href: "/product/models" },
+    ],
+  },
+  {
+    label: "Govern",
+    items: [
+      { key: "security", label: "Security and governance", desc: "Approvals, access, a secret vault and analytics per agent.", href: "/product/security" },
+    ],
+  },
+  {
+    label: "Improve",
+    items: [
+      { key: "tracing", label: "Tracing", desc: "See every step, tool call and cost of each run.", href: "/product/tracing" },
+      { key: "evaluation", label: "Evaluation", desc: "Score agents on test cases and compare versions.", href: "/product/evaluation" },
+    ],
+  },
+  {
+    label: "Open source",
+    items: [
+      { key: "selfhost", label: "Self-host", desc: "MIT-licensed. Run Agenta on your own servers with Docker or Kubernetes.", href: "/product/self-host" },
+    ],
+  },
+];
+const productItems = productGroups.flatMap((g) => g.items);
 
 // Resources menu.
 const latestPost = (await getCollection("posts")).sort(byDateDesc)[0];
@@ -129,6 +180,39 @@ const triggerStyle = linkStyle + "border:none;background:transparent;";
   </div>
 
   <div class="ag-navlinks">
+    <div class="ag-navdd" data-mega>
+      <button class="ag-navlink" type="button" style={triggerStyle} aria-expanded="false" aria-controls="ag-mega-product">
+        Product<span class="ag-navchev" set:html={chevron} />
+      </button>
+      <div class="ag-mega ag-mega--product ag-art" id="ag-mega-product" role="region" aria-label="Product">
+        <div class="ag-mega__cols">
+          {
+            productGroups.map((g) => (
+              <div class="ag-mega__col">
+                <p class="ag-mega__head">{g.label}</p>
+                {g.items.map((it) => (
+                  <a class="ag-mega__item" href={it.href} data-preview={it.key}>
+                    {it.label}
+                  </a>
+                ))}
+              </div>
+            ))
+          }
+        </div>
+        <div class="ag-mega__side" aria-hidden="true">
+          {
+            productItems.map((it, i) => (
+              <div class="ag-mega__pv spv" data-preview-panel={it.key} hidden={i > 0}>
+                <ProductPreviewArt item={it.key} />
+                <h4>{it.label}</h4>
+                <p>{it.desc}</p>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </div>
+
     <a class="ag-navlink" href={pricing.href} style={linkStyle}>{pricing.label}</a>
 
     <div class="ag-navdd" data-mega>
@@ -223,6 +307,21 @@ const triggerStyle = linkStyle + "border:none;background:transparent;";
   class="ag-mobile-menu"
   id="ag-mobile-menu"
 >
+  <details class="ag-mm-group">
+    <summary class="ag-mm-link">Product<span class="ag-mm-chev" set:html={chevron} /></summary>
+    <div class="ag-mm-panel ag-art">
+      <div class="ag-mm-cols">
+        {
+          productGroups.map((g) => (
+            <div class="ag-mm-col">
+              <p class="ag-mm-head">{g.label}</p>
+              {g.items.map((it) => <a class="ag-mm-item" href={it.href}>{it.label}</a>)}
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </details>
   <a class="ag-mm-link" href={pricing.href}>{pricing.label}</a>
   <a class="ag-mm-link" href="/marketplace">Templates</a>
   <details class="ag-mm-group">

@@ -1,0 +1,86 @@
+---
+import Site from "../../layouts/Site.astro";
+import "../../styles/landing/tokens.css";
+import "../../styles/landing/base.css";
+import "../../styles/landing/control.css";
+import ManagedHero from "../../components/product/managed/ManagedHero.astro";
+import WhyManaged from "../../components/product/managed/WhyManaged.astro";
+import Runtime from "../../components/product/managed/Runtime.astro";
+import BuildingBlocks from "../../components/product/managed/BuildingBlocks.astro";
+import UseCases from "../../components/product/managed/UseCases.astro";
+import ManagedFaq from "../../components/product/managed/ManagedFaq.astro";
+import { getGitHubStats } from "../../lib/githubStats";
+import { AGENT_DOCS, START_FREE, managedFaqs } from "../../lib/productManagedAgents";
+import "../../styles/landing/responsive.css";
+import "../../styles/product/product.css";
+import "../../styles/product/managed.css";
+
+const { stars } = await getGitHubStats();
+const faqs = managedFaqs(stars);
+
+const title = "Managed AI Agents for Production (Open Source) | Agenta";
+const description =
+  "Run durable AI agents on Claude Code, Codex, or Pi with S3 storage, cloud sandboxes, human approvals, and 7 channels. MIT open source. Use your own AI plan.";
+const url = new URL("/product/managed-ai-agents", Astro.site).toString();
+
+// Structured data (schema.org JSON-LD): the product, the visible FAQ, and the
+// breadcrumb Home > Product > Managed AI agents.
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "Agenta Managed AI agents",
+    applicationCategory: "DeveloperApplication",
+    operatingSystem: "Web",
+    url,
+    description,
+    license: "https://opensource.org/licenses/MIT",
+    publisher: { "@type": "Organization", name: "Agenta", url: "https://agenta.ai" },
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faqs.map(({ question, answer }) => ({
+      "@type": "Question",
+      name: question,
+      acceptedAnswer: { "@type": "Answer", text: answer },
+    })),
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: new URL("/", Astro.site).toString() },
+      { "@type": "ListItem", position: 2, name: "Product" },
+      { "@type": "ListItem", position: 3, name: "Managed AI agents", item: url },
+    ],
+  },
+];
+---
+
+<Site
+  cta={{
+    eyebrow: "Managed AI agents",
+    title: "Ship durable agents on a runtime you own",
+    body: "Start free on Agenta Cloud with your models or Claude and ChatGPT subscriptions, or self-host the MIT open-source stack with Docker Compose or Helm.",
+    primaryLabel: "Start free",
+    primaryHref: START_FREE,
+    secondaryLabel: "Read the agent docs",
+    secondaryHref: AGENT_DOCS,
+  }}
+  title={title}
+  description={description}
+>
+  <Fragment slot="head">
+    <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd)} />
+  </Fragment>
+
+  <div class="lp pp pm">
+    <ManagedHero />
+    <WhyManaged />
+    <Runtime />
+    <BuildingBlocks stars={stars} />
+    <UseCases />
+    <ManagedFaq faqs={faqs} />
+  </div>
+</Site>

@@ -1,0 +1,29 @@
+---
+// The FAQ: the pricing page's FaqItem rows, with the section title on the left.
+import FaqItem from "../../FaqItem.astro";
+import SectionTitle from "../../SectionTitle.astro";
+import { BUILDER_FAQS } from "../../../lib/productBuilder";
+---
+
+<div class="pbx">
+  <section class="nsec pp-faq" data-screen-label="FAQ">
+    <div class="pp-faq-in">
+      <SectionTitle
+        badge="FAQ"
+        title="Questions before you start"
+        subtitle="Practical answers on control, models, team access and self-hosting."
+        align="left"
+        width="392px"
+      />
+      <div class="pb-faq-list">
+        {
+          BUILDER_FAQS.map((f, i) => (
+            <FaqItem question={f.question} open={i === 0}>
+              {f.answer}
+            </FaqItem>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+</div>

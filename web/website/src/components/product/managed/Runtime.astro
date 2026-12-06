@@ -1,0 +1,222 @@
+---
+// "Managed runtime": the dark governance band of the landing page (control.css: .ctlx,
+// .nsec, .ngrid, .nc, .ntx, .ncard, .ch2, .acts), two by two, with a small mock of the
+// runtime in each cell. Flows and rows are the shared product ones (product.css).
+import Badge from "../../Badge.astro";
+import Mark from "../Mark.astro";
+import { icon } from "./icons";
+
+const arrow = icon("arrow", 12);
+const check = icon("check", 12);
+
+const sessions = [
+  { t: "09:14", label: "Running", ic: "play" },
+  { t: "09:18", label: "Paused for approval", ic: "pause" },
+  { t: "09:25", label: "Sandbox sleeping", ic: "moon" },
+  { t: "Next day 08:02", label: "Resumed with files intact", ic: "play", ok: true },
+];
+const channels = [
+  ["agenta", "Agenta workspace"],
+  ["slack", "Slack"],
+  ["telegram", "Telegram"],
+  ["whatsapp", "WhatsApp"],
+  ["teams", "Microsoft Teams"],
+  ["discord", "Discord"],
+] as const;
+// The sandbox wakes only for commands: blocks on the "Hands" lane, as fractions of the run.
+const commands = [
+  [0.12, 0.08],
+  [0.38, 0.06],
+  [0.56, 0.1],
+];
+---
+
+<div class="ctlx">
+  <section class="nsec pm-run" data-screen-label="Managed runtime">
+    <header class="nhd">
+      <Badge variant="dark">Managed runtime</Badge>
+      <h2>Built for long-running work without the runtime bill</h2>
+      <p class="pp-sub">
+        Sessions sleep when idle, wake with every S3 file intact, pause for approvals on every
+        channel, and keep model and MCP keys out of sandboxes.
+      </p>
+    </header>
+    <div class="ngrid">
+      <div class="nc">
+        <div class="ntx">
+          <b>Stateful sessions that stop, sleep, wake, and stream</b>
+          <p>
+            Long-running jobs continue after disconnects, pause cleanly when human input is
+            needed, and resume days later with full history. Call any agent over HTTP with SSE
+            or NDJSON streaming, or launch detached background runs.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="ncard">
+            <div class="ch2"><b>Stateful sessions</b></div>
+            <ol class="pm-life">
+              {
+                sessions.map((s) => (
+                  <li class:list={[s.ok && "ok"]}>
+                    <span class="pm-life-ic" set:html={icon(s.ic, 12)} />
+                    <b>{s.label}</b>
+                    <span>{s.t}</span>
+                  </li>
+                ))
+              }
+            </ol>
+            <div class="pm-api">
+              <code>POST /services/agent/v0/invoke</code>
+              <span class="pp-tag">SSE</span>
+              <span class="pp-tag">NDJSON</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Pay for sandboxes only while commands run</b>
+          <p>
+            On Pi agents, the brain stays in the runner while cloud sandboxes ("hands") spin up
+            only for shell commands and stop after five minutes idle. Session folders and up to
+            eight shared drives mount over S3 so files survive every restart. Run on cloud
+            sandboxes or self-hosted Docker.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="ncard">
+            <div class="ch2"><b>Cloud sandboxes / Docker</b><span class="pp-tag y">auto-stops after 5m idle</span></div>
+            <div class="pp-flow pm-bh">
+              <div class="pp-node">
+                <span class="pp-node-ic" set:html={icon("harness", 15)} />
+                <b>Runner</b>
+                <span>Brain: thinking, MCP &amp; app calls</span>
+              </div>
+              <span class="pm-via"><em>wakes on command</em><span class="pp-flow-ln" aria-hidden="true"></span></span>
+              <div class="pp-node hl iso">
+                <span class="pp-node-ic" set:html={icon("sandbox", 15)} />
+                <b>Cloud sandbox</b>
+                <span>Hands: bash &amp; code</span>
+              </div>
+            </div>
+            <div class="pm-lanes" aria-hidden="true">
+              <div><span>Brain</span><i class="full"></i></div>
+              <div>
+                <span>Hands</span>
+                <i>
+                  {commands.map(([l, w]) => <em style={`left:${l * 100}%;width:${w * 100}%`} />)}
+                </i>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Multi-tenant sharing, approvals, and 7 channels</b>
+          <p>
+            Share agents with teammates or clients using viewer and participant roles, per-person
+            or shared app connections, and isolated sandboxes per user. Approve or deny sensitive
+            actions from the Agenta workspace, Slack, Telegram, WhatsApp, Microsoft Teams,
+            Discord, or a web embed.
+          </p>
+          <a class="pp-more" href="/product/channels">See Channels <Fragment set:html={arrow} /></a>
+        </div>
+        <div class="pp-vis">
+          <div class="ncard">
+            <div class="ch2">
+              <b>Multi-user sharing</b>
+              <span class="pm-share">
+                <span class="pm-avs" aria-hidden="true"><i class="y"></i><i></i><i></i></span>
+                3 teammates
+              </span>
+            </div>
+            <div class="apb">
+              <div class="pm-roles">
+                <span class="pp-chip">viewer</span>
+                <span class="pp-chip on">participant</span>
+              </div>
+              <div class="mail pm-ask">
+                <span class="wt"><i></i>Human approvals</span>
+                <b>Update invoice #4812 in NetSuite</b>
+                <div class="acts">
+                  <span class="b1"><Fragment set:html={check} />Approve</span>
+                  <span class="b2">Deny</span>
+                </div>
+              </div>
+              <div class="pp-chips pm-ch">
+                {
+                  channels.map(([mark, name]) => (
+                    <span class="pp-chip" title={name}>
+                      <Mark name={mark} size={13} />
+                      {name}
+                    </span>
+                  ))
+                }
+                <span class="pp-chip">web embed</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>MCPs, 1,000+ apps, and isolated secrets</b>
+          <p>
+            Wire remote MCP servers and 1,000+ integrations with per-tool Allow, Ask, or Deny
+            rules. Model keys, MCP tokens, and OAuth tokens stay behind placeholders in cloud
+            sandboxes; custom secrets live encrypted in the vault, out of configs, chat, and
+            traces.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="ncard">
+            <div class="ch2"><b>MCPs &amp; 1,000+ apps</b></div>
+            <div class="apb">
+              <div class="pp-rows">
+                {
+                  (
+                    [
+                      ["notion", "Notion", 0],
+                      ["hubspot", "HubSpot", 1],
+                      ["calendar", "Calendar", 2],
+                    ] as const
+                  ).map(([mark, name, on]) => (
+                    <div class="pp-row pm-rule">
+                      <b><span class="pp-ic"><Mark name={mark} size={14} /></span>{name}</b>
+                      <span class="pm-seg sm">
+                        {["Allow", "Ask", "Deny"].map((o, i) => (
+                          <span class:list={[i === on && "on"]}>{o}</span>
+                        ))}
+                      </span>
+                    </div>
+                  ))
+                }
+              </div>
+            </div>
+            <div class="ch2 pm-sub-h"><b>Secrets vault</b><span class="pp-tag ok"><i></i>Redacted in traces</span></div>
+            <div class="pp-flow pm-sec">
+              <div class="pp-node hl">
+                <span class="pp-node-ic" set:html={icon("secrets", 15)} />
+                <b>AES-256 Vault</b>
+              </div>
+              <span class="pp-flow-ln" aria-hidden="true"></span>
+              <div class="pp-node">
+                <span class="pp-node-ic" set:html={icon("sandbox", 15)} />
+                <b>Placeholder in sandbox</b>
+              </div>
+              <span class="pp-flow-ln" aria-hidden="true"></span>
+              <div class="pp-node">
+                <span class="pp-node-ic" set:html={icon("api", 15)} />
+                <b>Real header swapped only on target host</b>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
