@@ -175,5 +175,8 @@
     "termDeliveries": "配信",
     "termChannelDestinations": "チャネルの送信先",
     "termChannelMessages": "チャネルのメッセージ",
-    "termChannelMessage": "チャネルのメッセージ"
+    "termChannelMessage": "チャネルのメッセージ",
+    "termDrive": "ボリューム",
+    "termDrives": "ボリューム",
+    "termAgentDrives": "エージェントのボリューム"
 }

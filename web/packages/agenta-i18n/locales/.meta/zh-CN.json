@@ -2029,7 +2029,10 @@
         "setWakeupAtDone": "3969a902f974",
         "setWakeupAtRunning": "34b747f4343a",
         "setWakeupDone": "d547a29a3f3e",
-        "setWakeupRunning": "986b76c541a6"
+        "setWakeupRunning": "986b76c541a6",
+        "termDrive": "d0bda87cc936",
+        "termDrives": "5d2d96b881a9",
+        "termAgentDrives": "5f6a3e13cfda"
     },
     "chat.turnActivity": {
         "waiting": "9f760ab20739",
@@ -2586,7 +2589,17 @@
         "readSessionSpansName": "9fc689ce07c5",
         "readSessionSpansDescription": "2053c0f864ce",
         "setWakeupName": "d547a29a3f3e",
-        "setWakeupDescription": "9ee275367b80"
+        "setWakeupDescription": "9ee275367b80",
+        "createDriveName": "f80a1faa645e",
+        "createDriveDescription": "1bd96e43ee1f",
+        "listDrivesName": "38e15c471dc2",
+        "listDrivesDescription": "0ee2747d0eb5",
+        "readDriveName": "5b305a9dcd30",
+        "readDriveDescription": "882ec29defd6",
+        "writeDriveName": "30e4fa906171",
+        "writeDriveDescription": "fd01164fe66c",
+        "listAgentDrivesName": "7c0209b4f000",
+        "listAgentDrivesDescription": "8ca9685884cf"
     },
     "entityUi.catalogAppCard": {
         "connected": "22965568d22a",

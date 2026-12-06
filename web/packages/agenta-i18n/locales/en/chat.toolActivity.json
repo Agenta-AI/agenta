@@ -177,5 +177,8 @@
     "termDeliveries": "deliveries",
     "termChannelDestinations": "channel destinations",
     "termChannelMessages": "channel messages",
-    "termChannelMessage": "channel message"
+    "termChannelMessage": "channel message",
+    "termDrive": "a volume",
+    "termDrives": "volumes",
+    "termAgentDrives": "an agent's volumes"
 }
