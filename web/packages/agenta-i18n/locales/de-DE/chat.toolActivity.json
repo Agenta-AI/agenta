@@ -177,5 +177,8 @@
     "termDeliveries": "Zustellungen",
     "termChannelDestinations": "Kanalziele",
     "termChannelMessages": "Kanalnachrichten",
-    "termChannelMessage": "Kanalnachricht"
+    "termChannelMessage": "Kanalnachricht",
+    "termDrive": "Volume",
+    "termDrives": "Volumes",
+    "termAgentDrives": "Volumes eines Agents"
 }

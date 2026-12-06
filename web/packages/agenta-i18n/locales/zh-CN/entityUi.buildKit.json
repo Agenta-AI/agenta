@@ -103,5 +103,15 @@
     "readSessionName": "读取会话",
     "readSessionDescription": "读取一个会话的消息和状态。",
     "readSessionSpansName": "读取会话的步骤",
-    "readSessionSpansDescription": "读取会话中一个轮次的模型调用和工具调用。"
+    "readSessionSpansDescription": "读取会话中一个轮次的模型调用和工具调用。",
+    "createDriveName": "添加存储卷",
+    "createDriveDescription": "创建一个此项目所有成员都可以使用的存储卷。",
+    "listDrivesName": "查看存储卷",
+    "listDrivesDescription": "列出此项目中你可以查看的存储卷。",
+    "readDriveName": "读取存储卷",
+    "readDriveDescription": "读取存储卷中的文件夹或文件。",
+    "writeDriveName": "写入存储卷",
+    "writeDriveDescription": "在存储卷中写入文本文件，或删除文件或文件夹。",
+    "listAgentDrivesName": "查看其他 Agent 的存储卷",
+    "listAgentDrivesDescription": "列出此项目中另一个 Agent 的存储卷。"
 }

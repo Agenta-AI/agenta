@@ -573,12 +573,16 @@ export const resolveActivityIcon = (kind: ToolKind, canonical: string): Activity
  * so `agent` is "the agent", never "an agent". */
 const PLATFORM_TERMS = {
     agent: "chat.toolActivity.termAgent",
+    // Drives were renamed volumes; the ops keep their wire names (`create_drive`, `list_agent_drives`).
+    "agent drives": "chat.toolActivity.termAgentDrives",
     "channel destinations": "chat.toolActivity.termChannelDestinations",
     "channel message": "chat.toolActivity.termChannelMessage",
     "channel messages": "chat.toolActivity.termChannelMessages",
     config: "chat.toolActivity.termConfig",
     connections: "chat.toolActivity.termConnections",
     deliveries: "chat.toolActivity.termDeliveries",
+    drive: "chat.toolActivity.termDrive",
+    drives: "chat.toolActivity.termDrives",
     revision: "chat.toolActivity.termRevision",
     schedule: "chat.toolActivity.termSchedule",
     schedules: "chat.toolActivity.termSchedules",
