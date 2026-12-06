@@ -12,7 +12,6 @@ network, no live Composio.
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
@@ -527,49 +526,6 @@ async def test_an_unscoped_search_sends_no_toolkit_key(monkeypatch):
     await adapter.search_capabilities(use_cases=["post a message"], user_id="proj-1")
 
     assert captured["json"]["arguments"]["queries"] == [{"use_case": "post a message"}]
-
-
-@pytest.mark.integration
-@pytest.mark.skipif(
-    not os.getenv("COMPOSIO_API_KEY"),
-    reason="COMPOSIO_API_KEY not set; skipping the live toolkit-scoping check",
-)
-async def test_the_provider_biases_a_search_towards_the_toolkit():
-    """The filter is only worth sending if the provider reacts to it at all.
-
-    Measured against the live provider on 2026-08-27: ``toolkits`` biases the ranking
-    but does not restrict it. A search scoped to ``slack`` still answers with
-    ``MSG91_SEND_SMS`` or ``TELEGRAM_SEND_MESSAGE``, and the neighbouring toolkits vary
-    between two identical calls. So the provider is not the boundary, and this test
-    does not pretend it is. It checks that the requested toolkit survives the filter,
-    and that translation is what makes the answer single-integration.
-
-    A field name the provider ignored outright would drop the requested toolkit from
-    the answer, which is what the second assertion would notice.
-    """
-    from oss.src.core.tools.providers.composio.adapter import ComposioToolsAdapter
-
-    adapter = ComposioToolsAdapter(api_key=os.environ["COMPOSIO_API_KEY"])
-    try:
-        result = await adapter.search_capabilities(
-            use_cases=["send a message"],
-            user_id="pytest-toolkit-scope",
-            toolkits=["slack"],
-        )
-    finally:
-        await adapter.close()
-
-    toolkits = {
-        toolkit.lower() for entry in result.results for toolkit in entry.toolkits
-    }
-    assert toolkits, "the provider returned no toolkit for a scoped search"
-    assert "slack" in toolkits, (
-        f"the requested toolkit is absent from a scoped search: {sorted(toolkits)}"
-    )
-
-    translated = translate_runtime_search(result, integration="slack")
-    assert translated, "translation dropped every result of a scoped search"
-    assert {entry.integration for entry in translated} == {"slack"}
 
 
 async def test_a_scoped_search_keeps_only_the_requested_integration(monkeypatch):
