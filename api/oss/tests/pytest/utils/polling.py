@@ -93,6 +93,9 @@ def wait_for_response(
     Returns:
         Response object when all conditions are met
 
+    Raises:
+        TimeoutError: If no response meets the requested status and condition
+
     Examples:
         # Wait for spans with specific trace_id
         response = wait_for_response(
@@ -112,35 +115,26 @@ def wait_for_response(
             max_retries=10
         )
     """
-    delay = initial_delay
 
-    for attempt in range(max_retries):
-        # Make API request
+    def check_response() -> tuple[bool, Any]:
         if json is not None:
             resp = authed_api(method, endpoint, json=json)
         else:
             resp = authed_api(method, endpoint)
 
-        # Check status code
-        status_match = resp.status_code == expected_status
+        if resp.status_code != expected_status:
+            return False, resp
+        if condition_fn is None:
+            return True, resp
+        try:
+            return condition_fn(resp), resp
+        except (KeyError, TypeError, ValueError):
+            return False, resp
 
-        # Check custom condition if provided
-        condition_match = True
-        if condition_fn is not None:
-            try:
-                condition_match = condition_fn(resp)
-            except Exception:
-                # If condition function fails (e.g., KeyError), condition not met
-                condition_match = False
-
-        # Return if all conditions met
-        if status_match and condition_match:
-            return resp
-
-        # Exponential backoff (don't sleep after last attempt)
-        if attempt < max_retries - 1:
-            time.sleep(delay)
-            delay = min(delay * 2, max_delay)
-
-    # Return last response for assertion/debugging
-    return resp
+    return wait_for_condition(
+        check_response,
+        max_retries=max_retries,
+        initial_delay=initial_delay,
+        max_delay=max_delay,
+        timeout_message=f"No matching response from {method} {endpoint}",
+    )
