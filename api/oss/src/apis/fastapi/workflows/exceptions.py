@@ -24,6 +24,7 @@ from oss.src.core.workflows.types import (
     AgentaToolNotAllowedError,
     StaticFieldNotEditableError,
     StaticItemNameReservedError,
+    StaticItemNotAllowedError,
     StaticItemNotEditableError,
     StaticWorkflowReadOnly,
     StaticWorkflowSlug,
@@ -46,6 +47,7 @@ class StaticWorkflowCodedException(HTTPException):
         error: StaticFieldNotEditableError
         | StaticItemNotEditableError
         | StaticItemNameReservedError
+        | StaticItemNotAllowedError
         | StaticWorkflowReadOnly,
     ):
         super().__init__(status_code=400, detail=error.to_detail())
@@ -99,6 +101,7 @@ def handle_workflow_exceptions():
                 StaticFieldNotEditableError,
                 StaticItemNotEditableError,
                 StaticItemNameReservedError,
+                StaticItemNotAllowedError,
             ) as e:
                 raise StaticWorkflowCodedException(e) from e
             except StaticWorkflowSlug as e:

@@ -10,10 +10,13 @@ import {describe, expect, it} from "vitest"
 import {
     DEFAULT_INTEGRATION_PERMISSIONS,
     DEFAULT_INTEGRATION_PRESET,
+    defaultIntegrationPermissions,
     integrationPermissionSummary,
     mergeToolPermission,
+    presetPermission,
     presetPermissions,
     readIntegrationPreset,
+    startingPermission,
     type IntegrationPreset,
 } from "../../src/DrillInView/SchemaControls/integrationPolicy"
 import type {GatewayConnectionPermissions} from "../../src/DrillInView/SchemaControls/toolUtils"
@@ -151,5 +154,31 @@ describe("switching between a preset and Custom", () => {
     it("Custom is not writable — it leaves the saved policy untouched", () => {
         const custom: GatewayConnectionPermissions = {default: "deny", tools: {GET_ISSUE: "allow"}}
         expect(write("custom", custom)).toBe(custom)
+    })
+})
+
+describe("a container that limits permissions", () => {
+    it("starts a new integration on the first allowed value", () => {
+        expect(defaultIntegrationPermissions(["ask", "deny"])).toEqual({default: "ask", tools: {}})
+    })
+
+    it("keeps the usual default without a limit, or when the limit allows it", () => {
+        expect(defaultIntegrationPermissions()).toBe(DEFAULT_INTEGRATION_PERMISSIONS)
+        expect(defaultIntegrationPermissions(["allow", "ask"])).toBe(
+            DEFAULT_INTEGRATION_PERMISSIONS,
+        )
+    })
+
+    it("names the value each preset saves", () => {
+        expect(presetPermission("always_ask")).toBe("ask")
+        expect(presetPermission("deny_all")).toBe("deny")
+        expect(presetPermission("ask_writes")).toBe("allow_reads")
+        expect(presetPermission("custom")).toBeNull()
+    })
+
+    it("starts a new MCP server on ask, since an unset permission may allow", () => {
+        expect(startingPermission("inherit", ["ask", "deny"])).toBe("ask")
+        expect(startingPermission("inherit")).toBe("inherit")
+        expect(startingPermission("inherit", [])).toBe("inherit")
     })
 })
