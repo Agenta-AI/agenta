@@ -1,14 +1,7 @@
 import re
 from functools import lru_cache
+from types import ModuleType
 from typing import Dict, Iterator, Optional, Tuple
-
-import litellm
-from litellm import cost_calculator
-from litellm.types.utils import (
-    CacheCreationTokenDetails,
-    PromptTokensDetailsWrapper,
-    Usage,
-)
 
 from agenta.sdk.agents.model_catalog import (
     ModelCatalogEntry,
@@ -31,12 +24,35 @@ MODEL_ALIASES: Dict[str, str] = {
     if entry.resolved_id
 }
 
-# Only a prefix litellm knows as a provider is stripped. `my-gateway/gpt-4o` is a custom
-# deployment with its own prices, so it must not fall through to the public `gpt-4o` price.
-PRICING_PROVIDER_PREFIXES = frozenset(
-    str(getattr(provider, "value", provider)).lower()
-    for provider in litellm.provider_list
-) | {"openrouter"}
+
+@lru_cache(maxsize=1)
+def _litellm() -> ModuleType:
+    """litellm, imported and given the catalog prices on first use.
+
+    Importing litellm downloads its model price table, so this module defers it until a span
+    is actually priced instead of paying for it whenever the tracing code is imported.
+    """
+    import litellm  # pylint: disable=import-outside-toplevel
+
+    _register_catalog_prices(litellm)
+
+    return litellm
+
+
+@lru_cache(maxsize=1)
+def _pricing_provider_prefixes() -> frozenset[str]:
+    """Provider prefixes litellm knows, plus OpenRouter.
+
+    Only a prefix litellm knows as a provider is stripped. `my-gateway/gpt-4o` is a custom
+    deployment with its own prices, so it must not fall through to the public `gpt-4o` price.
+    """
+    import litellm  # pylint: disable=import-outside-toplevel
+
+    return frozenset(
+        str(getattr(provider, "value", provider)).lower()
+        for provider in litellm.provider_list
+    ) | {"openrouter"}
+
 
 # litellm keys these providers' models by the bare model id, and every other provider's
 # models with the provider prefix.
@@ -45,7 +61,7 @@ _BARE_KEY_PROVIDERS = frozenset({"openai", "anthropic"})
 
 def _catalog_price_key(entry: ModelCatalogEntry) -> Optional[str]:
     """The litellm price-map key for a catalog model, or None for a provider litellm lacks."""
-    if entry.provider not in PRICING_PROVIDER_PREFIXES:
+    if entry.provider not in _pricing_provider_prefixes():
         return None
 
     model = entry.resolved_id or entry.id
@@ -79,7 +95,7 @@ def _catalog_price_entry(provider: str, pricing: ModelPricing) -> dict:
     return price
 
 
-def _register_catalog_prices() -> None:
+def _register_catalog_prices(litellm: ModuleType) -> None:
     """Price the agent catalog's models that litellm's price map lacks, from the catalog."""
     additions = {}
     for catalog in (pi_model_catalog(), claude_model_catalog(), codex_model_catalog()):
@@ -103,7 +119,7 @@ def _register_catalog_prices() -> None:
     if not additions:
         return
 
-    # A failed registration leaves these models unpriced; it must not stop the import.
+    # A failed registration leaves these models unpriced; it must not stop pricing.
     try:
         litellm.register_model(additions, persist_across_reloads=False)
     except Exception:  # pylint: disable=broad-exception-caught
@@ -112,15 +128,13 @@ def _register_catalog_prices() -> None:
         )
 
 
-_register_catalog_prices()
-
 _CONTEXT_HINT = re.compile(r"\[[^\]]*\]$")
 _DATE_SUFFIX = re.compile(r"-(?:\d{8}|\d{4}-\d{2}-\d{2})$")
 _DOTTED_VERSION = re.compile(r"(?<=\d)\.(?=\d)")
 
 
 def _has_token_price(key: str) -> bool:
-    entry = litellm.model_cost.get(key)
+    entry = _litellm().model_cost.get(key)
 
     return isinstance(entry, dict) and (
         "input_cost_per_token" in entry or "output_cost_per_token" in entry
@@ -133,7 +147,7 @@ def _candidates(model: str) -> Iterator[str]:
     name = _CONTEXT_HINT.sub("", model.strip()).lower()
     prefix, separator, rest = name.partition("/")
     bases = (
-        [name, rest] if separator and prefix in PRICING_PROVIDER_PREFIXES else [name]
+        [name, rest] if separator and prefix in _pricing_provider_prefixes() else [name]
     )
 
     for base in bases:
@@ -178,7 +192,16 @@ def price_tokens(
     Cache writes are priced at litellm's 5-minute rate unless `one_hour_cache_writes`
     says they used Anthropic's 1-hour TTL, which bills higher.
     """
+    litellm = _litellm()
+
     if one_hour_cache_writes and cache_write_tokens:
+        # pylint: disable-next=import-outside-toplevel
+        from litellm.types.utils import (
+            CacheCreationTokenDetails,
+            PromptTokensDetailsWrapper,
+            Usage,
+        )
+
         # litellm prices the 1-hour rate only from a usage object's TTL split.
         usage = Usage(
             prompt_tokens=prompt_tokens,
@@ -193,7 +216,7 @@ def price_tokens(
                 ),
             ),
         )
-        return cost_calculator.cost_per_token(model=model, usage_object=usage)
+        return litellm.cost_calculator.cost_per_token(model=model, usage_object=usage)
 
     # Cache kwargs only when non-zero, so an uncached span keeps the legacy call shape.
     cache_kwargs = {}
@@ -202,7 +225,7 @@ def price_tokens(
     if cache_write_tokens:
         cache_kwargs["cache_creation_input_tokens"] = cache_write_tokens
 
-    return cost_calculator.cost_per_token(
+    return litellm.cost_calculator.cost_per_token(
         model=model,
         prompt_tokens=prompt_tokens,
         completion_tokens=completion_tokens,
