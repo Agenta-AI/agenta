@@ -7,7 +7,7 @@
 import {useCallback, useMemo} from "react"
 
 import {migrateIntegration} from "../gatewayMigration"
-import {DEFAULT_INTEGRATION_PERMISSIONS, mergeToolPermission} from "../integrationPolicy"
+import {defaultIntegrationPermissions, mergeToolPermission} from "../integrationPolicy"
 import {
     addGatewayConnectionAccount,
     buildIntegrationRows,
@@ -24,6 +24,7 @@ import {
     type GatewayPermission,
 } from "../toolUtils"
 
+import {useAgentConfigScope} from "./agentConfigScope"
 import type {ItemKind} from "./itemKinds"
 
 export function useAgentTools({
@@ -38,6 +39,7 @@ export function useAgentTools({
 }) {
     // Tools live as a flat array on the agent definition (the same tool-object shape the
     // prompt control uses, so the backend resolver parses them identically).
+    const allowedPermissions = useAgentConfigScope()?.allowedPermissions
     const tools = useMemo(
         () => (Array.isArray(config.tools) ? (config.tools as unknown[]) : []),
         [config.tools],
@@ -63,11 +65,12 @@ export function useAgentTools({
                 upsertGatewayConnection(tools, {
                     ...target,
                     connection: connectionSlug,
-                    permissions: existing?.permissions ?? DEFAULT_INTEGRATION_PERMISSIONS,
+                    permissions:
+                        existing?.permissions ?? defaultIntegrationPermissions(allowedPermissions),
                 }),
             )
         },
-        [tools, integrationRows, setTools],
+        [tools, integrationRows, setTools, allowedPermissions],
     )
 
     /**
@@ -86,12 +89,12 @@ export function useAgentTools({
                     {
                         ...target,
                         connection: connectionSlug,
-                        permissions: DEFAULT_INTEGRATION_PERMISSIONS,
+                        permissions: defaultIntegrationPermissions(allowedPermissions),
                     },
                     existingAccount,
                 ),
             ),
-        [tools, setTools],
+        [tools, setTools, allowedPermissions],
     )
 
     /**
@@ -114,7 +117,7 @@ export function useAgentTools({
                             integration: target.integration,
                             connection: "",
                             accountSource: "user",
-                            permissions: DEFAULT_INTEGRATION_PERMISSIONS,
+                            permissions: defaultIntegrationPermissions(allowedPermissions),
                         },
                         existingAccount,
                     ),
@@ -128,11 +131,12 @@ export function useAgentTools({
                     ...target,
                     connection: "",
                     accountSource: "user",
-                    permissions: existing?.permissions ?? DEFAULT_INTEGRATION_PERMISSIONS,
+                    permissions:
+                        existing?.permissions ?? defaultIntegrationPermissions(allowedPermissions),
                 }),
             )
         },
-        [tools, integrationRows, setTools],
+        [tools, integrationRows, setTools, allowedPermissions],
     )
 
     /** The view's Owner and "Shared account" choice: a project connection, or each person's own. */

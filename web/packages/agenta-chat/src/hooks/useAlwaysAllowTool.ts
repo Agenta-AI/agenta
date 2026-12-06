@@ -66,9 +66,9 @@ export function foldPermissions(
 }
 
 /**
- * The gate's target, when a save keeps it. A static agent (the builder) saves only the fields its
- * catalog entry lists as editable, and `harness.permissions` is not one: the server would drop the
- * rule, and the tool would keep asking.
+ * The gate's target, when a save keeps it. A static agent (the builder) can be granted only its
+ * Agenta tools: the server drops a harness rule, and refuses `allow` on a project's integration or
+ * MCP server, because the builder runs for every member.
  */
 function findWritableTarget(
     parameters: unknown,
@@ -76,7 +76,7 @@ function findWritableTarget(
     isStatic: boolean,
 ): GrantTarget | null {
     const target = findGrantTarget(parameters, gate)
-    return target && !(isStatic && target.kind === "harnessRule") ? target : null
+    return target && !(isStatic && target.kind !== "agentaToolsEntry") ? target : null
 }
 
 /** The config section a target surfaces in, so it can pulse: Integrations, MCP servers, or

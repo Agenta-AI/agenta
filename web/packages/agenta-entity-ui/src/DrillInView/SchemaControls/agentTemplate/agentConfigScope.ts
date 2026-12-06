@@ -9,6 +9,8 @@
  */
 import {useContext} from "react"
 
+import type {GatewayPermission} from "../toolUtils"
+
 import {isStaticSkill} from "./itemDescriptors"
 import {AgentEditorContext} from "./useAgentConfigWriter"
 
@@ -27,10 +29,16 @@ export interface AgentConfigScope {
     agentaToolsFixed: boolean
     /** A skill that belongs to the agent's code: it shows read-only and cannot be removed. */
     isOwnedSkill: (skill: unknown) => boolean
+    /** A drive that belongs to the agent's code: it cannot be changed or removed. */
+    isOwnedDrive: (slug: string) => boolean
+    /** The permissions an integration or MCP server may take; absent, every permission. */
+    allowedPermissions?: readonly GatewayPermission[]
 }
 
 /** The builder's code-owned items carry this reserved name prefix (decision 3). */
 const BUILDER_OWNED_PREFIX = "builder-"
+/** A user never creates a drive slug with this prefix, so the builder's own drives carry it. */
+const RESERVED_DRIVE_PREFIX = "__ag__"
 
 const skillName = (skill: unknown): string => {
     const name = (skill as {name?: unknown} | null)?.name
@@ -39,10 +47,13 @@ const skillName = (skill: unknown): string => {
 
 /** The parts of the builder a project may change (design decision 8). */
 export const BUILDER_CONFIG_SCOPE: AgentConfigScope = {
-    sections: new Set(["model-harness", "tools", "mcp", "secrets", "skills", "advanced"]),
+    sections: new Set(["model-harness", "tools", "mcp", "secrets", "skills", "drives", "advanced"]),
     advancedParts: new Set(["agentaTools"]),
     agentaToolsFixed: true,
     isOwnedSkill: (skill) => skillName(skill).startsWith(BUILDER_OWNED_PREFIX),
+    isOwnedDrive: (slug) => slug.startsWith(RESERVED_DRIVE_PREFIX),
+    // The builder runs for every member, so the server refuses any other permission.
+    allowedPermissions: ["ask", "deny"],
 }
 
 /** The one place the row, the item drawer and the view decide a skill is read-only. */

@@ -94,6 +94,8 @@ export interface DrivesSectionParams {
     /** Opens "Attach a drive": a new drive, or the listed drive `slug`. */
     openAttach: (slug?: string) => void
     removeDrive: (slug: string) => void
+    /** A drive the agent's code owns: no change, no remove. */
+    isOwnedDrive?: (slug: string) => boolean
 }
 
 export const drivesSection = ({
@@ -103,6 +105,7 @@ export const drivesSection = ({
     disabled,
     openAttach,
     removeDrive,
+    isOwnedDrive,
 }: DrivesSectionParams): SectionResult => {
     if (!revisionId) return false
     const count = drives.rows.length
@@ -145,6 +148,7 @@ export const drivesSection = ({
                 disabled={disabled}
                 openAttach={openAttach}
                 removeDrive={removeDrive}
+                isOwnedDrive={isOwnedDrive}
             />
         ),
     }
@@ -168,11 +172,13 @@ export const DrivesSectionBody = ({
     disabled,
     openAttach,
     removeDrive,
+    isOwnedDrive,
 }: {
     drives: AgentDriveRows
     disabled?: boolean
     openAttach: (slug?: string) => void
     removeDrive: (slug: string) => void
+    isOwnedDrive?: (slug: string) => boolean
 }) => {
     const t = useT(agentDrivesCatalog)
     const [removing, setRemoving] = useState<AgentDriveRow | null>(null)
@@ -191,6 +197,9 @@ export const DrivesSectionBody = ({
     return (
         <div className="flex flex-col gap-2">
             {drives.rows.map((row) => {
+                // The code creates its own drive at the first run, so it is never "missing".
+                const owned = Boolean(isOwnedDrive?.(row.slug))
+                const missing = row.missing && !owned
                 const path = `${row.home ? AGENT_FILES_DIR : driveDir(row.slug)}/`
                 const access = row.home ? (
                     <AccessIcon label={t("entityUi.agentDrives.home")}>
@@ -221,19 +230,21 @@ export const DrivesSectionBody = ({
                                 subtitle: "",
                             }}
                             status={
-                                row.missing
+                                missing
                                     ? {
                                           tone: "invalid",
                                           label: t("entityUi.agentDrives.notAvailable"),
                                       }
                                     : undefined
                             }
-                            extra={row.missing ? undefined : access}
+                            extra={missing ? undefined : access}
                             disabled={disabled}
                             onEdit={
-                                row.home || row.missing ? undefined : () => openAttach(row.slug)
+                                row.home || missing || owned
+                                    ? undefined
+                                    : () => openAttach(row.slug)
                             }
-                            onRemove={row.home ? undefined : () => setRemoving(row)}
+                            onRemove={row.home || owned ? undefined : () => setRemoving(row)}
                         />
                     </div>
                 )

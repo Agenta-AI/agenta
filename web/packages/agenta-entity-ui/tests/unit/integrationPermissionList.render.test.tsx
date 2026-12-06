@@ -4,6 +4,7 @@ import {act, createElement} from "react"
 import {createRoot} from "react-dom/client"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
+import {BUILDER_CONFIG_SCOPE} from "../../src/DrillInView/SchemaControls/agentTemplate/agentConfigScope"
 import {PermissionDrawerBody} from "../../src/DrillInView/SchemaControls/agentTemplate/IntegrationPermissionList"
 import {AgentEditorContext} from "../../src/DrillInView/SchemaControls/agentTemplate/useAgentConfigWriter"
 import type {
@@ -54,7 +55,13 @@ const render = async (
             allowedPermissions
                 ? createElement(
                       AgentEditorContext.Provider,
-                      {value: {revisionId: "rev-1", readOnly: false, allowedPermissions}},
+                      {
+                          value: {
+                              revisionId: "rev-1",
+                              readOnly: false,
+                              scope: {...BUILDER_CONFIG_SCOPE, allowedPermissions},
+                          },
+                      },
                       body,
                   )
                 : body,
