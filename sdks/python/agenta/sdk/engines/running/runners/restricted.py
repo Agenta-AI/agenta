@@ -1,4 +1,5 @@
 import builtins as _py_builtins
+import types
 from typing import Any, Dict, Union, Optional
 
 from RestrictedPython import compile_restricted, safe_builtins, PrintCollector
@@ -35,16 +36,17 @@ _SAFE_EXTRA_BUILTINS = (
 # Pure-computation stdlib modules only: no filesystem, network, or process reach.
 # Deliberately strict — anything that can touch the host (os, subprocess, sys,
 # pathlib, socket, importlib, io, shutil, ...) or the network (httpx, urllib,
-# requests, ...) is excluded. Operators who need unrestricted execution must opt
-# into the `local` runner; hostile multi-tenant should use `daytona`.
+# requests, ...) is excluded. This runner is not an isolation boundary; use
+# `daytona` when untrusted users can author evaluators, or `local` when
+# unrestricted in-process execution is needed in trusted deployments.
 #
-# EXCLUDED intentionally even though they look safe:
-#   - `typing`    — exposes `typing.sys`, giving access to `sys.modules` and
-#                   therefore every already-loaded module (including `os`).
-#   - `datetime`  — same escape: `datetime.sys.modules`.
-#   - `statistics`— same escape: `statistics.sys.modules`.
-# safer_getattr only blocks underscore-prefixed names; plain public attributes
-# like `sys` and `modules` on imported module objects are not blocked.
+# Because stdlib modules bind other modules on public attributes and
+# RestrictedPython's default `safer_getattr` only blocks underscore-prefixed
+# names, `_guarded_getattr` refuses any attribute whose value is a module
+# object. `_safe_import` enforces exact top-level allowlist names and
+# validates every `from ... import ...` target through `_guarded_getattr`.
+#
+# `typing`, `datetime`, and `statistics` remain excluded from the allowlist.
 _ALLOWED_IMPORTS = frozenset(
     {
         "math",
@@ -59,40 +61,80 @@ _ALLOWED_IMPORTS = frozenset(
 )
 
 
+def _guarded_getattr(obj: Any, name: str, default: Any = None) -> Any:
+    """Attribute guard wrapping RestrictedPython's ``safer_getattr``.
+
+    ``safer_getattr`` blocks underscore-prefixed names, ``str.format*`` and
+    ``string.Formatter``. This guard also refuses any attribute whose value is
+    a module object, so code cannot move from an allowlisted module to other
+    modules (for example ``re.enum.sys``). Plain submodule access such as
+    ``collections.abc`` is refused for the same reason.
+    """
+    value = safer_getattr(obj, name, default)
+    if isinstance(value, types.ModuleType):
+        raise AttributeError(
+            f"Access to module attribute '{name}' is not allowed in the restricted evaluator sandbox."
+        )
+    return value
+
+
 def _safe_import(name, globals=None, locals=None, fromlist=(), level=0):
     """Guarded ``__import__`` that only permits the pure-stdlib allowlist.
 
     Replaces the real ``__import__`` inside the sandbox so user evaluator code
-    cannot import host-reaching modules. Relative imports (``level != 0``) are
-    rejected outright.
+    cannot import host-reaching modules. Relative imports (``level != 0``) and
+    dotted submodule imports are rejected outright, and ``from ... import ...``
+    targets are validated through ``_guarded_getattr`` so module objects and
+    restricted attributes cannot be imported directly.
     """
-    root = name.split(".")[0]
-    if level != 0 or root not in _ALLOWED_IMPORTS:
+    if level != 0 or not isinstance(name, str) or name not in _ALLOWED_IMPORTS:
         raise ImportError(
             f"Import of '{name}' is not allowed in the restricted evaluator sandbox. "
             f"Allowed modules: {', '.join(sorted(_ALLOWED_IMPORTS))}. "
             "To run unrestricted evaluator code set "
             "AGENTA_SERVICES_CODE_SANDBOX_RUNNER=local (trusted deployments only)."
         )
-    return __import__(name, globals, locals, fromlist, level)
+
+    # Import only the top-level allowlisted module without passing fromlist so
+    # `from pkg import submod` cannot trigger loading non-allowlisted submodules.
+    module = __import__(name, globals, locals, (), level)
+
+    if fromlist:
+        for attr in fromlist:
+            if not isinstance(attr, str):
+                raise ImportError(
+                    f"Import from '{name}' requires string attribute names."
+                )
+            if not hasattr(module, attr):
+                raise ImportError(
+                    f"Cannot import name '{attr}' from '{name}' in the restricted evaluator sandbox."
+                )
+            try:
+                _guarded_getattr(module, attr)
+            except (AttributeError, NotImplementedError, TypeError) as exc:
+                raise ImportError(
+                    f"Import of '{name}.{attr}' is not allowed in the restricted evaluator sandbox."
+                ) from exc
+
+    return module
 
 
 def _build_restricted_globals() -> Dict[str, Any]:
     """Build the execution globals for RestrictedPython.
 
-    Closes the two holes the previous sandbox had:
-    1. it injected the real ``__import__`` (here: a guarded allowlist import), and
-    2. it never set ``_getattr_`` (here: ``safer_getattr`` blocks dunder/underscore
-       attribute access, which defeats the ``().__class__.__bases__`` gadget escape).
+    Sets a guarded allowlist ``__import__`` and ``_guarded_getattr`` (wrapping
+    ``safer_getattr`` to block underscore/dunder attribute access and module
+    object traversal).
     """
     builtins = dict(safe_builtins)
     for name in _SAFE_EXTRA_BUILTINS:
         builtins[name] = getattr(_py_builtins, name)
     builtins["__import__"] = _safe_import
+    builtins["_getattr_"] = _guarded_getattr
 
     return {
         "__builtins__": builtins,
-        "_getattr_": safer_getattr,
+        "_getattr_": _guarded_getattr,
         "_getitem_": default_guarded_getitem,
         "_getiter_": default_guarded_getiter,
         "_iter_unpack_sequence_": guarded_iter_unpack_sequence,

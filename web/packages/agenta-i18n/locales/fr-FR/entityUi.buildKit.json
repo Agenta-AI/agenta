@@ -92,6 +92,8 @@
     "startSessionDescription": "Démarre une nouvelle session d’un agent avec un premier message. La nouvelle session s’exécute seule.",
     "sendSessionMessageName": "Envoyer un message à une session",
     "sendSessionMessageDescription": "Envoie un message à une session que cet agent a démarrée, ou à une autre session à laquelle vous pourriez écrire vous-même et qui exécute cet agent ou l’un de ses sous-agents.",
+    "setWakeupName": "Définir un réveil",
+    "setWakeupDescription": "Envoie un message à ce chat, ou à une autre session, à une heure fixée.",
     "waitForSessionsName": "Attendre des sessions",
     "waitForSessionsDescription": "Attend que les sessions que cet agent a démarrées ou auxquelles il a écrit terminent leur tour.",
     "cancelSessionName": "Annuler le tour d’une session",

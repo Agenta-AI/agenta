@@ -202,6 +202,33 @@ async def test_edit_channel_connection_400s_on_a_path_body_id_mismatch():
     assert exc_info.value.status_code == 400
 
 
+async def test_edit_channel_connection_maps_an_invalid_setup_field_to_400():
+    service = AsyncMock()
+    service.edit_connection.side_effect = ChannelSetupFieldInvalid(
+        channel="bridge",
+        field="delivery_url",
+        message="connection.data.delivery_url is invalid: URL must use https.",
+    )
+    router = _router(service)
+    request = _make_request(uuid4(), uuid4(), method="PUT")
+    connection_id = uuid4()
+    body = ChannelConnectionEditRequest(
+        connection=ChannelConnectionEdit(
+            id=connection_id,
+            data={"delivery_url": "http://127.0.0.1:8080/deliver"},
+        )
+    )
+
+    with _patched_access(True):
+        with pytest.raises(HTTPException) as exc_info:
+            await router.edit_channel_connection(
+                request, connection_id=connection_id, body=body
+            )
+
+    assert exc_info.value.status_code == 400
+    assert "delivery_url" in exc_info.value.detail
+
+
 async def test_archive_channel_connection_states_nothing_changed_on_the_platform():
     connection = _connection()
     service = AsyncMock()

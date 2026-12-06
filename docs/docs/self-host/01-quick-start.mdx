@@ -35,11 +35,13 @@ git sparse-checkout set hosting/docker-compose api/oss/databases/postgres api/ee
 cp hosting/docker-compose/oss/env.oss.gh.example hosting/docker-compose/oss/.env.oss.gh
 ```
 
-3. Set `AGENTA_SERVICES_INTERNAL_KEY` in `hosting/docker-compose/oss/.env.oss.gh`. The example file sets it to `replace-me`, and the API refuses to start with that value. Create a value and replace `replace-me` with it:
+3. Set `AGENTA_AUTH_KEY`, `AGENTA_CRYPT_KEY`, and `AGENTA_SERVICES_INTERNAL_KEY` in `hosting/docker-compose/oss/.env.oss.gh`. The example file sets all three to `replace-me`, and the API refuses to start while any of them is unset or still `replace-me`. Generate one distinct value per key and replace each `replace-me` with it:
 ```bash
-openssl rand -hex 32
+openssl rand -hex 32  # AGENTA_AUTH_KEY
+openssl rand -hex 32  # AGENTA_CRYPT_KEY
+openssl rand -hex 32  # AGENTA_SERVICES_INTERNAL_KEY
 ```
-See [Configuration](/self-host/reference/configuration#agenta-core) for what the key does.
+See [Configuration](/self-host/reference/configuration#agenta-core) for what each key does. Keep `AGENTA_CRYPT_KEY` stable once set, because changing it later makes already-stored secrets unreadable.
 
 4. Start Agenta:
 ```bash

@@ -76,12 +76,14 @@ from oss.src.core.channels.types import (
     ChannelGrantRuleInvalid,
     ChannelInboxEnqueueFailed,
     ChannelLocatorIncomplete,
+    ChannelNotSupported,
     ChannelsError,
     ChannelSetupFieldInvalid,
     ChannelSpaceNotFound,
     ChannelThreadNotFound,
 )
 from oss.src.core.channels import people
+from oss.src.core.channels.adapters.bridge.adapter import validate_bridge_delivery_url
 from oss.src.core.channels.utils import (
     compose_external_key,
     evaluate_grant_effect,
@@ -207,6 +209,9 @@ class ChannelsService:
         capabilities = await adapter.fetch_capabilities(connection=None)
 
         _check_setup_field_patterns(capabilities=capabilities, connection=connection)
+
+        if connection.channel == "bridge":
+            validate_bridge_delivery_url(connection.data)
 
         # Only we can issue a bridge credential -- no platform does. When the
         # caller supplied none, mint one here rather than leaving the
@@ -484,6 +489,9 @@ class ChannelsService:
 
         adapter = self.adapter_registry.get(connection.channel)
         capabilities = await adapter.fetch_capabilities(connection=None)
+
+        if connection.channel == "bridge":
+            validate_bridge_delivery_url(connection.data)
 
         discovered = await adapter.verify_connection(
             connection=connection,
@@ -770,6 +778,13 @@ class ChannelsService:
         )
         if existing is None:
             return None
+
+        if existing.channel == "bridge":
+            stored = existing.data if isinstance(existing.data, dict) else {}
+            edited = connection.data if isinstance(connection.data, dict) else {}
+            # Resending the stored URL (a rename, a deactivation) is not a change.
+            if edited.get("delivery_url") != stored.get("delivery_url"):
+                validate_bridge_delivery_url(connection.data)
 
         connection = _layer_connection_edit(existing=existing, edit=connection)
 
@@ -1751,8 +1766,11 @@ class ChannelsService:
         *,
         project_id: UUID,
         connection_id: UUID,
+        member_only: bool = False,
     ) -> List[ChannelSpaceCandidate]:
-        """Ask the adapter which places the app can see. Persists nothing."""
+        """Ask the adapter which places the app can see. Persists nothing.
+        `member_only` asks only for the places the bot is in, which skips
+        paging the whole workspace."""
 
         connection = await self.fetch_connection(
             project_id=project_id,
@@ -1762,7 +1780,14 @@ class ChannelsService:
             raise ChannelConnectionNotFound(connection_id=connection_id)
 
         adapter = self.adapter_registry.get(connection.channel)
-        candidates = await adapter.discover_spaces(connection=connection)
+        if member_only:
+            try:
+                candidates = await adapter.list_member_spaces(connection=connection)
+            except ChannelNotSupported:
+                # A platform that cannot list memberships (Telegram) lists what it sees.
+                candidates = await adapter.discover_spaces(connection=connection)
+        else:
+            candidates = await adapter.discover_spaces(connection=connection)
 
         configured = await self.channels_dao.query_spaces(
             project_id=project_id,
