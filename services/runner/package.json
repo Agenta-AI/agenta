@@ -45,7 +45,7 @@
     "pi-coding-agent-pi-ai": "npm:@earendil-works/pi-ai@1.7.0",
     "proper-lockfile": "4.1.2",
     "sandbox-agent": "0.4.2",
-    "tar": "7.5.24",
+    "tar": "8.0.0",
     "undici": "8.12.4"
   },
   "devDependencies": {
@@ -97,7 +97,7 @@
       "qs@<6.16.0": "^6.16.0",
       "shell-quote@<1.11.0": "^1.11.0",
       "source-map-js@<1.2.2": "^1.2.2",
-      "tar": "7.5.24",
+      "tar": "8.0.0",
       "undici": "8.12.4",
       "zod@<4.6.6": "4.6.6"
     }
