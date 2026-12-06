@@ -39,7 +39,10 @@ const PROJECT = "project-1"
 let seq = 0
 
 /** A committed agent revision, in the detail cache the molecule reads. */
-const seedRevision = (tools: Record<string, "allow" | "ask">, {isStatic = false} = {}) => {
+const seedRevision = (
+    tools: Record<string, "allow" | "ask">,
+    {isStatic = false, mcps = [] as unknown[]} = {},
+) => {
     const id = `rev-${++seq}`
     getHostQueryClient().setQueryData(["workflows", "revision", id, PROJECT], {
         id,
@@ -53,6 +56,7 @@ const seedRevision = (tools: Record<string, "allow" | "ask">, {isStatic = false}
                 agent: {
                     harness: {kind: "pi_core", permissions: {allow: []}},
                     tools: [{type: "agenta_tools", tools}],
+                    mcps,
                 },
             },
         },
@@ -163,6 +167,15 @@ describe("a static agent (the builder)", () => {
                 alreadyAllowed: false,
             })
         }
+    })
+
+    it("a project MCP server's tool gets no checkbox: the builder takes only ask or deny", async () => {
+        const mcps = [{name: "files", policy: {permission: "ask", tools: {mode: "all"}}}]
+        const builder = mount(seedRevision({start_session: "ask"}, {isStatic: true, mcps}))
+        const agent = mount(seedRevision({start_session: "ask"}, {mcps}))
+        const gate = {toolName: "mcp__files__read", mcpTool: {server: "files", toolName: "read"}}
+        await waitFor(() => expect(agent.current.infoFor(gate).eligible).toBe(true))
+        expect(builder.current.infoFor(gate).eligible).toBe(false)
     })
 
     it("any other agent: a harness tool keeps its checkbox", async () => {

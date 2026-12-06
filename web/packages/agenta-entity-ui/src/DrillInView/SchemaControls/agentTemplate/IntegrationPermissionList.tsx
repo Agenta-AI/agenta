@@ -37,6 +37,7 @@ import {
     INTEGRATION_PRESETS,
     TOOL_PERMISSION_OPTIONS,
     partitionToolsByAccess,
+    presetPermission,
     presetPermissions,
     readIntegrationPreset,
     shownToolPermission,
@@ -54,6 +55,7 @@ import type {
 } from "../toolUtils"
 
 import {FieldHeading} from "./accounts/FieldHeading"
+import {useAgentConfigScope} from "./agentConfigScope"
 import {ExpandableDescription} from "./ExpandableDescription"
 import {PolicyGlyph} from "./PermissionGlyph"
 import {PermissionPolicySelect, type PermissionPolicyOption} from "./PermissionPolicySelect"
@@ -217,6 +219,16 @@ export interface IntegrationPermissionListProps {
      * in the same style. Absent, no account block shows.
      */
     account?: ReactNode
+}
+
+/** Whether a preset saves only permissions in `allowed`. Custom saves none, so it passes. */
+const isPresetAllowed = (
+    preset: PermissionPresetValue,
+    allowed: readonly GatewayPermission[] | undefined,
+): boolean => {
+    if (!allowed?.length || preset === "custom") return true
+    const permission = presetPermission(preset)
+    return permission !== null && allowed.includes(permission)
 }
 
 /** The Composio five, in the shape a source supplies its own presets in. */
@@ -532,6 +544,17 @@ export function PermissionDrawerBody({
     const preset = presets?.value ?? saved.preset
     const overrideCount = presets?.overrideCount ?? saved.overrideCount
     const presetList = presets?.options ?? defaultPresetOptions
+    // The container may limit what an item can be given (the builder takes "ask" and "deny" only).
+    const allowed = useAgentConfigScope()?.allowedPermissions
+    const shownToolOptions = useMemo(() => {
+        if (!allowed?.length) return toolOptions
+        // Disabled, not removed: a saved value outside the limit still reads back by name.
+        return toolOptions.map((option) =>
+            allowed.includes(option.value as GatewayPermission)
+                ? option
+                : {...option, disabled: true},
+        )
+    }, [allowed, toolOptions])
 
     // The count belongs on the selected option, so an author sees how many tools carry their own
     // rule without opening the menu.
@@ -552,9 +575,9 @@ export function PermissionDrawerBody({
                 help: def.help,
                 icon: <PolicyGlyph value={def.value} size={14} />,
                 separatorBefore: def.separatorBefore,
-                disabled: def.disabled,
+                disabled: def.disabled || !isPresetAllowed(def.value, allowed),
             })),
-        [presetList, overrideCount],
+        [presetList, overrideCount, allowed],
     )
 
     const inert = disabled || controlsDisabled
@@ -680,7 +703,7 @@ export function PermissionDrawerBody({
                             permissions={permissions}
                             onChangeToolPermission={onChangeToolPermission}
                             disabled={inert}
-                            options={toolOptions}
+                            options={shownToolOptions}
                             lockedTool={lockedTool}
                             rowValue={rowValue}
                             readOnly={readOnly}
@@ -698,7 +721,7 @@ export function PermissionDrawerBody({
                             permissions={permissions}
                             onChangeToolPermission={onChangeToolPermission}
                             disabled={inert}
-                            options={toolOptions}
+                            options={shownToolOptions}
                             lockedTool={lockedTool}
                             rowValue={rowValue}
                             readOnly={readOnly}

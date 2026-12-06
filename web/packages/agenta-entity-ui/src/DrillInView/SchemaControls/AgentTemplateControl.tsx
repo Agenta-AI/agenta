@@ -971,6 +971,7 @@ export const AgentTemplateControl = memo(function AgentTemplateControl({
                 disabled,
                 openAttach: openDriveAttach,
                 removeDrive,
+                isOwnedDrive: scope?.isOwnedDrive,
             }),
         secretsSection({
             sectionIndicator,

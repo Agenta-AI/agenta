@@ -32,6 +32,8 @@ import {useViewTitle, type ViewProps} from "@agenta/ui/view-stack"
 import {useAtomValue, useSetAtom} from "jotai"
 
 import {McpAddServerList, type McpConnectionOption} from "../../../../mcpEndpoint/McpAddServerList"
+import {startingPermission} from "../../integrationPolicy"
+import {useAgentConfigScope} from "../agentConfigScope"
 import {
     buildMcpAgentItem,
     customMcpEndpoints,
@@ -50,6 +52,8 @@ const McpAddViewBody = ({target, nav}: ViewProps<McpAddViewParams>) => {
     const t = useT(mcpConnectCatalog, integrationDrawerCatalog, integrationViewsCatalog)
     useViewTitle(t("entityUi.mcpConnect.addMcpServer"))
     const writer = useAgentConfigWriter(target.kind === "agent_draft" ? target.revisionId : "")
+    // An absent permission follows the run and may allow, so a limit writes one.
+    const allowed = useAgentConfigScope()?.allowedPermissions
     const endpointsQuery = useAtomValue(mcpEndpointsQueryAtom)
 
     // `custom` only, which is the namespace an agent's connection reference names.
@@ -90,7 +94,12 @@ const McpAddViewBody = ({target, nav}: ViewProps<McpAddViewParams>) => {
      */
     const add = useCallback(
         (option: {slug: string; name: string; owner?: McpSignInOwner}) => {
-            const built = buildMcpAgentItem(option)
+            const plain = buildMcpAgentItem(option)
+            const permission = startingPermission("inherit", allowed)
+            const built =
+                permission === "inherit"
+                    ? plain
+                    : {...plain, policy: {...(plain.policy as Record<string, unknown>), permission}}
             const item =
                 option.owner === "user" ? withMcpAccountSource(built, USER_ACCOUNT_SOURCE) : built
             // Opens the server's view only when the write landed (the writer skips a write while
@@ -103,7 +112,7 @@ const McpAddViewBody = ({target, nav}: ViewProps<McpAddViewParams>) => {
             const ref = written.mcps ? mcpItemRef(item, written.mcps) : null
             if (ref) void replace(mcpServerView, {item: ref}, target)
         },
-        [writer, replace, target],
+        [writer, replace, target, allowed],
     )
 
     // The connect step reports back after its sign-in, when auto-save may have moved the

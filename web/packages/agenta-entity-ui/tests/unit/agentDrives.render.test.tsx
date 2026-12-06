@@ -231,6 +231,31 @@ describe("Drives section rows", () => {
         expect(openAttach).not.toHaveBeenCalled()
     })
 
+    it("shows a drive the agent's code owns with no remove, no open and no missing mark", async () => {
+        const openAttach = vi.fn()
+        await mount(
+            <DrivesSectionBody
+                drives={rows([
+                    {
+                        slug: "__ag__builder__learning",
+                        access: "read-write",
+                        home: false,
+                        mount: null,
+                        missing: true,
+                    },
+                ])}
+                openAttach={openAttach}
+                removeDrive={vi.fn()}
+                isOwnedDrive={(slug) => slug.startsWith("__ag__")}
+            />,
+        )
+        expect(host.textContent).toContain("drives/__ag__builder__learning/")
+        expect(host.textContent).not.toContain("Not available")
+        expect(host.querySelector('[aria-label^="Remove"]')).toBeNull()
+        expect(host.querySelector('[role="button"]')).toBeNull()
+        expect(openAttach).not.toHaveBeenCalled()
+    })
+
     it("shows a read-only row with its path, the lock, and a remove that asks first", async () => {
         const {openAttach, removeDrive} = await renderBody(
             rows([
