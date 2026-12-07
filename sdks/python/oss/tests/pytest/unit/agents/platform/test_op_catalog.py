@@ -158,10 +158,8 @@ def test_export_agent_package_is_a_handler_op_bound_to_the_session():
     assert export.handler == "tools.agenta.export_agent_package"
     assert export.read_only is False
     assert export.timeout_ms == 30000
-    assert export.context_bindings == {
-        "session_id": "$ctx.session.id",
-        "caller_agent_id": "$ctx.workflow.artifact.id",
-    }
+    # The calling session and agent come from the run credential, never from context.
+    assert export.context_bindings == {}
     schema = export.resolved_input_schema()
     assert set(schema["properties"]) == {"agent", "parent_dir", "metadata", "selection"}
     assert "required" not in schema

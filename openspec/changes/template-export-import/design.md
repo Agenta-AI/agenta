@@ -80,8 +80,8 @@ Every resource read or written during preview, direct `.zip` export, and `export
   - In `POST /agent-templates/export` and `export_agent_package`, if the caller explicitly requests any automation key, MCP server name, or agent file path from an inaccessible or cross-project resource, the request is refused (HTTP `422` `template_export_invalid` on HTTP routes; `access_denied` in the tool) without leaking whether the resource exists.
 - **Tool destination (`export_agent_package`)**:
   - Registered in `PLATFORM_TOOL_HANDLERS` with `elevated_permission=Permission.EDIT_MOUNTS`, `needs_mounts=True`, `needs_agent_read_scope=True`, `needs_session_caller=True`, and `needs_agent_template_exporter=True`.
-  - Takes `session_id` only from `$ctx.session.id` (never from model input).
-  - Verifies the session exists in `project_id`, verifies session write permission (`Permission.EDIT_SESSIONS` and session resource write check), resolves the session `cwd` mount via `MountsService.get_or_create_session_mount`, and verifies mount write permission (`Permission.EDIT_MOUNTS` on the resolved mount) before writing any file.
+  - Takes the destination session only from the run credential (`session_caller_of`, the run's `run_session_id`), never from model input.
+  - Verifies the session exists in `project_id`, verifies session write permission (`Permission.EDIT_SESSIONS` and session resource write check), checks project `Permission.EDIT_MOUNTS`, then reads the live session `cwd` mount read-only (`MountsService.fetch_session_mount`) and checks `Permission.EDIT_MOUNTS` on it, or, when it is missing, creates it insert-only (`MountsService.create_session_mount`) only after those checks pass. A refused caller never creates, reactivates or edits a mount row, and an archived `cwd` row answers `drive_error` instead of being reactivated.
 
 ## Home-Drive Listing, Eligibility, and Bounded Preview
 
@@ -111,7 +111,7 @@ To show excluded folders disabled in the tree while strictly bounding storage I/
     - If listing stops at `max_preview_entries`, set `is_agent_files_truncated: true` and `is_scan_incomplete: true`, with `possible_secrets_note` stating plainly that some files were not listed or scanned because the preview limit was reached (never claiming an exact count of unvisited files).
     - If listing completed (`is_agent_files_truncated: false`) but the `8 MiB` read budget skipped one or more selectable files, set `is_scan_incomplete: true` with `possible_secrets_note` stating that some agent files were not scanned because the preview read limit was reached.
 - **Authoritative recheck at export time**:
-  - `POST /agent-templates/export` and `export_agent_package` accept **leaf file paths only** in `selection.include_agent_file_paths`. Every selected file is read with `max_bytes=PackageLimits.max_file_bytes` (1 MiB) and rechecked from live bytes. Any folder path, duplicate path, unsafe path, excluded directory descendant, reserved path, missing file, binary/non-UTF-8 file, or file exceeding `PackageLimits` is refused (`HTTP 422` `template_export_invalid` on HTTP routes; `template_export_invalid` tool failure in `export_agent_package`).
+  - `POST /agent-templates/export` and `export_agent_package` accept **leaf file paths only** in `selection.include_agent_file_paths`. Selected files are read in sorted order with `max_bytes = min(remaining package bytes, PackageLimits.max_file_bytes)`, where the remaining package bytes start at `PackageLimits.max_total_bytes` (4 MiB) minus the included instructions and skills, so an oversized selection stops at its first overflowing read without buffering past the package limit. Every selected file is rechecked from live bytes. Any folder path, duplicate path, unsafe path, excluded directory descendant, reserved path, missing file, binary/non-UTF-8 file, or file exceeding `PackageLimits` is refused (`HTTP 422` `template_export_invalid` on HTTP routes; `template_export_invalid` tool failure in `export_agent_package`).
   - When staged via `PackageTreeWriter` (`archive.py:96-204`), every file is written as a regular `0o600` file (no symlinks, no execute bits), guaranteeing `_validate_package_tree` (`parser.py:174-190`) passes.
 
 ## Portable MCP Endpoint Projection and Connection Defaults
@@ -210,10 +210,10 @@ All endpoints and tool inputs follow semantic-role grouping: target identity (`a
       ```
       Nothing is checked by default. Excluded folders are listed once and not descended.
     - `is_agent_files_truncated`: `bool` (`true` when the 2,000-entry preview cap is reached)
-  - `excluded`: `[{ kind, name, reason }]` where `kind` is one of `"runtime_setting" | "subagent" | "automation" | "mcp_server" | "connection" | "skill" | "agent_files"`
+  - `excluded`: `[{ kind, name, reason }]` where `kind` is one of `"runtime_setting" | "subagent" | "automation" | "mcp_server" | "connection" | "skill" | "agent_files" | "tool"` (`"tool"` covers `code`, `client` and `reference` tools and gateway tools without a Composio integration). For one item, `name` is that item's own name; for a whole section the caller may not read, `name` is the section label ("MCP servers", "Automations", "Agent files") and no item is named
   - `possible_secrets`: `[{ code, path, line, excerpt, message }]` (with package-relative `path`)
   - `is_scan_incomplete`: `bool` (`true` when any selectable file went unscanned due to the listing cap or read byte budget)
-  - `possible_secrets_note`: `str | null` (plain explanation of missing scan coverage when `is_scan_incomplete` is `true`; never claims an exact count of unvisited files)
+  - `possible_secrets_note`: `str | null` (plain explanation of missing scan coverage when `is_scan_incomplete` is `true`; never claims an exact count of unvisited files). `possible_secrets` holds at most 200 entries; when more were found, `is_scan_incomplete` is `true` and the note says only the first 200 are shown, in both the preview and the `export_agent_package` result, combined with any listing or read-limit note
   - `limits`: `{ max_files, max_file_bytes, max_total_bytes, max_archive_bytes }`
 
 ### 2. `POST /agent-templates/export`
@@ -251,13 +251,13 @@ All endpoints and tool inputs follow semantic-role grouping: target identity (`a
 
 - **Registration**: Reserved handler `EXPORT_AGENT_PACKAGE_CALL_REF = "tools.agenta.export_agent_package"` in `api/oss/src/core/tools/platform_handlers.py` (modeled on `CREATE_APP_CALL_REF` in `api/oss/src/core/apps/handlers.py`) and `PlatformOp(op="export_agent_package", handler=f"{PLATFORM_OP_NAMESPACE}export_agent_package", ...)` in `sdks/python/agenta/sdk/agents/platform/op_catalog.py`. Dispatched through `POST /tools/call`.
 - **Model-visible input schema**:
-  - `agent`: `str` (optional; agent slug or UUID, matching `start_session` and `read_agent_config` `_AGENT_REF_SCHEMA`, resolved to UUID inside `project_id`; when left out, the calling agent bound as `caller_agent_id` exports itself, which the `create-template` skill relies on because a run cannot read its own agent id)
+  - `agent`: `str` (optional; agent slug or UUID, matching `start_session` and `read_agent_config` `_AGENT_REF_SCHEMA`, resolved to UUID inside `project_id`; when left out, the calling agent from the run credential exports itself, which the `create-template` skill relies on because a run cannot read its own agent id)
   - `parent_dir`: `str` (optional; relative parent folder inside the session directory, default `"templates"`; the handler creates a fresh unique child directory `<parent_dir>/<key>-<unique_suffix>` per call)
   - `metadata`: optional partial override of `{ key, name, version, description }`
   - `selection`: optional `AgentTemplateExportSelection` (leaf file paths only; defaults to instructions, all non-platform skills, all portable MCP servers, all connections whose MCP references are all included, all supported automations, and no agent files)
-- **Bound run context (stripped from model schema)**:
-  - `session_id`: `$ctx.session.id`
-  - `caller_agent_id`: `$ctx.workflow.artifact.id`
+- **Calling run (from the run credential, `session_caller_of`; never from model input)**:
+  - the destination session: the run's `run_session_id`
+  - the default `agent`: the run's `run_agent_id`
 - **Auth**: `elevated_permission=Permission.EDIT_MOUNTS`, source agent `VIEW_WORKFLOWS` + read scope, per-section read checks (`VIEW_TRIGGERS`, `VIEW_MCP_ENDPOINTS`, source home drive `VIEW_MOUNTS` + `allow_agent` + `allow_mount`), and destination session write (`EDIT_SESSIONS` + session resource check) + session mount `EDIT_MOUNTS`.
 - **Response (`AgentTemplateDirectoryExportResult`)**:
   ```json
@@ -302,7 +302,7 @@ Conventions read: `naming-and-resources/references/project-conventions.md`, `api
 | Agent file entry | none | none | none | `AgentTemplateExportFileEntry` | `contents.agent_files[]` | `path`, `is_folder`, `size`, `is_selectable`, `reason` | Agent files | `path`, `is_folder`, `size` match `MountFile` (`mounts/dtos.py:82`) so `buildDriveTree` reads real sizes |
 | Possible secret | none | none | none | `AgentTemplateExportPossibleSecret`, `scan_possible_secrets` | `possible_secrets[]` | `code`, `path` (package-relative), `line`, `excerpt`, `message` | Possible secret | Package-relative `path` disambiguates instructions from home files; function name avoids clashing with router `_scanner` |
 | Scan incomplete | none | none | none | `AgentTemplateExportPreviewResult.is_scan_incomplete`, `AgentTemplateDirectoryExportResult.is_scan_incomplete` | preview and tool outputs | `is_scan_incomplete`, `possible_secrets_note` | Scan incomplete | Describes coverage (unscanned files) rather than a truncated match list |
-| Excluded item | none | none | none | `AgentTemplateExportExcludedItem` | `excluded[]` | `kind` (`"runtime_setting" \| "subagent" \| "automation" \| "mcp_server" \| "connection" \| "skill" \| "agent_files"`), `name`, `reason` | Not included | Typed enum prevents ad-hoc strings |
+| Excluded item | none | none | none | `AgentTemplateExportExcludedItem` | `excluded[]` | `kind` (`"runtime_setting" \| "subagent" \| "automation" \| "mcp_server" \| "connection" \| "skill" \| "agent_files" \| "tool"`), `name`, `reason` | Not included | Typed enum prevents ad-hoc strings |
 | Connection permissions | none | none | none | `AgentTemplateExportConnectionPreview` | `contents.connections[]` | `permissions` | Permissions | Maps to `TemplateConnectionRequirement.policy.permissions` in `agents.json`; avoids overloading `policy` |
 | Export HTTP error code | none | none | none | `TemplateExportInvalid` | HTTP `422` response | `code: "template_export_invalid"` | inline error message | Matches `template_package_invalid` in `agent_templates/exceptions.py` |
 | Tool failure codes | none | none | none | `AgentError.code` | Tool `export_agent_package` | `agent_not_found`, `access_denied`, `template_export_invalid`, `drive_error` | tool error payload | Matches existing platform tool handler codes (`platform_handlers.py`, `apps/handlers.py`) |

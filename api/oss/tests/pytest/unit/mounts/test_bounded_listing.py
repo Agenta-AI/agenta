@@ -129,7 +129,7 @@ class TestBoundedTree:
         tree = await service.list_tree_bounded(
             project_id=mount.project_id,
             mount_id=mount.id,
-            max_entries=2000,
+            max_keys=2000,
             skip_folder=lambda path: False,
         )
 
@@ -149,7 +149,7 @@ class TestBoundedTree:
         tree = await service.list_tree_bounded(
             project_id=mount.project_id,
             mount_id=mount.id,
-            max_entries=6,
+            max_keys=6,
             skip_folder=lambda path: False,
         )
 
@@ -175,7 +175,7 @@ class TestBoundedTree:
         tree = await service.list_tree_bounded(
             project_id=mount.project_id,
             mount_id=mount.id,
-            max_entries=100,
+            max_keys=100,
             skip_folder=lambda path: path in {".tools", ".git"},
         )
 

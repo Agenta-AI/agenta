@@ -1236,8 +1236,9 @@ another person can load as a new agent.
   secret, about one person, or about one past run. Do not drop the whole section. For a
   general template, replace each company detail the person chose with an input the
   recipient supplies, and name that input in SETUP.md.
-- Remove each value that `possible_secrets` lists, at its `path` and `line`. Never keep
-  credentials, secret values, API keys or tokens in any file.
+- Remove each value that `possible_secrets` lists, at its `path` and `line`. When
+  `possible_secrets_note` says the list is incomplete, check the other files yourself.
+  Never keep credentials, secret values, API keys or tokens in any file.
 - `excluded` lists what the package could not carry: an MCP server whose URL carries a
   credential, a connection that needs only such a server, a `code`, `client` or `reference`
   tool, and model or runtime settings. Never drop one silently: name each in SETUP.md as a

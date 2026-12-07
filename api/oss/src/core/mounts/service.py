@@ -552,6 +552,42 @@ class MountsService:
             mount_create=mount_create,
         )
 
+    async def fetch_session_mount(
+        self,
+        *,
+        project_id: UUID,
+        session_id: str,
+        name: str = _SESSION_CWD_NAME,
+    ) -> Optional[Mount]:
+        """The session's live mount with this name, or None. Reads only: an archived row
+        is not returned and is not reactivated."""
+        return await self.mounts_dao.fetch_mount_by_slug(
+            project_id=project_id,
+            slug=mint_session_slug(
+                session_id=session_id, name=slugify_mount_name(name)
+            ),
+        )
+
+    async def create_session_mount(
+        self,
+        *,
+        project_id: UUID,
+        user_id: UUID,
+        session_id: str,
+        name: str = _SESSION_CWD_NAME,
+    ) -> Mount:
+        """Create the session's mount with this name. Insert only: an existing row, live
+        or archived, raises `MountSlugConflict` and is left unchanged."""
+        return await self.create_mount(
+            project_id=project_id,
+            user_id=user_id,
+            mount_create=MountCreate(
+                slug=slugify_mount_name(name),
+                name=slugify_mount_name(name),
+                session_id=session_id,
+            ),
+        )
+
     @asynccontextmanager
     async def _materialize_lock(
         self,
@@ -1702,18 +1738,18 @@ class MountsService:
         *,
         project_id: UUID,
         mount_id: UUID,
-        max_entries: int,
+        max_keys: int,
         skip_folder: Callable[[str], bool],
     ) -> MountBoundedTree:
         """Walk the mount breadth-first, ONE directory at a time, under one entry budget.
 
         Each listing asks the store for `remaining + 1` entries, so the extra entry proves
         the budget is exceeded without reading further: a level with 50,000 objects costs at
-        most `max_entries + 1` of them. A folder `skip_folder` accepts is listed once and
+        most `max_keys + 1` of them. A folder `skip_folder` accepts is listed once and
         never descended."""
         mount = await self._resolve_mount(project_id=project_id, mount_id=mount_id)
         tree = MountBoundedTree()
-        remaining = max_entries
+        remaining = max_keys
         queue: deque[str] = deque([self._storage_key(mount=mount)])
         visited: set[str] = set(queue)
         while queue:

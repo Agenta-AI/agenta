@@ -1758,8 +1758,9 @@ _LIST_STARTERS_INPUT_SCHEMA: Dict[str, Any] = {
 }
 
 
-# Agent export. A copy of `EXPORT_AGENT_PACKAGE_TOOL_DEFINITION` in the API's
-# `core/agent_templates/handlers.py`; an API unit test asserts the two stay equal.
+# Agent export. The only definition of the op: the API handler
+# (`core/agent_templates/handlers.py`) reads its fields and timeout from here. The calling
+# session and agent come from the run credential, so nothing is bound from run context.
 _EXPORT_AGENT_PACKAGE_DESCRIPTION = (
     "Write an agent's template package, already valid and unzipped, into a new folder "
     "of this session's drive in one call. Returns `output_dir` and the file list. "
@@ -1817,8 +1818,6 @@ _EXPORT_AGENT_PACKAGE_INPUT_SCHEMA: Dict[str, Any] = {
                 "include_agent_file_paths": _EXPORT_NAME_LIST_SCHEMA,
             },
         },
-        "session_id": _BOUND_FROM_RUN_SCHEMA,
-        "caller_agent_id": _BOUND_FROM_RUN_SCHEMA,
     },
 }
 
@@ -3161,10 +3160,6 @@ PLATFORM_OPS: Dict[str, PlatformOp] = {
             description=_EXPORT_AGENT_PACKAGE_DESCRIPTION,
             handler=f"{PLATFORM_OP_NAMESPACE}export_agent_package",
             input_schema=_EXPORT_AGENT_PACKAGE_INPUT_SCHEMA,
-            context_bindings={
-                "session_id": "$ctx.session.id",
-                "caller_agent_id": "$ctx.workflow.artifact.id",
-            },
             read_only=False,
             timeout_ms=30000,
         ),

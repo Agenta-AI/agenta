@@ -36,6 +36,8 @@ from oss.src.core.mounts.types import MountStorageUnavailable
 from oss.src.core.store.types import StoreObjectTooLarge
 from oss.src.core.workflows.dtos import WorkflowRevisionData
 
+from unit.test_mounts_file_ops import _BUCKET
+
 from oss.tests.pytest.unit.agent_templates.export_fakes import (
     INSTRUCTIONS,
     FakeAccess,
@@ -121,7 +123,7 @@ async def test_preview_lists_every_section_and_omits_project_bindings():
     assert ("connection", "firecrawl") in excluded
     assert ("automation", "New message") in excluded
     assert ("runtime_setting", "llm") in excluded
-    assert ("runtime_setting", "calculator") in excluded
+    assert ("tool", "calculator") in excluded
     dumped = result.model_dump_json()
     for binding in (
         "github-acme",
@@ -272,9 +274,10 @@ class _OverflowingReads:
     """Wraps a mounts service: every read overflows its limit, the way a file that grew
     after listing does when the store sends no Content-Length."""
 
-    def __init__(self, inner, *, overflow=None, delay=None):
+    def __init__(self, inner, *, overflow=None, delay=None, failing=None):
         self._inner = inner
         self.overflow = overflow or set()
+        self.failing = failing or set()
         self.delay = delay or {}
         self.reads: list[tuple[str, int]] = []
         self.active = 0
@@ -293,6 +296,9 @@ class _OverflowingReads:
             if path in self.overflow:
                 await asyncio.sleep(0.01)
                 raise StoreObjectTooLarge(max_bytes)
+            if path in self.failing:
+                # What an S3 client error looks like here: not a mount error.
+                raise RuntimeError("S3 operation failed")
             return await self._inner.read_file_bytes(
                 project_id=project_id, mount_id=mount_id, path=path, max_bytes=max_bytes
             )
@@ -592,10 +598,19 @@ async def test_package_limits_are_refused_as_an_invalid_export():
         world.put(f"big/{index}.md", b"z" * (MIB - 10))
         paths.append(f"big/{index}.md")
 
+    reads = _OverflowingReads(world.mounts)
+    world.exporter._mounts = reads
+
     with pytest.raises(TemplateExportInvalid) as caught:
         await _zip(world, AgentTemplateExportSelection(include_agent_file_paths=paths))
 
-    assert caught.value.details["reason"] == "template_source_limit_exceeded"
+    assert caught.value.details["reason"] == (
+        "The selected files exceed the 4 MiB package limit."
+    )
+    # Three files fit; the fourth read is capped at what is left and the fifth never runs.
+    assert [path for path, _ in reads.reads] == paths[:4]
+    assert reads.reads[3][1] < MIB - 10
+    assert sum(max_bytes for _, max_bytes in reads.reads) <= 4 * MIB
 
 
 # -- session directory export ---------------------------------------------------------
@@ -688,8 +703,18 @@ class _RacingMounts:
     """Adds a file to the claimed folder right after `plugin.json` is written, the race
     the post-claim check exists for; fails one later write when asked to."""
 
-    def __init__(self, inner, world, mount, *, race_once=False, fail_write=None):
+    def __init__(
+        self,
+        inner,
+        world,
+        mount,
+        *,
+        race_once=False,
+        fail_write=None,
+        drop_claim_once=False,
+    ):
         self._inner = inner
+        self.drop_claim_once = drop_claim_once
         self._world = world
         self._mount = mount
         self.race_once = race_once
@@ -711,6 +736,10 @@ class _RacingMounts:
             raise MountStorageUnavailable()
         written = await self._inner.write_file(**kwargs)
         self.writes.append(path)
+        if self.drop_claim_once and path.endswith("/plugin.json"):
+            self.drop_claim_once = False
+            key = self._world.mounts._storage_key(mount=self._mount, path=path)
+            del self._world.store._store[_BUCKET][key]
         if self.race_once and path.endswith("/plugin.json"):
             self.race_once = False
             self._world.put(
@@ -786,3 +815,144 @@ async def test_partial_metadata_overrides_keep_the_agent_values():
     assert result.version == "2.0.0"
     with pytest.raises(TemplateExportInvalid):
         await _to_dir(world, mount, metadata={"key": "Not A Key"})
+
+
+@pytest.mark.asyncio
+async def test_a_manifest_removed_after_the_claim_fails_that_attempt():
+    world = await build_world()
+    mount = await world.session_mount()
+    racing = _RacingMounts(world.mounts, world, mount, drop_claim_once=True)
+    world.exporter._mounts = racing
+    world.suffixes = ["dropped", "kept"]
+
+    result = await _to_dir(world, mount)
+
+    assert result.output_dir == "templates/seo-assistant-kept"
+    assert world.files(mount, "templates/seo-assistant-dropped/") == {}
+    assert [p for p in racing.writes if "dropped" in p] == [
+        "templates/seo-assistant-dropped/plugin.json"
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_failed_store_read_does_not_fail_the_preview():
+    world = await build_world()
+    for name in ("a.md", "broken.md", "c.md"):
+        world.put(name, b"note\n")
+    world.exporter._mounts = _OverflowingReads(world.mounts, failing={"broken.md"})
+
+    result = await _preview(world)
+
+    files = {e.path: e for e in result.contents.agent_files}
+    assert set(files) == {"a.md", "broken.md", "c.md"}
+    assert files["broken.md"].is_selectable is True
+    assert result.is_scan_incomplete is True
+    assert "read limit" in result.possible_secrets_note
+
+
+_MANY_KEYS = "".join(f"key {index} AKIAIOSFODNN7EXAMPLE\n" for index in range(250))
+
+
+@pytest.mark.asyncio
+async def test_more_than_two_hundred_possible_secrets_are_reported_as_cut():
+    world = await build_world()
+    world.put("notes/keys.md", _MANY_KEYS.encode())
+
+    result = await _preview(world)
+
+    assert len(result.possible_secrets) == 200
+    assert result.is_scan_incomplete is True
+    assert "More than 200 possible secrets" in result.possible_secrets_note
+    assert "preview" not in result.possible_secrets_note
+
+
+@pytest.mark.asyncio
+async def test_the_cap_is_reported_without_a_readable_drive():
+    world = await build_world()
+    agent = world.workflows.revisions[world.agent_id].data.parameters["agent"]
+    agent["instructions"]["agents_md"] = _MANY_KEYS
+
+    result = await _preview(world, FakeAccess(denied_actions={Permission.VIEW_MOUNTS}))
+
+    assert len(result.possible_secrets) == 200
+    assert result.is_scan_incomplete is True
+    assert "More than 200 possible secrets" in result.possible_secrets_note
+
+
+@pytest.mark.asyncio
+async def test_the_cap_and_a_read_limit_share_one_note():
+    world = await build_world()
+    agent = world.workflows.revisions[world.agent_id].data.parameters["agent"]
+    agent["instructions"]["agents_md"] = _MANY_KEYS
+    world.put("broken.md", b"x")
+    world.exporter._mounts = _OverflowingReads(world.mounts, failing={"broken.md"})
+
+    result = await _preview(world)
+
+    assert "read limit" in result.possible_secrets_note
+    assert "More than 200 possible secrets" in result.possible_secrets_note
+
+
+@pytest.mark.asyncio
+async def test_the_folder_export_reports_the_cap():
+    world = await build_world()
+    agent = world.workflows.revisions[world.agent_id].data.parameters["agent"]
+    agent["instructions"]["agents_md"] = _MANY_KEYS
+    mount = await world.session_mount()
+
+    result = await _to_dir(world, mount)
+
+    assert len(result.possible_secrets) == 200
+    assert result.is_scan_incomplete is True
+    assert "More than 200 possible secrets" in result.possible_secrets_note
+
+
+def _github_tool(policy):
+    return {
+        "type": "gateway_connection",
+        "connection": {"provider": "composio", "integration": "github", "slug": "gh"},
+        "policy": {"permissions": policy},
+    }
+
+
+@pytest.mark.asyncio
+async def test_connection_permissions_do_not_depend_on_tool_order():
+    first = _github_tool({"default": "allow", "tools": {"A": "allow", "B": "ask"}})
+    second = _github_tool({"default": "ask", "tools": {"A": "deny", "C": "allow"}})
+    results = []
+    for tools in ([first, second], [second, first]):
+        world = await build_world()
+        agent = world.workflows.revisions[world.agent_id].data.parameters["agent"]
+        agent["tools"] = tools
+        preview = await _preview(world)
+        (connection,) = [c for c in preview.contents.connections if c.key == "github"]
+        results.append(connection.permissions.model_dump())
+
+    assert (
+        results[0]
+        == results[1]
+        == {
+            "default": "ask",
+            "tools": {"A": "deny", "B": "ask", "C": "allow"},
+        }
+    )
+
+
+@pytest.mark.asyncio
+async def test_gateway_tools_without_a_composio_integration_are_listed_as_excluded():
+    world = await build_world()
+    agent = world.workflows.revisions[world.agent_id].data.parameters["agent"]
+    agent["tools"] = [
+        {
+            "type": "gateway_connection",
+            "name": "crm",
+            "connection": {"provider": "other", "integration": "crm"},
+        },
+        {"type": "gateway_connection", "connection": {"provider": "composio"}},
+    ]
+
+    result = await _preview(world)
+
+    tools = [(item.kind, item.name) for item in result.excluded if item.kind == "tool"]
+    assert tools == [("tool", "crm"), ("tool", "composio")]
+    assert [c.key for c in result.contents.connections] == ["docs-mcp"]

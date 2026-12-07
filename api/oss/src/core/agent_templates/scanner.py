@@ -73,12 +73,15 @@ def _mask(value: str) -> str:
 
 
 def scan_possible_secrets(
-    text: str, *, path: str
+    text: str, *, path: str, max_matches: int | None = None
 ) -> list[AgentTemplateExportPossibleSecret]:
     """Every line of `text` that holds a known credential format, once per pattern.
 
-    `path` is the package-relative path the text will have in the package."""
+    `path` is the package-relative path the text will have in the package. With
+    `max_matches`, the scan stops as soon as it holds that many matches."""
     matches: list[AgentTemplateExportPossibleSecret] = []
+    if max_matches is not None and max_matches <= 0:
+        return matches
     for number, line in enumerate(text.splitlines(), start=1):
         for code, pattern, label in POSSIBLE_SECRET_PATTERNS:
             found = pattern.search(line)
@@ -93,4 +96,6 @@ def scan_possible_secrets(
                     message=f"Looks like {label}.",
                 )
             )
+            if max_matches is not None and len(matches) >= max_matches:
+                return matches
     return matches

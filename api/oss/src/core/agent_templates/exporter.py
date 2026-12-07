@@ -33,7 +33,7 @@ from oss.src.core.access.permissions.types import Permission
 from oss.src.core.agent_templates.archive import (
     PackageLimits,
     PackageTreeWriter,
-    _member_parts,
+    member_parts,
 )
 from oss.src.core.agent_templates.dtos import (
     AgentTemplateDirectoryExportResult,
@@ -66,9 +66,9 @@ from oss.src.core.agent_templates.exceptions import (
     TemplateSourceInvalid,
 )
 from oss.src.core.agent_templates.parser import (
-    _RESERVED_WORKSPACE_ROOTS,
+    RESERVED_WORKSPACE_ROOTS,
     TemplatePackageParser,
-    _workspace_path,
+    workspace_path,
 )
 from oss.src.core.agent_templates.scanner import scan_possible_secrets
 from oss.src.core.agent_templates.sources import package_digest
@@ -127,6 +127,14 @@ _NOTE_LISTING_LIMIT = (
 _NOTE_READ_LIMIT = (
     "Some agent files were not scanned because the preview read limit was reached."
 )
+_NOTE_TOO_MANY_SECRETS = (
+    f"More than {MAX_POSSIBLE_SECRETS} possible secrets were found; only the first "
+    f"{MAX_POSSIBLE_SECRETS} are shown."
+)
+_REASON_PACKAGE_LIMIT = "The selected files exceed the 4 MiB package limit."
+_REASON_GATEWAY_TOOL = "Only a Composio integration can be part of a template."
+# Higher is stricter. Merging two policies for one integration keeps the stricter value.
+_PERMISSION_RANK = {"inherit": 0, "allow": 1, "allow_reads": 2, "ask": 3, "deny": 4}
 _REASON_MCP_URL = (
     "Endpoint passes credentials or parameters in the URL, which template mcp.json "
     "cannot represent safely."
@@ -168,17 +176,41 @@ class RequestExportAccess:
 
 @dataclass
 class _Connection:
-    requirement: dict[str, Any]
+    preview: AgentTemplateExportConnectionPreview
     servers: set[str]
     integration: Optional[str]
-    preview: AgentTemplateExportConnectionPreview
+
+    def requirement(self) -> dict[str, Any]:
+        requirement: dict[str, Any] = {
+            "key": self.preview.key,
+            "required": self.preview.required,
+            "purpose": self.preview.purpose,
+            "options": [
+                option.model_dump(exclude_none=True) for option in self.preview.options
+            ],
+        }
+        if self.preview.permissions is not None:
+            requirement["policy"] = {
+                "permissions": self.preview.permissions.model_dump(exclude_none=True)
+            }
+        return requirement
 
 
 @dataclass
 class _Automation:
     recipe: dict[str, Any]
     connection_key: Optional[str]
-    preview: AgentTemplateExportAutomationPreview
+
+    def preview(self) -> AgentTemplateExportAutomationPreview:
+        trigger = self.recipe["trigger"]
+        return AgentTemplateExportAutomationPreview(
+            key=self.recipe["key"],
+            name=self.recipe["name"],
+            required=self.recipe["required"],
+            trigger_type=trigger["type"],
+            summary=trigger.get("schedule") or trigger.get("event_key"),
+            inputs_fields=self.recipe.get("inputs_fields"),
+        )
 
 
 @dataclass
@@ -194,8 +226,8 @@ class _Plan:
     excluded: list[AgentTemplateExportExcludedItem] = field(default_factory=list)
     can_read_triggers: bool = False
     can_read_mcp: bool = False
+    # The home drive, when the caller may read it.
     drive_id: Optional[UUID] = None
-    can_read_drive: bool = False
 
     def exclude(
         self, kind: AgentTemplateExportExcludedKind, name: str, reason: str
@@ -213,6 +245,62 @@ class _Selected:
     connections: list[str]
     automations: list[str]
     agent_files: dict[str, bytes]
+
+
+class _PossibleSecrets:
+    """The possible secrets of one export, capped at `MAX_POSSIBLE_SECRETS`.
+
+    Each scan asks for one match more than the room left, so a full list knows whether
+    more matches existed."""
+
+    def __init__(self) -> None:
+        self.items: list[AgentTemplateExportPossibleSecret] = []
+        self.is_truncated = False
+
+    @property
+    def room(self) -> int:
+        return MAX_POSSIBLE_SECRETS - len(self.items)
+
+    def scan(self, text: str, *, path: str) -> None:
+        if self.room <= 0:
+            self.is_truncated = self.is_truncated or bool(
+                scan_possible_secrets(text, path=path, max_matches=1)
+            )
+            return
+        self.add(scan_possible_secrets(text, path=path, max_matches=self.room + 1))
+
+    def add(self, found: list[AgentTemplateExportPossibleSecret]) -> None:
+        room = self.room
+        if len(found) > room:
+            self.is_truncated = True
+        self.items.extend(found[: max(room, 0)])
+
+
+def _scan_note(*notes: Optional[str]) -> Optional[str]:
+    present = [note for note in notes if note]
+    return " ".join(present) if present else None
+
+
+def _strictest(values: list[str]) -> Optional[str]:
+    return max(values, key=_PERMISSION_RANK.__getitem__) if values else None
+
+
+def _merge_permissions(
+    policies: list[Optional[AgentTemplateExportPermissions]],
+) -> Optional[AgentTemplateExportPermissions]:
+    """One policy for several tools of one integration, whatever their order."""
+    present = [policy for policy in policies if policy is not None]
+    tools: dict[str, list[str]] = {}
+    for policy in present:
+        for name, permission in policy.tools.items():
+            tools.setdefault(name, []).append(permission)
+    merged = AgentTemplateExportPermissions(
+        default=_strictest([p.default for p in present if p.default]),
+        tools={name: _strictest(values) for name, values in sorted(tools.items())},
+    )
+    if merged.default is None and not merged.tools:
+        return None
+    return merged
 
 
 @dataclass
@@ -271,6 +359,7 @@ def agent_file_package_path(key: str, path: str) -> str:
 
 
 def _permissions(value: Any) -> Optional[AgentTemplateExportPermissions]:
+    """The template-supported part of a saved permissions object, or None."""
     if not isinstance(value, dict):
         return None
     default = value.get("default")
@@ -317,7 +406,7 @@ def folder_exclusion_reason(path: str) -> Optional[str]:
     root = parts[0]
     if root in _EXCLUDED_ROOT_FOLDERS:
         return _EXCLUDED_ROOT_FOLDERS[root]
-    if root.lower() in _RESERVED_WORKSPACE_ROOTS:
+    if root.lower() in RESERVED_WORKSPACE_ROOTS:
         return _REASON_RESERVED
     return None
 
@@ -333,11 +422,11 @@ def file_exclusion_reason(
             return reason
     if parts[-1].startswith(".agenta-") or (len(parts) == 1 and parts[0] == "agents"):
         return _REASON_INTERNAL
-    if parts[0].lower() in _RESERVED_WORKSPACE_ROOTS or parts[0] == "agent-files":
+    if parts[0].lower() in RESERVED_WORKSPACE_ROOTS or parts[0] == "agent-files":
         return _REASON_RESERVED
     try:
-        _member_parts(path)
-        _workspace_path(path)
+        member_parts(path)
+        workspace_path(path)
     except (TemplateSourceInvalid, TemplatePackageInvalid):
         return _REASON_UNSAFE_PATH
     if len(parts) + _AGENT_FILE_PREFIX_SEGMENTS > limits.max_path_segments:
@@ -599,17 +688,17 @@ class AgentTemplateExporter:
     def _plan_gateway_connections(
         self, plan: _Plan, agent: dict[str, Any], taken: set[str]
     ) -> None:
-        integrations: set[str] = set()
+        policies: dict[str, list[Optional[AgentTemplateExportPermissions]]] = {}
         tools = agent.get("tools") if isinstance(agent.get("tools"), list) else []
         for tool in tools:
             if not isinstance(tool, dict):
                 continue
             kind = tool.get("type")
+            label = tool.get("name") if isinstance(tool.get("name"), str) else None
             if kind in _UNPORTABLE_TOOL_TYPES:
-                name = tool.get("name") if isinstance(tool.get("name"), str) else kind
                 plan.exclude(
-                    "runtime_setting",
-                    name,
+                    "tool",
+                    label or kind,
                     f"A {kind} tool cannot be part of a template.",
                 )
                 continue
@@ -622,53 +711,36 @@ class AgentTemplateExporter:
                 connection.get("provider", "composio") != "composio"
                 or not isinstance(integration, str)
                 or not integration
-                or integration in integrations
             ):
+                name = (
+                    label
+                    or (integration if isinstance(integration, str) else None)
+                    or str(connection.get("provider") or kind)
+                )
+                plan.exclude("tool", name, _REASON_GATEWAY_TOOL)
                 continue
-            integrations.add(integration)
-            key = _unique(_slugify(integration), taken)
             policy = tool.get("policy") if isinstance(tool.get("policy"), dict) else {}
-            permissions = _permissions(policy.get("permissions"))
-            option = AgentTemplateExportConnectionOption(
-                kind="gateway", provider="composio", integration=integration
+            policies.setdefault(integration, []).append(
+                _permissions(policy.get("permissions"))
             )
+        # First-seen order keeps keys stable; the policy merge ignores the order.
+        for integration, integration_policies in policies.items():
+            key = _unique(_slugify(integration), taken)
             plan.connections[key] = _Connection(
-                requirement=self._requirement(
-                    key=key,
-                    purpose=f"Connect your {integration} account.",
-                    options=[option],
-                    permissions=permissions,
-                ),
-                servers=set(),
-                integration=integration,
                 preview=AgentTemplateExportConnectionPreview(
                     key=key,
                     required=True,
                     purpose=f"Connect your {integration} account.",
-                    options=[option],
-                    permissions=permissions,
+                    options=[
+                        AgentTemplateExportConnectionOption(
+                            kind="gateway", provider="composio", integration=integration
+                        )
+                    ],
+                    permissions=_merge_permissions(integration_policies),
                 ),
+                servers=set(),
+                integration=integration,
             )
-
-    @staticmethod
-    def _requirement(
-        *,
-        key: str,
-        purpose: str,
-        options: list[AgentTemplateExportConnectionOption],
-        permissions: Optional[AgentTemplateExportPermissions],
-    ) -> dict[str, Any]:
-        requirement: dict[str, Any] = {
-            "key": key,
-            "required": True,
-            "purpose": purpose,
-            "options": [option.model_dump(exclude_none=True) for option in options],
-        }
-        if permissions is not None:
-            requirement["policy"] = {
-                "permissions": permissions.model_dump(exclude_none=True)
-            }
-        return requirement
 
     async def _plan_mcp_servers(
         self, plan: _Plan, agent: dict[str, Any], taken: set[str]
@@ -738,23 +810,18 @@ class AgentTemplateExporter:
                 )
                 continue
             plan.mcp_servers[name] = url  # type: ignore[assignment]
-            option = AgentTemplateExportConnectionOption(kind="mcp", server=name)
             plan.connections[key] = _Connection(
-                requirement=self._requirement(
-                    key=key,
-                    purpose=f"Connect the {name} MCP server.",
-                    options=[option],
-                    permissions=permissions,
-                ),
-                servers={name},
-                integration=None,
                 preview=AgentTemplateExportConnectionPreview(
                     key=key,
                     required=True,
                     purpose=f"Connect the {name} MCP server.",
-                    options=[option],
+                    options=[
+                        AgentTemplateExportConnectionOption(kind="mcp", server=name)
+                    ],
                     permissions=permissions,
                 ),
+                servers={name},
+                integration=None,
             )
 
     async def _plan_automations(self, plan: _Plan) -> None:
@@ -786,18 +853,7 @@ class AgentTemplateExporter:
             }
             if data.inputs_fields is not None:
                 recipe["inputs_fields"] = data.inputs_fields
-            plan.automations[key] = _Automation(
-                recipe=recipe,
-                connection_key=None,
-                preview=AgentTemplateExportAutomationPreview(
-                    key=key,
-                    name=label,
-                    required=False,
-                    trigger_type="schedule",
-                    summary=data.schedule,
-                    inputs_fields=data.inputs_fields,
-                ),
-            )
+            plan.automations[key] = _Automation(recipe=recipe, connection_key=None)
 
         subscriptions = [
             item
@@ -846,16 +902,7 @@ class AgentTemplateExporter:
             if data.inputs_fields is not None:
                 recipe["inputs_fields"] = data.inputs_fields
             plan.automations[key] = _Automation(
-                recipe=recipe,
-                connection_key=connection_key,
-                preview=AgentTemplateExportAutomationPreview(
-                    key=key,
-                    name=label,
-                    required=False,
-                    trigger_type="subscription",
-                    summary=data.event_key,
-                    inputs_fields=data.inputs_fields,
-                ),
+                recipe=recipe, connection_key=connection_key
             )
 
     async def _plan_drive(
@@ -898,7 +945,6 @@ class AgentTemplateExporter:
             )
             return
         plan.drive_id = mount.id
-        plan.can_read_drive = True
 
     # -- preview -----------------------------------------------------------------------
 
@@ -907,18 +953,13 @@ class AgentTemplateExporter:
     ) -> AgentTemplateExportPreviewResult:
         plan = await self._plan(project_id=project_id, agent_id=agent_id, access=access)
         key = plan.metadata.key
-        found: list[AgentTemplateExportPossibleSecret] = scan_possible_secrets(
-            plan.instructions, path=_instructions_path(key)
-        )
+        found = _PossibleSecrets()
+        found.scan(plan.instructions, path=_instructions_path(key))
         skills: list[AgentTemplateExportSkillPreview] = []
         for name in sorted(plan.skills):
             files = _skill_files(plan.skills[name])
             for path in sorted(files):
-                found.extend(
-                    scan_possible_secrets(
-                        files[path].decode("utf-8"), path=f"skills/{name}/{path}"
-                    )
-                )
+                found.scan(files[path].decode("utf-8"), path=f"skills/{name}/{path}")
             skills.append(
                 AgentTemplateExportSkillPreview(
                     name=name,
@@ -947,44 +988,41 @@ class AgentTemplateExporter:
                 for name, url in sorted(plan.mcp_servers.items())
             ],
             automations=[
-                automation.preview for _, automation in sorted(plan.automations.items())
+                automation.preview()
+                for _, automation in sorted(plan.automations.items())
             ],
         )
-        is_scan_incomplete = False
-        note: Optional[str] = None
-        if plan.can_read_drive and plan.drive_id is not None:
-            entries, truncated, budget_hit, file_secrets = await self._preview_files(
-                plan, already_found=len(found)
-            )
+        files_note: Optional[str] = None
+        if plan.drive_id is not None:
+            entries, truncated, budget_hit = await self._preview_files(plan, found)
             contents.agent_files = entries
             contents.is_agent_files_truncated = truncated
-            found.extend(file_secrets)
             if truncated:
-                is_scan_incomplete, note = True, _NOTE_LISTING_LIMIT
+                files_note = _NOTE_LISTING_LIMIT
             elif budget_hit:
-                is_scan_incomplete, note = True, _NOTE_READ_LIMIT
+                files_note = _NOTE_READ_LIMIT
+        note = _scan_note(
+            files_note, _NOTE_TOO_MANY_SECRETS if found.is_truncated else None
+        )
         return AgentTemplateExportPreviewResult(
             metadata=plan.metadata,
             contents=contents,
             excluded=plan.excluded,
-            possible_secrets=found[:MAX_POSSIBLE_SECRETS],
-            is_scan_incomplete=is_scan_incomplete,
+            possible_secrets=found.items,
+            is_scan_incomplete=note is not None,
             possible_secrets_note=note,
             limits=self._limits_result(),
         )
 
     async def _preview_files(
-        self, plan: _Plan, *, already_found: int
-    ) -> tuple[
-        list[AgentTemplateExportFileEntry],
-        bool,
-        bool,
-        list[AgentTemplateExportPossibleSecret],
-    ]:
+        self, plan: _Plan, found: _PossibleSecrets
+    ) -> tuple[list[AgentTemplateExportFileEntry], bool, bool]:
+        """The home-drive tree entries, whether the listing stopped at its budget, and
+        whether the read budget or a failed read left a selectable file unscanned."""
         tree = await self._mounts.list_tree_bounded(
             project_id=plan.project_id,
             mount_id=plan.drive_id,
-            max_entries=MAX_PREVIEW_ENTRIES,
+            max_keys=MAX_PREVIEW_ENTRIES,
             skip_folder=lambda path: folder_exclusion_reason(path) is not None,
         )
         entries: list[AgentTemplateExportFileEntry] = []
@@ -1017,7 +1055,9 @@ class AgentTemplateExporter:
 
         budget = _ScanBudget()
         state = {"skipped": False}
-        secrets_found: dict[str, list[AgentTemplateExportPossibleSecret]] = {}
+        by_path: dict[str, list[AgentTemplateExportPossibleSecret]] = {}
+        # Matches found so far across files, so concurrent scans stop at the cap too.
+        counted = {"matches": MAX_POSSIBLE_SECRETS - found.room}
         workers = asyncio.Semaphore(MAX_PREVIEW_SCAN_WORKERS)
 
         async def scan(entry: AgentTemplateExportFileEntry) -> None:
@@ -1028,18 +1068,19 @@ class AgentTemplateExporter:
             if not _is_text(body):
                 entry.is_selectable, entry.reason = False, _REASON_BINARY
                 return
-            secrets_found[entry.path] = scan_possible_secrets(
+            room = MAX_POSSIBLE_SECRETS - counted["matches"]
+            matches = scan_possible_secrets(
                 body.decode("utf-8"),
                 path=agent_file_package_path(plan.metadata.key, entry.path),
+                max_matches=max(room, 0) + 1,
             )
+            counted["matches"] += len(matches)
+            by_path[entry.path] = matches
 
         await asyncio.gather(*(scan(entry) for entry in candidates))
-        found: list[AgentTemplateExportPossibleSecret] = []
-        for path in sorted(secrets_found):
-            found.extend(secrets_found[path])
-        if already_found + len(found) > MAX_POSSIBLE_SECRETS:
-            state["skipped"] = True
-        return entries, tree.is_truncated, state["skipped"], found
+        for path in sorted(by_path):
+            found.add(by_path[path])
+        return entries, tree.is_truncated, state["skipped"]
 
     async def _read_for_scan(
         self,
@@ -1078,7 +1119,9 @@ class AgentTemplateExporter:
                 entry.is_selectable, entry.reason = False, _REASON_TOO_LARGE
             else:
                 state["skipped"] = True
-        except (MountError, OSError):
+        except Exception:  # noqa: BLE001 - one unreadable file must not fail the preview
+            # A store error (an S3 error from the client) reaches here unwrapped.
+            log.warning("agent export: preview read failed")
             state["skipped"] = True
         finally:
             async with budget.condition:
@@ -1218,14 +1261,27 @@ class AgentTemplateExporter:
                 )
 
         paths = unique(selection.include_agent_file_paths, "include_agent_file_paths")
-        if paths and not plan.can_read_drive:
+        if paths and plan.drive_id is None:
             raise TemplateExportSelectionDenied(
                 "You do not have access to this agent's files.",
                 details={"field": "selection.include_agent_file_paths"},
             )
+        # Files read for the package share what instructions and skills leave of the
+        # package limit, so an oversized selection stops at its first overflowing read.
+        remaining = self._limits.max_total_bytes - (
+            len(plan.instructions.encode("utf-8"))
+            if selection.include_instructions
+            else 0
+        )
+        for name in skills:
+            remaining -= sum(
+                len(body) for body in _skill_files(plan.skills[name]).values()
+            )
         agent_files: dict[str, bytes] = {}
-        for path in paths:
-            agent_files[path] = await self._read_selected_file(plan, path)
+        for path in sorted(paths):
+            body = await self._read_selected_file(plan, path, remaining=remaining)
+            agent_files[path] = body
+            remaining -= len(body)
 
         return _Selected(
             include_instructions=selection.include_instructions,
@@ -1236,7 +1292,9 @@ class AgentTemplateExporter:
             agent_files=agent_files,
         )
 
-    async def _read_selected_file(self, plan: _Plan, path: str) -> bytes:
+    async def _read_selected_file(
+        self, plan: _Plan, path: str, *, remaining: int
+    ) -> bytes:
         def refuse(reason: str) -> TemplateExportInvalid:
             return TemplateExportInvalid(
                 f"Agent file '{path}' cannot be exported: {reason}",
@@ -1252,14 +1310,19 @@ class AgentTemplateExporter:
         reason = file_exclusion_reason(path, size=0, limits=self._limits)
         if reason is not None:
             raise refuse(reason)
+        if remaining <= 0:
+            raise refuse(_REASON_PACKAGE_LIMIT)
+        max_bytes = min(remaining, self._limits.max_file_bytes)
         try:
             body = await self._mounts.read_file_bytes(
                 project_id=plan.project_id,
                 mount_id=plan.drive_id,
                 path=path,
-                max_bytes=self._limits.max_file_bytes,
+                max_bytes=max_bytes,
             )
         except StoreObjectTooLarge as exc:
+            if max_bytes < self._limits.max_file_bytes:
+                raise refuse(_REASON_PACKAGE_LIMIT) from exc
             raise refuse(_REASON_TOO_LARGE) from exc
         except MountPathInvalid as exc:
             raise refuse(_REASON_UNSAFE_PATH) from exc
@@ -1313,7 +1376,7 @@ class AgentTemplateExporter:
             "instructions": f"./{_instructions_path(key)}",
             "skills": selected.skills,
             "connections": [
-                plan.connections[key_].requirement for key_ in selected.connections
+                plan.connections[key_].requirement() for key_ in selected.connections
             ],
             "automations": [
                 plan.automations[key_].recipe for key_ in selected.automations
@@ -1420,7 +1483,7 @@ class AgentTemplateExporter:
         A folder that fails either check is left as it is, never deleted and never
         returned, and the next attempt takes a new suffix."""
         parent = _parent_dir(parent_dir)
-        plan, chosen, selected, files = await self._assemble(
+        plan, chosen, _, files = await self._assemble(
             project_id=project_id,
             agent_id=agent_id,
             access=access,
@@ -1430,7 +1493,7 @@ class AgentTemplateExporter:
         with self._staged(files, chosen) as (_, digest):
             pass
         members = sorted(files)
-        found = self._scan_selected(plan, chosen, selected, files)
+        found = self._scan_package(chosen.key, files)
 
         for attempt in range(MAX_CLAIM_ATTEMPTS):
             output_dir = f"{parent}/{chosen.key}-{self._suffix()}"
@@ -1467,7 +1530,11 @@ class AgentTemplateExporter:
                 version=chosen.version,
                 digest=digest,
                 excluded=plan.excluded,
-                possible_secrets=found[:MAX_POSSIBLE_SECRETS],
+                possible_secrets=found.items,
+                is_scan_incomplete=found.is_truncated,
+                possible_secrets_note=(
+                    _NOTE_TOO_MANY_SECRETS if found.is_truncated else None
+                ),
             )
         raise TemplateExportDriveError(
             f"No free folder for the package was found in {MAX_CLAIM_ATTEMPTS} attempts."
@@ -1499,25 +1566,22 @@ class AgentTemplateExporter:
         after = await self._mounts.list_shallow_entries(
             project_id=project_id, mount_id=mount_id, path=output_dir, max_keys=2
         )
-        return not after.folders and all(item.path == claim for item in after.files)
+        # Exactly our manifest: an empty listing means it was removed after the claim.
+        return (
+            not after.folders and len(after.files) == 1 and after.files[0].path == claim
+        )
 
-    def _scan_selected(
-        self,
-        plan: _Plan,
-        metadata: AgentTemplateExportMetadata,
-        selected: _Selected,
-        files: dict[str, bytes],
-    ) -> list[AgentTemplateExportPossibleSecret]:
-        found: list[AgentTemplateExportPossibleSecret] = []
+    @staticmethod
+    def _scan_package(key: str, files: dict[str, bytes]) -> _PossibleSecrets:
+        found = _PossibleSecrets()
+        files_prefix = agent_file_package_path(key, "")
         for path in sorted(files):
             if (
                 path.startswith("skills/")
-                or path == _instructions_path(metadata.key)
-                or path.startswith(f"ai.agenta/agents/{metadata.key}/files/")
+                or path == _instructions_path(key)
+                or path.startswith(files_prefix)
             ):
-                found.extend(
-                    scan_possible_secrets(files[path].decode("utf-8"), path=path)
-                )
+                found.scan(files[path].decode("utf-8"), path=path)
         return found
 
 

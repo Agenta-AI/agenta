@@ -325,6 +325,7 @@ AgentTemplateExportExcludedKind = Literal[
     "connection",
     "skill",
     "agent_files",
+    "tool",
 ]
 
 
@@ -434,6 +435,14 @@ class AgentTemplateExportContents(BaseModel):
 
 
 class AgentTemplateExportExcludedItem(BaseModel):
+    """A part of the agent the package leaves out, and why.
+
+    For one item, `name` is that item's own name in the agent configuration: the skill,
+    MCP server, tool or automation name, the connection key, or the runtime setting key
+    (`llm`, `harness`, `runner`, `sandbox`). For a whole section the caller may not read,
+    `name` is the section label ("MCP servers", "Automations", "Agent files") and no item
+    of that section is named, so nothing hidden leaks."""
+
     kind: AgentTemplateExportExcludedKind
     name: str
     reason: str

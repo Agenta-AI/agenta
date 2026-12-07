@@ -1,6 +1,7 @@
 """`export_agent_package`: the reserved handler, its registration and its failure codes."""
 
 import json
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -24,11 +25,11 @@ from oss.tests.pytest.unit.agent_templates.export_fakes import (
 SESSION_ID = "session-1"
 
 
-async def _call(
-    world, arguments, *, access=None, read_scope=None, session_id=SESSION_ID
-):
-    if session_id is not None and isinstance(arguments, dict):
-        arguments = {"session_id": session_id, **arguments}
+def _caller(world, session_id=SESSION_ID, agent_id=None):
+    return SimpleNamespace(run_session_id=session_id, run_agent_id=agent_id)
+
+
+async def _call(world, arguments, *, access=None, read_scope=None, caller=None):
     return await handle_export_agent_package(
         arguments=arguments,
         project_id=world.project_id,
@@ -38,6 +39,7 @@ async def _call(
         agent_template_exporter=world.exporter,
         agent_read_scope=read_scope or AgentReadScope(owner_user_id=None),
         access=access or FakeAccess(),
+        session_caller=caller or _caller(world),
     )
 
 
@@ -57,10 +59,13 @@ def test_registration_demands_a_drive_write_and_takes_the_exporter():
     assert registration.needs_agent_read_scope
     assert registration.needs_session_caller
     assert registration.needs_agent_template_exporter
+    # The SDK op catalog is the only definition of the op.
     assert (
-        platform_handlers.PLATFORM_TOOL_DEFINITIONS[EXPORT_AGENT_PACKAGE_CALL_REF]["op"]
-        == "export_agent_package"
+        EXPORT_AGENT_PACKAGE_CALL_REF not in platform_handlers.PLATFORM_TOOL_DEFINITIONS
     )
+    op = platform_handlers.PLATFORM_OPS["export_agent_package"]
+    assert op.handler == EXPORT_AGENT_PACKAGE_CALL_REF
+    assert op.timeout_ms == registration.timeout_ms
 
 
 @pytest.mark.asyncio
@@ -132,9 +137,31 @@ async def test_one_argument_call_writes_the_package_into_the_session():
 async def test_without_agent_the_calling_agent_exports_itself():
     world = await build_world()
 
-    result = await _call(world, {"caller_agent_id": str(world.agent_id)})
+    result = await _call(world, {}, caller=_caller(world, agent_id=world.agent_id))
 
     assert result.ok is True and result.content["key"] == "seo-assistant"
+
+
+@pytest.mark.asyncio
+async def test_bound_values_in_the_arguments_are_ignored_for_the_run_credential():
+    world = await build_world()
+    other = await build_world()
+
+    result = await _call(
+        world,
+        {"session_id": "forged-session", "caller_agent_id": str(other.agent_id)},
+        caller=_caller(world, agent_id=world.agent_id),
+    )
+
+    assert result.ok is True and result.content["key"] == "seo-assistant"
+    forged = await world.mounts.fetch_session_mount(
+        project_id=world.project_id, session_id="forged-session"
+    )
+    assert forged is None
+    written = await world.mounts.fetch_session_mount(
+        project_id=world.project_id, session_id=SESSION_ID
+    )
+    assert world.files(written, result.content["output_dir"] + "/")
 
 
 @pytest.mark.asyncio
@@ -177,16 +204,73 @@ async def test_a_caller_who_may_not_write_the_session_is_refused(access_factory)
     assert world.dao.upsert_calls == 0
 
 
+def _mount_rows(world):
+    return {key: mount.model_dump() for key, mount in world.dao.mounts.items()}
+
+
 @pytest.mark.asyncio
-async def test_a_caller_who_may_not_write_the_session_drive_is_refused():
+async def test_a_caller_without_project_mount_writes_creates_no_mount():
+    world = await build_world()
+    before = _mount_rows(world)
+
+    error = _error(
+        await _call(
+            world,
+            {"agent": "seo-assistant"},
+            access=FakeAccess(denied_actions={Permission.EDIT_MOUNTS}),
+        )
+    )
+
+    assert error.code == "access_denied"
+    assert _mount_rows(world) == before
+    assert world.dao.upsert_calls == 0
+
+
+@pytest.mark.asyncio
+async def test_a_caller_who_may_not_write_the_session_drive_changes_no_mount_row():
     world = await build_world()
     mount = await world.session_mount(SESSION_ID)
+    upserts = world.dao.upsert_calls
+    before = _mount_rows(world)
     access = FakeAccess().deny(ResourceKind.MOUNT, mount.id, Permission.EDIT_MOUNTS)
 
     error = _error(await _call(world, {"agent": "seo-assistant"}, access=access))
 
     assert error.code == "access_denied"
     assert world.files(mount) == {}
+    assert _mount_rows(world) == before
+    assert world.dao.upsert_calls == upserts
+
+
+@pytest.mark.asyncio
+async def test_an_archived_session_drive_is_never_reactivated():
+    world = await build_world()
+    mount = await world.session_mount(SESSION_ID)
+    await world.dao.archive_mount(
+        project_id=world.project_id, user_id=USER_ID, mount_id=mount.id
+    )
+    upserts = world.dao.upsert_calls
+    before = _mount_rows(world)
+
+    error = _error(await _call(world, {"agent": "seo-assistant"}))
+
+    assert error.code == "drive_error"
+    assert _mount_rows(world) == before
+    assert world.dao.upsert_calls == upserts
+
+
+@pytest.mark.asyncio
+async def test_a_missing_session_drive_is_created_insert_only():
+    world = await build_world()
+
+    result = await _call(world, {"agent": "seo-assistant"})
+
+    assert result.ok is True
+    assert world.dao.upsert_calls == 0
+    mount = await world.mounts.fetch_session_mount(
+        project_id=world.project_id, session_id=SESSION_ID
+    )
+    assert mount is not None and mount.session_id == SESSION_ID
 
 
 @pytest.mark.asyncio
@@ -269,17 +353,15 @@ async def test_unknown_fields_and_bad_json_answer_invalid_arguments():
     assert _error(await _call(world, {"agent": "seo-assistant", "dir": "x"})).code == (
         "invalid_arguments"
     )
-    assert _error(await _call(world, "{not json", session_id=None)).code == (
-        "invalid_arguments"
-    )
+    assert _error(await _call(world, "{not json")).code == ("invalid_arguments")
 
 
 @pytest.mark.asyncio
-async def test_a_missing_session_binding_is_our_bug_not_the_models():
+async def test_a_missing_session_caller_is_our_bug_not_the_models():
     world = await build_world()
 
     with pytest.raises(PlatformToolHandlerRefused):
-        await _call(world, {"agent": "seo-assistant"}, session_id=None)
+        await _call(world, {"agent": "seo-assistant"}, caller=_caller(world, None))
 
 
 @pytest.mark.asyncio

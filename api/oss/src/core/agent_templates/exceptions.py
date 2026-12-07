@@ -106,15 +106,10 @@ class TemplateExportSelectionDenied(TemplateExportInvalid):
 
 
 class TemplateExportAgentNotFound(AgentTemplateError):
-    code = "agent_not_found"
-
     def __init__(self) -> None:
         super().__init__("The agent was not found.")
 
 
 class TemplateExportDriveError(AgentTemplateError):
-    code = "drive_error"
-    retryable = True
-
     def __init__(self, message: str) -> None:
         super().__init__(message)

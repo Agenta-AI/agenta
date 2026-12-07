@@ -311,12 +311,14 @@ unzipped package into a new folder of this session and returns `output_dir`. Wor
 folder only:
 - In `ai.agenta/agents/<key>/AGENTS.md` and in the skill files, replace company details \
 (names, internal URLs, channel or repository ids) with inputs that the recipient supplies. \
-Remove every possible secret that the result lists.
+Remove every possible secret that the result lists. When `possible_secrets_note` says the \
+list is incomplete, check the other files yourself.
 - Write `ai.agenta/agents/<key>/SETUP.md`: what the agent does, the accounts and MCP servers \
 to connect, the inputs to supply, and what the result lists as excluded. Add \
 `"setup": "./ai.agenta/agents/<key>/SETUP.md"` to the agent in `ai.agenta/agents.json`.
 - Zip the folder contents, not the folder: \
-`cd <output_dir> && python3 -m zipfile -c ../<key>-<version>.zip .`. Call \
+`cd <output_dir> && rm -f ../<key>-<version>.zip && python3 -m zipfile -c \
+../<key>-<version>.zip .`. Call \
 `validate_template` with `path` set to that zip. Fix each issue it reports, zip and check \
 again. Give the person the zip only when it is valid.
 

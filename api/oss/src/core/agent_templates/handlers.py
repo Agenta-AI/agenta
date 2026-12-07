@@ -1,10 +1,13 @@
 """``export_agent_package`` as a reserved ``tools.agenta.*`` handler.
 
-Registered in ``core/tools/platform_handlers.py`` and reached through ``POST /tools/call``,
-like ``create_app``. It writes the validated, unzipped package of an agent into a fresh folder
-of the calling session's drive, so the Builder (or the ``create-template`` skill) edits the
-files in place instead of writing them one token at a time. ``session_id`` and
-``caller_agent_id`` are bound from the run and stripped from the model-visible schema.
+Registered in ``core/tools/platform_handlers.py`` and reached through ``POST /tools/call``.
+It writes the validated, unzipped package of an agent into a fresh folder of the calling
+session's drive, so the Builder (or the ``create-template`` skill) edits the files in place
+instead of writing them one token at a time. The model-facing description and input schema
+live in the SDK op catalog only (``PLATFORM_OPS["export_agent_package"]``).
+
+The calling session and agent come from the run credential (``session_caller``), never from
+the arguments.
 """
 
 from __future__ import annotations
@@ -14,6 +17,8 @@ from typing import Any, Dict, Optional
 from uuid import UUID
 
 from pydantic import ValidationError
+
+from agenta.sdk.agents.platform.op_catalog import PLATFORM_OPS
 
 from oss.src.core.access.dtos import ResourceKind, ResourceRef
 from oss.src.core.access.permissions.types import Permission
@@ -30,7 +35,8 @@ from oss.src.core.agent_templates.exporter import (
     ExportAccess,
     RequestExportAccess,
 )
-from oss.src.core.mounts.types import MountError
+from oss.src.core.mounts.dtos import Mount
+from oss.src.core.mounts.types import MountError, MountSlugConflict
 from oss.src.core.shared.dtos import Reference
 from oss.src.core.tools.dtos import AgentError, PlatformHandlerResult
 from oss.src.core.tools.exceptions import (
@@ -39,85 +45,19 @@ from oss.src.core.tools.exceptions import (
 )
 
 EXPORT_AGENT_PACKAGE_CALL_REF = "tools.agenta.export_agent_package"
-EXPORT_AGENT_PACKAGE_DEFAULT_TIMEOUT_MS = 30_000
+EXPORT_AGENT_PACKAGE_DEFAULT_TIMEOUT_MS = PLATFORM_OPS[
+    "export_agent_package"
+].timeout_ms
 
-_FIELDS = ("agent", "parent_dir", "metadata", "selection")
-_BOUND_FIELDS = ("session_id", "caller_agent_id")
+_FIELDS = frozenset(
+    PLATFORM_OPS["export_agent_package"].resolved_input_schema()["properties"]
+)
+# A runner built before these were dropped from the schema still sends them; they are
+# ignored in favor of the run credential.
+_IGNORED_FIELDS = frozenset({"session_id", "caller_agent_id"})
 _FIND_AGENT_STEP = (
     "Call list_agents and pass the agent's `slug` or `id` as `agent`, not its name."
 )
-
-_BOUND_FROM_RUN_SCHEMA: Dict[str, Any] = {
-    "type": "string",
-    "description": "Bound from the run; the model never sets it.",
-}
-_NAME_LIST_SCHEMA: Dict[str, Any] = {"type": "array", "items": {"type": "string"}}
-
-EXPORT_AGENT_PACKAGE_TOOL_DEFINITION: Dict[str, Any] = {
-    "op": "export_agent_package",
-    "handler": EXPORT_AGENT_PACKAGE_CALL_REF,
-    "description": (
-        "Write an agent's template package, already valid and unzipped, into a new folder "
-        "of this session's drive in one call. Returns `output_dir` and the file list. "
-        "Then edit the files in `output_dir`, add SETUP.md, zip the folder contents and "
-        "check the zip with validate_template. Each call creates a new folder; it never "
-        "writes into an existing one."
-    ),
-    "input_schema": {
-        "type": "object",
-        "additionalProperties": False,
-        "properties": {
-            "agent": {
-                "type": "string",
-                "description": "The agent's slug or id. Leave it out to export yourself.",
-            },
-            "parent_dir": {
-                "type": "string",
-                "default": "templates",
-                "description": (
-                    "Folder of the session drive that gets the new package folder "
-                    "`<parent_dir>/<key>-<suffix>`."
-                ),
-            },
-            "metadata": {
-                "type": "object",
-                "additionalProperties": False,
-                "description": "Optional package identity; each field left out keeps the agent's value.",
-                "properties": {
-                    "key": {"type": "string"},
-                    "name": {"type": "string"},
-                    "version": {"type": "string"},
-                    "description": {"type": "string"},
-                },
-            },
-            "selection": {
-                "type": "object",
-                "additionalProperties": False,
-                "description": (
-                    "Optional parts to include. A list left out takes the default: every "
-                    "skill, portable MCP server, connection and automation. Agent files "
-                    "are leaf file paths and default to none."
-                ),
-                "properties": {
-                    "include_instructions": {"type": "boolean", "default": True},
-                    "include_skill_names": _NAME_LIST_SCHEMA,
-                    "include_connection_keys": _NAME_LIST_SCHEMA,
-                    "include_mcp_server_names": _NAME_LIST_SCHEMA,
-                    "include_automation_keys": _NAME_LIST_SCHEMA,
-                    "include_agent_file_paths": _NAME_LIST_SCHEMA,
-                },
-            },
-            "session_id": _BOUND_FROM_RUN_SCHEMA,
-            "caller_agent_id": _BOUND_FROM_RUN_SCHEMA,
-        },
-    },
-    "context_bindings": {
-        "session_id": "$ctx.session.id",
-        "caller_agent_id": "$ctx.workflow.artifact.id",
-    },
-    "read_only": False,
-    "timeout_ms": EXPORT_AGENT_PACKAGE_DEFAULT_TIMEOUT_MS,
-}
 
 
 def _error(
@@ -140,15 +80,21 @@ def _invalid(exc: AgentTemplateError) -> PlatformHandlerResult:
     )
 
 
+def _access_denied(message: str, next_step: str) -> PlatformHandlerResult:
+    return _error("access_denied", message, next_step=next_step)
+
+
 def _parse(arguments: Any) -> Dict[str, Any]:
     if isinstance(arguments, str):
         try:
             arguments = json.loads(arguments)
         except json.JSONDecodeError as e:
             raise TemplateExportInvalid(f"arguments are not valid JSON: {e.msg}") from e
+    if arguments is None:
+        arguments = {}
     if not isinstance(arguments, dict):
         raise TemplateExportInvalid("arguments must be a JSON object.")
-    unknown = sorted(set(arguments) - set(_FIELDS) - set(_BOUND_FIELDS))
+    unknown = sorted(set(arguments) - _FIELDS - _IGNORED_FIELDS)
     if unknown:
         raise TemplateExportInvalid(
             f"`{unknown[0]}` is not a field of export_agent_package.",
@@ -158,6 +104,8 @@ def _parse(arguments: Any) -> Dict[str, Any]:
 
 
 def _agent_reference(raw: Any) -> tuple[str, Optional[Reference]]:
+    if isinstance(raw, UUID):
+        return str(raw), Reference(id=raw)
     if not isinstance(raw, str) or not raw.strip():
         return "", None
     raw = raw.strip()
@@ -187,18 +135,68 @@ async def _visible(
     )
 
 
-async def _may_write_session(
-    access: ExportAccess, *, session_id: str, mount_id: Optional[UUID] = None
-) -> bool:
-    if mount_id is not None:
-        return await access.allows(
-            action=Permission.EDIT_MOUNTS,
-            resource=ResourceRef(kind=ResourceKind.MOUNT, id=str(mount_id)),
+async def _writable_session_mount(
+    mounts_service: Any,
+    access: ExportAccess,
+    *,
+    project_id: UUID,
+    user_id: UUID,
+    session_id: str,
+) -> Mount | PlatformHandlerResult:
+    """The session's working-folder mount, once the caller may write it.
+
+    Every check runs before any mount row is written: an existing live mount is only
+    read, and a missing one is created insert-only after the checks pass, so a refused
+    caller never creates, reactivates or touches a mount row."""
+    session = ResourceRef(kind=ResourceKind.SESSION, id=session_id)
+    if not (
+        await access.allows(action=Permission.EDIT_SESSIONS)
+        and await access.allows(action=Permission.EDIT_SESSIONS, resource=session)
+    ):
+        return _access_denied(
+            "You may not write files in this session.",
+            "Tell the person that they need the right to edit this session.",
         )
-    return await access.allows(action=Permission.EDIT_SESSIONS) and await access.allows(
-        action=Permission.EDIT_SESSIONS,
-        resource=ResourceRef(kind=ResourceKind.SESSION, id=session_id),
+    if not await access.allows(action=Permission.EDIT_MOUNTS):
+        return _access_denied(
+            "You may not write files in this session's drive.",
+            "Tell the person that they need the right to edit files here.",
+        )
+
+    async def authorized(mount: Mount) -> Mount | PlatformHandlerResult:
+        if await access.allows(
+            action=Permission.EDIT_MOUNTS,
+            resource=ResourceRef(kind=ResourceKind.MOUNT, id=str(mount.id)),
+        ):
+            return mount
+        return _access_denied(
+            "You may not write files in this session's drive.",
+            "Tell the person that they need the right to edit files here.",
+        )
+
+    unavailable = _error(
+        "drive_error",
+        "The session drive is not available.",
+        next_step="Tell the person that this session's files cannot be written.",
     )
+    try:
+        mount = await mounts_service.fetch_session_mount(
+            project_id=project_id, session_id=session_id
+        )
+        if mount is not None:
+            return await authorized(mount)
+        try:
+            return await mounts_service.create_session_mount(
+                project_id=project_id, user_id=user_id, session_id=session_id
+            )
+        except MountSlugConflict:
+            # Another writer created it first, or an archived row holds the name.
+            mount = await mounts_service.fetch_session_mount(
+                project_id=project_id, session_id=session_id
+            )
+            return await authorized(mount) if mount is not None else unavailable
+    except MountError:
+        return unavailable
 
 
 async def handle_export_agent_package(
@@ -220,6 +218,10 @@ async def handle_export_agent_package(
         raise PlatformToolHandlerUnavailable(
             "export_agent_package is not enabled on this deployment."
         )
+    if session_caller is None or not session_caller.run_session_id:
+        raise PlatformToolHandlerRefused(
+            "export_agent_package needs the calling run's session."
+        )
     access = access or RequestExportAccess(project_id=project_id)
     try:
         parsed = _parse(arguments)
@@ -229,17 +231,11 @@ async def handle_export_agent_package(
             e.message,
             next_step="Send the arguments as a JSON object.",
         )
-    session_id = parsed.get("session_id")
-    if not isinstance(session_id, str) or not session_id.strip():
-        raise PlatformToolHandlerRefused(
-            "session_id is bound from the run and was missing."
-        )
-    session_id = session_id.strip()
 
+    # No agent named: the calling agent exports itself.
     agent_value = parsed.get("agent")
     if agent_value is None:
-        # No agent named: the calling agent exports itself.
-        agent_value = parsed.get("caller_agent_id")
+        agent_value = session_caller.run_agent_id
     raw, reference = _agent_reference(agent_value)
     if not raw:
         return _error(
@@ -284,29 +280,15 @@ async def handle_export_agent_package(
             )
         )
 
-    if not await _may_write_session(access, session_id=session_id):
-        return _error(
-            "access_denied",
-            "You may not write files in this session.",
-            next_step="Tell the person that they need the right to edit this session.",
-        )
-    try:
-        mount = await mounts_service.get_or_create_session_mount(
-            project_id=project_id, user_id=user_id, session_id=session_id
-        )
-    except MountError:
-        return _error(
-            "drive_error",
-            "The session drive is not available.",
-            next_step="Wait a moment, then call again.",
-            retryable=True,
-        )
-    if not await _may_write_session(access, session_id=session_id, mount_id=mount.id):
-        return _error(
-            "access_denied",
-            "You may not write files in this session's drive.",
-            next_step="Tell the person that they need the right to edit files here.",
-        )
+    mount = await _writable_session_mount(
+        mounts_service,
+        access,
+        project_id=project_id,
+        user_id=user_id,
+        session_id=session_caller.run_session_id,
+    )
+    if isinstance(mount, PlatformHandlerResult):
+        return mount
 
     try:
         result = await agent_template_exporter.export_to_directory(
@@ -321,10 +303,9 @@ async def handle_export_agent_package(
     except TemplateExportAgentNotFound:
         return not_found
     except TemplateExportSelectionDenied as e:
-        return _error(
-            "access_denied",
+        return _access_denied(
             e.message,
-            next_step="Leave that part out of `selection`, or ask the person for access.",
+            "Leave that part out of `selection`, or ask the person for access.",
         )
     except TemplateExportInvalid as e:
         return _invalid(e)

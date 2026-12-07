@@ -109,7 +109,6 @@ from oss.src.core.apps.handlers import (
 from oss.src.core.agent_templates.handlers import (
     EXPORT_AGENT_PACKAGE_CALL_REF,
     EXPORT_AGENT_PACKAGE_DEFAULT_TIMEOUT_MS,
-    EXPORT_AGENT_PACKAGE_TOOL_DEFINITION,
     handle_export_agent_package,
 )
 from oss.src.core.shared.dtos import Reference, Windowing
@@ -4992,7 +4991,6 @@ PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
 PLATFORM_TOOL_DEFINITIONS: Dict[str, Dict[str, Any]] = {
     CREATE_APP_CALL_REF: CREATE_APP_TOOL_DEFINITION,
     LIST_STARTERS_CALL_REF: LIST_STARTERS_TOOL_DEFINITION,
-    EXPORT_AGENT_PACKAGE_CALL_REF: EXPORT_AGENT_PACKAGE_TOOL_DEFINITION,
 }
 
 
