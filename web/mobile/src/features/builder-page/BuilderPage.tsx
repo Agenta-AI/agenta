@@ -18,9 +18,6 @@ import {ArrowsInSimple, ArrowsOutSimple, Eye, EyeSlash, SidebarSimple} from "@ph
 import type {UIMessage} from "ai"
 import {useAtomValue, useStore} from "jotai"
 
-import {PageTitle} from "@/components/PageTitle"
-import {cn} from "@/lib/utils"
-
 import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 import {openMainSidebar, useSelectedSidebar} from "../agent-sidebar/selectedSidebar"
 import {linkedAgentIdOf} from "../builder/builderChatLink"
@@ -71,6 +68,9 @@ import {PaneSplitMenu, showsPaneSplitMenu} from "./PaneSplitMenu"
 import type {BuilderSettingsSection} from "./SettingsTabRoot"
 import {useBuilderTabs} from "./useBuilderTabs"
 import {useBuilderTestSessions} from "./useBuilderTestSessions"
+
+import {PageTitle} from "@/components/PageTitle"
+import {cn} from "@/lib/utils"
 
 /** The chat keeps at least this width beside the pane, in px. */
 const CHAT_MIN_WIDTH = 320
@@ -421,8 +421,9 @@ export const BuilderPage = ({
     // MOTION: the pane slides open and closed like the session playground's panel.
     const paneSlide = usePaneSlide(paneOpen && !paneFull, dragWidth !== null)
     const chatColumn = (
-        <section aria-label={title} className="flex h-full min-h-0 min-w-0 flex-col">
-            <header className="flex h-12 shrink-0 items-center gap-2 px-3 md:pl-4">
+        <section aria-label={title} className="flex h-full min-h-0 min-w-0 flex-col bg-background">
+            {/* The same bottom border as the agent playground's header and the pane's tab row. */}
+            <header className="box-border flex h-12 shrink-0 items-center gap-2 border-0 border-b border-solid border-border-muted px-3 md:pl-4">
                 <NavDrawer workspaceId={workspaceId} projectId={projectId} scope={sidebarScope} />
                 {routeChatId && routeChatId === sessionId ? (
                     <BuilderChatTitle

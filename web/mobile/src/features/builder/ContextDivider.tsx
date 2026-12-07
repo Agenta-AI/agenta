@@ -5,9 +5,9 @@ import builderContextCatalog from "@agenta/i18n/catalogs/builder.context"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import type {Icon} from "@phosphor-icons/react"
 
-import {cn} from "@/lib/utils"
-
 import {useStickyUntilNext} from "./useStickyUntilNext"
+
+import {cn} from "@/lib/utils"
 
 const DIVIDER_SELECTOR = "[data-testid=builder-context-divider]"
 
@@ -38,8 +38,9 @@ export const ContextDivider = ({
             data-sticky={sticky}
             role="separator"
             aria-label={label}
+            // mb-6 matches the pb-6 that ends the turn above, so the gaps on both sides are equal.
             className={cn(
-                "flex w-full min-w-0 items-center gap-3 bg-background py-2",
+                "mb-6 flex w-full min-w-0 items-center gap-3 bg-background py-2",
                 sticky && "sticky top-0 z-10",
             )}
         >
