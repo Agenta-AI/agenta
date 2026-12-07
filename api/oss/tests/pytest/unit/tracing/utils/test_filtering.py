@@ -1,6 +1,8 @@
+from json import dumps
 from re import escape
 
 import pytest
+from sqlalchemy import and_
 from sqlalchemy.dialects import postgresql
 
 from oss.src.core.tracing.dtos import (
@@ -15,6 +17,7 @@ from oss.src.core.tracing.dtos import (
     LogicalOperator,
     NumericOperator,
     StringOperator,
+    TextOptions,
     TracingQuery,
 )
 from oss.src.core.tracing.utils.filtering import (
@@ -24,6 +27,7 @@ from oss.src.core.tracing.utils.filtering import (
     parse_ingest,
     parse_query,
 )
+from oss.src.apis.fastapi.tracing.utils import _parse_filtering
 from oss.src.dbs.postgres.tracing.utils import filter as build_filter
 
 
@@ -669,3 +673,94 @@ def test_parse_filtering_of_picker_fields_is_idempotent():
     parse_filtering(filtering)
 
     assert filtering.model_dump(mode="json") == once
+
+
+def _analytics_model_condition(value):
+    """The condition the Analytics page sends to read one configured model, as the API parses it."""
+    filtering = _parse_filtering(
+        filter=dumps(
+            {
+                "conditions": [
+                    {
+                        "operator": "or",
+                        "conditions": [
+                            {
+                                "field": "attributes",
+                                "key": "ag.data.parameters.agent.llm.model",
+                                "operator": "matches",
+                                "value": value,
+                                "options": {
+                                    "case_sensitive": True,
+                                    "exact_match": True,
+                                },
+                            }
+                        ],
+                    }
+                ]
+            }
+        )
+    )
+    parse_filtering(filtering)
+    return filtering.conditions[0].conditions[0]
+
+
+def test_filter_honors_text_options_on_an_attribute_key():
+    # Analytics splits cost and tokens with one request per model. The model must match
+    # exactly: "opus" is not "opus[1m]", and "Opus" is not "opus".
+    condition = _analytics_model_condition("opus[1m]")
+
+    assert isinstance(condition.options, TextOptions)
+
+    clauses = build_filter([condition])
+    compiled = and_(*clauses).compile(dialect=postgresql.dialect())
+    sql = str(compiled)
+
+    assert "ILIKE" not in sql.upper()
+    assert "LIKE" not in sql.upper()
+    assert list(compiled.params.values()).count("opus[1m]") == 1
+    assert not any("%" in str(v) for v in compiled.params.values())
+
+
+def test_filter_reads_an_exact_attribute_key_by_path_not_by_containment():
+    # A containment test on the whole `attributes` column lets Postgres pick the GIN index
+    # over every span that ever carried the value, in every project and at any time. For a
+    # busy model that ran past the statement timeout, and the Analytics breakdown showed
+    # $0 for every model. Reading the key's path keeps the project and time index in play.
+    condition = _analytics_model_condition("opus[1m]")
+
+    sql = str(and_(*build_filter([condition])).compile(dialect=postgresql.dialect()))
+
+    assert "spans.attributes @>" not in sql
+    assert "->>" in sql
+
+
+def test_filter_keeps_each_condition_whole_inside_an_or_group():
+    # A string test on an attribute key is two clauses: the key exists, and its value
+    # matches. Inside an "or" group they must still both hold for that condition, or the
+    # group matches every span that has the key, whatever its value.
+    filtering = _parse_filtering(
+        filter=dumps(
+            {
+                "operator": "or",
+                "conditions": [
+                    {
+                        "field": "attributes",
+                        "key": "ag.data.parameters.agent.llm.model",
+                        "operator": "matches",
+                        "value": value,
+                        "options": {"case_sensitive": True, "exact_match": True},
+                    }
+                    for value in ("sonnet", "opus[1m]")
+                ],
+            }
+        )
+    )
+    parse_filtering(filtering)
+
+    clauses = build_filter(filtering.conditions)
+
+    assert len(clauses) == 2
+    for clause, value in zip(clauses, ("sonnet", "opus[1m]")):
+        compiled = clause.compile(dialect=postgresql.dialect())
+        assert " AND " in str(compiled)
+        assert value in compiled.params.values()
