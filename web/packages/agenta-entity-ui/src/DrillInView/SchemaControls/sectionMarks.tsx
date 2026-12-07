@@ -60,8 +60,6 @@ export const useSectionMarks = (sections: AgentTemplateSectionDescriptor[]) => {
             marks.keys.has(section.key as MarkableSectionKey)
                 ? {
                       ...section,
-                      // The whole header row is tinted (canvas B03).
-                      highlight: true,
                       titleBadge: (
                           <span className="flex items-center gap-2">
                               {section.titleBadge}

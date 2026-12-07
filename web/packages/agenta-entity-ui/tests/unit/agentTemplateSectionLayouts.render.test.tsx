@@ -39,7 +39,6 @@ const sections: AgentTemplateSectionDescriptor[] = [
         key: "skills",
         title: "Skills",
         summary: "2 skills",
-        highlight: true,
         defaultOpen: false,
         content: createElement("span", null, "skill rows"),
     },
@@ -62,12 +61,10 @@ const headerRow = (key: string) =>
 const section = (key: string) => container.querySelector(`[data-config-section=${key}]`)!
 
 describe("AgentTemplateSectionList layouts", () => {
-    it("panel: 40 px card rows with no summary when empty, and a tinted marked header", () => {
+    it("panel: 40 px card rows with no summary when empty", () => {
         renderList()
         expect(headerRow("subagents").className).toContain("h-10")
         expect(section("subagents").textContent).not.toContain("None")
-        expect(headerRow("skills").className).toContain("bg-info/10")
-        expect(headerRow("subagents").className).not.toContain("bg-info/10")
     })
 
     it("page: the sections under group titles, in the order of the groups", () => {

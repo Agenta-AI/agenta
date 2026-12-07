@@ -76,8 +76,6 @@ export interface AgentTemplateSectionDescriptor {
     onOpen?: () => void
     /** A row that opens a view ends with the canvas triangle instead of a chevron (Advanced). */
     drawerAffordance?: "chevron" | "triangle"
-    /** Tint the header row (a container's mark, the builder page's "Changed by the builder"). */
-    highlight?: boolean
     bodyClassName?: string
     /**
      * The body is one card set under the title: in the panel it is indented 22 px and sits 6 px
@@ -145,7 +143,6 @@ export const AgentTemplateSectionList = ({
                     indicator={s.indicator}
                     onOpen={card?.onOpen ?? s.onOpen}
                     drawerAffordance={s.drawerAffordance}
-                    highlight={s.highlight}
                     bodyClassName={s.bodyClassName ?? (s.insetBody ? PANEL_INSET_BODY : PANEL_BODY)}
                     // Canvas F01: rows inset in the panel's `px-4`.
                     canvas="panel"
