@@ -691,3 +691,26 @@ async def test_vertex_failed_refresh_keeps_a_still_valid_token(monkeypatch, sa_k
 
     assert await _mint(minter, sa_keypair[0]) == "old"
     assert answers == []
+
+
+@pytest.mark.asyncio
+async def test_vertex_slow_answer_does_not_stretch_the_cached_expiry(
+    monkeypatch, sa_keypair
+):
+    clock = [1000.0]
+    monkeypatch.setattr(auth_module.time, "monotonic", lambda: clock[0])
+
+    def _slow_answer(request):
+        clock[0] += 20  # the answer arrives 20 seconds after the request
+        return _token_answer(access_token="old", expires_in=3600)
+
+    answers = [_slow_answer]
+    minter = _mock_minter(monkeypatch, lambda request: answers.pop(0)(request))
+    assert await _mint(minter, sa_keypair[0]) == "old"
+
+    # 3605 seconds after the request the token has expired, so a failed refresh must not
+    # hand it out.
+    clock[0] = 1000.0 + 3605
+    answers.extend([lambda request: _answer(503)] * auth_module._VERTEX_TOKEN_ATTEMPTS)
+    with pytest.raises(LLMUpstreamError):
+        await _mint(minter, sa_keypair[0])

@@ -300,9 +300,15 @@ class _VertexTokenMinter:
         return None
 
     def _store_token(
-        self, cache_key: Tuple[str, str], token: str, expires_in: float
+        self,
+        cache_key: Tuple[str, str],
+        token: str,
+        expires_in: float,
+        requested_at: float,
     ) -> None:
-        now = time.monotonic()
+        # The lifetime counts from when the request was sent, not from when the answer
+        # arrived, so a slow answer does not stretch the cached expiry.
+        now = requested_at
         expires_at = now + expires_in - _VERTEX_EXPIRY_SKEW_SECONDS
         # A short-lived token is refreshed halfway through its life, so callers that
         # waited for this mint can still use it.
@@ -310,7 +316,8 @@ class _VertexTokenMinter:
             now + expires_in - min(_VERTEX_REFRESH_MARGIN_SECONDS, expires_in / 2)
         )
         if len(self._tokens) >= _VERTEX_TOKEN_CACHE_MAX_SIZE:
-            for key in [k for k, entry in self._tokens.items() if now >= entry[2]]:
+            current = time.monotonic()
+            for key in [k for k, entry in self._tokens.items() if current >= entry[2]]:
                 self._tokens.pop(key, None)
             while len(self._tokens) >= _VERTEX_TOKEN_CACHE_MAX_SIZE:
                 self._tokens.pop(next(iter(self._tokens)), None)
@@ -415,8 +422,9 @@ class _VertexTokenMinter:
 
     async def _exchange(
         self, token_uri: str, assertion: str, *, provider_key: Optional[str]
-    ) -> Tuple[str, float]:
-        """Trade the assertion for (access_token, expires_in), retrying brief failures."""
+    ) -> Tuple[str, float, float]:
+        """Trade the assertion for (access_token, expires_in, requested_at), retrying brief
+        failures. `requested_at` is the monotonic time the successful attempt started."""
         try:
             target = await open_egress(token_uri)
         except EgressRefusedError as exc:
@@ -428,6 +436,7 @@ class _VertexTokenMinter:
 
         for attempt in range(1, _VERTEX_TOKEN_ATTEMPTS + 1):
             last = attempt == _VERTEX_TOKEN_ATTEMPTS
+            requested_at = time.monotonic()
             try:
                 raw_body = await self._post_assertion(
                     target, assertion, provider_key=provider_key
@@ -465,7 +474,11 @@ class _VertexTokenMinter:
 
         raw_expires = body.get("expires_in")
         if raw_expires is None:
-            return access_token, float(_VERTEX_DEFAULT_TOKEN_LIFETIME_SECONDS)
+            return (
+                access_token,
+                float(_VERTEX_DEFAULT_TOKEN_LIFETIME_SECONDS),
+                requested_at,
+            )
         try:
             expires_in = float(raw_expires)
         except (TypeError, ValueError, OverflowError):
@@ -478,7 +491,7 @@ class _VertexTokenMinter:
                 status_code=None,
                 detail="vertex token endpoint returned an invalid expires_in",
             )
-        return access_token, expires_in
+        return access_token, expires_in, requested_at
 
     async def get_access_token_async(
         self,
@@ -504,7 +517,7 @@ class _VertexTokenMinter:
                 credentials, provider_key=provider_key
             )
             try:
-                access_token, expires_in = await self._exchange(
+                access_token, expires_in, requested_at = await self._exchange(
                     token_uri, assertion, provider_key=provider_key
                 )
             except LLMUpstreamError:
@@ -514,7 +527,7 @@ class _VertexTokenMinter:
                     return still_valid, project_id
                 raise
 
-            self._store_token(cache_key, access_token, expires_in)
+            self._store_token(cache_key, access_token, expires_in, requested_at)
             return access_token, project_id
 
 
