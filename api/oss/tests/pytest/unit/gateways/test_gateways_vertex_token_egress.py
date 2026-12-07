@@ -691,6 +691,8 @@ async def test_vertex_failed_refresh_keeps_a_still_valid_token(monkeypatch, sa_k
 
     assert await _mint(minter, sa_keypair[0]) == "old"
     assert answers == []
+    # The next caller uses the old token at once instead of repeating the failed refresh.
+    assert await _mint(minter, sa_keypair[0]) == "old"
 
 
 @pytest.mark.asyncio

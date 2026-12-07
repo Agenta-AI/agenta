@@ -249,6 +249,8 @@ _VERTEX_TOKEN_CACHE_MAX_SIZE = 256
 _VERTEX_TOKEN_ATTEMPTS = 3
 _VERTEX_TOKEN_RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 _VERTEX_TOKEN_RETRY_DELAY_SECONDS = 0.5
+# After a failed refresh, callers use the still-valid token this long before trying again.
+_VERTEX_FAILED_REFRESH_PAUSE_SECONDS = 30.0
 
 
 class _VertexTokenMinter:
@@ -521,9 +523,17 @@ class _VertexTokenMinter:
                     token_uri, assertion, provider_key=provider_key
                 )
             except LLMUpstreamError:
-                # A failed refresh does not fail the call while the old token is valid.
+                # A failed refresh does not fail the call while the old token is valid. The
+                # next refresh waits a short time, so callers queued on this lock use the
+                # old token instead of each repeating the failed exchange.
                 still_valid = self._unexpired_token(cache_key)
                 if still_valid is not None:
+                    _, _, expires_at = self._tokens[cache_key]
+                    pause_until = min(
+                        time.monotonic() + _VERTEX_FAILED_REFRESH_PAUSE_SECONDS,
+                        expires_at,
+                    )
+                    self._tokens[cache_key] = (still_valid, pause_until, expires_at)
                     return still_valid, project_id
                 raise
 
