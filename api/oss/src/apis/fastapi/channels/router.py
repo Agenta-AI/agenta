@@ -77,6 +77,7 @@ from oss.src.core.channels.types import (
     ChannelConnectionVerificationFailed,
     ChannelLocatorIncomplete,
     ChannelNotSupported,
+    ChannelRateLimited,
     ChannelSetupFieldInvalid,
     ChannelSpaceJoinFailed,
     ChannelSpaceNotFound,
@@ -112,6 +113,14 @@ def handle_channel_adapter_exceptions():
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail=str(e),
+                ) from e
+            except ChannelRateLimited as e:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="The chat app is busy. Try again in a minute.",
+                    headers=(
+                        {"Retry-After": str(e.retry_after)} if e.retry_after else None
+                    ),
                 ) from e
 
         return wrapper
@@ -965,7 +974,10 @@ class ChannelsRouter:
                 #
                 connection=body.connection,
             )
-        except ChannelConnectionVerificationFailed as e:
+        except (
+            ChannelConnectionVerificationFailed,
+            ChannelSetupFieldInvalid,
+        ) as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
 
         if connection is None:
@@ -1435,6 +1447,7 @@ class ChannelsRouter:
             candidates = await self.channels_service.discover_spaces(
                 project_id=UUID(request.state.project_id),
                 connection_id=body.connection_id,
+                member_only=body.member_only,
             )
         except ChannelConnectionNotFound as e:
             raise HTTPException(status_code=404, detail=e.message) from e

@@ -67,6 +67,8 @@ class _Workflows:
         self.agents = {}
         self.revisions = {}
         self.resolved = []
+        # No static catalog unless a test sets one.
+        self.static_catalog = None
 
     def add(self, slug, *, is_static=False, is_agent=True, archived=False, tools=None):
         agent = _Agent(

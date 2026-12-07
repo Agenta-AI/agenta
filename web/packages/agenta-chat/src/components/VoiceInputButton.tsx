@@ -3,6 +3,7 @@ import {useCallback, useEffect, useRef, useState, type RefObject} from "react"
 import type {ComposerSurface, RichChatInputHandle} from "@agenta/editor/rich-chat-input"
 import {useT} from "@agenta/i18n"
 import chatVoiceInputButtonCatalog from "@agenta/i18n/catalogs/chat.voiceInputButton"
+import {dictationLanguageAtom} from "@agenta/shared/state"
 import {pushToTalkLabel} from "@agenta/shared/utils"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import {
@@ -14,7 +15,7 @@ import {
     DropdownMenuTrigger,
 } from "@agenta/ui/ui"
 import {CaretDown, Microphone, Stop, Waveform} from "@phosphor-icons/react"
-import {useAtom} from "jotai"
+import {useAtom, useAtomValue} from "jotai"
 import {atomWithStorage} from "jotai/utils"
 
 import {useHardwareKeyboard} from "../hooks/useHardwareKeyboard"
@@ -102,7 +103,7 @@ const VoiceInputButton = ({
     // Dictation produces text, so it works against any model; a voice message needs one that can
     // hear. With no explicit choice, lead with whichever the model can actually use.
     const mode: VoiceMode = chosenMode ?? (audioPerceivable === false ? "transcribe" : "audio")
-    const transcribe = useVoiceInput()
+    const transcribe = useVoiceInput(useAtomValue(dictationLanguageAtom))
     const hasKeyboard = useHardwareKeyboard()
     if (stopRef) stopRef.current = transcribe.stop
 

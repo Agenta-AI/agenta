@@ -223,9 +223,15 @@ refresh_clone_services() {
 # CI provides AGENTA_AUTH_KEY, upsert it onto the services that consume it
 # BEFORE anything deploys, so freshly deployed containers pick it up. Without
 # the variable (local runs), the clone keeps the template's self-contained key.
-apply_ci_auth_key() {
-    [ -n "${AGENTA_AUTH_KEY:-}" ] || return 0
-    local svc svc_id
+# AGENTA_CRYPT_KEY goes to the same services the same way: the API and workers
+# refuse to start when it is unset or the placeholder, and every service must
+# share one value to read the stored secrets.
+apply_ci_keys() {
+    [ -n "${AGENTA_AUTH_KEY:-}" ] || [ -n "${AGENTA_CRYPT_KEY:-}" ] || return 0
+    local svc svc_id vars
+    vars="$(jq -nc --arg a "${AGENTA_AUTH_KEY:-}" --arg c "${AGENTA_CRYPT_KEY:-}" \
+        '{} + (if $a != "" then {AGENTA_AUTH_KEY: $a} else {} end)
+            + (if $c != "" then {AGENTA_CRYPT_KEY: $c} else {} end)')"
     # Every service legacy configure.sh gave the key to: the workers use it for
     # internal calls while processing evaluation runs, so partial coverage
     # split-brains auth and evaluations finish with status "errors". web-mobile
@@ -240,11 +246,11 @@ apply_ci_auth_key() {
         fi
         rw_graphql \
             'mutation($in: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $in) }' \
-            "$(jq -nc --arg p "$PROJECT_ID" --arg e "$CLONE_ENV_ID" --arg s "$svc_id" --arg v "$AGENTA_AUTH_KEY" \
-                '{in: {projectId: $p, environmentId: $e, serviceId: $s, skipDeploys: true, replace: false, variables: {AGENTA_AUTH_KEY: $v}}}')" \
+            "$(jq -nc --arg p "$PROJECT_ID" --arg e "$CLONE_ENV_ID" --arg s "$svc_id" --argjson v "$vars" \
+                '{in: {projectId: $p, environmentId: $e, serviceId: $s, skipDeploys: true, replace: false, variables: $v}}')" \
             >/dev/null || return 1
     done
-    printf "CI auth key applied to every service that consumes it.\n"
+    printf "CI auth and crypt keys applied to every service that consumes them.\n"
 }
 
 # Without its own key, the API sends telemetry to the built-in self-hosted
@@ -708,7 +714,7 @@ main() {
             clone_environment || die "could not create environment '$ENV_NAME'"
         fi
         wait_clone_populated || die "environment '$ENV_NAME' never fully materialized"
-        apply_ci_auth_key || die "could not apply the CI auth key to the clone"
+        apply_ci_keys || die "could not apply the CI auth and crypt keys to the clone"
         apply_ci_runtime_key || die "could not apply the CI runtime key to the clone"
         apply_ci_telemetry_project || die "could not apply the CI telemetry project to the clone"
         apply_ci_license_key || die "could not apply the CI license key to the clone"

@@ -35,6 +35,7 @@ export const DriveBreadcrumb = ({
     variant = "default",
     isFile = false,
     crumbs,
+    showParent = true,
 }: {
     shown: string
     rootLabel: string
@@ -44,6 +45,8 @@ export const DriveBreadcrumb = ({
     isFile?: boolean
     /** `variant="icons"` only: the parent crumb and the drive root of a drive's own page. */
     crumbs?: DriveCrumbs
+    /** Off where the page's own Back bar already names the parent (a phone). */
+    showParent?: boolean
 }) => {
     const t = useT(driveExplorerCatalog)
     const segs = shown.split("/").filter(Boolean)
@@ -65,7 +68,7 @@ export const DriveBreadcrumb = ({
             >
                 {/* Parts never shrink: a long path scrolls instead of cutting the last part. */}
                 <BreadcrumbList className="flex-nowrap gap-0.5 whitespace-nowrap text-label sm:gap-0.5 [&>li]:shrink-0">
-                    {crumbs ? (
+                    {crumbs && showParent ? (
                         <>
                             <BreadcrumbItem>
                                 <BreadcrumbLink asChild>
