@@ -1698,6 +1698,34 @@ is unset, the API reports `ci` if `CI` is set, `development` if the web URL is
 `localhost` or a private address, and `production` otherwise. The install ping, the
 startup event, the heartbeat and every product event carry it as `instance_kind`.
 
+## Hardening
+
+Several defaults prioritize zero-config local and single-team setups. Review these
+settings before exposing a shared or multi-tenant deployment.
+
+### Restrict outbound egress
+
+`AGENTA_INSECURE_EGRESS_ALLOWED` controls whether Agenta allows outbound requests to
+plain HTTP URLs and non-public IP ranges (private, loopback, link-local, CGNAT
+`100.64.0.0/10`, and cloud metadata addresses) for tenant-configured endpoints such as
+webhooks, workflow hooks, and custom model providers.
+
+It defaults to `true` (permissive) so local and single-team self-hosted installations
+can reach services on a private network without extra configuration. On shared or
+multi-tenant deployments, set it to `false` on both the **API** and **worker**
+containers:
+
+```bash
+AGENTA_INSECURE_EGRESS_ALLOWED=false
+```
+
+On Kubernetes (Helm), set `agenta.insecureEgressAllowed: false` in `values.yaml`. The
+chart renders this variable into both the API and worker deployments.
+
+When set to `false`, Agenta requires HTTPS and blocks outbound requests that resolve to
+non-public IP ranges. Public HTTPS endpoints continue to work normally. See
+[Agenta egress](#agenta-egress) for the full variable mapping and deprecated aliases.
+
 ## Deprecated environment variables
 
 The following legacy names still work via fallback (the Pydantic env loader
