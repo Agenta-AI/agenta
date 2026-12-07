@@ -11,16 +11,21 @@ from oss.src.core.agent_templates.scanner import (
 
 PATH = "ai.agenta/agents/seo/AGENTS.md"
 
+# Every sample is assembled at run time so secret scanners (gitleaks) never see a
+# key-shaped literal in this file; the values are fake.
 SAMPLES = {
-    "private_key": "-----BEGIN RSA PRIVATE KEY-----",
-    "openai_api_key": "sk-proj-AbCdEfGhIjKlMnOpQrStUvWx0123",
-    "anthropic_api_key": "sk-ant-api03-AbCdEfGhIjKlMnOpQrStUv",
-    "github_token": "ghp_" + "a1B2" * 9,
-    "slack_token": "xoxb-1234567890-0987654321-AbCdEfGh",
-    "aws_access_key": "AKIAIOSFODNN7EXAMPLE",
-    "google_api_key": "AIza" + "B" * 35,
-    "stripe_secret_key": "sk_live_" + "4eC39HqLyjWDarjtT1zdp7dc",
-    "url_with_password": "postgres://admin:hunter2@db.example.com:5432/app",
+    "private_key": "-----BEGIN " + "RSA PRIVATE " + "KEY-----",
+    "openai_api_key": "sk-" + "proj-" + "AbCdEfGh" * 4,
+    "anthropic_api_key": "sk-" + "ant-" + "api03-" + "AbCdEfGh" * 3,
+    "github_token": "gh" + "p_" + "a1B2" * 9,
+    "slack_token": "xo" + "xb-" + "-".join(["1234567890", "0987654321", "AbCdEfGh"]),
+    "aws_access_key": "AK" + "IA" + "IOSFODNN7" + "EXAMPLE",
+    "google_api_key": "AI" + "za" + "B" * 35,
+    "stripe_secret_key": "sk" + "_live_" + "4eC39HqL" * 3,
+    "url_with_password": "postgres://"
+    + "admin:"
+    + "hunter2"
+    + "@db.example.com:5432/app",
 }
 
 

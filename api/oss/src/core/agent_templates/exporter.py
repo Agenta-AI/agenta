@@ -578,7 +578,6 @@ class AgentTemplateExporter:
         if (
             workflow is None
             or workflow.deleted_at is not None
-            or (workflow.flags is not None and workflow.flags.is_static)
             or (workflow.slug or "").startswith(_PLATFORM_SLUG_PREFIX)
         ):
             raise TemplateExportAgentNotFound()
@@ -602,6 +601,8 @@ class AgentTemplateExporter:
             revision is None
             or revision.flags is None
             or not revision.flags.is_agent
+            # `is_static` lives on the revision flags; the artifact flags have no such field.
+            or revision.flags.is_static
             or not isinstance(agent, dict)
         ):
             raise TemplateExportAgentNotFound()

@@ -40,7 +40,10 @@ from oss.src.core.agent_templates.sources import package_digest
 from oss.src.core.agent_templates.validation import AgentTemplateValidator
 from oss.src.core.mounts.types import MountStorageUnavailable
 from oss.src.core.store.types import StoreObjectTooLarge
-from oss.src.core.workflows.dtos import WorkflowRevisionData
+from oss.src.core.workflows.dtos import (
+    WorkflowArtifactFlags,
+    WorkflowRevisionData,
+)
 
 from unit.test_mounts_file_ops import _BUCKET
 
@@ -51,6 +54,8 @@ from oss.tests.pytest.unit.agent_templates.export_fakes import (
 )
 
 MIB = 1024 * 1024
+# Assembled at run time so secret scanners never see a key-shaped literal.
+_AWS_KEY = "AK" + "IA" + "IOSFODNN7" + "EXAMPLE"
 
 
 def _metadata(**overrides) -> AgentTemplateExportMetadata:
@@ -155,7 +160,7 @@ async def test_preview_lists_every_section_and_omits_project_bindings():
 async def test_possible_secret_paths_tell_instructions_from_a_home_file_named_agents_md():
     world = await build_world()
     world.put("AGENTS.md", b"# notes\n")
-    world.put("docs/AGENTS.md", b"token ghp_" + b"a" * 36 + b"\n")
+    world.put("docs/AGENTS.md", b"token gh" + b"p_" + b"a" * 36 + b"\n")
 
     result = await _preview(world)
 
@@ -347,7 +352,7 @@ async def test_seven_slow_small_reads_and_one_large_file_are_all_scanned():
     small = [f"a-{index}.md" for index in range(7)]
     for name in small:
         world.put(name, b"note\n")
-    big = b"AKIAIOSFODNN7EXAMPLE\n" + b"y" * (MIB - 21)
+    big = (_AWS_KEY + "\n").encode() + b"y" * (MIB - 21)
     assert len(big) == MIB
     world.put("z-big.md", big)
     reads = _OverflowingReads(world.mounts, delay={name: 0.05 for name in small})
@@ -858,7 +863,7 @@ async def test_a_failed_store_read_does_not_fail_the_preview():
     )
 
 
-_MANY_KEYS = "".join(f"key {index} AKIAIOSFODNN7EXAMPLE\n" for index in range(250))
+_MANY_KEYS = "".join(f"key {index} {_AWS_KEY}\n" for index in range(250))
 
 
 @pytest.mark.asyncio
@@ -996,7 +1001,7 @@ async def test_the_cap_keeps_matches_in_path_order_whatever_read_finishes_first(
     world = await build_world()
     agent = world.workflows.revisions[world.agent_id].data.parameters["agent"]
     agent["instructions"]["agents_md"] = ""
-    keys = "".join(f"{index} AKIAIOSFODNN7EXAMPLE\n" for index in range(200))
+    keys = "".join(f"{index} {_AWS_KEY}\n" for index in range(200))
     world.put("a.txt", keys.encode())
     world.put("b.txt", keys.encode())
     # a.txt finishes reading well after b.txt.
@@ -1077,7 +1082,7 @@ async def test_a_tool_saved_without_a_policy_keeps_the_merged_connection_on_inhe
 @pytest.mark.asyncio
 async def test_an_invalid_store_response_on_one_file_keeps_the_others():
     world = await build_world()
-    world.put("a.md", b"AKIAIOSFODNN7EXAMPLE\n")
+    world.put("a.md", (_AWS_KEY + "\n").encode())
     world.put("broken.md", b"note\n")
     reads = _OverflowingReads(world.mounts, failing={"broken.md"})
     reads.failing_error = lambda: InvalidResponseError(502, "text/html", "<html/>")
@@ -1108,3 +1113,27 @@ async def test_the_listing_and_read_limit_notes_both_show():
     assert result.contents.is_agent_files_truncated is True
     assert "preview limit was reached" in result.possible_secrets_note
     assert "preview read limit was reached" in result.possible_secrets_note
+
+
+@pytest.mark.asyncio
+async def test_preview_and_export_work_with_the_real_artifact_flags():
+    """`fetch_workflow` returns `WorkflowArtifactFlags`, which has no `is_static`."""
+    world = await build_world()
+    flags = world.workflows.workflows[world.agent_id].flags
+    assert type(flags) is WorkflowArtifactFlags
+    assert not hasattr(flags, "is_static")
+
+    preview = await _preview(world)
+    archive = await _zip(world)
+
+    assert preview.metadata.key == "seo-assistant"
+    assert archive.content
+
+
+@pytest.mark.asyncio
+async def test_a_static_revision_is_not_exported():
+    world = await build_world()
+    world.workflows.revisions[world.agent_id].flags.is_static = True
+
+    with pytest.raises(TemplateExportAgentNotFound):
+        await _preview(world)
