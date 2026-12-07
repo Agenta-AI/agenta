@@ -171,12 +171,12 @@ _MAX_RANKED_ENTRIES = 10
 
 
 def _forms(word: str) -> Set[str]:
-    """The word and its singular, so ``stories`` meets ``story``, ``lists`` ``list`` and
-    ``fetches`` ``fetch``."""
+    """The word and its singular, so ``stories`` meets ``story``, ``lists`` ``list``,
+    ``caches`` ``cache`` and ``fetches`` ``fetch``."""
     if len(word) > 4 and word.endswith("ies"):
         return {word, word[:-3] + "y"}
     if len(word) > 4 and word.endswith(("ches", "shes", "sses", "xes", "zes")):
-        return {word, word[:-2]}
+        return {word, word[:-1], word[:-2]}
     if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
         return {word, word[:-1]}
     return {word}
