@@ -15,7 +15,7 @@
     "copyFolderPath": "フォルダーパスをコピー",
     "repositoryDetails": "リポジトリの詳細",
     "nothingHere": "何もありません",
-    "dropFilesHint": "このボリュームを使うエージェントはこれらのファイルを開けます。ここにファイルをドロップしてアップロードします。",
+    "dropFilesHint": "ファイルをドロップしてアップロードするか、「アップロード」を使用してください。",
     "columnName": "名前",
     "columnSize": "サイズ",
     "columnModified": "更新日時",

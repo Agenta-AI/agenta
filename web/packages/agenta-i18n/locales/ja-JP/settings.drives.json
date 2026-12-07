@@ -11,8 +11,5 @@
     "driveActions": "ボリュームの操作",
     "emptyTitle": "ボリュームはまだありません",
     "emptyBody": "複数のエージェントが使うファイルを保管するには、ボリュームを作成します。",
-    "loadFailed": "ボリュームを読み込めませんでした",
-    "sharedDrives": "共有ボリューム",
-    "agentDrives": "エージェントのボリューム",
-    "agentFiles": "エージェントのファイル"
+    "loadFailed": "ボリュームを読み込めませんでした"
 }

@@ -31,7 +31,6 @@
     "expandDrawer": "Agrandir le panneau",
     "close": "Fermer",
     "back": "Précédent",
-    "backTo": "Retour à {{label}}",
     "forward": "Suivant",
     "viewOptions": "Options d’affichage",
     "showTemporaryFiles": "Afficher les fichiers temporaires",

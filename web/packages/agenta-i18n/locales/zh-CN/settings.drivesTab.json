@@ -2,7 +2,5 @@
     "archiveTitle": "归档 {{name}}？",
     "archiveBody": "使用它的 Agent 将无法再打开其中的文件。",
     "archived": "存储卷已归档",
-    "archiveFailed": "无法归档存储卷",
-    "created": "存储卷已创建",
-    "saved": "存储卷已保存"
+    "archiveFailed": "无法归档存储卷"
 }

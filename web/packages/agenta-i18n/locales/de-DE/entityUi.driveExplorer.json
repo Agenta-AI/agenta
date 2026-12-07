@@ -31,7 +31,6 @@
     "expandDrawer": "Seitenleiste vergrößern",
     "close": "Schließen",
     "back": "Zurück",
-    "backTo": "Zurück zu {{label}}",
     "forward": "Vorwärts",
     "viewOptions": "Ansichtsoptionen",
     "showTemporaryFiles": "Temporäre Dateien anzeigen",

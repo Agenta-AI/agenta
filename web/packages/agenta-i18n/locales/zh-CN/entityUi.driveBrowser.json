@@ -15,7 +15,7 @@
     "copyFolderPath": "复制文件夹路径",
     "repositoryDetails": "仓库详情",
     "nothingHere": "这里什么都没有",
-    "dropFilesHint": "使用此存储卷的智能体可以打开这些文件。将文件拖放到此处即可上传。",
+    "dropFilesHint": "拖放文件即可上传，或使用“上传”。",
     "columnName": "名称",
     "columnSize": "大小",
     "columnModified": "修改时间",

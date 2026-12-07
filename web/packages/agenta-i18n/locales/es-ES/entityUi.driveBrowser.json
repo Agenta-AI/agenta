@@ -15,7 +15,7 @@
     "copyFolderPath": "Copiar la ruta de la carpeta",
     "repositoryDetails": "Detalles del repositorio",
     "nothingHere": "No hay nada aquí",
-    "dropFilesHint": "Los agentes que usan este volumen pueden abrir estos archivos. Suelta archivos aquí para subirlos.",
+    "dropFilesHint": "Suelta archivos para subirlos o usa Subir.",
     "columnName": "Nombre",
     "columnSize": "Tamaño",
     "columnModified": "Modificado",

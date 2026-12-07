@@ -740,7 +740,6 @@ export function DriveExplorer({
                               isFile={!selectedIsFolder}
                               onNavigate={select}
                               crumbs={crumbs}
-                              showParent={false}
                           />
                           <DrivePartialError {...headerProps} />
                       </>

@@ -31,7 +31,6 @@
     "expandDrawer": "Expand drawer",
     "close": "Close",
     "back": "Back",
-    "backTo": "Back to {{label}}",
     "forward": "Forward",
     "viewOptions": "View options",
     "showTemporaryFiles": "Show temporary files",

@@ -116,20 +116,6 @@ export function connectionFromConfig(model: unknown): ConnectionFields {
     return {provider: null, mode: "agenta", slug: null, namespace: null, scope: null}
 }
 
-/**
- * The provider whose logo stands for a stored model. A built-in model's `provider` is the protocol
- * its route speaks (`openai`), not its vendor, so its logo comes from the id's vendor prefix
- * (`google/gemini-4-neon`), else the Agenta mark.
- */
-export function modelIconProvider(model: unknown): string | null {
-    const modelId = modelIdFromConfig(model)
-    if (!modelId) return null
-    const vendor = modelId.includes("/") ? modelId.split("/")[0] : null
-    const connection = connectionFromConfig(model)
-    if (connection.namespace === "builtin") return vendor ?? "agenta"
-    return connection.provider ?? vendor
-}
-
 export interface ComposeModelValueArgs {
     modelId: string | null
     provider: string | null

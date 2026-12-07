@@ -2,7 +2,7 @@ import type {AgentRequirementItem} from "@agenta/entities/workflow"
 import {getProviderIcon} from "@agenta/ui/select-llm-provider"
 import {Cpu} from "@phosphor-icons/react"
 
-import {modelIconProvider, modelIdFromConfig} from "../../connectionUtils"
+import {connectionFromConfig, modelIdFromConfig} from "../../connectionUtils"
 import {needsSetupLabel} from "../needsSetupText"
 import {SectionTitleBadge} from "../SectionTitleBadge"
 
@@ -38,8 +38,12 @@ export const modelSection = ({
 
     // A model that is set up shows its provider's logo; with no model, or setup still needed,
     // the row keeps the chip.
-    const provider = modelIconProvider(config.llm)
-    const ProviderIcon = provider && !modelHarnessBadge ? getProviderIcon(provider) : null
+    const modelId = modelIdFromConfig(config.llm)
+    const provider =
+        connectionFromConfig(config.llm).provider ??
+        (modelId?.includes("/") ? modelId.split("/")[0] : null)
+    const ProviderIcon =
+        modelId && provider && !modelHarnessBadge ? getProviderIcon(provider) : null
 
     return (
         mh.hasModelOrHarness && {

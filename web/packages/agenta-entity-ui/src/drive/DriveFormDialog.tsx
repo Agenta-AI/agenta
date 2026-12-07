@@ -119,7 +119,7 @@ export const DriveFormDialog = ({mount, onSaved, onClosed}: DriveFormDialogProps
                                     {slug}
                                 </span>
                             ) : null}
-                            {editing || !slug ? null : (
+                            {editing ? null : (
                                 <Button
                                     type="button"
                                     variant="link"

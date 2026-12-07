@@ -12,6 +12,7 @@
     "removeBody": "The volume stays in the project.",
     "drive": "Volume",
     "selectDrive": "Select a volume",
+    "newDrive": "New volume",
     "createNewDrive": "Create new volume",
     "access": "Access",
     "attach": "Attach",

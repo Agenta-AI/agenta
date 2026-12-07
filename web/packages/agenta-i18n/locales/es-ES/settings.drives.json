@@ -11,8 +11,5 @@
     "driveActions": "Acciones del volumen",
     "emptyTitle": "Aún no hay volúmenes",
     "emptyBody": "Crea un volumen para guardar archivos que usan varios agentes.",
-    "loadFailed": "No se pudieron cargar los volúmenes",
-    "sharedDrives": "Volúmenes compartidos",
-    "agentDrives": "Volúmenes de agentes",
-    "agentFiles": "Archivos del agente"
+    "loadFailed": "No se pudieron cargar los volúmenes"
 }

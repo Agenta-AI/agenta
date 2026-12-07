@@ -31,7 +31,6 @@
     "expandDrawer": "展开抽屉",
     "close": "关闭",
     "back": "后退",
-    "backTo": "返回{{label}}",
     "forward": "前进",
     "viewOptions": "视图选项",
     "showTemporaryFiles": "显示临时文件",

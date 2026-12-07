@@ -31,7 +31,6 @@
     "expandDrawer": "Expandir a gaveta",
     "close": "Fechar",
     "back": "Voltar",
-    "backTo": "Voltar para {{label}}",
     "forward": "Avançar",
     "viewOptions": "Opções de exibição",
     "showTemporaryFiles": "Mostrar arquivos temporários",

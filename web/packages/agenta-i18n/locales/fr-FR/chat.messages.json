@@ -7,7 +7,6 @@
     "backendNoAttachments": "Ce backend ne prend pas encore en charge les pièces jointes.",
     "cannotEditQueued": "Ce message en file d’attente ne peut pas être modifié.",
     "couldNotStartRecording": "Impossible de démarrer l’enregistrement.",
-    "dictationLanguageUnsupported": "Votre navigateur ne peut pas dicter dans cette langue. Choisissez une autre langue de dictée dans Paramètres > Préférences.",
     "editAboutToRun": "Ce message est sur le point de s’exécuter et ne peut pas être modifié.",
     "editFailed": "Votre modification n’a pas été enregistrée. Modifiez à nouveau pour réessayer.",
     "exceedsFileLimit": "dépasse la limite de {{count}} fichiers",
