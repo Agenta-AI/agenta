@@ -33,10 +33,15 @@ const setup = () => {
 }
 
 describe("the composer offers the suggested reply on Tab", () => {
-    it("shows the suggestion in place of the placeholder", () => {
+    it("shows the suggestion and a plain Tab word in place of the placeholder", () => {
         const {container, editable} = setup()
         expect(editable.getAttribute("aria-placeholder")).toBe(SUGGESTION)
-        expect(container.textContent).toContain(SUGGESTION)
+        expect(container.textContent).toContain(`${SUGGESTION}Tab`)
+        // A quiet word, not a key cap.
+        const tabCap = Array.from(container.querySelectorAll("kbd")).find(
+            (node) => node.textContent === "Tab",
+        )
+        expect(tabCap).toBeUndefined()
     })
 
     it("types the suggestion into an empty composer without sending it", async () => {

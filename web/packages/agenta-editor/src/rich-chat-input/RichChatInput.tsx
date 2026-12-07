@@ -89,7 +89,7 @@ export interface RichChatInputProps {
     placeholder?: string
     /**
      * A message the person may want to send next. While the editor is empty it shows in the
-     * placeholder's place, and plain Tab types it in.
+     * placeholder's place with a quiet "Tab" word after it, and plain Tab types it in.
      */
     suggestion?: string
     /** Called after Tab typed the `suggestion` in. */
@@ -456,7 +456,19 @@ export const RichChatInput = forwardRef<RichChatInputHandle, RichChatInputProps>
                                             textSizeClassName,
                                         )}
                                     >
-                                        {placeholder}
+                                        {suggestion ? (
+                                            <span className="flex min-w-0 items-baseline gap-2">
+                                                <span className="min-w-0 truncate">
+                                                    {suggestion}
+                                                </span>
+                                                {/* A quiet word, not a key cap: it names the key. */}
+                                                <span className="shrink-0 text-meta">
+                                                    {t("ui.chatInput.tabKey")}
+                                                </span>
+                                            </span>
+                                        ) : (
+                                            placeholder
+                                        )}
                                     </div>
                                 }
                             />
