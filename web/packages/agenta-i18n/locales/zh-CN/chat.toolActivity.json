@@ -117,6 +117,10 @@
     "sessionOfAgent": "{{agent}} 的会话",
     "setDone": "已设置",
     "setRunning": "正在设置",
+    "setWakeupAtDone": "已设置 {{time}} 的唤醒",
+    "setWakeupAtRunning": "正在设置 {{time}} 的唤醒",
+    "setWakeupDone": "已设置唤醒",
+    "setWakeupRunning": "正在设置唤醒",
     "skillFile": "{{name}} Skill",
     "startDone": "已启动",
     "startRunning": "正在启动",
@@ -171,5 +175,10 @@
     "termDeliveries": "投递记录",
     "termChannelDestinations": "渠道目标",
     "termChannelMessages": "渠道消息",
-    "termChannelMessage": "渠道消息"
+    "termChannelMessage": "渠道消息",
+    "termDrive": "存储卷",
+    "termDrives": "存储卷",
+    "termAgentDrives": "Agent 的存储卷",
+    "writeVolumeDone": "已写入存储卷",
+    "writeVolumeRunning": "正在写入存储卷"
 }

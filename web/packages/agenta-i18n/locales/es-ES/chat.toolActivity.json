@@ -117,6 +117,10 @@
     "sessionOfAgent": "la sesión de {{agent}}",
     "setDone": "Configuró",
     "setRunning": "Configurando",
+    "setWakeupAtDone": "Configuró una reactivación para {{time}}",
+    "setWakeupAtRunning": "Configurando una reactivación para {{time}}",
+    "setWakeupDone": "Configuró una reactivación",
+    "setWakeupRunning": "Configurando una reactivación",
     "skillFile": "la skill {{name}}",
     "startDone": "Inició",
     "startRunning": "Iniciando",
@@ -175,5 +179,10 @@
     "termDeliveries": "entregas",
     "termChannelDestinations": "destinos de canal",
     "termChannelMessages": "mensajes del canal",
-    "termChannelMessage": "un mensaje de canal"
+    "termChannelMessage": "un mensaje de canal",
+    "termDrive": "un volumen",
+    "termDrives": "volúmenes",
+    "termAgentDrives": "los volúmenes de un agente",
+    "writeVolumeDone": "Escribió en un volumen",
+    "writeVolumeRunning": "Escribiendo en un volumen"
 }

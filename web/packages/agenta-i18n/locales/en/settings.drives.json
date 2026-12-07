@@ -11,5 +11,8 @@
     "driveActions": "Volume actions",
     "emptyTitle": "No volumes yet",
     "emptyBody": "Create a volume to keep files that several agents use.",
-    "loadFailed": "Could not load volumes"
+    "loadFailed": "Could not load volumes",
+    "sharedDrives": "Shared volumes",
+    "agentDrives": "Agent volumes",
+    "agentFiles": "Agent files"
 }

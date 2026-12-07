@@ -117,6 +117,10 @@
     "sessionOfAgent": "the session of {{agent}}",
     "setDone": "Set",
     "setRunning": "Setting",
+    "setWakeupAtDone": "Set a wake-up for {{time}}",
+    "setWakeupAtRunning": "Setting a wake-up for {{time}}",
+    "setWakeupDone": "Set a wake-up",
+    "setWakeupRunning": "Setting a wake-up",
     "skillFile": "{{name}} skill",
     "startDone": "Started",
     "startRunning": "Starting",
@@ -173,5 +177,10 @@
     "termDeliveries": "deliveries",
     "termChannelDestinations": "channel destinations",
     "termChannelMessages": "channel messages",
-    "termChannelMessage": "channel message"
+    "termChannelMessage": "channel message",
+    "termDrive": "a volume",
+    "termDrives": "volumes",
+    "termAgentDrives": "an agent's volumes",
+    "writeVolumeDone": "Wrote to a volume",
+    "writeVolumeRunning": "Writing to a volume"
 }

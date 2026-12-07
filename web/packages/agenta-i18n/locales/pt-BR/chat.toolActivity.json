@@ -117,6 +117,10 @@
     "sessionOfAgent": "a sessão de {{agent}}",
     "setDone": "Definiu",
     "setRunning": "Definindo",
+    "setWakeupAtDone": "Definiu um despertar para {{time}}",
+    "setWakeupAtRunning": "Definindo um despertar para {{time}}",
+    "setWakeupDone": "Definiu um despertar",
+    "setWakeupRunning": "Definindo um despertar",
     "skillFile": "a habilidade {{name}}",
     "startDone": "Iniciou",
     "startRunning": "Iniciando",
@@ -175,5 +179,10 @@
     "termDeliveries": "entregas",
     "termChannelDestinations": "destinos de canal",
     "termChannelMessages": "mensagens do canal",
-    "termChannelMessage": "uma mensagem de canal"
+    "termChannelMessage": "uma mensagem de canal",
+    "termDrive": "um volume",
+    "termDrives": "volumes",
+    "termAgentDrives": "os volumes de um agente",
+    "writeVolumeDone": "Escreveu em um volume",
+    "writeVolumeRunning": "Escrevendo em um volume"
 }

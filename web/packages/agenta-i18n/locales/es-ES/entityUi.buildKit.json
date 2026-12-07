@@ -92,6 +92,8 @@
     "startSessionDescription": "Inicia una nueva sesión de un agente con un primer mensaje. La nueva sesión se ejecuta por su cuenta.",
     "sendSessionMessageName": "Enviar un mensaje a una sesión",
     "sendSessionMessageDescription": "Envía un mensaje a una sesión que este agente inició, o a otra sesión a la que usted mismo podría escribir y que ejecuta este agente o uno de sus subagentes.",
+    "setWakeupName": "Configurar una reactivación",
+    "setWakeupDescription": "Envía un mensaje a este chat, o a otra sesión, a una hora fijada.",
     "waitForSessionsName": "Esperar sesiones",
     "waitForSessionsDescription": "Espera hasta que las sesiones que este agente inició o a las que escribió terminen su turno.",
     "cancelSessionName": "Cancelar el turno de una sesión",
@@ -101,5 +103,15 @@
     "readSessionName": "Leer una sesión",
     "readSessionDescription": "Lee los mensajes y el estado de una sesión.",
     "readSessionSpansName": "Leer los pasos de una sesión",
-    "readSessionSpansDescription": "Lee las llamadas al modelo y las llamadas a herramientas de un turno de una sesión."
+    "readSessionSpansDescription": "Lee las llamadas al modelo y las llamadas a herramientas de un turno de una sesión.",
+    "createDriveName": "Añadir un volumen",
+    "createDriveDescription": "Crea un volumen que pueden usar todos los miembros de este proyecto.",
+    "listDrivesName": "Revisar volúmenes",
+    "listDrivesDescription": "Lista los volúmenes de este proyecto que puedes ver.",
+    "readDriveName": "Leer un volumen",
+    "readDriveDescription": "Lee una carpeta o un archivo de un volumen.",
+    "writeDriveName": "Escribir en un volumen",
+    "writeDriveDescription": "Escribe un archivo de texto en un volumen, o elimina un archivo o una carpeta.",
+    "listAgentDrivesName": "Revisar los volúmenes de otro agente",
+    "listAgentDrivesDescription": "Lista los volúmenes de otro agente de este proyecto."
 }

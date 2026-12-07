@@ -4,6 +4,10 @@ sidebar_label: "Automations"
 description: "Learn how AI agent automations run on schedules or app events, and how to prepare instructions and outputs for unattended work."
 ---
 
+```mdx-code-block
+import Image from "@theme/IdealImage";
+```
+
 An automation is the agent you already use in a conversation, started a different way. A schedule starts it at set times. An event in a connected app starts it when something happens there.
 
 The agent keeps its instructions, skills, tools, and files. What changes is who sends the first message: the automation sends it, on every run.
@@ -50,11 +54,24 @@ Each run has the access of the person or the service account that created the au
 
 If that person leaves the project or loses the role, or the service account is deleted, the next run is refused and the automation is paused. Archiving the agent also pauses its automations, and unarchiving it does not start them again. See [Resume a paused automation](/guides/create-an-automation#resume-a-paused-automation).
 
+## An agent can come back to a conversation later
+
+An automation starts a new conversation on every run. To continue the same conversation later, an agent can set a wake-up instead. A wake-up is a one-time message that arrives in the conversation at a set time, up to 30 days ahead. The agent then picks up the work with the whole conversation in front of it.
+
+For example, the launch agent opens a pull request for the release notes and sets a wake-up for two hours later: "Check whether the pull request merged. If it did, post the announcement to the launch channel."
+
+An agent can set wake-ups only when it has the Agenta tool `Set a wake-up`, which is off until you add it to the agent. A wake-up can also go to another conversation that the agent may send messages to. See [Run another agent in its own session](/reference/agents/subagents#run-another-agent-in-its-own-session) for the details.
+
 ## Every run is kept
 
 Each run is recorded with the full conversation the agent had, so you can read what it did and why. A run that failed shows the error. You find them in the automation's run history.
 
-{/* Placeholder: add a screenshot of an automation's Run history with one failed run and its error. Caption: "Open the automation and click Run history. Each run keeps the agent's full conversation. A failed run shows its error." */}
+<Image
+  style={{ display: "block", margin: "24px 0" }}
+  img={require("/images/agents/automation-run-history-wide.png")}
+  alt="Open the automation and click See all runs under History. Each run keeps the full conversation of the agent."
+  loading="lazy"
+/>
 
 ## Continue with the guides
 

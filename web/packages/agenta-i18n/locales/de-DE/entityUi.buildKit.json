@@ -92,6 +92,8 @@
     "startSessionDescription": "Startet eine neue Sitzung eines Agenten mit einer ersten Nachricht. Die neue Sitzung läuft eigenständig.",
     "sendSessionMessageName": "Eine Nachricht an eine Sitzung senden",
     "sendSessionMessageDescription": "Sendet eine Nachricht an eine Sitzung, die dieser Agent gestartet hat.",
+    "setWakeupName": "Weckruf festlegen",
+    "setWakeupDescription": "Sendet zu einer festgelegten Zeit eine Nachricht an diesen Chat oder an eine andere Sitzung.",
     "waitForSessionsName": "Auf Sitzungen warten",
     "waitForSessionsDescription": "Wartet, bis die Sitzungen, die dieser Agent gestartet hat, ihren Durchlauf beenden.",
     "cancelSessionName": "Den Durchlauf einer Sitzung abbrechen",
@@ -101,5 +103,15 @@
     "readSessionName": "Eine Sitzung lesen",
     "readSessionDescription": "Liest die Nachrichten und den Status einer Sitzung.",
     "readSessionSpansName": "Die Schritte einer Sitzung lesen",
-    "readSessionSpansDescription": "Liest die Modellaufrufe und die Tool-Aufrufe eines Durchlaufs einer Sitzung."
+    "readSessionSpansDescription": "Liest die Modellaufrufe und die Tool-Aufrufe eines Durchlaufs einer Sitzung.",
+    "createDriveName": "Volume hinzufügen",
+    "createDriveDescription": "Erstellt ein Volume, das alle Mitglieder dieses Projekts nutzen können.",
+    "listDrivesName": "Volumes prüfen",
+    "listDrivesDescription": "Listet die Volumes dieses Projekts auf, die Sie sehen können.",
+    "readDriveName": "Ein Volume lesen",
+    "readDriveDescription": "Liest einen Ordner oder eine Datei in einem Volume.",
+    "writeDriveName": "In ein Volume schreiben",
+    "writeDriveDescription": "Schreibt eine Textdatei in ein Volume oder löscht eine Datei oder einen Ordner.",
+    "listAgentDrivesName": "Volumes eines anderen Agents prüfen",
+    "listAgentDrivesDescription": "Listet die Volumes eines anderen Agents in diesem Projekt auf."
 }

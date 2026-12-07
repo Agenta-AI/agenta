@@ -44,7 +44,7 @@ Under `Allow reads`, a connected-app action counts as a read when it has the `RE
 <Image
   style={{ display: "block", margin: "24px 0" }}
   img={require("/images/agents/agenta-tool-permission-wide.png")}
-  alt="A tool's detail dialog with the Permission dropdown open on Allow, Ask, Deny, and Inherit"
+  alt="The menu of a tool on the page of the app, with Always ask, Allow, Deny and Follow agent policy"
   loading="lazy"
 />
 
@@ -69,17 +69,18 @@ When the agent calls a tool, the first of these that applies decides:
 
 ## Approve or deny a call while the agent runs
 
-When a tool needs approval, the run pauses. The conversation shows a card titled `Approval needed to continue`. The status reads `Waiting for your input`, and the tool's row reads `Awaiting approval`.
+When a tool needs approval, the run pauses. The conversation shows a card that reads `Needs your approval`, and the status reads `Waiting for you`. A card for a change to the agent's configuration shows the change itself instead of that line.
 
 <Image
   style={{ display: "block", margin: "24px 0" }}
   img={require("/images/agents/agenta-approval-wide.png")}
-  alt="An approval card in the conversation, with the Payload expander, the Deny and Approve buttons, and the always-allow toggle"
+  alt="An approval card in the conversation, with the See what changes expander, the Deny and Approve buttons, and the Always auto-approve checkbox"
   loading="lazy"
 />
 
-- Expand `Details` to read the arguments the agent wants to pass, as JSON.
+- Expand `See what changes` to read the arguments the agent wants to pass, as JSON.
 - Click `Approve` to continue the run. Click `Deny` to block the action.
+- Tick `Always auto-approve` before you click `Approve` to stop being asked for this tool. Agenta saves the tool as `Allow` in the agent's configuration, so it runs without asking for everyone who uses the agent, and in its automations. To be asked again, open the tool on the agent's Configuration page and set its permission to `Always ask` (`Ask` for a tool you wrote with `Tool definition`). `Follow agent policy` asks only when the agent's `Policy` asks. For a built-in tool, Agenta adds the tool to the harness allow list instead. To be asked again, open **Advanced** and remove the tool from that list. The checkbox shows only when you can edit the agent and Agenta can save a permission for that tool.
 - Anything you type while the card is open is queued until you answer.
 
 ## Next

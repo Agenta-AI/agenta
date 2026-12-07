@@ -5,6 +5,10 @@ sidebar_label: "Connect Discord"
 description: "Put an Agenta agent in your Discord server, so people can mention it in a channel or send it direct messages."
 ---
 
+```mdx-code-block
+import Image from "@theme/IdealImage";
+```
+
 Connect a Discord bot to an agent, and the agent answers people in your Discord server and in direct messages. You set this up in two places: the Discord Developer Portal, where you create the bot, and Agenta.
 
 The bot is your own. Agenta does not offer a shared Discord bot.
@@ -34,6 +38,13 @@ Without this intent, the bot cannot read what people write, and Agenta refuses t
 2. Choose **Discord**.
 3. Paste the token into the **Bot token** field.
 4. Click **Connect bot**.
+
+<Image
+  style={{ display: "block", margin: "24px 0" }}
+  img={require("/images/agents/connect-discord-bot-token-wide.png")}
+  alt="Paste the bot token and click Connect bot."
+  loading="lazy"
+/>
 
 Agenta checks the token with Discord, and checks that the Message Content intent is on, before it saves anything. If a check fails, nothing is stored. The token stays masked after you save it.
 

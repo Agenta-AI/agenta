@@ -295,6 +295,7 @@ type SentenceId =
     | "fetchPage"
     | "searchWeb"
     | "writeFile"
+    | "writeVolume"
 
 const sentence = (id: SentenceId, values?: Record<string, string>): ToolActivity => ({
     running: tNow(`chat.toolActivity.${id}Running`, values),
@@ -353,6 +354,39 @@ const describeSendSessionMessage = (_input: unknown, output: unknown): ToolActiv
         running: tNow("chat.toolActivity.sendSessionRunning", {session}),
         done: tNow("chat.toolActivity.sendSessionDone", {session}),
     })
+}
+
+/** The local time a wake-up runs, with the date when it is not today. */
+const wakeupTime = (runAt: string | undefined): string | null => {
+    const date = runAt ? new Date(runAt) : null
+    if (!date || Number.isNaN(date.getTime())) return null
+    const today = date.toDateString() === new Date().toDateString()
+    return new Intl.DateTimeFormat(getActiveLanguage(), {
+        ...(today ? {} : {month: "short", day: "numeric"}),
+        hour: "2-digit",
+        minute: "2-digit",
+    }).format(date)
+}
+
+/** The time comes from the result (the server rounds it up to the minute), else from
+ * `run_at` in the call while it runs. */
+const describeSetWakeup = (input: unknown, output: unknown): ToolActivity => {
+    const time = wakeupTime(
+        stringAt(toolOutputRecord(output)?.run_at) ||
+            (isRecord(input) && stringAt(input.run_at)) ||
+            undefined,
+    )
+    return withFailure(
+        time
+            ? {
+                  running: tNow("chat.toolActivity.setWakeupAtRunning", {time}),
+                  done: tNow("chat.toolActivity.setWakeupAtDone", {time}),
+              }
+            : {
+                  running: tNow("chat.toolActivity.setWakeupRunning"),
+                  done: tNow("chat.toolActivity.setWakeupDone"),
+              },
+    )
 }
 
 const describeWaitForSessions = (input: unknown): ToolActivity => {
@@ -440,8 +474,11 @@ const DEFAULT_TOOL_DISPLAY: Record<string, DefaultEntry> = {
         verbId: "write",
         summary: resultAgentName,
     },
+    // "Wrote a volume" reads as if the volume were the thing written; the op writes a file into one.
+    write_drive: {sentence: "writeVolume"},
     start_session: {icon: "agent", describe: describeStartSession, agentRef: startSessionAgentRef},
     send_session_message: {describe: describeSendSessionMessage},
+    set_wakeup: {describe: describeSetWakeup},
     wait_for_sessions: {describe: describeWaitForSessions},
     cancel_session: {describe: describeCancelSession},
     read_session: {describe: describeReadSession},
@@ -509,6 +546,7 @@ const PLATFORM_ICONS: Record<string, ActivityIcon> = {
     read_config: "config",
     rename_agent: "rename",
     rename_session: "rename",
+    set_wakeup: "schedule",
     test_run: "test",
     test_subscription: "test",
 }
@@ -538,12 +576,16 @@ export const resolveActivityIcon = (kind: ToolKind, canonical: string): Activity
  * so `agent` is "the agent", never "an agent". */
 const PLATFORM_TERMS = {
     agent: "chat.toolActivity.termAgent",
+    // Drives were renamed volumes; the ops keep their wire names (`create_drive`, `list_agent_drives`).
+    "agent drives": "chat.toolActivity.termAgentDrives",
     "channel destinations": "chat.toolActivity.termChannelDestinations",
     "channel message": "chat.toolActivity.termChannelMessage",
     "channel messages": "chat.toolActivity.termChannelMessages",
     config: "chat.toolActivity.termConfig",
     connections: "chat.toolActivity.termConnections",
     deliveries: "chat.toolActivity.termDeliveries",
+    drive: "chat.toolActivity.termDrive",
+    drives: "chat.toolActivity.termDrives",
     revision: "chat.toolActivity.termRevision",
     schedule: "chat.toolActivity.termSchedule",
     schedules: "chat.toolActivity.termSchedules",

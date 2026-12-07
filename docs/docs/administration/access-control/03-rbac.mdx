@@ -68,6 +68,8 @@ Under the hood, Agenta authorizes requests using granular permissions. These per
 | Manage billing | Owner, Admin |
 | Delete projects | Owner |
 
+With the `local` code runner, the Editor role (and other roles with `edit_evaluators`) can run code on the server; this is a known, documented trade-off of the `local` runner.
+
 A personal API key acts as the member who created it, with their current role, and only in the project it belongs to. A service account key acts as its service account, with the service account's role. A personal API key can also do organization actions, such as inviting members, changing roles, removing members, and managing organization credentials and licenses. It does what its member's organization role allows, as when that member is signed in: for example, only an Owner or Admin can invite members. A service account key cannot. See [API keys and service accounts](/administration/access-control/api-keys-and-service-accounts).
 
 ### What a Member cannot read
