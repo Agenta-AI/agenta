@@ -258,8 +258,13 @@ the run:
 
 ```json
 { "@ag.embed": { "@ag.references": { "workflow": { "slug": "<skill-slug>" } },
-                 "@ag.selector": { "path": "parameters.skill" } } }
+                 "@ag.selector": { "path": "parameters.skill" } },
+  "name": "<skill-name>", "description": "<skill-description>" }
 ```
+
+Copy `name` and `description` from the `search_skills` result: the app labels the skill by them.
+`<skill-slug>` is the registry slug (it ends in a random suffix); `<skill-name>` is the skill's own
+name.
 
 ## The execution parts (keep as-is unless asked)
 
