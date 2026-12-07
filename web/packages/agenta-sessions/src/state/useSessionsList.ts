@@ -27,28 +27,35 @@ import {
 } from "./useSessionList"
 
 /**
- * A pin is an explicit user request and overrides the surface's origin filter — a pinned
- * automation session must still show in human (exclude-trigger) mode (P2-8). It also needs the
- * `trigger` expansion regardless of the surface's own policy: a human-mode surface never
- * requests it, so a pinned automation row's name would otherwise never resolve and fall back to
- * "Missing schedule".
+ * A pin is an explicit user request and overrides the reader's filters: origin (a pinned
+ * automation session or sub-session must still show in human mode, P2-8), status, the filter
+ * menu's agent, the activity window and the archive views. Two things still narrow it: the
+ * route's own agent (`scopedAgentId`, the `/apps/[app_id]/sessions` page lists that agent alone)
+ * and the search text, so a search that matches no pin says nothing matches.
+ *
+ * It also needs the `trigger` expansion regardless of the surface's own policy: a human-mode
+ * surface never requests it, so a pinned automation row's name would otherwise never resolve and
+ * fall back to "Missing schedule".
  */
 export function pinnedSessionListArgs(
     shared: SessionListOptions,
     pinnedIds: string[],
+    scopedAgentId: string | null | undefined,
 ): SessionListOptions {
     return {
         ...shared,
         originPolicy: "all",
-        // For the same reason as the origin above: a pin outranks the surface's own narrowing.
-        // Both of these would otherwise drop rows the reader explicitly asked to keep — the
-        // activity window silently hides a pin older than it (and the mobile list defaults that
-        // window to seven days), and the archive-only view empties the group of every live pin.
-        // The pin set is already the exact id list, so neither narrows anything worth keeping.
+        // The route's agent only. The filter menu's agent is a filter like any other.
+        agentId: scopedAgentId ?? null,
+        // "Waiting", "Live" and "Idle" narrow the list below the pins, not the pins.
+        status: "all",
+        waitingSessionIds: undefined,
+        // The activity window silently hid a pin older than it (and the mobile list defaults that
+        // window to seven days), and the archive-only view emptied the group of every live pin.
         activityFloor: undefined,
         archivedOnly: false,
         // And archived pins are still pins. You cannot pin an archived session (the shared menu
-        // drops the verb), but you can archive a pinned one — and with the surface's default
+        // drops the verb), but you can archive a pinned one, and with the surface's default
         // `includeArchived: false` the row then vanished from the group instead of staying put.
         includeArchived: true,
         expansions: Array.from(new Set<SessionExpansion>([...shared.expansions, "trigger"])),
@@ -56,6 +63,23 @@ export function pinnedSessionListArgs(
         enabled: pinnedIds.length > 0,
     }
 }
+
+/**
+ * Whether the list view should show its loading state instead of rows.
+ *
+ * The MAIN list's first load, but never over pins that already loaded. The pinned read runs on
+ * its own and can answer first: under "Waiting" on a cold page the main list waits for the
+ * interactions lookup and stays pending, and while it does a full-table skeleton would hide pins
+ * that are already here (for as long as the lookup keeps failing). With pins shown the list is
+ * not empty either, so no empty state shows in its place.
+ */
+export const sessionsListPending = ({
+    listPending,
+    pinnedRows,
+}: {
+    listPending: boolean
+    pinnedRows: number
+}): boolean => listPending && pinnedRows === 0
 
 export interface SessionGroup {
     key: "pinned" | "recent"
@@ -156,7 +180,7 @@ export const useSessionsList = ({
         activityFloor,
         waitingSessionIds: waitingIds,
     }
-    const pinnedQuery = useSessionList(pinnedSessionListArgs(shared, pinnedIds))
+    const pinnedQuery = useSessionList(pinnedSessionListArgs(shared, pinnedIds, scopedAgentId))
     // NOT `excludeSessionIds: pinnedIds`. The pin set is part of the query key, so pushing it down
     // re-keyed the main list on every pin — a refetch, and `keepPreviousData` marking the rows a
     // previous query's, which the view dims. Pinning one row visibly reloaded the whole page.
@@ -250,7 +274,11 @@ export const useSessionsList = ({
         // The MAIN list only. The pinned query's first fetch starts the moment you pin your first
         // session, and folding it in here threw the whole table back to its skeleton at exactly
         // that moment. The pins group arrives a beat later instead, above rows that never left.
-        isPending: listQuery.isPending,
+        // Loaded pins show even while the main list is still pending: see `sessionsListPending`.
+        isPending: sessionsListPending({
+            listPending: listQuery.isPending,
+            pinnedRows: groups.find((group) => group.key === "pinned")?.rows.length ?? 0,
+        }),
         /**
          * These rows answer a PREVIOUS query, not the current one.
          *

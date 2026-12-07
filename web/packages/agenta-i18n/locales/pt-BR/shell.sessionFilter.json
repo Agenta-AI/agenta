@@ -21,5 +21,5 @@
     "searchDescription": "Pesquise as sessões deste projeto.",
     "searchHint": "Digite para pesquisar as sessões deste projeto.",
     "noSessionsMatch": "Nenhuma sessão corresponde. Tente outra palavra.",
-    "showChildSessions": "Mostrar sessões criadas por outras sessões"
+    "showChildSessions": "Mostrar subsessões"
 }

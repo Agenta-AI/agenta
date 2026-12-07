@@ -1,4 +1,8 @@
-import {sessionListQueryOptions, type SessionListFilters} from "@agenta/entities/session"
+import {
+    sessionListQueryOptions,
+    type SessionListFilters,
+    type SessionStream,
+} from "@agenta/entities/session"
 import {
     MAX_SESSION_IDS_PER_QUERY,
     sidebarSessionRequestFilters,
@@ -40,20 +44,66 @@ export const agentSessionsNarrowing = (
 }
 
 /**
- * The narrowing split for pinned sessions: `pinned` reads the pins by id under the same filters
- * (null when no pin can match), and `rest` leaves them out, so a pin shows once, in its own group.
+ * Whether a row the list already holds passes the list's own predicates, checked in the browser
+ * the way the server checks them. For a row the list keeps on screen while it reloads (one
+ * unpinned a moment ago): a row the current filters would not return must not show meanwhile.
+ */
+export const matchesAgentSessionsNarrowing = (
+    row: SessionStream,
+    narrowing: AgentSessionsNarrowing,
+): boolean => {
+    const {flags, origins, excludeOrigins, activityFloor, sessionIds, excludeSessionIds} = narrowing
+    if (sessionIds && !sessionIds.includes(row.session_id)) return false
+    if (excludeSessionIds?.includes(row.session_id)) return false
+    if (flags) {
+        if (flags.is_running !== undefined && Boolean(row.flags?.is_running) !== flags.is_running)
+            return false
+        if (flags.is_alive !== undefined && Boolean(row.flags?.is_alive) !== flags.is_alive)
+            return false
+        if (
+            flags.is_attached !== undefined &&
+            Boolean(row.flags?.is_attached) !== flags.is_attached
+        )
+            return false
+    }
+    // As on the server: a row with no origin stamp passes an exclusion but not an inclusion.
+    if (origins && (!row.origin || !origins.includes(row.origin))) return false
+    if (excludeOrigins && row.origin && excludeOrigins.includes(row.origin)) return false
+    if (activityFloor) {
+        // The DAO compares `coalesce(updated_at, created_at) >= oldest`.
+        const activity = row.updated_at ?? row.created_at
+        if (!activity || Date.parse(activity) < Date.parse(activityFloor)) return false
+    }
+    return true
+}
+
+/** How the agent sidebar reads its pinned sessions: by id, archived ones included. */
+type AgentPinnedSessions = Pick<SessionListFilters, "sessionIds" | "includeArchived" | "expand">
+
+/**
+ * The split for pinned sessions: `pinned` reads this agent's pins by id (null without pins), and
+ * `rest` leaves them out of the list, so a pin shows once, in its own group.
+ *
+ * A pin overrides the filter menu. Type, Status, Last activity and the sub-sessions switch narrow
+ * `rest` only, so the pins never wait on the waiting list either: `rest` is null while that list
+ * loads (`narrowing` null), and `pinned` is not. The `trigger` expansion names a pinned automation
+ * session.
  */
 export const agentSessionsPinSplit = (
-    narrowing: AgentSessionsNarrowing,
+    narrowing: AgentSessionsNarrowing | null,
     pinnedIds: readonly string[],
-): {pinned: AgentSessionsNarrowing | null; rest: AgentSessionsNarrowing} => {
+): {pinned: AgentPinnedSessions | null; rest: AgentSessionsNarrowing | null} => {
     if (pinnedIds.length === 0) return {pinned: null, rest: narrowing}
     const pins = [...pinnedIds].sort().slice(0, MAX_SESSION_IDS_PER_QUERY)
-    const allowed = narrowing.sessionIds ? new Set(narrowing.sessionIds) : null
-    const pinnedIdsShown = allowed ? pins.filter((id) => allowed.has(id)) : pins
+    const pinned: AgentPinnedSessions = {
+        sessionIds: pins,
+        includeArchived: true,
+        expand: ["trigger"],
+    }
+    if (!narrowing) return {pinned, rest: null}
     const excluded = [...new Set([...(narrowing.excludeSessionIds ?? []), ...pins])]
     return {
-        pinned: pinnedIdsShown.length ? {...narrowing, sessionIds: pinnedIdsShown} : null,
+        pinned,
         rest: {...narrowing, excludeSessionIds: excluded.slice(0, MAX_SESSION_IDS_PER_QUERY)},
     }
 }
@@ -65,7 +115,7 @@ export const agentSessionsQuery = (
     projectId: string,
     agentId: string,
     limit: number,
-    narrowing: AgentSessionsNarrowing = {},
+    narrowing: AgentSessionsNarrowing | AgentPinnedSessions = {},
 ) => {
     const options = sessionListQueryOptions({
         projectId,
