@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 from oss.src.apis.fastapi.sharing.utils import (
     agent_creation_failed_exception,
@@ -20,9 +20,12 @@ from oss.src.core.access.types import AccessDenied
 from oss.src.middlewares.auth import request_run_envelope
 from oss.src.apis.fastapi.agent_templates.exceptions import (
     SCAN_UNAVAILABLE_NEXT_STEP,
+    template_export_error_response,
     template_load_error_response,
 )
 from oss.src.apis.fastapi.agent_templates.models import (
+    AgentTemplateExportPreviewRequest,
+    AgentTemplateExportRequest,
     TemplateLoadRequest,
     TemplateResponse,
     TemplatesQueryRequest,
@@ -35,6 +38,7 @@ from oss.src.core.access.permissions.service import check_action_access
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.agent_templates.catalog import AgentTemplateCatalog
 from oss.src.core.agent_templates.dtos import (
+    AgentTemplateExportPreviewResult,
     GitHubTemplateSource,
     SessionFileTemplateSource,
     TemplateLoadResult,
@@ -44,8 +48,13 @@ from oss.src.core.agent_templates.dtos import (
     UploadTemplateSource,
 )
 from oss.src.core.agent_templates.exceptions import (
+    TemplateExportAgentNotFound,
     TemplatePackageInvalid,
     TemplateSourceNotFound,
+)
+from oss.src.core.agent_templates.exporter import (
+    AgentTemplateExporter,
+    RequestExportAccess,
 )
 from oss.src.core.agent_templates.github import GitHubPackageFetcher
 from oss.src.core.agent_templates.loader import AgentTemplateLoader
@@ -114,12 +123,44 @@ class AgentTemplatesRouter:
         catalog: AgentTemplateCatalog,
         validator: AgentTemplateValidator | None = None,
         scanner: GitHubPackageFetcher | None = None,
+        exporter: AgentTemplateExporter | None = None,
     ) -> None:
         self._loader = loader
         self._catalog = catalog
         self._validator = validator
         self._scanner = scanner or GitHubPackageFetcher()
+        self._exporter = exporter
         self.router = APIRouter()
+        if exporter is not None:
+            self.router.add_api_route(
+                "/export/preview",
+                self.preview_export,
+                methods=["POST"],
+                operation_id="preview_agent_template_export",
+                status_code=status.HTTP_200_OK,
+                response_model=AgentTemplateExportPreviewResult,
+                responses={
+                    403: {"description": "Forbidden"},
+                    404: {"description": "Agent not found"},
+                },
+            )
+            self.router.add_api_route(
+                "/export",
+                self.export_template,
+                methods=["POST"],
+                operation_id="export_agent_template",
+                status_code=status.HTTP_200_OK,
+                response_class=Response,
+                responses={
+                    200: {
+                        "description": "The validated template package",
+                        "content": {"application/zip": {}},
+                    },
+                    403: {"description": "Forbidden"},
+                    404: {"description": "Agent not found"},
+                    422: {"description": "The selection cannot be exported"},
+                },
+            )
         if validator is not None:
             self.router.add_api_route(
                 "/validate",
@@ -245,6 +286,79 @@ class AgentTemplatesRouter:
             if response is None:
                 raise
             return response
+
+    def _require_exporter(self) -> AgentTemplateExporter:
+        if self._exporter is None:
+            raise RuntimeError("Template export is not configured.")
+        return self._exporter
+
+    async def _export_project(self, request: Request, project_id: UUID | None) -> UUID:
+        await self._require_view(request)
+        authorized_project_id = UUID(str(request.state.project_id))
+        if project_id is not None and project_id != authorized_project_id:
+            raise FORBIDDEN_EXCEPTION  # type: ignore
+        return authorized_project_id
+
+    @intercept_exceptions()
+    async def preview_export(
+        self,
+        request: Request,
+        *,
+        payload: AgentTemplateExportPreviewRequest,
+        project_id: UUID | None = None,
+    ) -> AgentTemplateExportPreviewResult:
+        project_id = await self._export_project(request, project_id)
+        try:
+            return await self._require_exporter().preview(
+                project_id=project_id,
+                agent_id=payload.agent_id,
+                access=RequestExportAccess(project_id=project_id),
+            )
+        except TemplateExportAgentNotFound as exc:
+            raise not_found_exception() from exc
+
+    @intercept_exceptions()
+    async def export_template(
+        self,
+        request: Request,
+        *,
+        payload: AgentTemplateExportRequest,
+        project_id: UUID | None = None,
+    ) -> Response:
+        project_id = await self._export_project(request, project_id)
+        try:
+            archive = await self._require_exporter().export_zip(
+                project_id=project_id,
+                agent_id=payload.agent_id,
+                access=RequestExportAccess(project_id=project_id),
+                metadata=payload.metadata,
+                selection=payload.selection,
+            )
+        except TemplateExportAgentNotFound as exc:
+            raise not_found_exception() from exc
+        except Exception as exc:
+            response = template_export_error_response(exc)
+            if response is None:
+                raise
+            return response
+        log.info(
+            "agent template exported",
+            project_id=str(project_id),
+            agent_id=str(payload.agent_id),
+            key=archive.key,
+            version=archive.version,
+            size=len(archive.content),
+        )
+        return Response(
+            content=archive.content,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f'attachment; filename="{archive.filename}"',
+                "X-Template-Key": archive.key,
+                "X-Template-Version": archive.version,
+                "X-Template-Digest": archive.digest,
+            },
+        )
 
     @staticmethod
     def _idempotency_error(*, code: str, message: str) -> JSONResponse:

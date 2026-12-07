@@ -1164,7 +1164,7 @@ means a new `plugin.json` `name`: change it, then zip and validate again.
    Always `--depth 1`. Never clone with `--filter=blob:none`: every `git show` or `grep`
    then fetches blobs one by one.
 3. `cd /tmp/agenta && git checkout -b template/<key>`.
-4. Copy the contents of your `templates/<key>/` folder to
+4. Copy the contents of your package folder (`output_dir`) to
    `api/oss/src/resources/agent_templates/packages/<key>/<version>/`. Add the catalog record. Reuse
    an `authors/<id>.json` that matches the person (`gh api user` gives the login and name);
    otherwise add one.
@@ -1193,9 +1193,7 @@ another person can load as a new agent.
 
 ## Steps
 
-1. `read_config` with no path to read your own configuration. For triggers, call
-   `list_schedules` and `list_subscriptions` and keep only the ones that run this agent.
-2. Establish the audience, unless the request already says it:
+1. Establish the audience, unless the request already says it:
    - general: anyone can reuse it, so company-specific details become recipient inputs;
    - team-specific: a teammate gets your company's process as it is.
    Ask once with `request_input`, with a proposed default in every field. In the same form,
@@ -1207,15 +1205,22 @@ another person can load as a new agent.
    endpoint, key, token or credential, not even to say none is needed: the form refuses such
    a field, and the audience questions are lost with it. Connections and MCP servers go into
    SETUP.md as steps the recipient takes.
-3. Read `references/package-format.md`. Write the package under `templates/<key>/` in your
-   working directory, as the next section says. Use version `1.0.0` unless the person
-   names another version.
-4. Write `SETUP.md` from the package you actually wrote (see below).
-5. Zip the package contents, not the folder, into `templates/<key>-<version>.zip`:
+2. Call `export_agent_package` without `agent`, so it exports you. Pass `metadata.version`
+   only when the person names a version, and `selection` only when the person chose parts:
+   a list left out takes its default, and agent files are included only when you list their
+   paths. It writes a valid, unzipped package into a new folder and returns `output_dir`,
+   `key`, `version`, `excluded` and `possible_secrets`. Never write the package files
+   yourself.
+3. Edit the files in `output_dir` only, as the next section says. Read
+   `references/package-format.md` before you change `ai.agenta/agents.json`.
+4. Write `ai.agenta/agents/<key>/SETUP.md` from the package (see below), and add
+   `"setup": "./ai.agenta/agents/<key>/SETUP.md"` to the agent in `ai.agenta/agents.json`.
+5. Zip the package contents, not the folder, into `<key>-<version>.zip` beside `output_dir`:
 
-       cd templates/<key> && rm -f ../<key>-<version>.zip && python3 -m zipfile -c ../<key>-<version>.zip .
+       cd <output_dir> && rm -f ../<key>-<version>.zip && python3 -m zipfile -c ../<key>-<version>.zip .
 
-6. Call `validate_template` with `path` set to `templates/<key>-<version>.zip`.
+6. Call `validate_template` with `path` set to that zip, for example
+   `templates/<key>-<version>.zip`.
 7. If `valid` is false, fix each issue as its `next_step` says, then do steps 5 and 6 again.
    Stop after three failed rounds and report the issues that remain. Never say the template
    is ready, and never offer the zip, while its last validation is invalid.
@@ -1224,30 +1229,24 @@ another person can load as a new agent.
 9. Only when the person asked to submit the template to the Agenta marketplace: read
    `references/marketplace.md` and follow it to open the pull request yourself.
 
-## What goes into the package
+## What to change in the package
 
-- `instructions.agents_md` becomes `AGENTS.md`. Keep the useful memory under `## Memory`:
-  lessons, preferences and conventions that help the recipient. Drop only the entries that
-  are secret, about one person, or about one past run. Do not drop the whole section.
-- Each inline skill becomes `skills/<name>/SKILL.md` with its `files`. Skip every
-  `@ag.embed` entry whose slug starts with `__ag__`: the platform supplies those. For another
-  embedded skill, copy its SKILL.md and files if you can read them in your skills folder;
-  otherwise name it in SETUP.md as a skill the recipient installs.
-- Each `gateway_connection` tool becomes one connection requirement with a `gateway` option
-  for its integration, and its `policy`. Each MCP server whose `connection` shows a `url`
-  becomes an `mcp` option and an `mcp.json` entry with its URL only. An MCP server whose
-  `connection` is a gateway reference (`type: gateway`, such as `namespace: custom` with a
-  `slug`) shows no URL: do not guess one, and never drop the server silently. Name it in
-  SETUP.md as a manual step instead: its `name`, what the agent uses it for, and "add this
+- `AGENTS.md` holds your instructions. Keep the useful memory under `## Memory`: lessons,
+  preferences and conventions that help the recipient. Drop only the entries that are
+  secret, about one person, or about one past run. Do not drop the whole section. For a
+  general template, replace each company detail the person chose with an input the
+  recipient supplies, and name that input in SETUP.md.
+- Remove each value that `possible_secrets` lists, at its `path` and `line`. When
+  `possible_secrets_note` says the list is incomplete, check the other files yourself.
+  Never keep credentials, secret values, API keys or tokens in any file.
+- `excluded` lists what the package could not carry: an MCP server whose URL carries a
+  credential, a connection that needs only such a server, a `code`, `client` or `reference`
+  tool, a gateway tool without a Composio integration, and model or runtime settings. Never drop one silently: name each in SETUP.md as a
+  manual step. For an MCP server, give its name, what the agent uses it for, and "add this
   MCP server in Tools" with the recipient's own URL and credentials.
-- Each schedule or subscription becomes an automation recipe. Loading never activates it.
-- A file that the instructions rely on (a style guide, a profile) becomes a workspace entry.
-- The template carries no model, harness, runner or sandbox settings. `code`, `client` and
-  `reference` tools have no place in the format: name them in SETUP.md and tell the person.
-
-Never copy credentials, secret values, API keys, tokens or MCP headers. Never copy a project
-binding: no connection slug or id, no vault reference, no schedule or subscription id, no
-account name. A connection is a requirement that the recipient meets with their own account.
+- The package already carries no project binding: no connection slug or id, no
+  vault reference, no schedule or subscription id, no account name. Do not add one. A
+  connection is a requirement that the recipient meets with their own account.
 
 ## SETUP.md
 

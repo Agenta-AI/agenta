@@ -144,6 +144,7 @@ from oss.src.apis.fastapi.folders.router import FoldersRouter
 from oss.src.apis.fastapi.service_accounts.router import ServiceAccountsRouter
 from oss.src.apis.fastapi.workflows.router import WorkflowsRouter
 from oss.src.apis.fastapi.agent_templates.router import AgentTemplatesRouter
+from oss.src.core.agent_templates.exporter import AgentTemplateExporter
 from oss.src.apis.fastapi.skills.router import SkillsRouter
 from oss.src.core.skills.service import SkillsService
 from oss.src.core.skills.import_service import SkillImportService
@@ -1775,6 +1776,15 @@ agent_template_loader = AgentTemplateLoader(
     session_starts_service=session_starts_service,
     attachments_service=session_attachments_service,
 )
+agent_template_exporter = AgentTemplateExporter(
+    workflows_service=workflows_service,
+    triggers_service=triggers_service,
+    mcp_service=mcp_gateway_service,
+    connections_service=connections_service,
+    mounts_service=mounts_service,
+    package_parser=agent_template_parser,
+)
+tools.agent_template_exporter = agent_template_exporter
 agent_templates = AgentTemplatesRouter(
     loader=agent_template_loader,
     catalog=AgentTemplateCatalog(catalog_path=agent_template_catalog_path),
@@ -1782,6 +1792,7 @@ agent_templates = AgentTemplatesRouter(
         source_resolver=agent_template_sources,
         package_parser=agent_template_parser,
     ),
+    exporter=agent_template_exporter,
 )
 workflows_service.set_session_continuation_resumer(
     session_commands_service.resume_recoverable_continuation

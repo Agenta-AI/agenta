@@ -487,6 +487,8 @@ class ToolsRouter:
         # wait_for_sessions, cancel_session). The composition sets it once the session
         # starts service exists.
         self.session_writes = session_writes
+        # `export_agent_package`. The composition sets it once the exporter exists.
+        self.agent_template_exporter = None
 
         self.router = APIRouter()
 
@@ -1761,6 +1763,7 @@ class ToolsRouter:
                 # A wait ends when the runner closes the request, so an abandoned wait
                 # never consumes a child update that it cannot return.
                 is_disconnected=caller_watch,
+                agent_template_exporter=self.agent_template_exporter,
             )
         except AdmissionDenied as refusal:
             return _admission_error_result(body=body, child=envelope, refusal=refusal)

@@ -42,16 +42,21 @@ def test_bundled_file_paths_revalidate_and_ride_the_wire():
 
 def test_every_tool_the_skill_names_exists():
     body = CREATE_TEMPLATE_SKILL.body
-    for op in (
-        "read_config",
-        "validate_template",
-        "list_schedules",
-        "list_subscriptions",
-    ):
+    for op in ("export_agent_package", "validate_template"):
         assert f"`{op}`" in body
         assert op in PLATFORM_OPS
     # A static client tool, embedded in the build kit beside the platform ops.
     assert "`request_input`" in body
+
+
+def test_skill_exports_first_and_never_writes_the_package_by_hand():
+    body = _flat(CREATE_TEMPLATE_SKILL.body)
+    assert "Call `export_agent_package` without `agent`, so it exports you." in body
+    assert "Never write the package files yourself." in body
+    assert "Edit the files in `output_dir` only" in body
+    # The old flow read the configuration and triggers itself; the export does that now.
+    for op in ("read_config", "list_schedules", "list_subscriptions"):
+        assert f"`{op}`" not in body
 
 
 def test_skill_validates_the_zip_and_never_delivers_an_invalid_one():
@@ -90,12 +95,13 @@ def test_recipient_form_asks_only_about_audience_and_context():
     assert "Connections and MCP servers go into SETUP.md" in body
 
 
-def test_mcp_servers_without_a_url_become_setup_steps():
+def test_excluded_parts_become_setup_steps():
     body = _flat(CREATE_TEMPLATE_SKILL.body)
-    # A custom MCP server reads as a gateway reference with no URL (QA F3); it must still reach
-    # the recipient, as a manual step, and never be dropped.
-    assert "`type: gateway`" in body and "`namespace: custom`" in body
-    assert "do not guess one, and never drop the server silently" in body
+    # An MCP server whose URL carries a credential is excluded by the export (QA F3); it must
+    # still reach the recipient, as a manual step, and never be dropped.
+    assert "`excluded` lists what the package could not carry" in body
+    assert "Never drop one silently: name each in SETUP.md as a manual step." in body
+    assert "Remove each value that `possible_secrets` lists" in body
     setup = body[body.index("## SETUP.md") :]
     assert "MCP servers to add" in setup
     assert '"add this MCP server in Tools"' in setup

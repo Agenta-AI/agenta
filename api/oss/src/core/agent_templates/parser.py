@@ -22,7 +22,7 @@ from oss.src.core.agent_templates.models import (
 )
 from oss.src.core.skills.parser import parse_skill_dir
 
-_RESERVED_WORKSPACE_ROOTS = {
+RESERVED_WORKSPACE_ROOTS = {
     ".agenta",
     ".agents",
     ".claude",
@@ -141,7 +141,7 @@ def _read_text(root: Path, value: str) -> str:
         ) from exc
 
 
-def _workspace_path(value: str) -> str:
+def workspace_path(value: str) -> str:
     if (
         not value
         or value.startswith("/")
@@ -162,7 +162,7 @@ def _workspace_path(value: str) -> str:
     # The files land in the home drive itself, which the agent sees at agent-files/.
     if path.parts[0] == "agent-files" and len(path.parts) > 1:
         path = PurePosixPath(*path.parts[1:])
-    if path.parts[0].lower() in _RESERVED_WORKSPACE_ROOTS:
+    if path.parts[0].lower() in RESERVED_WORKSPACE_ROOTS:
         raise _package_error(
             "reserved_workspace_path",
             "The template cannot write an automatic startup or configuration path.",
@@ -220,7 +220,7 @@ def _reject_unsupported_shape(extension: dict[str, Any]) -> None:
                     if isinstance(entry.get("source"), str):
                         _relative_parts(entry["source"])
                     if isinstance(entry.get("path"), str):
-                        _workspace_path(entry["path"])
+                        workspace_path(entry["path"])
 
 
 class TemplatePackageParser:
@@ -427,7 +427,7 @@ class TemplatePackageParser:
         directories: list[str] = []
         destinations: set[str] = set()
         for entry in entries:
-            destination = _workspace_path(entry.path)
+            destination = workspace_path(entry.path)
             if destination in destinations:
                 raise _package_error(
                     "duplicate_workspace_path",

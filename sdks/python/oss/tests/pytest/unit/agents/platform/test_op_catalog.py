@@ -79,6 +79,7 @@ def test_catalog_ships_platform_builder_ops():
         "resume_subscription",
         "create_app",
         "list_starters",
+        "export_agent_package",
         "list_channel_destinations",
         "send_channel_message",
         "read_channel_messages",
@@ -149,6 +150,29 @@ def test_write_agent_file_and_suggest_next_steps_are_builder_handler_ops():
         "connect_app",
     ]
     assert step["items"]["properties"]["detail"]["maxLength"] == 80
+
+
+def test_export_agent_package_is_a_handler_op_bound_to_the_session():
+    export = get_platform_op("export_agent_package")
+
+    assert export.handler == "tools.agenta.export_agent_package"
+    assert export.read_only is False
+    assert export.timeout_ms == 30000
+    # The calling session and agent come from the run credential, never from context.
+    assert export.context_bindings == {}
+    schema = export.resolved_input_schema()
+    assert set(schema["properties"]) == {"agent", "parent_dir", "metadata", "selection"}
+    assert "required" not in schema
+    selection = schema["properties"]["selection"]["properties"]
+    assert set(selection) == {
+        "include_instructions",
+        "include_skill_names",
+        "include_connection_keys",
+        "include_mcp_server_names",
+        "include_automation_keys",
+        "include_agent_file_paths",
+    }
+    assert "validate_template" in export.description
 
 
 def test_app_ops_are_handler_mode_and_hide_their_bound_fields():

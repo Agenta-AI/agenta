@@ -61,7 +61,7 @@ def _unwritable(name: str) -> TemplateSourceInvalid:
     )
 
 
-def _member_parts(name: str) -> tuple[str, ...]:
+def member_parts(name: str) -> tuple[str, ...]:
     """Split one archive name into safe POSIX parts, or refuse it.
 
     The rules refuse anything a different extractor could place outside the
@@ -117,7 +117,7 @@ class PackageTreeWriter:
         return self._limits
 
     def _claim(self, name: str, *, directory: bool) -> tuple[str, ...]:
-        parts = _member_parts(name)
+        parts = member_parts(name)
         # One wrapper folder may precede the package's own depth limit.
         if len(parts) > self._limits.max_path_segments + 1:
             raise _invalid(
