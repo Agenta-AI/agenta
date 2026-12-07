@@ -178,5 +178,7 @@
     "termChannelMessage": "チャネルのメッセージ",
     "termDrive": "ボリューム",
     "termDrives": "ボリューム",
-    "termAgentDrives": "エージェントのボリューム"
+    "termAgentDrives": "エージェントのボリューム",
+    "writeVolumeDone": "ボリュームに書き込みました",
+    "writeVolumeRunning": "ボリュームに書き込み中"
 }

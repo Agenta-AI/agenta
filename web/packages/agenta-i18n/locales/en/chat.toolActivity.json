@@ -180,5 +180,7 @@
     "termChannelMessage": "channel message",
     "termDrive": "a volume",
     "termDrives": "volumes",
-    "termAgentDrives": "an agent's volumes"
+    "termAgentDrives": "an agent's volumes",
+    "writeVolumeDone": "Wrote to a volume",
+    "writeVolumeRunning": "Writing to a volume"
 }

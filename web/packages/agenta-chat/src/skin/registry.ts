@@ -295,6 +295,7 @@ type SentenceId =
     | "fetchPage"
     | "searchWeb"
     | "writeFile"
+    | "writeVolume"
 
 const sentence = (id: SentenceId, values?: Record<string, string>): ToolActivity => ({
     running: tNow(`chat.toolActivity.${id}Running`, values),
@@ -473,6 +474,8 @@ const DEFAULT_TOOL_DISPLAY: Record<string, DefaultEntry> = {
         verbId: "write",
         summary: resultAgentName,
     },
+    // "Wrote a volume" reads as if the volume were the thing written; the op writes a file into one.
+    write_drive: {sentence: "writeVolume"},
     start_session: {icon: "agent", describe: describeStartSession, agentRef: startSessionAgentRef},
     send_session_message: {describe: describeSendSessionMessage},
     set_wakeup: {describe: describeSetWakeup},

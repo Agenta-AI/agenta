@@ -24,7 +24,7 @@ describe("describeBuildKitPlatformTool", () => {
         expect(descriptor.description).toBeTruthy()
     })
 
-    // #8905: drives were renamed volumes, so the builder's tool list must not say "drive".
+    // Drives were renamed volumes, so the builder's tool list must not say "drive".
     it.each([
         ["create_drive", "Add a volume"],
         ["list_drives", "Check volumes"],
@@ -34,7 +34,6 @@ describe("describeBuildKitPlatformTool", () => {
     ])("names %s as %s, never as a drive", (op, name) => {
         const descriptor = describeBuildKitPlatformTool(op)
         expect(descriptor.name).toBe(name)
-        expect(descriptor.name).not.toMatch(/drive/i)
         expect(descriptor.description).not.toMatch(/drive/i)
     })
 

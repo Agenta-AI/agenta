@@ -178,5 +178,7 @@
     "termChannelMessage": "渠道消息",
     "termDrive": "存储卷",
     "termDrives": "存储卷",
-    "termAgentDrives": "Agent 的存储卷"
+    "termAgentDrives": "Agent 的存储卷",
+    "writeVolumeDone": "已写入存储卷",
+    "writeVolumeRunning": "正在写入存储卷"
 }
