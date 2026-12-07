@@ -68,12 +68,17 @@ describe("the Agenta tools form edits", () => {
 })
 
 describe("the builder config scope", () => {
-    it("shows Model, Integrations, MCP servers, Secrets, Skills and Advanced only", () => {
+    it("shows Model, Integrations, MCP servers, Secrets, Skills, Volumes and Advanced only", () => {
         expect([...BUILDER_CONFIG_SCOPE.sections].sort()).toEqual(
-            ["advanced", "mcp", "model-harness", "secrets", "skills", "tools"].sort(),
+            ["advanced", "drives", "mcp", "model-harness", "secrets", "skills", "tools"].sort(),
         )
         expect([...BUILDER_CONFIG_SCOPE.advancedParts]).toEqual(["agentaTools"])
         expect(BUILDER_CONFIG_SCOPE.agentaToolsFixed).toBe(true)
+    })
+
+    it("locks the builder's own drive, and only reserved slugs", () => {
+        expect(BUILDER_CONFIG_SCOPE.isOwnedDrive("__ag__builder__learning")).toBe(true)
+        expect(BUILDER_CONFIG_SCOPE.isOwnedDrive("team-style-guide")).toBe(false)
     })
 
     it("locks the builder's own skills, and only those", () => {
