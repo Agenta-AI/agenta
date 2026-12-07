@@ -129,7 +129,7 @@ async def test_a_skill_the_committer_may_not_read_names_nothing(
         "oss.src.core.workflows.service.create_universal_resolver", resolver
     )
     monkeypatch.setattr(
-        "oss.src.core.workflows.service.embedded_agent_visible",
+        "oss.src.core.embeds.service.embedded_agent_visible",
         AsyncMock(return_value=visible),
     )
 

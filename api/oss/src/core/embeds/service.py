@@ -5,7 +5,7 @@ This service holds references to all entity services and provides
 universal resolution capabilities.
 """
 
-from typing import Optional, Dict, Any
+from typing import Any, Awaitable, Callable, Dict, Optional
 from uuid import UUID
 
 from oss.src.utils.logging import get_module_logger
@@ -68,6 +68,23 @@ async def embedded_agent_visible(*, project_id: UUID, artifact_id: UUID) -> bool
     return False
 
 
+def embedded_entity_visibility(
+    project_id: UUID,
+) -> Callable[[Any], Awaitable[bool]]:
+    """The resolver's `entity_visible` check: a fetched workflow, application or
+    evaluator revision is visible when the request's principal may read its artifact."""
+
+    async def entity_visible(entity: Any) -> bool:
+        artifact_id = _artifact_id_of(entity)
+        if artifact_id is None:
+            return True
+        return await embedded_agent_visible(
+            project_id=project_id, artifact_id=artifact_id
+        )
+
+    return entity_visible
+
+
 class EmbedsService:
     """
     Centralized service for resolving embedded references.
@@ -119,19 +136,11 @@ class EmbedsService:
             Tuple of (resolved configuration dict, ResolutionInfo metadata)
         """
 
-        async def entity_visible(entity: Any) -> bool:
-            artifact_id = _artifact_id_of(entity)
-            if artifact_id is None:
-                return True
-            return await embedded_agent_visible(
-                project_id=project_id, artifact_id=artifact_id
-            )
-
         # Create universal resolver with all available services
         resolver_callback = create_universal_resolver(
             project_id=project_id,
             include_archived=include_archived,
-            entity_visible=entity_visible,
+            entity_visible=embedded_entity_visibility(project_id),
             #
             workflows_service=self.workflows_service,
             environments_service=self.environments_service,
