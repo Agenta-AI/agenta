@@ -63,7 +63,7 @@ For Enterprise Edition:
 cp hosting/kubernetes/ee/values.ee.example.yaml hosting/kubernetes/ee/.values.ee.yaml
 ```
 
-Open the copy and fill in the values you need — at minimum `agenta.authKey`, `agenta.cryptKey`, `agenta.servicesInternalKey`, `agenta.runnerToken`, and `postgres.password`, plus the public URLs under `agenta.*` if you are not using the default local URLs:
+Open the copy and fill in the values you need. At minimum, set `agenta.authKey`, `agenta.cryptKey`, `agenta.servicesInternalKey`, `agenta.runnerToken`, and `postgres.password`, plus the public URLs under `agenta.*` if you are not using the default local URLs:
 
 ```bash
 openssl rand -hex 32   # use for agenta.authKey
