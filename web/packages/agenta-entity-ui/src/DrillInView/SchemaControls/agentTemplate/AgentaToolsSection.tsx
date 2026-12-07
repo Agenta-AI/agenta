@@ -77,11 +77,18 @@ export function agentaToolsPreset(
     tools: AgentaToolsMap,
     access: Record<string, "read" | "write">,
 ): Preset {
-    // An on/off tool says nothing about the agent-wide preset.
+    // An on/off tool says nothing about the agent-wide preset, except that Off means all off.
     const entries = Object.entries(access).filter(([op]) => !ALWAYS_ALLOW_AGENTA_TOOLS.has(op))
+    const onOffToolOn = Object.keys(access).some(
+        (op) => ALWAYS_ALLOW_AGENTA_TOOLS.has(op) && shownValue(tools, op) !== "deny",
+    )
     return (
-        (["deny_all", "allow_all", "always_ask", "ask_writes"] as const).find((value) =>
-            entries.every(([op, kind]) => tools[op] === presetValue(value, op, kind === "read")),
+        (["deny_all", "allow_all", "always_ask", "ask_writes"] as const).find(
+            (value) =>
+                !(value === "deny_all" && onOffToolOn) &&
+                entries.every(
+                    ([op, kind]) => tools[op] === presetValue(value, op, kind === "read"),
+                ),
         ) ?? "custom"
     )
 }

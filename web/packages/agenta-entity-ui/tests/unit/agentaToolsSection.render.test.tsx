@@ -164,9 +164,14 @@ describe("agentaToolsPreset with an on/off tool", () => {
         ["allow_all", {rename_session: "allow", get_current_session: "allow"}],
         ["always_ask", {rename_session: "ask", get_current_session: "ask"}],
         ["ask_writes", {rename_session: "ask", get_current_session: "allow"}],
-        ["deny_all", {}],
     ] as const)("reads %s whether suggest_replies is on or off", (preset, tools) => {
         expect(agentaToolsPreset({...tools}, withReplies)).toBe(preset)
         expect(agentaToolsPreset({...tools, suggest_replies: "allow"}, withReplies)).toBe(preset)
+    })
+
+    it("reads Off only when suggest_replies is off too", () => {
+        expect(agentaToolsPreset({}, withReplies)).toBe("deny_all")
+        expect(agentaToolsPreset({suggest_replies: "allow"}, withReplies)).toBe("custom")
+        expect(agentaToolsPreset({suggest_replies: "ask"}, withReplies)).toBe("custom")
     })
 })

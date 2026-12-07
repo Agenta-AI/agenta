@@ -397,9 +397,10 @@ def is_housekeeping_tool(tool_name: object) -> bool:
     return tool_name in HOUSEKEEPING_TOOLS
 
 
-# Tools whose result only a person in the app sees. A session that a channel, a trigger, another
-# session or an API key created has no such person, so its runs never get them.
-PERSON_ONLY_TOOLS = frozenset({"suggest_replies"})
+# Platform ops whose result only a person in the app sees, by call ref: an author's own tool with
+# the same name stays. A session that a channel, a trigger, another session or an API key created
+# has no such person, so its runs never get them.
+PERSON_ONLY_CALL_REFS = frozenset({"tools.agenta.suggest_replies"})
 # A session with no row yet reads ``manual``: the first turn of an API or channel session is the
 # known gap.
 _PERSON_ORIGINS = frozenset({"manual"})
@@ -949,4 +950,8 @@ def drop_person_only_tools(
     """The specs minus the person-only tools, unless the session belongs to a person."""
     if origin in _PERSON_ORIGINS:
         return tool_specs
-    return [spec for spec in tool_specs if spec.name not in PERSON_ONLY_TOOLS]
+    return [
+        spec
+        for spec in tool_specs
+        if getattr(spec, "call_ref", None) not in PERSON_ONLY_CALL_REFS
+    ]
