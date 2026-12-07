@@ -287,14 +287,53 @@ const ListItem = memo(
 )
 ListItem.displayName = "ChatMarkdownListItem"
 
+/** The hast property that keeps an anchor's href as the markdown wrote it. */
+const AUTHORED_HREF = "dataAuthoredHref"
+
+interface AuthoredHrefNode {
+    type: string
+    tagName?: string
+    properties?: Record<string, unknown> | null
+    children?: AuthoredHrefNode[] | null
+}
+
+/**
+ * Keeps each anchor's href as written: after sanitize, before the relative-link respelling and
+ * harden. Harden rewrites `//host/path`, `./path` and `path` all to `/path`, so without this the
+ * anchor could not tell a path of this app from one that named another host. The anchor reads it
+ * back with `authoredHrefOf`, and `rehypeResultMentions` (after harden) carries it onto a mention;
+ * it never reaches the DOM.
+ */
+const rehypeAuthoredHrefs = () => (tree: AuthoredHrefNode) => {
+    const walk = (node: AuthoredHrefNode) => {
+        if (node.type === "element" && node.tagName === "a" && node.properties) {
+            const href = node.properties.href
+            if (typeof href === "string") node.properties[AUTHORED_HREF] = href
+        }
+        for (const child of node.children ?? []) if (child) walk(child)
+    }
+    walk(tree)
+    return tree
+}
+
+const authoredHrefOf = (node: unknown): string | undefined => {
+    const value = (node as AuthoredHrefNode | undefined)?.properties?.[AUTHORED_HREF]
+    return typeof value === "string" ? value : undefined
+}
+
 /** Module-scope: fresh literals would churn Streamdown's prop identity on every streamed token.
  * Exported so the link gates can be asserted without driving a full Streamdown render. */
 export const chatMarkdownComponents: Components = {
     inlineCode: ({className, children}) => (
         <InlineCode className={className}>{children}</InlineCode>
     ),
-    a: ({href, title, className, children}) => (
-        <ChatAnchor href={href} title={title} className={className}>
+    a: ({href, title, className, children, node}) => (
+        <ChatAnchor
+            href={href}
+            authoredHref={authoredHrefOf(node)}
+            title={title}
+            className={className}
+        >
             {children}
         </ChatAnchor>
     ),
@@ -317,8 +356,14 @@ export const chatMarkdownComponents: Components = {
     ...({[MENTION_TAG]: MentionElement} as Components),
 }
 
-/** Streamdown's own list, plus one plugin BEFORE its harden gate; the prop replaces the defaults. */
-export const MD_REHYPE_PLUGINS = withExplicitRelativeLinks(defaultRehypePlugins)
+/** Streamdown's own list, with the authored-href record and the link gates BEFORE its harden
+ * gate; the prop replaces the defaults. */
+const {harden, ...beforeHarden} = defaultRehypePlugins
+export const MD_REHYPE_PLUGINS = withExplicitRelativeLinks({
+    ...beforeHarden,
+    authoredHrefs: rehypeAuthoredHrefs,
+    harden,
+})
 
 const isHttpsUrl = (value: unknown): boolean => {
     if (typeof value !== "string") return false
