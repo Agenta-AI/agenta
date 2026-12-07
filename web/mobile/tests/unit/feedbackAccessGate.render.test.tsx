@@ -1,29 +1,38 @@
 // @vitest-environment jsdom
 // A role without `edit_spans` (a Viewer) cannot save chat feedback, so it gets no thumbs.
+import {act} from "react"
+
 import {buildTurnViewModels, createExecutedToolIdentityCache} from "@agenta/chat/model"
-import {activeUserIdAtom} from "@agenta/shared/state"
+import {activeUserIdAtom, projectIdAtom, sessionAtom} from "@agenta/shared/state"
+import {QueryClient} from "@tanstack/react-query"
 import type {UIMessage} from "ai"
 import {createStore, Provider} from "jotai"
+import {queryClientAtom} from "jotai-tanstack-query"
 import {flushSync} from "react-dom"
 import {createRoot} from "react-dom/client"
-import {afterEach, describe, expect, it, vi} from "vitest"
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
 import {TurnRow} from "@/features/chat/TurnRow"
 
 import {WithQueryClient} from "../support/queryClient"
 
-const gate = vi.hoisted(() => ({allowed: false}))
+const access = vi.hoisted(() => ({checkPermissions: vi.fn()}))
 
 vi.mock("next/router", () => import("../support/nextRouter").then((m) => m.nextRouterModule))
-vi.mock("@agenta/entities/access", async (original) => {
-    const {atom} = await import("jotai")
-    return {...(await original<object>()), canEditSpansAtom: atom(() => gate.allowed)}
-})
+// Only the network call is faked. The real `canEditSpansAtom` runs on top of it.
+vi.mock("@agenta/sdk/resources", async (original) => ({
+    ...(await original<object>()),
+    getAccessClient: () => ({checkPermissions: access.checkPermissions}),
+}))
 ;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
     true
 
 let root: ReturnType<typeof createRoot> | undefined
 let host: HTMLDivElement | undefined
+
+beforeEach(() => {
+    access.checkPermissions.mockReset()
+})
 
 afterEach(() => {
     if (root) flushSync(() => root!.unmount())
@@ -44,7 +53,11 @@ const renderSettledTurn = () => {
         executedFor: createExecutedToolIdentityCache(),
     })
     const store = createStore()
+    // A fresh client per render, so one test's permission answer never carries into the next.
+    store.set(queryClientAtom, new QueryClient({defaultOptions: {queries: {retry: false}}}))
     store.set(activeUserIdAtom, "qa-user")
+    store.set(projectIdAtom, "project-1")
+    store.set(sessionAtom, true)
     host = document.createElement("div")
     document.body.append(host)
     root = createRoot(host)
@@ -60,19 +73,35 @@ const renderSettledTurn = () => {
     return host
 }
 
-describe("the feedback thumbs on a chat answer", () => {
-    it("are hidden for a reader who cannot save them", () => {
-        gate.allowed = false
-        const shown = renderSettledTurn()
+const settle = () =>
+    act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0))
+    })
 
+describe("the feedback thumbs on a chat answer", () => {
+    it("are hidden for a reader who cannot save them", async () => {
+        access.checkPermissions.mockRejectedValue({statusCode: 403})
+        const shown = renderSettledTurn()
+        await settle()
+
+        // The refusal came back for the permission the save needs, so the hidden state is real.
+        expect(access.checkPermissions).toHaveBeenCalledWith(
+            expect.objectContaining({action: "edit_spans", scope_id: "project-1"}),
+            expect.anything(),
+        )
         expect(shown.querySelector('[aria-label="Good answer"]')).toBeNull()
         expect(shown.querySelector('[aria-label="Bad answer"]')).toBeNull()
     })
 
-    it("show for a reader who may save them", () => {
-        gate.allowed = true
+    it("show for a reader who may save them", async () => {
+        access.checkPermissions.mockResolvedValue({})
         const shown = renderSettledTurn()
+        await settle()
 
+        expect(access.checkPermissions).toHaveBeenCalledWith(
+            expect.objectContaining({action: "edit_spans"}),
+            expect.anything(),
+        )
         expect(shown.querySelector('[aria-label="Good answer"]')).not.toBeNull()
         expect(shown.querySelector('[aria-label="Bad answer"]')).not.toBeNull()
     })
