@@ -289,8 +289,22 @@ function registerBuiltinGating(pi: ExtensionAPI): void {
   );
 }
 
+// Pi lists each tool in its system prompt with this one-line snippet, and it also sends the full
+// description with the tool definition. Passing the full description here would put a tool's
+// usage rules into the prompt twice, so the snippet is only the first sentence.
+const PROMPT_SNIPPET_MAX_CHARS = 200;
+
 function promptSnippet(spec: ResolvedToolSpec): string {
-  return spec.description ?? `Call ${spec.name}`;
+  const description = (spec.description ?? "").trim();
+  if (!description) return `Call ${spec.name}`;
+  const flat = description.replace(/\s+/g, " ");
+  // A sentence ends at ".", "!" or "?" before a word that starts a new sentence, so an
+  // abbreviation such as "e.g. customer" does not cut the snippet.
+  const sentenceEnd = flat.search(/[.!?](?=\s+[A-Z0-9`"'(\[]|$)/);
+  const sentence = sentenceEnd === -1 ? flat : flat.slice(0, sentenceEnd + 1);
+  return sentence.length <= PROMPT_SNIPPET_MAX_CHARS
+    ? sentence
+    : `${sentence.slice(0, PROMPT_SNIPPET_MAX_CHARS - 3).trimEnd()}...`;
 }
 
 function promptGuidelines(spec: ResolvedToolSpec): string[] {

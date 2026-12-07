@@ -214,7 +214,11 @@ describe("agenta extension tool registration", () => {
           required: ["x"],
         },
       },
-      { name: "no_schema_tool", description: "no schema" },
+      {
+        name: "no_schema_tool",
+        description:
+          "Set a reminder, e.g. for a review: the text arrives later.\nThe tool does not pause this turn.",
+      },
     ]);
     process.env.AGENTA_AGENT_TOOLS_RELAY_DIR = "/tmp/agenta-relay-test";
 
@@ -254,6 +258,11 @@ describe("agenta extension tool registration", () => {
     );
 
     const noSchema = pi.registered[1];
+    assert.equal(
+      noSchema.promptSnippet,
+      "Set a reminder, e.g. for a review: the text arrives later.",
+      "the snippet is the first sentence, with abbreviations kept; the full rules are not in the prompt twice",
+    );
     assert.ok(
       noSchema.parameters,
       "a spec without inputSchema falls back to a schema, never undefined",

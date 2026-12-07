@@ -1950,8 +1950,7 @@ export class TriggersClient {
      *     await client.triggers.createTriggerSchedule({
      *         schedule: {
      *             data: {
-     *                 event_key: "event_key",
-     *                 schedule: "schedule"
+     *                 event_key: "event_key"
      *             }
      *         }
      *     })
@@ -2170,8 +2169,7 @@ export class TriggersClient {
      *         schedule_id: "schedule_id",
      *         schedule: {
      *             data: {
-     *                 event_key: "event_key",
-     *                 schedule: "schedule"
+     *                 event_key: "event_key"
      *             }
      *         }
      *     })

@@ -15,7 +15,7 @@
     "copyFolderPath": "Copier le chemin du dossier",
     "repositoryDetails": "Détails du dépôt",
     "nothingHere": "Rien ici",
-    "dropFilesHint": "Déposez des fichiers pour les téléverser, ou utilisez Téléverser.",
+    "dropFilesHint": "Les agents qui utilisent ce volume peuvent ouvrir ces fichiers. Déposez des fichiers ici pour les téléverser.",
     "columnName": "Nom",
     "columnSize": "Taille",
     "columnModified": "Modifié",

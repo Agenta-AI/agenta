@@ -6,11 +6,14 @@ Composio is the source of truth and the value is cached encrypted in Redis.
 """
 
 import json
+from copy import deepcopy
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 from uuid import UUID
 from urllib.parse import urlsplit, urlunsplit
 
-from oss.src.core.triggers.dtos import TriggerSchedule
+from oss.src.core.sessions.inputs.dtos import PendingInputKind
+from oss.src.core.triggers.dtos import TriggerSchedule, TriggerScheduleSessionInput
 from oss.src.core.triggers.interfaces import TriggersDAOInterface
 from oss.src.core.triggers.registry import TriggersGatewayRegistry
 from oss.src.utils.caching import get_cache, set_cache
@@ -230,3 +233,47 @@ def log_hidden_schedule_purged(*, project_id: UUID, schedule: TriggerSchedule) -
         principal_kind=schedule.principal.kind.value if schedule.principal else None,
         principal_id=str(schedule.principal.id) if schedule.principal else None,
     )
+
+
+def schedule_is_wakeup(schedule: TriggerSchedule) -> bool:
+    """A wake-up schedule (`set_wakeup`). The SQL predicate is `_schedule_is_wakeup` in
+    the triggers DAO."""
+    session_input = schedule.data.session_input
+    return session_input is not None and session_input.kind == PendingInputKind.wakeup
+
+
+def _utc_minute(value: datetime) -> str:
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def wakeup_prefix(
+    *, agent_name: Optional[str], set_at: datetime, sent_at: datetime
+) -> str:
+    """The first line of a wake-up message. Without a stored agent name it names no
+    agent, so it never shows an id."""
+    times = f"set at {_utc_minute(set_at)}, sent at {_utc_minute(sent_at)}"
+    if agent_name:
+        return f'[Scheduled wake-up from agent "{agent_name}", {times}]'
+    return f"[Scheduled wake-up, {times}]"
+
+
+def wakeup_content(
+    *,
+    session_input: TriggerScheduleSessionInput,
+    references: Optional[Dict[str, Any]],
+    set_at: datetime,
+    sent_at: datetime,
+) -> Dict[str, Any]:
+    """The request a wake-up sends into its target session: the stored request with
+    the target session's `references`, and the prefix line before the message text."""
+    content = deepcopy(session_input.content)
+    if references:
+        content["references"] = references
+    prefix = wakeup_prefix(
+        agent_name=session_input.set_by.agent_name, set_at=set_at, sent_at=sent_at
+    )
+    for message in content["data"]["inputs"]["messages"]:
+        message["content"] = f"{prefix}\n{message['content']}"
+    return content

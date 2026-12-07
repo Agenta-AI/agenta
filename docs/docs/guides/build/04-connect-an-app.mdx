@@ -5,6 +5,10 @@ sidebar_label: "Connect an app"
 description: "Give an agent access to an app your team uses, such as Gmail, HubSpot or Granola, through a built-in integration."
 ---
 
+```mdx-code-block
+import { Stream } from "@cloudflare/stream-react";
+```
+
 Connect an app, and the agent can read from it and act in it, for example read your call notes or draft an email. For what integrations are and how the agent picks a tool, see [Tools and integrations](/concepts/tools-and-integrations).
 
 ## Connect the app
@@ -14,6 +18,8 @@ Connect an app, and the agent can read from it and act in it, for example read y
 3. Search for the app, for example `gmail`, and click it.
 4. Under **Owner**, choose **Personal** (only you can use the connection, in every project) or **Project** (everyone in the project can add it to an agent).
 5. Click **Connect** and sign in to the app in the window that opens.
+
+<Stream controls autoplay muted loop src="ead2f373d1d9c760ca8a8208e6f50d1c" height="400px" />
 
 The app now shows as **Connected**, and the agent can use it. Ask the agent something that needs the app, for example:
 
