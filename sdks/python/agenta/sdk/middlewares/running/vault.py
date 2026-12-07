@@ -549,14 +549,19 @@ def _split_write_only_redacted(
     """Drop entries whose value the vault redacted (write-only secret, non-granted caller).
 
     A redacted entry has no usable credential, so keeping it would either pass an empty key
-    to a provider or shadow a working env-var key of the same provider family. Returns the
-    usable entries and the display names of the dropped ones.
+    to a provider or shadow a working env-var key of the same provider family. An entry with
+    no configured credential (for example a keyless custom provider) has nothing redacted and
+    stays in ``usable``. Returns the usable entries and the display names of the dropped ones.
     """
     usable: List[Dict[str, Any]] = []
     redacted_names: List[str] = []
 
     for secret in vault_secrets or []:
-        if isinstance(secret, dict) and secret.get("write_only"):
+        if (
+            isinstance(secret, dict)
+            and secret.get("write_only")
+            and secret_value_configured(secret)
+        ):
             data = secret.get("data") or {}
             kind = secret.get("kind")
             value = None
@@ -569,11 +574,10 @@ def _split_write_only_redacted(
                 value = (data.get("secret") or {}).get("content")
 
             if not value:
-                if secret_value_configured(secret):
-                    header = secret.get("header") or {}
-                    redacted_names.append(
-                        header.get("name") or secret.get("slug") or kind
-                    )
+                header = secret.get("header") or {}
+                redacted_names.append(
+                    header.get("name") or secret.get("slug") or kind
+                )
                 continue
 
         usable.append(secret)
