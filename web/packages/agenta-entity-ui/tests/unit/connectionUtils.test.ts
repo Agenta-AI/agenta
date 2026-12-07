@@ -23,6 +23,7 @@ import {
     isDeploymentProviderKind,
     modelIdFromConfig,
     modelDisplayName,
+    modelIconProvider,
     modelLabel,
     providerForModel,
     vaultModelGroups,
@@ -1006,5 +1007,33 @@ describe("connectionUtils: a custom pick keeps the slug and omits the provider",
             connection: {mode: "agenta", slug: "my-gateway"},
         })
         expect(ref).not.toHaveProperty("provider")
+    })
+})
+
+describe("modelIconProvider", () => {
+    it("names a built-in model's vendor from its id, not the protocol it is stored with", () => {
+        const llm = {
+            model: "google/gemini-4-neon",
+            provider: "openai",
+            connection: {mode: "agenta", slug: "agenta", namespace: "builtin"},
+        }
+        expect(modelIconProvider(llm)).toBe("google")
+    })
+
+    it("falls back to the Agenta mark for a built-in model with no vendor prefix", () => {
+        const llm = {
+            model: "gpt-5.5",
+            provider: "openai",
+            connection: {mode: "agenta", slug: "mock", namespace: "builtin"},
+        }
+        expect(modelIconProvider(llm)).toBe("agenta")
+    })
+
+    it("keeps the stored provider for any other connection", () => {
+        expect(modelIconProvider({model: "openai/gpt-6.2-sol", provider: "openrouter"})).toBe(
+            "openrouter",
+        )
+        expect(modelIconProvider({model: "anthropic/claude-haiku-5-5"})).toBe("anthropic")
+        expect(modelIconProvider({model: "", provider: "openai"})).toBeNull()
     })
 })

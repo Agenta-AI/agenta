@@ -2,5 +2,7 @@
     "archiveTitle": "Archive {{name}}?",
     "archiveBody": "Agents that use it can no longer open its files.",
     "archived": "Volume archived",
-    "archiveFailed": "Could not archive the volume"
+    "archiveFailed": "Could not archive the volume",
+    "created": "Volume created",
+    "saved": "Volume saved"
 }

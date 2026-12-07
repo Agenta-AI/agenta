@@ -7,6 +7,7 @@
     "backendNoAttachments": "此后端暂不支持附件。",
     "cannotEditQueued": "这条排队中的消息无法编辑。",
     "couldNotStartRecording": "无法开始录音。",
+    "dictationLanguageUnsupported": "你的浏览器无法用此语言听写。请在“设置 > 偏好设置”中选择其他听写语言。",
     "editAboutToRun": "这条消息即将运行，无法编辑。",
     "editFailed": "你的修改未保存。请再次编辑以重试。",
     "exceedsFileLimit": "超出 {{count}} 个文件的上限",
