@@ -22,7 +22,9 @@ from oss.src.core.access.dtos import (
     PrincipalKind,
     ResourceKind,
     ResourceRef,
+    RunContext,
     RunEnvelope,
+    RunOrigin,
 )
 from oss.src.core.access.permissions.types import Permission
 from oss.src.core.sessions.types import SessionReference
@@ -96,6 +98,34 @@ async def bind_run_session(
         action=Permission.RUN_SESSIONS,
     )
     return session_id if allowed else None
+
+
+async def agent_check_context(
+    *, envelope: RunEnvelope, session_id: Optional[str]
+) -> RunContext:
+    """The run context that the agent check (rule A2, `RUN_WORKFLOWS` on the agent)
+    reads, at the admission and at the run credential's `run_agent_id` claim. A
+    `schedule` run of a channel binding in that binding's own channel session (a
+    wake-up, or a "still running" schedule, set from that channel) is checked as the
+    binding's own channel turn. Every other run, and every session check, keep the
+    run's own context."""
+
+    context = envelope.context
+    if not session_id or context.origin != RunOrigin.SCHEDULE:
+        return context
+    from oss.src.core.sharing.service import get_sharing_service  # noqa: PLC0415
+
+    if not await get_sharing_service().is_own_channel_schedule_run(
+        principal=envelope.authority.principal,
+        context=context,
+        project_id=envelope.authority.project_id,
+        session_id=session_id,
+    ):
+        return context
+    principal = envelope.authority.principal
+    return context.model_copy(
+        update={"origin": RunOrigin.INSTALLATION, "origin_id": str(principal.id)}
+    )
 
 
 class RunAdmission:
@@ -183,7 +213,9 @@ class RunAdmission:
                 principal=principal,
                 action=Permission.RUN_WORKFLOWS,
                 resource=agent,
-                context=envelope.context,
+                context=await agent_check_context(
+                    envelope=envelope, session_id=session_id
+                ),
             )
             if not decision.allowed:
                 # A private agent is hidden from everyone but its owner.

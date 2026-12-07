@@ -947,6 +947,8 @@ export * from "./TriggerScheduleEdit.js";
 export * from "./TriggerScheduleFlags.js";
 export * from "./TriggerScheduleQuery.js";
 export * from "./TriggerScheduleResponse.js";
+export * from "./TriggerScheduleSessionInput.js";
+export * from "./TriggerScheduleSetBy.js";
 export * from "./TriggerSchedulesResponse.js";
 export * from "./TriggerSubscription.js";
 export * from "./TriggerSubscriptionCreate.js";

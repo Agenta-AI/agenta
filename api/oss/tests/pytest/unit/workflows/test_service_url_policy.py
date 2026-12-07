@@ -20,7 +20,10 @@ from oss.src.core.workflows.types import (
     WorkflowDetachedStartNeverSent,
     invoke_never_dispatched,
 )
-from oss.src.middlewares.auth import SECRET_RESOLVE_GRANT
+from oss.src.middlewares.auth import (
+    SECRET_RESOLVE_GRANT,
+    SERVICE_CALLBACK_TOKEN_AUDIENCE,
+)
 from oss.tests.pytest.utils.principals import make_envelope
 
 _SERVICES_URL = "https://agenta.example.com/services"
@@ -76,7 +79,16 @@ def test_only_the_platform_receives_the_secret_resolve_grant():
     assert WorkflowsService._service_grants(None) is None
 
 
-async def _prepared_grants(monkeypatch, *, revision_url):
+def test_only_non_platform_urls_get_the_service_callback_audience():
+    assert WorkflowsService._service_audience(f"{_SERVICES_URL}/agent/v0") is None
+    assert (
+        WorkflowsService._service_audience("https://other.example")
+        == SERVICE_CALLBACK_TOKEN_AUDIENCE
+    )
+    assert WorkflowsService._service_audience(None) == SERVICE_CALLBACK_TOKEN_AUDIENCE
+
+
+async def _prepared_signing_kwargs(monkeypatch, *, revision_url):
     signed = {}
 
     async def sign(**kwargs):
@@ -108,21 +120,26 @@ async def _prepared_grants(monkeypatch, *, revision_url):
 
     assert credentials == "Secret tok"
     assert service_url == revision_url
-    return signed["grants"]
+    return signed
 
 
 async def test_a_tenant_url_gets_a_credential_without_the_grant(monkeypatch):
-    grants = await _prepared_grants(
+    signed = await _prepared_signing_kwargs(
         monkeypatch, revision_url="https://other.example/agent"
     )
-    assert grants is None
+    assert signed["grants"] is None
+    assert signed["audience"] == SERVICE_CALLBACK_TOKEN_AUDIENCE
+    assert signed["gateway_run_id"] is None
+    assert signed["run_accounts"] is None
 
 
 async def test_the_services_url_gets_the_grant(monkeypatch):
-    grants = await _prepared_grants(
+    signed = await _prepared_signing_kwargs(
         monkeypatch, revision_url=f"{_SERVICES_URL}/agent/v0"
     )
-    assert grants == [SECRET_RESOLVE_GRANT]
+    assert signed["grants"] == [SECRET_RESOLVE_GRANT]
+    assert signed["audience"] is None
+    assert signed["gateway_run_id"] is not None
 
 
 def _through(transport):

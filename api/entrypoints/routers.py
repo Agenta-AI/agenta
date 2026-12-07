@@ -390,12 +390,12 @@ async def lifespan(*args, **kwargs):
         cache: A boolean value that indicates whether to use the cached data or not.
     """
 
-    await check_for_new_core_migrations()
-    await check_for_new_tracing_migrations()
-
     warn_deprecated_env_vars()
     validate_required_env_vars()
     validate_platform_runtime_key()
+
+    await check_for_new_core_migrations()
+    await check_for_new_tracing_migrations()
     from ee.src.core.licenses.cloud import validate_cloud_license  # noqa: PLC0415
 
     validate_cloud_license()
