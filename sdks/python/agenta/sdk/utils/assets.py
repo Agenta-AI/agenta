@@ -142,12 +142,12 @@ supported_llm_models = {
         "gpt-3.5-turbo-1106",
         "gpt-3.5-turbo",
     ],
-    # Set by audit_provider_models.py on 2026-12-04: the 10 most used OpenRouter models with
+    # Set by audit_provider_models.py on 2026-12-07: the 10 most used OpenRouter models with
     # tools that the Pi catalog lists, from GET
     # /api/v1/models?sort=most-popular&supported_parameters=tools&output_modalities=text.
     "openrouter": [
-        "openrouter/tencent/hy4-flash",
         "openrouter/deepseek/deepseek-v4.1-flash-1017",
+        "openrouter/tencent/hy4-flash",
         "openrouter/deepseek/deepseek-v4.1-flash",
         "openrouter/z-ai/glm-5.3-flash",
         "openrouter/anthropic/claude-opus-5.5",
