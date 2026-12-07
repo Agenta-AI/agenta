@@ -9,6 +9,7 @@ The app labels a skill reference by its sibling `name` and shows the registry sl
 - a configuration with nothing to name is returned as is, without a lookup.
 """
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
@@ -109,3 +110,29 @@ async def test_named_references_and_inline_skills_need_no_lookup(service, monkey
         await service.fill_skill_reference_names(project_id=uuid4(), data=data) is data
     )
     resolve.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("visible", [True, False], ids=["visible", "hidden"])
+async def test_a_skill_the_committer_may_not_read_names_nothing(
+    service, monkeypatch, visible
+):
+    def resolver(*, entity_visible, **_kwargs):
+        async def resolve(_references):
+            if not await entity_visible(SimpleNamespace(workflow_id=uuid4())):
+                raise EmbedError("not found")
+            return SKILL
+
+        return resolve
+
+    monkeypatch.setattr(
+        "oss.src.core.workflows.service.create_universal_resolver", resolver
+    )
+    monkeypatch.setattr(
+        "oss.src.core.workflows.service.embedded_agent_visible",
+        AsyncMock(return_value=visible),
+    )
+
+    [entry] = await _fill(service, _data(REF))
+
+    assert entry.get("name") == ("write-docs" if visible else None)
