@@ -1,6 +1,6 @@
 /**
- * Section marks: a container's mark (the builder page's "Changed by the builder") shows after the
- * title of each marked section; a click or Enter in a marked section reports it, and a section
+ * Section marks: a container's mark (the builder page's "Changed by the builder") shows at the
+ * right of each marked section, before its summary; a click or Enter in a marked section reports it, and a section
  * that only opens by itself does not.
  */
 import {act, createElement, type ReactNode} from "react"
@@ -33,7 +33,7 @@ afterEach(() => {
 const Marked = () => {
     const marked = useSectionMarks([
         {key: "instructions", title: "Instructions", content: "i", defaultOpen: true},
-        {key: "skills", title: "Skills", content: "s"},
+        {key: "skills", title: "Skills", summary: "2 skills", content: "s"},
         {key: "model-harness", title: "Model", content: null, onOpen: () => {}},
     ])
     return createElement(
@@ -68,6 +68,12 @@ describe("section marks", () => {
         render(["instructions"], () => {})
         expect(section("instructions")?.textContent).toContain("Changed by the builder")
         expect(section("skills")?.textContent).not.toContain("Changed by the builder")
+    })
+
+    it("puts the mark on the right, before the summary, like Needs setup", () => {
+        render(["skills"], () => {})
+        const right = section("skills")?.querySelector<HTMLElement>("span.text-right")
+        expect(right?.textContent).toBe("Changed by the builder2 skills")
     })
 
     it("reports a click in a marked section, not its own first reveal", async () => {
