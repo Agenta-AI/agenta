@@ -1,0 +1,255 @@
+---
+// The hero: ProductHero with "Start free" and the docs, and a three-stage preview of one
+// automation (Build, Run, Maintain) in place of the app tour. The stages are a tablist
+// (click, or the arrow keys); the panels share one grid cell, so the preview keeps the
+// height of the tallest stage and the page never moves. Without JavaScript the Build
+// stage shows. The trigger card and the chat bubbles are the landing's (features.css:
+// .trg, .lq, .la); the rest are the shared product rows (product.css).
+import "../../../styles/landing/features.css";
+import ProductHero from "../ProductHero.astro";
+import Button from "../../Button.astro";
+import Mark from "../Mark.astro";
+import { agentaMark, icon } from "./icons";
+import { BUILD_STEPS, DOCS, RECENT_RUNS, STAGES, START_FREE } from "../../../lib/productAutomations";
+
+const check = icon("check", 11);
+const checkB = icon("check", 12);
+---
+
+<ProductHero
+  badge="AI automations"
+  title="Automate complex workflows. Let our AI Builder maintain them."
+  subtitle="Build agentic automations from plain instructions. Run them on schedules or app events while our AI Builder tests and maintains them."
+>
+  <Fragment slot="actions">
+    <Button variant="primary" href={START_FREE}>Start free</Button>
+    <Button variant="outline" href={DOCS} external>Read the docs</Button>
+  </Fragment>
+
+  <div slot="demo" class="pa-hero" data-stages>
+    <div class="pa-tabs" role="tablist" aria-label="Automation lifecycle">
+      {
+        STAGES.map((s, i) => (
+          <button
+            type="button"
+            role="tab"
+            class="pa-tab"
+            id={`pa-stage-tab-${s.id}`}
+            aria-controls={`pa-stage-${s.id}`}
+            aria-selected={i === 0 ? "true" : "false"}
+            tabindex={i === 0 ? 0 : -1}
+            data-stage-tab={s.id}
+          >
+            <span class="pa-tab-n">{i + 1}</span>
+            <span class="pa-tab-t">
+              <b>{s.title}</b>
+              <span>{s.sub}</span>
+            </span>
+          </button>
+        ))
+      }
+    </div>
+
+    <div class="pa-canvas">
+      <!-- Build -->
+      <div
+        class="pa-pane on"
+        role="tabpanel"
+        id="pa-stage-build"
+        aria-labelledby="pa-stage-tab-build"
+        data-stage-pane="build"
+      >
+        <div class="ncard pa-card">
+          <div class="ch2"><b>AI Builder</b><span>Invoice workflow</span></div>
+          <div class="apb sx-feat pa-chat">
+            <p class="lq">
+              Whenever a supplier invoice arrives, match each line to our purchase order. Ask
+              Finance in Slack if the total is off by more than 5%, then post to Xero.
+            </p>
+            <p class="la">
+              <span class="lav" set:html={agentaMark(11, 9)} />
+              <span>Built the invoice automation and tested it against 3 past supplier PDFs. Ready to turn on.</span>
+            </p>
+            <ul class="pa-checks">
+              <li><span class="pp-ck" set:html={check} />Connected Orders inbox, Slack, and Xero</li>
+              <li><span class="pp-ck" set:html={check} />3 of 3 sample invoices matched</li>
+            </ul>
+            <div class="pa-compose" aria-hidden="true">
+              <span></span>
+              <i set:html={icon("arrow", 13)} />
+            </div>
+          </div>
+        </div>
+        <div class="ncard pa-card">
+          <div class="ch2"><b>Workflow preview</b><span>4 steps</span></div>
+          <div class="apb">
+            <div class="pp-rows">
+              {
+                BUILD_STEPS.map((s, i) => (
+                  <div class:list={["pp-row", "pp-row2", s.ask && "pa-ask"]}>
+                    <span class="pp-ic pa-n">{i + 1}</span>
+                    <div class="pp-row-l">
+                      <b>{s.title}</b>
+                      <span>{s.sub}</span>
+                    </div>
+                  </div>
+                ))
+              }
+            </div>
+            <div class="pa-foot">
+              <span>Tested on 3 invoices</span>
+              <div class="acts"><span class="b1">Turn on automation</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Run -->
+      <div
+        class="pa-pane"
+        role="tabpanel"
+        id="pa-stage-run"
+        aria-labelledby="pa-stage-tab-run"
+        data-stage-pane="run"
+      >
+        <div class="sx-feat pa-trg-w">
+          <div class="card trg pa-trg">
+            <div class="trh"><b>Triggers</b><span>Procure to pay</span></div>
+            <div class="trw">
+              <span class="tic" set:html={icon("schedules", 13)} />
+              <div><b>Every Friday · 09:00</b><span>Prepare weekly payment batch</span></div>
+            </div>
+            <div class="trw">
+              <span class="tic" set:html={icon("mail", 13)} />
+              <div><b>New supplier invoice arrives</b><span>Orders inbox</span></div>
+            </div>
+            <div class="trw">
+              <span class="tic"><img src="/logos/apps/slack.svg" width="13" height="13" alt="" /></span>
+              <div><b>Purchase order approved in #finance</b><span>Slack</span></div>
+            </div>
+            <div class="pa-trg-foot">
+              <span>Runs latest version</span>
+              <div class="acts"><span class="b2">Run now</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="ncard pa-card pa-runs">
+          <div class="ch2"><b>Recent runs</b><span>Last 24 hours</span></div>
+          <div class="apb">
+            <div class="pp-rows">
+              {
+                RECENT_RUNS.map((r) => (
+                  <div class="pp-row pp-row2">
+                    <div class="pp-row-l">
+                      <b>{r.title}</b>
+                      <span>{r.sub}</span>
+                    </div>
+                    {r.waiting ? (
+                      <span class="pp-tag y"><i />{r.state}</span>
+                    ) : (
+                      <span class="pp-tag ok"><i />{r.state}</span>
+                    )}
+                  </div>
+                ))
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Maintain -->
+      <div
+        class="pa-pane"
+        role="tabpanel"
+        id="pa-stage-maintain"
+        aria-labelledby="pa-stage-tab-maintain"
+        data-stage-pane="maintain"
+      >
+        <div class="ncard pa-card">
+          <div class="ch2"><b>Builder found a failure</b><span>Today, 09:14</span></div>
+          <div class="apb">
+            <div class="pp-rows pa-trace">
+              <div class="pp-row">
+                <b><span class="pp-ck" set:html={check} />New supplier invoice arrives</b>
+                <span>Orders inbox</span>
+              </div>
+              <div class="pp-row">
+                <b><span class="pa-x" set:html={icon("cross", 10)} />Read PDF and verify PO totals</b>
+                <span>Checks line items and tax</span>
+              </div>
+            </div>
+            <div class="pp-err">
+              <b><i></i>Invoice intake failed</b>
+              <span>Acme Supply moved the PO number from page 1 to page 2.</span>
+            </div>
+            <div class="pa-fix">
+              <b><Fragment set:html={check} />Proposed fix</b>
+              <span>Scan all pages for PO numbers before matching totals.</span>
+            </div>
+            <div class="acts pa-acts">
+              <span class="b1"><Fragment set:html={checkB} />Approve fix &amp; retest</span>
+              <span class="b2">View trace</span>
+            </div>
+          </div>
+        </div>
+        <div class="ncard pa-card">
+          <div class="ch2"><b>Cheaper model check</b><span>3 recent runs replayed</span></div>
+          <div class="apb">
+            <div class="pa-cost">
+              <div>
+                <b><Mark name="claude" size={14} />Claude Opus (current)</b>
+                <strong>$0.14<em> per run</em></strong>
+                <span class="pa-cost-bar" aria-hidden="true"><i style="width:100%"></i></span>
+                <span class="pa-cost-runs" aria-hidden="true">{[0, 1, 2].map(() => <i set:html={check} />)}</span>
+                <span>3 of 3 matched</span>
+              </div>
+              <div class="on">
+                <b><Mark name="claude" size={14} />Claude Sonnet</b>
+                <strong>$0.03<em> per run</em></strong>
+                <span class="pa-cost-bar" aria-hidden="true"><i style="width:22%"></i></span>
+                <span class="pa-cost-runs" aria-hidden="true">{[0, 1, 2].map(() => <i set:html={check} />)}</span>
+                <span><em class="pp-good">78% lower</em> · 3 of 3 matched</span>
+              </div>
+            </div>
+            <div class="acts pa-acts">
+              <span class="b1">Switch to Sonnet</span>
+              <span class="b2">Keep Opus</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</ProductHero>
+
+<script>
+  for (const root of document.querySelectorAll<HTMLElement>("[data-stages]")) {
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>("[data-stage-tab]")];
+    const panes = [...root.querySelectorAll<HTMLElement>("[data-stage-pane]")];
+
+    const select = (index: number, focus = false) => {
+      tabs.forEach((tab, i) => {
+        tab.setAttribute("aria-selected", String(i === index));
+        tab.tabIndex = i === index ? 0 : -1;
+      });
+      panes.forEach((pane, i) => pane.classList.toggle("on", i === index));
+      if (focus) tabs[index].focus();
+    };
+
+    tabs.forEach((tab, i) => {
+      tab.addEventListener("click", () => select(i));
+      tab.addEventListener("keydown", (event) => {
+        const last = tabs.length - 1;
+        const next =
+          event.key === "ArrowRight" || event.key === "ArrowDown" ? (i === last ? 0 : i + 1)
+          : event.key === "ArrowLeft" || event.key === "ArrowUp" ? (i === 0 ? last : i - 1)
+          : event.key === "Home" ? 0
+          : event.key === "End" ? last
+          : -1;
+        if (next < 0) return;
+        event.preventDefault();
+        select(next, true);
+      });
+    });
+  }
+</script>

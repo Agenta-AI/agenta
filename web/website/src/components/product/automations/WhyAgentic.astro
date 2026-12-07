@@ -1,0 +1,191 @@
+---
+// "Why agentic automations": the light landing grid (control.css: .nsec, .nhd, .ngrid,
+// .nc, .ntx, .ncard), two cells and one wide cell. The wide cell compares a rule-based
+// flow with the Agenta automation on three inputs, with the Without / With cards of the
+// Agent builder page (product.css: .pp-vs, .pp-steps, .pp-step, .pp-arr) and the
+// CategoryFilter pills. The examples share one grid cell, so switching never moves the
+// page. Without JavaScript the first example shows.
+import Badge from "../../Badge.astro";
+import CategoryFilter from "../../CategoryFilter.tsx";
+import { agentaMark, icon } from "./icons";
+import { FLOW_EXAMPLES } from "../../../lib/productAutomations";
+
+const tabs = FLOW_EXAMPLES.map((e) => e.tab);
+const css = tabs
+  .map(
+    (n) =>
+      `#pa-ex[data-filter=${JSON.stringify(n)}] > .pa-ex-p:not([data-category=${JSON.stringify(n)}]){visibility:hidden}`,
+  )
+  .join("\n");
+const arrow = icon("arrow", 12);
+const check = icon("check", 11);
+const inputs = [
+  ["sheet", "Price list"],
+  ["mail", "Past vendor email"],
+  ["policy", "Approval policy"],
+];
+---
+
+<section class="nsec pa-why" data-screen-label="Why agentic automations">
+  <header class="nhd">
+    <Badge>Why agentic automations</Badge>
+    <h2>Agentic automations finish the messy work rule-based flows drop.</h2>
+    <p class="pp-sub">
+      Fixed flows copy fields when every input matches a template. Agentic automations read
+      unstructured documents, run exact checks, and finish the job.
+    </p>
+  </header>
+  <div class="ngrid">
+    <div class="nc">
+      <div class="ntx">
+        <b>Domain experts build and update automations in plain words</b>
+        <p>
+          Write instructions in plain English instead of wiring node graphs. Change a rule in
+          one sentence.
+        </p>
+      </div>
+      <div class="pp-vis pa-plain">
+        <div class="ncard">
+          <div class="ch2"><b>Rule-based node graph</b><span class="pa-bad">18 nodes · 1 failed</span></div>
+          <svg class="pa-graph" viewBox="0 0 440 96" role="img" aria-label="Tangled node workflow failing on a branch">
+            <g class="l">
+              <path d="M60 48H84"></path>
+              <path d="M140 48C152 48 152 21 164 21M140 48C152 48 152 75 164 75"></path>
+              <path d="M220 21H244M220 75H244M220 75C232 75 232 48 244 48"></path>
+              <path d="M300 21C316 21 316 48 332 48M300 75C316 75 316 48 332 48"></path>
+            </g>
+            <path class="l bad" d="M300 48H332"></path>
+            <g class="n">
+              <rect x="4" y="35" width="56" height="26" rx="7"></rect><text x="32" y="51.5">Trigger</text>
+              <rect x="84" y="35" width="56" height="26" rx="7"></rect><text x="112" y="51.5">Split</text>
+              <rect x="164" y="8" width="56" height="26" rx="7"></rect><text x="192" y="24.5">IF #1</text>
+              <rect x="164" y="62" width="56" height="26" rx="7"></rect><text x="192" y="78.5">Regex</text>
+              <rect x="244" y="8" width="56" height="26" rx="7"></rect><text x="272" y="24.5">Map</text>
+              <rect x="244" y="62" width="56" height="26" rx="7"></rect><text x="272" y="78.5">Retry</text>
+            </g>
+            <g class="n fail">
+              <rect x="244" y="35" width="56" height="26" rx="7"></rect><text x="272" y="51.5">Failed</text>
+            </g>
+            <g class="n ghost">
+              <rect x="332" y="35" width="104" height="26" rx="7"></rect><text x="384" y="51.5">Never reached</text>
+            </g>
+          </svg>
+        </div>
+        <div class="ncard pp-vs on">
+          <div class="ch2"><b>Agenta instructions</b><span>Edited in 10 seconds</span></div>
+          <ol class="pa-inst">
+            <li>1. Match each invoice line against the purchase order.</li>
+            <li class="on">2. Ask Finance in Slack if total differs by <del>5%</del> <strong>3%</strong>.</li>
+            <li>3. Post approved bills to Xero.</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc">
+      <div class="ntx">
+        <b>Bake your team's know-how into every run</b>
+        <p>
+          Simple if/then flows only copy fields. Agentic automations read your price lists, past
+          emails, and policies before acting.
+        </p>
+      </div>
+      <div class="pp-vis pa-hub">
+        <div class="pa-hub-in">
+          {
+            inputs.map(([ic, label]) => (
+              <span class="pp-chip">
+                <span set:html={icon(ic, 14)} />
+                {label}
+              </span>
+            ))
+          }
+        </div>
+        <svg class="pa-hub-fan" viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M50 0C50 26 150 18 150 44"></path>
+          <path d="M150 0V44"></path>
+          <path d="M250 0C250 26 150 18 150 44"></path>
+        </svg>
+        <span class="pa-hub-core" set:html={agentaMark(22, 18)} />
+        <span class="pa-hub-ln" aria-hidden="true"></span>
+        <div class="ncard pa-hub-out">
+          <div class="apb">
+            <b><span class="pp-ck" set:html={check} />+$420 freight matched</b>
+            <p>Matches rush shipping approved in Tuesday's vendor email.</p>
+            <span class="wt"><i></i>Ready for Finance sign-off</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nc pa-wide">
+      <div class="ntx">
+        <b>Finish the job when inputs get messy</b>
+        <p>
+          Mix exact calculations with AI judgment so one unexpected PDF or email does not stall
+          the workflow.
+        </p>
+      </div>
+      <div class="pp-vis pa-ex-vis">
+        <div class="pp-pills pa-ex-pills">
+          <CategoryFilter
+            categories={tabs}
+            targetId="pa-ex"
+            label="Workflow comparison examples"
+            idPrefix="pa-ex"
+            client:visible
+          />
+        </div>
+        <div id="pa-ex" class="pa-ex" data-filter={tabs[0]}>
+          {
+            FLOW_EXAMPLES.map((ex, i) => (
+              <div
+                class="pa-ex-p"
+                data-category={ex.tab}
+                role="tabpanel"
+                id={`pa-ex-panel-${i}`}
+                aria-labelledby={`pa-ex-tab-${i}`}
+              >
+                <div class="ncard pp-vs">
+                  <div class="ch2">
+                    <b>Rule-based workflow</b>
+                    <span class="pp-tag bad"><i />{ex.rule.status}</span>
+                  </div>
+                  <div class="pp-steps">
+                    {ex.rule.steps.map((s, j) => (
+                      <Fragment>
+                        {j > 0 && <span class="pp-arr" set:html={arrow} />}
+                        <div class:list={["pp-step", s.tone]}>
+                          <b>{s.title}</b>
+                          <span>{s.sub}</span>
+                        </div>
+                      </Fragment>
+                    ))}
+                  </div>
+                </div>
+                <div class="ncard pp-vs on">
+                  <div class="ch2">
+                    <b>Agenta automation</b>
+                    <span class="pp-tag ok"><i />{ex.agent.status}</span>
+                  </div>
+                  <div class="pp-steps">
+                    {ex.agent.steps.map((s, j) => (
+                      <Fragment>
+                        {j > 0 && <span class="pp-arr" set:html={arrow} />}
+                        <div class:list={["pp-step", s.tone]}>
+                          <b>{s.title}</b>
+                          <span>{s.sub}</span>
+                        </div>
+                      </Fragment>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+  <style set:html={css}></style>
+</section>

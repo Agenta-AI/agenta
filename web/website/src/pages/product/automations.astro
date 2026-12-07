@@ -1,0 +1,71 @@
+---
+import Site from "../../layouts/Site.astro";
+import "../../styles/landing/tokens.css";
+import "../../styles/landing/base.css";
+import "../../styles/landing/control.css";
+import AutomationsHero from "../../components/product/automations/AutomationsHero.astro";
+import Processes from "../../components/product/automations/Processes.astro";
+import WhyAgentic from "../../components/product/automations/WhyAgentic.astro";
+import Production from "../../components/product/automations/Production.astro";
+import WhyAgenta from "../../components/product/automations/WhyAgenta.astro";
+import AutomationsFaq from "../../components/product/automations/AutomationsFaq.astro";
+import { AUTOMATION_FAQS, DOCS, START_FREE } from "../../lib/productAutomations";
+import "../../styles/landing/responsive.css";
+import "../../styles/product/product.css";
+import "../../styles/product/automations.css";
+
+const title = "AI Automation Platform: Build Agentic Automations | Agenta";
+const description =
+  "Build agentic AI automations that mix deterministic steps with AI judgment, run on schedules or app events, and include tracing, approvals, and self-hosting.";
+const url = new URL("/product/automations", Astro.site).toString();
+
+// Structured data (schema.org JSON-LD): the visible FAQ and the breadcrumb
+// Home > Product > AI automations.
+const jsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: AUTOMATION_FAQS.map(({ question, answer }) => ({
+      "@type": "Question",
+      name: question,
+      acceptedAnswer: { "@type": "Answer", text: answer },
+    })),
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: new URL("/", Astro.site).toString() },
+      { "@type": "ListItem", position: 2, name: "Product" },
+      { "@type": "ListItem", position: 3, name: "AI automations", item: url },
+    ],
+  },
+];
+---
+
+<Site
+  cta={{
+    eyebrow: "Open source · MIT licensed",
+    title: "Build your first AI automation today.",
+    body: "Start free in Agenta Cloud, or self-host on your servers with Docker Compose or Helm.",
+    primaryLabel: "Start free",
+    primaryHref: START_FREE,
+    secondaryLabel: "Read the docs",
+    secondaryHref: DOCS,
+  }}
+  title={title}
+  description={description}
+>
+  <Fragment slot="head">
+    <script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd)} />
+  </Fragment>
+
+  <div class="lp pp pa">
+    <AutomationsHero />
+    <Processes />
+    <WhyAgentic />
+    <Production />
+    <WhyAgenta />
+    <AutomationsFaq />
+  </div>
+</Site>

@@ -1,0 +1,167 @@
+---
+// "Built for production": the dark governance band of the landing page (control.css:
+// .ctlx, .nsec, .ngrid, .nc, .ntx, .ncard, .ch2, .acts), two by two. The analytics card
+// and the approval stack are the landing's (control.css: .ana2, .kp, .seg2, .stk); the
+// trigger card is the landing's too (features.css: .trg).
+import "../../../styles/landing/features.css";
+import Badge from "../../Badge.astro";
+import { agentaMark, icon } from "./icons";
+
+const check = icon("check", 11);
+const checkB = icon("check", 12);
+const cross = icon("cross", 10);
+// Daily cost, as a share of the tallest day; the last four days run on Sonnet.
+const days = [0.53, 0.7, 0.6, 0.9, 0.77, 0.97, 0.8, 1, 0.43, 0.37, 0.4, 0.33];
+const switchAt = 8;
+---
+
+<div class="ctlx">
+  <section class="nsec pa-prod" data-screen-label="Built for production">
+    <header class="nhd">
+      <Badge variant="dark">Built for production</Badge>
+      <h2>Built to run unattended, debugged when things break.</h2>
+      <p class="pp-sub">
+        Catch broken runs, keep model spend predictable, and keep a human in charge of sensitive
+        actions.
+      </p>
+    </header>
+    <div class="ngrid">
+      <div class="nc">
+        <div class="ntx">
+          <b>Built and maintained by our AI Builder</b>
+          <p>
+            Describe the workflow and our AI Builder builds, tests, and schedules it. When a run
+            breaks, it finds the cause and proposes a fix.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="ncard pa-card">
+            <div class="ch2"><b>Invoice automation</b><span>Today, 09:14</span></div>
+            <div class="apb">
+              <div class="pp-rows pa-trace">
+                <div class="pp-row">
+                  <b><span class="pp-ck" set:html={check} />New supplier invoice arrives</b>
+                  <span>Orders inbox</span>
+                </div>
+                <div class="pp-row bad">
+                  <b><span class="pa-x" set:html={cross} />Read PDF and verify PO totals</b>
+                  <span>Checks line items and tax</span>
+                </div>
+              </div>
+              <div class="pp-err">
+                <b><i></i>Last run failed</b>
+                <span>Acme Supply moved the PO number from page 1 to page 2.</span>
+              </div>
+              <div class="pa-fix">
+                <b><Fragment set:html={check} />Proposed instruction update</b>
+                <span>Scan all invoice pages for the PO number before matching totals.</span>
+              </div>
+              <div class="acts pa-acts">
+                <span class="b1"><Fragment set:html={checkB} />Approve fix &amp; retest</span>
+                <span class="b2">View trace</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Cut model costs without breaking your workflows</b>
+          <p>
+            Every run is traced with tokens, cost, and failure reasons. Test cheaper models on
+            past runs before you switch.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="ncard ana2 pa-card">
+            <div class="ch2"><b>Invoice agent</b><span class="seg2"><i>7d</i><i class="on">30d</i></span></div>
+            <div class="kp">
+              <div><b>$41</b><span>spent this month</span></div>
+              <div><b>128</b><span>runs</span></div>
+              <div><b>96%</b><span>succeeded</span></div>
+            </div>
+            <div class="pa-bars" aria-label="Daily cost chart" role="img">
+              <span class="pa-avg"><em>Avg $1.36 / day</em></span>
+              <span class="pa-switch" style={`left:${(switchAt / days.length) * 100}%`}>
+                <em>Switched to Sonnet</em>
+              </span>
+              {days.map((h, i) => <i class:list={[i >= switchAt && "ok"]} style={`height:${h * 100}%`} />)}
+            </div>
+            <div class="pa-save">
+              <span><b>Claude Sonnet</b> · $0.03/run · 3 of 3 matched</span>
+              <span class="pp-tag ok">-78% cost</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Trigger on a schedule, or when something happens in your apps</b>
+          <p>Run on any schedule or when an event fires in your apps. Test safely before turning it on.</p>
+        </div>
+        <div class="pp-vis">
+          <div class="sx-feat pa-trg-w">
+            <div class="card trg pa-trg">
+              <div class="trh"><b>Triggers</b><span>Order to cash</span></div>
+              <div class="trw">
+                <span class="tic" set:html={icon("schedules", 13)} />
+                <div><b>Every weekday · 08:00</b><span>Next run tomorrow</span></div>
+              </div>
+              <div class="trw">
+                <span class="tic" set:html={icon("mail", 13)} />
+                <div><b>New order email arrives</b><span>Orders inbox</span></div>
+              </div>
+              <div class="trw">
+                <span class="tic"><img src="/logos/apps/hubspot.svg" width="13" height="13" alt="" /></span>
+                <div><b>Deal moves to Closed Won</b><span>HubSpot</span></div>
+              </div>
+              <div class="pa-trg-foot">
+                <span>Runs latest version</span>
+                <div class="acts"><span class="b2">Run now</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="nc">
+        <div class="ntx">
+          <b>Keep human approval on sensitive actions</b>
+          <p>
+            Set Allow, Ask, or Deny per action. Approve in Agenta, Slack, Teams, WhatsApp, or
+            Telegram, and widen autonomy when ready.
+          </p>
+        </div>
+        <div class="pp-vis">
+          <div class="stk pa-stk">
+            <div class="ncard ghost2" aria-hidden="true">
+              <div class="aph"><span class="nag" set:html={agentaMark()} /><b>Invoice agent</b></div>
+            </div>
+            <div class="ncard ghost1" aria-hidden="true">
+              <div class="aph"><span class="nag" set:html={agentaMark()} /><b>Invoice agent</b></div>
+            </div>
+            <div class="ncard front">
+              <div class="aph">
+                <span class="nag" set:html={agentaMark()} />
+                <div class="who2"><b>Invoice agent</b><span>wants to post a bill to Xero</span></div>
+                <span class="wt"><i></i>Asks first</span>
+              </div>
+              <div class="apb">
+                <div class="mto"><span>Supplier</span><b>Acme Supply · $6,420</b></div>
+                <div class="mail">12 lines matched to PO #4812. Includes $420 rush freight approved on Tuesday.</div>
+                <div class="acts">
+                  <span class="b1"><Fragment set:html={checkB} />Approve and post</span>
+                  <span class="b2">Edit</span>
+                  <span class="b3">Reject</span>
+                </div>
+              </div>
+            </div>
+            <span class="cnt">3 waiting</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>

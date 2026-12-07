@@ -1,0 +1,1038 @@
+/* AI automations page (/product/automations). The sections reuse the landing grid and
+   cards (control.css), the landing figures (features.css: .trg, .mm2, .pill, .vh) and
+   the shared product rules (product.css); this file adds only what the page draws on
+   top of them. */
+
+/* The landing figures sit on the cell, not on their own grey ground. */
+.pa .sx-feat {
+  background: none;
+}
+.pa .acts span {
+  gap: 5px;
+}
+.pa .acts .b1 svg {
+  display: block;
+}
+.pa .pp-tag.bad {
+  background: var(--pp-bad-bg);
+  color: var(--pp-bad);
+}
+.pa em.pp-good {
+  font-style: normal;
+  font-weight: 500;
+}
+
+/* ── hero: the three stages ─────────────────────────────────── */
+.pa .pa-hero {
+  width: min(1040px, 100%);
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: left;
+  font-family: var(--font-sans);
+  color: var(--lp-text);
+}
+.pa .pa-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.pa .pa-tab {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--lp-surface-3);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  font-family: inherit;
+  text-align: left;
+  color: var(--lp-text);
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    box-shadow 0.12s;
+}
+.pa .pa-tab:hover {
+  box-shadow: inset 0 0 0 1px var(--lp-line-strong);
+}
+.pa .pa-tab[aria-selected="true"] {
+  background: var(--lp-surface);
+  box-shadow:
+    inset 0 0 0 1.5px var(--lp-text),
+    0 2px 6px rgba(63, 70, 75, 0.08);
+}
+.pa .pa-tab:focus-visible {
+  outline: 2px solid var(--lp-text);
+  outline-offset: 2px;
+}
+.pa .pa-tab-n {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--lp-surface);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  font: 600 13px / 1 var(--font-sans);
+  color: var(--lp-text-2);
+}
+.pa .pa-tab[aria-selected="true"] .pa-tab-n {
+  background: var(--yellow-400);
+  box-shadow: inset 0 0 0 1px var(--yellow-border);
+  color: var(--ink-900);
+}
+.pa .pa-tab-t {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pa .pa-tab-t b {
+  font-size: 14.5px;
+  line-height: 19px;
+  font-weight: 500;
+}
+.pa .pa-tab-t span {
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--lp-mut);
+}
+
+/* The panes share one grid cell, so the canvas keeps the height of the tallest. */
+.pa .pa-canvas {
+  display: grid;
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--lp-surface-3);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+.pa .pa-pane {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  visibility: hidden;
+}
+.pa .pa-pane.on {
+  visibility: visible;
+}
+
+/* A mock card that fills its grid cell; its last block sits at the bottom. */
+.pa .pa-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pa .pa-card > .apb {
+  flex: 1 1 auto;
+}
+.pa .pa-card .ch2 {
+  gap: 12px;
+}
+.pa .pa-acts {
+  margin-top: auto;
+}
+
+/* Build: the Builder chat (landing bubbles) and the workflow preview */
+.pa .pa-chat {
+  gap: 12px;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.pa .pa-chat .lq {
+  max-width: 92%;
+  padding: 9px 12px;
+  line-height: 18px;
+}
+.pa .pa-chat .la {
+  align-items: flex-start;
+  gap: 9px;
+  line-height: 18px;
+}
+.pa .pa-chat .lav {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+.pa .pa-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 31px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--lp-body);
+}
+.pa .pa-checks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pa .pa-n {
+  font: 600 12px / 1 var(--font-sans);
+  color: var(--lp-text-2);
+}
+.pa .pp-row.pa-ask {
+  background: var(--pp-hl);
+  box-shadow: inset 0 0 0 1px var(--yellow-border);
+}
+.pa .pa-ask .pa-n {
+  background: var(--yellow-400);
+  box-shadow: inset 0 0 0 1px var(--yellow-border);
+  color: var(--ink-900);
+}
+.pa .pa-compose {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  margin-top: auto;
+  padding: 0 6px 0 12px;
+  border-radius: 10px;
+  background: var(--lp-surface);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+.pa .pa-compose span {
+  flex: 1;
+  height: 8px;
+  max-width: 45%;
+  border-radius: 4px;
+  background: var(--lp-surface-4);
+}
+.pa .pa-compose i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border-radius: 7px;
+  background: var(--yellow-400);
+  box-shadow: inset 0 0 0 1px var(--yellow-border);
+  color: var(--ink-900);
+  transform: rotate(-90deg);
+}
+.pa .pa-trace .pp-row b {
+  gap: 8px;
+}
+.pa .pa-trace .pp-ck,
+.pa .pa-x {
+  width: 16px;
+  height: 16px;
+}
+.pa .pa-x {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--pp-bad-bg);
+  color: var(--pp-bad);
+}
+.pa .pa-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--lp-line-soft);
+  font-size: 12px;
+  color: var(--lp-dim);
+}
+
+/* Run: the landing trigger card, at the width of its cell */
+.pa .pa-trg-w {
+  display: flex;
+  min-width: 0;
+}
+.pa .pa-trg {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  width: auto;
+  min-width: 0;
+  padding: 0 0 6px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.pa .pa-trg .trh {
+  padding: 10px 14px;
+}
+.pa .pa-trg .trh span {
+  font-size: 11px;
+}
+.pa .pa-trg .trw {
+  flex: 1 1 auto;
+  gap: 10px;
+  padding: 10px 14px;
+}
+.pa .pa-trg .trw + .trw {
+  border-top: 1px solid var(--lp-line-soft);
+}
+.pa .pa-trg .trw div span {
+  font-size: 11px;
+}
+.pa .pa-trg .tic {
+  width: 28px;
+  height: 28px;
+  color: var(--lp-text-2);
+}
+.pa .pa-trg .tic img {
+  width: 14px;
+  height: 14px;
+}
+.pa .pa-trg-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 14px 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--lp-line-soft);
+  font-size: 12px;
+  color: var(--lp-dim);
+}
+
+/* Maintain: the proposed fix, green under the red failure */
+.pa .pa-fix {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--pp-good-bg);
+  color: var(--pp-good);
+}
+.pa .pa-fix b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+.pa .pa-fix span {
+  padding-left: 17px;
+  color: var(--lp-text-2);
+}
+.pa .pp-err span {
+  color: var(--lp-text-2);
+}
+
+/* ── use cases: the process boards ──────────────────────────── */
+.pa .pa-cases {
+  background: var(--lp-surface-3);
+}
+.pa .pa-procs {
+  display: grid;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+.pa .pa-procs > .pp-sys {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+}
+.pa .pa-procs .pp-sys-g {
+  flex: 1 1 auto;
+}
+.pa .pa-procs .pp-sys-h {
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding: 20px 24px;
+}
+.pa .pa-sys-t {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pa .pa-sys-t h3 {
+  margin: 0;
+  font:
+    400 24px / 1.2 "GT Alpina",
+    serif;
+  color: var(--lp-text);
+}
+.pa .pa-starts {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: var(--lp-surface-2);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+  font-size: 12.5px;
+  color: var(--lp-text-2);
+}
+.pa .pa-starts svg {
+  flex: none;
+  color: var(--lp-dim);
+}
+.pa .pa-procs .pp-sys-g li {
+  padding: 20px 20px 18px;
+}
+
+/* ── why agentic ────────────────────────────────────────────── */
+.pa .pa-why,
+.pa .pa-why .nc {
+  background: var(--lp-surface);
+}
+.pa .ngrid .pa-wide {
+  grid-column: 1 / -1;
+}
+.pa .pa-wide .ntx p {
+  max-width: 620px;
+}
+.pa .pa-bad {
+  color: var(--pp-bad) !important;
+  font-weight: 500;
+}
+
+/* The tangled node graph, drawn in the theme's colours */
+.pa .pa-graph {
+  width: 100%;
+  height: auto;
+  padding: 14px 14px 12px;
+}
+.pa .pa-graph .l,
+.pa .pa-graph .l path {
+  fill: none;
+  stroke: var(--lp-line-strong);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.pa .pa-graph path.bad {
+  stroke: var(--pp-bad);
+  stroke-dasharray: 3 3;
+  opacity: 0.6;
+}
+.pa .pa-graph .n rect {
+  fill: var(--lp-surface-2);
+  stroke: var(--lp-line-strong);
+  stroke-width: 1;
+}
+.pa .pa-graph text {
+  font: 500 10px / 1 var(--font-sans);
+  fill: var(--lp-body);
+  text-anchor: middle;
+}
+.pa .pa-graph .fail rect {
+  fill: var(--pp-bad-bg);
+  stroke: var(--pp-bad);
+  stroke-width: 1.5;
+}
+.pa .pa-graph .fail text {
+  fill: var(--pp-bad);
+  font-weight: 600;
+}
+.pa .pa-graph .ghost rect {
+  fill: none;
+  stroke-dasharray: 3 3;
+}
+.pa .pa-graph .ghost text {
+  fill: var(--lp-dim);
+  font-weight: 400;
+}
+
+/* The instructions that replace it */
+.pa .pa-inst {
+  list-style: none;
+  margin: 0;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--lp-text-2);
+}
+.pa .pa-inst li {
+  padding: 7px 10px;
+  border-radius: 8px;
+}
+.pa .pa-inst li.on {
+  background: var(--pp-hl);
+  color: var(--lp-text);
+}
+.pa .pa-inst del {
+  color: var(--pp-bad);
+}
+.pa .pa-inst strong {
+  font-weight: 600;
+  color: var(--pp-good);
+}
+
+/* Know-how: three sources feed one run */
+.pa .pa-hub {
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+}
+.pa .pa-hub-in {
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.pa .pa-hub-in .pp-chip {
+  justify-content: center;
+  height: auto;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--lp-surface);
+  box-shadow:
+    0 0 0 1px var(--lp-line),
+    0 1px 3px rgba(63, 70, 75, 0.1);
+  font-size: 12.5px;
+  line-height: 16px;
+  text-align: center;
+}
+.pa .pa-hub-in .pp-chip > span {
+  display: inline-flex;
+  color: var(--lp-dim);
+}
+.pa .pa-hub-fan {
+  align-self: stretch;
+  width: 100%;
+  height: 56px;
+  overflow: visible;
+}
+.pa .pa-hub-fan path,
+.pa .pa-hub-ln {
+  fill: none;
+  stroke: var(--lp-line-strong);
+  stroke-width: 1.4;
+  stroke-dasharray: 3 4;
+  vector-effect: non-scaling-stroke;
+}
+.pa .pa-hub-core {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  background: var(--lp-fixed-ink);
+  box-shadow:
+    0 0 0 5px var(--lp-surface),
+    0 0 0 6px var(--lp-line);
+}
+.pa .pa-hub-ln {
+  width: 0;
+  height: 32px;
+  border-left: 1.4px dashed var(--lp-line-strong);
+}
+.pa .pa-hub-out {
+  align-self: stretch;
+}
+.pa .pa-hub-out .apb {
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px 16px 16px;
+}
+.pa .pa-hub-out b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.pa .pa-hub-out p {
+  margin: 0 0 4px;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--lp-mut);
+}
+.pa .pa-hub-out .wt {
+  margin-left: 0;
+}
+
+/* Messy inputs: examples picked with the pills */
+.pa .pa-ex-vis {
+  justify-content: flex-start;
+  gap: 16px;
+}
+.pa .pp-pills.pa-ex-pills {
+  justify-content: flex-start;
+  max-width: none;
+  margin: 0;
+}
+.pa .pa-ex {
+  display: grid;
+}
+.pa .pa-ex-p {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pa .pa-ex .ch2 {
+  padding: 11px 16px;
+}
+.pa .pa-ex .pp-steps {
+  padding: 14px 16px 16px;
+  gap: 10px;
+}
+.pa .pa-ex .pp-step {
+  padding: 10px 12px;
+}
+.pa .pa-ex .pp-step b {
+  font-size: 13px;
+}
+.pa .pa-ex .pp-step span {
+  font-size: 11.5px;
+  line-height: 16px;
+}
+.pa .pp-step.stop {
+  background: var(--pp-bad-bg);
+  box-shadow: inset 0 0 0 1px rgba(180, 35, 24, 0.22);
+}
+.pa .pp-step.stop b {
+  color: var(--pp-bad);
+}
+.pa .pp-step.ghost {
+  background: none;
+  box-shadow: none;
+  outline: 1px dashed var(--lp-line-strong);
+  outline-offset: -1px;
+}
+.pa .pp-step.ghost b {
+  color: var(--lp-mut);
+}
+.pa .pp-step.ask {
+  background: var(--pp-hl);
+  box-shadow: inset 0 0 0 1px var(--yellow-border);
+}
+.pa .pp-step.done {
+  background: var(--pp-good-bg);
+  box-shadow: inset 0 0 0 1px rgba(46, 125, 58, 0.22);
+}
+.pa .pp-step.done b {
+  color: var(--pp-good);
+}
+
+/* ── built for production (dark band) ───────────────────────── */
+.pa .pa-prod .ngrid {
+  grid-template-columns: 1fr 1fr;
+}
+.pa .pa-prod .pp-vis {
+  justify-content: flex-start;
+}
+.pa .pa-prod .pp-vis > .ncard,
+.pa .pa-prod .pp-vis > .pa-trg-w {
+  flex: 1 1 auto;
+}
+/* The analytics card: bars of daily cost, cheaper after the switch */
+.pa .pa-bars {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-height: 92px;
+  margin: 26px 14px 12px;
+  padding-top: 8px;
+}
+.pa .pa-bars > i {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 3px 3px 1px 1px;
+  background: var(--lp-line-strong);
+}
+.pa .pa-bars > i.ok {
+  background: var(--pp-good);
+  opacity: 0.55;
+}
+.pa .pa-avg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 62%;
+  border-top: 1px dashed var(--lp-line-strong);
+}
+.pa .pa-avg em,
+.pa .pa-switch em {
+  position: absolute;
+  bottom: 4px;
+  font-size: 10.5px;
+  font-style: normal;
+  line-height: 1;
+  white-space: nowrap;
+}
+.pa .pa-avg em {
+  left: 0;
+  padding-right: 6px;
+  background: var(--lp-surface);
+  color: var(--lp-dim);
+}
+.pa .pa-switch {
+  position: absolute;
+  top: -14px;
+  bottom: 0;
+  margin-left: -3px;
+  border-left: 1.5px dashed var(--pp-good);
+}
+.pa .pa-switch em {
+  top: -4px;
+  bottom: auto;
+  left: 6px;
+  font-weight: 500;
+  color: var(--pp-good);
+}
+.pa .pa-save {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--lp-line-soft);
+  color: var(--lp-body);
+}
+.pa .pa-save b {
+  font-weight: 500;
+  color: var(--lp-text);
+}
+/* The approval stack (control.css .stk) inside the cell's padding */
+.pa .pa-stk {
+  height: 252px;
+}
+
+/* ── why Agenta ─────────────────────────────────────────────── */
+.pa .pa-agenta,
+.pa .pa-agenta .nc {
+  background: var(--lp-surface);
+}
+.pa .pa-agenta .ntx .pp-more {
+  margin-top: 10px;
+}
+.pa .pa-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+.pa .pa-art {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 340px;
+  padding: 28px 40px 40px;
+}
+/* The model picker keeps its design width and scales down in narrow cells. */
+.pa .pa-fit-mm {
+  width: 450px;
+  height: 300px;
+}
+.pa .pa-pills {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.pa .pa-pills .pill {
+  height: 38px;
+  border-radius: 10px;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+}
+.pa .pa-pills .pa-more-pill {
+  margin-left: 24px;
+  background: var(--lp-glass);
+  box-shadow: inset 0 0 0 1px rgb(var(--lp-ink-rgb) / 0.08);
+  color: var(--lp-text-2);
+}
+.pa .pa-mcp {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 18px;
+  border-top: 1px dashed var(--lp-line-strong);
+  font-size: 12.5px;
+  color: var(--lp-mut);
+}
+.pa .pa-mcp-ic {
+  display: inline-flex;
+  color: var(--lp-text-2);
+}
+
+/* The self-host terminal: dark in both themes, like the landing one */
+.pa .pa-term {
+  width: 100%;
+  max-width: 460px;
+  border-radius: 12px;
+  background: var(--carbon-1000);
+  box-shadow:
+    0 0 0 1px rgba(36, 36, 36, 0.9),
+    0 16px 40px -24px rgba(36, 36, 36, 0.5);
+  overflow: hidden;
+  text-align: left;
+}
+.pa .pa-term-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+}
+.pa .pa-term-tag {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(242, 242, 92, 0.14);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--yellow-400);
+}
+.pa .pa-term-b {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px 18px 22px;
+  font: 400 12.5px / 1.6 var(--font-mono);
+  color: var(--text-on-dark-heading);
+}
+.pa .pa-term-b > span {
+  overflow-wrap: anywhere;
+}
+.pa .pa-term-b .c {
+  color: rgba(255, 255, 255, 0.45);
+}
+.pa .pa-term-b .o {
+  color: rgba(242, 242, 92, 0.9);
+}
+
+/* Chat and background runs share one agent and its history */
+.pa .pa-shared {
+  width: 100%;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.pa .pa-shared-top {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.pa .pa-shared-top .card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--lp-mut);
+}
+.pa .pa-shared-top b {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--lp-text);
+}
+.pa .pa-shared .vc {
+  min-width: 0;
+  width: 100%;
+  font-family: var(--font-sans);
+}
+.pa .pa-shared .vr {
+  min-width: 0;
+}
+
+/* ── tablet and phone ───────────────────────────────────────── */
+@media (max-width: 1100px) {
+  .pa .pa-fit-mm {
+    zoom: 0.86;
+  }
+  .pa .pa-art {
+    padding: 24px 24px 32px;
+  }
+  .pa .pa-procs .pp-sys-g {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pa .pa-procs .pp-sys-g li:nth-child(odd) {
+    border-left: 0;
+  }
+  .pa .pa-procs .pp-sys-g li:nth-child(n + 3) {
+    border-top: 1px solid var(--lp-line-soft);
+  }
+}
+@media (max-width: 860px) {
+  .pa .pa-fit-mm {
+    zoom: 1;
+  }
+  .pa .pa-procs .pp-sys-g {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pa .pa-procs .pp-sys-h {
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 18px 20px;
+  }
+  .pa .pa-starts {
+    height: auto;
+    min-height: 30px;
+    padding: 6px 10px;
+  }
+  .pa .pa-procs .pp-sys-g li {
+    padding: 18px 20px 16px;
+  }
+  .pa .pa-pane {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .pa .pa-canvas {
+    padding: 12px;
+    border-radius: 16px;
+  }
+  .pa .pa-tab {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .pa .pa-tab-t span {
+    display: none;
+  }
+  .pa .pa-prod .ngrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* One column: the front approval card sets the stack's height. */
+  .pa .pa-stk {
+    height: auto;
+  }
+  html body .lp.pa .ctlx .pa-stk .front {
+    position: relative;
+  }
+  .pa .pa-art {
+    min-height: 0;
+    padding: 20px 16px 32px;
+  }
+}
+@media (max-width: 600px) {
+  .pa .pa-fit-mm {
+    zoom: 0.7;
+  }
+  .pa .pa-tab {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 6px;
+  }
+  .pa .pa-tab-n {
+    width: 24px;
+    height: 24px;
+    font-size: 12px;
+  }
+  .pa .pa-hub-in {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .pa .pa-hub-fan {
+    height: 24px;
+  }
+  .pa .pa-shared-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pa .pa-save {
+    flex-wrap: wrap;
+  }
+}
+
+/* Run: the recent runs fill the card, one row per run */
+.pa .pa-runs .pp-rows {
+  flex: 1 1 auto;
+}
+.pa .pa-runs .pp-row {
+  flex: 1 1 auto;
+}
+
+/* Maintain: the current model and the cheaper one, replayed on the same runs */
+.pa .pa-cost {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.pa .pa-cost > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--lp-surface-2);
+  box-shadow: inset 0 0 0 1px var(--lp-line);
+}
+.pa .pa-cost > div.on {
+  background: var(--pp-hl);
+  box-shadow: inset 0 0 0 1.5px var(--lp-text);
+}
+.pa .pa-cost b {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 500;
+}
+.pa .pa-cost strong {
+  font:
+    400 34px / 1.1 "GT Alpina",
+    serif;
+  font-variant-numeric: tabular-nums;
+}
+.pa .pa-cost strong em {
+  font: 400 12px / 1 var(--font-sans);
+  font-style: normal;
+  color: var(--lp-dim);
+}
+.pa .pa-cost span {
+  font-size: 11.5px;
+  color: var(--lp-mut);
+}
+.pa .pa-cost-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--lp-surface-4);
+  overflow: hidden;
+}
+.pa .pa-cost-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--lp-line-strong);
+}
+.pa .pa-cost .on .pa-cost-bar i {
+  background: var(--pp-good);
+}
+.pa .pa-cost-runs {
+  display: flex;
+  gap: 4px;
+}
+.pa .pa-cost-runs i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--pp-good-bg);
+  color: var(--pp-good);
+}
