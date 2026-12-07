@@ -2074,6 +2074,9 @@ async def test_an_agent_commit_with_mixed_builder_ids_gets_the_agent_hint(servic
         (MCPS, {**MCP, "policy": "ask"}),
         (MCPS, {**MCP, "policy": {"permission": "ask", "tool_permissions": "ask"}}),
         (MCPS, {**MCP, "policy": {"permission": ["ask"]}}),
+        # An empty value of the wrong type is not an absent map.
+        (MCPS, {**MCP, "policy": []}),
+        (MCPS, {**MCP, "policy": {"permission": "ask", "tool_permissions": []}}),
     ],
 )
 async def test_an_integration_or_mcp_server_that_may_allow_is_refused(
