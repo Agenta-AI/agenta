@@ -1,6 +1,6 @@
 import asyncio
 from typing import Dict, Any, List, Optional, Union
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import urlparse
 
 import httpx
 
@@ -13,6 +13,13 @@ from supertokens_python.recipe.thirdparty.provider import (
     ProviderClientConfig,
     Provider,
     RedirectUriInfo,
+)
+from supertokens_python.recipe.thirdparty.providers.custom import (
+    get_supertokens_user_info_result_from_raw_user_info,
+)
+from supertokens_python.recipe.thirdparty.types import (
+    RawUserInfoFromProvider,
+    UserInfo,
 )
 from supertokens_python.recipe.thirdparty.interfaces import (
     RecipeInterface as ThirdPartyRecipeInterface,
@@ -71,6 +78,7 @@ from oss.src.core.telemetry.service import (
 )
 from oss.src.utils.version import get_agenta_version
 from oss.src.core.webhooks.utils import resolve_validated_webhook_ip
+from oss.src.core.gateways.egress import _pin_to_resolved_address
 from oss.src.dbs.postgres.users.dao import IdentitiesDAO
 from oss.src.core.users.types import UserIdentityCreate
 from oss.src.core.auth.rate_limit import enforce_auth_code_rate_limit
@@ -425,26 +433,150 @@ _OIDC_ENDPOINT_FIELDS = (
 )
 
 
+async def _oidc_pinned_request(
+    method: str,
+    url: str,
+    *,
+    data: Optional[Dict[str, Any]] = None,
+    headers: Optional[Dict[str, str]] = None,
+    timeout: float = 30.0,
+) -> httpx.Response:
+    """Resolve, range-check, and dial an OIDC endpoint pinned to its validated IP with
+    redirects disabled."""
+    resolved_ip = await asyncio.to_thread(resolve_validated_webhook_ip, url)
+    pinned_url, host_header = _pin_to_resolved_address(url, resolved_ip)
+    request_headers = dict(headers or {})
+    request_headers["Host"] = host_header
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+        response = await client.request(
+            method,
+            pinned_url,
+            data=data,
+            headers=request_headers,
+            extensions={"sni_hostname": urlparse(url).hostname or ""},
+        )
+    if 300 <= response.status_code < 400:
+        raise ValueError("OIDC endpoint returned a redirect.")
+    return response
+
+
+async def _verify_oidc_id_token_pinned(
+    id_token: str, jwks_uri: str, audience: str
+) -> Dict[str, Any]:
+    """Fetch `jwks_uri` over the pinned no-redirect transport and verify the RS256 ID token."""
+    from jwt import decode as jwt_decode
+    from jwt.algorithms import RSAAlgorithm
+
+    response = await _oidc_pinned_request("GET", jwks_uri)
+    key_payload = response.json()
+    public_keys = [RSAAlgorithm.from_jwk(key) for key in key_payload["keys"]]
+
+    err: Exception = Exception("id token verification failed")
+    for key in public_keys:
+        try:
+            return jwt_decode(
+                jwt=id_token,
+                key=key,  # type: ignore[arg-type]
+                audience=[audience],
+                algorithms=["RS256"],
+            )
+        except Exception as exc:
+            err = exc
+    raise err
+
+
+def _override_dynamic_oidc_provider(provider: Provider) -> Provider:
+    """Pin SuperTokens' server-side OIDC calls (token, JWKS, userinfo) to validated IPs.
+
+    Checking endpoint URLs during discovery alone leaves a check-then-dial gap: SuperTokens'
+    default `GenericProvider` later opens its own unpinned `httpx.AsyncClient` and
+    re-resolves `token_endpoint`, `jwks_uri`, and `user_info_endpoint`, allowing DNS
+    rebinding to reach internal hosts. Overriding both outbound methods routes every
+    request through `_oidc_pinned_request` with redirects disabled.
+
+    The two methods follow `GenericProvider` in supertokens-python 0.31, cut down to the
+    fields `_get_dynamic_oidc_provider` sets: client id and secret, PKCE, the ID token
+    checked against `jwks_uri`, and the userinfo call with the bearer token. Check them
+    against the library when supertokens-python moves to a new minor version.
+    """
+
+    async def exchange_auth_code_for_oauth_tokens(
+        redirect_uri_info: RedirectUriInfo, user_context: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        if provider.config.token_endpoint is None:
+            raise Exception("ThirdParty provider's tokenEndpoint is not configured.")
+
+        access_token_params: Dict[str, Any] = {
+            "client_id": provider.config.client_id,
+            "redirect_uri": redirect_uri_info.redirect_uri_on_provider_dashboard,
+            "code": redirect_uri_info.redirect_uri_query_params["code"],
+            "grant_type": "authorization_code",
+        }
+        if provider.config.client_secret is not None:
+            access_token_params["client_secret"] = provider.config.client_secret
+        if redirect_uri_info.pkce_code_verifier is not None:
+            access_token_params["code_verifier"] = redirect_uri_info.pkce_code_verifier
+
+        response = await _oidc_pinned_request(
+            "POST",
+            provider.config.token_endpoint,
+            data=access_token_params,
+            headers={
+                "content-type": "application/x-www-form-urlencoded",
+                "accept": "application/json",
+            },
+        )
+        try:
+            return response.json()
+        except Exception:
+            return {"message": response.text}
+
+    async def get_user_info(
+        oauth_tokens: Dict[str, Any], user_context: Dict[str, Any]
+    ) -> UserInfo:
+        access_token: Union[str, None] = oauth_tokens.get("access_token")
+        id_token: Union[str, None] = oauth_tokens.get("id_token")
+
+        raw_user_info_from_provider = RawUserInfoFromProvider({}, {})
+        if id_token is not None and provider.config.jwks_uri is not None:
+            raw_user_info_from_provider.from_id_token_payload = (
+                await _verify_oidc_id_token_pinned(
+                    id_token, provider.config.jwks_uri, provider.config.client_id
+                )
+            )
+
+        if access_token is not None and provider.config.user_info_endpoint is not None:
+            response = await _oidc_pinned_request(
+                "GET",
+                provider.config.user_info_endpoint,
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+            raw_user_info_from_provider.from_user_info_api = response.json()
+
+        user_info_result = get_supertokens_user_info_result_from_raw_user_info(
+            provider.config, raw_user_info_from_provider
+        )
+
+        return UserInfo(
+            third_party_user_id=user_info_result.third_party_user_id,
+            email=user_info_result.email,
+            raw_user_info_from_provider=raw_user_info_from_provider,
+        )
+
+    provider.exchange_auth_code_for_oauth_tokens = exchange_auth_code_for_oauth_tokens  # type: ignore[method-assign]
+    provider.get_user_info = get_user_info  # type: ignore[method-assign]
+    return provider
+
+
 async def _fetch_checked_oidc_endpoints(issuer_url: str) -> Optional[Dict[str, str]]:
     """Read the issuer's discovery document and check every endpoint it names.
 
-    SuperTokens would otherwise fetch the document itself and then call the endpoints in
-    it with no egress check. The issuer is pinned to the checked address, as in
-    `test_oidc_connection`, and each endpoint must pass the same check.
+    The issuer discovery fetch is pinned to the checked address with redirects disabled,
+    and each discovered endpoint is checked here and re-validated + pinned at call time by
+    `_override_dynamic_oidc_provider`.
     """
-    # The resolver is blocking DNS, so it runs off the event loop.
-    resolved_ip = await asyncio.to_thread(resolve_validated_webhook_ip, issuer_url)
-    parsed = urlparse(issuer_url)
-    host_literal = f"[{resolved_ip}]" if ":" in resolved_ip else resolved_ip
-    pinned_netloc = f"{host_literal}:{parsed.port}" if parsed.port else host_literal
-    pinned_issuer_url = urlunparse(parsed._replace(netloc=pinned_netloc))
-
-    async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
-        response = await client.get(
-            f"{pinned_issuer_url.rstrip('/')}/.well-known/openid-configuration",
-            headers={"Host": parsed.hostname or ""},
-            extensions={"sni_hostname": parsed.hostname or ""},
-        )
+    discovery_url = f"{issuer_url.rstrip('/')}/.well-known/openid-configuration"
+    response = await _oidc_pinned_request("GET", discovery_url, timeout=10.0)
     if response.status_code != 200:
         return None
     document = response.json()
@@ -526,7 +658,7 @@ async def _get_dynamic_oidc_provider(third_party_id: str) -> Optional[ProviderIn
             log.warning(f"OIDC discovery failed for provider id={provider.id}")
             return None
 
-        # Build ProviderInput for SuperTokens
+        # Build ProviderInput for SuperTokens with pinned no-redirect egress override
         return ProviderInput(
             config=ProviderConfig(
                 third_party_id=third_party_id,
@@ -541,7 +673,8 @@ async def _get_dynamic_oidc_provider(third_party_id: str) -> Optional[ProviderIn
                 token_endpoint=endpoints["token_endpoint"],
                 user_info_endpoint=endpoints["userinfo_endpoint"],
                 jwks_uri=endpoints.get("jwks_uri"),
-            )
+            ),
+            override=_override_dynamic_oidc_provider,
         )
     except Exception:
         # Log error but don't crash
