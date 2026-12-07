@@ -573,48 +573,23 @@ export const loadMoreSidebarSessionsAtomFamily = atomFamily((scopeId: string) =>
 const sidebarPinnedSessionsQueryAtomFamily = atomFamily((scopeId: string) =>
     atomWithQuery<SessionStream[] | null>((get) => {
         const projectId = get(projectIdAtom)
-        const allPinnedIds = get(pinnedSessionIdsAtom)
-        const filters = get(sidebarSessionFiltersAtomFamily(scopeId))
-        const {agentIds, flags, includeArchived, origin, excludeOrigins} =
-            sidebarSessionRequestFilters(filters)
-        const waiting = filters.status === "waiting"
-        const waitingIds = get(sidebarWaitingIdsQueryAtomFamily(scopeId)).data ?? null
-        // "Awaiting input" has no server predicate — it is an id set — so a pin has to be
-        // intersected with it here. Passing the pins through unfiltered is what put an idle
-        // pinned row under the Awaiting filter.
-        const pinnedIds =
-            waiting && waitingIds
-                ? allPinnedIds.filter((id) => waitingIds.includes(id))
-                : allPinnedIds
+        const pinnedIds = get(pinnedSessionIdsAtom)
         return {
-            queryKey: [
-                "sidebar-sessions-pinned",
-                projectId,
-                pinnedIds,
-                filters.agentIds,
-                filters.status,
-                filters.type,
-                filters.childSessions,
-            ],
-            // A pin is not exempt from the filters: filtering to one agent must not leave another
-            // agent's pinned rows on top of the result.
+            // No filter in the key: a pin is read by id alone, so a filter change re-reads nothing.
+            queryKey: ["sidebar-sessions-pinned", projectId, pinnedIds],
+            // A pin overrides the rail's filters. Agent, status, type, last activity and the
+            // sub-sessions switch narrow the rows below the pins, never the pins: a pinned session
+            // is one you asked to keep in reach. Archived pins stay pinned too.
             //
             // No abort signal, as for the head rows above: a remount joins the read in flight.
             queryFn: () =>
-                queryByAgents(agentIds, (references) =>
-                    querySessions({
-                        projectId: projectId ?? "",
-                        references,
-                        flags,
-                        includeArchived,
-                        origin,
-                        excludeOrigins,
-                        sessionIds: pinnedIds,
-                        lowPriority: true,
-                    }),
-                ),
-            enabled:
-                Boolean(projectId) && pinnedIds.length > 0 && (!waiting || waitingIds !== null),
+                querySessions({
+                    projectId: projectId ?? "",
+                    sessionIds: pinnedIds,
+                    includeArchived: true,
+                    lowPriority: true,
+                }),
+            enabled: Boolean(projectId) && pinnedIds.length > 0,
             placeholderData: keepPreviousDataWithinProject<SessionStream[] | null>(
                 scopeId,
                 projectId,
@@ -721,7 +696,8 @@ export const dropMissingAgentSessions = (
  *
  * Every filter is a server predicate, and a local row never went through the query — so without
  * this a chat stayed listed, and selected, under Automation or under another agent's filter. The
- * activity window is the one exemption: a session you have open is current by definition.
+ * activity window is exempt: a session you have open is current by definition. A pin is exempt
+ * from all of them.
  */
 export const localSessionRefsMatching = (
     local: readonly SessionSidebarRef[],
@@ -729,6 +705,8 @@ export const localSessionRefsMatching = (
     waitingIds: ReadonlySet<string>,
 ): SessionSidebarRef[] =>
     local.filter((ref) => {
+        // A pin overrides the filters, here as in the pinned query.
+        if (ref.pinned) return true
         // A client-created chat is never a trigger run.
         if (filters.type === "automation") return false
         if (filters.agentIds.length > 0) {
@@ -845,9 +823,12 @@ const sidebarSessionRefsAtomFamily = atomFamily((scopeId: string) =>
         // "Idle" is `is_alive: false` on the server, which also matches a session whose turn ended
         // with a gate still open. That session is WAITING — the shared status rule ranks a gate
         // above liveness — so it is subtracted here. The only client-side narrowing in this file,
-        // and a deliberate one: no server predicate can express "no open gate".
+        // and a deliberate one: no server predicate can express "no open gate". A pin is exempt,
+        // as it is from every filter.
         const narrowed =
-            filters.status === "idle" ? all.filter((ref) => !waitingIds.has(ref.sessionId)) : all
+            filters.status === "idle"
+                ? all.filter((ref) => ref.pinned || !waitingIds.has(ref.sessionId))
+                : all
         // Archiving an agent has to take its conversations off the rail with it (#5944). Applied
         // to every scope, grouped or not: an archived agent's sessions are stale everywhere the
         // rail renders, not only where headings group them by agent.

@@ -5,9 +5,9 @@ import builderContextCatalog from "@agenta/i18n/catalogs/builder.context"
 import {SimpleTooltip} from "@agenta/ui/composed"
 import type {Icon} from "@phosphor-icons/react"
 
-import {useStickyUntilNext} from "./useStickyUntilNext"
-
 import {cn} from "@/lib/utils"
+
+import {useStickyUntilNext} from "./useStickyUntilNext"
 
 const DIVIDER_SELECTOR = "[data-testid=builder-context-divider]"
 

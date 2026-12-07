@@ -48,7 +48,7 @@
     "loadFailedHint": "请检查网络连接，然后重试。",
     "tryAgain": "重试",
     "archiveTitle": "归档 {{name}}？",
-    "archiveBody": "这个 Skill 会从注册表中移除，Agent 将无法再运行它。它的名称会继续被保留，恢复后会带回完整的历史记录。",
+    "archiveBody": "这个 Skill 会从注册表中移除，Agent 将无法再运行它。恢复后会带回完整的历史记录。",
     "agentsReference_other": "仍有 {{count}} 个 Agent 引用这个 Skill：在恢复它或将它从配置中移除之前，运行将无法解析它。",
     "archiveSkill": "归档 Skill",
     "noMatchTitle": "没有与搜索匹配的 Skill",
