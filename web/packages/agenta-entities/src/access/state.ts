@@ -41,6 +41,12 @@ export const projectPermissionAtomFamily = atomFamily((action: string) =>
 export const canViewSpansAtom = projectPermissionAtomFamily("view_spans")
 
 /**
+ * May the reader write spans here? Saving chat feedback writes an annotation trace, which needs
+ * `edit_spans`; a Viewer lacks it, so the feedback thumbs hide instead of failing on every click.
+ */
+export const canEditSpansAtom = projectPermissionAtomFamily("edit_spans")
+
+/**
  * Is the `view_spans` check still in flight? A reader who may read traces should see
  * "loading", not "no data", until the answer is in.
  */

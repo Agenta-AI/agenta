@@ -10,4 +10,9 @@ export {
     projectPermissionQueryPrefix,
 } from "./api"
 
-export {canViewSpansAtom, canViewSpansPendingAtom, projectPermissionAtomFamily} from "./state"
+export {
+    canEditSpansAtom,
+    canViewSpansAtom,
+    canViewSpansPendingAtom,
+    projectPermissionAtomFamily,
+} from "./state"
