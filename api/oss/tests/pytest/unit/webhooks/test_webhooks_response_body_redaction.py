@@ -409,7 +409,7 @@ async def test_deliver_webhook_permissive_internal_non_2xx_omits_stored_and_logg
 
     mock_log.assert_called_once()
     logged_args = mock_log.call_args.args
-    assert logged_args[-1] is None
+    assert logged_args[-1] == "<omitted: non-public address>"
     assert all(_SECRET_BODY not in str(arg) for arg in logged_args)
 
 

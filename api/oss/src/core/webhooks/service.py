@@ -277,7 +277,6 @@ class WebhooksService:
                 body=format_webhook_response_body(
                     response,
                     resolved_ip=prepared.resolved_ip,
-                    max_length=2000,
                 ),
             )
 

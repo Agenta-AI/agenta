@@ -66,14 +66,16 @@ def is_internal_ip(ip_str: str) -> bool:
     Always evaluates the address predicates strictly (`allow_insecure=False`),
     independent of `AGENTA_INSECURE_EGRESS_ALLOWED`: covers private, loopback,
     link-local, metadata, CGNAT (100.64.0.0/10), reserved, multicast, and
-    unspecified addresses (including IPv4-mapped IPv6). Unparseable inputs
-    fail closed (`True`).
+    unspecified addresses. An IPv4-mapped IPv6 address is judged as the IPv4
+    address it carries, because Python 3.12 marks every `::ffff:` address as
+    reserved. Unparseable inputs fail closed (`True`).
     """
     try:
         ip = ipaddress.ip_address(ip_str)
     except (ValueError, TypeError):
         return True
-    return _is_blocked_ip(ip, allow_insecure=False)
+    embedded = getattr(ip, "ipv4_mapped", None)
+    return _is_blocked_ip(embedded or ip, allow_insecure=False)
 
 
 def resolve_validated_ip(

@@ -44,14 +44,10 @@ def _log_response(
     *,
     delivery_id: UUID,
     url: str,
-    resolved_ip: str,
+    body: Optional[str],
 ) -> None:
     status = response.status_code
-    body_preview = format_webhook_response_body(
-        response,
-        resolved_ip=resolved_ip,
-        max_length=500,
-    )
+    body_preview = body[:500] if body is not None else "<omitted: non-public address>"
 
     if 100 <= status < 200 or 200 <= status < 300:
         # log.debug(
@@ -143,7 +139,6 @@ async def deliver_webhook(
             body=format_webhook_response_body(
                 response,
                 resolved_ip=prepared.resolved_ip,
-                max_length=2000,
             ),
         )
 
@@ -151,7 +146,7 @@ async def deliver_webhook(
             response,
             delivery_id=delivery_id,
             url=url,
-            resolved_ip=prepared.resolved_ip,
+            body=response_info.body,
         )
 
         final_data = prepared.data.model_copy(update={"response": response_info})

@@ -1106,6 +1106,9 @@ If you're running a shared or multi-tenant deployment, set it to `false`. Agenta
 blocks any such request that resolves to a private, loopback, or reserved IP address,
 regardless of who configured the URL. Public URLs are never affected either way.
 
+While the default is active, a webhook delivery to a non-public address keeps only the
+HTTP status code. Agenta does not store, return or log the response body for it.
+
 Every deployment configuration in this repo that produces a reachable, sign-ups-open
 instance — the docker-compose `.gh` env files and the Kubernetes `values.*.example.yaml`
 overlays — sets this to `false` already. Only the local dev docker-compose files
@@ -1697,34 +1700,6 @@ template set it for you. When it is unset, the API reports `kubernetes` if
 is unset, the API reports `ci` if `CI` is set, `development` if the web URL is
 `localhost` or a private address, and `production` otherwise. The install ping, the
 startup event, the heartbeat and every product event carry it as `instance_kind`.
-
-## Hardening
-
-Several defaults prioritize zero-config local and single-team setups. Review these
-settings before exposing a shared or multi-tenant deployment.
-
-### Restrict outbound egress
-
-`AGENTA_INSECURE_EGRESS_ALLOWED` controls whether Agenta allows outbound requests to
-plain HTTP URLs and non-public IP ranges (private, loopback, link-local, CGNAT
-`100.64.0.0/10`, and cloud metadata addresses) for tenant-configured endpoints such as
-webhooks, workflow hooks, and custom model providers.
-
-It defaults to `true` (permissive) so local and single-team self-hosted installations
-can reach services on a private network without extra configuration. On shared or
-multi-tenant deployments, set it to `false` on both the **API** and **worker**
-containers:
-
-```bash
-AGENTA_INSECURE_EGRESS_ALLOWED=false
-```
-
-On Kubernetes (Helm), set `agenta.insecureEgressAllowed: false` in `values.yaml`. The
-chart renders this variable into both the API and worker deployments.
-
-When set to `false`, Agenta requires HTTPS and blocks outbound requests that resolve to
-non-public IP ranges. Public HTTPS endpoints continue to work normally. See
-[Agenta egress](#agenta-egress) for the full variable mapping and deprecated aliases.
 
 ## Deprecated environment variables
 
