@@ -504,9 +504,13 @@ export function PermissionDrawerBody({
     plainDeny,
     account,
     flush = false,
+    unlimited = false,
 }: {
     /** Embedded under a host's own header and gutter: no outer padding of its own. */
     flush?: boolean
+    /** Offers every option, outside the container's limit: the limit is for integrations and
+     * MCP servers, not for the agent's own Agenta tools. */
+    unlimited?: boolean
     /** The "Account" block, above "Default permission". */
     account?: ReactNode
     catalog: PermissionDrawerCatalog
@@ -545,7 +549,8 @@ export function PermissionDrawerBody({
     const overrideCount = presets?.overrideCount ?? saved.overrideCount
     const presetList = presets?.options ?? defaultPresetOptions
     // The container may limit what an item can be given (the builder takes "ask" and "deny" only).
-    const allowed = useAgentConfigScope()?.allowedPermissions
+    const scopeAllowed = useAgentConfigScope()?.allowedPermissions
+    const allowed = unlimited ? undefined : scopeAllowed
     const shownToolOptions = useMemo(() => {
         if (!allowed?.length) return toolOptions
         // Disabled, not removed: a saved value outside the limit still reads back by name.

@@ -112,6 +112,7 @@ export function AgentaToolsSection({
     return (
         <PermissionDrawerBody
             catalogKey="agenta-tools"
+            unlimited
             // "Off" turns a tool off; it is not a refusal, so it is not red (L8-22).
             plainDeny
             catalog={{status: "ready", complete: true, tools: rows}}

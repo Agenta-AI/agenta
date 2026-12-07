@@ -523,16 +523,33 @@ export function setGatewayConnectionAccountName(
     return next
 }
 
+/** `permissions` with each value outside `allowed` set to the first allowed one. */
+export function clampGatewayPermissions(
+    permissions: GatewayConnectionPermissions,
+    allowed?: readonly GatewayPermission[],
+): GatewayConnectionPermissions {
+    if (!allowed?.length) return permissions
+    const clamp = (value: GatewayPermission) => (allowed.includes(value) ? value : allowed[0])
+    return {
+        default: clamp(permissions.default),
+        tools: Object.fromEntries(
+            Object.entries(permissions.tools).map(([tool, value]) => [tool, clamp(value)]),
+        ),
+    }
+}
+
 /**
  * Add another account of an integration the agent already has: append `view`, which names its own
  * account, and give the existing entry that names none the account `existingAccount`. Once an
  * integration has two entries, every entry needs an account. A per-person entry has no connection
  * name to take one from, so the caller passes none and the author names it in its view.
+ * Naming the existing entry changes it, so its permissions must then be within `allowed`.
  */
 export function addGatewayConnectionAccount(
     tools: unknown[],
     view: ParsedGatewayConnection,
     existingAccount?: string,
+    allowed?: readonly GatewayPermission[],
 ): unknown[] {
     const next = tools.map((tool) => {
         const saved = parseGatewayConnection(tool)
@@ -544,7 +561,11 @@ export function addGatewayConnectionAccount(
             saved.integration !== view.integration
         )
             return tool
-        return applyToSavedEntry(asRecord(tool) ?? {}, {...saved, account: existingAccount})
+        return applyToSavedEntry(asRecord(tool) ?? {}, {
+            ...saved,
+            account: existingAccount,
+            permissions: clampGatewayPermissions(saved.permissions, allowed),
+        })
     })
     return [...next, buildGatewayConnectionEntry(view)]
 }

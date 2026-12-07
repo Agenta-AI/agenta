@@ -436,6 +436,22 @@ describe("several accounts of one integration", () => {
         })
     })
 
+    it("naming the first entry under a limit keeps its policy within the limit", () => {
+        // The builder takes ask or deny only, and naming the entry changes it.
+        const policy = {default: "allow" as const, tools: {GMAIL_SEND_EMAIL: "deny" as const}}
+        const tools = [buildGatewayConnectionEntry(gmail({permissions: policy}))]
+        const next = addGatewayConnectionAccount(
+            tools,
+            gmail({account: "personal", connection: "gmail-secondary-xyz"}),
+            "work",
+            ["ask", "deny"],
+        )
+        expect(parseGatewayConnection(next[0])).toMatchObject({
+            account: "work",
+            permissions: {default: "ask", tools: {GMAIL_SEND_EMAIL: "deny"}},
+        })
+    })
+
     it("shows one row per entry, labeled with the account, and counts the app once", () => {
         const tools = [
             buildGatewayConnectionEntry(gmail({account: "work"})),

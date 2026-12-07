@@ -92,6 +92,7 @@ export function useAgentTools({
                         permissions: defaultIntegrationPermissions(allowedPermissions),
                     },
                     existingAccount,
+                    allowedPermissions,
                 ),
             ),
         [tools, setTools, allowedPermissions],
