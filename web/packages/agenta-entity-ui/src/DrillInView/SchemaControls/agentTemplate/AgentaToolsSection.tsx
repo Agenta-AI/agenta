@@ -80,7 +80,7 @@ export function agentaToolsPreset(
     // An on/off tool says nothing about the agent-wide preset, except that Off means all off.
     const entries = Object.entries(access).filter(([op]) => !ALWAYS_ALLOW_AGENTA_TOOLS.has(op))
     const onOffToolOn = Object.keys(access).some(
-        (op) => ALWAYS_ALLOW_AGENTA_TOOLS.has(op) && shownValue(tools, op) !== "deny",
+        (op) => ALWAYS_ALLOW_AGENTA_TOOLS.has(op) && shownValue(tools, op) === "allow",
     )
     return (
         (["deny_all", "allow_all", "always_ask", "ask_writes"] as const).find(
