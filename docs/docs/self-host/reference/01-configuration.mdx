@@ -1094,13 +1094,15 @@ negative value.
 
 | Env var | env.py path | values.yaml path |
 |---|---|---|
-| `AGENTA_INSECURE_EGRESS_ALLOWED` | `agenta.webhooks.allow_insecure` (API); read directly by the SDK for workflow hooks and custom model provider endpoints | `agenta.insecureEgressAllowed` |
+| `AGENTA_INSECURE_EGRESS_ALLOWED` | `agenta.webhooks.allow_insecure` (API); read directly by the SDK for workflow hooks and for the base URL of a custom model provider the SDK calls itself | `agenta.insecureEgressAllowed` |
 
 :::note SSRF protection
 `AGENTA_INSECURE_EGRESS_ALLOWED` defaults to `true`, so outbound requests that Agenta
-itself makes to a tenant-configured endpoint (webhooks, workflow hooks, custom model
-provider URLs) are allowed even when they resolve to a private, loopback, or otherwise
-reserved IP address. The deployment logs a warning while this default is active.
+itself makes to a tenant-configured endpoint (webhooks and workflow hooks) are allowed
+even when they resolve to a private, loopback, or otherwise reserved IP address. This
+setting does not control the calls that the Agenta gateway makes to a custom model
+provider URL. `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` controls those calls. See
+[Agenta gateways](#agenta-gateways). The deployment logs a warning while this default is active.
 
 If you're running a shared or multi-tenant deployment, set it to `false`. Agenta then
 blocks any such request that resolves to a private, loopback, or reserved IP address,
