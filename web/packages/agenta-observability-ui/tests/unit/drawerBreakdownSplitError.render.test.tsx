@@ -151,4 +151,88 @@ describe("DrawerBreakdown by model", () => {
             ),
         ).toBe(false)
     })
+
+    it("keeps cost and tokens unknown while Retry loads, then shows them, zeros included", async () => {
+        split.value = {
+            cost: {},
+            tokens: {},
+            status: {pending: false, error: new Error("504"), refetch: split.refetch},
+        }
+        await mount()
+        const retryButton = () =>
+            [...host.querySelectorAll("button")].find(
+                (b) => b.textContent === "observabilityUi.analytics.retry",
+            )
+        await act(async () => retryButton()?.click())
+        expect(split.refetch).toHaveBeenCalledTimes(1)
+
+        // TanStack clears the error and goes back to pending while the retry runs.
+        split.value = {
+            cost: {},
+            tokens: {},
+            status: {pending: true, error: null, refetch: split.refetch},
+        }
+        await mount()
+        let table = rows()
+        const other = 'observabilityUi.analytics.otherN({"count":1})'
+        expect(table["opus[1m]"].slice(2, 6)).toEqual(["—", "—", "—", "—"])
+        expect(table[other].slice(2, 6)).toEqual(["—", "—", "—", "—"])
+        expect(host.textContent).not.toContain("$0.000")
+        expect(host.textContent).not.toContain("100%")
+        expect(retryButton()).toBeUndefined()
+
+        split.value = {
+            cost: {
+                "opus[1m]": [390.12],
+                "gemini/gemini-4-neon": [205.23],
+                "gpt-5.6-luna": [0],
+            },
+            tokens: {
+                "opus[1m]": [588_000_000],
+                "gemini/gemini-4-neon": [407_000_000],
+                "gpt-5.6-luna": [0],
+            },
+            status: {pending: false, error: null, refetch: split.refetch},
+        }
+        await mount()
+        table = rows()
+        expect(table["opus[1m]"].slice(2, 6)).toEqual(["588M", "$390.12", "$1.49", "64%"])
+        // A model that really cost nothing reads as zero once the split has settled.
+        expect(table["gpt-5.6-luna"].slice(2, 6)).toEqual(["0", "$0.000", "$0.000", "0%"])
+        expect(retryButton()).toBeUndefined()
+    })
+
+    it("shows the whole total in one row when there is no model to split", async () => {
+        split.value = {
+            cost: {},
+            tokens: {},
+            status: {pending: false, error: null, refetch: split.refetch},
+        }
+        await act(async () =>
+            root.render(
+                <DrawerBreakdown
+                    data={{...data, modelRuns: {}, modelOrder: []} as never}
+                    window={{oldest: 0, newest: 24 * 3600_000, interval: 24 * 60}}
+                    filters={{agent: [], model: []}}
+                    focus={null}
+                    dim="model"
+                    metric="cost"
+                    agentName={(id) => id}
+                    keyColor={() => "red"}
+                    tools={{calls: {}, order: [], status: {} as never}}
+                    unit="day"
+                    onDim={() => {}}
+                    onDrill={() => {}}
+                />,
+            ),
+        )
+        expect(rows()["observabilityUi.analytics.unattributed"].slice(0, 6)).toEqual([
+            "441",
+            "100.0%",
+            "1B",
+            "$610.32",
+            "$1.38",
+            "100%",
+        ])
+    })
 })

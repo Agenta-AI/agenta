@@ -140,8 +140,10 @@ const RunTable = ({
     const top = useMemo(() => order.slice(0, limit), [order, limit])
     const split = useAnalyticsSplit(dim, top, window, filters, true, focus)
     const totals = data.overview.totals
-    // A failed split leaves every key without cost and tokens; zeros would hand it all to "Other".
+    // Retry shows while the split failed. Failed or loading, its cost and tokens are unknown:
+    // zeros would hand the whole total to "Other". A settled 0 stays a number.
     const splitFailed = Boolean(split.status.error)
+    const splitUnknown = splitFailed || split.status.pending
 
     const rows = useMemo<RunRow[]>(() => {
         const out: RunRow[] = top.map((key) => ({
@@ -149,8 +151,8 @@ const RunTable = ({
             label: dim === "agent" ? agentName(key) : key,
             runs: sum(runs[key] ?? []),
             failed: sum(failed[key] ?? []),
-            cost: splitFailed ? null : sum(split.cost[key] ?? []),
-            tokens: splitFailed ? null : sum(split.tokens[key] ?? []),
+            cost: splitUnknown ? null : sum(split.cost[key] ?? []),
+            tokens: splitUnknown ? null : sum(split.tokens[key] ?? []),
         }))
         const rest = {
             key: OTHER,
@@ -160,8 +162,8 @@ const RunTable = ({
                     : t("observabilityUi.analytics.unattributed"),
             runs: totals.runs - sum(out.map((r) => r.runs)),
             failed: totals.failed - sum(out.map((r) => r.failed)),
-            cost: splitFailed ? null : Math.max(0, totals.cost - sum(out.map((r) => r.cost ?? 0))),
-            tokens: splitFailed
+            cost: splitUnknown ? null : Math.max(0, totals.cost - sum(out.map((r) => r.cost ?? 0))),
+            tokens: splitUnknown
                 ? null
                 : Math.max(0, totals.tokens - sum(out.map((r) => r.tokens ?? 0))),
         }
@@ -173,7 +175,7 @@ const RunTable = ({
         order.length,
         runs,
         failed,
-        splitFailed,
+        splitUnknown,
         split.cost,
         split.tokens,
         totals,

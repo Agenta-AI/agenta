@@ -10,9 +10,8 @@ vi.mock("@agenta/entities/trace", () => ({
     fetchAllPreviewTraces: api.traces,
 }))
 
-const {fetchAnalyticsBuckets, fetchAnalyticsRunSpans, filterConditions} = await import(
-    "../../src/analytics/queries"
-)
+const {fetchAnalyticsBuckets, fetchAnalyticsRunSpans, filterConditions} =
+    await import("../../src/analytics/queries")
 
 const WINDOW = {oldest: 0, newest: 7 * 24 * 3600_000, interval: 24 * 60}
 const NO_FILTERS = {agent: [], model: []}
@@ -29,7 +28,7 @@ const MODEL = "ag.data.parameters.agent.llm.model"
 const PROVIDER = "ag.data.parameters.agent.llm.provider"
 
 const sentConditions = (mock: typeof api.analytics | typeof api.traces) =>
-    ((mock.mock.calls.at(-1)?.[0] as {filter: {conditions: unknown[]}}).filter.conditions)
+    (mock.mock.calls.at(-1)?.[0] as {filter: {conditions: unknown[]}}).filter.conditions
 
 /**
  * The breakdown splits cost and tokens with one request per model or provider. An `is` on an
