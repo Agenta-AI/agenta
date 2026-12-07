@@ -94,9 +94,10 @@ vi.mock("../../src/features/nav/useMobileNavItems", () => ({
 }))
 
 const routerPush = vi.fn()
+let routerQuery: Record<string, string | string[]> = {}
 vi.mock("next/router", () => ({
     default: {asPath: "/"},
-    useRouter: () => ({push: routerPush, query: {}, pathname: "/", asPath: "/"}),
+    useRouter: () => ({push: routerPush, query: routerQuery, pathname: "/", asPath: "/"}),
 }))
 
 const {AgentSidebarSwitcher} = await import("../../src/features/agent-sidebar/AgentSidebarSwitcher")
@@ -169,6 +170,54 @@ describe("the sidebar switcher", () => {
         expect(onNewAgent).toHaveBeenCalledOnce()
         // The agent sidebar keeps its agent search above 8 agents.
         expect(screen.getByRole("textbox")).toBeTruthy()
+    })
+})
+
+describe("the builder sidebar's top rows", () => {
+    const scope = createBuilderSidebarScope("w1", "p1", () => undefined)
+    const Selected = () => {
+        const selection = scope.useSelection()
+        return (
+            <span data-testid="selected">
+                {selection.mode === "route" ? selection.selectedKeyOverride : ""}
+            </span>
+        )
+    }
+    afterEach(() => {
+        routerQuery = {}
+    })
+
+    it("has New session, then Analytics, which opens the Builder's Analytics page", () => {
+        const Top = () => {
+            const items = scope.useSections().find((s) => s.key === "builder")!.items
+            return (
+                <ul>
+                    {items.map((item) => (
+                        <li key={item.key} data-key={item.key} data-link={item.link}>
+                            {item.title}
+                        </li>
+                    ))}
+                </ul>
+            )
+        }
+        render(<Top />)
+        const rows = screen.getAllByRole("listitem")
+        expect(rows.map((row) => [row.dataset.key, row.textContent, row.dataset.link])).toEqual([
+            ["builder-new-chat", "New session", "/w/w1/p/p1/builder"],
+            ["builder-analytics", "Analytics", "/w/w1/p/p1/builder?view=analytics"],
+        ])
+    })
+
+    it("selects Analytics on the Analytics page, New session on a new chat, and the open chat", () => {
+        routerQuery = {view: "analytics"}
+        const {rerender} = render(<Selected />)
+        expect(screen.getByTestId("selected").textContent).toBe("builder-analytics")
+        routerQuery = {}
+        rerender(<Selected key="new" />)
+        expect(screen.getByTestId("selected").textContent).toBe("builder-new-chat")
+        routerQuery = {chat: ["s1"]}
+        rerender(<Selected key="chat" />)
+        expect(screen.getByTestId("selected").textContent).toBe("builder-chat-s1")
     })
 })
 

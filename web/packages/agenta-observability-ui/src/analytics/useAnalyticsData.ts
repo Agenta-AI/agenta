@@ -1,5 +1,8 @@
 import {useCallback, useMemo} from "react"
 
+import {builderAgentWorkflowIdAtom} from "@agenta/entities/workflow"
+import {createT} from "@agenta/i18n"
+import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {
     EMPTY_FILTERS,
     PATH,
@@ -171,10 +174,23 @@ export const useAnalyticsSplit = (
     }, [query, window])
 }
 
-/** A name lookup for agent ids; unknown ids read as "Unknown agent" until they resolve. */
+const tBuilder = createT(builderPageCatalog)
+
+/**
+ * A name lookup for agent ids; unknown ids read as "Unknown agent" until they resolve. The agent
+ * list leaves out the Builder, so its id reads as "Builder" when its artifact has no name.
+ */
 export const useAgentNames = (ids: string[]) => {
     const names = useAtomValue(analyticsAgentNamesAtomFamily(ids))
-    return useCallback((id: string) => names[id] ?? unknownAgentLabel(), [names])
+    const builderId = useAtomValue(builderAgentWorkflowIdAtom)
+    return useCallback(
+        (id: string) =>
+            names[id] ??
+            (builderId && id === builderId
+                ? tBuilder("builder.page.builder")
+                : unknownAgentLabel()),
+        [names, builderId],
+    )
 }
 
 /** Splits cost one request per key, so they stop here. */
