@@ -3,6 +3,7 @@ from re import compile as re_compile
 from uuid import UUID
 from datetime import datetime, timezone
 import asyncio
+import hmac
 import traceback
 
 from pydantic import ValidationError
@@ -15,7 +16,7 @@ from jwt import encode, decode, DecodeError, ExpiredSignatureError, InvalidToken
 from supertokens_python.recipe.session.exceptions import TryRefreshTokenError
 from supertokens_python.asyncio import get_user as get_supertokens_user_by_id
 
-from oss.src.utils.env import env
+from oss.src.utils.env import env, is_unconfigured_key
 from oss.src.utils.logging import get_module_logger
 from oss.src.utils.caching import get_cache, set_cache
 from oss.src.utils.context import (
@@ -243,6 +244,14 @@ _SECRET_EXP = 15 * 60  # 15 minutes
 # reject a token minted a moment "in the future". Tolerate that much drift on `iat` and `exp`.
 _SECRET_LEEWAY = 30  # seconds
 
+
+def _configured_secret_key() -> Optional[str]:
+    """Return the configured auth key, or None when unset or still the placeholder."""
+    if is_unconfigured_key(_SECRET_KEY):
+        return None
+    return _SECRET_KEY
+
+
 # A grant ADDS one capability to an otherwise general-purpose token, instead of
 # confining that token to a narrower use. The runtime's credential must stay
 # general-purpose (it authenticates workflows, tools, and vault reads alike), so the
@@ -286,19 +295,39 @@ def request_is_platform_runtime(request: Request) -> bool:
     return request_has_grant(request, SECRET_RESOLVE_GRANT)
 
 
+# Routes a non-platform workflow service may call back with the invocation credential:
+# permission verification/refresh and OTLP trace export.
+_SERVICE_CALLBACK_PATHS = re_compile(
+    r"^(?:/api)?(?:/access/permissions/check|/otlp/v1/traces)/?$"
+)
+
+
 # An audience CONFINES a token to one set of routes, which is the opposite axis from a
 # grant: a grant widens a general-purpose credential, an audience narrows a purpose-built
-# one. The agent sandbox holds the only audience-bound credential today. It reaches the
-# gateway data plane and nothing else, so code running inside the sandbox cannot spend it
-# on the vault — which is the whole reason the gateway holds the provider key instead of
-# the sandbox.
+# one.
+#
+# "gateway": the agent sandbox's credential. It reaches the gateway data plane and nothing
+# else, so code running inside the sandbox cannot spend it on the vault. That is why the
+# gateway holds the provider key instead of the sandbox.
+#
+# "service-callback": the credential the API sends with an invoke to a workflow or
+# evaluator URL outside AGENTA_SERVICES_URL. That URL is tenant data, so whoever runs it
+# holds the token. It may only check its run permission and export traces, never act as
+# the run's user anywhere else.
 GATEWAY_TOKEN_AUDIENCE = "gateway"
-ALLOWED_SECRET_TOKEN_AUDIENCES = frozenset({GATEWAY_TOKEN_AUDIENCE})
+SERVICE_CALLBACK_TOKEN_AUDIENCE = "service-callback"
+ALLOWED_SECRET_TOKEN_AUDIENCES = frozenset(
+    {
+        GATEWAY_TOKEN_AUDIENCE,
+        SERVICE_CALLBACK_TOKEN_AUDIENCE,
+    }
+)
 
 # Where each audience may be spent. A general-purpose token (no audience) is unaffected;
 # an audience-bound one is refused everywhere its entry is silent about.
 _AUDIENCE_PATHS = {
     GATEWAY_TOKEN_AUDIENCE: _GATEWAY_DATA_PLANE,
+    SERVICE_CALLBACK_TOKEN_AUDIENCE: _SERVICE_CALLBACK_PATHS,
 }
 
 
@@ -798,10 +827,14 @@ async def verify_access_token(
     access_token: str,
 ):
     try:
-        if not _SECRET_KEY:
-            raise InternalServerErrorException()
+        expected = _configured_secret_key()
+        if not expected:
+            raise UnauthorizedException()
 
-        if access_token != _SECRET_KEY:
+        if not isinstance(access_token, str) or not hmac.compare_digest(
+            access_token.encode("utf-8"),
+            expected.encode("utf-8"),
+        ):
             raise UnauthorizedException()
 
         request.state.admin = True
@@ -1511,12 +1544,13 @@ async def verify_secret_token(
     secret_token: str,
 ):
     try:
-        if not _SECRET_KEY:
-            raise InternalServerErrorException()
+        secret_key = _configured_secret_key()
+        if not secret_key:
+            raise UnauthorizedException()
 
         auth_context = decode(
             jwt=secret_token,
-            key=_SECRET_KEY,
+            key=secret_key,
             algorithms=["HS256"],
             leeway=_SECRET_LEEWAY,
             # The audience decides which routes accept the token, so this middleware
@@ -1755,7 +1789,8 @@ async def sign_secret_token(
         raise ValueError("The run envelope names another organization or project.")
 
     try:
-        if not _SECRET_KEY:
+        secret_key = _configured_secret_key()
+        if not secret_key:
             raise InternalServerErrorException()
 
         _issued_at = int(datetime.now(timezone.utc).timestamp())
@@ -1810,7 +1845,7 @@ async def sign_secret_token(
 
         secret_token = encode(
             payload=auth_context,
-            key=_SECRET_KEY,
+            key=secret_key,
             algorithm="HS256",
         )
 

@@ -7,9 +7,11 @@ import {
 } from "../../config/runner-config.ts";
 import {
   markSandboxCreated,
+  markSandboxDeleted,
   rawSandboxId,
   recordSandboxSnapshot,
 } from "./created-sandboxes.ts";
+import { FUSE_DEVICE_TEST } from "./mount.ts";
 
 type DaytonaClient = Pick<Daytona, "get">;
 type DaytonaLifecycleClient = Pick<Daytona, "get" | "create">;
@@ -78,6 +80,17 @@ export function daemonStartCommand(port: number): string {
   return `nohup sandbox-agent server --no-token --host 0.0.0.0 --port ${port} >/tmp/sandbox-agent.log 2>&1 &`;
 }
 
+/** Exit code of the reconnect daemon start when the sandbox has no FUSE device. */
+const NO_FUSE_DEVICE_EXIT = 12;
+
+/**
+ * The daemon start of a reconnect. It first checks the FUSE device, in the same exec, so a healthy
+ * reconnect costs no extra round trip. See `FUSE_DEVICE_TEST`.
+ */
+export function reconnectDaemonStartCommand(port: number): string {
+  return `${FUSE_DEVICE_TEST} || exit ${NO_FUSE_DEVICE_EXIT}; ${daemonStartCommand(port)}`;
+}
+
 const RECONNECT_POLL_INTERVAL_MILLISECONDS = 250;
 const RECONNECT_DEADLINE_MILLISECONDS = 10_000;
 
@@ -99,6 +112,17 @@ export class DaytonaReconnectTerminalError extends Error {
   ) {
     super(`Cannot reconnect Daytona sandbox '${sandboxId}' from state '${state}'.`);
     this.name = "DaytonaReconnectTerminalError";
+  }
+}
+
+/**
+ * A restarted sandbox came back without `/dev/fuse`, so none of its mounts can work. The reconnect
+ * deleted it, and the reconnect ladder creates a new sandbox.
+ */
+export class DaytonaSandboxNoFuseError extends Error {
+  constructor(readonly sandboxId: string) {
+    super(`Daytona sandbox '${sandboxId}' restarted without /dev/fuse, so it cannot mount storage.`);
+    this.name = "DaytonaSandboxNoFuseError";
   }
 }
 
@@ -219,6 +243,7 @@ export function daytonaWithLifecycle(
   const { client } = dependencies;
   const agentPort = options.agentPort ?? DEFAULT_AGENT_PORT;
   const startDaemon = daemonStartCommand(agentPort);
+  const restartDaemon = reconnectDaemonStartCommand(agentPort);
   // The egress policy this run wants. `create` is always a resolved object on our call path
   // (buildSandboxProvider); the lazy-function form the vendored type allows is not used here, so
   // a function create degrades to "open" and skips convergence rather than guessing.
@@ -230,8 +255,8 @@ export function daytonaWithLifecycle(
   const previewTokens = new Map<string, { sandboxId: string; token: PreviewToken }>();
   // The preview URL of a sandbox this provider just created or started; `getUrl` hands it out once.
   const issuedUrls = new Map<string, Promise<string>>();
-  // The sandbox object the reconnect just fetched, so the daemon start does not fetch it again.
-  const reconnected = new Map<string, Sandbox>();
+  // The sandboxes whose daemon the reconnect just started, so `ensureServer` does not start it again.
+  const reconnected = new Set<string>();
 
   /** Fetch the sandbox's preview link and record its token; returns the daemon base URL. */
   const issuePreviewLink = async (sandboxId: string, sandbox: Sandbox): Promise<string> => {
@@ -377,11 +402,10 @@ export function daytonaWithLifecycle(
       }
       return issuePreviewLink(sandboxId, await client.get(sandboxId));
     },
-    /** Start the daemon; after a reconnect, on the sandbox object the reconnect fetched. */
+    /** Start the daemon, unless the reconnect just started it. */
     async ensureServer(sandboxId: string): Promise<void> {
-      const sandbox = reconnected.get(sandboxId) ?? (await client.get(sandboxId));
-      reconnected.delete(sandboxId);
-      await sandbox.process.executeCommand(startDaemon);
+      if (reconnected.delete(sandboxId)) return;
+      await (await client.get(sandboxId)).process.executeCommand(startDaemon);
     },
     async refreshActivity(sandboxId: string): Promise<void> {
       const id = rawSandboxId(sandboxId);
@@ -433,12 +457,34 @@ export function daytonaWithLifecycle(
       // Daytona reports, which this `get` already returned.
       recordSandboxSnapshot(sandboxId, sandbox.snapshot);
       const state = await waitForStableState(sandbox, sandboxId, "reconnect");
-      // Running or just started: keep the object for the daemon start, and fetch the preview link
-      // (a start issues a new token) while the daemon starts.
+      // Running or just started: fetch the preview link (a start issues a new token), and start the
+      // daemon while the network policy converges. The daemon start first checks the FUSE device.
       const ready = async (): Promise<void> => {
-        reconnected.set(sandboxId, sandbox);
         startPreviewLink(sandboxId, sandbox);
-        await syncNetworkPolicy(sandbox, sandboxId);
+        const [started] = await Promise.all([
+          // A failed exec leaves the daemon start to `ensureServer`, as before this check.
+          sandbox.process.executeCommand(restartDaemon).catch(() => undefined),
+          syncNetworkPolicy(sandbox, sandboxId),
+        ]);
+        if (!started) return;
+        if (started.exitCode === NO_FUSE_DEVICE_EXIT) {
+          // Delete it, so no later turn reconnects to it. The reconnect ladder creates a new
+          // sandbox, which has the device. The Secrets wrapper deletes again with its Secrets;
+          // a sandbox already gone is success there.
+          markSandboxDeleted(sandboxId);
+          try {
+            await remove(sandboxId);
+          } catch (error) {
+            process.stderr.write(
+              `[daytona] delete after missing /dev/fuse failed sandbox=${sandboxId}: ${String(
+                error instanceof Error ? error.message : error,
+              ).slice(0, 200)}\n`,
+            );
+          }
+          throw new DaytonaSandboxNoFuseError(sandboxId);
+        }
+        // Any other failure leaves the daemon start to `ensureServer`.
+        if (started.exitCode === 0) reconnected.add(sandboxId);
       };
       if (RUNNING_STATES.has(state)) {
         await ready();
@@ -466,6 +512,9 @@ export async function deleteDaytonaSandbox(
 ): Promise<void> {
   try {
     const sandbox = await client.get(sandboxId);
+    // A delete does not wait, so a second delete can find the sandbox already destroyed. One still
+    // `destroying` goes through the delete call, so its Secrets stay until absence is proven.
+    if (stateOf(sandbox) === "destroyed") return;
     await sandbox.delete();
   } catch (error) {
     if (isNotFound(error)) return;

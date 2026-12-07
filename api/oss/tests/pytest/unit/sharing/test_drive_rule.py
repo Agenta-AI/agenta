@@ -86,9 +86,15 @@ def w() -> _World:
 
 
 @contextmanager
-def _channel_request(principal: PrincipalRef, *, creator, run_agent_id: Optional[UUID]):
+def _channel_request(
+    principal: PrincipalRef,
+    *,
+    creator,
+    run_agent_id: Optional[UUID],
+    run_session_id: Optional[str] = None,
+):
     """A request of a channel binding created by `creator`, whose run credential names
-    `run_agent_id`."""
+    `run_agent_id` and `run_session_id`."""
     from oss.src.core.access import context as access_context  # noqa: PLC0415
 
     with request_memo_scope():
@@ -103,6 +109,7 @@ def _channel_request(principal: PrincipalRef, *, creator, run_agent_id: Optional
             credential_kind=RequestCredentialKind.RUN_CREDENTIAL,
             acting_user_id=creator,
             run_agent_id=run_agent_id,
+            run_session_id=run_session_id,
         )
         token = access_context._request_access.set(access)
         try:
@@ -217,6 +224,81 @@ async def test_each_channel_condition_is_needed(w, case):
         assert (
             await w.evaluate(binding, drive, action=action, context=context) == DENIED
         )
+
+
+# -- a wake-up in the binding's own channel session (issue 8926) -------------------------
+
+
+_SCHEDULE = RunContext(origin=RunOrigin.SCHEDULE)
+
+
+class _Wakeup:
+    """Alice's private agent listing her private drive, her binding, and three
+    sessions: the binding's channel session, another binding's, and a plain one."""
+
+    def __init__(self, w: _World) -> None:
+        self.w = w
+        self.agent = w.agent(_private(w.alice))
+        self.drive = w.drive(_private(w.alice))
+        w.lists(self.agent, self.drive)
+        self.binding = PrincipalRef(kind=PrincipalKind.INSTALLATION, id=uuid4())
+        other_binding = uuid4()
+        self.own = w.world.add_session(
+            policy=_private(w.alice), channel_binding_id=self.binding.id
+        ).session_id
+        self.others = w.world.add_session(
+            policy=_private(w.alice), channel_binding_id=other_binding
+        ).session_id
+        self.plain = w.world.add_session(policy=_shared()).session_id
+
+    async def evaluate(self, session_id, *, principal=None, context=_SCHEDULE):
+        principal = principal or self.binding
+        with _channel_request(
+            principal,
+            creator=self.w.alice,
+            run_agent_id=self.agent,
+            run_session_id=session_id,
+        ):
+            return await self.w.evaluate(principal, self.drive, context=context)
+
+
+async def test_a_wakeup_in_its_own_channel_session_signs_the_owners_private_drive(w):
+    wakeup = _Wakeup(w)
+    assert await wakeup.evaluate(wakeup.own) is None
+
+
+@pytest.mark.parametrize("session", ["others", "plain", "none"])
+async def test_a_schedule_run_in_another_session_is_refused_the_private_drive(
+    w, session
+):
+    wakeup = _Wakeup(w)
+    session_id = None if session == "none" else getattr(wakeup, session)
+    assert await wakeup.evaluate(session_id) == DENIED
+
+
+@pytest.mark.parametrize("kind", [PrincipalKind.API_KEY, PrincipalKind.HUMAN])
+async def test_a_schedule_run_by_another_principal_is_refused_the_private_drive(
+    w, kind
+):
+    wakeup = _Wakeup(w)
+    principal = PrincipalRef(kind=kind, id=uuid4())
+    assert await wakeup.evaluate(wakeup.own, principal=principal) == DENIED
+
+
+@pytest.mark.parametrize(
+    "origin", [RunOrigin.WEB, RunOrigin.SUBSCRIPTION, RunOrigin.CHILD]
+)
+async def test_another_origin_in_the_own_channel_session_is_refused(w, origin):
+    wakeup = _Wakeup(w)
+    assert (
+        await wakeup.evaluate(wakeup.own, context=RunContext(origin=origin)) == DENIED
+    )
+
+
+async def test_the_channel_turn_still_signs_in_any_session(w):
+    wakeup = _Wakeup(w)
+    for session_id in (wakeup.own, wakeup.plain, None):
+        assert await wakeup.evaluate(session_id, context=_CHANNEL_TURN) is None
 
 
 # -- the home rule ------------------------------------------------------------------------

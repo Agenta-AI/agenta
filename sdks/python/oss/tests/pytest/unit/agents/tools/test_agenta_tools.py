@@ -84,6 +84,8 @@ def test_the_default_entry_turns_on_the_two_session_tools():
     }
     assert set(DEFAULT_AGENTA_TOOLS) < set(AGENTA_TOOLS)
     assert "search_skills" not in AGENTA_TOOLS
+    assert "set_wakeup" in AGENTA_TOOLS
+    assert "set_wakeup" not in DEFAULT_AGENTA_TOOLS
 
 
 @pytest.mark.parametrize("value", ["allow", "ask"])

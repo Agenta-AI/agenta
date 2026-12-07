@@ -22,7 +22,12 @@ import {useEffect, useMemo, useState} from "react"
 
 import {richText, useT} from "@agenta/i18n"
 import uiChatCatalog from "@agenta/i18n/catalogs/ui.chat"
-import {dataUriToObjectUrl, isBase64} from "@agenta/shared/utils"
+import {
+    dataUriToObjectUrl,
+    extractDataUriMimeType,
+    isBase64,
+    isSafeAttachmentMimeType,
+} from "@agenta/shared/utils"
 import {FileArchive, MinusCircle} from "@phosphor-icons/react"
 import clsx from "clsx"
 
@@ -102,6 +107,11 @@ const PromptDocumentUpload = ({
     const displayValue = useMemo(() => {
         if (!rawValue) return ""
         return isBase64(rawValue) ? dataUriToObjectUrl(rawValue) : rawValue
+    }, [rawValue])
+
+    const shouldDownload = useMemo(() => {
+        if (!rawValue || !isBase64(rawValue)) return false
+        return !isSafeAttachmentMimeType(extractDataUriMimeType(rawValue))
     }, [rawValue])
 
     // Parse before matching so scheme obfuscation (`java\tscript:`, leading control
@@ -191,6 +201,7 @@ const PromptDocumentUpload = ({
                                     href={safeHref}
                                     target="_blank"
                                     rel="noopener noreferrer"
+                                    download={shouldDownload ? "" : undefined}
                                     className="text-start text-meta text-muted-foreground"
                                 >
                                     {t("ui.chat.previewDocument")}

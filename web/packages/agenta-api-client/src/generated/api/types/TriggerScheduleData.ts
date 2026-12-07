@@ -4,12 +4,15 @@ import type * as AgentaApi from "../index.js";
 
 export interface TriggerScheduleData {
     event_key: string;
-    schedule: string;
+    schedule?: (string | null) | undefined;
+    run_at?: (string | null) | undefined;
     start_time?: (string | null) | undefined;
     end_time?: (string | null) | undefined;
     inputs_fields?: (TriggerScheduleData.InputsFields | null) | undefined;
     references?: (Record<string, AgentaApi.Reference | null> | null) | undefined;
     selector?: (AgentaApi.Selector | null) | undefined;
+    session_id?: (string | null) | undefined;
+    session_input?: (AgentaApi.TriggerScheduleSessionInput | null) | undefined;
 }
 
 export namespace TriggerScheduleData {

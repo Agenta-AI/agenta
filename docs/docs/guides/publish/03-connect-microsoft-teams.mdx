@@ -5,6 +5,10 @@ sidebar_label: "Connect Microsoft Teams"
 description: "Put an Agenta agent in Microsoft Teams, so people can chat with it in a personal chat, a group chat, or a team channel."
 ---
 
+```mdx-code-block
+import Image from "@theme/IdealImage";
+```
+
 Connect a Teams bot to an agent, and the agent answers people in Microsoft Teams: in personal chats, in group chats, and in team channels. You set this up in three places: the Teams Developer Portal, where you register the bot; Agenta, where you connect it; and Teams, where you install the app.
 
 The bot is your own. Agenta does not offer a shared Teams bot.
@@ -38,6 +42,13 @@ Open the [Microsoft Entra admin center](https://entra.microsoft.com). The **Over
    - **Client secret value**: the secret's value, not its secret ID.
    - **Directory (tenant) ID**: your tenant ID.
 4. Click **Connect bot**.
+
+<Image
+  style={{ display: "block", margin: "24px 0" }}
+  img={require("/images/agents/connect-microsoft-teams-form-wide.png")}
+  alt="Paste the Application (client) ID, the Client secret value and the Directory (tenant) ID, then click Connect bot."
+  loading="lazy"
+/>
 
 Agenta checks the three values with Microsoft before it saves anything. If the check fails, nothing is stored. The secret stays masked after you save it.
 

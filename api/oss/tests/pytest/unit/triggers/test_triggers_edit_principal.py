@@ -224,6 +224,7 @@ async def test_edit_routes_pass_the_request_principal(editor):
     subscription = _subscription()
     service = MagicMock()
     service.edit_schedule = AsyncMock(return_value=schedule)
+    service.fetch_schedule_including_deleted = AsyncMock(return_value=schedule)
     service.edit_subscription = AsyncMock(return_value=subscription)
     router = TriggersRouter(triggers_service=service)
     router._check = AsyncMock()
