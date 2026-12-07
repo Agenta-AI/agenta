@@ -41,7 +41,7 @@
     "restore": "Restaurer",
     "restored": "Skill restauré",
     "archiveTitle": "Archiver {{name}} ?",
-    "archiveBody": "Les agents ne peuvent plus l'utiliser. Son nom reste réservé et vous pourrez le restaurer.",
+    "archiveBody": "Les agents ne peuvent plus l'utiliser. Vous pourrez le restaurer.",
     "archiveUsedBody_one": "{{count}} agent utilise ce skill : {{agents}}. Ses exécutions ne pourront pas le charger tant que vous ne le restaurez pas ou ne le retirez pas de l'agent.",
     "archiveUsedBody_many": "{{count}} agents utilisent ce skill : {{agents}}. Leurs exécutions ne pourront pas le charger tant que vous ne le restaurez pas ou ne le retirez pas des agents.",
     "archiveUsedBody_other": "{{count}} agents utilisent ce skill : {{agents}}. Leurs exécutions ne pourront pas le charger tant que vous ne le restaurez pas ou ne le retirez pas des agents.",

@@ -41,7 +41,7 @@
     "restore": "Restaurar",
     "restored": "Habilidade restaurada",
     "archiveTitle": "Arquivar {{name}}?",
-    "archiveBody": "Os agentes não poderão mais usá-la. O nome fica reservado e você pode restaurá-la depois.",
+    "archiveBody": "Os agentes não poderão mais usá-la. Você pode restaurá-la depois.",
     "archiveUsedBody_one": "{{count}} agente usa esta habilidade: {{agents}}. As execuções dele não carregam a habilidade até você restaurá-la ou removê-la do agente.",
     "archiveUsedBody_many": "{{count}} agentes usam esta habilidade: {{agents}}. As execuções deles não carregam a habilidade até você restaurá-la ou removê-la dos agentes.",
     "archiveUsedBody_other": "{{count}} agentes usam esta habilidade: {{agents}}. As execuções deles não carregam a habilidade até você restaurá-la ou removê-la dos agentes.",
