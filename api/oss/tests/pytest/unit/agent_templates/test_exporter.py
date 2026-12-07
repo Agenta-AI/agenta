@@ -27,7 +27,13 @@ from oss.src.core.agent_templates.exceptions import (
     TemplateExportInvalid,
     TemplateExportSelectionDenied,
 )
-from oss.src.core.agent_templates.exporter import MAX_PREVIEW_SCAN_BYTES
+from miniopy_async.error import InvalidResponseError
+
+from oss.src.core.agent_templates.dtos import AgentTemplateExportPermissions
+from oss.src.core.agent_templates.exporter import (
+    MAX_PREVIEW_SCAN_BYTES,
+    _merge_permissions,
+)
 from oss.src.core.agent_templates.models import TemplateBindingPlan
 from oss.src.core.agent_templates.parser import TemplatePackageParser
 from oss.src.core.agent_templates.sources import package_digest
@@ -278,6 +284,7 @@ class _OverflowingReads:
         self._inner = inner
         self.overflow = overflow or set()
         self.failing = failing or set()
+        self.failing_error = MountStorageUnavailable
         self.delay = delay or {}
         self.reads: list[tuple[str, int]] = []
         self.active = 0
@@ -297,7 +304,7 @@ class _OverflowingReads:
                 await asyncio.sleep(0.01)
                 raise StoreObjectTooLarge(max_bytes)
             if path in self.failing:
-                raise MountStorageUnavailable()
+                raise self.failing_error()
             return await self._inner.read_file_bytes(
                 project_id=project_id, mount_id=mount_id, path=path, max_bytes=max_bytes
             )
@@ -951,13 +958,18 @@ async def test_gateway_tools_without_a_composio_integration_are_listed_as_exclud
             "name": "crm",
             "connection": {"provider": "other", "integration": "crm"},
         },
-        {"type": "gateway_connection", "connection": {"provider": "composio"}},
+        # A project connection slug never appears in `excluded`.
+        {
+            "type": "gateway_connection",
+            "connection": {"provider": "composio", "slug": "acme-prod-github"},
+        },
     ]
 
     result = await _preview(world)
 
     tools = [(item.kind, item.name) for item in result.excluded if item.kind == "tool"]
     assert tools == [("tool", "crm"), ("tool", "gateway_connection")]
+    assert "acme-prod-github" not in result.model_dump_json()
     assert [c.key for c in result.contents.connections] == ["docs-mcp"]
 
 
@@ -965,7 +977,7 @@ async def test_gateway_tools_without_a_composio_integration_are_listed_as_exclud
 @pytest.mark.parametrize("strict", ["deny", "ask"])
 async def test_an_explicit_allow_never_loosens_another_connections_default(strict):
     locked = _github_tool({"default": strict, "tools": {}})
-    loose = _github_tool({"default": "inherit", "tools": {"T": "allow"}})
+    loose = _github_tool({"default": "allow", "tools": {"T": "allow"}})
     for tools in ([locked, loose], [loose, locked]):
         world = await build_world()
         agent = world.workflows.revisions[world.agent_id].data.parameters["agent"]
@@ -997,3 +1009,102 @@ async def test_the_cap_keeps_matches_in_path_order_whatever_read_finishes_first(
         "ai.agenta/agents/seo-assistant/files/a.txt"
     }
     assert result.is_scan_incomplete is True
+
+
+def _policy(default=None, **tools):
+    return AgentTemplateExportPermissions(default=default, tools=tools)
+
+
+@pytest.mark.parametrize(
+    "sources, expected",
+    [
+        # Explicit inherit beside allow stays inherit, in every agent mode.
+        ([_policy("inherit"), _policy("allow")], None),
+        # A tool saved without a policy is inherit too.
+        ([None, _policy("allow")], None),
+        ([_policy("inherit"), _policy("ask")], _policy("deny")),
+        ([_policy("inherit"), _policy("allow_reads")], _policy("deny")),
+        ([_policy("allow"), _policy("allow_reads"), _policy("ask")], _policy("ask")),
+        ([None, _policy("allow"), _policy("allow")], None),
+        ([_policy("allow"), None, _policy("deny")], _policy("deny")),
+        ([None, None], None),
+        # No policy (None) is how a merged `inherit` with no named tools is written.
+        # Named tools resolve each source: its own entry, else its default.
+        (
+            [_policy("allow", T="allow"), _policy("inherit")],
+            _policy("inherit", T="inherit"),
+        ),
+        # Default: inherit beside ask cannot hold in every mode, so deny. T: allow
+        # beside the other source's ask is explicit only, so ask.
+        ([_policy(T="allow"), _policy("ask")], _policy("deny", T="ask")),
+        (
+            [_policy("allow", T="ask"), _policy("allow"), _policy("allow_reads")],
+            _policy("allow_reads", T="ask"),
+        ),
+        (
+            [None, _policy("allow", T="allow"), _policy("allow")],
+            _policy("inherit", T="inherit"),
+        ),
+    ],
+)
+def test_the_permission_merge_is_the_same_in_every_order_and_mode(sources, expected):
+    orders = [sources, list(reversed(sources)), sources[1:] + sources[:1]]
+
+    for order in orders:
+        assert _merge_permissions(order) == expected
+
+
+@pytest.mark.asyncio
+async def test_a_tool_saved_without_a_policy_keeps_the_merged_connection_on_inherit():
+    no_policy = {
+        "type": "gateway_connection",
+        "connection": {"provider": "composio", "integration": "github", "slug": "gh"},
+    }
+    allow = _github_tool({"default": "allow", "tools": {"T": "allow"}})
+    for tools in ([no_policy, allow], [allow, no_policy]):
+        world = await build_world()
+        agent = world.workflows.revisions[world.agent_id].data.parameters["agent"]
+        agent["tools"] = tools
+        preview = await _preview(world)
+        (connection,) = [c for c in preview.contents.connections if c.key == "github"]
+
+        assert connection.permissions.model_dump() == {
+            "default": "inherit",
+            "tools": {"T": "inherit"},
+        }
+
+
+@pytest.mark.asyncio
+async def test_an_invalid_store_response_on_one_file_keeps_the_others():
+    world = await build_world()
+    world.put("a.md", b"AKIAIOSFODNN7EXAMPLE\n")
+    world.put("broken.md", b"note\n")
+    reads = _OverflowingReads(world.mounts, failing={"broken.md"})
+    reads.failing_error = lambda: InvalidResponseError(502, "text/html", "<html/>")
+    world.exporter._mounts = reads
+
+    result = await _preview(world)
+
+    assert any(
+        item.path == "ai.agenta/agents/seo-assistant/files/a.md"
+        for item in result.possible_secrets
+    )
+    assert result.possible_secrets_note == (
+        "Some agent files could not be read for scanning."
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_listing_and_read_limit_notes_both_show():
+    world = await build_world()
+    for index in range(2_100):
+        world.put(f"f-{index:05d}.md", b"x")
+    world.exporter._mounts = _OverflowingReads(
+        world.mounts, overflow={f"f-{index:05d}.md" for index in range(9)}
+    )
+
+    result = await _preview(world)
+
+    assert result.contents.is_agent_files_truncated is True
+    assert "preview limit was reached" in result.possible_secrets_note
+    assert "preview read limit was reached" in result.possible_secrets_note

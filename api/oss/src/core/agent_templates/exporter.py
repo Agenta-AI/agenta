@@ -25,7 +25,7 @@ from uuid import UUID
 
 import aiohttp
 import yaml
-from miniopy_async.error import S3Error
+from miniopy_async.error import MinioException
 from pydantic import ValidationError
 
 from agenta.sdk.agents import SkillTemplate
@@ -284,8 +284,19 @@ def _scan_note(*notes: Optional[str]) -> Optional[str]:
     return " ".join(present) if present else None
 
 
-def _strictest(values: list[str]) -> Optional[str]:
-    return max(values, key=_PERMISSION_RANK.__getitem__) if values else None
+def _combine_permissions(values: list[str]) -> str:
+    """One permission for one tool from every source, the same in every agent mode.
+
+    The gateway resolves `inherit` against the agent's run mode, so `inherit` is not
+    simply weaker than an explicit value. `deny` wins. `inherit` beside only `allow`
+    stays `inherit` (allow adds nothing). `inherit` beside `ask` or `allow_reads` has no
+    value that matches in every mode, so it becomes `deny`. Explicit values alone take
+    the strictest."""
+    if "deny" in values:
+        return "deny"
+    if "inherit" in values:
+        return "inherit" if set(values) <= {"inherit", "allow"} else "deny"
+    return max(values, key=_PERMISSION_RANK.__getitem__)
 
 
 def _merge_permissions(
@@ -293,24 +304,25 @@ def _merge_permissions(
 ) -> Optional[AgentTemplateExportPermissions]:
     """One policy for several tools of one integration, whatever their order.
 
-    A tool named in any policy gets the strictest of what each policy gives it, its own
-    entry there or else that policy's default, the way the gateway resolves one tool.
-    So one connection's `deny` or `ask` default is never loosened by another
-    connection's `allow` entry. Unnamed tools take the strictest default."""
-    present = [policy for policy in policies if policy is not None]
-    names = sorted({name for policy in present for name in policy.tools})
-    merged = AgentTemplateExportPermissions(
-        default=_strictest([p.default for p in present if p.default]),
-        tools={
-            name: _strictest(
-                [p.tools.get(name, p.default or "inherit") for p in present]
-            )
-            for name in names
-        },
-    )
-    if merged.default is None and not merged.tools:
+    Every source counts: a tool saved without a policy, or a policy without a default,
+    means `inherit`. A tool named in any policy combines what each policy gives it (its
+    own entry there, else that policy's default), the way the gateway resolves one
+    tool; unnamed tools combine the defaults."""
+    sources = [
+        policy or AgentTemplateExportPermissions(default="inherit")
+        for policy in policies
+    ]
+    names = sorted({name for policy in sources for name in policy.tools})
+    default = _combine_permissions([p.default or "inherit" for p in sources])
+    tools = {
+        name: _combine_permissions(
+            [p.tools.get(name, p.default or "inherit") for p in sources]
+        )
+        for name in names
+    }
+    if default == "inherit" and not tools:
         return None
-    return merged
+    return AgentTemplateExportPermissions(default=default, tools=tools)
 
 
 @dataclass
@@ -736,7 +748,6 @@ class AgentTemplateExporter:
                     for value in (
                         label,
                         integration,
-                        connection.get("slug"),
                         provider if provider != "composio" else None,
                         kind,
                     )
@@ -1022,12 +1033,11 @@ class AgentTemplateExporter:
             entries, truncated, reads = await self._preview_files(plan, found)
             contents.agent_files = entries
             contents.is_agent_files_truncated = truncated
-            if truncated:
-                files_note = _NOTE_LISTING_LIMIT
-            elif reads.budget_hit:
-                files_note = _NOTE_READ_LIMIT
-            if reads.failed:
-                files_note = _scan_note(files_note, _NOTE_READ_FAILED)
+            files_note = _scan_note(
+                _NOTE_LISTING_LIMIT if truncated else None,
+                _NOTE_READ_LIMIT if reads.budget_hit else None,
+                _NOTE_READ_FAILED if reads.failed else None,
+            )
         note = _scan_note(
             files_note, _NOTE_TOO_MANY_SECRETS if found.is_truncated else None
         )
@@ -1141,13 +1151,10 @@ class AgentTemplateExporter:
                 entry.is_selectable, entry.reason = False, _REASON_TOO_LARGE
             else:
                 reads.budget_hit = True
-        except (MountError, S3Error, aiohttp.ClientError, OSError) as exc:
-            # One unreadable file leaves the rest of the preview intact.
-            log.warning(
-                "agent export: preview read failed",
-                path=entry.path,
-                error=type(exc).__name__,
-            )
+        except (MountError, MinioException, aiohttp.ClientError, OSError) as exc:
+            # One unreadable file leaves the rest of the preview intact. The log names
+            # the error class only, never the tenant's file path.
+            log.warning("agent export: preview read failed", error=type(exc).__name__)
             reads.failed = True
         finally:
             async with budget.condition:
