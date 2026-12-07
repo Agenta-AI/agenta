@@ -55,27 +55,6 @@ export const readNextSteps = (parts: readonly unknown[] | undefined): NextSteps 
     return null
 }
 
-const closedKey = (chatId: string, callId: string) =>
-    `agenta:builder:next-steps-closed:${chatId}:${callId}`
-
-/** True when the person closed the block of this call in this builder chat, in this browser. */
-export const isNextStepsClosed = (chatId: string, callId: string): boolean => {
-    try {
-        return window.localStorage.getItem(closedKey(chatId, callId)) === "1"
-    } catch {
-        return false
-    }
-}
-
-/** Keeps the block of this call closed after a reload. A browser that refuses storage forgets it. */
-export const closeNextSteps = (chatId: string, callId: string) => {
-    try {
-        window.localStorage.setItem(closedKey(chatId, callId), "1")
-    } catch {
-        // Closed for this page only.
-    }
-}
-
 /**
  * What the rows of a next steps block do on this surface. On the builder page "Test it" opens the
  * session in the pane and the steps open the agent's pane tabs; in the Builder panel every row
@@ -83,7 +62,8 @@ export const closeNextSteps = (chatId: string, callId: string) => {
  */
 export interface NextStepsActions {
     testIt: (agent: AgentRef) => void
-    openAgent: (agent: AgentRef) => void
+    /** Resolves false when the pane did not switch (the person kept the open tab). */
+    openAgent: (agent: AgentRef) => void | Promise<boolean>
     openAgentInNewTab: (agent: AgentRef) => void
     openStep: (agent: AgentRef, kind: NextStepKind) => void
 }

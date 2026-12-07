@@ -348,10 +348,20 @@ describe("the four detail forms, one per operation (the C01 cards)", () => {
 
     it("shows an operation it cannot render as title and path only", () => {
         const {changes} = describeConfigChanges([
-            {operation: "merge", target: [...T, "llm"], value: {a: 1}},
+            {operation: "move_item", target: [...T, "llm"], value: {a: 1}},
         ])
         expect(changes[0].detail).toBeUndefined()
         expect(changes[0]).toMatchObject({title: "Change the model", path: ["Model"]})
+    })
+
+    it("reads a merge with no preview as one value per key", () => {
+        const {changes} = describeConfigChanges([
+            {operation: "merge", target: [...T, "llm"], value: {a: 1, b: 2}},
+        ])
+        expect(changes.map((change) => change.detail)).toEqual([
+            {kind: "value_change", label: "A", new: "1"},
+            {kind: "value_change", label: "B", new: "2"},
+        ])
     })
 
     it("names a removed field when the preview is missing", () => {
@@ -378,7 +388,7 @@ describe("the four detail forms, one per operation (the C01 cards)", () => {
 
     it("keeps the field in the path of a change with no detail", () => {
         const {changes} = describeConfigChanges([
-            {operation: "merge", target: [...T, "harness", "permissions"], value: {a: 1}},
+            {operation: "move_item", target: [...T, "harness", "permissions"], value: {a: 1}},
         ])
         expect(changes[0].detail).toBeUndefined()
         expect(changes[0].path).toEqual(["Permissions", "Harness › permissions"])
@@ -640,7 +650,11 @@ describe("create_agent", () => {
                 changes: [],
             },
         )!
-        expect(preview.header).toEqual({title: "Create an agent", path: ["Refund helper"]})
+        expect(preview.header).toEqual({
+            title: "Create an agent",
+            path: ["Refund helper"],
+            note: "Only you will see it",
+        })
         expect(preview.sentence).toBe(
             "Create the agent Refund helper from the default setup. Only you will see it.",
         )

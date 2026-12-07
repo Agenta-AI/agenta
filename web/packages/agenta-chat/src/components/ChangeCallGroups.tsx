@@ -8,11 +8,11 @@
 import {useT} from "@agenta/i18n"
 import chatChangeCardCatalog from "@agenta/i18n/catalogs/chat.changeCard"
 import chatChangeCardStatesCatalog from "@agenta/i18n/catalogs/chat.changeCardStates"
-import {Sparkle} from "@phosphor-icons/react"
 
 import {useChangeVersions} from "../hooks/useChangeVersions"
 import type {ApprovalPreview} from "../skin/types"
 
+import {AgentMark, useBaseWorkflowId} from "./changeParts"
 import {
     APPROVAL_BODY_CLASS,
     ApprovalHeader,
@@ -89,14 +89,16 @@ export const ChangeCallGroups = ({previews}: {previews: ApprovalPreview[]}) => {
     )
     const agents = new Set(previews.map((preview) => preview.agentName))
     // One agent: its name from the first call's base revision, as each group reads its own.
-    const {agentName} = useChangeVersions(agents.size === 1 ? previews[0]?.base : undefined)
+    const oneBase = agents.size === 1 ? previews[0]?.base : undefined
+    const {agentName} = useChangeVersions(oneBase)
+    const workflowId = useBaseWorkflowId(oneBase)
     const agent = agents.size === 1 ? (agentName ?? [...agents][0]) : undefined
     const title = agent
         ? tChange("chat.changeCard.changesTo", {count, agent})
         : t("chat.changeCardStates.changesCount", {count})
     return (
         <div className="flex min-w-0 flex-col" data-testid="change-call-groups">
-            <ApprovalHeader icon={Sparkle} title={title} />
+            <ApprovalHeader mark={<AgentMark workflowId={workflowId} />} title={title} />
             {/* Up to 64 changes per call: the groups scroll, the footer stays. */}
             <div className={APPROVAL_BODY_CLASS}>
                 {previews.map((preview, index) => (

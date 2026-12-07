@@ -30,13 +30,10 @@
     "createdSchedule": "Created the schedule {{name}}",
     "createdTrigger": "Created the trigger {{name}}",
     "wroteFile": "Wrote {{path}}",
-    "saving": "Saving",
-    "created": "Created",
-    "updated": "Updated",
-    "deniedShort": "Denied",
-    "startedSession": "Started a session of",
     "openAgent": "Open agent",
-    "wroteVerb": "Wrote",
-    "createdScheduleVerb": "Created the schedule",
-    "createdTriggerVerb": "Created the trigger"
+    "savingName": "Saving {{name}}",
+    "createdName": "Created {{name}}",
+    "updatedName": "Updated {{name}}",
+    "deniedName": "Denied the change to {{name}}",
+    "notSavedName": "Could not save {{name}}"
 }

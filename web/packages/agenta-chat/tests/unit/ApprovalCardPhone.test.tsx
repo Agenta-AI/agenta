@@ -1,7 +1,7 @@
 /**
- * The change card on a phone (task 50.2, M05): Deny and Approve are drawn 44 px high, "View full
- * diff" opens the whole diff full screen with a back arrow to the chat, and a row of a grouped
- * card opens its detail full screen. The desktop keeps the diff and the rows in place.
+ * The change card on a phone (task 50.2, M05): Deny and Approve keep the kit's size, and a row
+ * opens its whole detail full screen with a back arrow to the chat. The desktop keeps the diff and
+ * the rows in place.
  */
 import {act} from "react"
 
@@ -125,27 +125,27 @@ describe("the change card on a phone", () => {
 
     it("opens the whole diff full screen with a back arrow to the chat", async () => {
         await render([instructionsCall])
-        const inlineRows = host.querySelector('[data-testid="change-diff"]')!.children.length
-        await click(host.querySelector('[data-testid="change-full-diff"]'))
+        // The card shows the row only; the diff waits for the screen.
+        expect(host.querySelector('[data-testid="change-diff"]')).toBeNull()
+        await click(host.querySelector('[data-testid="change-block-row"] button'))
         const screenEl = detail()
         expect(screenEl?.querySelector("h1")?.textContent).toBe("Instructions › AGENTS.md")
-        const full = screenEl?.querySelector('[data-testid="change-diff-full"]')
+        const full = screenEl?.querySelector('[data-testid="change-diff"]')
         expect(full?.textContent).toContain("Line 11")
         expect(full?.textContent).toContain("New closing line")
-        // The card keeps its short diff under the screen.
-        expect(host.querySelector('[data-testid="change-diff"]')!.children.length).toBe(inlineRows)
+        expect(screenEl?.querySelector('[data-testid="change-full-diff"]')).toBeNull()
         await click(screenEl?.querySelector('[aria-label="Back to Chat"]'))
         expect(detail()).toBeNull()
     })
 
-    it("opens a row of a grouped card full screen", async () => {
+    it("reads a lone value of a grouped card in its row, with no screen to open", async () => {
         await render([modelCall("a1", "claude-opus-5.5"), modelCall("a2", "gpt-6")])
         expect(buttonNamed("Approve all")?.className).not.toContain("h-11")
-        const row = host.querySelector('[data-testid="change-block-row"] button')
-        expect(row?.className).not.toContain("min-h-11")
-        await click(row)
-        expect(detail()?.textContent).toContain("claude-opus-5.5")
-        expect(row?.getAttribute("aria-expanded")).toBeNull()
+        const row = host.querySelector('[data-testid="change-block-row"]')
+        expect(row?.firstElementChild?.className).not.toContain("min-h-11")
+        expect(row?.textContent).toContain("claude-sonnet-5.5 to claude-opus-5.5")
+        expect(row?.querySelector("button")).toBeNull()
+        expect(detail()).toBeNull()
     })
 })
 
@@ -172,7 +172,7 @@ describe("the grouped card on a phone, with text diffs", () => {
                 />,
             )
         })
-        await click(host.querySelector('[data-testid="change-full-diff"]'))
+        await click(host.querySelector('[data-testid="change-block-row"] button'))
         expect(detail()).not.toBeNull()
         await act(async () => {
             detail()!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}))

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * The next steps block under a builder turn (design D7): the turn's last successful
- * `suggest_next_steps` result, "Test it" first, "Open agent" second with its caret, then the
- * builder's steps; nothing outside a builder chat or for a refused call.
+ * `suggest_next_steps` result, "Test it" first, "Open agent" second, then the builder's steps;
+ * nothing outside a builder chat or for a refused call.
  */
 import {cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
@@ -91,7 +91,7 @@ const actions = (): NextStepsActions => ({
 const renderBlock = (parts: unknown[], value: NextStepsActions | null) =>
     render(
         <NextStepsContext.Provider value={value}>
-            <NextStepsBlock parts={parts} chatId="chat-1" />
+            <NextStepsBlock parts={parts} />
         </NextStepsContext.Provider>,
     )
 
@@ -105,23 +105,21 @@ describe("NextStepsBlock", () => {
 
     it("lists Test it, Open agent, then the builder's rows", () => {
         renderBlock(parts, actions())
-        const block = screen.getByTestId("next-steps")
-        expect(block.textContent).toContain("Next steps")
+        const block = screen.getByRole("navigation", {name: "Next steps"})
         const rows = Array.from(block.querySelectorAll("[data-testid^='next-step-']")).map((row) =>
             row.getAttribute("data-testid"),
         )
         expect(rows).toEqual([
             "next-step-test",
             "next-step-open-agent",
-            "next-step-open-agent-menu",
             "next-step-connect_channel",
         ])
-        expect(screen.getByTestId("next-step-test").textContent).toContain(
-            "Opens a new session of Email Summary beside this chat",
-        )
-        expect(screen.getByTestId("next-step-connect_channel").textContent).toContain(
-            "Get the summary in Slack",
-        )
+        expect(screen.getByTestId("next-step-test").textContent).toBe("Test it")
+        expect(screen.getByTestId("next-step-open-agent").textContent).toBe("Open agent")
+        // The step's reason is in the row too: a touch screen shows it, having no tooltip.
+        const step = screen.getByTestId("next-step-connect_channel").textContent
+        expect(step).toContain("Connect a channel")
+        expect(step).toContain("Get the summary in Slack")
     })
 
     it("runs each row's action for the block's agent", () => {
@@ -134,20 +132,6 @@ describe("NextStepsBlock", () => {
         expect(value.testIt).toHaveBeenCalledWith(agent)
         expect(value.openAgent).toHaveBeenCalledWith(agent)
         expect(value.openStep).toHaveBeenCalledWith(agent, "connect_channel")
-    })
-
-    it("closes, and stays closed for that call in that chat after a reload", () => {
-        const first = renderBlock(parts, actions())
-        const close = screen.getByRole("button", {name: "Close"})
-        fireEvent.click(close)
-        expect(screen.queryByTestId("next-steps")).toBeNull()
-        first.unmount()
-        renderBlock(parts, actions())
-        expect(screen.queryByTestId("next-steps")).toBeNull()
-        cleanup()
-        // Another call in the same chat still shows its block.
-        renderBlock([call({agent: AGENT, steps: []})], actions())
-        expect(screen.getByTestId("next-steps")).toBeTruthy()
     })
 
     it("shows nothing outside a builder chat", () => {

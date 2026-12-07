@@ -45,9 +45,14 @@ export const ChangeResults = ({
     const pane = useNextStepsActions()
     const actions = useMemo<ChangeResultActions>(() => {
         const showVersion = (version: ChangeVersionRef) => {
-            pane?.openAgent({id: version.workflowId, name: ""})
-            selectVersion(version)
-            openHistory(version.workflowId)
+            const open = () => {
+                selectVersion({workflowId: version.workflowId, revisionId: version.revisionId})
+                openHistory(version.workflowId)
+            }
+            // The history drawer is the pane's: nothing opens when the pane keeps its tab.
+            const shown = pane?.openAgent({id: version.workflowId, name: version.name ?? ""})
+            if (shown) void shown.then((ok) => ok && open())
+            else open()
         }
         return {
             onView: showVersion,
@@ -63,5 +68,5 @@ export const ChangeResults = ({
             onOpenAgent: pane?.openAgent,
         }
     }, [readOnly, send, latest, finished, retried, openHistory, selectVersion, pane])
-    return <ChangeResultRows parts={parts} actions={actions} finished={finished} touch pills />
+    return <ChangeResultRows parts={parts} actions={actions} finished={finished} pills />
 }

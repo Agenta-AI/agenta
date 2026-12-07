@@ -87,7 +87,7 @@ export const TurnFeedback = ({sessionId, turnId}: {sessionId: string; turnId: st
                 </PopoverAnchor>
                 <PopoverContent
                     align="end"
-                    className="flex w-[280px] flex-col gap-2 p-3"
+                    className="flex w-popover-md flex-col gap-2 p-3"
                     aria-label={t("chat.turnFooter.whyPrompt")}
                 >
                     <div className="text-xs font-medium text-foreground">

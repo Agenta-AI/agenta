@@ -37,6 +37,7 @@ import type {PendingApproval} from "../model/approvals"
 import {changeCallState} from "../model/changeCallState"
 
 import {ChangeCallGroups} from "./ChangeCallGroups"
+import {CARD_ACTIONS, CARD_FOOTER, useBaseWorkflowId} from "./changeParts"
 import {ChangeResultRow} from "./ChangeResultRow"
 import {ChangeSections, removesOnly, RiskLine} from "./ChangeSections"
 
@@ -233,16 +234,12 @@ export const ApprovalCard = ({
 
     // "Saves as v{base + 1}", and the conflict state when a newer version landed after the base.
     const versions = useChangeVersions(changes ? preview?.base : undefined)
+    const workflowId = useBaseWorkflowId(changes ? preview?.base : undefined)
     const {baseVersion, latestVersion} = versions
     const conflict =
         baseVersion !== undefined && latestVersion !== undefined && latestVersion > baseVersion
 
     const removes = changes ? removesOnly(changes) : false
-    const risky = Boolean(
-        (grouped ? grouped.flatMap((one) => one.changes ?? []) : changes)?.some(
-            (change) => change.risks.length,
-        ),
-    )
 
     // A batch answers as a whole, so the grant covers every tool it would approve, not just the
     // first gate's. Ineligible members (a client tool mixed in) simply stay gated.
@@ -258,8 +255,6 @@ export const ApprovalCard = ({
     // The keycaps ride on the actions themselves, so the gesture reads without a hover. Gated on
     // the keyboard, not on `touch`: /m serves desktop browsers too.
     const showKeys = hasKeyboard
-    // The buttons wrap on a phone rather than run off a narrow card.
-    const actionCls = changeCard && phone ? "min-w-23 px-4" : ""
     // Deny reads secondary on a change card (C01).
     const denyCls = changeCard ? "text-muted-foreground" : ""
     const buttonSize = changeCard ? "compact" : undefined
@@ -351,9 +346,7 @@ export const ApprovalCard = ({
             ref={rootRef}
             className={`flex flex-col ${
                 changeCard
-                    ? `overflow-hidden rounded-lg border border-solid bg-background ${
-                          risky ? "border-warning/30" : "border-border-muted"
-                      }`
+                    ? "overflow-hidden rounded-lg border border-solid border-border bg-background"
                     : `rounded-lg ${className}`
             }`}
         >
@@ -369,6 +362,7 @@ export const ApprovalCard = ({
                     agentName={versions.agentName ?? preview.agentName}
                     header={preview.header}
                     savesAs={baseVersion !== undefined ? baseVersion + 1 : undefined}
+                    workflowId={workflowId}
                 />
             ) : (
                 <>
@@ -492,11 +486,7 @@ export const ApprovalCard = ({
                     {/* Wraps rather than squeezes: with Redirect on, the buttons drop to their own line
                     instead of shoving Approve off a narrow screen. A change card puts the row in
                     its footer band (C01): the version note left, the buttons right. */}
-                    <div
-                        className={`flex flex-wrap items-center gap-2 ${
-                            changeCard ? `pb-3 pt-2 ${phone ? "px-3" : "pl-3 pr-2.5"}` : ""
-                        }`}
-                    >
+                    <div className={changeCard ? CARD_FOOTER : "flex flex-wrap items-center gap-2"}>
                         {canAlwaysAllow ? (
                             <label className="flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap text-label text-muted-foreground">
                                 <Checkbox
@@ -514,17 +504,20 @@ export const ApprovalCard = ({
                             </label>
                         ) : null}
                         <div
-                            className={`ml-auto flex items-center ${changeCard ? "gap-1.5" : "gap-1"} ${
-                                // The 44 px phone buttons wrap rather than run off a narrow card.
-                                phone ? "flex-wrap justify-end" : "shrink-0"
-                            }`}
+                            className={
+                                changeCard
+                                    ? CARD_ACTIONS
+                                    : `ml-auto flex items-center gap-1 ${
+                                          phone ? "flex-wrap justify-end" : "shrink-0"
+                                      }`
+                            }
                         >
                             {steerEnabled ? (
                                 <Button
                                     variant="ghost"
                                     size={buttonSize}
                                     disabled={responding}
-                                    className={`text-muted-foreground ${actionCls}`}
+                                    className="text-muted-foreground"
                                     onClick={() => setSteerOpen(true)}
                                 >
                                     {t("chat.approvalCard.redirect")}
@@ -535,7 +528,7 @@ export const ApprovalCard = ({
                                 size={buttonSize}
                                 disabled={responding}
                                 loading={responding && firedAction === "deny"}
-                                className={`${denyCls} ${actionCls}`}
+                                className={denyCls}
                                 onClick={deny}
                                 aria-keyshortcuts={shortcutAria("approval.deny")}
                             >
@@ -552,11 +545,11 @@ export const ApprovalCard = ({
                                 ) : null}
                             </LoadingButton>
                             <LoadingButton
-                                variant={removes ? "destructive" : undefined}
+                                // ACT-03: a remove stays quiet outside a dialog.
+                                variant={removes ? "destructive-ghost" : undefined}
                                 size={buttonSize}
                                 disabled={responding}
                                 loading={responding && firedAction === "approve"}
-                                className={actionCls}
                                 onClick={approve}
                                 aria-keyshortcuts={shortcutAria("approval.approve")}
                             >
@@ -568,7 +561,7 @@ export const ApprovalCard = ({
                                 {showKeys ? (
                                     <ShortcutKeys
                                         id="approval.approve"
-                                        tone="inverse"
+                                        tone={removes ? undefined : "inverse"}
                                         aria-hidden
                                         className="ml-1.5"
                                     />
@@ -606,8 +599,8 @@ export const ApprovalCard = ({
                         <div className="flex items-center justify-end gap-1.5">
                             <Button
                                 variant="ghost"
+                                size={buttonSize}
                                 disabled={responding}
-                                className={actionCls}
                                 onClick={() => setSteerOpen(false)}
                             >
                                 {t("chat.approvalCard.cancel")}
@@ -615,8 +608,8 @@ export const ApprovalCard = ({
                             {/* Default, not primary: Approve is the card's single primary. */}
                             <Button
                                 variant="outline"
+                                size={buttonSize}
                                 disabled={responding || !steerMessage.trim()}
-                                className={actionCls}
                                 onClick={() => {
                                     setFiredAction("deny")
                                     onRespond({

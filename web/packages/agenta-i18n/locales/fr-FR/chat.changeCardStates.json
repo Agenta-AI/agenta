@@ -34,13 +34,10 @@
     "createdSchedule": "Planification {{name}} créée",
     "createdTrigger": "Déclencheur {{name}} créé",
     "wroteFile": "{{path}} écrit",
-    "saving": "Enregistrement",
-    "created": "Créé",
-    "updated": "Mis à jour",
-    "deniedShort": "Refusé",
-    "startedSession": "Session lancée de",
     "openAgent": "Ouvrir l'agent",
-    "wroteVerb": "Écrit",
-    "createdScheduleVerb": "Planification créée",
-    "createdTriggerVerb": "Déclencheur créé"
+    "savingName": "Enregistrement de {{name}}",
+    "createdName": "{{name}} créé",
+    "updatedName": "{{name}} mis à jour",
+    "deniedName": "Modification de {{name}} refusée",
+    "notSavedName": "Impossible d'enregistrer {{name}}"
 }

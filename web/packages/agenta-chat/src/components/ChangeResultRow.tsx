@@ -9,26 +9,43 @@
  * The builder's agent write tools (a schedule, a trigger, a file on another agent) get the same
  * lines; their done line names what the call made.
  */
-import {useId, useMemo, useState, type CSSProperties, type ReactNode} from "react"
+import {
+    useEffect,
+    useId,
+    useMemo,
+    useRef,
+    useState,
+    type CSSProperties,
+    type MouseEvent,
+    type PointerEvent,
+    type ReactNode,
+} from "react"
 
+import {AgentGlyph, useAgentIconChrome} from "@agenta/entity-ui/agent"
 import {useT} from "@agenta/i18n"
 import chatChangeCardCatalog from "@agenta/i18n/catalogs/chat.changeCard"
 import chatChangeCardStatesCatalog from "@agenta/i18n/catalogs/chat.changeCardStates"
-import {AgentGlyph, useAgentIconChrome} from "@agenta/entity-ui/agent"
 import {canonicalClientToolName} from "@agenta/shared/clientTools"
 import {asRecord} from "@agenta/shared/utils"
 import {IconTile} from "@agenta/ui/composed"
 import {HeightCollapse} from "@agenta/ui/layout"
-import {Button, HoverCard, HoverCardContent, HoverCardTrigger, Spinner} from "@agenta/ui/ui"
+import {
+    Button,
+    buttonVariants,
+    CollapseCaret,
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+    Spinner,
+} from "@agenta/ui/ui"
 import {
     CalendarBlank,
-    CaretRight,
-    Check,
+    CheckCircle,
     FileText,
     Lightning,
     LockSimple,
     Robot,
-    Warning,
+    WarningCircle,
     X,
 } from "@phosphor-icons/react"
 
@@ -44,7 +61,19 @@ import {
     type NotSavedReason,
 } from "../model/changeCallState"
 
-import {blockLabel, blockSummary, groupChanges} from "./ChangeSections"
+import {
+    AgentMark,
+    CARD_ACTIONS,
+    CARD_FOOTER,
+    ChangeRow,
+    ChangeRowGuide,
+    CHANGE_ROW,
+    NAME_SLOT,
+    RowMark,
+    withName,
+} from "./changeParts"
+import {ApprovalHeader, blockLabel, blockSummary, groupChanges} from "./ChangeSections"
+import {ChatAnchor} from "./ChatAnchor"
 import {useRegisterResultMention} from "./resultMentions"
 
 type RowState = Exclude<ChangeCallState, {kind: "pending"}>
@@ -64,29 +93,17 @@ const REASON_KEY: Record<
     failed: "chat.changeCardStates.reasonFailed",
 }
 
-/** The 20 px Mark at the start of a line: the state's icon. */
-const LineIcon = ({tone = "plain", children}: {tone?: "plain" | "danger"; children: ReactNode}) => (
-    <IconTile size={20} aria-hidden className={tone === "danger" ? "text-destructive" : undefined}>
-        {children}
-    </IconTile>
-)
-
 /** One change of a saved line's detail: its label and a few words on what it does. */
 export interface ResultChange {
     label: string
     summary?: string
 }
 
-const TOUCH_AREA = "relative after:absolute after:-inset-x-1 after:-inset-y-2 after:content-['']"
-
-/**
- * The one layout every result line shares: the icon, the verb, the name, a short summary, and on
- * the right the line's own action or the caret of its detail.
- */
+/** One result line: the Mark, the title, a summary, then an action or the detail's caret. */
 const ResultLine = ({
     icon,
-    verb,
-    name,
+    title,
+    named = false,
     summary,
     summaryTone = "muted",
     trailing,
@@ -96,9 +113,10 @@ const ResultLine = ({
     className = "",
 }: {
     icon: ReactNode
-    /** The state in a word or two ("Created", "Not saved"), or the whole title when there is no name. */
-    verb: string
-    name?: string
+    /** The whole title; a name inside it is drawn in the foreground color. */
+    title: ReactNode
+    /** The title carries a name: its other words are muted. */
+    named?: boolean
     summary?: string
     summaryTone?: "muted" | "danger"
     /** An action that sits on the line itself ("Try again"). */
@@ -116,15 +134,12 @@ const ResultLine = ({
             {icon}
             <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
                 <span
-                    className={`shrink-0 text-label ${name ? "text-muted-foreground" : "text-foreground"}`}
+                    className={`min-w-0 truncate text-label ${
+                        named ? "text-muted-foreground" : "text-foreground"
+                    }`}
                 >
-                    {verb}
+                    {title}
                 </span>
-                {name ? (
-                    <span className="min-w-0 shrink truncate text-label text-foreground">
-                        {name}
-                    </span>
-                ) : null}
                 {summary ? (
                     <span
                         className={`min-w-0 flex-1 truncate text-meta ${
@@ -151,21 +166,13 @@ const ResultLine = ({
                         onClick={() => setOpen((value) => !value)}
                         aria-expanded={open}
                         aria-controls={detailId}
-                        className="-mx-2 flex min-h-control-sm min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md border-0 bg-transparent px-2 text-left hover:bg-accent"
+                        className={`${CHANGE_ROW} -mx-2 flex-1 cursor-pointer rounded-md border-0 bg-transparent px-2 text-left focus-ring hover:bg-accent`}
                     >
                         {text}
-                        <CaretRight
-                            size={12}
-                            aria-hidden
-                            className={`shrink-0 text-muted-foreground transition-transform ${
-                                open ? "rotate-90" : ""
-                            }`}
-                        />
+                        <CollapseCaret open={open} />
                     </button>
                 ) : (
-                    <div className="flex min-h-control-sm min-w-0 flex-1 items-center gap-2">
-                        {text}
-                    </div>
+                    <div className={`${CHANGE_ROW} flex-1`}>{text}</div>
                 )}
                 {trailing ? (
                     <div className="flex shrink-0 items-center gap-1">{trailing}</div>
@@ -180,10 +187,7 @@ const ResultLine = ({
     )
 }
 
-/**
- * The opened part of a line: its changes, then its actions. A guide line drops from the icon's
- * center, and the text sits on the verb's start, so the detail reads as part of the line.
- */
+/** The opened part of a line: its changes, then its actions, under the line's text. */
 const SavedDetail = ({
     changes,
     actions,
@@ -191,41 +195,29 @@ const SavedDetail = ({
     changes: readonly ResultChange[]
     actions: ReactNode
 }) => (
-    <div className="relative flex min-w-0 items-start gap-2 pb-1 pl-7 pt-0.5 before:absolute before:inset-y-0 before:left-2.5 before:w-px before:bg-border-muted before:content-['']">
+    <ChangeRowGuide className="flex items-start gap-2 pb-1">
         {changes.length ? (
-            <ul className="m-0 flex min-w-0 flex-1 list-none flex-col gap-0.5 p-0">
+            <ul className="m-0 flex min-w-0 flex-1 list-none flex-col p-0">
                 {changes.map((change, index) => (
-                    <li
+                    <ChangeRow
+                        as="li"
                         key={`${change.label}-${index}`}
-                        className="flex min-w-0 items-baseline gap-1.5 text-meta leading-5"
-                    >
-                        <span className="shrink-0 text-foreground">{change.label}</span>
-                        {change.summary ? (
-                            <span
-                                className="min-w-0 truncate text-muted-foreground"
-                                title={change.summary}
-                            >
-                                {change.summary}
-                            </span>
-                        ) : null}
-                    </li>
+                        label={change.label}
+                        summary={change.summary}
+                    />
                 ))}
             </ul>
         ) : null}
         {actions ? <div className="ml-auto flex shrink-0 items-center gap-1">{actions}</div> : null}
-    </div>
+    </ChangeRowGuide>
 )
 
-/**
- * A result named in the answer (R2): the words the answer wrote, on a quiet fill, with the result's
- * icon. It opens the receipt in a popover.
- */
+/** A result named in the answer (R2): hover previews the receipt; tap or Enter opens it. */
 const PILL =
-    "mx-0.5 inline-flex h-5.5 max-w-full cursor-pointer items-center gap-1 rounded-sm border-0 px-1.5 align-[-0.25em] font-[inherit] text-label font-medium outline-none transition-[background-color,filter] [&_svg]:shrink-0"
-const PILL_NEUTRAL =
-    "bg-secondary text-foreground hover:bg-accent focus-visible:bg-accent aria-expanded:bg-accent [&>svg:not([class*='text-'])]:text-muted-foreground"
-const PILL_TINTED =
-    "hover:brightness-95 focus-visible:brightness-95 aria-expanded:brightness-95 dark:hover:brightness-125 dark:focus-visible:brightness-125 dark:aria-expanded:brightness-125"
+    "relative mx-0.5 inline-flex max-w-full cursor-pointer items-center gap-1 rounded-sm border-0 px-1.5 py-0.5 align-middle text-label focus-ring after:pointer-events-none after:absolute after:inset-0 after:rounded-sm after:content-[''] hover:after:bg-accent aria-expanded:after:bg-accent"
+
+const HOVER_OPEN_MS = 250
+const HOVER_CLOSE_MS = 150
 
 const ResultPill = ({
     icon,
@@ -239,126 +231,171 @@ const ResultPill = ({
     text: ReactNode
     /** The receipt's name for assistive tech ("Created Design Audit Greeter"). */
     label: string
-    /** The agent's own colours: the chip takes them in place of the neutral fill. */
+    /** The agent's own colours: the chip takes its fill in place of the neutral one. */
     tint?: {className: string; style?: CSSProperties}
-    /** What a click opens (the saved version, the session). Without it a click shows the receipt. */
+    /** The primary action a mouse click runs (open the agent, the session). */
     onOpen?: () => void
     children: ReactNode
 }) => {
-    // Hover (or keyboard focus) shows the receipt; a click opens the result itself.
     const [open, setOpen] = useState(false)
+    // The pointer of the last press: a click with no mouse press behind it is a tap or a key.
+    const pointer = useRef("")
+    // Opened by a mouse hover: it takes no focus, and closes when the pointer leaves.
+    const byHover = useRef(false)
+    const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+    const contentRef = useRef<HTMLDivElement>(null)
+    useEffect(() => () => clearTimeout(timer.current), [])
+    const later = (next: boolean, ms: number) => {
+        clearTimeout(timer.current)
+        timer.current = setTimeout(() => {
+            if (next) byHover.current = true
+            setOpen(next)
+        }, ms)
+    }
+    const hoverIn = (event: PointerEvent) => {
+        if (event.pointerType !== "mouse") return
+        if (open) clearTimeout(timer.current)
+        else later(true, HOVER_OPEN_MS)
+    }
+    const hoverOut = (event: PointerEvent) => {
+        if (event.pointerType !== "mouse") return
+        if (!open) return clearTimeout(timer.current)
+        // Focus inside the receipt keeps it open.
+        if (!byHover.current || contentRef.current?.contains(document.activeElement)) return
+        later(false, HOVER_CLOSE_MS)
+    }
+    const onClick = (event: MouseEvent) => {
+        const mouse = event.detail > 0 && pointer.current === "mouse"
+        pointer.current = ""
+        clearTimeout(timer.current)
+        if (!mouse) {
+            // A tap or a key: the trigger toggles the receipt and focus moves into it.
+            byHover.current = false
+            return
+        }
+        event.preventDefault()
+        if (onOpen) {
+            setOpen(false)
+            onOpen()
+            return
+        }
+        byHover.current = true
+        setOpen(true)
+    }
     return (
-        <HoverCard open={open} onOpenChange={setOpen} openDelay={250} closeDelay={150}>
-            <HoverCardTrigger asChild>
+        <Popover
+            open={open}
+            onOpenChange={(next) => {
+                clearTimeout(timer.current)
+                setOpen(next)
+            }}
+        >
+            <PopoverTrigger asChild>
                 <button
                     type="button"
                     data-testid="change-result-pill"
-                    aria-expanded={open}
-                    className={`${PILL} ${tint ? `${tint.className} ${PILL_TINTED}` : PILL_NEUTRAL}`}
+                    className={`${PILL} ${tint ? tint.className : "bg-secondary"}`}
                     style={tint?.style}
-                    onClick={() => {
-                        if (!onOpen) return setOpen((now) => !now)
-                        setOpen(false)
-                        onOpen()
+                    onPointerDown={(event) => {
+                        pointer.current = event.pointerType
                     }}
+                    onPointerEnter={hoverIn}
+                    onPointerLeave={hoverOut}
+                    onClick={onClick}
                 >
-                    {icon}
-                    <span className="min-w-0 truncate">{text}</span>
+                    <span className="flex shrink-0 text-muted-foreground">{icon}</span>
+                    <span className="min-w-0 truncate text-foreground">{text}</span>
                 </button>
-            </HoverCardTrigger>
-            <HoverCardContent
+            </PopoverTrigger>
+            <PopoverContent
+                ref={contentRef}
                 aria-label={label}
                 align="start"
-                className="w-80 max-w-[calc(100vw-2rem)] overflow-hidden p-0"
+                className="w-popover-md max-w-(--radix-popover-content-available-width) overflow-hidden p-0"
+                onPointerEnter={hoverIn}
+                onPointerLeave={hoverOut}
+                onOpenAutoFocus={(event) => {
+                    if (byHover.current) event.preventDefault()
+                }}
+                onCloseAutoFocus={(event) => {
+                    if (byHover.current) event.preventDefault()
+                }}
             >
                 {children}
-            </HoverCardContent>
-        </HoverCard>
+            </PopoverContent>
+        </Popover>
     )
 }
 
-/**
- * A receipt, drawn like an approval card: a header (the Mark, what happened, what it touched),
- * the changes as rows, and a footer with the actions on the right.
- */
+/** A receipt, drawn like an approval card: header, change rows, card footer. */
 const Receipt = ({
-    icon,
+    mark,
     title,
     meta,
     rows,
     actions,
 }: {
-    icon: ReactNode
+    /** A 24 px Mark. */
+    mark: ReactNode
     title: string
     meta?: string
     rows: readonly ResultChange[]
     actions?: ReactNode
-}) => {
-    return (
-        <div className="flex min-w-0 flex-col">
-            <div className="flex min-w-0 items-center gap-3 px-3 pb-2 pt-3">
-                <IconTile size={24} aria-hidden>
-                    {icon}
-                </IconTile>
-                <div className="flex min-w-0 flex-col">
-                    <span className="truncate text-label font-medium text-foreground">{title}</span>
-                    {meta ? (
-                        <span className="truncate text-meta text-muted-foreground">{meta}</span>
-                    ) : null}
-                </div>
+}) => (
+    <div className={`flex min-w-0 flex-col ${actions ? "" : "pb-1"}`}>
+        <ApprovalHeader mark={mark} title={title} meta={meta} />
+        {rows.length ? (
+            <ul className="m-0 flex min-w-0 list-none flex-col p-0 pl-12 pr-3">
+                {rows.map((row, index) => (
+                    <ChangeRow
+                        as="li"
+                        key={`${row.label}-${index}`}
+                        label={row.label}
+                        summary={row.summary}
+                    />
+                ))}
+            </ul>
+        ) : null}
+        {actions ? (
+            <div className={CARD_FOOTER}>
+                <div className={CARD_ACTIONS}>{actions}</div>
             </div>
-            {rows.length ? (
-                <ul className="m-0 flex min-w-0 list-none flex-col px-3 pb-2 pl-12">
-                    {rows.map((row, index) => (
-                        <li
-                            key={`${row.label}-${index}`}
-                            className="flex min-h-6 min-w-0 items-center gap-2 text-meta"
-                        >
-                            <span className="shrink-0 text-foreground">{row.label}</span>
-                            {row.summary ? (
-                                <span
-                                    className="min-w-0 truncate text-muted-foreground"
-                                    title={row.summary}
-                                >
-                                    {row.summary}
-                                </span>
-                            ) : null}
-                        </li>
-                    ))}
-                </ul>
-            ) : null}
-            {actions ? (
-                <div className="flex min-h-10 min-w-0 items-center gap-2 bg-muted py-1.5 pl-3 pr-1.5">
-                    {actions ? (
-                        <div className="ml-auto flex shrink-0 items-center gap-1">{actions}</div>
-                    ) : null}
-                </div>
-            ) : null}
-        </div>
-    )
-}
+        ) : null}
+    </div>
+)
 
-/**
- * A pill's place under the answer when the answer never names its result: the verb, then the pill.
- * Nothing while the answer shows the pill.
- */
+/** The pill in a sentence under the answer, once the answer has had a frame to claim it. */
 const MentionFallback = ({
     id,
     text,
-    verb,
+    sentence,
+    lead,
+    words,
     pill,
 }: {
     id: string
+    /** The name the answer is searched for. */
     text: string | undefined
-    verb: string
+    /** The translated sentence for a name (`t("…", {name})`). */
+    sentence?: (name: string) => string
+    /** Words before the pill, for a host that gives no sentence. */
+    lead?: string
+    /** The pill's words when there is no name. */
+    words: string
     pill: (words: ReactNode, href?: string) => ReactNode
 }) => {
-    const shown = useRegisterResultMention(text ? {id, text, render: pill} : null)
-    if (shown) return null
+    const {shown, ready} = useRegisterResultMention(text ? {id, text, render: pill} : null)
+    if (shown || !ready) return null
     return (
-        <span className="inline-flex min-w-0 items-center gap-1 text-label text-muted-foreground">
-            {verb}
-            {pill(text ?? verb)}
+        <span className="min-w-0 text-label text-muted-foreground">
+            {text && sentence ? (
+                withName(sentence(NAME_SLOT), pill(text))
+            ) : (
+                <>
+                    {lead ? `${lead} ` : null}
+                    {pill(text ?? words)}
+                </>
+            )}
         </span>
     )
 }
@@ -367,34 +404,68 @@ const MentionFallback = ({
 export const ResultMention = ({
     id,
     text,
-    verb,
+    sentence,
     icon,
     title,
     meta,
     rows = [],
     actions,
     onOpen,
+    openLabel,
 }: {
     id: string
     /** The words the answer is searched for, and the pill's text when it is not found. */
     text: string
-    /** The words before the pill when the answer does not name it. */
-    verb: string
+    /** The sentence under the answer when it does not name the result: `(name) => t("…", {name})`. */
+    sentence: (name: string) => string
+    /** The result's 12 px icon. */
     icon: ReactNode
     title: string
     meta?: string
     rows?: readonly ResultChange[]
     actions?: ReactNode
-    /** What a click on the pill opens. */
+    /** The primary action: a mouse click on the pill runs it. */
     onOpen?: () => void
+    /** The primary action's label: the receipt then shows it as a button. */
+    openLabel?: string
 }) => {
+    const primary =
+        onOpen && openLabel ? (
+            <Button size="compact" onClick={onOpen}>
+                {openLabel}
+            </Button>
+        ) : null
     const pill = (words: ReactNode) => (
         <ResultPill icon={icon} text={words} label={title} onOpen={onOpen}>
-            <Receipt icon={icon} title={title} meta={meta} rows={rows} actions={actions} />
+            <Receipt
+                mark={
+                    <IconTile size={24} aria-hidden>
+                        {icon}
+                    </IconTile>
+                }
+                title={title}
+                meta={meta}
+                rows={rows}
+                actions={
+                    actions || primary ? (
+                        <>
+                            {actions}
+                            {primary}
+                        </>
+                    ) : null
+                }
+            />
         </ResultPill>
     )
-    return <MentionFallback id={id} text={text} verb={verb} pill={pill} />
+    return <MentionFallback id={id} text={text} sentence={sentence} words={title} pill={pill} />
 }
+
+type NamedKey =
+    | "chat.changeCardStates.savingName"
+    | "chat.changeCardStates.createdName"
+    | "chat.changeCardStates.updatedName"
+    | "chat.changeCardStates.deniedName"
+    | "chat.changeCardStates.notSavedName"
 
 export interface ChangeResultRowProps {
     state: RowState
@@ -416,8 +487,6 @@ export interface ChangeResultRowProps {
     onRevert?: () => void
     /** Asks the builder to read the agent again (a conflict). */
     onTryAgain?: () => void
-    /** Touch mode: the buttons keep the 44 px tap area of the card's buttons. */
-    touch?: boolean
     className?: string
 }
 
@@ -432,61 +501,60 @@ export const ChangeResultRow = ({
     onView,
     onRevert,
     onTryAgain,
-    touch = false,
     className = "",
 }: ChangeResultRowProps) => {
     const t = useT(chatChangeCardStatesCatalog)
-    const touchCls = touch ? TOUCH_AREA : ""
+    const name = agentName
+    // One sentence with the agent's name in the foreground color.
+    const named = (key: NamedKey) =>
+        withName(t(key, {name: NAME_SLOT}), <span className="text-foreground">{name}</span>)
     let icon: ReactNode
-    let verb: string
-    let name: string | undefined = agentName
+    let title: ReactNode
     let lineSummary: string | undefined
     let summaryTone: "muted" | "danger" = "muted"
     let trailing: ReactNode = null
     let detail: ReactNode = null
+    let hasName = Boolean(name)
     switch (state.kind) {
         case "waiting":
             icon = (
-                <LineIcon>
-                    <Spinner className="size-3" />
-                </LineIcon>
+                <RowMark>
+                    <Spinner />
+                </RowMark>
             )
-            verb = name ? t("chat.changeCardStates.saving") : t("chat.changeCardStates.waiting")
+            title = name
+                ? named("chat.changeCardStates.savingName")
+                : t("chat.changeCardStates.waiting")
             lineSummary = t("chat.changeCardStates.answerSaved")
             break
         case "saved": {
             icon = (
-                <LineIcon>
-                    <Check size={12} />
-                </LineIcon>
+                <RowMark>
+                    <CheckCircle />
+                </RowMark>
             )
             if (savedTitle) {
-                verb = savedTitle
-                name = undefined
+                title = savedTitle
+                hasName = false
                 lineSummary = agentName
             } else {
-                verb = created
-                    ? t("chat.changeCardStates.created")
-                    : name
-                      ? t("chat.changeCardStates.updated")
-                      : t("chat.changeCardStates.saved")
+                title = !name
+                    ? t("chat.changeCardStates.saved")
+                    : created
+                      ? named("chat.changeCardStates.createdName")
+                      : named("chat.changeCardStates.updatedName")
                 lineSummary = summary
             }
             const actions =
                 onView || onRevert ? (
                     <>
                         {onView ? (
-                            <Button variant="ghost" size="xs" className={touchCls} onClick={onView}>
+                            <Button variant="ghost" size="compact" onClick={onView}>
                                 {t("chat.changeCardStates.view")}
                             </Button>
                         ) : null}
                         {onRevert ? (
-                            <Button
-                                variant="ghost"
-                                size="xs"
-                                className={`text-muted-foreground hover:text-foreground ${touchCls}`}
-                                onClick={onRevert}
-                            >
+                            <Button variant="ghost" size="compact" onClick={onRevert}>
                                 {t("chat.changeCardStates.revert")}
                             </Button>
                         ) : null}
@@ -500,42 +568,41 @@ export const ChangeResultRow = ({
         }
         case "denied":
             icon = (
-                <LineIcon>
-                    <X size={12} />
-                </LineIcon>
+                <RowMark>
+                    <X />
+                </RowMark>
             )
-            verb = name ? t("chat.changeCardStates.deniedShort") : t("chat.changeCardStates.denied")
+            title = name
+                ? named("chat.changeCardStates.deniedName")
+                : t("chat.changeCardStates.denied")
             lineSummary = t("chat.changeCardStates.nothingSaved")
             break
         case "not_saved":
             icon = (
-                <LineIcon tone="danger">
-                    <Warning size={12} />
-                </LineIcon>
+                <RowMark tone="danger">
+                    <WarningCircle />
+                </RowMark>
             )
-            verb = t("chat.changeCardStates.notSaved")
+            title = name
+                ? named("chat.changeCardStates.notSavedName")
+                : t("chat.changeCardStates.notSaved")
             lineSummary = t(REASON_KEY[state.reason])
             summaryTone = "danger"
             trailing =
                 state.reason === "conflict" && onTryAgain ? (
-                    <Button
-                        variant="outline"
-                        size="compact"
-                        className={touchCls}
-                        onClick={onTryAgain}
-                    >
+                    <Button variant="outline" size="compact" onClick={onTryAgain}>
                         {t("chat.changeCardStates.tryAgain")}
                     </Button>
                 ) : null
             break
         case "read_only":
             icon = (
-                <LineIcon>
-                    <LockSimple size={12} />
-                </LineIcon>
+                <RowMark>
+                    <LockSimple />
+                </RowMark>
             )
-            verb = t("chat.changeCardStates.readOnly")
-            name = undefined
+            title = t("chat.changeCardStates.readOnly")
+            hasName = false
             lineSummary = readOnlyNote || t("chat.changeCardStates.readOnlyDetail")
             break
     }
@@ -543,8 +610,8 @@ export const ChangeResultRow = ({
         <div className={`flex min-w-0 flex-col ${className}`}>
             <ResultLine
                 icon={icon}
-                verb={verb}
-                name={name}
+                title={title}
+                named={hasName}
                 summary={lineSummary}
                 summaryTone={summaryTone}
                 trailing={trailing}
@@ -590,7 +657,13 @@ const stringField = (value: unknown, field: string): string | undefined => {
  * result does not carry comes from the call, as the approval card words it. */
 const useAgentWriteRow = (
     call: Pick<ChangeCall, "toolName" | "input" | "output">,
-): {title: string; agent?: string; name: string; verb: string; icon: typeof FileText} | null => {
+): {
+    title: string
+    agent?: string
+    name: string
+    sentence: (name: string) => string
+    icon: typeof FileText
+} | null => {
     const t = useT(chatChangeCardStatesCatalog)
     if (!isAgentWriteTool(call.toolName)) return null
     const result = toolOutputRecord(call.output)
@@ -598,13 +671,8 @@ const useAgentWriteRow = (
     const tool = canonicalClientToolName(call.toolName)
     if (tool === "write_agent_file") {
         const path = stringField(result, "path") ?? stringField(call.input, "path") ?? ""
-        return {
-            title: t("chat.changeCardStates.wroteFile", {path}),
-            agent,
-            name: path,
-            verb: t("chat.changeCardStates.wroteVerb"),
-            icon: FileText,
-        }
+        const sentence = (value: string) => t("chat.changeCardStates.wroteFile", {path: value})
+        return {title: sentence(path), agent, name: path, sentence, icon: FileText}
     }
     const made = tool === "create_agent_schedule" ? result?.schedule : result?.subscription
     const name =
@@ -613,15 +681,15 @@ const useAgentWriteRow = (
         stringField(asRecord(call.input)?.data, "event_key") ??
         ""
     const schedule = tool === "create_agent_schedule"
+    const sentence = (value: string) =>
+        schedule
+            ? t("chat.changeCardStates.createdSchedule", {name: value})
+            : t("chat.changeCardStates.createdTrigger", {name: value})
     return {
-        title: schedule
-            ? t("chat.changeCardStates.createdSchedule", {name})
-            : t("chat.changeCardStates.createdTrigger", {name}),
+        title: sentence(name),
         agent,
         name,
-        verb: schedule
-            ? t("chat.changeCardStates.createdScheduleVerb")
-            : t("chat.changeCardStates.createdTriggerVerb"),
+        sentence,
         icon: schedule ? CalendarBlank : Lightning,
     }
 }
@@ -630,6 +698,8 @@ const useAgentWriteRow = (
 export interface ChangeVersionRef {
     workflowId: string
     revisionId: string
+    /** The agent's name, when the call names it. */
+    name?: string
 }
 
 /** What a host does from a result line. Each one is optional: a missing one hides its button. */
@@ -644,33 +714,29 @@ export interface ChangeResultActions {
     onOpenAgent?: (agent: {id: string; name: string}) => void
 }
 
-const CallRow = ({
-    call,
-    actions,
-    touch,
-}: {
-    call: ChangeCall
-    actions?: ChangeResultActions
-    touch?: boolean
-}) => {
+const CallRow = ({call, actions}: {call: ChangeCall; actions?: ChangeResultActions}) => {
     const described = useChangeCallSummary(call)
     const written = useAgentWriteRow(call)
     const {onView, onRevert, onTryAgain} = actions ?? {}
     const saved = call.state.kind === "saved" ? call.state : null
     const workflowId = saved?.workflowId
+    const agentName = written ? written.agent : described.agentName
     const viewed =
-        workflowId && saved.revisionId ? {workflowId, revisionId: saved.revisionId} : null
+        workflowId && saved.revisionId
+            ? {workflowId, revisionId: saved.revisionId, name: agentName}
+            : null
     const base =
-        workflowId && call.baseRevisionId ? {workflowId, revisionId: call.baseRevisionId} : null
+        workflowId && call.baseRevisionId
+            ? {workflowId, revisionId: call.baseRevisionId, name: agentName}
+            : null
     return (
         <ChangeResultRow
             state={call.state as RowState}
-            agentName={written ? written.agent : described.agentName}
+            agentName={agentName}
             created={described.created}
             summary={described.summary}
             changes={written ? [] : described.changes}
             savedTitle={written?.title}
-            touch={touch}
             onView={viewed && onView ? () => onView(viewed) : undefined}
             onRevert={base && onRevert ? () => onRevert(base) : undefined}
             onTryAgain={onTryAgain}
@@ -679,103 +745,88 @@ const CallRow = ({
 }
 
 /** A saved change call as a pill the answer can name: the agent, and its receipt. */
-const SavedCallMention = ({
-    call,
-    actions,
-    touch,
-}: {
-    call: ChangeCall
-    actions?: ChangeResultActions
-    touch: boolean
-}) => {
+const SavedCallMention = ({call, actions}: {call: ChangeCall; actions?: ChangeResultActions}) => {
     const t = useT(chatChangeCardStatesCatalog)
     const described = useChangeCallSummary(call)
-    const {onView, onRevert} = actions ?? {}
+    const {onView, onRevert, onOpenAgent} = actions ?? {}
     const saved = call.state.kind === "saved" ? call.state : null
     const workflowId = saved?.workflowId
     const viewed =
-        workflowId && saved.revisionId ? {workflowId, revisionId: saved.revisionId} : null
+        workflowId && saved.revisionId
+            ? {workflowId, revisionId: saved.revisionId, name: described.agentName}
+            : null
     const base =
-        workflowId && call.baseRevisionId ? {workflowId, revisionId: call.baseRevisionId} : null
-    const verb = described.created
-        ? t("chat.changeCardStates.created")
-        : t("chat.changeCardStates.updated")
-    const touchCls = touch ? TOUCH_AREA : ""
-    // The agent's own icon; agents with none fall back to the robot.
-    const mark = (size: number) => (
-        <AgentGlyph
-            workflowId={workflowId}
-            size={size}
-            fallback={<Robot size={size} className="text-muted-foreground" />}
-        />
-    )
+        workflowId && call.baseRevisionId
+            ? {workflowId, revisionId: call.baseRevisionId, name: described.agentName}
+            : null
+    const name = described.agentName
+    const sentence = (value: string) =>
+        described.created
+            ? t("chat.changeCardStates.createdName", {name: value})
+            : t("chat.changeCardStates.updatedName", {name: value})
+    const title = name ? sentence(name) : t("chat.changeCardStates.saved")
     // The chip wears the agent's colours; an agent with none keeps the neutral chip.
     const chip = useAgentIconChrome(workflowId, {size: 12, fallbackGlyph: null})
-    const buttons =
-        (viewed && onView) || (base && onRevert) ? (
-            <>
-                {viewed && onView ? (
-                    <Button
-                        variant="ghost"
-                        size="xs"
-                        className={touchCls}
-                        onClick={() => onView(viewed)}
-                    >
-                        {t("chat.changeCardStates.view")}
-                    </Button>
-                ) : null}
-                {base && onRevert ? (
-                    <Button
-                        variant="ghost"
-                        size="xs"
-                        className={`text-muted-foreground hover:text-foreground ${touchCls}`}
-                        onClick={() => onRevert(base)}
-                    >
-                        {t("chat.changeCardStates.revert")}
-                    </Button>
-                ) : null}
-            </>
+    const openAgent =
+        workflowId && onOpenAgent
+            ? () => onOpenAgent({id: workflowId, name: name ?? ""})
+            : undefined
+    const view = viewed && onView ? () => onView(viewed) : undefined
+    const pill = (words: ReactNode, href?: string) => {
+        // The primary action, always a button: touch and keyboard cannot click the pill for it.
+        const primary = openAgent ? (
+            <Button size="compact" onClick={openAgent}>
+                {t("chat.changeCardStates.openAgent")}
+            </Button>
+        ) : href ? (
+            <ChatAnchor href={href} className={buttonVariants({size: "compact"})}>
+                {t("chat.changeCardStates.openAgent")}
+            </ChatAnchor>
         ) : null
-    const pill = (words: ReactNode, href?: string) => (
-        <ResultPill
-            icon={mark(12)}
-            tint={chip.customised ? {className: chip.className, style: chip.style} : undefined}
-            onOpen={
-                workflowId && actions?.onOpenAgent
-                    ? () =>
-                          actions.onOpenAgent?.({
-                              id: workflowId,
-                              name: described.agentName ?? "",
-                          })
-                    : viewed && onView
-                      ? () => onView(viewed)
-                      : undefined
-            }
-            text={words}
-            label={`${verb} ${described.agentName ?? ""}`.trim()}
-        >
-            <Receipt
-                icon={mark(14)}
-                title={`${verb} ${described.agentName ?? ""}`.trim()}
-                meta={described.summary}
-                rows={described.changes}
-                actions={
-                    href || buttons ? (
-                        <>
-                            {href ? (
-                                <Button variant="ghost" size="xs" className={touchCls} asChild>
-                                    <a href={href}>{t("chat.changeCardStates.openAgent")}</a>
-                                </Button>
-                            ) : null}
-                            {buttons}
-                        </>
-                    ) : null
+        const buttons =
+            view || (base && onRevert) || primary ? (
+                <>
+                    {view ? (
+                        <Button variant="ghost" size="compact" onClick={view}>
+                            {t("chat.changeCardStates.view")}
+                        </Button>
+                    ) : null}
+                    {base && onRevert ? (
+                        <Button variant="ghost" size="compact" onClick={() => onRevert(base)}>
+                            {t("chat.changeCardStates.revert")}
+                        </Button>
+                    ) : null}
+                    {primary}
+                </>
+            ) : null
+        return (
+            <ResultPill
+                icon={
+                    <AgentGlyph workflowId={workflowId} size={12} fallback={<Robot size={12} />} />
                 }
-            />
-        </ResultPill>
-    )
+                tint={chip.customised ? {className: chip.className, style: chip.style} : undefined}
+                onOpen={openAgent ?? view}
+                text={words}
+                label={title}
+            >
+                <Receipt
+                    mark={<AgentMark workflowId={workflowId} />}
+                    title={title}
+                    meta={described.summary}
+                    rows={described.changes}
+                    actions={buttons}
+                />
+            </ResultPill>
+        )
+    }
     return (
-        <MentionFallback id={call.toolCallId} text={described.agentName} verb={verb} pill={pill} />
+        <MentionFallback
+            id={call.toolCallId}
+            text={name}
+            sentence={sentence}
+            words={title}
+            pill={pill}
+        />
     )
 }
 
@@ -787,7 +838,11 @@ const WrittenCallMention = ({call}: {call: ChangeCall}) => {
     const pill = (words: ReactNode) => (
         <ResultPill icon={<Icon size={12} aria-hidden />} text={words} label={written.title}>
             <Receipt
-                icon={<Icon size={14} />}
+                mark={
+                    <IconTile size={24} aria-hidden>
+                        <Icon />
+                    </IconTile>
+                }
                 title={written.title}
                 meta={written.agent}
                 rows={[]}
@@ -798,7 +853,8 @@ const WrittenCallMention = ({call}: {call: ChangeCall}) => {
         <MentionFallback
             id={call.toolCallId}
             text={written.name || undefined}
-            verb={written.verb}
+            sentence={written.sentence}
+            words={written.title}
             pill={pill}
         />
     )
@@ -813,7 +869,6 @@ export const ChangeResultRows = ({
     parts,
     actions,
     finished = false,
-    touch = false,
     pills = false,
     className = "",
 }: {
@@ -821,7 +876,6 @@ export const ChangeResultRows = ({
     actions?: ChangeResultActions
     /** The turn is over: a call with no result by now has no line. */
     finished?: boolean
-    touch?: boolean
     /**
      * R2: a saved change is a pill the answer names (inside a
      * `ResultMentionsProvider`); one the answer does not name shows on a line here. Every other
@@ -842,8 +896,8 @@ export const ChangeResultRows = ({
     }
     if (pills) {
         const asPill = (call: ChangeCall) => call.state.kind === "saved"
-        // A denial is the person's own act, and the activity already says "You denied …".
-        const lines = calls.filter((call) => !asPill(call) && call.state.kind !== "denied")
+        // A denial keeps its quiet line: the activity that also says it starts folded.
+        const lines = calls.filter((call) => !asPill(call))
         return (
             <>
                 {lines.length ? (
@@ -860,7 +914,6 @@ export const ChangeResultRows = ({
                                         ? {...actions, onTryAgain: undefined}
                                         : actions
                                 }
-                                touch={touch}
                             />
                         ))}
                     </div>
@@ -880,7 +933,6 @@ export const ChangeResultRows = ({
                                     key={call.toolCallId}
                                     call={call}
                                     actions={actions}
-                                    touch={touch}
                                 />
                             ),
                         )}
@@ -895,7 +947,6 @@ export const ChangeResultRows = ({
                     key={call.toolCallId || index}
                     call={call}
                     actions={recovered(index) ? {...actions, onTryAgain: undefined} : actions}
-                    touch={touch}
                 />
             ))}
         </div>

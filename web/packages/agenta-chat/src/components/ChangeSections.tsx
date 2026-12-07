@@ -15,11 +15,10 @@ import chatPhoneDetailCatalog from "@agenta/i18n/catalogs/chat.phoneDetail"
 import {IconTile} from "@agenta/ui/composed"
 import {HeightCollapse} from "@agenta/ui/layout"
 import {PhoneScreenHeader, useIsPhone} from "@agenta/ui/phone"
-import {Sheet, SheetContent, SheetTitle} from "@agenta/ui/ui"
+import {CollapseCaret, Sheet, SheetContent, SheetTitle} from "@agenta/ui/ui"
 import {
     ArrowRight,
     Compass,
-    CaretRight,
     Cpu,
     FileText,
     Gear,
@@ -28,7 +27,6 @@ import {
     Plugs,
     Plus,
     ShieldCheck,
-    Sparkle,
     Warning,
     Wrench,
     X,
@@ -41,6 +39,8 @@ import type {
     ApprovalChangeRiskLine,
     ApprovalChangeSection,
 } from "../skin/types"
+
+import {AgentMark, CHANGE_ROW, ChangeRowGuide, ChangeRowText, RowMark} from "./changeParts"
 
 export const SECTION_ICON: Record<ApprovalChangeSection, Icon> = {
     instructions: FileText,
@@ -71,14 +71,9 @@ export const PHONE_DETAIL_BODY_CLASS =
 /** Diff rows before "View full diff" takes over. */
 const INLINE_DIFF_LINES = 6
 
-// Added and removed rows carry a 1 px bar on their left edge (C01, M05).
-const ADD_ROW =
-    "bg-[color-mix(in_srgb,var(--success)_13%,transparent)] text-success shadow-[inset_1px_0_0_var(--success)]"
-const DEL_ROW =
-    "bg-[color-mix(in_srgb,var(--destructive)_10%,transparent)] text-destructive shadow-[inset_1px_0_0_var(--destructive)]"
-
-/** The horizontal inset of every part of a change card: the parts run to the card edge. */
-export const CARD_INSET = "px-3"
+// Added and removed rows of a full-screen diff take the status tint (M05).
+const ADD_ROW = "bg-success/10 text-success"
+const DEL_ROW = "bg-destructive/10 text-destructive"
 
 /** One block of the card: the changes that share a title and a path. */
 export interface ChangeBlock {
@@ -258,12 +253,9 @@ const DiffRows = ({
 const TextDiff = ({
     detail,
     screenTitle,
-    bleed,
 }: {
     detail: Extract<ApprovalChangeDetail, {kind: "text_diff"}>
     screenTitle: string
-    /** The card's own diff: a band from edge to edge, and "View full diff" a row of its own. */
-    bleed: boolean
 }) => {
     const t = useT(chatChangeCardCatalog)
     const tDetail = useT(chatPhoneDetailCatalog)
@@ -280,38 +272,18 @@ const TextDiff = ({
     const more =
         !inPlace && (rows.short.length > INLINE_DIFF_LINES || rows.full.length > rows.short.length)
     return (
-        <div className={`flex flex-col ${bleed ? "" : "gap-1"}`}>
+        <div className="flex flex-col gap-1">
             <div
-                className={`font-mono ${bleed ? "max-h-80 overflow-auto" : "overflow-x-auto"} ${
-                    bleed
-                        ? `border-0 border-y border-solid border-border-muted bg-[var(--ag-surface-raised)] py-1 text-meta ${
-                              phone ? "leading-[1.7]" : "leading-[1.8]"
-                          }`
-                        : "rounded-md bg-secondary py-1.5 text-caption leading-[1.7]"
-                }`}
+                className="overflow-x-auto rounded-md bg-secondary py-1.5 text-code-sm"
                 data-testid="change-diff"
             >
-                <DiffRows rows={shown} inset={bleed ? CARD_INSET : undefined} quiet={!bleed} />
+                <DiffRows rows={shown} quiet />
             </div>
             {more ? (
                 <button
                     type="button"
                     onClick={() => setFull(true)}
-                    className={`cursor-pointer border-0 bg-transparent text-muted-foreground hover:text-foreground ${
-                        bleed
-                            ? // A row of its own: 32 px, and 46 px on a phone (M05).
-                              `w-full text-left hover:bg-accent ${
-                                  phone
-                                      ? "p-3 text-label leading-[22px]"
-                                      : "px-3 py-1.5 text-meta leading-5"
-                              }`
-                            : `self-start p-0 text-meta ${
-                                  // A 44 px hit area around the 16 px line.
-                                  phone
-                                      ? "relative after:absolute after:-inset-x-1 after:-inset-y-3.5 after:content-['']"
-                                      : ""
-                              }`
-                    }`}
+                    className="cursor-pointer self-start rounded-sm border-0 bg-transparent p-0 text-meta text-muted-foreground focus-ring hover:text-foreground"
                     data-testid="change-full-diff"
                 >
                     {t("chat.changeCard.viewFullDiff", {count: rows.full.length})}
@@ -339,7 +311,7 @@ const TextDiff = ({
                         <div className={PHONE_DETAIL_BODY_CLASS}>
                             <InPhoneDetail.Provider value>
                                 <div
-                                    className="overflow-x-auto rounded-md border border-solid border-border-muted bg-secondary py-1 font-mono text-code"
+                                    className="overflow-x-auto rounded-md border border-solid border-border-muted bg-secondary py-1 text-code"
                                     data-testid="change-diff-full"
                                 >
                                     <DiffRows rows={rows.full} />
@@ -429,61 +401,43 @@ const Item = ({detail}: {detail: Extract<ApprovalChangeDetail, {kind: "item"}>})
 const Detail = ({
     detail,
     screenTitle,
-    bleed,
 }: {
     detail: ApprovalChangeDetail
     /** The title of the change's full screen detail on a phone. */
     screenTitle: string
-    bleed: boolean
 }) => {
     switch (detail.kind) {
         case "text_diff":
-            return <TextDiff detail={detail} screenTitle={screenTitle} bleed={bleed} />
+            return <TextDiff detail={detail} screenTitle={screenTitle} />
         case "value_change":
-            return (
-                <div className={bleed ? `${CARD_INSET} py-1.5` : ""}>
-                    <ValueChange detail={detail} />
-                </div>
-            )
+            return <ValueChange detail={detail} />
         case "item":
-            return (
-                <div className={bleed ? `${CARD_INSET} py-1.5` : ""}>
-                    <Item detail={detail} />
-                </div>
-            )
+            return <Item detail={detail} />
         default:
             return null
     }
 }
 
-/** The card header: the section's icon, the title and the path joined with "›". */
+/** The header of a phone detail screen's block: the section's Mark, the title and the path. */
 const ChangeHeader = ({
     icon: HeaderIcon,
     title,
     path,
-    small = false,
 }: {
     icon: Icon
     title: string
     path?: string[]
-    small?: boolean
 }) => {
     const joined = path?.join(" › ") ?? ""
     return (
         <div className="flex min-w-0 items-center gap-2">
-            <span
-                aria-hidden
-                className={`flex shrink-0 items-center justify-center bg-secondary text-muted-foreground ${
-                    small ? "size-5 rounded-sm" : "size-6 rounded-md"
-                }`}
-            >
-                <HeaderIcon size={small ? 12 : 14} />
-            </span>
+            <IconTile size={24} aria-hidden>
+                <HeaderIcon />
+            </IconTile>
             <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-label font-medium text-foreground">{title}</span>
+                <span className="truncate text-label text-foreground">{title}</span>
                 {joined ? (
                     <span
-                        // 12 / 16, the canvas's secondary line.
                         className="truncate text-meta text-muted-foreground"
                         title={joined}
                         data-testid="change-path"
@@ -519,48 +473,16 @@ export const blockLabel = (block: ChangeBlock): string => {
     return path.join(" › ") || block.title
 }
 
-export const Block = ({
-    block,
-    small,
-    bleed = false,
-}: {
-    block: ChangeBlock
-    small: boolean
-    /**
-     * The block is the whole card (C01): its header has the card's padding, its diff runs from
-     * edge to edge, and its other parts keep the card's inset.
-     */
-    bleed?: boolean
-}) => (
+/** A block whole, as a phone detail screen shows it: its header, its detail and its warnings. */
+export const Block = ({block}: {block: ChangeBlock}) => (
     <div
-        className={`flex min-w-0 flex-col ${bleed ? "" : "gap-2"} ${
-            block.fails ? "rounded-md border border-solid border-destructive p-2" : ""
+        className={`flex min-w-0 flex-col gap-2 ${
+            block.fails ? "rounded-md bg-destructive/10 p-2" : ""
         }`}
         data-fails={block.fails ? "true" : undefined}
     >
-        <div className={bleed ? `${CARD_INSET} py-2.5` : ""}>
-            <ChangeHeader
-                icon={SECTION_ICON[block.section]}
-                title={block.title}
-                path={block.path}
-                small={small}
-            />
-        </div>
-        {block.changes.map((change, index) =>
-            change.detail ? (
-                <Detail
-                    key={index}
-                    detail={change.detail}
-                    screenTitle={blockLabel(block)}
-                    bleed={bleed}
-                />
-            ) : null,
-        )}
-        {block.risks.map((risk) => (
-            <div key={risk.message} className={bleed ? "mx-3 mb-2.5 mt-1.5" : ""}>
-                <RiskLine>{risk.message}</RiskLine>
-            </div>
-        ))}
+        <ChangeHeader icon={SECTION_ICON[block.section]} title={block.title} path={block.path} />
+        <BlockDetail block={block} />
     </div>
 )
 
@@ -658,52 +580,51 @@ export const ChangeSummaryRow = ({
     const label = rowLabel(block)
     const summary = blockSummary(block, t)
     const inPlace = open && !phone
-    const rowCls = "flex min-h-control-sm w-full min-w-0 items-center gap-2 rounded-md px-2"
+    // The change a refused preview names: its row is marked, so the card says which one fails.
+    const rowCls = `${CHANGE_ROW} w-full rounded-md px-2 ${block.fails ? "bg-destructive/10" : ""}`
+    const failsAttr = block.fails ? "true" : undefined
+    const mark = (
+        <RowMark tone={block.fails ? "danger" : "plain"}>
+            <SectionIcon />
+        </RowMark>
+    )
+    // A closed row still says its risk, under the row's text: "Approve all" never hides a warning.
+    const risks = block.risks.map((risk) => (
+        <div key={risk.message} className="pb-1 pl-9 pr-2">
+            <RiskLine>{risk.message}</RiskLine>
+        </div>
+    ))
     // A lone value reads whole in the summary: the row has nothing more to open.
     if (!opensToMore(block)) {
         return (
-            <div className="flex min-w-0 flex-col" data-testid="change-block-row">
+            <div
+                className="flex min-w-0 flex-col"
+                data-testid="change-block-row"
+                data-fails={failsAttr}
+            >
                 <div className={rowCls}>
-                    <SectionIcon size={14} aria-hidden className="shrink-0 text-muted-foreground" />
-                    <span className="shrink-0 truncate text-label text-foreground">{label}</span>
-                    <span
-                        className="min-w-0 flex-1 truncate text-meta text-muted-foreground"
-                        title={summary}
-                    >
-                        {summary}
-                    </span>
+                    {mark}
+                    <ChangeRowText label={label} summary={summary} />
                 </div>
-                {block.risks.map((risk) => (
-                    <div key={risk.message} className="pb-1 pl-7.5 pr-2">
-                        <RiskLine>{risk.message}</RiskLine>
-                    </div>
-                ))}
+                {risks}
             </div>
         )
     }
     return (
-        <div className="flex min-w-0 flex-col" data-testid="change-block-row">
+        <div
+            className="flex min-w-0 flex-col"
+            data-testid="change-block-row"
+            data-fails={failsAttr}
+        >
             <button
                 type="button"
                 onClick={() => setOpen((value) => !value)}
                 aria-expanded={phone ? undefined : open}
-                className={`${rowCls} cursor-pointer border-0 bg-transparent text-left hover:bg-accent`}
+                className={`${rowCls} cursor-pointer border-0 bg-transparent text-left focus-ring-inset hover:bg-accent`}
             >
-                <SectionIcon size={14} aria-hidden className="shrink-0 text-muted-foreground" />
-                <span className="shrink-0 truncate text-label text-foreground">{label}</span>
-                <span
-                    className="min-w-0 flex-1 truncate text-meta text-muted-foreground"
-                    title={summary}
-                >
-                    {summary}
-                </span>
-                <CaretRight
-                    size={12}
-                    aria-hidden
-                    className={`shrink-0 text-muted-foreground transition-transform ${
-                        inPlace ? "rotate-90" : ""
-                    }`}
-                />
+                {mark}
+                <ChangeRowText label={label} summary={summary} />
+                <CollapseCaret open={inPlace} className="ml-auto" />
             </button>
             {phone ? (
                 <Sheet open={open} onOpenChange={setOpen}>
@@ -724,7 +645,7 @@ export const ChangeSummaryRow = ({
                         />
                         <div className={PHONE_DETAIL_BODY_CLASS}>
                             <InPhoneDetail.Provider value>
-                                <Block block={block} small={false} />
+                                <Block block={block} />
                             </InPhoneDetail.Provider>
                         </div>
                     </SheetContent>
@@ -732,19 +653,12 @@ export const ChangeSummaryRow = ({
             ) : null}
             {phone ? null : (
                 <HeightCollapse open={inPlace}>
-                    <div className="relative mb-2 mr-2 pl-7.5 pt-0.5 before:absolute before:inset-y-0 before:left-3.5 before:w-px before:bg-border-muted before:content-['']">
+                    <ChangeRowGuide className="mx-2 mb-2 pt-0.5">
                         <BlockDetail block={block} />
-                    </div>
+                    </ChangeRowGuide>
                 </HeightCollapse>
             )}
-            {inPlace
-                ? null
-                : // A closed row still says its risk: "Approve all" never hides a warning line.
-                  block.risks.map((risk) => (
-                      <div key={risk.message} className="pb-1 pl-7.5 pr-2">
-                          <RiskLine>{risk.message}</RiskLine>
-                      </div>
-                  ))}
+            {inPlace ? null : risks}
         </div>
     )
 }
@@ -754,12 +668,7 @@ export const BlockDetail = ({block}: {block: ChangeBlock}) => (
     <div className="flex min-w-0 flex-col gap-2">
         {block.changes.map((change, index) =>
             change.detail ? (
-                <Detail
-                    key={index}
-                    detail={change.detail}
-                    screenTitle={blockLabel(block)}
-                    bleed={false}
-                />
+                <Detail key={index} detail={change.detail} screenTitle={blockLabel(block)} />
             ) : null,
         )}
         {block.risks.map((risk) => (
@@ -768,22 +677,21 @@ export const BlockDetail = ({block}: {block: ChangeBlock}) => (
     </div>
 )
 
-/** The header every approval card shares: the Mark, the title and a meta line. */
+/** The header every approval card and receipt shares: the Mark, the title and a meta line. */
 export const ApprovalHeader = ({
-    icon: HeaderIcon,
+    mark,
     title,
     meta,
 }: {
-    icon: Icon
+    /** A 24 px Mark (`IconTile`, `AgentMark`). */
+    mark: ReactNode
     title: string
     meta?: string
 }) => (
     <div className="flex min-w-0 items-center gap-3 px-3 pb-2 pt-3">
-        <IconTile size={24} aria-hidden>
-            <HeaderIcon />
-        </IconTile>
+        {mark}
         <div className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-label font-medium text-foreground" title={title}>
+            <span className="truncate text-label text-foreground" title={title}>
                 {title}
             </span>
             {meta ? (
@@ -806,6 +714,7 @@ export const ChangeSections = ({
     agentName,
     header,
     savesAs,
+    workflowId,
 }: {
     changes: ApprovalChange[]
     proposedValues?: boolean
@@ -816,6 +725,8 @@ export const ChangeSections = ({
     header?: {title: string; path: string[]; note?: string}
     /** The version the approval saves, for the header's meta line. */
     savesAs?: number
+    /** The agent the changes are for, for its Mark; a new agent has none yet. */
+    workflowId?: string
 }) => {
     const t = useT(chatChangeCardCatalog)
     const tStates = useT(chatChangeCardStatesCatalog)
@@ -837,7 +748,11 @@ export const ChangeSections = ({
               .join(" · ")
     return (
         <div className="flex min-w-0 flex-col" data-testid="change-sections">
-            <ApprovalHeader icon={Sparkle} title={title} meta={meta} />
+            <ApprovalHeader
+                mark={<AgentMark workflowId={created ? undefined : workflowId} />}
+                title={title}
+                meta={meta}
+            />
             {proposedValues || cannotApply ? (
                 <div className="flex flex-col gap-1 px-3 pb-1.5">
                     {proposedValues ? (

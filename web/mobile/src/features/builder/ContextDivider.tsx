@@ -45,10 +45,7 @@ export const ContextDivider = ({
         >
             <span aria-hidden className="h-px min-w-4 flex-1 bg-border-muted" />
             <SimpleTooltip title={label}>
-                <span
-                    tabIndex={0}
-                    className="focus-ring flex min-w-0 max-w-[80%] items-center gap-1.5 rounded-sm text-meta text-muted-foreground"
-                >
+                <span className="flex min-w-0 max-w-[80%] items-center gap-1.5 text-meta text-muted-foreground">
                     {empty || !SubjectIcon ? null : (
                         <SubjectIcon aria-hidden size={12} className="shrink-0" />
                     )}

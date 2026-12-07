@@ -562,8 +562,9 @@ describe("the change card of a builder edit (task 8.2)", () => {
     it("shows the old and the new values of the server preview", () => {
         const html = card(preview)
         expect(html).toContain('data-testid="change-sections"')
-        expect(html).toMatch(/data-testid="change-old"[^>]*>claude-sonnet-5-5</)
-        expect(html).toMatch(/data-testid="change-new"[^>]*>claude-opus-5-5</)
+        // A lone value reads whole in its row's summary.
+        expect(html).toContain('title="Model">Model<')
+        expect(html).toContain(">claude-sonnet-5-5 to claude-opus-5-5<")
         expect(html).not.toContain('data-testid="change-proposed"')
         // The changes show in place; the toggle would repeat them.
         expect(html).not.toContain("See what changes")
@@ -599,16 +600,17 @@ describe("the change card of a builder edit (task 8.2)", () => {
     it("shows the proposed values with a label when the call has no preview", () => {
         const html = card(undefined)
         expect(html).toContain("Proposed values. The current values could not be loaded.")
-        expect(html).not.toMatch(/data-testid="change-old"[^>]*>claude-sonnet-5-5</)
+        expect(html).not.toContain("claude-sonnet-5-5")
         expect(html).toContain("Approve")
     })
 
-    it("has a header per change, and a footer that says which version it saves", () => {
+    it("has a row per change, and a header that says which version it saves", () => {
         const html = card(preview)
-        expect(html).toContain("3 changes to support-triage")
-        expect(html).toContain("Edit the instructions")
-        expect(html).toContain("Instructions › AGENTS.md")
-        expect(html).toMatch(/data-testid="change-saves-as"[^>]*>Saves as v5</)
+        expect(html).toContain(">Update support-triage<")
+        expect(html).toContain(">3 changes · saves as v5<")
+        expect(html.match(/data-testid="change-block-row"/g)?.length).toBe(3)
+        expect(html).toContain(">Instructions › AGENTS.md<")
+        expect(html).toContain(">1 line added, 1 removed<")
         // The change is the header: no eyebrow and no tool sentence while it waits.
         expect(html).not.toContain("Needs your approval")
         expect(html).not.toContain("Agenta saves this as a new version")
@@ -621,12 +623,13 @@ describe("the change card of a builder edit (task 8.2)", () => {
         expect(html).toContain('data-testid="change-conflict"')
         expect(html).toContain("Someone saved v5 after the builder read v4.")
         // The number does not follow the latest version.
-        expect(html).toContain("Saves as v5")
+        expect(html).toContain("saves as v5")
+        expect(html).not.toContain("saves as v6")
         expect(html).toContain("Approve")
     })
 
     it("says no version when the base version is not known", () => {
-        expect(card(undefined)).not.toContain("change-saves-as")
+        expect(card(undefined)).not.toContain("saves as v")
     })
 
     it("words the main button Remove for a card that only removes", () => {
@@ -649,10 +652,11 @@ describe("the change card of a builder edit (task 8.2)", () => {
                 onApproveAll={() => undefined}
             />,
         )
-        expect(html).toContain("Remove an integration")
-        // A card with one change starts its path at the section, as C01 and M05 draw it.
-        expect(html).toContain("Integrations")
+        expect(html).toContain(">Update support-triage<")
+        // The row's path starts at the section, not at the agent.
+        expect(html).toContain(">Integrations › Gmail<")
         expect(html).not.toContain("support-triage ›")
+        expect(html).toContain('data-testid="change-item-removed"')
         expect(html).toContain("No longer available to the agent")
         expect(html).toMatch(/>Remove</)
         expect(html).not.toMatch(/>Approve</)
@@ -736,7 +740,6 @@ describe("the grouped card of several change calls (task 26.2)", () => {
         expect(html.match(/Saved together as v5/g)?.length).toBe(2)
         expect(html.match(/data-testid="change-block-row"/g)?.length).toBe(2)
         expect(html).toContain("claude-sonnet-5.5 to claude-opus-5.5")
-        expect(html).toContain("Open a row to see its details")
         expect(html).toContain("Deny all")
         expect(html).toContain("Approve all")
         // No list of actions behind a toggle: the groups are the details.
@@ -760,9 +763,9 @@ describe("the grouped card of several change calls (task 26.2)", () => {
                 onApproveAll={() => undefined}
             />,
         )
-        expect(html).toContain("2 changes")
-        expect(html).toContain(">Support triage<")
-        expect(html).toContain(">Refund checker<")
+        expect(html).toContain('title="2 changes">2 changes<')
+        expect(html).toContain(">Support triage · Saved together as v5<")
+        expect(html).toContain(">Refund checker · Saved together as v5<")
     })
 
     it("keeps the list of actions for a batch with another tool", () => {

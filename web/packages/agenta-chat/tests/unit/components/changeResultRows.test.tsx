@@ -36,7 +36,7 @@ describe("the result rows (task 26.1)", () => {
             onView: () => undefined,
             onRevert: () => undefined,
         })
-        expect(savedRow).toContain("Saved as v5")
+        expect(savedRow).toContain(">Saved<")
         expect(savedRow).toContain("4 changes to Support triage")
         expect(savedRow).toContain(">View<")
         expect(savedRow).toContain(">Revert<")
@@ -48,6 +48,21 @@ describe("the result rows (task 26.1)", () => {
         expect(conflictRow).toContain("Someone changed the agent after the builder read it.")
         expect(conflictRow).toContain("Try again")
         expect(html({state: {kind: "read_only"}})).toContain("You can read this chat.")
+    })
+
+    it("names the agent in each row's sentence", () => {
+        const html = (props: Parameters<typeof ChangeResultRow>[0]) =>
+            renderToStaticMarkup(<ChangeResultRow agentName="Support triage" {...props} />)
+        const name = '<span class="text-foreground">Support triage</span>'
+        expect(html({state: {kind: "waiting"}})).toContain(`Saving ${name}`)
+        expect(html({state: {kind: "saved", version: "5"}})).toContain(`Updated ${name}`)
+        expect(html({state: {kind: "saved", version: "1"}, created: true})).toContain(
+            `Created ${name}`,
+        )
+        expect(html({state: {kind: "denied"}})).toContain(`Denied the change to ${name}`)
+        expect(html({state: {kind: "not_saved", reason: "conflict"}})).toContain(
+            `Could not save ${name}`,
+        )
     })
 
     it("offers no action the host does not give", () => {
@@ -73,9 +88,11 @@ describe("the result rows (task 26.1)", () => {
         )
         expect(html).toContain('data-testid="change-result-saved"')
         expect(html).toContain('data-testid="change-result-conflict"')
-        expect(html).toContain("Saved as v5")
-        // The saved row names its one change.
-        expect(html).toContain("Change the model")
+        expect(html).toContain('Updated <span class="text-foreground">Support triage</span>')
+        // The saved row names the section and the value of its one change.
+        expect(html).toContain('title="Model">Model<')
+        expect(html).toContain("claude-opus-5.5")
+        expect(html).toContain("Could not save")
         expect(html).toContain("Try again")
     })
 

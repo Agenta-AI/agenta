@@ -16,6 +16,8 @@ import {
     type ReactNode,
 } from "react"
 
+import {ChatAnchor} from "./ChatAnchor"
+
 export interface ResultMention {
     id: string
     /** The words the answer is searched for ("Design Audit Greeter"). */
@@ -100,11 +102,15 @@ export const useResultMentions = () => useContext(ResultMentionsContext)?.mentio
 const EMPTY: readonly ResultMention[] = []
 
 /**
- * Registers a result's pill. Returns true while the answer shows it, so the caller can leave it
- * out of the line under the answer.
+ * Registers a result's pill. `shown` is true while the answer shows it, so the caller can leave it
+ * out of the line under the answer; `ready` turns true once the answer has had a frame to claim it.
  */
-export const useRegisterResultMention = (mention: ResultMention | null): boolean => {
+export const useRegisterResultMention = (
+    mention: ResultMention | null,
+): {shown: boolean; ready: boolean} => {
     const ctx = useContext(ResultMentionsContext)
+    // With no answer to claim it, the line under the answer can show the pill at once.
+    const [ready, setReady] = useState(!ctx)
     const register = ctx?.register
     const id = mention?.id
     const text = mention?.text
@@ -119,6 +125,13 @@ export const useRegisterResultMention = (mention: ResultMention | null): boolean
             render: (words, href) => renderRef.current?.(words, href) ?? words,
         })
     }, [register, id, text])
+    // Ready a frame after the turn lists the mention: the answer drew with it and took its claim.
+    const listed = Boolean(id && ctx?.mentions.some((item) => item.id === id))
+    useEffect(() => {
+        if (ready || !register || (id && text && !listed)) return
+        const frame = requestAnimationFrame(() => setReady(true))
+        return () => cancelAnimationFrame(frame)
+    }, [ready, register, id, text, listed])
     // The result's pill may have changed (a session that finished): the answer's copy redraws too.
     const renders = ctx?.renders
     useEffect(() => {
@@ -130,7 +143,7 @@ export const useRegisterResultMention = (mention: ResultMention | null): boolean
         claims?.snapshot ?? zero,
         claims?.snapshot ?? zero,
     )
-    return Boolean(id && claims?.has(id))
+    return {shown: Boolean(id && claims?.has(id)), ready}
 }
 
 const noopSubscribe = () => () => {}
@@ -169,7 +182,7 @@ export const MentionElement = ({
     }, [ctx, id, mention, token])
     if (owns && mention) return <>{mention.render(children, href)}</>
     // Not the pill: a link the answer wrote stays a link.
-    return href ? <a href={href}>{children}</a> : <>{children}</>
+    return href ? <ChatAnchor href={href}>{children}</ChatAnchor> : <>{children}</>
 }
 
 export const MENTION_TAG = "ag-mention"

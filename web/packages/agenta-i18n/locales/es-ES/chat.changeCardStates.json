@@ -34,13 +34,10 @@
     "createdSchedule": "Se creó la programación {{name}}",
     "createdTrigger": "Se creó el disparador {{name}}",
     "wroteFile": "Se escribió {{path}}",
-    "saving": "Guardando",
-    "created": "Creado",
-    "updated": "Actualizado",
-    "deniedShort": "Rechazado",
-    "startedSession": "Sesión iniciada de",
     "openAgent": "Abrir agente",
-    "wroteVerb": "Se escribió",
-    "createdScheduleVerb": "Programación creada",
-    "createdTriggerVerb": "Disparador creado"
+    "savingName": "Guardando {{name}}",
+    "createdName": "Se creó {{name}}",
+    "updatedName": "Se actualizó {{name}}",
+    "deniedName": "Se rechazó el cambio en {{name}}",
+    "notSavedName": "No se pudo guardar {{name}}"
 }

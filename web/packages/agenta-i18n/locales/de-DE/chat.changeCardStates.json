@@ -30,13 +30,10 @@
     "createdSchedule": "Zeitplan {{name}} erstellt",
     "createdTrigger": "Auslöser {{name}} erstellt",
     "wroteFile": "{{path}} geschrieben",
-    "saving": "Wird gespeichert",
-    "created": "Erstellt",
-    "updated": "Aktualisiert",
-    "deniedShort": "Abgelehnt",
-    "startedSession": "Sitzung gestartet von",
     "openAgent": "Agent öffnen",
-    "wroteVerb": "Geschrieben",
-    "createdScheduleVerb": "Zeitplan erstellt",
-    "createdTriggerVerb": "Auslöser erstellt"
+    "savingName": "{{name}} wird gespeichert",
+    "createdName": "{{name}} erstellt",
+    "updatedName": "{{name}} aktualisiert",
+    "deniedName": "Änderung an {{name}} abgelehnt",
+    "notSavedName": "{{name}} konnte nicht gespeichert werden"
 }

@@ -3,13 +3,24 @@ import {useMemo, useState} from "react"
 import {useT} from "@agenta/i18n"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import commonCatalog from "@agenta/i18n/catalogs/common"
-import {SearchInput} from "@agenta/ui/composed"
-import {Button, Dialog, DialogClose, DialogContent, DialogTitle} from "@agenta/ui/ui"
+import {SearchInput, SimpleTooltip} from "@agenta/ui/composed"
+import {
+    Button,
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogTitle,
+    Tabs,
+    TabsContent,
+    TabsList,
+    TabsTrigger,
+} from "@agenta/ui/ui"
 import {MagnifyingGlass, X} from "@phosphor-icons/react"
 
-import {cn} from "@/lib/utils"
-
 import {CATEGORY_LABELS, filterIdeas, IDEA_CATEGORIES, IDEAS, type IdeaCategory} from "./ideas"
+import {IdeasNoMatch} from "./states/IdeasNoMatch"
+
+const CATEGORY_KEYS = ["all", ...IDEA_CATEGORIES] as const
 
 /**
  * "More ideas" (B02): a search field, the categories and the ready prompts as cards. A pick puts
@@ -94,63 +105,52 @@ export const MoreIdeasDialog = ({
                         </Button>
                     </DialogClose>
                 </div>
-                {/* A phone shows the categories as one row that scrolls sideways, above the cards. */}
-                <div className="flex min-h-0 flex-1 max-sm:flex-col">
-                    <div
-                        role="tablist"
-                        className="flex w-50 shrink-0 flex-col gap-1 overflow-y-auto border-0 border-r border-solid border-border-muted p-2 max-sm:w-auto max-sm:flex-row max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:border-r-0 max-sm:border-b max-sm:[scrollbar-width:none]"
-                    >
-                        {(["all", ...IDEA_CATEGORIES] as const).map((key) => (
-                            <button
-                                key={key}
-                                type="button"
-                                role="tab"
-                                aria-selected={category === key}
-                                onClick={() => setCategory(key)}
-                                className={cn(
-                                    "focus-ring flex h-8 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-md border-0 px-3 text-left text-label text-foreground",
-                                    category === key
-                                        ? "bg-selected"
-                                        : "bg-transparent hover:bg-accent",
-                                )}
-                            >
-                                <span className="truncate max-sm:overflow-visible">
+                <Tabs
+                    value={category}
+                    onValueChange={(value) => setCategory(value as IdeaCategory | "all")}
+                    className="flex min-h-0 flex-1 flex-col gap-0"
+                >
+                    <div className="shrink-0 border-0 border-b border-solid border-border-muted px-1.5">
+                        <TabsList className="max-w-full overflow-x-auto [scrollbar-width:none]">
+                            {CATEGORY_KEYS.map((key) => (
+                                <TabsTrigger key={key} value={key} className="flex-none">
                                     {t(CATEGORY_LABELS[key])}
-                                </span>
-                            </button>
-                        ))}
+                                </TabsTrigger>
+                            ))}
+                        </TabsList>
                     </div>
-                    <div className="min-w-0 flex-1 overflow-y-auto p-3">
+                    <TabsContent
+                        value={category}
+                        className="@container/ideas min-h-0 overflow-y-auto p-3"
+                    >
                         {ideas.length === 0 ? (
-                            <p className="m-0 px-1 py-1 text-body text-muted-foreground">
-                                {t("builder.page.noIdeaMatches")}
-                            </p>
+                            <IdeasNoMatch />
                         ) : (
-                            <div className="grid grid-cols-1 content-start gap-2 sm:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">
+                            <div className="grid grid-cols-1 content-start gap-2 @min-popover-lg/ideas:grid-cols-2 @min-content-sm/ideas:grid-cols-3">
                                 {ideas.map((entry) => (
-                                    <button
-                                        key={entry.key}
-                                        type="button"
-                                        data-testid="builder-idea"
-                                        title={entry.prompt}
-                                        onClick={() => onPick(entry.prompt)}
-                                        className="focus-ring flex cursor-pointer flex-col gap-1 rounded-lg border border-solid border-border-muted bg-background px-3 py-2 text-left hover:bg-accent"
-                                    >
-                                        <span className="text-meta text-muted-foreground">
-                                            {t(CATEGORY_LABELS[entry.category])}
-                                        </span>
-                                        <span className="text-label text-foreground">
-                                            {entry.title}
-                                        </span>
-                                        <span className="text-meta text-muted-foreground">
-                                            {entry.line}
-                                        </span>
-                                    </button>
+                                    <SimpleTooltip key={entry.key} title={entry.prompt}>
+                                        <button
+                                            type="button"
+                                            data-testid="builder-idea"
+                                            onClick={() => onPick(entry.prompt)}
+                                            className="focus-ring flex cursor-pointer flex-col gap-1 rounded-lg border border-solid border-border-muted bg-background px-3 py-2 text-left [font-family:inherit] hover:bg-accent"
+                                        >
+                                            <span className="text-meta text-muted-foreground">
+                                                {t(CATEGORY_LABELS[entry.category])}
+                                            </span>
+                                            <span className="text-label text-foreground">
+                                                {entry.title}
+                                            </span>
+                                            <span className="text-meta text-muted-foreground">
+                                                {entry.line}
+                                            </span>
+                                        </button>
+                                    </SimpleTooltip>
                                 ))}
                             </div>
                         )}
-                    </div>
-                </div>
+                    </TabsContent>
+                </Tabs>
             </DialogContent>
         </Dialog>
     )

@@ -12,7 +12,7 @@ import agentLayoutHeaderCatalog from "@agenta/i18n/catalogs/agentLayout.header"
 import builderPageCatalog from "@agenta/i18n/catalogs/builder.page"
 import {userAtom} from "@agenta/shared/state"
 import {SimpleTooltip, SplitPane, usePaneSlide} from "@agenta/ui/composed"
-import {useMediaQuery} from "@agenta/ui/hooks"
+import {COMPACT_WINDOW_QUERY, useWindowMatch} from "@agenta/ui/hooks"
 import {Button} from "@agenta/ui/ui"
 import {ArrowsInSimple, ArrowsOutSimple, Eye, EyeSlash, SidebarSimple} from "@phosphor-icons/react"
 import type {UIMessage} from "ai"
@@ -244,9 +244,9 @@ export const BuilderPage = ({
             />
         )
 
-    // Below 768 px the pane and the chat do not fit side by side: the pane shows full screen
+    // On a compact window the pane and the chat do not fit side by side: the pane shows full screen
     // when the person opens it, and this choice is not stored (a wider window keeps its layout).
-    const phone = useMediaQuery("(max-width: 767.98px)")
+    const phone = useWindowMatch(COMPACT_WINDOW_QUERY)
     const [phonePane, setPhonePane] = useState(false)
     // The pane shows its home list instead of a tab; a new chat starts with the pane closed.
     const [paneHome, setPaneHome] = useState(false)
@@ -321,9 +321,10 @@ export const BuilderPage = ({
     }
     /** Opens the agent's tab in the pane on the right, with the pane open. */
     const showAgent = async (agent: AgentRef) => {
-        if (!(await openTab({kind: "agent", id: agent.id, name: agent.name}))) return
+        if (!(await openTab({kind: "agent", id: agent.id, name: agent.name}))) return false
         if (phone) setPhonePane(true)
         else setLayout({hidden: false})
+        return true
     }
     // "Swap with the chat": the agent's new session in this tab, the Builder panel on this chat.
     const store = useStore()
@@ -360,7 +361,7 @@ export const BuilderPage = ({
     const nextSteps: NextStepsActions = {
         testIt: (agent) => void showSession(agent, {session: null, focus: true, follow: false}),
         // Next to the chat, in the pane: the chat stays where it is.
-        openAgent: (agent) => void showAgent(agent),
+        openAgent: (agent) => showAgent(agent),
         openAgentInNewTab: (agent) => openAgentTab(agent.id),
         openStep: (agent, kind) => void showPaneTab(agent, NEXT_STEP_PANE_TABS[kind]),
     }
@@ -450,7 +451,7 @@ export const BuilderPage = ({
                             aria-label={t("builder.page.openItems")}
                             onClick={openPane}
                         >
-                            <SidebarSimple className="-scale-x-100" />
+                            <SidebarSimple aria-hidden className="-scale-x-100" />
                         </Button>
                     </SimpleTooltip>
                 )}
@@ -527,7 +528,11 @@ export const BuilderPage = ({
                                     size="compact"
                                     data-testid="builder-follow-switch"
                                     aria-pressed={layout.following}
-                                    className={cn("shrink-0", layout.following && "bg-accent")}
+                                    className={cn(
+                                        "shrink-0",
+                                        layout.following &&
+                                            "bg-selected text-foreground hover:bg-selected",
+                                    )}
                                     onClick={(event) => {
                                         setLayout({following: !layout.following})
                                         // A pointer click lets go of focus, so the next key press
@@ -541,9 +546,7 @@ export const BuilderPage = ({
                                     ) : (
                                         <EyeSlash aria-hidden />
                                     )}
-                                    {layout.following
-                                        ? t("builder.page.followingBuilder")
-                                        : t("builder.page.followBuilder")}
+                                    {t("builder.page.followBuilder")}
                                 </Button>
                             </SimpleTooltip>
                         ) : null}
@@ -567,7 +570,7 @@ export const BuilderPage = ({
                         aria-label={t("builder.page.hideOpenItems")}
                         onClick={hidePane}
                     >
-                        <SidebarSimple weight="fill" className="-scale-x-100" />
+                        <SidebarSimple aria-hidden weight="fill" className="-scale-x-100" />
                     </Button>
                 </SimpleTooltip>
             </div>
