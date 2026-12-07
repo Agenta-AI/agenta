@@ -528,8 +528,7 @@ export const BuilderPage = ({
                                     aria-pressed={layout.following}
                                     className={cn(
                                         "shrink-0",
-                                        layout.following &&
-                                            "bg-selected text-foreground hover:bg-selected",
+                                        layout.following && "bg-selected text-foreground",
                                     )}
                                     onClick={(event) => {
                                         setLayout({following: !layout.following})

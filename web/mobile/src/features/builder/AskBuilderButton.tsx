@@ -11,7 +11,7 @@ export const AskBuilderButton = ({pressed, onClick}: {pressed: boolean; onClick:
             variant="ghost"
             aria-pressed={pressed}
             // Open shows as the session header's pane toggles do (CONS-02, MICRO-05).
-            className={pressed ? "bg-selected text-foreground hover:bg-selected" : undefined}
+            className={pressed ? "bg-selected text-foreground" : undefined}
             onClick={onClick}
             data-testid="ask-builder-button"
         >
