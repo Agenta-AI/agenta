@@ -64,6 +64,7 @@ from agenta.sdk.agents.tools.models import (
     CANCEL_SESSION_CALL_REF,
     SEND_SESSION_MESSAGE_CALL_REF,
     START_SESSION_CALL_REF,
+    SUGGEST_REPLIES_CALL_REF,
 )
 from agenta.sdk.engines.tracing.propagation import inject
 from agenta.sdk.models.workflows import WorkflowServiceStatus
@@ -166,7 +167,6 @@ READ_CONFIG_DEFAULT_TIMEOUT_MS = 15_000
 COMMIT_REVISION_DEFAULT_TIMEOUT_MS = 30_000
 READ_CONFIG_CALL_REF = "tools.agenta.read_config"
 COMMIT_REVISION_CALL_REF = "tools.agenta.commit_revision"
-SUGGEST_REPLIES_CALL_REF = "tools.agenta.suggest_replies"
 # It only checks its arguments, so a slow answer means something else is wrong.
 SUGGEST_REPLIES_DEFAULT_TIMEOUT_MS = 5_000
 # A bare echo reads as "now answer", so a model that already answered would write it all again.
