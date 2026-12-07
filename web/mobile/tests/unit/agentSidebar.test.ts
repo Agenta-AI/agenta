@@ -29,6 +29,7 @@ import {sidebarEnterFrom} from "../../src/features/nav/railScope"
 
 const SESSION = "/w/[workspace_id]/p/[project_id]/sessions/[session_id]"
 const AGENT = "/w/[workspace_id]/p/[project_id]/agents/[agent_id]"
+const BUILDER = "/w/[workspace_id]/p/[project_id]/builder/[[...chat]]"
 const shown = {kind: "agent", agentId: "a1", from: "main"} as const
 
 afterEach(() => window.sessionStorage.clear())
@@ -149,6 +150,26 @@ describe("the agent switcher's target", () => {
                 latestSessionId: async () => "never",
             }),
         ).toBe("/w/w1/p/p1/agents/a2?view=analytics")
+    })
+
+    it("goes from the Builder's Analytics page to the picked agent's Analytics page", async () => {
+        expect(
+            await switchTarget({
+                ...base,
+                pathname: BUILDER,
+                query: {view: "analytics"},
+                latestSessionId: async () => "never",
+            }),
+        ).toBe("/w/w1/p/p1/agents/a2?view=analytics")
+        // A Builder chat is not the Analytics page: the pick opens the agent's latest session.
+        expect(
+            await switchTarget({
+                ...base,
+                pathname: BUILDER,
+                query: {chat: ["c1"]},
+                latestSessionId: async () => "s9",
+            }),
+        ).toBe("/w/w1/p/p1/sessions/s9")
     })
 
     it("goes from a session to the picked agent's latest session, or to a new one", async () => {
