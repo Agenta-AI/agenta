@@ -33,11 +33,13 @@ If an app shows **Needs to sign in again**, open its **Connection actions** menu
 
 An agent can use several accounts of one app, for example a work Gmail and a personal Gmail. Each account gets a name, and the agent picks the account by that name, so you can ask it to "send it from my work inbox".
 
-1. Connect the second account of the app first, as in the steps above, so the app has two connections.
-2. On the agent's **Configuration** page, click **+** next to **Integrations**. The **Add integration** page opens.
-3. Find the connection you want to add, and click the **+** button on its row (**Add as another account**).
-4. Under **Account name**, keep the name Agenta fills in from the connection, or type your own, such as `personal`. Capitals turn into lower case as you type. A name starts with a letter or a digit and has up to 32 characters from a-z, 0-9, - and _, and no two accounts of one app can share a name. The account the agent already had gets a name too, and the line under the field shows it, for example "Gmail (work) gets the name work."
-5. Click **Add account**.
+1. On the agent's **Configuration** page, click **+** next to **Integrations**. The **Add integration** page opens.
+2. Search for the app, click it, and connect the second account, as in [Connect the app](#connect-the-app). An agent can have only one **Personal** account of an app. If the agent already uses a **Personal** account of the app, choose **Project** for the second one.
+3. Agenta adds the new connection to the agent as another account. A **Project** account takes its name from the connection name. A **Personal** account has no name yet, so open its row and type one under **Account name**.
+
+If the second account is already connected, for example from another agent, find its row on the **Add integration** page and click its **+** button (**Add as another account**). Under **Account name**, keep the name Agenta fills in from the connection, or type your own, such as `personal`. Capitals turn into lower case as you type. A name starts with a letter or a digit and has up to 32 characters from a-z, 0-9, - and _, and no two accounts of one app can share a name. Then click **Add account**.
+
+When the agent adds a second account, the account it already had gets a name too, from its connection name. A **Personal** account gets no name this way. Open its row and type one under **Account name**.
 
 The **Integrations** list now shows one row per account, such as **Gmail · work** and **Gmail · personal**. To rename an account, open its row and change **Account name**. When the agent asks for your approval to use one of the accounts, the card names the account.
 
