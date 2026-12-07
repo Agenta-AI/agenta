@@ -48,6 +48,7 @@ from oss.src.core.workflows.dtos import (
 from unit.test_mounts_file_ops import _BUCKET
 
 from oss.tests.pytest.unit.agent_templates.export_fakes import (
+    BRAND_VOICE_SKILL_ID,
     INSTRUCTIONS,
     FakeAccess,
     build_world,
@@ -622,6 +623,8 @@ async def test_package_limits_are_refused_as_an_invalid_export():
     assert [path for path, _ in reads.reads] == paths[:4]
     assert reads.reads[3][1] < MIB - 10
     assert sum(max_bytes for _, max_bytes in reads.reads) <= 4 * MIB
+    # Three files buffered whole, the fourth at most its limit plus the probe byte.
+    assert 3 * (MIB - 10) + reads.reads[3][1] + 1 <= 4 * MIB + 1
 
 
 # -- session directory export ---------------------------------------------------------
@@ -663,6 +666,10 @@ async def test_concurrent_exports_forced_to_one_suffix_never_mix_files():
     world = await build_world()
     mount = await world.session_mount()
     world.suffixes = ["same", "same", "other", "third"]
+    # Both calls must see the `same` folder empty before either claims it, so only the
+    # create-only `plugin.json` write can decide between them.
+    barrier = _EmptyFolderBarrier(world.mounts, suffix="-same", parties=2)
+    world.exporter._mounts = barrier
 
     with_skill, without_skill = await asyncio.gather(
         _to_dir(world, mount),
@@ -671,6 +678,7 @@ async def test_concurrent_exports_forced_to_one_suffix_never_mix_files():
         ),
     )
 
+    assert barrier.arrived == 2
     assert with_skill.output_dir != without_skill.output_dir
     for result in (with_skill, without_skill):
         written = world.files(mount, result.output_dir + "/")
@@ -723,8 +731,12 @@ class _RacingMounts:
         race_once=False,
         fail_write=None,
         drop_claim_once=False,
+        replace_claim_once=False,
+        write_error=None,
     ):
         self._inner = inner
+        self.replace_claim_once = replace_claim_once
+        self.write_error = write_error
         self.drop_claim_once = drop_claim_once
         self._world = world
         self._mount = mount
@@ -744,9 +756,13 @@ class _RacingMounts:
         path = kwargs["path"]
         if self.fail_write and path.endswith(self.fail_write):
             self.fail_write = None
-            raise MountStorageUnavailable()
+            raise (self.write_error or MountStorageUnavailable)()
         written = await self._inner.write_file(**kwargs)
         self.writes.append(path)
+        if self.replace_claim_once and path.endswith("/plugin.json"):
+            self.replace_claim_once = False
+            # Another writer replaces our manifest between the claim and the listing.
+            self._world.put(path, b'{"name": "someone-else"}', mount=self._mount)
         if self.drop_claim_once and path.endswith("/plugin.json"):
             self.drop_claim_once = False
             key = self._world.mounts._storage_key(mount=self._mount, path=path)
@@ -1137,3 +1153,174 @@ async def test_a_static_revision_is_not_exported():
 
     with pytest.raises(TemplateExportAgentNotFound):
         await _preview(world)
+
+
+class _EmptyFolderBarrier:
+    """Holds every pre-claim empty check of one folder until `parties` calls made it."""
+
+    def __init__(self, inner, *, suffix, parties):
+        self._inner = inner
+        self._suffix = suffix
+        self._parties = parties
+        self._event = asyncio.Event()
+        self.arrived = 0
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+    async def list_shallow_entries(self, **kwargs):
+        listing = await self._inner.list_shallow_entries(**kwargs)
+        if kwargs.get("max_keys") == 1 and kwargs.get("path", "").endswith(
+            self._suffix
+        ):
+            assert not listing.files and not listing.folders
+            self.arrived += 1
+            if self.arrived >= self._parties:
+                self._event.set()
+            await asyncio.wait_for(self._event.wait(), timeout=5)
+        return listing
+
+
+@pytest.mark.asyncio
+async def test_a_manifest_replaced_after_the_claim_fails_that_attempt():
+    world = await build_world()
+    mount = await world.session_mount()
+    racing = _RacingMounts(world.mounts, world, mount, replace_claim_once=True)
+    world.exporter._mounts = racing
+    world.suffixes = ["replaced", "kept"]
+
+    result = await _to_dir(world, mount)
+
+    assert result.output_dir == "templates/seo-assistant-kept"
+    # The replacement stays as it is: never deleted, never written over, never returned.
+    assert world.files(mount, "templates/seo-assistant-replaced/") == {
+        "templates/seo-assistant-replaced/plugin.json": b'{"name": "someone-else"}'
+    }
+    assert racing.deletes == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error",
+    [OSError, lambda: InvalidResponseError(502, "text/html", "<html/>")],
+)
+async def test_a_storage_error_while_writing_members_answers_a_drive_error(error):
+    world = await build_world()
+    mount = await world.session_mount()
+    world.exporter._mounts = _RacingMounts(
+        world.mounts, world, mount, fail_write="/mcp.json", write_error=error
+    )
+
+    with pytest.raises(TemplateExportDriveError):
+        await _to_dir(world, mount)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error",
+    [
+        lambda: InvalidResponseError(502, "text/html", "<html/>"),
+        MountStorageUnavailable,
+        OSError,
+    ],
+)
+async def test_a_storage_error_on_a_selected_file_answers_a_drive_error(error):
+    world = await build_world()
+    world.put("guides/tone.md", b"Warm.\n")
+    reads = _OverflowingReads(world.mounts, failing={"guides/tone.md"})
+    reads.failing_error = error
+    world.exporter._mounts = reads
+    mount = await world.session_mount()
+    selection = AgentTemplateExportSelection(
+        include_agent_file_paths=["guides/tone.md"]
+    )
+
+    with pytest.raises(TemplateExportDriveError):
+        await _zip(world, selection)
+    with pytest.raises(TemplateExportDriveError):
+        await _to_dir(world, mount, selection=selection)
+    # Nothing was claimed in the session drive.
+    assert world.files(mount) == {}
+
+
+@pytest.mark.asyncio
+async def test_an_embedded_skill_the_caller_may_not_read_is_left_out():
+    world = await build_world()
+    access = FakeAccess().deny(ResourceKind.AGENT, BRAND_VOICE_SKILL_ID)
+
+    result = await _preview(world, access)
+
+    assert [s.name for s in result.contents.skills] == ["article-brief"]
+    assert ("skill", "brand-voice") in {(i.kind, i.name) for i in result.excluded}
+    assert "Write short sentences." not in result.model_dump_json()
+    archive = await _zip(world, access=access)
+    assert not any("brand-voice" in name for name in _unzip(archive.content))
+    with pytest.raises(TemplateExportInvalid):
+        await _zip(
+            world,
+            AgentTemplateExportSelection(include_skill_names=["brand-voice"]),
+            access=access,
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "policy, expected",
+    [
+        (
+            {
+                "permission": "allow",
+                "tool_permissions": {"lookup": "allow"},
+                "new_tool_permission": "deny",
+            },
+            {"default": "deny", "tools": {"lookup": "allow"}},
+        ),
+        # A per-tool table without a new-tool permission falls back to `ask`.
+        (
+            {"permission": "allow", "tool_permissions": {"lookup": "allow"}},
+            {"default": "ask", "tools": {"lookup": "allow"}},
+        ),
+        ({"permission": "deny"}, {"default": "deny", "tools": {}}),
+    ],
+)
+async def test_an_mcp_server_exports_the_permission_its_unlisted_tools_get(
+    policy, expected
+):
+    world = await build_world()
+    agent = world.workflows.revisions[world.agent_id].data.parameters["agent"]
+    agent["mcps"][0]["policy"] = policy
+
+    result = await _preview(world)
+
+    (connection,) = [c for c in result.contents.connections if c.key == "docs-mcp"]
+    assert connection.permissions.model_dump() == expected
+
+
+@pytest.mark.asyncio
+async def test_skill_file_paths_are_normalized_for_preview_and_export():
+    world = await build_world()
+    agent = world.workflows.revisions[world.agent_id].data.parameters["agent"]
+    agent["skills"][0]["files"] = [
+        {"path": "./references/outline.md", "content": "1. Intro\n"}
+    ]
+
+    result = await _preview(world)
+    archive = await _zip(world)
+
+    assert "article-brief" in [s.name for s in result.contents.skills]
+    assert "skills/article-brief/references/outline.md" in _unzip(archive.content)
+
+
+@pytest.mark.asyncio
+async def test_a_skill_whose_files_collide_after_normalizing_is_left_out():
+    world = await build_world()
+    agent = world.workflows.revisions[world.agent_id].data.parameters["agent"]
+    agent["skills"][0]["files"] = [
+        {"path": "./a.md", "content": "one\n"},
+        {"path": "a.md", "content": "two\n"},
+    ]
+
+    result = await _preview(world)
+
+    assert "article-brief" not in [s.name for s in result.contents.skills]
+    assert ("skill", "article-brief") in {(i.kind, i.name) for i in result.excluded}

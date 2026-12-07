@@ -19,6 +19,8 @@ from unit.mounts.test_agent_drives import InMemoryMountsDAO
 from unit.test_mounts_file_ops import _BUCKET, FakeMountStorage
 
 USER_ID = UUID("00000000-0000-0000-0000-0000000000b1")
+# The artifact id of the embedded `brand-voice` skill workflow.
+BRAND_VOICE_SKILL_ID = UUID("00000000-0000-0000-0000-0000000000c1")
 
 INSTRUCTIONS = (
     "# SEO assistant\n"
@@ -278,11 +280,13 @@ async def build_world(*, agent: Optional[dict] = None) -> ExportWorld:
         data=SimpleNamespace(parameters={"agent": deepcopy(agent or agent_config())}),
     )
     workflows.skills["brand-voice"] = SimpleNamespace(
+        workflow_id=BRAND_VOICE_SKILL_ID,
         workflow_slug="brand-voice",
         flags=WorkflowRevisionFlags(),
         data=SimpleNamespace(parameters={"skill": EMBEDDED_SKILL}),
     )
     workflows.skills["__ag__build_an_agent"] = SimpleNamespace(
+        workflow_id=uuid4(),
         workflow_slug="__ag__build_an_agent",
         flags=WorkflowRevisionFlags(is_static=True),
         data=SimpleNamespace(parameters={"skill": EMBEDDED_SKILL}),

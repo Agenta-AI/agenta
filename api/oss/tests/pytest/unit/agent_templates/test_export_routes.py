@@ -2,6 +2,8 @@
 
 import json
 import zipfile
+from contextlib import asynccontextmanager
+from tempfile import TemporaryDirectory
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import AsyncMock
@@ -15,7 +17,12 @@ from oss.src.apis.fastapi.agent_templates import router as router_module
 from oss.src.apis.fastapi.agent_templates.router import AgentTemplatesRouter
 from oss.src.core.access.dtos import ResourceKind
 from oss.src.core.access.permissions.types import Permission
+from oss.src.core.agent_templates.archive import PackageTreeWriter, extract_zip
 from oss.src.core.agent_templates.catalog import AgentTemplateCatalog
+from oss.src.core.agent_templates.dtos import ResolvedTemplateSource
+from oss.src.core.agent_templates.parser import TemplatePackageParser
+from oss.src.core.agent_templates.sources import package_digest
+from oss.src.core.agent_templates.validation import AgentTemplateValidator
 
 from oss.tests.pytest.unit.agent_templates.export_fakes import (
     USER_ID,
@@ -38,7 +45,7 @@ _METADATA = {
 }
 
 
-def _app(world, monkeypatch, *, access=None, allowed=True):
+def _app(world, monkeypatch, *, access=None, allowed=True, validator=None):
     monkeypatch.setattr(
         router_module, "check_action_access", AsyncMock(return_value=allowed)
     )
@@ -57,7 +64,10 @@ def _app(world, monkeypatch, *, access=None, allowed=True):
 
     app.include_router(
         AgentTemplatesRouter(
-            loader=AsyncMock(), catalog=CATALOG, exporter=world.exporter
+            loader=AsyncMock(),
+            catalog=CATALOG,
+            exporter=world.exporter,
+            validator=validator,
         ).router,
         prefix="/api/agent-templates",
     )
@@ -247,3 +257,96 @@ async def test_export_of_a_hidden_agent_is_404(monkeypatch):
     )
 
     assert response.status_code == 404
+
+
+class _ZipResolver:
+    """Opens the last exported ZIP as the template source, the way the upload and
+    session-file stagers open a ZIP: through `extract_zip` into `PackageTreeWriter`."""
+
+    def __init__(self):
+        self.content = b""
+
+    @asynccontextmanager
+    async def open(self, *, project_id, source, pin=None):
+        with TemporaryDirectory() as tmp:
+            writer = PackageTreeWriter(Path(tmp) / "package")
+            extract_zip(self.content, writer)
+            root = writer.finish()
+            plugin = json.loads((root / "plugin.json").read_text())
+            yield ResolvedTemplateSource(
+                source=source,
+                root=root,
+                version=plugin["version"],
+                digest=package_digest(root),
+                package_key=plugin["name"],
+            )
+
+
+@pytest.mark.asyncio
+async def test_the_exported_zip_passes_the_validate_route(monkeypatch):
+    world = await build_world()
+    world.put("guides/tone.md", b"Warm.\n")
+    resolver = _ZipResolver()
+    app = _app(
+        world,
+        monkeypatch,
+        validator=AgentTemplateValidator(
+            source_resolver=resolver, package_parser=TemplatePackageParser()
+        ),
+    )
+
+    exported = await _post(
+        app,
+        "/export",
+        {
+            "agent_id": str(world.agent_id),
+            "metadata": _METADATA,
+            "selection": {"include_agent_file_paths": ["guides/tone.md"]},
+        },
+    )
+    assert exported.status_code == 200
+    resolver.content = exported.content
+
+    validated = await _post(
+        app, "/validate", {"source": {"kind": "internal", "key": "seo-assistant"}}
+    )
+
+    assert validated.status_code == 200
+    body = validated.json()
+    assert body["valid"] is True and body["issues"] == []
+    assert body["version"] == "1.0.0"
+    assert body["digest"] == exported.headers["x-template-digest"]
+
+
+@pytest.mark.asyncio
+async def test_a_storage_failure_during_export_answers_503(monkeypatch):
+    from miniopy_async.error import InvalidResponseError
+
+    world = await build_world()
+    world.put("guides/tone.md", b"Warm.\n")
+    inner = world.mounts
+
+    class _Failing:
+        def __getattr__(self, name):
+            return getattr(inner, name)
+
+        async def read_file_bytes(self, **kwargs):
+            raise InvalidResponseError(502, "text/html", "<html/>")
+
+    world.exporter._mounts = _Failing()
+    app = _app(world, monkeypatch)
+
+    response = await _post(
+        app,
+        "/export",
+        {
+            "agent_id": str(world.agent_id),
+            "metadata": _METADATA,
+            "selection": {"include_agent_file_paths": ["guides/tone.md"]},
+        },
+    )
+
+    assert response.status_code == 503
+    body = response.json()
+    assert body["code"] == "template_export_storage_unavailable"
+    assert body["retryable"] is True and body["next_step"]
