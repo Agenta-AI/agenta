@@ -1587,7 +1587,7 @@ _SUGGEST_REPLIES_INPUT_SCHEMA: Dict[str, Any] = {
             "maxItems": SUGGEST_REPLIES_MAX_REPLIES,
             "items": {"type": "string", "maxLength": SUGGEST_REPLIES_MAX_LENGTH},
             "description": (
-                "Replies in the person's voice, best first. A tap sends one as their "
+                "Replies in the person's voice, the recommended one first. A tap sends one as their "
                 'message, so each must make sense alone: "Open the daily agent", not "Yes".'
             ),
         },

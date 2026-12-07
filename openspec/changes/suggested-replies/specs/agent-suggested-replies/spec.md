@@ -68,6 +68,25 @@ A tap on a reply SHALL send the reply text as a normal user message, which start
 - **WHEN** the person sends their own message instead
 - **THEN** the card is no longer shown
 
+### Requirement: Offer the recommended reply in the composer on Tab
+
+The tool SHALL ask for the recommended reply first. While the card is open, the composer is empty and the device has a keyboard, the composer SHALL show the first reply as its placeholder. A plain Tab in the empty composer SHALL type that reply in without sending it, and SHALL close the card. In every other case Tab SHALL keep its normal behavior. A touch-only device, a gated composer, staged quotes, a parked run or dictation SHALL show no reply in the composer.
+
+#### Scenario: Tab types the reply in
+
+- **WHEN** the card is open, the composer is empty and the person presses Tab
+- **THEN** the first reply is in the composer, nothing is sent, and the card hides
+
+#### Scenario: Tab with text keeps its normal behavior
+
+- **WHEN** the composer already has text and the person presses Tab
+- **THEN** the text does not change because of the suggestion
+
+#### Scenario: Closing the card removes the suggestion
+
+- **WHEN** the person taps a reply or dismisses the card
+- **THEN** the composer shows its normal placeholder again
+
 ### Requirement: Offer the tool only where a person reads the reply in the app
 
 The system SHALL offer the tool only in sessions created by a person in the app, and on the first turn of a session that has no stored record yet. It SHALL NOT offer the tool in sessions created by a channel, a trigger, another agent session, or an API key. When the session's origin cannot be read, the tool SHALL NOT be offered.

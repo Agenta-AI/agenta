@@ -29,6 +29,8 @@
 - [ ] 5.2 Add `TurnSuggestedReplies` in `web/mobile` and render it in `TurnRow`; verify in a real `/m` session: card shows, a tap sends the reply, dismiss sends nothing.
 - [x] 5.3 Show the Agenta tools settings row for this tool as on/off only and leave it out of the preset match; verify that "Always ask" still reads as "Always ask".
 
+- [x] 5.4 Offer the first reply as the composer placeholder on keyboard devices, type it in on Tab in an empty composer, and close the card; verify with unit tests for the Tab rules and in a real `/m` session.
+
 ## 6. Integration checks
 
 - [ ] 6.1 Run the touched unit test files and the lint and format gates for each area.
