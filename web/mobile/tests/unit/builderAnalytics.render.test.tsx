@@ -6,7 +6,7 @@
  */
 import type {ReactNode} from "react"
 
-import {cleanup, fireEvent, render, screen} from "@testing-library/react"
+import {act, cleanup, fireEvent, render, screen} from "@testing-library/react"
 import {atom, createStore, Provider, type PrimitiveAtom} from "jotai"
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
 
@@ -24,11 +24,19 @@ const builderQueryAtom = atom<QueryState>({
     isError: false,
     refetch,
 }) as PrimitiveAtom<QueryState>
-const revisionQueryAtom = atom({data: null, isPending: true, isError: false}) as PrimitiveAtom<{
+const revisionRefetch = vi.fn(async () => undefined)
+interface RevisionQueryState {
     data: unknown
     isPending: boolean
     isError: boolean
-}>
+    refetch: () => Promise<unknown>
+}
+const revisionQueryAtom = atom<RevisionQueryState>({
+    data: null,
+    isPending: true,
+    isError: false,
+    refetch: revisionRefetch,
+}) as PrimitiveAtom<RevisionQueryState>
 const builderWorkflowIdAtom = atom<string | null>(null) as PrimitiveAtom<string | null>
 const agentsListAtom = atom({data: [{id: "a1", name: "Support bot", slug: "support"}]})
 const builderNameAtom = atom<string | null>(null) as PrimitiveAtom<string | null>
@@ -38,7 +46,7 @@ vi.mock("@agenta/entities/workflow", () => ({
     builderAgentRevisionIdQueryAtom: builderQueryAtom,
     builderAgentWorkflowIdAtom: builderWorkflowIdAtom,
     agentWorkflowsListQueryStateAtom: agentsListAtom,
-    workflowMolecule: {selectors: {query: () => revisionQueryAtom}},
+    workflowMolecule: {atoms: {query: () => revisionQueryAtom}},
 }))
 vi.mock("@agenta/navigation", () => ({
     agentDisplayNameAtomFamily: (id: string) => (id ? builderNameAtom : noNameAtom),
@@ -95,6 +103,7 @@ beforeEach(() => {
     tabMounts.length = 0
     sidebarKind = "builder"
     refetch.mockClear()
+    revisionRefetch.mockClear()
 })
 afterEach(cleanup)
 
@@ -106,14 +115,16 @@ const renderScreen = () =>
     )
 
 describe("the Builder's Analytics page", () => {
-    it("shows the cards loading and mounts no Analytics page while the Builder loads", () => {
+    it("shows the cards loading and mounts no Analytics page while the Builder loads", async () => {
         renderScreen()
         expect(screen.getByRole("heading").textContent).toBe("Analytics")
         expect(screen.getByText("Cost, runs and success rate of this agent.")).toBeTruthy()
         expect(screen.queryByTestId("analytics-tab")).toBeNull()
         expect(tabMounts).toHaveLength(0)
         // The revision is known, its detail is not: still loading, still no unlocked page.
-        store.set(builderQueryAtom, {data: "rev-1", isPending: false, isError: false, refetch})
+        await act(async () => {
+            store.set(builderQueryAtom, {data: "rev-1", isPending: false, isError: false, refetch})
+        })
         expect(screen.queryByTestId("analytics-tab")).toBeNull()
         expect(screen.queryByRole("alert")).toBeNull()
         expect(tabMounts).toHaveLength(0)
@@ -136,6 +147,23 @@ describe("the Builder's Analytics page", () => {
         expect(screen.queryByTestId("analytics-tab")).toBeNull()
         fireEvent.click(screen.getByRole("button", {name: "Try again"}))
         expect(refetch).toHaveBeenCalledOnce()
+        expect(revisionRefetch).not.toHaveBeenCalled()
+    })
+
+    it("retries both reads when the Builder's revision could not be read", () => {
+        store.set(builderQueryAtom, {data: "rev-1", isPending: false, isError: false, refetch})
+        store.set(revisionQueryAtom, {
+            data: null,
+            isPending: false,
+            isError: true,
+            refetch: revisionRefetch,
+        })
+        renderScreen()
+        expect(screen.getByRole("alert").textContent).toContain("Could not load analytics")
+        expect(tabMounts).toHaveLength(0)
+        fireEvent.click(screen.getByRole("button", {name: "Try again"}))
+        expect(refetch).toHaveBeenCalledOnce()
+        expect(revisionRefetch).toHaveBeenCalledOnce()
     })
 
     it("shows the load error when the project has no Builder", () => {

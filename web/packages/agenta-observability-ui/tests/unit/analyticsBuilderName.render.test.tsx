@@ -63,7 +63,10 @@ describe("the Analytics agent names", () => {
     })
 
     it("keeps a resolved name, the Builder's included", async () => {
-        const name = await lookup({"builder-wf": "Project builder", a1: "Support bot"}, "builder-wf")
+        const name = await lookup(
+            {"builder-wf": "Project builder", a1: "Support bot"},
+            "builder-wf",
+        )
         expect(name("builder-wf")).toBe("Project builder")
         expect(name("a1")).toBe("Support bot")
     })
@@ -72,4 +75,3 @@ describe("the Analytics agent names", () => {
         expect((await lookup({"builder-wf": null}, null))("builder-wf")).toBe("Unknown agent")
     })
 })
-

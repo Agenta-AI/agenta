@@ -31,7 +31,8 @@ export const BuilderAnalyticsScreen = ({
     useBindProjectContext(projectId)
     const builder = useAtomValue(builderAgentRevisionIdQueryAtom)
     const builderRevisionId = builder.data ?? ""
-    const revision = useAtomValue(workflowMolecule.selectors.query(builderRevisionId))
+    // The raw query, not the selector: Retry refetches it too.
+    const revision = useAtomValue(workflowMolecule.atoms.query(builderRevisionId))
     const builderWorkflowId = useAtomValue(builderAgentWorkflowIdAtom)
 
     const selectedSidebar = useSelectedSidebar()
@@ -55,7 +56,16 @@ export const BuilderAnalyticsScreen = ({
             />
         )
     else if (loading) body = <AnalyticsBodySkeleton />
-    else body = <BuilderAnalyticsLoadError onRetry={() => void builder.refetch()} />
+    else
+        body = (
+            <BuilderAnalyticsLoadError
+                onRetry={() => {
+                    // Either read may have failed: the Builder's revision id, or that revision.
+                    void builder.refetch()
+                    if (builderRevisionId) void revision.refetch()
+                }}
+            />
+        )
 
     return (
         <PageLayout
