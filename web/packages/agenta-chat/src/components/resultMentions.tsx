@@ -22,8 +22,11 @@ export interface ResultMention {
     id: string
     /** The words the answer is searched for ("Design Audit Greeter"). */
     text: string
-    /** The pill, given the words as the answer wrote them, and the link they carried, if any. */
-    render: (text: ReactNode, href?: string) => ReactNode
+    /**
+     * The pill, given the words as the answer wrote them and the link they carried, if any: the
+     * href after harden, and the href as the markdown wrote it, for the same gate a plain link gets.
+     */
+    render: (text: ReactNode, href?: string, authoredHref?: string) => ReactNode
 }
 
 /** Which rendered element owns each mention: only the first place it shows becomes a pill. */
@@ -122,7 +125,8 @@ export const useRegisterResultMention = (
         return register({
             id,
             text,
-            render: (words, href) => renderRef.current?.(words, href) ?? words,
+            render: (words, href, authoredHref) =>
+                renderRef.current?.(words, href, authoredHref) ?? words,
         })
     }, [register, id, text])
     // Ready a frame after the turn lists the mention: the answer drew with it and took its claim.
@@ -183,7 +187,7 @@ export const MentionElement = ({
         if (ctx.claims.claim(id, token)) ctx.claims.notify()
         return () => ctx.claims.release(id, token)
     }, [ctx, id, mention, token])
-    if (owns && mention) return <>{mention.render(children, href)}</>
+    if (owns && mention) return <>{mention.render(children, href, authoredHref)}</>
     // Not the pill: a link the answer wrote stays a link.
     return href ? (
         <ChatAnchor href={href} authoredHref={authoredHref}>

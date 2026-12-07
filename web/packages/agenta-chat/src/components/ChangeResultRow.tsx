@@ -315,7 +315,7 @@ const MentionFallback = ({
     sentence: (name: string) => string
     /** The pill's words when there is no name. */
     words: string
-    pill: (words: ReactNode, href?: string) => ReactNode
+    pill: (words: ReactNode, href?: string, authoredHref?: string) => ReactNode
 }) => {
     const {shown, ready} = useRegisterResultMention(text ? {id, text, render: pill} : null)
     if (shown || !ready) return null
@@ -606,14 +606,18 @@ const SavedCallMention = ({call, actions}: {call: ChangeCall; actions?: ChangeRe
             ? () => onOpenAgent({id: workflowId, name: name ?? ""})
             : undefined
     const view = viewed && onView ? () => onView(viewed) : undefined
-    const pill = (words: ReactNode, href?: string) => {
+    const pill = (words: ReactNode, href?: string, authoredHref?: string) => {
         // The primary action, always a button: touch and keyboard cannot click the pill for it.
         const primary = openAgent ? (
             <Button size="compact" onClick={openAgent}>
                 {t("chat.changeCardStates.openAgent")}
             </Button>
         ) : href ? (
-            <ChatAnchor href={href} className={buttonVariants({size: "compact"})}>
+            <ChatAnchor
+                href={href}
+                authoredHref={authoredHref}
+                className={buttonVariants({size: "compact"})}
+            >
                 {t("chat.changeCardStates.openAgent")}
             </ChatAnchor>
         ) : null
