@@ -1,0 +1,44 @@
+---
+title: "Several accounts of one app, and an Automations page per agent"
+slug: v0-133-1-several-accounts-agent-automations
+date: 2026-12-05
+tags: [v0.133.1]
+improvements:
+  - area: Sessions
+    text: "Sessions that an agent starts show under the session that started them"
+  - area: Approvals
+    text: "Always auto-approve on an approval card saves the tool as Allow in the agent's configuration, so it holds for everyone and in automations. MCP server tools have the box too"
+  - area: Builder
+    text: "The builder pane can open full page"
+  - area: Sidebar
+    text: "Choose what the sidebar shows with Edit sidebar"
+description: "An agent can use two accounts of the same app, each agent has its own Automations page, and drives are now called volumes."
+---
+
+<Summary>
+
+An agent can now use two accounts of the same app, such as a work Gmail and a personal Gmail. Each account has its own name, and the agent picks the account by that name.
+
+Each agent now has an Automations page that lists only its automations. Shared drives are now called volumes in the app.
+
+</Summary>
+
+{/* truncate */}
+
+## Several accounts of one app
+
+Before this release, picking a second Gmail account for an agent replaced the first one. Now the agent keeps both, and you give each account a name, such as `work` and `personal`. You can then ask the agent to "send it from my work inbox".
+
+Read [Add a second account of the same app](/guides/connect-an-app#add-a-second-account-of-the-same-app).
+
+## An Automations page per agent
+
+Open an agent and click **Automations** in its sidebar. The page lists only this agent's automations, and **New automation** fills in the agent for you.
+
+Read [Create an automation](/guides/create-an-automation#create-the-automation).
+
+## Drives are now volumes
+
+The app now says volumes where it said drives, for example in **Settings > Volumes**. Agents still find a volume at `drives/<slug>/`.
+
+Read [Files and knowledge](/concepts/files-and-knowledge).
