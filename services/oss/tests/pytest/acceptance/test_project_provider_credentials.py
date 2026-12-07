@@ -104,14 +104,14 @@ def _completion_body(model: str) -> dict:
 
 
 def _save_custom_provider(api, *, slug: str, extras: dict) -> str:
-    # Readable, so the services run sees the record even without a key. A write-only record
-    # with no key is dropped from the run's secrets before resolution and never gets this far.
+    # Custom providers are always write-only. The services runtime resolves keyed rows via
+    # its secret-resolve grant and keeps keyless rows (`value_status.configured == False`),
+    # so the key check still rejects keyless calls without falling back to the env key.
     response = api(
         "POST",
         "/secrets/",
         json={
             "header": {"name": slug},
-            "write_only": False,
             "secret": {
                 "kind": "custom_provider",
                 "data": {

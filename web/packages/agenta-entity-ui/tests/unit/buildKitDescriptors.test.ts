@@ -24,6 +24,19 @@ describe("describeBuildKitPlatformTool", () => {
         expect(descriptor.description).toBeTruthy()
     })
 
+    // Drives were renamed volumes, so the builder's tool list must not say "drive".
+    it.each([
+        ["create_drive", "Add a volume"],
+        ["list_drives", "Check volumes"],
+        ["list_agent_drives", "Check another agent's volumes"],
+        ["read_drive", "Read a volume"],
+        ["write_drive", "Write to a volume"],
+    ])("names %s as %s, never as a drive", (op, name) => {
+        const descriptor = describeBuildKitPlatformTool(op)
+        expect(descriptor.name).toBe(name)
+        expect(descriptor.description).not.toMatch(/drive/i)
+    })
+
     it("carries no internal type tag and renders the name as prose", () => {
         const descriptor = describeBuildKitPlatformTool("query_spans")
         expect(descriptor.tags).toEqual([])

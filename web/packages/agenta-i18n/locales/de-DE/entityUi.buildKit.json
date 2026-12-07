@@ -103,5 +103,15 @@
     "readSessionName": "Eine Sitzung lesen",
     "readSessionDescription": "Liest die Nachrichten und den Status einer Sitzung.",
     "readSessionSpansName": "Die Schritte einer Sitzung lesen",
-    "readSessionSpansDescription": "Liest die Modellaufrufe und die Tool-Aufrufe eines Durchlaufs einer Sitzung."
+    "readSessionSpansDescription": "Liest die Modellaufrufe und die Tool-Aufrufe eines Durchlaufs einer Sitzung.",
+    "createDriveName": "Volume hinzufügen",
+    "createDriveDescription": "Erstellt ein Volume, das alle Mitglieder dieses Projekts nutzen können.",
+    "listDrivesName": "Volumes prüfen",
+    "listDrivesDescription": "Listet die Volumes dieses Projekts auf, die Sie sehen können.",
+    "readDriveName": "Ein Volume lesen",
+    "readDriveDescription": "Liest einen Ordner oder eine Datei in einem Volume.",
+    "writeDriveName": "In ein Volume schreiben",
+    "writeDriveDescription": "Schreibt eine Textdatei in ein Volume oder löscht eine Datei oder einen Ordner.",
+    "listAgentDrivesName": "Volumes eines anderen Agents prüfen",
+    "listAgentDrivesDescription": "Listet die Volumes eines anderen Agents in diesem Projekt auf."
 }

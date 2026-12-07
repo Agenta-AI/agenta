@@ -1590,6 +1590,7 @@
         "backendNoAttachments": "ee9e140c301f",
         "cannotEditQueued": "bba0ae905836",
         "couldNotStartRecording": "669ffa9064af",
+        "dictationLanguageUnsupported": "f5064edbecec",
         "editAboutToRun": "971c4a6a06b6",
         "editFailed": "08aec062fe0b",
         "exceedsFileLimit": "65dcc7f9ea75",
@@ -2029,7 +2030,12 @@
         "setWakeupAtDone": "3969a902f974",
         "setWakeupAtRunning": "34b747f4343a",
         "setWakeupDone": "d547a29a3f3e",
-        "setWakeupRunning": "986b76c541a6"
+        "setWakeupRunning": "986b76c541a6",
+        "termDrive": "d0bda87cc936",
+        "termDrives": "5d2d96b881a9",
+        "termAgentDrives": "5f6a3e13cfda",
+        "writeVolumeDone": "1826f275125a",
+        "writeVolumeRunning": "52ac08bedba6"
     },
     "chat.turnActivity": {
         "waiting": "9f760ab20739",
@@ -2586,7 +2592,17 @@
         "readSessionSpansName": "9fc689ce07c5",
         "readSessionSpansDescription": "2053c0f864ce",
         "setWakeupName": "d547a29a3f3e",
-        "setWakeupDescription": "9ee275367b80"
+        "setWakeupDescription": "9ee275367b80",
+        "createDriveName": "f80a1faa645e",
+        "createDriveDescription": "1bd96e43ee1f",
+        "listDrivesName": "38e15c471dc2",
+        "listDrivesDescription": "0ee2747d0eb5",
+        "readDriveName": "5b305a9dcd30",
+        "readDriveDescription": "882ec29defd6",
+        "writeDriveName": "30e4fa906171",
+        "writeDriveDescription": "fd01164fe66c",
+        "listAgentDrivesName": "7c0209b4f000",
+        "listAgentDrivesDescription": "8ca9685884cf"
     },
     "entityUi.catalogAppCard": {
         "connected": "22965568d22a",
@@ -6736,6 +6752,9 @@
         "debuggingDescription": "e264f29eccde",
         "developerMode": "6f7c506d045e",
         "developerModeDescription": "bc797718f2c6",
+        "dictationBrowserLanguage": "7152632976f2",
+        "dictationLanguage": "31a5cd1b5be8",
+        "dictationLanguageDescription": "528a0ead5d80",
         "featureFlags": "c60c04dc77f9",
         "language": "a4fe65264ef7",
         "playgroundInspector": "e7e14d2c30fc",
