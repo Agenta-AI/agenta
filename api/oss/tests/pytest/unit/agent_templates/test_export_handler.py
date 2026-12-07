@@ -53,8 +53,15 @@ def test_registration_demands_a_drive_write_and_takes_the_exporter():
         EXPORT_AGENT_PACKAGE_CALL_REF
     ]
 
-    assert registration.elevated_permission == Permission.EDIT_MOUNTS
-    assert registration.requires_elevation is None
+    # No router-level elevation: the handler refuses a caller without `EDIT_MOUNTS`
+    # itself, so the model gets `access_denied` with a next step, not a bare 403.
+    assert registration.elevated_permission is None
+    assert (
+        platform_handlers.required_elevated_permission(
+            call_ref=EXPORT_AGENT_PACKAGE_CALL_REF, arguments={}
+        )
+        is None
+    )
     assert registration.needs_mounts
     assert registration.needs_agent_read_scope
     assert registration.needs_session_caller
@@ -373,6 +380,37 @@ async def test_five_occupied_folders_answer_a_retryable_drive_error():
         world.put(f"templates/seo-assistant-s{index}/x.md", b"x", mount=mount)
 
     error = _error(await _call(world, {"agent": "seo-assistant"}))
+
+    assert error.code == "drive_error"
+    assert error.retryable is True and error.next_step
+
+
+@pytest.mark.asyncio
+async def test_a_storage_failure_on_a_selected_file_answers_drive_error():
+    from miniopy_async.error import InvalidResponseError
+
+    world = await build_world()
+    world.put("guides/tone.md", b"Warm.\n")
+    inner = world.mounts
+
+    class _Failing:
+        def __getattr__(self, name):
+            return getattr(inner, name)
+
+        async def read_file_bytes(self, **kwargs):
+            raise InvalidResponseError(502, "text/html", "<html/>")
+
+    world.exporter._mounts = _Failing()
+
+    error = _error(
+        await _call(
+            world,
+            {
+                "agent": "seo-assistant",
+                "selection": {"include_agent_file_paths": ["guides/tone.md"]},
+            },
+        )
+    )
 
     assert error.code == "drive_error"
     assert error.retryable is True and error.next_step

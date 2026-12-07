@@ -54,7 +54,7 @@
     "loadFailedHint": "Vérifiez votre connexion et réessayez.",
     "tryAgain": "Réessayer",
     "archiveTitle": "Archiver {{name}} ?",
-    "archiveBody": "Le skill quitte le registre et les agents ne peuvent plus l’exécuter. Son nom reste réservé et, une fois restauré, il retrouve tout son historique.",
+    "archiveBody": "Le skill quitte le registre et les agents ne peuvent plus l’exécuter. Une fois restauré, il retrouve tout son historique.",
     "agentsReference_one": "{{count}} agent référence encore ce skill : les exécutions ne pourront pas le résoudre tant qu’il n’est pas restauré ou retiré de la configuration.",
     "agentsReference_many": "{{count}} agents référencent encore ce skill : les exécutions ne pourront pas le résoudre tant qu’il n’est pas restauré ou retiré de la configuration.",
     "agentsReference_other": "{{count}} agents référencent encore ce skill : les exécutions ne pourront pas le résoudre tant qu’il n’est pas restauré ou retiré de la configuration.",

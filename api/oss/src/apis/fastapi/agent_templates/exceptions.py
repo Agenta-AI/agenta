@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse
 from oss.src.core.agent_templates.exceptions import (
     AgentTemplateError,
     TemplateCreateConflict,
+    TemplateExportDriveError,
     TemplateExportInvalid,
     TemplatePackageInvalid,
     TemplateProvenanceInvalid,
@@ -201,5 +202,13 @@ def template_export_error_response(exc: Exception) -> JSONResponse | None:
             message=exc.message,
             details=exc.details,
             next_step="Change the selection or metadata as the message says, then export again.",
+        )
+    if isinstance(exc, TemplateExportDriveError):
+        return _response(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            code="template_export_storage_unavailable",
+            message=exc.message,
+            retryable=True,
+            next_step="Wait a moment, then export again.",
         )
     return None

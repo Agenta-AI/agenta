@@ -4898,12 +4898,13 @@ PLATFORM_TOOL_HANDLERS: Dict[str, PlatformToolHandlerRegistration] = {
         elevated_permission=Permission.VIEW_MOUNTS,
     ),
     # Reads an agent with the read checks of the export routes and writes a new folder
-    # in the calling session's drive, so it demands what a drive write demands.
+    # in the calling session's drive. No elevation here: the handler checks
+    # `EDIT_SESSIONS` and `EDIT_MOUNTS` itself, before any mount row is written, so a
+    # refusal reaches the model as `access_denied` with a next step, not a bare 403.
     EXPORT_AGENT_PACKAGE_CALL_REF: PlatformToolHandlerRegistration(
         call_ref=EXPORT_AGENT_PACKAGE_CALL_REF,
         timeout_ms=EXPORT_AGENT_PACKAGE_DEFAULT_TIMEOUT_MS,
         handler=handle_export_agent_package,
-        elevated_permission=Permission.EDIT_MOUNTS,
         needs_mounts=True,
         needs_agent_read_scope=True,
         needs_session_caller=True,

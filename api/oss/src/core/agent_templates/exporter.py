@@ -137,6 +137,8 @@ _NOTE_TOO_MANY_SECRETS = (
 _REASON_PACKAGE_LIMIT = "The selected files exceed the 4 MiB package limit."
 _REASON_GATEWAY_TOOL = "Only a Composio integration can be part of a template."
 # Higher is stricter. Merging two policies for one integration keeps the stricter value.
+# Operational storage failures; programming errors still propagate.
+_STORAGE_ERRORS = (MountError, MinioException, aiohttp.ClientError, OSError)
 _PERMISSION_RANK = {"inherit": 0, "allow": 1, "allow_reads": 2, "ask": 3, "deny": 4}
 _REASON_MCP_URL = (
     "Endpoint passes credentials or parameters in the URL, which template mcp.json "
@@ -373,10 +375,17 @@ def skill_markdown(skill: SkillTemplate) -> str:
     return f"---\n{header}---\n\n{skill.body.strip()}\n"
 
 
+def skill_file_path(path: str) -> str:
+    """A bundled skill file path in canonical form: `./references/a.md` and
+    `references//a.md` both become `references/a.md`. `SkillFile` already refuses `..`,
+    absolute paths and backslashes."""
+    return "/".join(part for part in path.split("/") if part not in ("", "."))
+
+
 def _skill_files(skill: SkillTemplate) -> dict[str, bytes]:
     files = {"SKILL.md": skill_markdown(skill).encode("utf-8")}
     for item in skill.files:
-        files[item.path] = item.content.encode("utf-8")
+        files[skill_file_path(item.path)] = item.content.encode("utf-8")
     return files
 
 
@@ -640,7 +649,7 @@ class AgentTemplateExporter:
                 "subagents",
                 "A template holds one agent without subagents.",
             )
-        await self._plan_skills(plan, agent)
+        await self._plan_skills(plan, agent, access)
         taken: set[str] = set()
         self._plan_gateway_connections(plan, agent, taken)
         await self._plan_mcp_servers(plan, agent, taken)
@@ -648,7 +657,9 @@ class AgentTemplateExporter:
         await self._plan_drive(plan, agent, access)
         return plan
 
-    async def _plan_skills(self, plan: _Plan, agent: dict[str, Any]) -> None:
+    async def _plan_skills(
+        self, plan: _Plan, agent: dict[str, Any], access: ExportAccess
+    ) -> None:
         items = agent.get("skills") if isinstance(agent.get("skills"), list) else []
         for item in items:
             if not isinstance(item, dict):
@@ -664,8 +675,13 @@ class AgentTemplateExporter:
                 )
                 if isinstance(slug, str) and slug.startswith(_PLATFORM_SLUG_PREFIX):
                     continue
-                skill = await self._embedded_skill(plan.project_id, references)
+                skill = await self._embedded_skill(plan.project_id, references, access)
                 if skill is _PLATFORM_SKILL:
+                    continue
+                if skill is _HIDDEN_SKILL:
+                    plan.exclude(
+                        "skill", label, "You do not have access to this skill."
+                    )
                     continue
             else:
                 skill = item
@@ -677,6 +693,14 @@ class AgentTemplateExporter:
             if parsed.name in plan.skills:
                 plan.exclude("skill", parsed.name, "Another skill has the same name.")
                 continue
+            paths = [skill_file_path(file.path) for file in parsed.files]
+            if len(set(paths)) != len(paths) or any(
+                not path or path.lower() == "skill.md" for path in paths
+            ):
+                plan.exclude(
+                    "skill", parsed.name, "Two skill files have the same path."
+                )
+                continue
             if any(
                 len(file.content.encode("utf-8")) > _SKILL_FILE_MAX_BYTES
                 for file in parsed.files
@@ -687,7 +711,9 @@ class AgentTemplateExporter:
                 continue
             plan.skills[parsed.name] = parsed
 
-    async def _embedded_skill(self, project_id: UUID, references: dict) -> Any:
+    async def _embedded_skill(
+        self, project_id: UUID, references: dict, access: ExportAccess
+    ) -> Any:
         refs: dict[str, Reference] = {}
         for name in ("workflow", "workflow_variant", "workflow_revision"):
             value = references.get(name)
@@ -713,6 +739,13 @@ class AgentTemplateExporter:
             revision.flags is not None and getattr(revision.flags, "is_static", False)
         ):
             return _PLATFORM_SKILL
+        # The skill's own read check, the one a direct read of its revision makes.
+        workflow_id = getattr(revision, "workflow_id", None)
+        if workflow_id is None or not await access.allows(
+            action=Permission.VIEW_WORKFLOWS,
+            resource=ResourceRef(kind=ResourceKind.AGENT, id=str(workflow_id)),
+        ):
+            return _HIDDEN_SKILL
         parameters = revision.data.parameters
         return parameters.get("skill") if isinstance(parameters, dict) else None
 
@@ -832,12 +865,19 @@ class AgentTemplateExporter:
                 server.get("policy") if isinstance(server.get("policy"), dict) else {}
             )
             tool_permissions = policy.get("tool_permissions")
+            tool_permissions = (
+                tool_permissions if isinstance(tool_permissions, dict) else {}
+            )
+            new_tool = policy.get("new_tool_permission")
             permissions = _permissions(
                 {
-                    "default": policy.get("permission"),
-                    "tools": tool_permissions
-                    if isinstance(tool_permissions, dict)
-                    else {},
+                    # With a per-tool table, a tool missing from it gets the new-tool
+                    # permission (`ask` when unset), as `MCPPolicy` resolves it; the
+                    # whole-server permission no longer applies to it.
+                    "default": (new_tool or "ask")
+                    if tool_permissions or new_tool is not None
+                    else policy.get("permission"),
+                    "tools": tool_permissions,
                 }
             )
             if reason is not None:
@@ -1152,7 +1192,7 @@ class AgentTemplateExporter:
                 entry.is_selectable, entry.reason = False, _REASON_TOO_LARGE
             else:
                 reads.budget_hit = True
-        except (MountError, MinioException, aiohttp.ClientError, OSError) as exc:
+        except _STORAGE_ERRORS as exc:
             # One unreadable file leaves the rest of the preview intact. The log names
             # the error class only, never the tenant's file path.
             log.warning("agent export: preview read failed", error=type(exc).__name__)
@@ -1346,30 +1386,41 @@ class AgentTemplateExporter:
             raise refuse(reason)
         if remaining <= 0:
             raise refuse(_REASON_PACKAGE_LIMIT)
-        max_bytes = min(remaining, self._limits.max_file_bytes)
+        # `payload_limit` is the most a file may hold. Detecting an overflow costs one
+        # more byte (the store's probe), and the export stops at the first overflow, so
+        # selected files never buffer more than `max_total_bytes + 1` bytes in total.
+        payload_limit = min(remaining, self._limits.max_file_bytes)
+        unavailable = TemplateExportDriveError(
+            "An agent file could not be read from storage."
+        )
         try:
             body = await self._mounts.read_file_bytes(
                 project_id=plan.project_id,
                 mount_id=plan.drive_id,
                 path=path,
-                max_bytes=max_bytes,
+                max_bytes=payload_limit,
             )
         except StoreObjectTooLarge as exc:
-            if max_bytes < self._limits.max_file_bytes:
+            if payload_limit < self._limits.max_file_bytes:
                 raise refuse(_REASON_PACKAGE_LIMIT) from exc
             raise refuse(_REASON_TOO_LARGE) from exc
         except MountPathInvalid as exc:
             raise refuse(_REASON_UNSAFE_PATH) from exc
         except MountFileNotFound as exc:
-            listing = await self._mounts.list_shallow_entries(
-                project_id=plan.project_id,
-                mount_id=plan.drive_id,
-                path=path,
-                max_keys=1,
-            )
+            try:
+                listing = await self._mounts.list_shallow_entries(
+                    project_id=plan.project_id,
+                    mount_id=plan.drive_id,
+                    path=path,
+                    max_keys=1,
+                )
+            except _STORAGE_ERRORS as listing_exc:
+                raise unavailable from listing_exc
             if listing.files or listing.folders:
                 raise refuse("This is a folder; select its files.") from exc
             raise refuse("The file does not exist.") from exc
+        except _STORAGE_ERRORS as exc:
+            raise unavailable from exc
         if not _is_text(body):
             raise refuse(_REASON_BINARY)
         return body
@@ -1553,7 +1604,7 @@ class AgentTemplateExporter:
                         content=files[member],
                         if_none_match_any=True,
                     )
-            except MountError as exc:
+            except _STORAGE_ERRORS as exc:
                 raise TemplateExportDriveError(
                     "The package could not be written to the session drive."
                 ) from exc
@@ -1588,7 +1639,7 @@ class AgentTemplateExporter:
             return False
         claim = f"{output_dir}/plugin.json"
         try:
-            await self._mounts.write_file(
+            written = await self._mounts.write_file(
                 project_id=project_id,
                 mount_id=mount_id,
                 path=claim,
@@ -1601,9 +1652,11 @@ class AgentTemplateExporter:
             project_id=project_id, mount_id=mount_id, path=output_dir, max_keys=2
         )
         # Exactly our manifest: an empty listing means it was removed after the claim.
-        return (
-            not after.folders and len(after.files) == 1 and after.files[0].path == claim
-        )
+        if after.folders or len(after.files) != 1 or after.files[0].path != claim:
+            return False
+        # The same manifest, not one written over ours: compare etags when both exist.
+        listed = after.files[0].etag
+        return not (written.etag and listed and written.etag != listed)
 
     @staticmethod
     def _scan_package(key: str, files: dict[str, bytes]) -> _PossibleSecrets:
@@ -1621,3 +1674,5 @@ class AgentTemplateExporter:
 
 # Marks an embedded skill the platform supplies, which an export leaves out.
 _PLATFORM_SKILL = object()
+# Marks an embedded skill the caller may not read, which an export lists as excluded.
+_HIDDEN_SKILL = object()

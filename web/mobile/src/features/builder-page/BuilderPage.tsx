@@ -18,6 +18,9 @@ import {ArrowsInSimple, ArrowsOutSimple, Eye, EyeSlash, SidebarSimple} from "@ph
 import type {UIMessage} from "ai"
 import {useAtomValue, useStore} from "jotai"
 
+import {PageTitle} from "@/components/PageTitle"
+import {cn} from "@/lib/utils"
+
 import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 import {openMainSidebar, useSelectedSidebar} from "../agent-sidebar/selectedSidebar"
 import {linkedAgentIdOf} from "../builder/builderChatLink"
@@ -32,6 +35,7 @@ import {useBindProjectContext} from "../context/useBindProjectContext"
 import {AppShell} from "../nav/AppShell"
 import {NavDrawer} from "../nav/NavDrawer"
 
+import {agentIdOfLink} from "./agentLink"
 import {BuilderChatTitle} from "./BuilderChatTitle"
 import {
     PANE_MAX_WIDTH,
@@ -41,7 +45,7 @@ import {
     type BuilderPaneLayout,
 } from "./builderLayout"
 import {BuilderPageChat} from "./BuilderPageChat"
-import {BuilderPaneContext} from "./builderPaneContext"
+import {BuilderPaneContext, type BuilderPaneApi} from "./builderPaneContext"
 import {BuilderPaneHome} from "./BuilderPaneHome"
 import {BuilderSaveFailed} from "./BuilderSaveFailed"
 import {createBuilderSidebarScope} from "./builderSidebarScope"
@@ -68,9 +72,6 @@ import {PaneSplitMenu, showsPaneSplitMenu} from "./PaneSplitMenu"
 import type {BuilderSettingsSection} from "./SettingsTabRoot"
 import {useBuilderTabs} from "./useBuilderTabs"
 import {useBuilderTestSessions} from "./useBuilderTestSessions"
-
-import {PageTitle} from "@/components/PageTitle"
-import {cn} from "@/lib/utils"
 
 /** The chat keeps at least this width beside the pane, in px. */
 const CHAT_MIN_WIDTH = 320
@@ -326,6 +327,8 @@ export const BuilderPage = ({
         else setLayout({hidden: false})
         return true
     }
+    const showAgentRef = useRef(showAgent)
+    showAgentRef.current = showAgent
     // "Swap with the chat": the agent's new session in this tab, the Builder panel on this chat.
     const store = useStore()
     const swapTo = (agentId: string) => {
@@ -409,12 +412,18 @@ export const BuilderPage = ({
     useEffect(() => {
         if (fileRequest) void openFilesRef.current()
     }, [fileRequest])
-    const paneApi = useMemo(
+    const paneApi = useMemo<BuilderPaneApi>(
         () => ({
             openModelProviders: (section?: BuilderSettingsSection) =>
                 void openModelProvidersRef.current(section),
+            // A link to an agent of this project opens beside the chat, not in a new browser tab.
+            openLink: (href) => {
+                if (typeof window === "undefined") return null
+                const agentId = agentIdOfLink(href, projectId, window.location.origin)
+                return agentId ? () => void showAgentRef.current({id: agentId, name: ""}) : null
+            },
         }),
-        [],
+        [projectId],
     )
     // Live width while the divider moves; stored when the drag ends.
     const [dragWidth, setDragWidth] = useState<number | null>(null)

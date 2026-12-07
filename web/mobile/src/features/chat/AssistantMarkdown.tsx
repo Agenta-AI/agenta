@@ -1,8 +1,12 @@
+import {useMemo} from "react"
+
 import {useTypewriter} from "@agenta/chat/hooks"
 import ChatMarkdown from "@agenta/chat/markdown"
 import {chatFileResolver, chatReplyFileResolver} from "@agenta/entity-ui/drive"
 import {CheckIcon, CopyIcon} from "@phosphor-icons/react"
 import type {IconMap} from "streamdown"
+
+import {useBuilderPane} from "../builder-page/builderPaneContext"
 
 /**
  * Streamdown's built-in classes assume a 14–30px type scale; the app sets its own body scale
@@ -65,8 +69,20 @@ export const markdownIcons: Partial<IconMap> = {CopyIcon, CheckIcon}
  * scope so the renderer's resolver context keeps a stable identity across streamed tokens. */
 export const useDriveLinkResolver = () => chatFileResolver
 
+/** On the builder page, a chat link to an agent of its project opens the agent in the pane. */
+const useBuilderPaneLinks = <T extends object>(resolver: T) => {
+    const pane = useBuilderPane()
+    return useMemo(
+        () => (pane ? {...resolver, openLink: pane.openLink} : resolver),
+        [pane, resolver],
+    )
+}
+
 /** The same links, plus an inline preview under the paragraph for each image the reply names. */
-const useReplyFileResolver = () => chatReplyFileResolver
+const useReplyFileResolver = () => useBuilderPaneLinks(chatReplyFileResolver)
+
+/** A user turn's links, as in a reply. */
+const useUserLinkResolver = () => useBuilderPaneLinks(chatFileResolver)
 
 /**
  * Text is revealed on the frame clock, so incomplete-markdown repair has to outlive the last
@@ -104,6 +120,6 @@ export const UserMarkdown = ({text}: {text: string}) => (
         baseClassName={chatProseClassName}
         content={text}
         streaming={false}
-        useLinkResolver={useDriveLinkResolver}
+        useLinkResolver={useUserLinkResolver}
     />
 )

@@ -79,7 +79,7 @@ Every resource read or written during preview, direct `.zip` export, and `export
   - In `POST /agent-templates/export/preview`, when the caller lacks read permission for triggers, MCP endpoints, or the source home drive, the exporter omits that section without leaking names, summaries, URLs, or file paths, and adds an `excluded` entry with the matching `kind` (`"automation"`, `"mcp_server"`, or `"agent_files"`) and a plain reason.
   - In `POST /agent-templates/export` and `export_agent_package`, if the caller explicitly requests any automation key, MCP server name, or agent file path from an inaccessible or cross-project resource, the request is refused (HTTP `422` `template_export_invalid` on HTTP routes; `access_denied` in the tool) without leaking whether the resource exists.
 - **Tool destination (`export_agent_package`)**:
-  - Registered in `PLATFORM_TOOL_HANDLERS` with `elevated_permission=Permission.EDIT_MOUNTS`, `needs_mounts=True`, `needs_agent_read_scope=True`, `needs_session_caller=True`, and `needs_agent_template_exporter=True`.
+  - Registered in `PLATFORM_TOOL_HANDLERS` with no router-level `elevated_permission` (the handler checks `EDIT_SESSIONS` and `EDIT_MOUNTS` itself, so a refusal reaches the model as `access_denied` with a `next_step` instead of a bare HTTP 403), `needs_mounts=True`, `needs_agent_read_scope=True`, `needs_session_caller=True`, and `needs_agent_template_exporter=True`.
   - Takes the destination session only from the run credential (`session_caller_of`, the run's `run_session_id`), never from model input.
   - Verifies the session exists in `project_id`, verifies session write permission (`Permission.EDIT_SESSIONS` and session resource write check), checks project `Permission.EDIT_MOUNTS`, then reads the live session `cwd` mount read-only (`MountsService.fetch_session_mount`) and checks `Permission.EDIT_MOUNTS` on it, or, when it is missing, creates it insert-only (`MountsService.create_session_mount`) only after those checks pass. A refused caller never creates, reactivates or edits a mount row, and an archived `cwd` row answers `drive_error` instead of being reactivated.
 
@@ -165,7 +165,7 @@ This guarantees that agent instructions and a home-drive file named `AGENTS.md` 
 
 Both direct `.zip` export and `export_agent_package` share `AgentTemplateExporter.stage_and_validate(...)`:
 
-1. Build the package file entries (`plugin.json`, `ai.agenta/agents.json`, optional `mcp.json`, optional `ai.agenta/agents/<key>/AGENTS.md`, selected `skills/<name>/**`, and selected leaf agent files under `ai.agenta/agents/<key>/files/<relative_path>` mapped in `workspace.entries`).
+1. Build the package file entries (`plugin.json`, `ai.agenta/agents.json`, optional `mcp.json`, `ai.agenta/agents/<key>/AGENTS.md` (always present, because `agents.json` must name an instructions file; its content is empty when `selection.include_instructions` is false), selected `skills/<name>/**`, and selected leaf agent files under `ai.agenta/agents/<key>/files/<relative_path>` mapped in `workspace.entries`).
 2. Inside a `TemporaryDirectory`, stage all files into a fresh child directory (`Path(tmp_dir) / "package"`) through the existing `PackageTreeWriter` (`api/oss/src/core/agent_templates/archive.py:96-204`, which creates the target directory with `exist_ok=False`), enforcing path safety, case-insensitive collision checks, `max_path_segments`, `max_files`, `max_file_bytes`, `max_total_bytes`, and `0o600` non-executable mode.
 3. Compute `digest = package_digest(staged_root)` (`api/oss/src/core/agent_templates/sources.py:89-153`).
 4. Construct a directory-backed `ResolvedTemplateSource(source=..., root=staged_root, version=metadata.version, digest=digest, package_key=metadata.key)` and validate it via `TemplatePackageParser().parse(resolved)` (`api/oss/src/core/agent_templates/parser.py:235`). Any validation error maps to HTTP `422` (`template_export_invalid`).
@@ -211,7 +211,7 @@ All endpoints and tool inputs follow semantic-role grouping: target identity (`a
       ]
       ```
       Nothing is checked by default. Excluded folders are listed once and not descended.
-    - `is_agent_files_truncated`: `bool` (`true` when the 2,000-entry preview cap is reached)
+    - `is_agent_files_truncated`: `bool` (`true` only when the 2,000-entry budget stopped the listing before every entry was visited, which the `remaining + 1` lookahead detects; a drive with exactly 2,000 entries and nothing left to visit is a complete listing and answers `false`)
   - `excluded`: `[{ kind, name, reason }]` where `kind` is one of `"runtime_setting" | "subagent" | "automation" | "mcp_server" | "connection" | "skill" | "agent_files" | "tool"` (`"tool"` covers `code`, `client` and `reference` tools and gateway tools without a Composio integration). For one item, `name` is that item's own name; for a whole section the caller may not read, `name` is the section label ("MCP servers", "Automations", "Agent files") and no item is named
   - `possible_secrets`: `[{ code, path, line, excerpt, message }]` (with package-relative `path`)
   - `is_scan_incomplete`: `bool` (`true` whenever the possible-secrets check is not complete: scan coverage was cut short (the listing cap, the read byte budget, or a file that could not be read) or the `possible_secrets` list stopped at its 200-match cap. Callers show `possible_secrets_note`, which gives each reason that applies)
@@ -260,7 +260,7 @@ All endpoints and tool inputs follow semantic-role grouping: target identity (`a
 - **Calling run (from the run credential, `session_caller_of`; never from model input)**:
   - the destination session: the run's `run_session_id`
   - the default `agent`: the run's `run_agent_id`
-- **Auth**: `elevated_permission=Permission.EDIT_MOUNTS`, source agent `VIEW_WORKFLOWS` + read scope, per-section read checks (`VIEW_TRIGGERS`, `VIEW_MCP_ENDPOINTS`, source home drive `VIEW_MOUNTS` + `allow_agent` + `allow_mount`), and destination session write (`EDIT_SESSIONS` + session resource check) + session mount `EDIT_MOUNTS`.
+- **Auth**: no router-level elevation; source agent `VIEW_WORKFLOWS` + read scope, per-section read checks (`VIEW_TRIGGERS`, `VIEW_MCP_ENDPOINTS`, source home drive `VIEW_MOUNTS` + `allow_agent` + `allow_mount`), and destination session write (`EDIT_SESSIONS` + session resource check) + session mount `EDIT_MOUNTS`.
 - **Response (`AgentTemplateDirectoryExportResult`)**:
   ```json
   {
