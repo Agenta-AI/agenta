@@ -1099,10 +1099,11 @@ negative value.
 :::note SSRF protection
 `AGENTA_INSECURE_EGRESS_ALLOWED` defaults to `true`, so outbound requests that Agenta
 itself makes to a tenant-configured endpoint (webhooks and workflow hooks) are allowed
-even when they resolve to a private, loopback, or otherwise reserved IP address. This
-setting does not control the calls that the Agenta gateway makes to a custom model
-provider URL. `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` controls those calls. See
-[Agenta gateways](#agenta-gateways). The deployment logs a warning while this default is active.
+even when they resolve to a private, loopback, or otherwise reserved IP address. The
+same setting applies when the API saves a custom model provider URL and when it tests
+the provider endpoint. It does not control the calls that the Agenta gateway makes to a
+custom model provider URL. `AGENTA_GATEWAYS_INSECURE_EGRESS_ALLOWED` controls those calls.
+See [Agenta gateways](#agenta-gateways). The deployment logs a warning while this default is active.
 
 If you're running a shared or multi-tenant deployment, set it to `false`. Agenta then
 blocks any such request that resolves to a private, loopback, or reserved IP address,
