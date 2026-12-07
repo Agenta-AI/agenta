@@ -55,5 +55,11 @@
     "titleRemoveSkill": "スキルを削除",
     "titleRemoveSkillFile": "スキルのファイルを削除",
     "titleRemoveTool": "ツールを削除",
-    "viewFullDiff_other": "差分をすべて表示 · {{count}} 行"
+    "viewFullDiff_other": "差分をすべて表示 · {{count}} 行",
+    "createNamed": "{{agent}} を作成",
+    "updateNamed": "{{agent}} を更新",
+    "newAgent": "新しいエージェント",
+    "savesAsLower": "v{{version}} として保存",
+    "visibleToProject": "このプロジェクトの全員に表示されます",
+    "visibleToYou": "あなただけに表示されます"
 }

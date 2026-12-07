@@ -295,6 +295,7 @@ type SentenceId =
     | "fetchPage"
     | "searchWeb"
     | "writeFile"
+    | "writeVolume"
 
 const sentence = (id: SentenceId, values?: Record<string, string>): ToolActivity => ({
     running: tNow(`chat.toolActivity.${id}Running`, values),
@@ -473,6 +474,8 @@ const DEFAULT_TOOL_DISPLAY: Record<string, DefaultEntry> = {
         verbId: "write",
         summary: resultAgentName,
     },
+    // "Wrote a volume" reads as if the volume were the thing written; the op writes a file into one.
+    write_drive: {sentence: "writeVolume"},
     start_session: {icon: "agent", describe: describeStartSession, agentRef: startSessionAgentRef},
     send_session_message: {describe: describeSendSessionMessage},
     set_wakeup: {describe: describeSetWakeup},
@@ -573,12 +576,16 @@ export const resolveActivityIcon = (kind: ToolKind, canonical: string): Activity
  * so `agent` is "the agent", never "an agent". */
 const PLATFORM_TERMS = {
     agent: "chat.toolActivity.termAgent",
+    // Drives were renamed volumes; the ops keep their wire names (`create_drive`, `list_agent_drives`).
+    "agent drives": "chat.toolActivity.termAgentDrives",
     "channel destinations": "chat.toolActivity.termChannelDestinations",
     "channel message": "chat.toolActivity.termChannelMessage",
     "channel messages": "chat.toolActivity.termChannelMessages",
     config: "chat.toolActivity.termConfig",
     connections: "chat.toolActivity.termConnections",
     deliveries: "chat.toolActivity.termDeliveries",
+    drive: "chat.toolActivity.termDrive",
+    drives: "chat.toolActivity.termDrives",
     revision: "chat.toolActivity.termRevision",
     schedule: "chat.toolActivity.termSchedule",
     schedules: "chat.toolActivity.termSchedules",

@@ -28,15 +28,16 @@ export const PaneSessionSwitcher = ({pick}: {pick: PaneSessionPick}) => {
                 <PopoverTrigger asChild>
                     <Button
                         variant="ghost"
+                        size="compact"
                         type="button"
                         data-testid="pane-session-switcher"
-                        className="-mx-1.5 flex min-w-0 cursor-pointer items-center gap-1 rounded-control-sm border-0 bg-transparent px-1.5 py-1 text-label text-foreground hover:bg-accent h-auto justify-start font-normal"
+                        className="-ml-2 min-w-0 text-foreground"
                     >
                         <span className="truncate">{title(current)}</span>
                         <CaretDown
                             aria-hidden
-                            size={12}
-                            className="ag-caret shrink-0 text-muted-foreground"
+                            data-icon="inline-end"
+                            className="ag-caret text-muted-foreground"
                         />
                     </Button>
                 </PopoverTrigger>
@@ -44,14 +45,13 @@ export const PaneSessionSwitcher = ({pick}: {pick: PaneSessionPick}) => {
             <PopoverContent
                 align="start"
                 aria-label={t("builder.page.sessions")}
-                className="flex max-h-90 w-72 flex-col overflow-y-auto p-1"
+                className="flex max-h-90 w-popover-md flex-col overflow-y-auto p-1"
             >
                 {pick.sessions.map((row) => {
                     const vm = sessionRowVm(row, {pinned: false, pending: undefined})
                     const selected = row.session_id === current.session_id
                     return (
-                        <Button
-                            variant="ghost"
+                        <button
                             key={row.session_id}
                             type="button"
                             aria-current={selected || undefined}
@@ -61,7 +61,7 @@ export const PaneSessionSwitcher = ({pick}: {pick: PaneSessionPick}) => {
                             }}
                             className={cn(
                                 MENU_ITEM,
-                                "shrink-0 border-0 bg-transparent text-left text-foreground hover:bg-accent focus-visible:bg-accent h-auto justify-start font-normal",
+                                "focus-ring-inset shrink-0 border-0 bg-transparent text-left text-foreground [font-family:inherit] hover:bg-accent",
                                 selected && "bg-selected",
                             )}
                         >
@@ -69,7 +69,7 @@ export const PaneSessionSwitcher = ({pick}: {pick: PaneSessionPick}) => {
                             {vm.status.status === "running" ? (
                                 <Spinner className="size-3 shrink-0" />
                             ) : null}
-                        </Button>
+                        </button>
                     )
                 })}
             </PopoverContent>

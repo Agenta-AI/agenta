@@ -31,6 +31,7 @@
     "expandDrawer": "ドロワーを展開",
     "close": "閉じる",
     "back": "戻る",
+    "backTo": "{{label}} に戻る",
     "forward": "進む",
     "viewOptions": "表示オプション",
     "showTemporaryFiles": "一時ファイルを表示",

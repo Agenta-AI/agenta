@@ -5,6 +5,7 @@
     "noResponse": "Aucune réponse : l’agent a terminé son tour sans répondre.",
     "retryMessage": "Renvoyer le message",
     "savedAttachments": "Pièces jointes enregistrées",
+    "sendFailedNote": "Le message n’a pas été envoyé. Réessayez.",
     "somethingWentWrong": "Une erreur s’est produite.",
     "stopped": "Arrêté",
     "textSaved": "Votre texte et vos pièces jointes sont enregistrés."

@@ -57,5 +57,11 @@
     "titleRemoveSkillFile": "Remove a skill file",
     "titleRemoveTool": "Remove a tool",
     "viewFullDiff_one": "View full diff · {{count}} line",
-    "viewFullDiff_other": "View full diff · {{count}} lines"
+    "viewFullDiff_other": "View full diff · {{count}} lines",
+    "createNamed": "Create {{agent}}",
+    "updateNamed": "Update {{agent}}",
+    "newAgent": "New agent",
+    "savesAsLower": "saves as v{{version}}",
+    "visibleToProject": "Everyone in this project will see it",
+    "visibleToYou": "Only you will see it"
 }
