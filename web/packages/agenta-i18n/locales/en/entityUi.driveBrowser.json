@@ -15,7 +15,7 @@
     "copyFolderPath": "Copy folder path",
     "repositoryDetails": "Repository details",
     "nothingHere": "No files in this folder",
-    "dropFilesHint": "Files here are available to the agent. Drop files to upload, or use Upload.",
+    "dropFilesHint": "Agents that use this volume can open these files. Drop files here to upload them.",
     "columnName": "Name",
     "columnSize": "Size",
     "columnModified": "Modified",
