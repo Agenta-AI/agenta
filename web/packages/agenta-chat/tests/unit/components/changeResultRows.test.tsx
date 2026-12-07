@@ -26,11 +26,10 @@ const saved = {
 }
 
 describe("the result rows (task 26.1)", () => {
-    it("draws each of the four lines", () => {
+    it("draws each of the three lines", () => {
         const html = (props: Parameters<typeof ChangeResultRow>[0]) =>
             renderToStaticMarkup(<ChangeResultRow {...props} />)
         expect(html({state: {kind: "waiting"}})).toContain("Your answer is saved.")
-        expect(html({state: {kind: "denied"}})).toContain("Nothing was saved.")
         const conflictRow = html({
             state: {kind: "not_saved", reason: "conflict"},
             onTryAgain: () => undefined,
@@ -45,7 +44,6 @@ describe("the result rows (task 26.1)", () => {
             renderToStaticMarkup(<ChangeResultRow agentName="Support triage" {...props} />)
         const name = '<span class="text-foreground">Support triage</span>'
         expect(html({state: {kind: "waiting"}})).toContain(`Saving ${name}`)
-        expect(html({state: {kind: "denied"}})).toContain(`Denied the change to ${name}`)
         expect(html({state: {kind: "not_saved", reason: "conflict"}})).toContain(
             `Could not save ${name}`,
         )

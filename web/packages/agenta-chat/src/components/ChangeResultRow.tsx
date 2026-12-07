@@ -41,7 +41,6 @@ import {
     LockSimple,
     Robot,
     WarningCircle,
-    X,
 } from "@phosphor-icons/react"
 
 import {useChangeVersions} from "../hooks/useChangeVersions"
@@ -71,7 +70,8 @@ import {ChatAnchor} from "./ChatAnchor"
 import {useRegisterResultMention} from "./resultMentions"
 
 /** The states that keep a line: a saved change is a pill instead. */
-type LineState = Exclude<ChangeCallState, {kind: "pending"} | {kind: "saved"}>
+// A denied change shows no line: the builder's answer already says it was declined.
+type LineState = Exclude<ChangeCallState, {kind: "pending"} | {kind: "saved"} | {kind: "denied"}>
 
 const REASON_KEY: Record<
     NotSavedReason,
@@ -386,10 +386,7 @@ export const ResultMention = ({
     return <MentionFallback id={id} text={text} sentence={sentence} words={title} pill={pill} />
 }
 
-type NamedKey =
-    | "chat.changeCardStates.savingName"
-    | "chat.changeCardStates.deniedName"
-    | "chat.changeCardStates.notSavedName"
+type NamedKey = "chat.changeCardStates.savingName" | "chat.changeCardStates.notSavedName"
 
 export interface ChangeResultRowProps {
     state: LineState
@@ -431,17 +428,6 @@ export const ChangeResultRow = ({
                 ? named("chat.changeCardStates.savingName")
                 : t("chat.changeCardStates.waiting")
             lineSummary = t("chat.changeCardStates.answerSaved")
-            break
-        case "denied":
-            icon = (
-                <RowMark>
-                    <X />
-                </RowMark>
-            )
-            title = name
-                ? named("chat.changeCardStates.deniedName")
-                : t("chat.changeCardStates.denied")
-            lineSummary = t("chat.changeCardStates.nothingSaved")
             break
         case "not_saved":
             icon = (
@@ -652,7 +638,16 @@ const SavedCallMention = ({call, actions}: {call: ChangeCall; actions?: ChangeRe
                 icon={
                     <AgentGlyph workflowId={workflowId} size={12} fallback={<Robot size={12} />} />
                 }
-                tint={chip.customised ? {className: chip.className, style: chip.style} : undefined}
+                // The agent's tint at 60 % in light; the dark tint is already translucent.
+                tint={
+                    chip.customised
+                        ? {
+                              className:
+                                  "bg-[var(--agent-icon-bg)]/60 dark:bg-[var(--agent-icon-bg-dark)]",
+                              style: chip.style,
+                          }
+                        : undefined
+                }
                 onOpen={openAgent ?? view}
                 text={words}
                 label={title}
@@ -737,7 +732,7 @@ export const ChangeResultRows = ({
             .some((later) => later.state.kind === "saved" && agentCallTarget(later.input) === agent)
     }
     const lines = calls.flatMap((call, index) =>
-        call.state.kind === "saved" ? [] : [{call, index}],
+        call.state.kind === "saved" || call.state.kind === "denied" ? [] : [{call, index}],
     )
     const saved = calls.filter((call) => call.state.kind === "saved")
     return (

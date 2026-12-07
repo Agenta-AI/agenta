@@ -2,7 +2,6 @@
     "answerSaved": "Your answer is saved.",
     "changesCount_one": "{{count}} change",
     "changesCount_other": "{{count}} changes",
-    "denied": "You denied this change",
     "filesCount_one": "{{count}} file",
     "filesCount_other": "{{count}} files",
     "linesAdded_one": "{{count}} line added",
@@ -11,7 +10,6 @@
     "linesRemoved_one": "{{count}} line removed",
     "linesRemoved_other": "{{count}} lines removed",
     "notSaved": "Not saved",
-    "nothingSaved": "Nothing was saved.",
     "readOnly": "Only the owner can approve",
     "readOnlyDetail": "You can read this chat.",
     "reasonAccessDenied": "You may not change this agent.",
@@ -33,6 +31,5 @@
     "savingName": "Saving {{name}}",
     "createdName": "Created {{name}}",
     "updatedName": "Updated {{name}}",
-    "deniedName": "Denied the change to {{name}}",
     "notSavedName": "Could not save {{name}}"
 }

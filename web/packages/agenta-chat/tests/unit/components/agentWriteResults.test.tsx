@@ -57,7 +57,7 @@ describe("the result rows of the agent write tools", () => {
         expect(html).not.toContain(">Revert<")
     })
 
-    it("reads a denied call and a refused one as today", () => {
+    it("draws no line for a denied call, and a line for a refused one", () => {
         const denied = {...schedule, state: "output-denied", output: undefined}
         const refused = {
             ...file,
@@ -66,7 +66,7 @@ describe("the result rows of the agent write tools", () => {
             errorText: `write_agent_file failed\n${JSON.stringify({code: "access_denied", message: "No."})}`,
         }
         const html = renderToStaticMarkup(<ChangeResultRows parts={[denied, refused]} finished />)
-        expect(html).toContain('data-testid="change-result-denied"')
+        expect(html).not.toContain('data-testid="change-result-denied"')
         expect(html).toContain('data-testid="change-result-access_denied"')
     })
 

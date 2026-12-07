@@ -70,7 +70,8 @@ export const NextStepsBlock = ({parts}: {parts: readonly unknown[] | undefined})
                         size={14}
                         bare
                         fallback={<Robot aria-hidden />}
-                        className="shrink-0"
+                        // The agent's glyph in the row's own ink, like the other next steps.
+                        className="shrink-0 [--agent-icon-fg:currentColor]! [--agent-icon-fg-dark:currentColor]!"
                     />
                     <span className="truncate">{t("builder.page.openAgent")}</span>
                 </Button>

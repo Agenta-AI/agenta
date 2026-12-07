@@ -233,11 +233,10 @@ export const locateTarget = (
             return {
                 ...base,
                 section: "instructions",
+                // The instructions are the AGENTS.md file; the reader never sees its name.
                 path: [
                     t(SECTION_LABEL.instructions),
-                    ...strings.map((segment) =>
-                        segment === "agents_md" ? "AGENTS.md" : titleCase(segment),
-                    ),
+                    ...strings.filter((segment) => segment !== "agents_md").map(titleCase),
                 ],
                 text: true,
             }

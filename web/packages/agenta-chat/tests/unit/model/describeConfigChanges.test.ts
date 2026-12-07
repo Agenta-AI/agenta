@@ -56,7 +56,7 @@ describe("describeConfigChanges with a preview", () => {
         expect(preview.proposedValues).toBe(false)
         expect(preview.changes).toHaveLength(3)
         const [instructions, model, skill] = preview.changes!
-        expect(instructions.path).toEqual(["Instructions", "AGENTS.md"])
+        expect(instructions.path).toEqual(["Instructions"])
         expect(instructions.detail).toEqual({
             kind: "text_diff",
             old: "Answer invoice questions.\nBe kind.",
@@ -130,7 +130,7 @@ describe("describeConfigChanges with a preview", () => {
         })
         expect(changes[0].detail).toBeUndefined()
         expect(changes[0].title).toBe("Edit the instructions")
-        expect(changes[0].path).toEqual(["Instructions", "AGENTS.md"])
+        expect(changes[0].path).toEqual(["Instructions"])
     })
 })
 

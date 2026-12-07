@@ -609,7 +609,7 @@ describe("the change card of a builder edit (task 8.2)", () => {
         expect(html).toContain(">Update support-triage<")
         expect(html).toContain(">3 changes · saves as v5<")
         expect(html.match(/data-testid="change-block-row"/g)?.length).toBe(3)
-        expect(html).toContain(">Instructions › AGENTS.md<")
+        expect(html).toContain(">Instructions<")
         expect(html).toContain(">1 line added, 1 removed<")
         // The change is the header: no eyebrow and no tool sentence while it waits.
         expect(html).not.toContain("Needs your approval")
