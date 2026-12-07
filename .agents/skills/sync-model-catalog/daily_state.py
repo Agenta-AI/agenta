@@ -229,20 +229,26 @@ def is_resolved(item: Dict[str, Any], facts: RunFacts) -> bool:
             return True  # the provider lists it again
         provider, _, name = model.partition("/")
         spellings = {model, f"{AGENTA_MODEL_PREFIXES.get(provider, provider)}/{name}"}
+        if provider == "openai":
+            spellings.add(name)  # `supported_llm_models` spells OpenAI ids without it
         return not any(f'"{s}"' in facts.model_lists for s in spellings)
     if kind == "unplaced_family":
         if facts.proposal is None:
             return False
+        providers = facts.proposal.get("providers", {}).values()
+        # A provider that was not checked (no key) has no `unplaced` list: unknown.
+        if any("unplaced" not in provider for provider in providers):
+            return False
         unplaced = {
-            entry["id"]
-            for provider in facts.proposal.get("providers", {}).values()
-            for entry in provider.get("unplaced", [])
+            entry["id"] for provider in providers for entry in provider["unplaced"]
         }
         return model not in unplaced
     if kind in ("harness_update_pending", "harness_update_failed"):
         if facts.harness is None or len(words) < 2:
             return False
         version = words[1].rstrip(":")
+        if facts.harness.get("errors"):
+            return False  # a probe failed today, so an absent entry proves nothing
         entries = facts.harness.get("pending", [])
         if kind == "harness_update_failed":
             entries = [*entries, *facts.harness.get("updates_needed", [])]
@@ -570,6 +576,37 @@ def deploy_mode(changed_files: List[str]) -> Dict[str, Any]:
     }
 
 
+def compose_builds(text: str) -> List[Dict[str, str]]:
+    """The `context` and `dockerfile` of each `build:` mapping of a compose file, in any key
+    order. A short form (`build: <context>`) gives the context only."""
+    builds: List[Dict[str, str]] = []
+    indent: Optional[int] = None
+    for raw in text.splitlines():
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        level = len(raw) - len(raw.lstrip())
+        if indent is not None and level <= indent:
+            indent = None
+        if match := re.match(r"build:\s*(\S*)", stripped):
+            if match.group(1):
+                builds.append({"context": match.group(1)})
+            else:
+                builds.append({})
+                indent = level
+        elif indent is not None and (
+            match := re.match(r"(context|dockerfile):\s*(\S+)", stripped)
+        ):
+            builds[-1][match.group(1)] = match.group(2).strip("'\"")
+    return builds
+
+
+def in_repo(path: str, root: Path) -> bool:
+    return not os.path.isabs(path) or Path(path).resolve().is_relative_to(
+        root.resolve()
+    )
+
+
 def stack_paths(runsh_args: str, root: Path) -> List[str]:
     """The paths whose change reaches the test stack that `run.sh <runsh_args>` deploys: the
     migrations, `run.sh`, the compose files it reads (as `run.sh` picks them from the license
@@ -584,7 +621,7 @@ def stack_paths(runsh_args: str, root: Path) -> List[str]:
             license = arg[2:]
         elif arg in ("--dev", "--gh"):
             image = arg[2:]
-        elif arg == "--image":
+        elif arg in ("--image", "--dockerfile"):
             image = value
         elif arg == "--local":
             local = True
@@ -599,23 +636,23 @@ def stack_paths(runsh_args: str, root: Path) -> List[str]:
     compose = [f"{compose_dir}/docker-compose.{stage}.yml"] + [
         name if "/" in name else f"{compose_dir}/{name}" for name in extra
     ]
+    # Compose resolves a relative `build.context` of every merged file against the
+    # directory of the first file.
+    base_dir = os.path.dirname(compose[0])
     dockerfiles = set()
     for path in compose:
         if not (root / path).exists():
             continue
-        context = None
-        for line in (root / path).read_text().splitlines():
-            line = line.strip()
-            if match := re.match(r"context:\s*(\S+)", line):
-                context = match.group(1)
-            elif (match := re.match(r"dockerfile:\s*(\S+)", line)) and context:
-                dockerfiles.add(
-                    os.path.normpath(
-                        os.path.join(os.path.dirname(path), context, match.group(1))
-                    )
-                )
-                context = None
-    return [*MIGRATION_DIRS, RUNSH, *compose, *sorted(dockerfiles)]
+        for build in compose_builds((root / path).read_text()):
+            context = build.get("context", ".")
+            dockerfile = build.get("dockerfile", "Dockerfile")
+            dockerfiles.add(
+                os.path.normpath(os.path.join(base_dir, context, dockerfile))
+            )
+    # `run.sh` accepts a compose file outside the repository. It is read above, but git
+    # gets only the paths inside the repository.
+    inside = [p for p in [*compose, *sorted(dockerfiles)] if in_repo(p, root)]
+    return [*MIGRATION_DIRS, RUNSH, *inside]
 
 
 def git_diff_names(*revisions: str, paths: List[str]) -> List[str]:

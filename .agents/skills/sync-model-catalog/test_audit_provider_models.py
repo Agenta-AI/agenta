@@ -421,8 +421,18 @@ def test_the_first_model_change_says_where_the_old_first_model_ranks_now():
         "model, `openrouter/v/m0`, becomes first"
     )
     assert reason(gone) == (
-        "`openrouter/v/gone` is no longer among the 6 most used models, so the most "
-        "used model, `openrouter/v/m0`, becomes first"
+        "`openrouter/v/gone` is not in the ranked list of eligible models, so the "
+        "most used model, `openrouter/v/m0`, becomes first"
+    )
+    # Holding out a model that usage already moved down does not change the winner.
+    assert reason(fifth, exclude=[ranked[4]]) == (
+        "`openrouter/v/m4` is now 5th by usage, outside the top 3, so the most used "
+        "model, `openrouter/v/m0`, becomes first"
+    )
+    lone = {"status": "checked", "current": ["a/x"], "proposed": ["a/x"]}
+    assert reason(lone, exclude=["a/x"]) == (
+        "every proposed model is held out by an open owner item, "
+        "so no model is recommended"
     )
     assert reason(held) is None
     assert reason(held, exclude=[ranked[1]]) == (

@@ -510,11 +510,22 @@ def first_reason(
     when it stays. Only OpenRouter has a usage rank (`first_rank`)."""
     first_before = before[0] if before else None
     first_after = after[0] if after else None
-    if first_after == first_before or not first_before or not first_after:
+    if first_after == first_before:
         return None
-    if first_before in exclude:
+    if not first_after:
         return (
-            f"`{first_before}` is held out by an open owner item, "
+            "every proposed model is held out by an open owner item, "
+            "so no model is recommended"
+            if p.get("proposed")
+            else "the proposal has no model, so no model is recommended"
+        )
+    if not first_before:
+        return f"the list was empty, so `{first_after}` becomes first"
+    first_proposed = p["proposed"][0] if p.get("proposed") else None
+    if first_proposed != first_after and first_proposed in exclude:
+        # Only when holding a model out changes which model wins.
+        return (
+            f"`{first_proposed}` is held out by an open owner item, "
             f"so `{first_after}` becomes first"
         )
     if "first_rank" not in p:
@@ -525,7 +536,7 @@ def first_reason(
         else "the next model"
     )
     if p["first_rank"] is None:
-        where = f"is no longer among the {len(p['usage_order'])} most used models"
+        where = "is not in the ranked list of eligible models"
     else:
         where = (
             f"is now {ordinal(p['first_rank'])} by usage, outside the top "

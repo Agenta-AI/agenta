@@ -349,6 +349,9 @@ def test_each_kind_leaves_only_when_todays_data_resolves_it():
         return daily_state.is_resolved({"kind": kind, "subject": subject}, facts)
 
     assert not resolved("harness_update_failed", "pkg-a 1.2.0: build failed")
+    # A probe failed today, so an absent update entry proves nothing.
+    assert not resolved("harness_update_failed", "pkg-a 1.1.0: build failed")
+    facts.harness = {**harness, "errors": []}
     assert resolved("harness_update_failed", "pkg-a 1.1.0: build failed")
     assert not resolved(
         "harness_update_pending", "pkg-b 2.0.0: pull request 7 makes this update"
@@ -356,10 +359,20 @@ def test_each_kind_leaves_only_when_todays_data_resolves_it():
     assert resolved(
         "harness_update_pending", "pkg-b 1.9.0: pull request 6 makes this update"
     )
+    facts.harness = harness
     assert not resolved("probe_failed", "codex: the model probe failed")
     assert resolved("probe_failed", "claude: the model probe failed")
     assert not resolved("unplaced_family", "gemini/x has no tier")
     assert resolved("unplaced_family", "gemini/y has no tier")
+    # A provider without a key was not checked: its unplaced models are unknown.
+    facts.proposal["providers"]["anthropic"] = {"status": "not_checked"}
+    assert not resolved("unplaced_family", "anthropic/y has no tier")
+    # `supported_llm_models` spells OpenAI ids without the provider prefix.
+    facts.catalog = {"openai/gpt-x": {"retired": True}}
+    facts.model_lists = '"openai": ["gpt-x"]'
+    assert not resolved("model_removed", "openai/gpt-x left the provider list")
+    facts.model_lists = '"openai": []'
+    assert resolved("model_removed", "openai/gpt-x left the provider list")
     assert not resolved("a_new_kind", "anything")
     # No step output: nothing leaves.
     empty = daily_state.RunFacts(completed=True)
@@ -410,6 +423,37 @@ def test_stack_paths_follow_the_run_sh_flags(tmp_path):
     assert daily_state.stack_paths("--oss --gh --compose-file x.yml", tmp_path)[3:] == [
         "hosting/docker-compose/oss/docker-compose.gh.yml",
         "hosting/docker-compose/oss/x.yml",
+    ]
+    # `--dockerfile dev` is an alias of `--image dev`.
+    assert daily_state.stack_paths("--license ee --dockerfile dev", tmp_path) == paths
+
+
+def test_stack_paths_read_each_build_mapping_in_any_key_order(tmp_path):
+    compose = tmp_path / "hosting/docker-compose/ee/docker-compose.dev.yml"
+    compose.parent.mkdir(parents=True)
+    compose.write_text(
+        "services:\n"
+        "    runner:\n"
+        "        build:\n"
+        "            dockerfile: docker/Dockerfile.dev\n"
+        "            context: ../../../services/runner\n"
+        "    web:\n"
+        "        build:\n"
+        "            dockerfile: Dockerfile.web\n"
+    )
+    outside = tmp_path.parent / f"{tmp_path.name}-outside.yml"
+    outside.write_text("services:\n    api:\n        build: ../../..\n")
+
+    paths = daily_state.stack_paths(
+        f"--license ee --dev --compose-file {outside}", tmp_path
+    )
+
+    assert paths[3:] == [
+        "hosting/docker-compose/ee/docker-compose.dev.yml",
+        # A relative context resolves against the first compose file's folder.
+        "Dockerfile",
+        "hosting/docker-compose/ee/Dockerfile.web",
+        "services/runner/docker/Dockerfile.dev",
     ]
 
 
