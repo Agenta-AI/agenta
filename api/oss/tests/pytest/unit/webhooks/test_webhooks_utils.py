@@ -364,6 +364,5 @@ def test_is_internal_ip_true_for_non_public_and_invalid_even_in_permissive_mode(
         "::ffff:93.184.216.34",
     ],
 )
-def test_is_internal_ip_false_for_public_ips(ip_str, monkeypatch):
-    monkeypatch.setattr("oss.src.core.webhooks.utils._WEBHOOK_ALLOW_INSECURE", False)
+def test_is_internal_ip_false_for_public_ips(ip_str):
     assert is_internal_ip(ip_str) is False

@@ -190,12 +190,11 @@ def format_webhook_response_body(
     response: httpx.Response,
     *,
     resolved_ip: str,
-    max_length: int = 2000,
 ) -> Optional[str]:
     """Return a bounded response body for public targets, or None for internal targets."""
     if is_internal_ip(resolved_ip):
         return None
-    return response.text[:max_length]
+    return response.text[:2000]
 
 
 async def send_webhook_request(
