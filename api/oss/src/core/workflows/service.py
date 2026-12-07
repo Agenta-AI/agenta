@@ -248,7 +248,7 @@ from oss.src.core.embeds.exceptions import (
     EmbedReferenceInconsistentError,
     NonEmbeddableWorkflowReferenceError,
 )
-from oss.src.core.embeds.service import _artifact_id_of, embedded_agent_visible
+from oss.src.core.embeds.service import embedded_entity_visibility
 from oss.src.core.embeds.utils import (
     create_universal_resolver,
     AG_EMBED_KEY,
@@ -460,7 +460,7 @@ def _unnamed_skill_ref(entry: Any) -> bool:
     return not (isinstance(name, str) and name)
 
 
-def _skill_label(skill: Optional[Dict[str, Any]]) -> Dict[str, str]:
+def _skill_display_fields(skill: Optional[Dict[str, Any]]) -> Dict[str, str]:
     """The ``name`` and ``description`` a skill reference carries for display."""
     label: Dict[str, str] = {}
     for field in ("name", "description"):
@@ -926,38 +926,28 @@ class WorkflowsService:
     async def fill_skill_reference_names(self, *, project_id: UUID, data: Any) -> Any:
         """``data`` with the skill's ``name`` and ``description`` beside each ``@ag.embed``
         skill that has no ``name``. Readers label a reference by that sibling name and
-        show the bare slug without it."""
+        show the bare slug without it. The copy is not refreshed when the skill is
+        renamed. A skill the request's principal may not read, or a commit outside a
+        request, leaves the reference as sent."""
         agent = _agent_config(data)
         skills = agent.get("skills") if agent else None
         if not isinstance(skills, list) or not any(map(_unnamed_skill_ref, skills)):
             return data
 
-        async def entity_visible(entity: Any) -> bool:
-            artifact_id = _artifact_id_of(entity)
-            if artifact_id is None:
-                return True
-            return await embedded_agent_visible(
-                project_id=project_id, artifact_id=artifact_id
-            )
-
         # The committer may label a reference only with a skill they may read.
         resolve = create_universal_resolver(
             project_id=project_id,
             include_archived=True,
-            entity_visible=entity_visible,
+            entity_visible=embedded_entity_visibility(project_id),
             workflows_service=self,
         )
         filled = []
         for entry in skills:
             if _unnamed_skill_ref(entry):
-                label = _skill_label(await _referenced_skill(resolve, entry))
+                fields = _skill_display_fields(await _referenced_skill(resolve, entry))
                 entry = {
                     **entry,
-                    **{
-                        k: v
-                        for k, v in label.items()
-                        if k == "name" or not entry.get(k)
-                    },
+                    **{k: v for k, v in fields.items() if not entry.get(k)},
                 }
             filled.append(entry)
         return _with_agent_config(data, {**agent, "skills": filled})
