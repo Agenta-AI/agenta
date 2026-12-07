@@ -15,12 +15,17 @@ from oss.src.core.secrets.enums import SecretOwnerKind
 from oss.src.utils.caching import _deserialize, _serialize
 
 
-def _secret(*, owner=None, write_only=False, **extra) -> SecretResponseDTO:
+def _secret(*, owner=None, write_only=False, kind="provider_key", **extra) -> SecretResponseDTO:
+    data = (
+        {"kind": "openai", "provider": {"key": "sk-m5sentinel-owner-dto"}}
+        if kind == "provider_key"
+        else {"secret": {"format": "text", "content": "m5sentinel-custom-secret"}}
+    )
     body = {
         "id": str(uuid4()),
         "slug": "openai-company",
-        "kind": "provider_key",
-        "data": {"kind": "openai", "provider": {"key": "sk-m5sentinel-owner-dto"}},
+        "kind": kind,
+        "data": data,
         "header": {"name": "OpenAI"},
         "write_only": write_only,
         **extra,
@@ -40,7 +45,7 @@ def test_secret_owner_is_frozen_and_needs_an_id():
 
 def test_organization_rows_are_forced_write_only():
     owner = SecretOwner(kind=SecretOwnerKind.ORGANIZATION, id=uuid4())
-    secret = _secret(owner=owner, write_only=False)
+    secret = _secret(owner=owner, kind="custom_secret", write_only=False)
     assert secret.write_only is True
 
     # Rehydration from a dumped dict (as the cache does) keeps the rule.
@@ -51,9 +56,13 @@ def test_organization_rows_are_forced_write_only():
 
 def test_project_rows_keep_their_write_only_choice():
     owner = SecretOwner(kind=SecretOwnerKind.PROJECT, id=uuid4())
-    assert _secret(owner=owner, write_only=False).write_only is False
-    assert _secret(owner=owner, write_only=True).write_only is True
-    assert _secret(write_only=False).write_only is False
+    assert (
+        _secret(owner=owner, kind="custom_secret", write_only=False).write_only is False
+    )
+    assert (
+        _secret(owner=owner, kind="custom_secret", write_only=True).write_only is True
+    )
+    assert _secret(kind="custom_secret", write_only=False).write_only is False
 
 
 def test_cached_effective_secrets_round_trips_the_real_serializer():
