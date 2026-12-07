@@ -1,4 +1,8 @@
-import {sessionListQueryOptions, type SessionListFilters} from "@agenta/entities/session"
+import {
+    sessionListQueryOptions,
+    type SessionListFilters,
+    type SessionStream,
+} from "@agenta/entities/session"
 import {
     MAX_SESSION_IDS_PER_QUERY,
     sidebarSessionRequestFilters,
@@ -37,6 +41,40 @@ export const agentSessionsNarrowing = (
         excludeOrigins: request.excludeOrigins.length ? request.excludeOrigins : undefined,
         activityFloor: request.oldest,
     }
+}
+
+/**
+ * Whether a row the list already holds passes the list's own predicates, checked in the browser
+ * the way the server checks them. For a row the list keeps on screen while it reloads (one
+ * unpinned a moment ago): a row the current filters would not return must not show meanwhile.
+ */
+export const matchesAgentSessionsNarrowing = (
+    row: SessionStream,
+    narrowing: AgentSessionsNarrowing,
+): boolean => {
+    const {flags, origins, excludeOrigins, activityFloor, sessionIds, excludeSessionIds} = narrowing
+    if (sessionIds && !sessionIds.includes(row.session_id)) return false
+    if (excludeSessionIds?.includes(row.session_id)) return false
+    if (flags) {
+        if (flags.is_running !== undefined && Boolean(row.flags?.is_running) !== flags.is_running)
+            return false
+        if (flags.is_alive !== undefined && Boolean(row.flags?.is_alive) !== flags.is_alive)
+            return false
+        if (
+            flags.is_attached !== undefined &&
+            Boolean(row.flags?.is_attached) !== flags.is_attached
+        )
+            return false
+    }
+    // As on the server: a row with no origin stamp passes an exclusion but not an inclusion.
+    if (origins && (!row.origin || !origins.includes(row.origin))) return false
+    if (excludeOrigins && row.origin && excludeOrigins.includes(row.origin)) return false
+    if (activityFloor) {
+        // The DAO compares `coalesce(updated_at, created_at) >= oldest`.
+        const activity = row.updated_at ?? row.created_at
+        if (!activity || Date.parse(activity) < Date.parse(activityFloor)) return false
+    }
+    return true
 }
 
 /** How the agent sidebar reads its pinned sessions: by id, archived ones included. */

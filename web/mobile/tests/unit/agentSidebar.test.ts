@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type {SessionStream} from "@agenta/entities/session"
 import type {SidebarSessionFilters} from "@agenta/navigation"
 import {arrangeSessionTree} from "@agenta/sessions/tree"
 import {afterEach, describe, expect, it, vi} from "vitest"
@@ -7,6 +8,7 @@ import {orderAgentsLikeMainSidebar} from "../../src/features/agent-sidebar/agent
 import {
     agentSessionsNarrowing,
     agentSessionsPinSplit,
+    matchesAgentSessionsNarrowing,
 } from "../../src/features/agent-sidebar/agentSessionsQuery"
 import {
     agentSidebarItems,
@@ -610,5 +612,70 @@ describe("the agent sidebar's pinned sessions as server predicates", () => {
             rest: null,
         })
         expect(agentSessionsPinSplit(null, [])).toEqual({pinned: null, rest: null})
+    })
+})
+
+describe("a row held on screen while the agent sidebar's list reloads", () => {
+    const all: SidebarSessionFilters = {
+        groupBy: "none",
+        agentIds: [],
+        status: "all",
+        type: "all",
+        activity: "all",
+        childSessions: true,
+    }
+    const row = (overrides: Partial<SessionStream> = {}): SessionStream =>
+        ({
+            session_id: "p",
+            created_at: "2026-09-01T00:00:00Z",
+            updated_at: "2026-09-01T00:00:00Z",
+            flags: {is_alive: false, is_running: false},
+            ...overrides,
+        }) as SessionStream
+    afterEach(() => vi.useRealTimers())
+
+    it("stays under Waiting only when it is waiting", () => {
+        // Waiting ids ["w"], pins ["p", "q"]: unpinning `p` must not show it under Waiting.
+        const waiting = agentSessionsNarrowing({...all, status: "waiting"}, ["w"])!
+        const rest = agentSessionsPinSplit(waiting, ["q"]).rest!
+        expect(matchesAgentSessionsNarrowing(row({session_id: "p"}), rest)).toBe(false)
+        expect(matchesAgentSessionsNarrowing(row({session_id: "w"}), rest)).toBe(true)
+    })
+
+    it("leaves Idle when it waits, and Running when it is not running", () => {
+        const idle = agentSessionsNarrowing({...all, status: "idle"}, ["p"])!
+        expect(matchesAgentSessionsNarrowing(row(), idle)).toBe(false)
+        expect(matchesAgentSessionsNarrowing(row({session_id: "x"}), idle)).toBe(true)
+        const running = agentSessionsNarrowing({...all, status: "running"}, null)!
+        expect(matchesAgentSessionsNarrowing(row(), running)).toBe(false)
+        expect(
+            matchesAgentSessionsNarrowing(
+                row({flags: {is_alive: true, is_running: true}}),
+                running,
+            ),
+        ).toBe(true)
+    })
+
+    it("follows Type and the sub-sessions switch", () => {
+        const chat = agentSessionsNarrowing({...all, type: "chat"}, null)!
+        expect(matchesAgentSessionsNarrowing(row({origin: "trigger"}), chat)).toBe(false)
+        expect(matchesAgentSessionsNarrowing(row(), chat)).toBe(true)
+        const automation = agentSessionsNarrowing({...all, type: "automation"}, null)!
+        expect(matchesAgentSessionsNarrowing(row(), automation)).toBe(false)
+        expect(matchesAgentSessionsNarrowing(row({origin: "trigger"}), automation)).toBe(true)
+        const noChildren = agentSessionsNarrowing({...all, childSessions: false}, null)!
+        expect(matchesAgentSessionsNarrowing(row({origin: "calling_session"}), noChildren)).toBe(
+            false,
+        )
+    })
+
+    it("follows the Last activity window", () => {
+        vi.useFakeTimers()
+        vi.setSystemTime(new Date("2026-09-10T12:00:00Z"))
+        const day = agentSessionsNarrowing({...all, activity: "24h"}, null)!
+        expect(matchesAgentSessionsNarrowing(row(), day)).toBe(false)
+        expect(matchesAgentSessionsNarrowing(row({updated_at: "2026-09-10T08:00:00Z"}), day)).toBe(
+            true,
+        )
     })
 })

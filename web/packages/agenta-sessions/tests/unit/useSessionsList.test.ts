@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest"
 
-import {pinnedSessionListArgs} from "../../src/state/useSessionsList"
+import {pinnedSessionListArgs, sessionsListPending} from "../../src/state/useSessionsList"
 
 describe("pinnedSessionListArgs", () => {
     // A pin is an explicit user request and overrides every filter the reader set: origin (a
@@ -71,5 +71,22 @@ describe("pinnedSessionListArgs", () => {
             sessionIds: [],
             enabled: false,
         })
+    })
+})
+
+describe("sessionsListPending", () => {
+    // Under "Waiting" on a cold page the pins can load while the main list still waits for the
+    // interactions lookup. Loaded pins must not be replaced by the table's skeleton.
+    it("shows loaded pins while the main list is still pending", () => {
+        expect(sessionsListPending({listPending: true, pinnedRows: 2})).toBe(false)
+    })
+
+    it("shows the loading state while nothing has loaded", () => {
+        expect(sessionsListPending({listPending: true, pinnedRows: 0})).toBe(true)
+    })
+
+    it("is never pending once the main list has loaded", () => {
+        expect(sessionsListPending({listPending: false, pinnedRows: 0})).toBe(false)
+        expect(sessionsListPending({listPending: false, pinnedRows: 3})).toBe(false)
     })
 })

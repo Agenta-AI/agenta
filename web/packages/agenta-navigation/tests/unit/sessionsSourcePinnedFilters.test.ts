@@ -9,6 +9,9 @@ import {createStore} from "jotai"
 import {queryClientAtom} from "jotai-tanstack-query"
 import {beforeEach, describe, expect, it, vi} from "vitest"
 
+import type {SidebarSessionFilters} from "../../src/dynamic/sessionFilters"
+import type {SessionSidebarRef} from "../../src/dynamic/sessionsSource"
+
 const querySessions = vi.hoisted(() => vi.fn())
 const queryInteractions = vi.hoisted(() => vi.fn())
 
@@ -65,22 +68,22 @@ vi.mock("../../src/dynamic/sessionFilters", async (importOriginal) => {
     const {atom} = await import("jotai")
     const {atomFamily} = await import("jotai-family")
     const base = atomFamily((_scopeId: string) =>
-        atom({
-            agentIds: [] as string[],
+        atom<SidebarSessionFilters>({
+            agentIds: [],
             status: "all",
             activity: "all",
             type: "all",
             groupBy: "none",
             childSessions: true,
-        } as any),
+        }),
     )
     return {
         ...actual,
         sidebarSessionFiltersAtomFamily: atomFamily((scopeId: string) =>
             atom(
                 (get) => get(base(scopeId)),
-                (get, set, next: Record<string, unknown>) =>
-                    set(base(scopeId), {...(get(base(scopeId)) as object), ...next} as any),
+                (get, set, next: Partial<SidebarSessionFilters>) =>
+                    set(base(scopeId), {...get(base(scopeId)), ...next}),
             ),
         ),
     }
@@ -195,7 +198,7 @@ const pinnedCalls = () =>
         .map(([args]) => args)
         .filter((args) => args.sessionIds?.some((id: string) => id.startsWith("pin-")))
 
-const mountRail = async (filters: Record<string, unknown>) => {
+const mountRail = async (filters: Partial<SidebarSessionFilters>) => {
     const {MAIN_SIDEBAR_SCOPE_ID} = await import("../../src/constants")
     const {sidebarSessionFiltersAtomFamily} = await import("../../src/dynamic/sessionFilters")
     const {sidebarSessionsListAtomFamily} = await import("../../src/dynamic/sessionsSource")
@@ -305,7 +308,7 @@ describe("the main sidebar's pins and its filters", () => {
 describe("a pinned session the host holds locally", () => {
     it("passes every filter", async () => {
         const {localSessionRefsMatching} = await import("../../src/dynamic/sessionsSource")
-        const local = {
+        const local: SessionSidebarRef = {
             id: "local-1",
             sessionId: "local-1",
             name: null,
@@ -317,14 +320,14 @@ describe("a pinned session the host holds locally", () => {
             isAutomation: false,
             archived: false,
         }
-        const filters = {
+        const filters: SidebarSessionFilters = {
             agentIds: ["agent-b"],
             status: "running",
             activity: "24h",
             type: "automation",
             groupBy: "none",
             childSessions: false,
-        } as const
-        expect(localSessionRefsMatching([local], filters as any, new Set())).toEqual([local])
+        }
+        expect(localSessionRefsMatching([local], filters, new Set())).toEqual([local])
     })
 })

@@ -64,6 +64,23 @@ export function pinnedSessionListArgs(
     }
 }
 
+/**
+ * Whether the list view should show its loading state instead of rows.
+ *
+ * The MAIN list's first load, but never over pins that already loaded. The pinned read runs on
+ * its own and can answer first: under "Waiting" on a cold page the main list waits for the
+ * interactions lookup and stays pending, and while it does a full-table skeleton would hide pins
+ * that are already here (for as long as the lookup keeps failing). With pins shown the list is
+ * not empty either, so no empty state shows in its place.
+ */
+export const sessionsListPending = ({
+    listPending,
+    pinnedRows,
+}: {
+    listPending: boolean
+    pinnedRows: number
+}): boolean => listPending && pinnedRows === 0
+
 export interface SessionGroup {
     key: "pinned" | "recent"
     /**
@@ -257,7 +274,11 @@ export const useSessionsList = ({
         // The MAIN list only. The pinned query's first fetch starts the moment you pin your first
         // session, and folding it in here threw the whole table back to its skeleton at exactly
         // that moment. The pins group arrives a beat later instead, above rows that never left.
-        isPending: listQuery.isPending,
+        // Loaded pins show even while the main list is still pending: see `sessionsListPending`.
+        isPending: sessionsListPending({
+            listPending: listQuery.isPending,
+            pinnedRows: groups.find((group) => group.key === "pinned")?.rows.length ?? 0,
+        }),
         /**
          * These rows answer a PREVIOUS query, not the current one.
          *

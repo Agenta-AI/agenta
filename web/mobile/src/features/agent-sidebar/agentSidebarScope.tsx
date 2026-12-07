@@ -43,6 +43,7 @@ import {
     agentSessionsNarrowing,
     agentSessionsPinSplit,
     agentSessionsQuery,
+    matchesAgentSessionsNarrowing,
 } from "./agentSessionsQuery"
 import {AgentSidebarHeader} from "./AgentSidebarHeader"
 import {
@@ -178,13 +179,17 @@ const useAgentSessions = (projectId: string, agentId: string) => {
             if (pinnedSet.has(row.session_id)) pinnedRows.set(row.session_id, row)
         const listed = listRows.filter((row) => !pinnedIds.includes(row.session_id))
         // A row unpinned a moment ago is not in the list until it reloads: keep the pinned
-        // read's copy in the list until then, so the row does not blink out.
+        // read's copy in the list until then, so the row does not blink out. Only when the list's
+        // filters would return it: the pinned read ignores them, so under Waiting it can hold a
+        // session that is not waiting, which must leave at once rather than when the list lands.
         const listedIds = new Set(listRows.map((row) => row.session_id))
         const held =
-            isPlaceholderData && !waitingFailed
+            isPlaceholderData && !waitingFailed && listNarrowing
                 ? (pinnedQuery.data?.sessions ?? []).filter(
                       (row) =>
-                          !pinnedIds.includes(row.session_id) && !listedIds.has(row.session_id),
+                          !pinnedIds.includes(row.session_id) &&
+                          !listedIds.has(row.session_id) &&
+                          matchesAgentSessionsNarrowing(row, listNarrowing),
                   )
                 : []
         const byActivity = (a: AgentSidebarSession, b: AgentSidebarSession) =>
@@ -204,6 +209,7 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         pinnedNarrowing,
         pinnedIds,
         waitingFailed,
+        listNarrowing,
     ])
     const status = waitingFailed
         ? "error"
