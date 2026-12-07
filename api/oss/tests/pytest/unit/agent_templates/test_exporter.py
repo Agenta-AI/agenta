@@ -38,7 +38,7 @@ from oss.src.core.agent_templates.models import TemplateBindingPlan
 from oss.src.core.agent_templates.parser import TemplatePackageParser
 from oss.src.core.agent_templates.sources import package_digest
 from oss.src.core.agent_templates.validation import AgentTemplateValidator
-from oss.src.core.mounts.types import MountStorageUnavailable
+from oss.src.core.mounts.types import MountPreconditionFailed, MountStorageUnavailable
 from oss.src.core.store.types import StoreObjectTooLarge
 from oss.src.core.workflows.dtos import (
     WorkflowArtifactFlags,
@@ -679,6 +679,9 @@ async def test_concurrent_exports_forced_to_one_suffix_never_mix_files():
     )
 
     assert barrier.arrived == 2
+    # Only the create-only condition decides the contested folder: one claim is
+    # written, the other is refused. Without `if_none_match_any` both would be written.
+    assert sorted(barrier.claims) == [(True, "refused"), (True, "written")]
     assert with_skill.output_dir != without_skill.output_dir
     for result in (with_skill, without_skill):
         written = world.files(mount, result.output_dir + "/")
@@ -1164,9 +1167,23 @@ class _EmptyFolderBarrier:
         self._parties = parties
         self._event = asyncio.Event()
         self.arrived = 0
+        # (if_none_match_any, outcome) of each write of the contested `plugin.json`.
+        self.claims: list[tuple[bool, str]] = []
 
     def __getattr__(self, name):
         return getattr(self._inner, name)
+
+    async def write_file(self, **kwargs):
+        contested = kwargs["path"].endswith(self._suffix + "/plugin.json")
+        try:
+            written = await self._inner.write_file(**kwargs)
+        except MountPreconditionFailed:
+            if contested:
+                self.claims.append((kwargs.get("if_none_match_any", False), "refused"))
+            raise
+        if contested:
+            self.claims.append((kwargs.get("if_none_match_any", False), "written"))
+        return written
 
     async def list_shallow_entries(self, **kwargs):
         listing = await self._inner.list_shallow_entries(**kwargs)
@@ -1324,3 +1341,104 @@ async def test_a_skill_whose_files_collide_after_normalizing_is_left_out():
 
     assert "article-brief" not in [s.name for s in result.contents.skills]
     assert ("skill", "article-brief") in {(i.kind, i.name) for i in result.excluded}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "tool_filter",
+    [
+        {"mode": "include", "names": ["lookup"]},
+        {"mode": "exclude", "names": ["delete"]},
+    ],
+)
+async def test_an_mcp_server_with_a_tool_filter_is_excluded(tool_filter):
+    world = await build_world()
+    agent = world.workflows.revisions[world.agent_id].data.parameters["agent"]
+    agent["mcps"][0]["policy"] = {"permission": "allow", "tools": tool_filter}
+
+    result = await _preview(world)
+    archive = await _zip(world)
+
+    excluded = {(item.kind, item.name): item.reason for item in result.excluded}
+    assert excluded[("mcp_server", "docs-mcp")] == (
+        "Endpoint restricts allowed tools with a filter that template export cannot "
+        "represent."
+    )
+    assert ("connection", "docs-mcp") in excluded
+    assert result.contents.mcp_servers == []
+    assert "docs-mcp" not in [c.key for c in result.contents.connections]
+    assert "mcp.json" not in _unzip(archive.content)
+
+
+@pytest.mark.asyncio
+async def test_an_mcp_server_without_a_tool_filter_stays_portable():
+    world = await build_world()
+    agent = world.workflows.revisions[world.agent_id].data.parameters["agent"]
+    agent["mcps"][0]["policy"] = {"permission": "ask", "tools": {"mode": "all"}}
+
+    result = await _preview(world)
+
+    assert [s.name for s in result.contents.mcp_servers] == ["docs-mcp"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "url",
+    ["https://@docs.example.com/mcp", "https://:@docs.example.com/mcp"],
+)
+async def test_an_mcp_url_with_empty_userinfo_is_not_portable(url):
+    world = await build_world()
+    agent = world.workflows.revisions[world.agent_id].data.parameters["agent"]
+    agent["mcps"][0]["connection"]["url"] = url
+
+    result = await _preview(world)
+
+    assert result.contents.mcp_servers == []
+    assert ("mcp_server", "docs-mcp") in {(i.kind, i.name) for i in result.excluded}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "paths",
+    [
+        ["references/A.md", "references/a.md"],
+        ["references", "references/a.md"],
+    ],
+)
+async def test_skill_paths_that_collide_for_the_package_writer_are_excluded(paths):
+    world = await build_world()
+    agent = world.workflows.revisions[world.agent_id].data.parameters["agent"]
+    agent["skills"][0]["files"] = [{"path": p, "content": "x\n"} for p in paths]
+
+    result = await _preview(world)
+    archive = await _zip(world)
+
+    assert "article-brief" not in [s.name for s in result.contents.skills]
+    assert ("skill", "article-brief") in {(i.kind, i.name) for i in result.excluded}
+    assert not any(
+        n.startswith("skills/article-brief/") for n in _unzip(archive.content)
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_home_drive_that_cannot_be_listed_keeps_the_preview():
+    world = await build_world()
+    inner = world.mounts
+
+    class _Unlistable:
+        def __getattr__(self, name):
+            return getattr(inner, name)
+
+        async def list_tree_bounded(self, **kwargs):
+            raise InvalidResponseError(502, "text/html", "<html/>")
+
+    world.exporter._mounts = _Unlistable()
+
+    result = await _preview(world)
+
+    assert result.contents.agent_files == []
+    assert result.contents.skills
+    assert result.is_scan_incomplete is True
+    assert result.possible_secrets_note.startswith(
+        "Some agent files could not be read for scanning."
+    )
