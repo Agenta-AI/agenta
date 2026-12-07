@@ -99,13 +99,10 @@ const useAgentSessions = (projectId: string, agentId: string) => {
     // The waiting list failed to load (the lookup answers null): "Waiting" and "Idle" cannot be
     // answered.
     const waitingFailed = usesWaiting && interactions.data === null
-    // Pins have their own group: read by id under the same filters, and left out of the list.
+    // Pins have their own group: read by id with no filter, and left out of the list.
     const pinnedIds = useAtomValue(pinnedSessionIdsAtom)
-    const split = useMemo(
-        () => (narrowing ? agentSessionsPinSplit(narrowing, pinnedIds) : null),
-        [narrowing, pinnedIds],
-    )
-    const listNarrowing = split?.rest ?? null
+    const split = useMemo(() => agentSessionsPinSplit(narrowing, pinnedIds), [narrowing, pinnedIds])
+    const listNarrowing = split.rest
     const query = useQuery({
         // One request for every loaded page, so a poll re-reads the whole list in one call.
         // Until the waiting list loads, a key of its own: never the unfiltered list's.
@@ -123,7 +120,7 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         // The main sidebar's cadence: faster while a session runs or is alive.
         refetchInterval: (query) => livePollInterval(query.state.data?.sessions),
     })
-    const pinnedNarrowing = split?.pinned ?? null
+    const pinnedNarrowing = split.pinned
     const pinnedQuery = useQuery({
         ...agentSessionsQuery(
             projectId,
@@ -172,8 +169,8 @@ const useAgentSessions = (projectId: string, agentId: string) => {
                 running: Boolean(row.flags?.is_running),
             }
         }
-        if (waitingFailed) return {sessions: [], pinned: [], listCount: 0}
-        const listRows = data?.sessions ?? []
+        // A failed waiting list empties the filtered list, not the pins: they ignore the filter.
+        const listRows = waitingFailed ? [] : (data?.sessions ?? [])
         // A row pinned a moment ago is still in the list until the pinned read lands: show it
         // pinned from the list's copy, so it moves at once.
         const pinnedRows = new Map<string, SessionStream>()
@@ -183,11 +180,13 @@ const useAgentSessions = (projectId: string, agentId: string) => {
         // A row unpinned a moment ago is not in the list until it reloads: keep the pinned
         // read's copy in the list until then, so the row does not blink out.
         const listedIds = new Set(listRows.map((row) => row.session_id))
-        const held = isPlaceholderData
-            ? (pinnedQuery.data?.sessions ?? []).filter(
-                  (row) => !pinnedIds.includes(row.session_id) && !listedIds.has(row.session_id),
-              )
-            : []
+        const held =
+            isPlaceholderData && !waitingFailed
+                ? (pinnedQuery.data?.sessions ?? []).filter(
+                      (row) =>
+                          !pinnedIds.includes(row.session_id) && !listedIds.has(row.session_id),
+                  )
+                : []
         const byActivity = (a: AgentSidebarSession, b: AgentSidebarSession) =>
             Date.parse(b.activityAt ?? "") - Date.parse(a.activityAt ?? "") || 0
         return {

@@ -21,5 +21,5 @@
     "searchDescription": "Sitzungen in diesem Projekt durchsuchen.",
     "searchHint": "Tippe, um die Sitzungen dieses Projekts zu durchsuchen.",
     "noSessionsMatch": "Keine Sitzungen gefunden. Versuche ein anderes Wort.",
-    "showChildSessions": "Von anderen Sitzungen erstellte Sitzungen anzeigen"
+    "showChildSessions": "Untersitzungen zeigen"
 }

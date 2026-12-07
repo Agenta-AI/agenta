@@ -561,9 +561,15 @@ describe("the agent sidebar's filters as server predicates", () => {
 })
 
 describe("the agent sidebar's pinned sessions as server predicates", () => {
+    const pinnedRead = (sessionIds: string[]) => ({
+        sessionIds,
+        includeArchived: true,
+        expand: ["trigger"],
+    })
+
     it("reads the pins by id and leaves them out of the list", () => {
         expect(agentSessionsPinSplit({}, ["p2", "p1"])).toEqual({
-            pinned: {sessionIds: ["p1", "p2"]},
+            pinned: pinnedRead(["p1", "p2"]),
             rest: {excludeSessionIds: ["p1", "p2"]},
         })
     })
@@ -573,13 +579,36 @@ describe("the agent sidebar's pinned sessions as server predicates", () => {
         expect(agentSessionsPinSplit(narrowing, [])).toEqual({pinned: null, rest: narrowing})
     })
 
-    it("keeps only the pins the Waiting filter allows, and keeps Idle's exclusions", () => {
-        expect(agentSessionsPinSplit({sessionIds: ["w1", "p1"]}, ["p1", "p2"]).pinned).toEqual({
-            sessionIds: ["p1"],
+    it("keeps every filter off the pins, and on the list", () => {
+        const narrowing = {
+            flags: {is_running: true},
+            origins: ["trigger" as const],
+            excludeOrigins: ["calling_session" as const],
+            activityFloor: "2026-09-01T00:00:00Z",
+        }
+        expect(agentSessionsPinSplit(narrowing, ["p1"])).toEqual({
+            pinned: pinnedRead(["p1"]),
+            rest: {...narrowing, excludeSessionIds: ["p1"]},
         })
-        expect(agentSessionsPinSplit({sessionIds: ["w1"]}, ["p1"]).pinned).toBeNull()
-        expect(agentSessionsPinSplit({excludeSessionIds: ["w1"]}, ["p1"]).rest).toEqual({
-            excludeSessionIds: ["w1", "p1"],
+    })
+
+    it("reads every pin under Waiting, and keeps Idle's exclusions on the list", () => {
+        expect(agentSessionsPinSplit({sessionIds: ["w1", "p1"]}, ["p1", "p2"]).pinned).toEqual(
+            pinnedRead(["p1", "p2"]),
+        )
+        expect(agentSessionsPinSplit({sessionIds: ["w1"]}, ["p1"]).pinned).toEqual(
+            pinnedRead(["p1"]),
+        )
+        const idle = agentSessionsPinSplit({excludeSessionIds: ["w1"]}, ["p1"])
+        expect(idle.pinned).toEqual(pinnedRead(["p1"]))
+        expect(idle.rest).toEqual({excludeSessionIds: ["w1", "p1"]})
+    })
+
+    it("reads the pins while the waiting list loads, and holds the list back", () => {
+        expect(agentSessionsPinSplit(null, ["p1"])).toEqual({
+            pinned: pinnedRead(["p1"]),
+            rest: null,
         })
+        expect(agentSessionsPinSplit(null, [])).toEqual({pinned: null, rest: null})
     })
 })

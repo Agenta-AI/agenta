@@ -39,21 +39,33 @@ export const agentSessionsNarrowing = (
     }
 }
 
+/** How the agent sidebar reads its pinned sessions: by id, archived ones included. */
+type AgentPinnedSessions = Pick<SessionListFilters, "sessionIds" | "includeArchived" | "expand">
+
 /**
- * The narrowing split for pinned sessions: `pinned` reads the pins by id under the same filters
- * (null when no pin can match), and `rest` leaves them out, so a pin shows once, in its own group.
+ * The split for pinned sessions: `pinned` reads this agent's pins by id (null without pins), and
+ * `rest` leaves them out of the list, so a pin shows once, in its own group.
+ *
+ * A pin overrides the filter menu. Type, Status, Last activity and the sub-sessions switch narrow
+ * `rest` only, so the pins never wait on the waiting list either: `rest` is null while that list
+ * loads (`narrowing` null), and `pinned` is not. The `trigger` expansion names a pinned automation
+ * session.
  */
 export const agentSessionsPinSplit = (
-    narrowing: AgentSessionsNarrowing,
+    narrowing: AgentSessionsNarrowing | null,
     pinnedIds: readonly string[],
-): {pinned: AgentSessionsNarrowing | null; rest: AgentSessionsNarrowing} => {
+): {pinned: AgentPinnedSessions | null; rest: AgentSessionsNarrowing | null} => {
     if (pinnedIds.length === 0) return {pinned: null, rest: narrowing}
     const pins = [...pinnedIds].sort().slice(0, MAX_SESSION_IDS_PER_QUERY)
-    const allowed = narrowing.sessionIds ? new Set(narrowing.sessionIds) : null
-    const pinnedIdsShown = allowed ? pins.filter((id) => allowed.has(id)) : pins
+    const pinned: AgentPinnedSessions = {
+        sessionIds: pins,
+        includeArchived: true,
+        expand: ["trigger"],
+    }
+    if (!narrowing) return {pinned, rest: null}
     const excluded = [...new Set([...(narrowing.excludeSessionIds ?? []), ...pins])]
     return {
-        pinned: pinnedIdsShown.length ? {...narrowing, sessionIds: pinnedIdsShown} : null,
+        pinned,
         rest: {...narrowing, excludeSessionIds: excluded.slice(0, MAX_SESSION_IDS_PER_QUERY)},
     }
 }
@@ -65,7 +77,7 @@ export const agentSessionsQuery = (
     projectId: string,
     agentId: string,
     limit: number,
-    narrowing: AgentSessionsNarrowing = {},
+    narrowing: AgentSessionsNarrowing | AgentPinnedSessions = {},
 ) => {
     const options = sessionListQueryOptions({
         projectId,
