@@ -8,7 +8,6 @@
     "linesRemoved_other": "{{count}} 行削除",
     "notSaved": "保存されていません",
     "nothingSaved": "何も保存されていません。",
-    "openRow": "行を開くと詳細が表示されます",
     "readOnly": "承認できるのはオーナーだけです",
     "readOnlyDetail": "このチャットは閲覧できます。",
     "reasonAccessDenied": "このエージェントを変更する権限がありません。",

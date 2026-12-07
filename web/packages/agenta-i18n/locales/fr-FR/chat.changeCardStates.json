@@ -16,7 +16,6 @@
     "linesRemoved_other": "{{count}} lignes supprimées",
     "notSaved": "Non enregistré",
     "nothingSaved": "Rien n’a été enregistré.",
-    "openRow": "Ouvrez une ligne pour voir ses détails",
     "readOnly": "Seul le propriétaire peut approuver",
     "readOnlyDetail": "Vous pouvez lire ce chat.",
     "reasonAccessDenied": "Vous ne pouvez pas modifier cet agent.",

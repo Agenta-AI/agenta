@@ -84,7 +84,6 @@ describe("readNextSteps", () => {
 const actions = (): NextStepsActions => ({
     testIt: vi.fn(),
     openAgent: vi.fn(),
-    openAgentInNewTab: vi.fn(),
     openStep: vi.fn(),
 })
 

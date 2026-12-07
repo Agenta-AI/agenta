@@ -68,5 +68,5 @@ export const ChangeResults = ({
             onOpenAgent: pane?.openAgent,
         }
     }, [readOnly, send, latest, finished, retried, openHistory, selectVersion, pane])
-    return <ChangeResultRows parts={parts} actions={actions} finished={finished} pills />
+    return <ChangeResultRows parts={parts} actions={actions} finished={finished} />
 }

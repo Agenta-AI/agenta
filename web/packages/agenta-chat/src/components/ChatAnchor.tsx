@@ -39,7 +39,7 @@ export const ResolvedSpan = ({
 }
 
 /** Only real anchor attributes — Streamdown also passes renderer internals we must not spread. */
-export interface AnchorProps {
+interface AnchorProps {
     href?: string
     title?: string
     className?: string

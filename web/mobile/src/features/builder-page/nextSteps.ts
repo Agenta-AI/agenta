@@ -64,7 +64,6 @@ export interface NextStepsActions {
     testIt: (agent: AgentRef) => void
     /** Resolves false when the pane did not switch (the person kept the open tab). */
     openAgent: (agent: AgentRef) => void | Promise<boolean>
-    openAgentInNewTab: (agent: AgentRef) => void
     openStep: (agent: AgentRef, kind: NextStepKind) => void
 }
 

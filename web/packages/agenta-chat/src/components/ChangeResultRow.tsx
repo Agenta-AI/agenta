@@ -1,17 +1,15 @@
 /**
- * What a change card becomes after the answer (task 26.1): one quiet line per call. "Saving" until
- * the tool result arrives, then "Created" or "Updated" with the agent's name and what changed,
- * "Denied", or "Not saved" with the reason (a conflict offers "Try again"). A saved line opens in
- * place to list its changes, with View and Revert. A card that waits for an answer this reader
- * cannot give shows "Only the owner can approve". The state comes from `changeCallState`; this
- * file only draws it.
+ * What a change card becomes after the answer. A saved change is a pill the answer names (R2),
+ * with a receipt that lists its changes, View and Revert. Every other state keeps one quiet line:
+ * "Saving" until the tool result arrives, "Denied", "Not saved" with the reason (a conflict offers
+ * "Try again"), or "Only the owner can approve" for a reader who cannot answer. The state comes
+ * from `changeCallState`; this file only draws it.
  *
  * The builder's agent write tools (a schedule, a trigger, a file on another agent) get the same
- * lines; their done line names what the call made.
+ * pills and lines.
  */
 import {
     useEffect,
-    useId,
     useMemo,
     useRef,
     useState,
@@ -28,11 +26,9 @@ import chatChangeCardStatesCatalog from "@agenta/i18n/catalogs/chat.changeCardSt
 import {canonicalClientToolName} from "@agenta/shared/clientTools"
 import {asRecord} from "@agenta/shared/utils"
 import {IconTile} from "@agenta/ui/composed"
-import {HeightCollapse} from "@agenta/ui/layout"
 import {
     Button,
     buttonVariants,
-    CollapseCaret,
     Popover,
     PopoverContent,
     PopoverTrigger,
@@ -40,7 +36,6 @@ import {
 } from "@agenta/ui/ui"
 import {
     CalendarBlank,
-    CheckCircle,
     FileText,
     Lightning,
     LockSimple,
@@ -66,7 +61,6 @@ import {
     CARD_ACTIONS,
     CARD_FOOTER,
     ChangeRow,
-    ChangeRowGuide,
     CHANGE_ROW,
     NAME_SLOT,
     RowMark,
@@ -76,7 +70,8 @@ import {ApprovalHeader, blockLabel, blockSummary, groupChanges} from "./ChangeSe
 import {ChatAnchor} from "./ChatAnchor"
 import {useRegisterResultMention} from "./resultMentions"
 
-type RowState = Exclude<ChangeCallState, {kind: "pending"}>
+/** The states that keep a line: a saved change is a pill instead. */
+type LineState = Exclude<ChangeCallState, {kind: "pending"} | {kind: "saved"}>
 
 const REASON_KEY: Record<
     NotSavedReason,
@@ -93,13 +88,13 @@ const REASON_KEY: Record<
     failed: "chat.changeCardStates.reasonFailed",
 }
 
-/** One change of a saved line's detail: its label and a few words on what it does. */
-export interface ResultChange {
+/** One change of a receipt: its label and a few words on what it does. */
+interface ResultChange {
     label: string
     summary?: string
 }
 
-/** One result line: the Mark, the title, a summary, then an action or the detail's caret. */
+/** One result line: the Mark, the title, a summary, then an action. */
 const ResultLine = ({
     icon,
     title,
@@ -107,10 +102,8 @@ const ResultLine = ({
     summary,
     summaryTone = "muted",
     trailing,
-    detail,
     testId,
     status = false,
-    className = "",
 }: {
     icon: ReactNode
     /** The whole title; a name inside it is drawn in the foreground color. */
@@ -121,16 +114,15 @@ const ResultLine = ({
     summaryTone?: "muted" | "danger"
     /** An action that sits on the line itself ("Try again"). */
     trailing?: ReactNode
-    /** What opens under the line; the line gets a caret on the right. */
-    detail?: ReactNode
     testId: string
     status?: boolean
-    className?: string
-}) => {
-    const [open, setOpen] = useState(false)
-    const detailId = useId()
-    const text = (
-        <>
+}) => (
+    <div
+        className="flex min-w-0 items-center gap-2"
+        data-testid={testId}
+        {...(status ? {role: "status", "aria-live": "polite" as const} : {})}
+    >
+        <div className={`${CHANGE_ROW} flex-1`}>
             {icon}
             <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
                 <span
@@ -151,65 +143,9 @@ const ResultLine = ({
                     </span>
                 ) : null}
             </span>
-        </>
-    )
-    return (
-        <div
-            className={`flex min-w-0 flex-col ${className}`}
-            data-testid={testId}
-            {...(status ? {role: "status", "aria-live": "polite" as const} : {})}
-        >
-            <div className="flex min-w-0 items-center gap-2">
-                {detail ? (
-                    <button
-                        type="button"
-                        onClick={() => setOpen((value) => !value)}
-                        aria-expanded={open}
-                        aria-controls={detailId}
-                        className={`${CHANGE_ROW} -mx-2 flex-1 cursor-pointer rounded-md border-0 bg-transparent px-2 text-left focus-ring hover:bg-accent`}
-                    >
-                        {text}
-                        <CollapseCaret open={open} />
-                    </button>
-                ) : (
-                    <div className={`${CHANGE_ROW} flex-1`}>{text}</div>
-                )}
-                {trailing ? (
-                    <div className="flex shrink-0 items-center gap-1">{trailing}</div>
-                ) : null}
-            </div>
-            {detail ? (
-                <HeightCollapse open={open}>
-                    <div id={detailId}>{detail}</div>
-                </HeightCollapse>
-            ) : null}
         </div>
-    )
-}
-
-/** The opened part of a line: its changes, then its actions, under the line's text. */
-const SavedDetail = ({
-    changes,
-    actions,
-}: {
-    changes: readonly ResultChange[]
-    actions: ReactNode
-}) => (
-    <ChangeRowGuide className="flex items-start gap-2 pb-1">
-        {changes.length ? (
-            <ul className="m-0 flex min-w-0 flex-1 list-none flex-col p-0">
-                {changes.map((change, index) => (
-                    <ChangeRow
-                        as="li"
-                        key={`${change.label}-${index}`}
-                        label={change.label}
-                        summary={change.summary}
-                    />
-                ))}
-            </ul>
-        ) : null}
-        {actions ? <div className="ml-auto flex shrink-0 items-center gap-1">{actions}</div> : null}
-    </ChangeRowGuide>
+        {trailing ? <div className="flex shrink-0 items-center gap-1">{trailing}</div> : null}
+    </div>
 )
 
 /** A result named in the answer (R2): hover previews the receipt; tap or Enter opens it. */
@@ -369,7 +305,6 @@ const MentionFallback = ({
     id,
     text,
     sentence,
-    lead,
     words,
     pill,
 }: {
@@ -377,9 +312,7 @@ const MentionFallback = ({
     /** The name the answer is searched for. */
     text: string | undefined
     /** The translated sentence for a name (`t("…", {name})`). */
-    sentence?: (name: string) => string
-    /** Words before the pill, for a host that gives no sentence. */
-    lead?: string
+    sentence: (name: string) => string
     /** The pill's words when there is no name. */
     words: string
     pill: (words: ReactNode, href?: string) => ReactNode
@@ -388,14 +321,7 @@ const MentionFallback = ({
     if (shown || !ready) return null
     return (
         <span className="min-w-0 text-label text-muted-foreground">
-            {text && sentence ? (
-                withName(sentence(NAME_SLOT), pill(text))
-            ) : (
-                <>
-                    {lead ? `${lead} ` : null}
-                    {pill(text ?? words)}
-                </>
-            )}
+            {text ? withName(sentence(NAME_SLOT), pill(text)) : pill(words)}
         </span>
     )
 }
@@ -462,49 +388,29 @@ export const ResultMention = ({
 
 type NamedKey =
     | "chat.changeCardStates.savingName"
-    | "chat.changeCardStates.createdName"
-    | "chat.changeCardStates.updatedName"
     | "chat.changeCardStates.deniedName"
     | "chat.changeCardStates.notSavedName"
 
 export interface ChangeResultRowProps {
-    state: RowState
+    state: LineState
     /** The agent the call changed, named on the line. */
     agentName?: string
-    /** The call made the agent: the saved line says "Created", not "Updated". */
-    created?: boolean
-    /** What the call changed, for the saved line ("Instructions, Model"). */
-    summary?: string
-    /** The changes the saved line lists when it opens. */
-    changes?: readonly ResultChange[]
-    /** The saved line's title, for a call that saved no version ("Created the schedule …"). */
-    savedTitle?: string
     /** The host's words for who can answer, in place of "You can read this chat.". */
     readOnlyNote?: string | null
-    /** Opens the version history on the saved version. */
-    onView?: () => void
-    /** Opens the revert to the version the call changed. */
-    onRevert?: () => void
     /** Asks the builder to read the agent again (a conflict). */
     onTryAgain?: () => void
     className?: string
 }
 
+/** The line of a change that did not save, or still waits for its result. */
 export const ChangeResultRow = ({
     state,
-    agentName,
-    created = false,
-    summary,
-    changes = [],
-    savedTitle,
+    agentName: name,
     readOnlyNote,
-    onView,
-    onRevert,
     onTryAgain,
     className = "",
 }: ChangeResultRowProps) => {
     const t = useT(chatChangeCardStatesCatalog)
-    const name = agentName
     // One sentence with the agent's name in the foreground color.
     const named = (key: NamedKey) =>
         withName(t(key, {name: NAME_SLOT}), <span className="text-foreground">{name}</span>)
@@ -513,7 +419,6 @@ export const ChangeResultRow = ({
     let lineSummary: string | undefined
     let summaryTone: "muted" | "danger" = "muted"
     let trailing: ReactNode = null
-    let detail: ReactNode = null
     let hasName = Boolean(name)
     switch (state.kind) {
         case "waiting":
@@ -527,45 +432,6 @@ export const ChangeResultRow = ({
                 : t("chat.changeCardStates.waiting")
             lineSummary = t("chat.changeCardStates.answerSaved")
             break
-        case "saved": {
-            icon = (
-                <RowMark>
-                    <CheckCircle />
-                </RowMark>
-            )
-            if (savedTitle) {
-                title = savedTitle
-                hasName = false
-                lineSummary = agentName
-            } else {
-                title = !name
-                    ? t("chat.changeCardStates.saved")
-                    : created
-                      ? named("chat.changeCardStates.createdName")
-                      : named("chat.changeCardStates.updatedName")
-                lineSummary = summary
-            }
-            const actions =
-                onView || onRevert ? (
-                    <>
-                        {onView ? (
-                            <Button variant="ghost" size="compact" onClick={onView}>
-                                {t("chat.changeCardStates.view")}
-                            </Button>
-                        ) : null}
-                        {onRevert ? (
-                            <Button variant="ghost" size="compact" onClick={onRevert}>
-                                {t("chat.changeCardStates.revert")}
-                            </Button>
-                        ) : null}
-                    </>
-                ) : null
-            detail =
-                changes.length || actions ? (
-                    <SavedDetail changes={changes} actions={actions} />
-                ) : null
-            break
-        }
         case "denied":
             icon = (
                 <RowMark>
@@ -615,7 +481,6 @@ export const ChangeResultRow = ({
                 summary={lineSummary}
                 summaryTone={summaryTone}
                 trailing={trailing}
-                detail={detail}
                 testId={`change-result-${state.kind === "not_saved" ? state.reason : state.kind}`}
                 status={state.kind === "waiting"}
             />
@@ -714,31 +579,14 @@ export interface ChangeResultActions {
     onOpenAgent?: (agent: {id: string; name: string}) => void
 }
 
-const CallRow = ({call, actions}: {call: ChangeCall; actions?: ChangeResultActions}) => {
+/** The line of a call that did not save: its agent comes from the call or the write's result. */
+const CallRow = ({call, onTryAgain}: {call: ChangeCall; onTryAgain?: () => void}) => {
     const described = useChangeCallSummary(call)
     const written = useAgentWriteRow(call)
-    const {onView, onRevert, onTryAgain} = actions ?? {}
-    const saved = call.state.kind === "saved" ? call.state : null
-    const workflowId = saved?.workflowId
-    const agentName = written ? written.agent : described.agentName
-    const viewed =
-        workflowId && saved.revisionId
-            ? {workflowId, revisionId: saved.revisionId, name: agentName}
-            : null
-    const base =
-        workflowId && call.baseRevisionId
-            ? {workflowId, revisionId: call.baseRevisionId, name: agentName}
-            : null
     return (
         <ChangeResultRow
-            state={call.state as RowState}
-            agentName={agentName}
-            created={described.created}
-            summary={described.summary}
-            changes={written ? [] : described.changes}
-            savedTitle={written?.title}
-            onView={viewed && onView ? () => onView(viewed) : undefined}
-            onRevert={base && onRevert ? () => onRevert(base) : undefined}
+            state={call.state as LineState}
+            agentName={written ? written.agent : described.agentName}
             onTryAgain={onTryAgain}
         />
     )
@@ -861,27 +709,21 @@ const WrittenCallMention = ({call}: {call: ChangeCall}) => {
 }
 
 /**
- * The result lines of one message's change calls, in message order: each call keeps its own line,
- * also when several calls were answered with one "Approve all". A call that still waits for an
- * answer has no line (the approval dock shows its card).
+ * The results of one message's change calls, in message order. A saved change is a pill the
+ * answer names (inside a `ResultMentionsProvider`); one the answer does not name shows in a
+ * sentence here. Every other state keeps its line, so nothing that went wrong hides in a pill.
+ * A call that still waits for an answer has no line (the approval dock shows its card).
  */
 export const ChangeResultRows = ({
     parts,
     actions,
     finished = false,
-    pills = false,
     className = "",
 }: {
     parts: readonly unknown[] | undefined
     actions?: ChangeResultActions
     /** The turn is over: a call with no result by now has no line. */
     finished?: boolean
-    /**
-     * R2: a saved change is a pill the answer names (inside a
-     * `ResultMentionsProvider`); one the answer does not name shows on a line here. Every other
-     * state keeps its line, so nothing that went wrong hides in a pill.
-     */
-    pills?: boolean
     className?: string
 }) => {
     const calls = useMemo(() => answeredChangeCalls(parts ?? [], {finished}), [parts, finished])
@@ -894,61 +736,39 @@ export const ChangeResultRows = ({
             .slice(index + 1)
             .some((later) => later.state.kind === "saved" && agentCallTarget(later.input) === agent)
     }
-    if (pills) {
-        const asPill = (call: ChangeCall) => call.state.kind === "saved"
-        // A denial keeps its quiet line: the activity that also says it starts folded.
-        const lines = calls.filter((call) => !asPill(call))
-        return (
-            <>
-                {lines.length ? (
-                    <div
-                        className={`flex min-w-0 flex-col gap-0.5 ${className}`}
-                        data-testid="change-results"
-                    >
-                        {lines.map((call) => (
-                            <CallRow
-                                key={call.toolCallId || calls.indexOf(call)}
-                                call={call}
-                                actions={
-                                    recovered(calls.indexOf(call))
-                                        ? {...actions, onTryAgain: undefined}
-                                        : actions
-                                }
-                            />
-                        ))}
-                    </div>
-                ) : null}
-                {/* The pills the answer does not name; empty (and hidden) when it names them all. */}
-                <div
-                    className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 empty:hidden"
-                    data-testid="change-result-pills"
-                >
-                    {calls
-                        .filter(asPill)
-                        .map((call) =>
-                            isAgentWriteTool(call.toolName) ? (
-                                <WrittenCallMention key={call.toolCallId} call={call} />
-                            ) : (
-                                <SavedCallMention
-                                    key={call.toolCallId}
-                                    call={call}
-                                    actions={actions}
-                                />
-                            ),
-                        )}
-                </div>
-            </>
-        )
-    }
+    const lines = calls.flatMap((call, index) =>
+        call.state.kind === "saved" ? [] : [{call, index}],
+    )
+    const saved = calls.filter((call) => call.state.kind === "saved")
     return (
-        <div className={`flex min-w-0 flex-col gap-0.5 ${className}`} data-testid="change-results">
-            {calls.map((call, index) => (
-                <CallRow
-                    key={call.toolCallId || index}
-                    call={call}
-                    actions={recovered(index) ? {...actions, onTryAgain: undefined} : actions}
-                />
-            ))}
-        </div>
+        <>
+            {lines.length ? (
+                <div
+                    className={`flex min-w-0 flex-col gap-0.5 ${className}`}
+                    data-testid="change-results"
+                >
+                    {lines.map(({call, index}) => (
+                        <CallRow
+                            key={call.toolCallId || index}
+                            call={call}
+                            onTryAgain={recovered(index) ? undefined : actions?.onTryAgain}
+                        />
+                    ))}
+                </div>
+            ) : null}
+            {/* The pills the answer does not name; empty (and hidden) when it names them all. */}
+            <div
+                className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 empty:hidden"
+                data-testid="change-result-pills"
+            >
+                {saved.map((call) =>
+                    isAgentWriteTool(call.toolName) ? (
+                        <WrittenCallMention key={call.toolCallId} call={call} />
+                    ) : (
+                        <SavedCallMention key={call.toolCallId} call={call} actions={actions} />
+                    ),
+                )}
+            </div>
+        </>
     )
 }

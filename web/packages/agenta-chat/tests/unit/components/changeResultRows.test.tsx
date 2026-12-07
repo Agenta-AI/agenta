@@ -26,20 +26,10 @@ const saved = {
 }
 
 describe("the result rows (task 26.1)", () => {
-    it("draws each of the five rows", () => {
+    it("draws each of the four lines", () => {
         const html = (props: Parameters<typeof ChangeResultRow>[0]) =>
             renderToStaticMarkup(<ChangeResultRow {...props} />)
         expect(html({state: {kind: "waiting"}})).toContain("Your answer is saved.")
-        const savedRow = html({
-            state: {kind: "saved", version: "5"},
-            summary: "4 changes to Support triage",
-            onView: () => undefined,
-            onRevert: () => undefined,
-        })
-        expect(savedRow).toContain(">Saved<")
-        expect(savedRow).toContain("4 changes to Support triage")
-        expect(savedRow).toContain(">View<")
-        expect(savedRow).toContain(">Revert<")
         expect(html({state: {kind: "denied"}})).toContain("Nothing was saved.")
         const conflictRow = html({
             state: {kind: "not_saved", reason: "conflict"},
@@ -55,10 +45,6 @@ describe("the result rows (task 26.1)", () => {
             renderToStaticMarkup(<ChangeResultRow agentName="Support triage" {...props} />)
         const name = '<span class="text-foreground">Support triage</span>'
         expect(html({state: {kind: "waiting"}})).toContain(`Saving ${name}`)
-        expect(html({state: {kind: "saved", version: "5"}})).toContain(`Updated ${name}`)
-        expect(html({state: {kind: "saved", version: "1"}, created: true})).toContain(
-            `Created ${name}`,
-        )
         expect(html({state: {kind: "denied"}})).toContain(`Denied the change to ${name}`)
         expect(html({state: {kind: "not_saved", reason: "conflict"}})).toContain(
             `Could not save ${name}`,
@@ -86,12 +72,12 @@ describe("the result rows (task 26.1)", () => {
                 }}
             />,
         )
-        expect(html).toContain('data-testid="change-result-saved"')
+        // The saved call is a pill in a sentence (no answer names it here); the conflict a line.
+        expect(html).toContain('data-testid="change-result-pill"')
+        expect(html).toMatch(
+            /Updated <button[^>]*data-testid="change-result-pill"[^]*Support triage/,
+        )
         expect(html).toContain('data-testid="change-result-conflict"')
-        expect(html).toContain('Updated <span class="text-foreground">Support triage</span>')
-        // The saved row names the section and the value of its one change.
-        expect(html).toContain('title="Model">Model<')
-        expect(html).toContain("claude-opus-5.5")
         expect(html).toContain("Could not save")
         expect(html).toContain("Try again")
     })

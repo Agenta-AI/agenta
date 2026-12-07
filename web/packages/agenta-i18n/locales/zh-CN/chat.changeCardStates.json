@@ -8,7 +8,6 @@
     "linesRemoved_other": "删除 {{count}} 行",
     "notSaved": "未保存",
     "nothingSaved": "未保存任何内容。",
-    "openRow": "打开一行以查看详情",
     "readOnly": "只有所有者可以批准",
     "readOnlyDetail": "你可以阅读此聊天。",
     "reasonAccessDenied": "你无权更改此 Agent。",

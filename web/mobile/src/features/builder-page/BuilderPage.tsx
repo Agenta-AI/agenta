@@ -362,7 +362,6 @@ export const BuilderPage = ({
         testIt: (agent) => void showSession(agent, {session: null, focus: true, follow: false}),
         // Next to the chat, in the pane: the chat stays where it is.
         openAgent: (agent) => showAgent(agent),
-        openAgentInNewTab: (agent) => openAgentTab(agent.id),
         openStep: (agent, kind) => void showPaneTab(agent, NEXT_STEP_PANE_TABS[kind]),
     }
     const nextStepsRef = useRef(nextSteps)
@@ -371,7 +370,6 @@ export const BuilderPage = ({
         () => ({
             testIt: (agent) => nextStepsRef.current.testIt(agent),
             openAgent: (agent) => nextStepsRef.current.openAgent(agent),
-            openAgentInNewTab: (agent) => nextStepsRef.current.openAgentInNewTab(agent),
             openStep: (agent, kind) => nextStepsRef.current.openStep(agent, kind),
         }),
         [],

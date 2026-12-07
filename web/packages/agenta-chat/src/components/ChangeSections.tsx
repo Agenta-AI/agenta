@@ -59,13 +59,13 @@ export const SECTION_ICON: Record<ApprovalChangeSection, Icon> = {
  * phone detail screen covers the screen, with a back arrow to the chat and the detail's name as
  * the title (M05); the desktop card opens the same detail in place.
  */
-export const InPhoneDetail = createContext(false)
+const InPhoneDetail = createContext(false)
 
 /** The classes of a phone detail screen's sheet: the whole screen, not the floating side panel. */
-export const PHONE_DETAIL_SHEET_CLASS =
+const PHONE_DETAIL_SHEET_CLASS =
     "inset-0 w-full max-w-none gap-0 rounded-none pt-[env(safe-area-inset-top)] sm:max-w-none"
 /** The scroll area under a phone detail screen's header. */
-export const PHONE_DETAIL_BODY_CLASS =
+const PHONE_DETAIL_BODY_CLASS =
     "ag-scroll-quiet min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
 
 /** Diff rows before "View full diff" takes over. */
@@ -76,7 +76,7 @@ const ADD_ROW = "bg-success/10 text-success"
 const DEL_ROW = "bg-destructive/10 text-destructive"
 
 /** One block of the card: the changes that share a title and a path. */
-export interface ChangeBlock {
+interface ChangeBlock {
     title: string
     path: string[]
     section: ApprovalChangeSection
@@ -177,7 +177,7 @@ const linesOf = (text: string | undefined, type: DiffRow["type"]): DiffRow[] =>
     text === undefined ? [] : text.split("\n").map((content) => ({type, content}))
 
 /** The rows of a text detail: all of them, and the short form the card shows first. */
-export const diffRows = (
+const diffRows = (
     detail: Extract<ApprovalChangeDetail, {kind: "text_diff"}>,
 ): {full: DiffRow[]; short: DiffRow[]} => {
     if (detail.diff) {
@@ -664,7 +664,7 @@ export const ChangeSummaryRow = ({
 }
 
 /** A block's detail with no header: what a summary row shows when it opens. */
-export const BlockDetail = ({block}: {block: ChangeBlock}) => (
+const BlockDetail = ({block}: {block: ChangeBlock}) => (
     <div className="flex min-w-0 flex-col gap-2">
         {block.changes.map((change, index) =>
             change.detail ? (

@@ -3,8 +3,6 @@
     "anAgent": "an agent",
     "answerSavedRetry": "Answer saved, retry needed",
     "answerSavedRetryHint": "The answer is saved. Send your next message to retry the continuation.",
-    "answerSavedWaiting": "The answer is saved. Waiting for the agent’s next update…",
-    "answeredWaiting": "Answered, waiting for the agent",
     "approve": "Approve",
     "approveAll": "Approve all",
     "cancel": "Cancel",
