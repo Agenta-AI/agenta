@@ -54,6 +54,14 @@ Each run has the access of the person or the service account that created the au
 
 If that person leaves the project or loses the role, or the service account is deleted, the next run is refused and the automation is paused. Archiving the agent also pauses its automations, and unarchiving it does not start them again. See [Resume a paused automation](/guides/create-an-automation#resume-a-paused-automation).
 
+## An agent can come back to a conversation later
+
+An automation starts a new conversation on every run. To continue the same conversation later, an agent can set a wake-up instead. A wake-up is a one-time message that arrives in the conversation at a set time, from 1 minute to 30 days ahead. The agent then picks up the work with the whole conversation in front of it.
+
+For example, the launch agent opens a pull request for the release notes and sets a wake-up for two hours later: "Check whether the pull request merged. If it did, post the announcement to the launch channel."
+
+An agent can set wake-ups only when it has the Agenta tool `Set a wake-up`, which is off until you add it to the agent. A wake-up can also go to another conversation that the agent may send messages to. See [Run another agent in its own session](/reference/agents/subagents#run-another-agent-in-its-own-session) for the details.
+
 ## Every run is kept
 
 Each run is recorded with the full conversation the agent had, so you can read what it did and why. A run that failed shows the error. You find them in the automation's run history.
