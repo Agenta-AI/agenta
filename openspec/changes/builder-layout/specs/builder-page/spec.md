@@ -96,7 +96,7 @@ A new builder chat SHALL NOT show in "Chats" before its first message is sent. A
 - **THEN** the row and the page header show that name
 
 ### Requirement: Builder tabs open what the chat touched
-The builder page SHALL show a pane beside the chat with one builder tab per agent, automation, tool or app that the chat created, changed or opened. The pane SHALL appear with the first such thing. A chip for a thing in the chat SHALL open its tab. "+" ("Open an item") SHALL open another tab. The pane SHALL mount only the active tab.
+The builder page SHALL show a pane beside the chat with one builder tab per agent, automation, tool or app that the chat created, changed or opened. The pane SHALL appear with the first such thing. A chip for a thing in the chat SHALL open its tab. A link in the chat to the page of an agent of this project SHALL open that agent's tab the same way, and SHALL show the pane when it is hidden; a click with a modifier key, and a link to anything else, SHALL keep the browser's new tab. "+" ("Open an item") SHALL open another tab. The pane SHALL mount only the active tab.
 
 #### Scenario: First thing in a chat
 - **WHEN** the builder creates the agent "Lead finder" in a chat with no builder tab
@@ -105,6 +105,10 @@ The builder page SHALL show a pane beside the chat with one builder tab per agen
 #### Scenario: Chips open tabs
 - **WHEN** the chat shows the chips "Lead finder" (Agent), "Email writer" (Agent), "Every day 09:00" (Automation), "enrich_company" (Tool) and "Lead form" (App), and the user clicks "Email writer"
 - **THEN** the builder tab "Email writer" opens and is active
+
+#### Scenario: Agent link in the chat
+- **WHEN** the builder's answer links to the page of the agent "Email writer" of this project, the pane is hidden, and the user clicks the link
+- **THEN** the pane shows, and the builder tab "Email writer" opens (or comes forward when it is already open) and is active; no browser tab opens
 
 #### Scenario: Open an item
 - **WHEN** the user clicks "+" ("Open an item") and picks the agent "Support triage"

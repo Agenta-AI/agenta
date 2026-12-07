@@ -9,6 +9,7 @@ import {
     useState,
     useSyncExternalStore,
     type ComponentProps,
+    type MouseEvent,
     type ReactNode,
 } from "react"
 
@@ -45,6 +46,8 @@ export interface ChatMarkdownLinkResolver {
     renderFollowUps?: (values: string[]) => ReactNode
     /** Whether a value can have a follow-up at all; the rest never join the claims. */
     claimsFollowUp?: (value: string) => boolean
+    /** What a plain click does on a link the host shows itself, instead of navigating; else null. */
+    openLink?: (href: string) => (() => void) | null
 }
 
 /** Hook the host passes in to publish its resolver; returns null when no drive is mounted. */
@@ -106,12 +109,68 @@ interface AnchorProps {
     children?: ReactNode
 }
 
-/** Plain link, opened in a new tab; also the fallback when a relative href isn't a known file. */
-const ExternalLink = ({href, title, className, children}: AnchorProps) => (
-    <a href={href} title={title} className={className} target="_blank" rel="noopener noreferrer">
+/** A click with a modifier key or another button stays the browser's (new tab, new window). */
+const isPlainClick = (event: MouseEvent<HTMLAnchorElement>) =>
+    event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
+
+/** Plain link, opened in a new tab; also the fallback when a relative href isn't a known file.
+ * With `onOpen`, a plain click calls it instead; the browser's own gestures keep the new tab. */
+const ExternalLink = ({
+    href,
+    title,
+    className,
+    children,
+    onOpen,
+}: AnchorProps & {onOpen?: (() => void) | null}) => (
+    <a
+        href={href}
+        title={title}
+        className={className}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={
+            onOpen
+                ? (event) => {
+                      if (!isPlainClick(event)) return
+                      event.preventDefault()
+                      onOpen()
+                  }
+                : undefined
+        }
+    >
         {children}
     </a>
 )
+
+// Split out so the host hook is called unconditionally, and only where a resolver is mounted.
+const ResolvedWebLink = ({
+    useResolver,
+    ...props
+}: AnchorProps & {useResolver: UseChatMarkdownLinkResolver}) => {
+    const link = useResolver()
+    return <ExternalLink {...props} onOpen={props.href ? link?.openLink?.(props.href) : null} />
+}
+
+/** A web link; the host may open it in place. */
+const WebLink = (props: AnchorProps) => {
+    const useResolver = useContext(LinkResolverContext)
+    if (!useResolver || !props.href) return <ExternalLink {...props} />
+    return <ResolvedWebLink useResolver={useResolver} {...props} />
+}
+
+// The host's own link comes first: a path the host opens is not a sandbox path.
+const ResolvedDriveLink = ({
+    useResolver,
+    href,
+    fallback,
+    ...rest
+}: AnchorProps & {href: string; useResolver: UseChatMarkdownLinkResolver; fallback: ReactNode}) => {
+    const link = useResolver()
+    const open = link?.openLink?.(href)
+    if (open) return <ExternalLink href={href} {...rest} onOpen={open} />
+    // Harden percent-encodes the href through `new URL()`; drive paths are raw.
+    return <>{link ? link.renderCode(decodeDriveHref(href), fallback) : fallback}</>
+}
 
 /** A relative href may NAME a file — resolve it through the same resolver inline code uses. */
 const DriveLink = ({href, ...rest}: AnchorProps) => {
@@ -123,26 +182,23 @@ const DriveLink = ({href, ...rest}: AnchorProps) => {
         <ExternalLink href={href} {...rest} />
     )
     if (!useResolver || !href) return fallback
-    // Harden percent-encodes the href through `new URL()`; drive paths are raw.
-    return (
-        <ResolvedSpan useResolver={useResolver} value={decodeDriveHref(href)} fallback={fallback} />
-    )
+    return <ResolvedDriveLink useResolver={useResolver} href={href} fallback={fallback} {...rest} />
 }
 
-/** Split so an ordinary URL costs nothing: only a relative href subscribes to the resolver.
+/** Split so a link costs nothing where no host resolver is mounted.
  *
  * The host check runs FIRST, on the raw href, before anything here can normalise or decode it. A
  * target that names a host is refused outright and rendered the way harden renders the targets it
- * refuses (#6666); nothing downstream ever sees it. */
+ * refuses (#6666); nothing downstream, the host's `openLink` included, ever sees it. */
 const Anchor = ({href, title, className, children}: AnchorProps) =>
     isProtocolRelativeHref(href) ? (
         <BlockedChatLink href={href} className={className}>
             {children}
         </BlockedChatLink>
     ) : isExternalHref(href) ? (
-        <ExternalLink href={href} title={title} className={className}>
+        <WebLink href={href} title={title} className={className}>
             {children}
-        </ExternalLink>
+        </WebLink>
     ) : (
         <DriveLink href={href} title={title} className={className}>
             {children}

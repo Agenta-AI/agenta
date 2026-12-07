@@ -1,17 +1,20 @@
 // @vitest-environment jsdom
 /**
  * The shared chat renderer's anchor: a path opens the file, a web link still opens a tab (#6659),
- * and a target that names a host is refused rather than followed (#6666). Both apps render through
- * `ChatMarkdown`, so these are asserted once, here, rather than per host.
+ * a target that names a host is refused rather than followed (#6666), and a link the host shows
+ * itself opens in place on a plain click. Both apps render through `ChatMarkdown`, so these are
+ * asserted once, here, rather than per host.
  */
-import {createElement, type ReactNode} from "react"
+import {act, createElement, type ReactNode} from "react"
 
+import {createRoot} from "react-dom/client"
 import {renderToStaticMarkup} from "react-dom/server"
-import {describe, expect, it} from "vitest"
+import {afterEach, describe, expect, it, vi} from "vitest"
 
 import {
     ChatMarkdownLinkResolverProvider,
     chatMarkdownComponents,
+    type ChatMarkdownLinkResolver,
 } from "../../src/components/ChatMarkdown"
 
 const resolved: string[] = []
@@ -91,5 +94,132 @@ describe("chat markdown links", () => {
         const html = renderLink("https://example.com//deep/report.md")
         expect(html).toContain('href="https://example.com//deep/report.md"')
         expect(html).not.toContain("[blocked]")
+    })
+})
+;(globalThis as typeof globalThis & {IS_REACT_ACT_ENVIRONMENT: boolean}).IS_REACT_ACT_ENVIRONMENT =
+    true
+
+describe("chat markdown links the host opens in place", () => {
+    const AGENT_URL = "https://app.example.com/m/w/ws-1/p/project-1/agents/agent-1"
+    const AGENT_PATH = "/m/w/ws-1/p/project-1/agents/agent-1"
+    const opened: string[] = []
+    const asked: string[] = []
+    const codes: string[] = []
+    /** The host claims the agent link in both spellings; every other link stays the browser's. */
+    const useHostResolver = (): ChatMarkdownLinkResolver => ({
+        renderCode: (text, fallback) => {
+            codes.push(text)
+            return fallback
+        },
+        openLink: (href) => {
+            asked.push(href)
+            return href === AGENT_URL || href === AGENT_PATH ? () => opened.push(href) : null
+        },
+    })
+
+    let host: HTMLDivElement | null = null
+    afterEach(() => {
+        host?.remove()
+        host = null
+        opened.length = 0
+        asked.length = 0
+        codes.length = 0
+    })
+
+    const mount = (href: string): HTMLDivElement => {
+        const Anchor = chatMarkdownComponents.a
+        if (!Anchor) throw new Error("no anchor renderer")
+        host = document.createElement("div")
+        document.body.append(host)
+        const root = createRoot(host)
+        act(() =>
+            root.render(
+                createElement(
+                    ChatMarkdownLinkResolverProvider,
+                    {value: useHostResolver},
+                    createElement(Anchor, {href, children: "My Agent"} as never),
+                ),
+            ),
+        )
+        return host
+    }
+
+    /** Dispatches a click like a browser does and reports whether the page cancelled it. */
+    const click = (anchor: Element, init: MouseEventInit = {}) =>
+        !anchor.dispatchEvent(
+            new MouseEvent("click", {bubbles: true, cancelable: true, button: 0, ...init}),
+        )
+
+    it("opens a claimed web link in place on a plain click, and keeps it a real link", () => {
+        const anchor = mount(AGENT_URL).querySelector("a")
+        expect(anchor?.getAttribute("href")).toBe(AGENT_URL)
+        // Still a new-tab link for the browser's own gestures (Copy link, Open in new tab).
+        expect(anchor?.getAttribute("target")).toBe("_blank")
+        expect(anchor?.getAttribute("rel")).toBe("noopener noreferrer")
+        expect(click(anchor as Element)).toBe(true)
+        expect(opened).toEqual([AGENT_URL])
+    })
+
+    it("leaves a modified or non-primary click to the browser", () => {
+        const anchor = mount(AGENT_URL).querySelector("a") as Element
+        for (const init of [
+            {metaKey: true},
+            {ctrlKey: true},
+            {shiftKey: true},
+            {altKey: true},
+            {button: 1},
+        ]) {
+            expect(click(anchor, init), JSON.stringify(init)).toBe(false)
+        }
+        expect(opened).toEqual([])
+    })
+
+    it("leaves a web link the host does not claim in a new tab", () => {
+        const anchor = mount("https://example.com/report.md").querySelector("a") as Element
+        expect(anchor.getAttribute("target")).toBe("_blank")
+        expect(click(anchor)).toBe(false)
+        expect(opened).toEqual([])
+    })
+
+    it("renders a claimed root-relative path as a link, not as an inert sandbox path", () => {
+        const anchor = mount(AGENT_PATH).querySelector("a")
+        expect(anchor?.getAttribute("href")).toBe(AGENT_PATH)
+        // The drive resolver never sees a path the host opened.
+        expect(codes).toEqual([])
+        expect(click(anchor as Element)).toBe(true)
+        expect(opened).toEqual([AGENT_PATH])
+    })
+
+    it("still sends an unclaimed path to the drive resolver", () => {
+        const html = mount("/agent-files/report.md").innerHTML
+        expect(html).not.toContain("<a")
+        expect(codes).toEqual(["/agent-files/report.md"])
+    })
+
+    it("refuses a host-naming target before the host is asked about it (#6666)", () => {
+        for (const target of [
+            "//app.example.com/m/w/ws-1/p/project-1/agents/agent-1",
+            "..//evil.com/x",
+        ]) {
+            const html = mount(target).innerHTML
+            expect(html, target).not.toContain("<a")
+            expect(html, target).toContain("[blocked]")
+        }
+        expect(asked).toEqual([])
+        expect(opened).toEqual([])
+    })
+
+    it("does not open anything when the host has no opener for links", () => {
+        const Anchor = chatMarkdownComponents.a
+        if (!Anchor) throw new Error("no anchor renderer")
+        const onlyFiles = vi.fn(() => ({renderCode: (_: string, fallback: ReactNode) => fallback}))
+        const html = renderToStaticMarkup(
+            createElement(
+                ChatMarkdownLinkResolverProvider,
+                {value: onlyFiles},
+                createElement(Anchor, {href: AGENT_URL, children: "My Agent"} as never),
+            ),
+        )
+        expect(html).toContain('target="_blank"')
     })
 })

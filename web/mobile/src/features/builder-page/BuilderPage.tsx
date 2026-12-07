@@ -35,6 +35,7 @@ import {useBindProjectContext} from "../context/useBindProjectContext"
 import {AppShell} from "../nav/AppShell"
 import {NavDrawer} from "../nav/NavDrawer"
 
+import {agentIdOfLink} from "./agentLink"
 import {BuilderChatTitle} from "./BuilderChatTitle"
 import {
     PANE_MAX_WIDTH,
@@ -44,7 +45,7 @@ import {
     type BuilderPaneLayout,
 } from "./builderLayout"
 import {BuilderPageChat} from "./BuilderPageChat"
-import {BuilderPaneContext} from "./builderPaneContext"
+import {BuilderPaneContext, type BuilderPaneApi} from "./builderPaneContext"
 import {BuilderPaneHome} from "./BuilderPaneHome"
 import {BuilderSaveFailed} from "./BuilderSaveFailed"
 import {createBuilderSidebarScope} from "./builderSidebarScope"
@@ -319,6 +320,15 @@ export const BuilderPage = ({
         if (phone) setPhonePane(true)
         else setLayout({hidden: false})
     }
+    /** Opens the agent's tab in the pane on the right, with the pane open. */
+    const showAgent = async (agent: AgentRef) => {
+        if (!(await openTab({kind: "agent", id: agent.id, name: agent.name}))) return false
+        if (phone) setPhonePane(true)
+        else setLayout({hidden: false})
+        return true
+    }
+    const showAgentRef = useRef(showAgent)
+    showAgentRef.current = showAgent
     // "Swap with the chat": the agent's new session in this tab, the Builder panel on this chat.
     const store = useStore()
     const swapTo = (agentId: string) => {
@@ -403,12 +413,18 @@ export const BuilderPage = ({
     useEffect(() => {
         if (fileRequest) void openFilesRef.current()
     }, [fileRequest])
-    const paneApi = useMemo(
+    const paneApi = useMemo<BuilderPaneApi>(
         () => ({
             openModelProviders: (section?: BuilderSettingsSection) =>
                 void openModelProvidersRef.current(section),
+            // A link to an agent of this project opens beside the chat, not in a new browser tab.
+            openLink: (href) => {
+                if (typeof window === "undefined") return null
+                const agentId = agentIdOfLink(href, projectId, window.location.origin)
+                return agentId ? () => void showAgentRef.current({id: agentId, name: ""}) : null
+            },
         }),
-        [],
+        [projectId],
     )
     // Live width while the divider moves; stored when the drag ends.
     const [dragWidth, setDragWidth] = useState<number | null>(null)
