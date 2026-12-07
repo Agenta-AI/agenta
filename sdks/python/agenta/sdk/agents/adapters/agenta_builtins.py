@@ -1241,7 +1241,7 @@ another person can load as a new agent.
   Never keep credentials, secret values, API keys or tokens in any file.
 - `excluded` lists what the package could not carry: an MCP server whose URL carries a
   credential, a connection that needs only such a server, a `code`, `client` or `reference`
-  tool, and model or runtime settings. Never drop one silently: name each in SETUP.md as a
+  tool, a gateway tool without a Composio integration, and model or runtime settings. Never drop one silently: name each in SETUP.md as a
   manual step. For an MCP server, give its name, what the agent uses it for, and "add this
   MCP server in Tools" with the recipient's own URL and credentials.
 - The package already carries no project binding: no connection slug or id, no

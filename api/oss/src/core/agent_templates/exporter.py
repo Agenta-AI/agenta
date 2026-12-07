@@ -23,7 +23,9 @@ from typing import Any, Callable, Iterator, Optional, Protocol
 from urllib.parse import urlsplit
 from uuid import UUID
 
+import aiohttp
 import yaml
+from miniopy_async.error import S3Error
 from pydantic import ValidationError
 
 from agenta.sdk.agents import SkillTemplate
@@ -127,6 +129,7 @@ _NOTE_LISTING_LIMIT = (
 _NOTE_READ_LIMIT = (
     "Some agent files were not scanned because the preview read limit was reached."
 )
+_NOTE_READ_FAILED = "Some agent files could not be read for scanning."
 _NOTE_TOO_MANY_SECRETS = (
     f"More than {MAX_POSSIBLE_SECRETS} possible secrets were found; only the first "
     f"{MAX_POSSIBLE_SECRETS} are shown."
@@ -288,19 +291,34 @@ def _strictest(values: list[str]) -> Optional[str]:
 def _merge_permissions(
     policies: list[Optional[AgentTemplateExportPermissions]],
 ) -> Optional[AgentTemplateExportPermissions]:
-    """One policy for several tools of one integration, whatever their order."""
+    """One policy for several tools of one integration, whatever their order.
+
+    A tool named in any policy gets the strictest of what each policy gives it, its own
+    entry there or else that policy's default, the way the gateway resolves one tool.
+    So one connection's `deny` or `ask` default is never loosened by another
+    connection's `allow` entry. Unnamed tools take the strictest default."""
     present = [policy for policy in policies if policy is not None]
-    tools: dict[str, list[str]] = {}
-    for policy in present:
-        for name, permission in policy.tools.items():
-            tools.setdefault(name, []).append(permission)
+    names = sorted({name for policy in present for name in policy.tools})
     merged = AgentTemplateExportPermissions(
         default=_strictest([p.default for p in present if p.default]),
-        tools={name: _strictest(values) for name, values in sorted(tools.items())},
+        tools={
+            name: _strictest(
+                [p.tools.get(name, p.default or "inherit") for p in present]
+            )
+            for name in names
+        },
     )
     if merged.default is None and not merged.tools:
         return None
     return merged
+
+
+@dataclass
+class _ScanReads:
+    """Why some selectable files went unscanned in a preview."""
+
+    budget_hit: bool = False
+    failed: bool = False
 
 
 @dataclass
@@ -712,10 +730,17 @@ class AgentTemplateExporter:
                 or not isinstance(integration, str)
                 or not integration
             ):
-                name = (
-                    label
-                    or (integration if isinstance(integration, str) else None)
-                    or str(connection.get("provider") or kind)
+                provider = connection.get("provider")
+                name = next(
+                    value
+                    for value in (
+                        label,
+                        integration,
+                        connection.get("slug"),
+                        provider if provider != "composio" else None,
+                        kind,
+                    )
+                    if isinstance(value, str) and value
                 )
                 plan.exclude("tool", name, _REASON_GATEWAY_TOOL)
                 continue
@@ -994,13 +1019,15 @@ class AgentTemplateExporter:
         )
         files_note: Optional[str] = None
         if plan.drive_id is not None:
-            entries, truncated, budget_hit = await self._preview_files(plan, found)
+            entries, truncated, reads = await self._preview_files(plan, found)
             contents.agent_files = entries
             contents.is_agent_files_truncated = truncated
             if truncated:
                 files_note = _NOTE_LISTING_LIMIT
-            elif budget_hit:
+            elif reads.budget_hit:
                 files_note = _NOTE_READ_LIMIT
+            if reads.failed:
+                files_note = _scan_note(files_note, _NOTE_READ_FAILED)
         note = _scan_note(
             files_note, _NOTE_TOO_MANY_SECRETS if found.is_truncated else None
         )
@@ -1016,9 +1043,9 @@ class AgentTemplateExporter:
 
     async def _preview_files(
         self, plan: _Plan, found: _PossibleSecrets
-    ) -> tuple[list[AgentTemplateExportFileEntry], bool, bool]:
+    ) -> tuple[list[AgentTemplateExportFileEntry], bool, "_ScanReads"]:
         """The home-drive tree entries, whether the listing stopped at its budget, and
-        whether the read budget or a failed read left a selectable file unscanned."""
+        which selectable files the read budget or a failed read left unscanned."""
         tree = await self._mounts.list_tree_bounded(
             project_id=plan.project_id,
             mount_id=plan.drive_id,
@@ -1054,40 +1081,35 @@ class AgentTemplateExporter:
         entries.sort(key=lambda entry: entry.path)
 
         budget = _ScanBudget()
-        state = {"skipped": False}
-        by_path: dict[str, list[AgentTemplateExportPossibleSecret]] = {}
-        # Matches found so far across files, so concurrent scans stop at the cap too.
-        counted = {"matches": MAX_POSSIBLE_SECRETS - found.room}
+        reads = _ScanReads()
+        texts: dict[str, str] = {}
         workers = asyncio.Semaphore(MAX_PREVIEW_SCAN_WORKERS)
 
-        async def scan(entry: AgentTemplateExportFileEntry) -> None:
+        async def read(entry: AgentTemplateExportFileEntry) -> None:
             async with workers:
-                body = await self._read_for_scan(plan, entry, budget, state)
+                body = await self._read_for_scan(plan, entry, budget, reads)
             if body is None:
                 return
             if not _is_text(body):
                 entry.is_selectable, entry.reason = False, _REASON_BINARY
                 return
-            room = MAX_POSSIBLE_SECRETS - counted["matches"]
-            matches = scan_possible_secrets(
-                body.decode("utf-8"),
-                path=agent_file_package_path(plan.metadata.key, entry.path),
-                max_matches=max(room, 0) + 1,
-            )
-            counted["matches"] += len(matches)
-            by_path[entry.path] = matches
+            texts[entry.path] = body.decode("utf-8")
 
-        await asyncio.gather(*(scan(entry) for entry in candidates))
-        for path in sorted(by_path):
-            found.add(by_path[path])
-        return entries, tree.is_truncated, state["skipped"]
+        await asyncio.gather(*(read(entry) for entry in candidates))
+        # Scanned in path order after the reads, so the 200-match cap keeps the same
+        # matches whatever order the reads finished in.
+        for path in sorted(texts):
+            found.scan(
+                texts[path], path=agent_file_package_path(plan.metadata.key, path)
+            )
+        return entries, tree.is_truncated, reads
 
     async def _read_for_scan(
         self,
         plan: _Plan,
         entry: AgentTemplateExportFileEntry,
         budget: _ScanBudget,
-        state: dict[str, bool],
+        reads: "_ScanReads",
     ) -> Optional[bytes]:
         """Read one file under the shared preview budget, or None when it is skipped.
 
@@ -1101,7 +1123,7 @@ class AgentTemplateExporter:
             if budget.remaining <= 1 or (
                 budget.pending == 0 and entry.size + 1 > budget.remaining
             ):
-                state["skipped"] = True
+                reads.budget_hit = True
                 return None
             reserved = min(limit, budget.remaining)
             budget.pending += reserved
@@ -1118,11 +1140,15 @@ class AgentTemplateExporter:
             if reserved - 1 >= self._limits.max_file_bytes:
                 entry.is_selectable, entry.reason = False, _REASON_TOO_LARGE
             else:
-                state["skipped"] = True
-        except Exception:  # noqa: BLE001 - one unreadable file must not fail the preview
-            # A store error (an S3 error from the client) reaches here unwrapped.
-            log.warning("agent export: preview read failed")
-            state["skipped"] = True
+                reads.budget_hit = True
+        except (MountError, S3Error, aiohttp.ClientError, OSError) as exc:
+            # One unreadable file leaves the rest of the preview intact.
+            log.warning(
+                "agent export: preview read failed",
+                path=entry.path,
+                error=type(exc).__name__,
+            )
+            reads.failed = True
         finally:
             async with budget.condition:
                 budget.pending -= reserved
@@ -1432,11 +1458,11 @@ class AgentTemplateExporter:
         access: ExportAccess,
         metadata: Optional[AgentTemplateExportMetadata | dict],
         selection: Optional[AgentTemplateExportSelection],
-    ) -> tuple[_Plan, AgentTemplateExportMetadata, _Selected, dict[str, bytes]]:
+    ) -> tuple[_Plan, AgentTemplateExportMetadata, dict[str, bytes]]:
         plan = await self._plan(project_id=project_id, agent_id=agent_id, access=access)
         chosen = self._metadata(plan, metadata)
         selected = await self._select(plan, selection or AgentTemplateExportSelection())
-        return plan, chosen, selected, self._package_files(plan, chosen, selected)
+        return plan, chosen, self._package_files(plan, chosen, selected)
 
     async def export_zip(
         self,
@@ -1447,7 +1473,7 @@ class AgentTemplateExporter:
         metadata: AgentTemplateExportMetadata,
         selection: AgentTemplateExportSelection,
     ) -> AgentTemplateExportArchive:
-        _, chosen, _, files = await self._assemble(
+        _, chosen, files = await self._assemble(
             project_id=project_id,
             agent_id=agent_id,
             access=access,
@@ -1483,7 +1509,7 @@ class AgentTemplateExporter:
         A folder that fails either check is left as it is, never deleted and never
         returned, and the next attempt takes a new suffix."""
         parent = _parent_dir(parent_dir)
-        plan, chosen, _, files = await self._assemble(
+        plan, chosen, files = await self._assemble(
             project_id=project_id,
             agent_id=agent_id,
             access=access,

@@ -297,8 +297,7 @@ class _OverflowingReads:
                 await asyncio.sleep(0.01)
                 raise StoreObjectTooLarge(max_bytes)
             if path in self.failing:
-                # What an S3 client error looks like here: not a mount error.
-                raise RuntimeError("S3 operation failed")
+                raise MountStorageUnavailable()
             return await self._inner.read_file_bytes(
                 project_id=project_id, mount_id=mount_id, path=path, max_bytes=max_bytes
             )
@@ -847,7 +846,9 @@ async def test_a_failed_store_read_does_not_fail_the_preview():
     assert set(files) == {"a.md", "broken.md", "c.md"}
     assert files["broken.md"].is_selectable is True
     assert result.is_scan_incomplete is True
-    assert "read limit" in result.possible_secrets_note
+    assert result.possible_secrets_note == (
+        "Some agent files could not be read for scanning."
+    )
 
 
 _MANY_KEYS = "".join(f"key {index} AKIAIOSFODNN7EXAMPLE\n" for index in range(250))
@@ -880,7 +881,7 @@ async def test_the_cap_is_reported_without_a_readable_drive():
 
 
 @pytest.mark.asyncio
-async def test_the_cap_and_a_read_limit_share_one_note():
+async def test_the_cap_and_a_failed_read_share_one_note():
     world = await build_world()
     agent = world.workflows.revisions[world.agent_id].data.parameters["agent"]
     agent["instructions"]["agents_md"] = _MANY_KEYS
@@ -889,8 +890,10 @@ async def test_the_cap_and_a_read_limit_share_one_note():
 
     result = await _preview(world)
 
-    assert "read limit" in result.possible_secrets_note
-    assert "More than 200 possible secrets" in result.possible_secrets_note
+    assert result.possible_secrets_note == (
+        "Some agent files could not be read for scanning. More than 200 possible "
+        "secrets were found; only the first 200 are shown."
+    )
 
 
 @pytest.mark.asyncio
@@ -954,5 +957,43 @@ async def test_gateway_tools_without_a_composio_integration_are_listed_as_exclud
     result = await _preview(world)
 
     tools = [(item.kind, item.name) for item in result.excluded if item.kind == "tool"]
-    assert tools == [("tool", "crm"), ("tool", "composio")]
+    assert tools == [("tool", "crm"), ("tool", "gateway_connection")]
     assert [c.key for c in result.contents.connections] == ["docs-mcp"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("strict", ["deny", "ask"])
+async def test_an_explicit_allow_never_loosens_another_connections_default(strict):
+    locked = _github_tool({"default": strict, "tools": {}})
+    loose = _github_tool({"default": "inherit", "tools": {"T": "allow"}})
+    for tools in ([locked, loose], [loose, locked]):
+        world = await build_world()
+        agent = world.workflows.revisions[world.agent_id].data.parameters["agent"]
+        agent["tools"] = tools
+        preview = await _preview(world)
+        (connection,) = [c for c in preview.contents.connections if c.key == "github"]
+
+        assert connection.permissions.model_dump() == {
+            "default": strict,
+            "tools": {"T": strict},
+        }
+
+
+@pytest.mark.asyncio
+async def test_the_cap_keeps_matches_in_path_order_whatever_read_finishes_first():
+    world = await build_world()
+    agent = world.workflows.revisions[world.agent_id].data.parameters["agent"]
+    agent["instructions"]["agents_md"] = ""
+    keys = "".join(f"{index} AKIAIOSFODNN7EXAMPLE\n" for index in range(200))
+    world.put("a.txt", keys.encode())
+    world.put("b.txt", keys.encode())
+    # a.txt finishes reading well after b.txt.
+    world.exporter._mounts = _OverflowingReads(world.mounts, delay={"a.txt": 0.1})
+
+    result = await _preview(world)
+
+    assert len(result.possible_secrets) == 200
+    assert {item.path for item in result.possible_secrets} == {
+        "ai.agenta/agents/seo-assistant/files/a.txt"
+    }
+    assert result.is_scan_incomplete is True
