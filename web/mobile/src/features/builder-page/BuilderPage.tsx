@@ -18,6 +18,9 @@ import {ArrowsInSimple, ArrowsOutSimple, Eye, EyeSlash, SidebarSimple} from "@ph
 import type {UIMessage} from "ai"
 import {useAtomValue, useStore} from "jotai"
 
+import {PageTitle} from "@/components/PageTitle"
+import {cn} from "@/lib/utils"
+
 import type {PageViewStackGuardApi} from "../agent-pages/PageViewStackGuard"
 import {openMainSidebar, useSelectedSidebar} from "../agent-sidebar/selectedSidebar"
 import {linkedAgentIdOf} from "../builder/builderChatLink"
@@ -68,9 +71,6 @@ import {PaneSplitMenu, showsPaneSplitMenu} from "./PaneSplitMenu"
 import type {BuilderSettingsSection} from "./SettingsTabRoot"
 import {useBuilderTabs} from "./useBuilderTabs"
 import {useBuilderTestSessions} from "./useBuilderTestSessions"
-
-import {PageTitle} from "@/components/PageTitle"
-import {cn} from "@/lib/utils"
 
 /** The chat keeps at least this width beside the pane, in px. */
 const CHAT_MIN_WIDTH = 320
