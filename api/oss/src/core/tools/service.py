@@ -2,7 +2,7 @@ import asyncio
 import re
 from difflib import get_close_matches
 from time import perf_counter
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Awaitable, Dict, Iterable, List, Optional, Tuple, TypeVar
 from uuid import UUID
 
 from oss.src.utils.env import env
@@ -132,9 +132,28 @@ _DEFAULT_LIMIT_ALTERNATIVES = 3
 # `v2` is the entry shape (`ToolCatalogEntry.description`), not a toolkit version.
 _CATALOG_CACHE_NAMESPACE = "tools:catalog:all:v2"
 
-# Under the runner's 30 s wait for `gateway.search`, so a slow catalog fallback still
-# answers in time.
+# Under the runner's 30 s wait for `gateway.search`, so the call answers, or fails as
+# retryable, before the runner gives up on it.
 _SEARCH_BUDGET_SECONDS = 25.0
+
+T = TypeVar("T")
+
+
+async def _before(
+    deadline: float, awaitable: Awaitable[T], *, provider_key: str, operation: str
+) -> T:
+    """``awaitable``'s result, or an `AdapterError` once ``deadline`` has passed."""
+    try:
+        return await asyncio.wait_for(
+            awaitable, timeout=max(deadline - perf_counter(), 0)
+        )
+    except asyncio.TimeoutError as e:
+        raise AdapterError(
+            provider_key=provider_key,
+            operation=operation,
+            detail="gateway.search deadline exceeded",
+        ) from e
+
 
 # The concrete version the ``latest`` alias of one integration points at. Every
 # ``gateway_connection`` resolve asks for it, once per agent turn, and it changes only
@@ -1061,12 +1080,19 @@ class ToolsService:
         the run will not execute.
         """
         started = perf_counter()
+        # The runner waits 30 s for the whole call, so every step shares one budget.
+        deadline = started + _SEARCH_BUDGET_SECONDS
         try:
-            search, cache_hit = await self._cached_search(
+            search, cache_hit = await _before(
+                deadline,
+                self._cached_search(
+                    provider_key=provider_key,
+                    project_id=project_id,
+                    use_cases=[query],
+                    toolkits=[integration_key] if integration_key else None,
+                ),
                 provider_key=provider_key,
-                project_id=project_id,
-                use_cases=[query],
-                toolkits=[integration_key] if integration_key else None,
+                operation="search",
             )
         except AdapterError as e:
             log.warning(
@@ -1079,26 +1105,31 @@ class ToolsService:
             raise
 
         ranked = translate_runtime_search(search, integration=integration_key)
-        results = await self._pin_search_schemas(
+        results = await _before(
+            deadline,
+            self._pin_search_schemas(
+                provider_key=provider_key,
+                results=ranked,
+                toolkit_versions=toolkit_versions,
+            ),
             provider_key=provider_key,
-            results=ranked,
-            toolkit_versions=toolkit_versions,
+            operation="pin_search_schemas",
         )
         fallback_count = 0
-        # The runner waits 30 s for the whole call, so the fallback gets what is left.
-        remaining = _SEARCH_BUDGET_SECONDS - (perf_counter() - started)
-        if not results and integration_key and remaining > 0:
+        if not results and integration_key:
             try:
-                results = await asyncio.wait_for(
+                results = await _before(
+                    deadline,
                     self._search_pinned_catalog(
                         provider_key=provider_key,
                         query=query,
                         toolkit_versions=toolkit_versions,
                         integration_key=integration_key,
                     ),
-                    timeout=remaining,
+                    provider_key=provider_key,
+                    operation="search_pinned_catalog",
                 )
-            except asyncio.TimeoutError:
+            except AdapterError:
                 log.warning(
                     "[gateway.search] catalog fallback ran out of time",
                     integration=integration_key,

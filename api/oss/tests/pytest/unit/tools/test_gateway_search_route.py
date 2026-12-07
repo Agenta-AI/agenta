@@ -11,6 +11,7 @@ network, no live Composio.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from pathlib import Path
@@ -616,6 +617,30 @@ async def test_every_result_carries_the_pinned_schema_not_the_ranked_one(monkeyp
     assert provider.catalog_calls == [
         {"integration": "slack", "toolkit_version": PINNED}
     ]
+
+
+async def test_a_schema_pin_past_the_budget_is_a_retryable_search_error(monkeypatch):
+    """The runner gives up on `gateway.search` after 30 s, so a slow catalog read for the
+    schema pin fails as retryable inside the call's budget instead."""
+    provider = FakeSearchProvider()
+    read_catalog = provider.list_all_actions
+
+    async def _slow_catalog(**kwargs):
+        await asyncio.sleep(1)
+        return await read_catalog(**kwargs)
+
+    provider.list_all_actions = _slow_catalog
+    monkeypatch.setattr(service_module, "_SEARCH_BUDGET_SECONDS", 0.05)
+    router = _router(monkeypatch, provider)
+
+    response = await router.call_tool(
+        _request(), body=_search_call(query="post a message", integration="slack")
+    )
+
+    assert response.call.status.code == "STATUS_CODE_ERROR"
+    error = json.loads(response.call.data.content)
+    assert error["code"] == "tool_search_unavailable"
+    assert error["retryable"] is True
 
 
 async def test_a_hit_the_pinned_catalog_does_not_hold_is_dropped(monkeypatch):
