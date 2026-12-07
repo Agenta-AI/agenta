@@ -5,8 +5,9 @@ as they did before the gateway existed. The claim spans two codebases — the AP
 agent SDK reads the refusal and resolves from the vault instead — and neither half proves it
 alone, so this drives the real SDK resolver against a real deployment over a real socket.
 
-RUN AND PASSING. Four of four against the integrated EE dev stack on 2026-09-15, while that
-deployment had the plane off. The same run of the whole gateway acceptance directory reported
+Four of four passed against the integrated EE dev stack on 2026-09-15, while that
+deployment had the plane off. That run predates provider keys being always write-only: the
+first test now reads the key with a run credential, which only the platform runtime can get. The same run of the whole gateway acceptance directory reported
 23 passed and 20 skipped, the skips being exactly the LLM-plane suites and the LLM rows of the
 mock matrix, with every MCP suite still passing: model runs keep working with the plane off,
 and the MCP gateway serves regardless.
@@ -14,13 +15,18 @@ and the MCP gateway serves regardless.
 To run it again, point it at a deployment with the plane off:
 
     cd api && AGENTA_API_URL=<api> AGENTA_AUTH_KEY=<key> \
+        AGENTA_SERVICES_INTERNAL_KEY=<the deployment's runtime key> \
         pytest oss/tests/pytest/acceptance/gateways -m acceptance -k llm_gateway_disabled
+
+Without `AGENTA_SERVICES_INTERNAL_KEY` the first test skips, because no other caller can get
+a credential that reads a provider key back.
 
 It skips itself on a deployment that has the plane on, so it is safe in any suite run.
 """
 
 from __future__ import annotations
 
+import os
 from typing import Any, Dict, Iterator
 from uuid import uuid4
 
@@ -81,11 +87,22 @@ def stored_provider_key(authed_api) -> Iterator[Dict[str, Any]]:
 
 
 def _run_credential(authed_api) -> str:
-    """The run credential (`Secret`) the API mints for a run. It carries the resolve grant."""
+    """The run credential (`Secret`) the API mints for a run, with the resolve grant.
+
+    The API gives the grant only to the platform runtime, which proves itself with the
+    deployment's runtime key. An API key alone gets a credential without the grant.
+    """
+    runtime_key = os.getenv("AGENTA_SERVICES_INTERNAL_KEY")
+    if not runtime_key:
+        pytest.skip(
+            "needs AGENTA_SERVICES_INTERNAL_KEY (the deployment's runtime key) to mint a run "
+            "credential that reads provider keys"
+        )
     response = authed_api(
         "GET",
         "/access/permissions/check",
         params={"action": "run_service", "resource_type": "service"},
+        headers={"x-agenta-runtime-key": runtime_key},
     )
     return _assert_ok(response)["credentials"]
 
@@ -124,7 +141,7 @@ async def test_a_model_resolves_from_the_vault_key_when_the_plane_is_off(
 async def test_a_write_only_key_refuses_on_the_vault_path_rather_than_the_gateway_one(
     cls_account, stored_provider_key, monkeypatch
 ):
-    """The default case, and the one that proves which path ran.
+    """The API key case, and the one that proves which path ran.
 
     A provider key is never handed to an API key caller in plaintext. The vault reveals it
     only to a credential carrying the run's resolve grant, which the API mints for a run (the
