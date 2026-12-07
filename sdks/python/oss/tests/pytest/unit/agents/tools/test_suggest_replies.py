@@ -102,6 +102,16 @@ def test_other_sessions_lose_only_the_person_only_tools(origin):
     assert [s.name for s in drop_person_only_tools(specs, origin)] == ["rename_session"]
 
 
+def test_an_authors_own_tool_with_the_same_name_stays():
+    own = CallbackToolSpec(
+        name="suggest_replies",
+        description="d",
+        input_schema={"type": "object"},
+        call_ref="tools.my-project.suggest_replies",
+    )
+    assert drop_person_only_tools([own], "channel") == [own]
+
+
 ANSWER = {"role": "assistant", "content": "answer"}
 NOTE = {"role": "assistant", "content": "work note"}
 LATER = {"role": "assistant", "content": "Let me know"}
