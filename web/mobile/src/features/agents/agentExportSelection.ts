@@ -1,4 +1,4 @@
-import {buildDriveTree, type DriveTreeNode} from "@agenta/entities/drive"
+import {buildDriveTree, compareFoldersFirstByName, type DriveTreeNode} from "@agenta/entities/drive"
 import type {
     AgentTemplateExportFileEntry,
     AgentTemplateExportMetadata,
@@ -56,10 +56,30 @@ export interface ExportFileTree {
     entries: ReadonlyMap<string, AgentTemplateExportFileEntry>
 }
 
-export const buildExportFileTree = (entries: AgentTemplateExportFileEntry[]): ExportFileTree => ({
-    nodes: buildDriveTree(entries),
-    entries: new Map(entries.map((entry) => [entry.path, entry])),
-})
+/**
+ * The drive tree guesses that an empty file with no extension (`LICENSE`) is a folder. The server
+ * knows: an entry it lists as a file stays a file.
+ */
+const keepServerFiles = (
+    nodes: DriveTreeNode[],
+    entries: ReadonlyMap<string, AgentTemplateExportFileEntry>,
+): DriveTreeNode[] =>
+    nodes
+        .map((node) => {
+            const entry = entries.get(node.path)
+            if (node.isFolder && entry && !entry.is_folder && node.children.length === 0) {
+                return {...node, isFolder: false, size: entry.size, itemCount: undefined}
+            }
+            return node.isFolder
+                ? {...node, children: keepServerFiles(node.children, entries)}
+                : node
+        })
+        .sort(compareFoldersFirstByName)
+
+export const buildExportFileTree = (entries: AgentTemplateExportFileEntry[]): ExportFileTree => {
+    const byPath = new Map(entries.map((entry) => [entry.path, entry]))
+    return {nodes: keepServerFiles(buildDriveTree(entries), byPath), entries: byPath}
+}
 
 /** Null when the row can be checked; the server's reason when it cannot. */
 export const disabledReason = (

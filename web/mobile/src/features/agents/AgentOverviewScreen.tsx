@@ -123,7 +123,12 @@ export const AgentOverviewScreen = ({
                                     onOpenChat={openChat}
                                     onEditConfig={onEditConfig}
                                     onPublish={publish.openHub}
-                                    onExport={() => openExport({agentId, name, base})}
+                                    // An archived agent is not exported, as in the roster's menu.
+                                    onExport={
+                                        agent?.deleted_at
+                                            ? undefined
+                                            : () => openExport({agentId, name, base})
+                                    }
                                 />
                             </div>
                         </div>

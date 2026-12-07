@@ -30,7 +30,7 @@
     "possibleSecretsBody": "一部のテキストがキーまたはトークンのように見えます。パッケージを共有する前に、マークされた項目を確認してください。このままエクスポートすることもできます。",
     "possibleSecretLine": "{{line}} 行目: {{message}}",
     "possibleSecretAt": "{{path}}、{{line}} 行目: {{message}}",
-    "scanIncomplete": "すべてのファイルを確認できませんでした",
+    "scanIncomplete": "すべてのファイルのシークレットを確認できませんでした",
     "loadFailed": "エクスポートのプレビューを読み込めませんでした。",
     "retry": "再試行",
     "exportFailed": "エージェントをエクスポートできませんでした。",
@@ -46,5 +46,6 @@
     "errorForbidden": "このエージェントをエクスポートする権限がありません。",
     "errorInvalidRequest": "パッケージの詳細が正しくありません。項目を確認して、もう一度お試しください。",
     "errorUnexpected": "問題が発生しました。もう一度お試しください。",
-    "instructionsTooLarge": "指示が 1 ファイルあたりの上限 {{limit}} を超えています。指示を短くするか、「指示を含める」のチェックを外してください。"
+    "instructionsTooLarge": "指示が 1 ファイルあたりの上限 {{limit}} を超えています。指示を短くするか、「指示を含める」のチェックを外してください。",
+    "loading": "エクスポートのプレビューを読み込んでいます…"
 }

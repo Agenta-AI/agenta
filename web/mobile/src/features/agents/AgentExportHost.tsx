@@ -1,4 +1,7 @@
-import {useAtom} from "jotai"
+import {useEffect, useRef} from "react"
+
+import {projectIdAtom} from "@agenta/shared/state"
+import {useAtom, useAtomValue} from "jotai"
 import dynamic from "next/dynamic"
 
 import {agentExportRequestAtom} from "./agentExportState"
@@ -15,7 +18,19 @@ const AgentExportModal = dynamic(
  */
 export const AgentExportHost = () => {
     const [request, setRequest] = useAtom(agentExportRequestAtom)
-    if (!request) return null
+    const projectId = useAtomValue(projectIdAtom)
+    // The project the open request belongs to; leaving it closes the dialog.
+    const openedIn = useRef<{request: object; projectId: string} | null>(null)
+    useEffect(() => {
+        if (!request) return
+        if (!projectId) {
+            setRequest(null)
+            return
+        }
+        if (openedIn.current?.request !== request) openedIn.current = {request, projectId}
+        else if (openedIn.current.projectId !== projectId) setRequest(null)
+    }, [request, projectId, setRequest])
+    if (!request || !projectId) return null
     return (
         <AgentExportModal
             key={request.agentId}

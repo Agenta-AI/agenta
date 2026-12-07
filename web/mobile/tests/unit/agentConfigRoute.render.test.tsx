@@ -61,7 +61,7 @@ let root: Root
 
 const onExport = vi.fn()
 
-const render = async (wide: boolean, pending = false) => {
+const render = async (wide: boolean, pending = false, exportable = true) => {
     setViewportWide(wide)
     menuProps.current = null
     const onEditConfig = vi.fn()
@@ -74,7 +74,7 @@ const render = async (wide: boolean, pending = false) => {
                 pending={pending}
                 onOpenChat={() => undefined}
                 onEditConfig={onEditConfig}
-                onExport={onExport}
+                onExport={exportable ? onExport : undefined}
             />,
         ),
     )
@@ -115,6 +115,11 @@ describe("the route into an agent's configuration", () => {
             ;(menuProps.current?.onExport as () => void)()
             expect(onExport).toHaveBeenCalledOnce()
         }
+    })
+
+    it("offers no Export agent for an archived agent", async () => {
+        await render(true, false, false)
+        expect(menuProps.current?.onExport).toBeUndefined()
     })
 
     it("draws no kebab at all until the agent's record lands", async () => {

@@ -52,5 +52,6 @@
     "errorForbidden": "No tienes acceso para exportar este agente.",
     "errorInvalidRequest": "Los detalles del paquete no son válidos. Revisa los campos y vuelve a intentarlo.",
     "errorUnexpected": "Algo salió mal. Vuelve a intentarlo.",
-    "instructionsTooLarge": "Las instrucciones superan el límite de {{limit}} por archivo. Acórtalas o desmarca Incluir instrucciones."
+    "instructionsTooLarge": "Las instrucciones superan el límite de {{limit}} por archivo. Acórtalas o desmarca Incluir instrucciones.",
+    "loading": "Cargando la vista previa de la exportación…"
 }

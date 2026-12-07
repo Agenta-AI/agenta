@@ -30,7 +30,7 @@
     "possibleSecretsBody": "部分文本看起来像密钥或令牌。分享包之前请检查标记的项目。你仍然可以导出。",
     "possibleSecretLine": "第 {{line}} 行：{{message}}",
     "possibleSecretAt": "{{path}}，第 {{line}} 行：{{message}}",
-    "scanIncomplete": "并非所有文件都已检查",
+    "scanIncomplete": "并非所有文件都已检查密钥",
     "loadFailed": "无法加载导出预览。",
     "retry": "重试",
     "exportFailed": "无法导出 Agent。",
@@ -46,5 +46,6 @@
     "errorForbidden": "你无权导出此 Agent。",
     "errorInvalidRequest": "包详情无效。请检查字段后重试。",
     "errorUnexpected": "出了点问题。请重试。",
-    "instructionsTooLarge": "指令超过了每个文件 {{limit}} 的上限。请缩短指令，或取消勾选“包含指令”。"
+    "instructionsTooLarge": "指令超过了每个文件 {{limit}} 的上限。请缩短指令，或取消勾选“包含指令”。",
+    "loading": "正在加载导出预览…"
 }

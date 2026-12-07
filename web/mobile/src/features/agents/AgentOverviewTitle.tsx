@@ -42,7 +42,7 @@ export const AgentOverviewTitle = ({
     /** Opens the Publish panel; the kebab offers it below `lg`, where the Channels card is hidden. */
     onPublish?: () => void
     /** Opens the Export agent modal. */
-    onExport: () => void
+    onExport?: () => void
 }) => {
     const t = useT(agentsOverview)
     const renameAgent = useRenameAgent()

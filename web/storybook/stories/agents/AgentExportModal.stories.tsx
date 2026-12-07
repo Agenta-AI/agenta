@@ -89,7 +89,7 @@ export const ExportRefused: Story = {
 
 /** A compact window: the actions stack, full width. */
 export const CompactWindow: Story = {
-    parameters: {viewport: {defaultViewport: "mobile2"}},
+    globals: {viewport: {value: "mobile2", isRotated: false}},
 }
 
 /** The preview is loading. */

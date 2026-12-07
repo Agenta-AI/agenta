@@ -11,8 +11,11 @@ export const AgentExportExcludedList = ({items}: {items: AgentTemplateExportExcl
     return (
         <AgentExportSection title={t("agents.export.notIncluded")}>
             <ul className="m-0 flex list-none flex-col gap-1.5 p-0" data-testid="export-excluded">
-                {items.map((item) => (
-                    <li key={`${item.kind}:${item.name}`} className="flex min-w-0 flex-col">
+                {items.map((item, index) => (
+                    <li
+                        key={`${item.kind}:${item.name}:${index}`}
+                        className="flex min-w-0 flex-col"
+                    >
                         <span className="truncate text-body text-foreground">{item.name}</span>
                         <span className="text-meta text-muted-foreground">{item.reason}</span>
                     </li>

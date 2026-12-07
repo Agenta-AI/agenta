@@ -43,6 +43,20 @@ describe("the agent files tree", () => {
         ])
     })
 
+    it("keeps an empty file with no extension a checkable file, as the server lists it", () => {
+        const license = {
+            path: "LICENSE",
+            size: 0,
+            is_folder: false,
+            is_selectable: true,
+            reason: null,
+        }
+        const tree = buildExportFileTree([license])
+        expect(tree.nodes).toHaveLength(1)
+        expect(tree.nodes[0]).toMatchObject({path: "LICENSE", isFolder: false, size: 0})
+        expect(selectableLeaves(tree.nodes[0], tree.entries)).toEqual(["LICENSE"])
+    })
+
     it("offers nothing under an unselectable folder or file", () => {
         expect(selectableLeaves(nodeAt(".tools"), entries)).toEqual([])
         expect(selectableLeaves(nodeAt("reports/q1.pdf"), entries)).toEqual([])

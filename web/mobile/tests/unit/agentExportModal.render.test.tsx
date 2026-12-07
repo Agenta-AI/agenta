@@ -104,6 +104,7 @@ describe("AgentExportModal", () => {
             </Provider>,
         )
         expect(screen.getByTestId("export-skeleton")).toBeTruthy()
+        expect(screen.getByRole("status").textContent).toBe("Loading the export preview…")
         expect(await screen.findByRole("textbox", {name: "Key"})).toBeTruthy()
         expect(api.preview).toHaveBeenCalledWith("project-1", "agent-1")
         expect(screen.getByText("Export SEO assistant")).toBeTruthy()
@@ -414,6 +415,45 @@ describe("AgentExportModal", () => {
 })
 
 describe("AgentExportHost", () => {
+    it.each([
+        ["leaves the project", null],
+        ["switches to another project", "project-2"],
+    ])("closes the dialog when the person %s", async (_, next) => {
+        const store = makeStore()
+        render(
+            <Provider store={store}>
+                <AgentExportHost />
+            </Provider>,
+        )
+        act(() => store.set(agentExportRequestAtom, request))
+        await screen.findByRole("textbox", {name: "Key"})
+
+        act(() => store.set(projectIdAtom, next))
+
+        await waitFor(() => expect(store.get(agentExportRequestAtom)).toBeNull())
+        expect(screen.queryByTestId("agent-export-modal")).toBeNull()
+    })
+
+    it("gives focus back to what opened it when it closes", async () => {
+        const opener = document.createElement("button")
+        document.body.append(opener)
+        opener.focus()
+        const store = makeStore()
+        render(
+            <Provider store={store}>
+                <AgentExportHost />
+            </Provider>,
+        )
+        act(() => store.set(agentExportRequestAtom, request))
+        await screen.findByRole("textbox", {name: "Key"})
+        expect(document.activeElement).not.toBe(opener)
+
+        act(() => store.set(agentExportRequestAtom, null))
+
+        await waitFor(() => expect(document.activeElement).toBe(opener))
+        opener.remove()
+    })
+
     it("a late export of a dismissed dialog does not close the newer one", async () => {
         let finish: (value: unknown) => void = noop
         api.exportZip.mockReset().mockReturnValue(

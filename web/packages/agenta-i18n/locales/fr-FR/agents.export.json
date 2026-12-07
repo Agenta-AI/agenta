@@ -34,7 +34,7 @@
     "possibleSecretsBody": "Une partie du texte ressemble à une clé ou à un jeton. Vérifiez les éléments marqués avant de partager le paquet. Vous pouvez quand même exporter.",
     "possibleSecretLine": "Ligne {{line}} : {{message}}",
     "possibleSecretAt": "{{path}}, ligne {{line}} : {{message}}",
-    "scanIncomplete": "Tous les fichiers n’ont pas été vérifiés",
+    "scanIncomplete": "Tous les fichiers n’ont pas été vérifiés pour les secrets",
     "loadFailed": "Impossible de charger l’aperçu de l’export.",
     "retry": "Réessayer",
     "exportFailed": "Impossible d’exporter l’agent.",
@@ -52,5 +52,6 @@
     "errorForbidden": "Vous n’avez pas l’accès pour exporter cet agent.",
     "errorInvalidRequest": "Les détails du paquet ne sont pas valides. Vérifiez les champs, puis réessayez.",
     "errorUnexpected": "Une erreur s’est produite. Réessayez.",
-    "instructionsTooLarge": "Les instructions dépassent la limite de {{limit}} par fichier. Raccourcissez-les ou décochez Inclure les instructions."
+    "instructionsTooLarge": "Les instructions dépassent la limite de {{limit}} par fichier. Raccourcissez-les ou décochez Inclure les instructions.",
+    "loading": "Chargement de l’aperçu de l’export…"
 }

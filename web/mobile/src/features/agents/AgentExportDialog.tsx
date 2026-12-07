@@ -1,4 +1,4 @@
-import type {ReactNode} from "react"
+import {useEffect, useState, type ReactNode} from "react"
 
 import {useT} from "@agenta/i18n"
 import agentsExport from "@agenta/i18n/catalogs/agents.export"
@@ -15,6 +15,20 @@ export const AgentExportDialog = ({
     children: ReactNode
 }) => {
     const t = useT(agentsExport)
+    // Whatever held focus when the dialog opened (the menu's trigger) gets it back on close. The
+    // host unmounts the dialog, so this runs on unmount, after Radix's own focus restore.
+    const [opener] = useState(() =>
+        typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null),
+    )
+    useEffect(
+        () => () => {
+            if (!opener || opener === document.body) return
+            requestAnimationFrame(() => {
+                if (opener.isConnected) opener.focus()
+            })
+        },
+        [opener],
+    )
     return (
         <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
             <DialogContent
