@@ -156,7 +156,10 @@ beforeEach(() => {
     store = createStore()
 })
 
-afterEach(() => cleanup())
+afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+})
 
 const chatId = () => `chat-${chat}`
 const tabsState = () => store.get(builderTabsAtomFamily(chatId()))
@@ -283,6 +286,29 @@ describe("an agent link in the builder page chat", () => {
             expect(await click(anchor), name).toBe(false)
         }
         expect(tabsState().tabs).toEqual([])
+    })
+})
+
+describe("a spelling that harden rewrites to an agent path", () => {
+    it("never opens the agent: another host is blocked, a document-relative path stays a path", async () => {
+        const path = `/m/w/${WS}/p/${PROJECT}/agents/${AGENT}`
+        // The drive resolver, which keeps the path, loads a file reference when it scrolls in.
+        vi.stubGlobal(
+            "IntersectionObserver",
+            class {
+                observe() {}
+                unobserve() {}
+                disconnect() {}
+            },
+        )
+        await renderPage({
+            reply: `[Elsewhere](//other.example${path}) and [Relative](.${path})`,
+            hidden: true,
+        })
+        expect(screen.queryByRole("link")).toBeNull()
+        expect(screen.getByText(/Elsewhere/).textContent).toContain("[blocked]")
+        expect(tabsState().tabs).toEqual([])
+        expect(pane().dataset.size).toBe("0")
     })
 })
 

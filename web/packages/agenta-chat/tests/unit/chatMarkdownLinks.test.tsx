@@ -11,7 +11,7 @@ import {createRoot} from "react-dom/client"
 import {renderToStaticMarkup} from "react-dom/server"
 import {afterEach, describe, expect, it, vi} from "vitest"
 
-import {
+import ChatMarkdown, {
     ChatMarkdownLinkResolverProvider,
     chatMarkdownComponents,
     type ChatMarkdownLinkResolver,
@@ -221,5 +221,86 @@ describe("chat markdown links the host opens in place", () => {
             ),
         )
         expect(html).toContain('target="_blank"')
+    })
+})
+
+describe("chat markdown links the host opens in place, through the full renderer", () => {
+    const AGENT = "0190a8b2-0000-7000-8000-00000000bbbb"
+    const PATH = `/m/w/ws-1/p/project-1/agents/${AGENT}`
+    const URL_ = `https://app.example.com${PATH}`
+    const asked: string[] = []
+    const opened: string[] = []
+    const codes: string[] = []
+    /** A host like the builder page: it claims its own origin and root paths, as written. */
+    const useHostResolver = (): ChatMarkdownLinkResolver => ({
+        renderCode: (text, fallback) => {
+            codes.push(text)
+            return fallback
+        },
+        openLink: (href) => {
+            asked.push(href)
+            return href === URL_ || href === PATH ? () => opened.push(href) : null
+        },
+    })
+
+    let host: HTMLDivElement | null = null
+    afterEach(() => {
+        host?.remove()
+        host = null
+        asked.length = 0
+        opened.length = 0
+        codes.length = 0
+    })
+
+    const mount = (href: string): HTMLDivElement => {
+        host = document.createElement("div")
+        document.body.append(host)
+        const root = createRoot(host)
+        act(() =>
+            root.render(
+                createElement(ChatMarkdown, {
+                    content: `See [Agent](${href}).`,
+                    baseClassName: "",
+                    useLinkResolver: useHostResolver,
+                }),
+            ),
+        )
+        return host
+    }
+    const plainClick = (anchor: Element) =>
+        !anchor.dispatchEvent(new MouseEvent("click", {bubbles: true, cancelable: true, button: 0}))
+
+    it("blocks a link that names another host, although harden strips the host", () => {
+        const html = mount(`//other.example${PATH}`).innerHTML
+        expect(html).not.toContain("<a")
+        expect(html).toContain("[blocked]")
+        expect(asked).toEqual([])
+        expect(codes).toEqual([])
+    })
+
+    it("asks the host about a document-relative link as written, so it is not claimed", () => {
+        const html = mount(`.${PATH}`).innerHTML
+        expect(asked).toEqual([`.${PATH}`])
+        expect(opened).toEqual([])
+        expect(html).not.toContain("<a")
+        // It stays a path for the drive resolver, as before.
+        expect(codes).toEqual([PATH])
+    })
+
+    it("claims a root-relative agent link and opens it in place", () => {
+        const anchor = mount(PATH).querySelector("a")
+        expect(anchor?.getAttribute("href")).toBe(PATH)
+        expect(anchor?.hasAttribute("data-authored-href")).toBe(false)
+        expect(plainClick(anchor as Element)).toBe(true)
+        expect(opened).toEqual([PATH])
+        expect(codes).toEqual([])
+    })
+
+    it("claims an absolute agent link of the host's origin and opens it in place", () => {
+        const anchor = mount(URL_).querySelector("a")
+        expect(anchor?.getAttribute("href")).toBe(URL_)
+        expect(anchor?.getAttribute("target")).toBe("_blank")
+        expect(plainClick(anchor as Element)).toBe(true)
+        expect(opened).toEqual([URL_])
     })
 })

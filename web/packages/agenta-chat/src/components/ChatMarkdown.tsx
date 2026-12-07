@@ -104,6 +104,8 @@ const InlineCode = ({className, children}: {className?: string; children?: React
 /** Only real anchor attributes — Streamdown also passes renderer internals we must not spread. */
 interface AnchorProps {
     href?: string
+    /** The href as the markdown wrote it, before harden rewrote it; see `rehypeAuthoredHrefs`. */
+    authoredHref?: string
     title?: string
     className?: string
     children?: ReactNode
@@ -148,7 +150,8 @@ const ResolvedWebLink = ({
     ...props
 }: AnchorProps & {useResolver: UseChatMarkdownLinkResolver}) => {
     const link = useResolver()
-    return <ExternalLink {...props} onOpen={props.href ? link?.openLink?.(props.href) : null} />
+    const target = props.authoredHref ?? props.href
+    return <ExternalLink {...props} onOpen={target ? link?.openLink?.(target) : null} />
 }
 
 /** A web link; the host may open it in place. */
@@ -166,7 +169,9 @@ const ResolvedDriveLink = ({
     ...rest
 }: AnchorProps & {href: string; useResolver: UseChatMarkdownLinkResolver; fallback: ReactNode}) => {
     const link = useResolver()
-    const open = link?.openLink?.(href)
+    // Harden turns `./m/...`, `m/...` and `//host/m/...` into the same `/m/...`: the host decides
+    // on what the markdown wrote.
+    const open = link?.openLink?.(rest.authoredHref ?? href)
     if (open) return <ExternalLink href={href} {...rest} onOpen={open} />
     // Harden percent-encodes the href through `new URL()`; drive paths are raw.
     return <>{link ? link.renderCode(decodeDriveHref(href), fallback) : fallback}</>
@@ -187,20 +192,21 @@ const DriveLink = ({href, ...rest}: AnchorProps) => {
 
 /** Split so a link costs nothing where no host resolver is mounted.
  *
- * The host check runs FIRST, on the raw href, before anything here can normalise or decode it. A
- * target that names a host is refused outright and rendered the way harden renders the targets it
- * refuses (#6666); nothing downstream, the host's `openLink` included, ever sees it. */
-const Anchor = ({href, title, className, children}: AnchorProps) =>
-    isProtocolRelativeHref(href) ? (
-        <BlockedChatLink href={href} className={className}>
+ * The host check runs FIRST, on the raw href, before anything here can normalise or decode it. It
+ * runs on the authored href too, because harden drops the host of `//host/path` and hands back
+ * `/path`. A target that names a host is refused outright and rendered the way harden renders the
+ * targets it refuses (#6666); nothing downstream, the host's `openLink` included, ever sees it. */
+const Anchor = ({href, authoredHref = href, title, className, children}: AnchorProps) =>
+    isProtocolRelativeHref(authoredHref) || isProtocolRelativeHref(href) ? (
+        <BlockedChatLink href={authoredHref} className={className}>
             {children}
         </BlockedChatLink>
     ) : isExternalHref(href) ? (
-        <WebLink href={href} title={title} className={className}>
+        <WebLink href={href} authoredHref={authoredHref} title={title} className={className}>
             {children}
         </WebLink>
     ) : (
-        <DriveLink href={href} title={title} className={className}>
+        <DriveLink href={href} authoredHref={authoredHref} title={title} className={className}>
             {children}
         </DriveLink>
     )
@@ -406,14 +412,47 @@ const ListItem = memo(
 )
 ListItem.displayName = "ChatMarkdownListItem"
 
+/** The hast property that keeps an anchor's href as the markdown wrote it. */
+const AUTHORED_HREF = "dataAuthoredHref"
+
+interface AuthoredHrefNode {
+    type: string
+    tagName?: string
+    properties?: Record<string, unknown> | null
+    children?: AuthoredHrefNode[] | null
+}
+
+/**
+ * Keeps each anchor's href as written: after sanitize, before the relative-link respelling and
+ * harden. Harden rewrites `//host/path`, `./path` and `path` all to `/path`, so without this the
+ * anchor could not tell a path of this app from one that named another host. The anchor reads it
+ * back with `authoredHrefOf`; it never reaches the DOM.
+ */
+const rehypeAuthoredHrefs = () => (tree: AuthoredHrefNode) => {
+    const walk = (node: AuthoredHrefNode) => {
+        if (node.type === "element" && node.tagName === "a" && node.properties) {
+            const href = node.properties.href
+            if (typeof href === "string") node.properties[AUTHORED_HREF] = href
+        }
+        for (const child of node.children ?? []) if (child) walk(child)
+    }
+    walk(tree)
+    return tree
+}
+
+const authoredHrefOf = (node: unknown): string | undefined => {
+    const value = (node as AuthoredHrefNode | undefined)?.properties?.[AUTHORED_HREF]
+    return typeof value === "string" ? value : undefined
+}
+
 /** Module-scope: fresh literals would churn Streamdown's prop identity on every streamed token.
  * Exported so the link gates can be asserted without driving a full Streamdown render. */
 export const chatMarkdownComponents: Components = {
     inlineCode: ({className, children}) => (
         <InlineCode className={className}>{children}</InlineCode>
     ),
-    a: ({href, title, className, children}) => (
-        <Anchor href={href} title={title} className={className}>
+    a: ({href, title, className, children, node}) => (
+        <Anchor href={href} authoredHref={authoredHrefOf(node)} title={title} className={className}>
             {children}
         </Anchor>
     ),
@@ -434,8 +473,14 @@ export const chatMarkdownComponents: Components = {
     ),
 }
 
-/** Streamdown's own list, plus one plugin BEFORE its harden gate; the prop replaces the defaults. */
-export const MD_REHYPE_PLUGINS = withExplicitRelativeLinks(defaultRehypePlugins)
+/** Streamdown's own list, with the authored-href record and the link gates BEFORE its harden
+ * gate; the prop replaces the defaults. */
+const {harden, ...beforeHarden} = defaultRehypePlugins
+export const MD_REHYPE_PLUGINS = withExplicitRelativeLinks({
+    ...beforeHarden,
+    authoredHrefs: rehypeAuthoredHrefs,
+    harden,
+})
 
 const isHttpsUrl = (value: unknown): boolean => {
     if (typeof value !== "string") return false
